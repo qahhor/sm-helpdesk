@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdtError, saveCsatReview, saveNpsReview } from '@/modules/hdt/api';
+import { isHdtError, saveCsatReview, saveNpsReview, saveNpsSurvey } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Заметка о разборе низкой оценки (FR-MET-07). Права и данные проверяет модуль hdt (Customer Care и администратор),
@@ -40,4 +40,17 @@ export async function saveNpsReviewAction(form: FormData): Promise<void> {
     redirect(withQuery(`error=${error.code}`));
   }
   redirect(withQuery('done=reviewed'));
+}
+
+/** Включить или выключить опрос NPS в кабинете (решение 0421, п. 7): администратор со свежим входом. */
+export async function saveNpsSurveyAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = `/${await getLocale()}/agent/metrics/nps`;
+  try {
+    await saveNpsSurvey(staff, { enabled: form.get('enabled') === 'true' });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    redirect(error.code === 'stale_session' ? `/${await getLocale()}/staff/login?reauth=1&next=${encodeURIComponent(page)}` : `${page}?error=${error.code}`);
+  }
+  redirect(page);
 }

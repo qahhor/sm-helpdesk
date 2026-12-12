@@ -137,6 +137,8 @@ export const NPS_POSTPONE_MAX = 2;
 export const NPS_COMMENT_MAX = 2000;
 export const NPS_REVIEW_MAX = 2000;
 /** Группы NPS по оценке: 9-10 сторонники, 7-8 нейтральные, 0-6 критики. */
+/** Настройка: показывать ли опрос NPS в кабинете (решение 0421, п. 7). Нет строки или не true: опрос выключен. */
+export const NPS_SURVEY_SETTING = 'nps.survey_enabled';
 export const NPS_GROUPS = ['promoter', 'passive', 'detractor'] as const;
 export type NpsGroup = (typeof NPS_GROUPS)[number];
 

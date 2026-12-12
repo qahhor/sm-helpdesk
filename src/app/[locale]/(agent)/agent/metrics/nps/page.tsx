@@ -9,7 +9,7 @@ import { Label } from '@/ui/components/label';
 import { RowsLimit } from '@/ui/components/RowsLimit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
-import { saveNpsReviewAction } from '../actions';
+import { saveNpsReviewAction, saveNpsSurveyAction } from '../actions';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
 import { cell, Explain, head, numeric, Stat } from '../_view/parts';
@@ -59,6 +59,18 @@ async function NpsContent({ staff, query }: { staff: StaffContext; query: Metric
           </Stat>
         </dl>
         {nps.capped && <p className="text-sm text-muted-foreground">{t('metrics.nps.capped', { count: NPS_ROW_CAP })}</p>}
+        {/* Опрос в кабинете включается администратором (решение 0421, п. 7): у Smartup есть свой опрос NPS. */}
+        <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="nps-survey">
+          <span>{t(nps.surveyEnabled ? 'metrics.nps.survey.on' : 'metrics.nps.survey.off')}</span>
+          {nps.canSwitchSurvey && (
+            <form action={saveNpsSurveyAction}>
+              <input type="hidden" name="enabled" value={nps.surveyEnabled ? 'false' : 'true'} />
+              <SubmitButton variant="secondary" size="small">
+                {t(nps.surveyEnabled ? 'metrics.nps.survey.disable' : 'metrics.nps.survey.enable')}
+              </SubmitButton>
+            </form>
+          )}
+        </div>
       </section>
 
       {summary.count > 0 && (

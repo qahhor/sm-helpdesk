@@ -5261,6 +5261,12 @@
           "promoter": "promoter",
           "passive": "passive",
           "detractor": "detractor"
+        },
+        "survey": {
+          "on": "The survey in the client account is on.",
+          "off": "The survey in the client account is off: Smartup has its own NPS survey, turn this on after checking with it.",
+          "enable": "Turn survey on",
+          "disable": "Turn survey off"
         }
       },
       "outages": {

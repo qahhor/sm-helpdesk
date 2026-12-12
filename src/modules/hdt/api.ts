@@ -48,7 +48,7 @@ export { bulkAction, type BulkResult, mergeTicket } from './api/bulk';
 // Передача между линиями (план M3, задача 9).
 export { returnToL1, transferToL2 } from './api/lines';
 export { csatLinkNumber, rateByLink, type RateByLinkResult } from './api/csat-link';
-export { answerNps, canReviewNps, exportNps, getNpsMetrics, NPS_DETRACTORS_LIMIT, NPS_REPORT, NPS_REVIEW_MAX, NPS_ROW_CAP, type NpsAnswerView, type NpsExport, type NpsMetrics, npsPrompt, orgNps, postponeNps, saveNpsReview } from './api/nps';
+export { answerNps, canReviewNps, exportNps, getNpsMetrics, NPS_DETRACTORS_LIMIT, NPS_REPORT, NPS_REVIEW_MAX, NPS_ROW_CAP, type NpsAnswerView, type NpsExport, type NpsMetrics, npsPrompt, npsSurveyEnabled, orgNps, postponeNps, saveNpsReview, saveNpsSurvey } from './api/nps';
 // Ответ, заметка, черновик и присутствие сотрудника (план M3, задача 8).
 export { type ChangeSummary, listPresence, loadDraft, messageOriginals, postStaffMessage, type PresenceEntry, saveDraft, syncPresence, touchPresence } from './api/agent-messages';
 // Черновик ответа из опубликованного решения, без модели (веха CMP1-1, часть А; решение 0350).

@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { type ClientActor, withActor } from '@/db/with-actor';
-import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
+import { consumeRateLimit, FRESH_SIGN_IN_SEC, isFresh, rateKey, readSetting, writeSettingTx } from '@/modules/hdc/api';
 import { cleanUserText, RATE_RULES } from '@/modules/hdc/pref';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
@@ -12,7 +12,7 @@ import { HdtError } from '../error';
 import { parseInput } from '../input';
 import { type CsvValue, localMinute, percent, type Period } from '../metrics-util';
 import { npsGroup, npsSummary, type NpsSummary } from '../nps';
-import { NPS_COMMENT_MAX, NPS_REVIEW_MAX, NPS_WINDOW_DAYS, type NpsChannel, type NpsGroup } from '../pref';
+import { NPS_COMMENT_MAX, NPS_REVIEW_MAX, NPS_SURVEY_SETTING, NPS_WINDOW_DAYS, type NpsChannel, type NpsGroup } from '../pref';
 import { canSeeBreakdown, metricsPeriod } from './metrics';
 
 // Модуль hdt, слой api: опрос NPS (план SQ1, шаг SQ1-1; решение 0421). Клиент отвечает и откладывает только за себя в
@@ -33,22 +33,40 @@ const answerInput = z.strictObject({
   comment: z.preprocess((value) => (typeof value !== 'string' || value.trim() === '' ? undefined : value), z.string().overwrite(cleanUserText).trim().max(NPS_COMMENT_MAX).optional()),
 });
 
-/** Показать ли участнику карточку опроса на главной кабинета. */
+/**
+ * Включён ли опрос в кабинете (решение 0421, п. 7). По умолчанию выключен: в биллинге Smartup есть свой опрос NPS,
+ * клиента не спрашивают дважды. Включает администратор после сверки с ним.
+ */
+export async function npsSurveyEnabled(): Promise<boolean> {
+  return (await readSetting(NPS_SURVEY_SETTING)) === true;
+}
+
+/** Показать ли участнику карточку опроса на главной кабинета. Опрос выключен: нет. */
 export function npsPrompt(ctx: { actor: ClientActor }, now: Date = new Date()): Promise<boolean> {
   if (ctx?.actor?.type !== 'client') throw new HdtError('forbidden');
-  return npsPromptTx(ctx.actor, now);
+  return npsSurveyEnabled().then((on) => (on ? npsPromptTx(ctx.actor, now) : false));
+}
+
+/** Включить или выключить опрос: администратор со свежим входом, журнал settings.changed той же транзакцией. */
+export async function saveNpsSurvey(ctx: StaffContext, input: unknown): Promise<void> {
+  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
+  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
+  const data = parseInput(z.strictObject({ enabled: z.boolean() }), input);
+  await withActor(ctx.actor, (tx) => writeSettingTx(tx, NPS_SURVEY_SETTING, data.enabled));
 }
 
 /** Ответ участника в кабинете. Уже ответил в этом окне: already_rated. */
 export async function answerNps(ctx: { actor: ClientActor }, input: unknown, now: Date = new Date()): Promise<void> {
   if (ctx?.actor?.type !== 'client') throw new HdtError('forbidden');
   const data = parseInput(answerInput, input);
+  if (!(await npsSurveyEnabled())) throw new HdtError('forbidden');
   await answerNpsTx(ctx.actor, { score: data.score, comment: data.comment ?? null, channel: 'portal' satisfies NpsChannel }, now);
 }
 
 /** "Спросить позже": на 14 дней, второй раз до следующего окна. */
 export async function postponeNps(ctx: { actor: ClientActor }, now: Date = new Date()): Promise<void> {
   if (ctx?.actor?.type !== 'client') throw new HdtError('forbidden');
+  if (!(await npsSurveyEnabled())) throw new HdtError('forbidden');
   await postponeNpsTx(ctx.actor, now);
 }
 
@@ -84,6 +102,9 @@ export type NpsMetrics = {
   detractors: NpsAnswerView[];
   capped: boolean;
   canReview: boolean;
+  /** Опрос в кабинете включён (решение 0421, п. 7); переключать может администратор. */
+  surveyEnabled: boolean;
+  canSwitchSurvey: boolean;
 };
 
 const CATEGORIES = ['A', 'B', 'C', 'D', null] as const;
@@ -126,6 +147,8 @@ export async function getNpsMetrics(ctx: StaffContext, input: unknown, now: Date
     detractors: answers.filter((answer) => answer.group === 'detractor').slice(0, NPS_DETRACTORS_LIMIT),
     capped: answers.length >= NPS_ROW_CAP,
     canReview: canReviewNps(ctx),
+    surveyEnabled: await npsSurveyEnabled(),
+    canSwitchSurvey: ctx.actor.staffRole === 'admin',
   };
 }
 

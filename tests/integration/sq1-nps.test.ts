@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { answerNps, buildCsv, exportNps, getNpsMetrics, npsPrompt, orgNps, postponeNps, saveNpsReview } from '@/modules/hdt/api';
+import { answerNps, buildCsv, exportNps, getNpsMetrics, npsPrompt, orgNps, postponeNps, saveNpsReview, saveNpsSurvey } from '@/modules/hdt/api';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -13,6 +13,27 @@ beforeEach(async () => {
   f = await seedTwoOrgs();
   // Участники вступили в организацию 40 дней назад: опрос уже положен.
   await memberSince(`org_id in ('${f.orgA.orgId}', '${f.orgB.orgId}')`, 40);
+  // Опрос по умолчанию выключен (решение 0421, п. 7): тесты окна включают его.
+  await setSurvey(true);
+});
+
+const setSurvey = (on: boolean) =>
+  pools.root.query(`insert into hdc_settings (code, value) values ('nps.survey_enabled', $1::jsonb) on conflict (code) do update set value = excluded.value`, [JSON.stringify(on)]);
+
+describe('выключатель опроса', () => {
+  test('выключенный опрос не показывается и не принимает ответов; переключает только администратор', async () => {
+    await setSurvey(false);
+    const ctx = await clientCtx(f.aUser);
+    expect(await npsPrompt(ctx)).toBe(false);
+    await expect(answerNps(ctx, { score: 9 })).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(postponeNps(ctx)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(saveNpsSurvey(staffCtx(f.care), { enabled: true })).rejects.toMatchObject({ code: 'forbidden' });
+    await saveNpsSurvey(staffCtx(f.adminStaff), { enabled: true });
+    expect(await npsPrompt(ctx)).toBe(true);
+    const audit = await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and actor_id = $1 order by created_on desc limit 1`, [f.adminStaff.userId]);
+    expect(audit.rows[0].diff).toEqual({ code: 'nps.survey_enabled', to: true });
+    expect((await getNpsMetrics(staffCtx(f.adminStaff), { period: '7' })).surveyEnabled).toBe(true);
+  });
 });
 
 /** Дата вступления в организацию: триггер штампа не даёт менять created_on, поэтому мимо триггеров (суперпользователь в тестах). */

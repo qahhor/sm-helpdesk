@@ -5261,6 +5261,12 @@
           "promoter": "tarafdor",
           "passive": "betaraf",
           "detractor": "tanqidçi"
+        },
+        "survey": {
+          "on": "Mijoz kabinetidagi sõrovnoma yoqilgan.",
+          "off": "Mijoz kabinetidagi sõrovnoma õçirilgan: Smartupda õz NPS sõrovnomasi bor, u bilan soliştirgandan keyin yoqing.",
+          "enable": "Sõrovnomani yoqiş",
+          "disable": "Sõrovnomani õçiriş"
         }
       },
       "outages": {

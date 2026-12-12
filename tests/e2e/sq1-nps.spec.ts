@@ -7,6 +7,12 @@ import { staffContext } from './helpers/staff';
 // карточка на главной кабинета, ответ без оценки даёт ошибку у формы, ответ с оценкой и комментарием благодарит
 // и больше не показывается. Сотрудник видит ответ критика в "Показатели > NPS".
 
+test.afterEach(async () => {
+  await dbTransaction(async (query) => {
+    await query(`delete from hdc_settings where code = 'nps.survey_enabled'`);
+  });
+});
+
 test('клиент отвечает на опрос NPS, сотрудник видит критика', async ({ page, browser }) => {
   const sub = uniqueSub();
   const name = `NPS ${sub.slice(-6)}`;
@@ -16,6 +22,8 @@ test('клиент отвечает на опрос NPS, сотрудник ви
 
   // Вступил 40 дней назад: триггер штампа не даёт менять created_on, поэтому мимо триггеров.
   await dbTransaction(async (query) => {
+    // Опрос по умолчанию выключен (решение 0421, п. 7); в конце теста выключается обратно.
+    await query(`insert into hdc_settings (code, value) values ('nps.survey_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
     await query(`set local session_replication_role = replica`);
     await query(`update hdu_memberships set created_on = now() - interval '40 days' where user_id = (select user_id from hdu_user_profiles where name = $1 limit 1)`, [name]);
   });

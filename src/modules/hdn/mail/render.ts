@@ -73,7 +73,8 @@ export type MailPayload =
   | ({ template: 'ticket_created'; viaEmail: boolean } & TicketRef)
   | ({ template: 'ticket_reply'; body: string } & TicketRef)
   // rateUrl: страница оценки для автора закрытого обращения (FR-TK-11); оценка дописывается к адресу.
-  | ({ template: 'ticket_status'; status: 'waiting_customer' | 'in_development' | 'closed'; auto?: boolean; mergedInto?: number; rateUrl?: string } & TicketRef)
+  // rateData: данные пяти кнопок оценки 1-5 в Telegram для автора (план SQ1, решение 0422); в письмо не идут.
+  | ({ template: 'ticket_status'; status: 'waiting_customer' | 'in_development' | 'closed'; auto?: boolean; mergedInto?: number; rateUrl?: string; rateData?: string[] } & TicketRef)
   | ({ template: 'ticket_resolved' } & TicketRef)
   | ({ template: 'waiting_reminder'; closeInDays: number } & TicketRef)
   | { template: 'unidentified_ack'; number: number; title: string }

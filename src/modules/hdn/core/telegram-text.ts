@@ -87,12 +87,16 @@ export function telegramNoticeText(payload: TicketPayload, locale: Locale, hubUr
   const url = `${hubUrl}/${locale}/tickets/SUP-${payload.number}`;
   // Ссылки обезвреживаются во всей теме, затем она обрезается: длина не зависит от того, была ли в ней ссылка.
   const title = plain(unlinked(noLinks(payload.title, Number.MAX_SAFE_INTEGER)), TITLE_MAX);
+  // Кнопки оценки 1-5 под сообщением о закрытии (план SQ1, решение 0422): данные подписаны модулем обращений.
+  const rating = payload.template === 'ticket_status' && payload.status === 'closed' && payload.rateData?.length === 5 ? payload.rateData : null;
   const choices =
     payload.template === 'tez_answer' && payload.helpedData && payload.staffData
       ? [
           { text: t('tezHelped'), data: payload.helpedData },
           { text: t('tezNeedStaff'), data: payload.staffData },
         ]
-      : undefined;
-  return { text: `SUP-${payload.number} · ${title}\n${event}`, button: { text: t('button'), url }, ...(choices ? { choices } : {}) };
+      : rating
+        ? rating.map((data, index) => ({ text: String(index + 1), data }))
+        : undefined;
+  return { text: `SUP-${payload.number} · ${title}\n${event}${rating ? `\n${t('ratePrompt')}` : ''}`, button: { text: t('button'), url }, ...(choices ? { choices } : {}) };
 }

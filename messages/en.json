@@ -8690,7 +8690,8 @@
       "problemUpdate": "Update on known problem {problem}.",
       "problemClosed": "Known problem {problem} is fixed. The request is resolved.",
       "tezKnownProblem": "Tez: this is a known problem {problem}. A specialist has your request.",
-      "tezOutage": "Tez: there is an outage right now. A specialist has your request."
+      "tezOutage": "Tez: there is an outage right now. A specialist has your request.",
+      "ratePrompt": "Rate the solution from 1 to 5:"
     },
     "oncallP1": "P1: new urgent request SUP-{number}",
     "oncallP1Org": "P1: new urgent request SUP-{number}, {org}",
@@ -8730,7 +8731,19 @@
       "already": "Already counted.",
       "invalid": "This button no longer works. Open the request in the portal."
     },
-    "linkedStaff": "Done: Telegram is linked to the staff account {name}. Forward customers' messages from private chats here. If you did not link it, press \"Unlink\"."
+    "linkedStaff": "Done: Telegram is linked to the staff account {name}. Forward customers' messages from private chats here. If you did not link it, press \"Unlink\".",
+    "csat": {
+      "thanks": "Thank you for the rating {score} of 5.",
+      "reasonPrompt": "What went wrong?",
+      "reasons": {
+        "slow": "Waited too long",
+        "not_solved": "Problem not solved",
+        "unclear": "Answer unclear",
+        "other": "Other"
+      },
+      "already": "The rating is already set.",
+      "invalid": "This button no longer works. Rate the request in the portal."
+    }
   },
   "dev": {
     "title": "Component showcase",

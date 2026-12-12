@@ -5,7 +5,8 @@ import type { RichNode } from '@/lib/rich-text';
 import { problemResponse } from '@/modules/hdc/api';
 import { listActiveModules } from '@/modules/hdr/api';
 import { type EmbedContext, withEmbedRequest } from '@/modules/hdu/api/embed';
-import { confirmResolution, createWidgetTicket, getTicket, listTickets, replyToTicket, type TicketView } from '../api';
+import { confirmResolution, createWidgetTicket, getTicket, listTickets, rateTicket, replyToTicket, type TicketView } from '../api';
+import { CSAT_REASONS } from '../pref';
 import { isHdtError } from '../error';
 import { AI_FEEDBACK_CHOICES, aiFeedback } from './ai-feedback';
 import { embedAiView, type EmbedAiView } from './embed-ai';
@@ -100,7 +101,8 @@ export type EmbedTicketView = {
   merged: boolean;
   attachments: EmbedAttachment[];
   messages: EmbedMessage[];
-  can: { reply: boolean; confirm: boolean };
+  /** rate: оценка закрытого обращения автором (FR-TK-11; план SQ1, шаг SQ1-2, решение 0422). */
+  can: { reply: boolean; confirm: boolean; rate: boolean };
   /** Срок ответа поддержки, как в кабинете (UX6, К9). */
   nextReply: EmbedNextReply;
   /** Часовой пояс сроков (календарь SLA): виджет показывает в нём срок ответа сотрудника. */
@@ -163,7 +165,7 @@ export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: Ti
     merged: view.merged,
     attachments: view.attachments.map(attachmentOf),
     messages,
-    can: { reply: view.can.reply, confirm: view.can.confirm },
+    can: { reply: view.can.reply, confirm: view.can.confirm, rate: view.can.rate },
     nextReply: nextReplyOf(view),
     timeZone: view.timeZone,
   };
@@ -175,6 +177,8 @@ const actionInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('confirm') }),
   // Кнопки под ответом AI-помощника (волна 7, T1; FR-AI-08): та же операция модуля, что у портала и письма.
   z.strictObject({ action: z.literal('ai_feedback'), messageId: z.uuid(), choice: z.enum(AI_FEEDBACK_CHOICES), articleId: z.uuid().optional() }),
+  // Оценка закрытого обращения (решение 0422): та же операция модуля, что у кабинета; причина при 1-3 обязательна.
+  z.strictObject({ action: z.literal('rate'), score: z.number().int().min(1).max(5), reason: z.enum(CSAT_REASONS).optional() }),
 ]);
 
 /**
@@ -197,6 +201,7 @@ export function handleEmbedTicket(request: Request, numberRaw: string, opts: { r
         const { body: text, attachmentIds, clientKey } = parsed.data;
         await replyToTicket(ctx, { number, body: text, attachmentIds, ...(clientKey ? { clientKey } : {}) });
       }
+      else if (parsed.data.action === 'rate') await rateTicket(ctx, { number, score: parsed.data.score, reason: parsed.data.reason ?? null });
       else if (parsed.data.action === 'ai_feedback') {
         const { messageId, choice, articleId } = parsed.data;
         await aiFeedback(ctx, { number, messageId, choice, ...(articleId ? { articleId } : {}) });

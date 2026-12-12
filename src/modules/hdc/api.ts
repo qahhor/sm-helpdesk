@@ -84,6 +84,7 @@ export { type KnownProblemLinker, linkKnownProblem, registerKnownProblemLinker }
 export { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './staff-session';
 // Кнопки под ответом Теза в Telegram (веха M5b): бот в hdu, реализация в hdt.
 export { registerTezFeedback, tezFeedback, type TezFeedbackHandler, type TezFeedbackResult } from './tez-feedback';
+export { type CsatCallbackHandler, type CsatCallbackResult, csatCallback, registerCsatCallback } from './csat-callback';
 
 /**
  * Отвечает ли база за отведённое время по обоим подключениям: приложения (hub_app)

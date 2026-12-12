@@ -21,6 +21,7 @@ import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { RichText } from './RichText';
 import { fill, useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
+import { WIDGET_RATE_REASONS } from './rate-reasons';
 import { unsentWidgetLabels } from './unsent-labels';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
@@ -59,7 +60,7 @@ type Ticket = {
   turn: 'client' | 'support' | 'none';
   attachments: Attachment[];
   messages: Message[];
-  can: { reply: boolean; confirm: boolean };
+  can: { reply: boolean; confirm: boolean; rate?: boolean };
   nextReply?: { kind: 'first_response' | 'resolution'; at: string; late: boolean } | null;
   timeZone: string;
 };
@@ -297,6 +298,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       )}
 
       {shownError && <Alert tone="danger">{shownError}</Alert>}
+      {ticket.can.rate && <WidgetRate busy={busy} labels={l} onRate={(score, reason) => void act({ action: 'rate', score, ...(reason ? { reason } : {}) })} />}
       {ticket.can.confirm && (
         <Button disabled={busy} onClick={() => void act({ action: 'confirm' })}>
           {l['page.confirm']}
@@ -379,5 +381,35 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
         {l['panel.openPortal']}
       </a>
     </article>
+  );
+}
+
+const SCORES = [1, 2, 3, 4, 5] as const;
+
+/**
+ * Оценка закрытого обращения в виджете (план SQ1, шаг SQ1-2, решение 0422): кнопки 1-5, при 1-3 вторым шагом причина
+ * кнопками, как в Telegram. Комментарий пишется в кабинете. Ставит оценку общая операция модуля обращений.
+ */
+function WidgetRate({ busy, labels: l, onRate }: { busy: boolean; labels: Record<string, string>; onRate: (score: number, reason?: string) => void }) {
+  const [low, setLow] = useState<number | null>(null);
+  return (
+    <section className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-testid="widget-rate" aria-labelledby="widget-rate-title">
+      <h3 id="widget-rate-title" className="text-sm font-semibold">
+        {low === null ? l['page.rate.title'] : l['page.rate.reason']}
+      </h3>
+      <div className="flex flex-wrap gap-2">
+        {low === null
+          ? SCORES.map((score) => (
+              <Button key={score} type="button" size="small" variant="secondary" disabled={busy} aria-label={l[`page.rate.scores.${score}`]} onClick={() => (score <= 3 ? setLow(score) : onRate(score))}>
+                {score}
+              </Button>
+            ))
+          : WIDGET_RATE_REASONS.map((reason) => (
+              <Button key={reason} type="button" size="small" variant="secondary" disabled={busy} onClick={() => onRate(low, reason)}>
+                {l[`page.rate.reasons.${reason}`]}
+              </Button>
+            ))}
+      </div>
+    </section>
   );
 }

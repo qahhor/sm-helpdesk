@@ -8690,7 +8690,8 @@
       "problemUpdate": "{problem} ma'lum muammo bõyiça yangilaniş.",
       "problemClosed": "{problem} ma'lum muammo tuzatildi. Murojaat hal qilindi.",
       "tezKnownProblem": "Tez: bu ma'lum muammo {problem}. Murojaat xodimda.",
-      "tezOutage": "Tez: hozir nosozlik bor. Murojaat xodimda."
+      "tezOutage": "Tez: hozir nosozlik bor. Murojaat xodimda.",
+      "ratePrompt": "Yeçimni 1 dan 5 gaça baholang:"
     },
     "oncallP1": "P1: yangi şoşilinç murojaat SUP-{number}",
     "oncallP1Org": "P1: yangi şoşilinç murojaat SUP-{number}, {org}",
@@ -8730,7 +8731,19 @@
       "already": "Allaqaçon hisobga olingan.",
       "invalid": "Tugma endi işlamaydi. Murojaatni portalda oçing."
     },
-    "linkedStaff": "Tayyor: Telegram {name} xodim hisobiga boğlandi. Mijozlarning şaxsiy yozişmalaridagi xabarlarni şu yerga uzating. Agar boğlagan siz bõlmasangiz, «Uziş» tugmasini bosing."
+    "linkedStaff": "Tayyor: Telegram {name} xodim hisobiga boğlandi. Mijozlarning şaxsiy yozişmalaridagi xabarlarni şu yerga uzating. Agar boğlagan siz bõlmasangiz, «Uziş» tugmasini bosing.",
+    "csat": {
+      "thanks": "Bahoyingiz uçun rahmat: 5 dan {score}.",
+      "reasonPrompt": "Nima notõğri bõldi?",
+      "reasons": {
+        "slow": "Javobni uzoq kutdim",
+        "not_solved": "Muammo hal bõlmadi",
+        "unclear": "Javob tuşunarsiz",
+        "other": "Boşqa"
+      },
+      "already": "Baho allaqaçon qõyilgan.",
+      "invalid": "Bu tugma endi işlamaydi. Murojaatni portalda baholang."
+    }
   },
   "dev": {
     "title": "Komponentlar vitrinasi",

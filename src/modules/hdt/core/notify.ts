@@ -7,7 +7,7 @@ import { type AiChannelAnswer, replyChannels } from '@/modules/hdc/api';
 import { enqueueTx, TELEGRAM_TEMPLATES } from '@/modules/hdn/api/outbox';
 import { organizationName, replyRoles } from '@/modules/hdu/api/recipients';
 import { aiCallbackData, aiLinkToken } from '../ai-link';
-import { csatToken } from '../csat-link';
+import { csatCallbackData, csatToken } from '../csat-link';
 import { CHANNEL_SOURCES, type TicketMode, type TicketStatus, type Visibility } from '../pref';
 import { ticketMessages, tickets, ticketWatchers } from '../schema';
 
@@ -141,6 +141,17 @@ function withRating(mail: Mail, ticket: TicketInfo): Mail {
 }
 
 /**
+ * Сообщение автору в Telegram о закрытии несёт кнопки оценки 1-5 (план SQ1, шаг SQ1-2, решение 0422): те же условия,
+ * что у ссылки оценки в письме. Ключ подписи не задан: сообщение без кнопок.
+ */
+function withTelegramRating(mail: Mail, ticket: TicketInfo): Mail {
+  const rated = withRating(mail, ticket);
+  if (rated === mail || mail.template !== 'ticket_status') return mail;
+  const cfg = replyConfig();
+  return cfg ? { ...mail, rateData: [1, 2, 3, 4, 5].map((score) => csatCallbackData({ number: ticket.number, userId: ticket.authorId, score }, cfg.secret)) } : mail;
+}
+
+/**
  * Ответ AI-помощника в канал (веха C1, CH-23; план C1, решение 8): если последнее сообщение клиента пришло из канала,
  * ответ уходит туда же строкой очереди диалога, как ответ сотрудника в C0. Тогда сообщение в Telegram этому человеку
  * не ставится, а письмо становится запасным к строке канала (ответ владельца 0261). Канала нет: undefined.
@@ -202,7 +213,7 @@ async function tell(
     }
     const telegramId =
       channels.telegram && TELEGRAM_TEMPLATES.has(mail.template)
-        ? await enqueueTx(tx, { channel: 'telegram', recipient: { kind: 'user', userId }, template: mail.template, payload: mail, ticketId, locale })
+        ? await enqueueTx(tx, { channel: 'telegram', recipient: { kind: 'user', userId }, template: mail.template, payload: own ? withTelegramRating(mail, ticket) : mail, ticketId, locale })
         : null;
     // О своём обращении письмо при выключенной почте ставится запасным к сообщению в Telegram: оно уйдёт, если
     // Telegram не доставит (бот заблокирован, сбой). Нет сообщения в Telegram: обычное письмо (решение 0036, пункт 3).

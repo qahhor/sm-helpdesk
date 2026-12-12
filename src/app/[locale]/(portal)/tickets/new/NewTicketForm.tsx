@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { startTransition, useActionState, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Link } from '@/i18n/navigation';
 import { titleFromDescription } from '@/lib/subject';
 import { Alert } from '@/ui/components/alert';
@@ -192,6 +192,17 @@ function Fields({
   // сервера, который клиент уже увидел и правит.
   const [answered, setAnswered] = useState<NewTicketState | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  // Описание, набранное до загрузки скриптов (план TQ1, задача В; решение 0390): React его не видел, оно только в поле,
+  // и подстановка черновика его стирала. Остаётся в поле. Своим коротким эффектом, а не useTypedBeforeHydration:
+  // скрипты этой страницы на пределе бюджета 170 КБ (ТЗ 8.9).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- без списка зависимостей ради бюджета 170 КБ; повтор безопасен: после гидратации условие ложно, набранное уже в состоянии
+  useLayoutEffect(() => {
+    const typed = descriptionRef.current!.value;
+    if (!hydrated && typed !== description) {
+      setDescription(typed);
+      onEarlyInput();
+    }
+  });
   const impactRef = useRef<HTMLDivElement>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
   // После ответа сервера с ошибкой (U3; UX-C-10) фокус встаёт на поле с ошибкой или на общее сообщение.

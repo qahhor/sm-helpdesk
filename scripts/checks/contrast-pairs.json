@@ -54,5 +54,10 @@
   { "name": "основной текст на жёлтой подложке предупреждения", "fg": "foreground", "bg": "warning-bg" },
   { "name": "ошибка на карточке", "fg": "destructive-on-bg", "bg": "card" },
   { "name": "ошибка на фоне страницы", "fg": "destructive-on-bg", "bg": "background" },
-  { "name": "кольцо фокуса на шапке (нетекстовый контраст, WCAG 1.4.11)", "fg": "ring", "bg": "header", "min": 3 }
+  { "name": "кольцо фокуса на шапке (нетекстовый контраст, WCAG 1.4.11)", "fg": "ring", "bg": "header", "min": 3 },
+  { "name": "тёмная фигура на светлой клетке доски", "fg": "piece-black", "bg": "board-light", "min": 3 },
+  { "name": "тёмная фигура на тёмной клетке доски", "fg": "piece-black", "bg": "board-dark", "min": 3 },
+  { "name": "контур белой фигуры на клетке последнего хода", "fg": "piece-black", "bg": "board-last-dark", "min": 3 },
+  { "name": "подпись клетки на светлой клетке доски", "fg": "board-coord-light", "bg": "board-light", "min": 3 },
+  { "name": "подпись клетки на тёмной клетке доски", "fg": "board-coord-dark", "bg": "board-dark", "min": 3 }
 ]

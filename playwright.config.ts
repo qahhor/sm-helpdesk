@@ -88,7 +88,9 @@ const APP_ENV = {
 const AI_SPEC = /ai-first-line\.spec\.ts$/;
 const RULES_SPEC = /builtin-rules\.spec\.ts$/;
 const SITE_SEARCH_SPEC = /widget-site-search\.spec\.ts$/;
-const TAIL_SPECS = [AI_SPEC, RULES_SPEC, SITE_SEARCH_SPEC];
+// Мини-игра в чате (план GAME1): тест включает игру для всего портала.
+const WAIT_GAME_SPEC = /wait-game\.spec\.ts$/;
+const TAIL_SPECS = [AI_SPEC, RULES_SPEC, SITE_SEARCH_SPEC, WAIT_GAME_SPEC];
 // Lighthouse после входа (план W10-ux, задача 7; решение 0197): свой проект, только с LIGHTHOUSE=1 (pnpm lighthouse).
 const LIGHTHOUSE_SPEC = /lighthouse\.spec\.ts$/;
 const SKIP_IN_MAIN = [...TAIL_SPECS, LIGHTHOUSE_SPEC];
@@ -140,6 +142,9 @@ export default defineConfig({
     // Предустановленные правила (план M8, задача 10): тест выключает и правит правило о P1, общее для всех обращений.
     // Отдельно: pnpm test:e2e --project=rules --no-deps.
     { name: 'rules', dependencies: ['ai'], testMatch: RULES_SPEC, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
+    // Мини-игра при ожидании ответа (план GAME1): включает настройку для всех чатов, поэтому после правил.
+    // Отдельно: pnpm test:e2e --project=wait-game --no-deps.
+    { name: 'wait-game', dependencies: ['rules'], testMatch: WAIT_GAME_SPEC, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
     // WebKit (движок Safari) только для виджета на странице хозяина (план M6, задача 9): сторонний iframe без кук
     // третьей стороны. Только в CI или с PW_WEBKIT=1: браузер ставит pnpm exec playwright install webkit (решение 0060).
     ...(process.env.CI || process.env.PW_WEBKIT

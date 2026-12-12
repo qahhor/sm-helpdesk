@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { confirmReply } from './helpers/ticket-page';
 
 // Помощник агента, веха CMP1-1 (решение 0350, поправка 14.3 ТЗ). Часть Б: сводка переписки по кнопке у открытого
 // обращения с 6 и более публичными сообщениями; сводку пишет модель (здесь заглушка), сотрудник видит её с пометкой
@@ -79,6 +80,8 @@ test('перевод ответа: перевод рядом с оригинал
   await expect(send).toBeEnabled();
   expect((await new AxeBuilder({ page }).include('[data-reply-translation]').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   await send.click();
+  // Ответ клиенту уходит через подтверждение (план U2, шаг U2-4б; решение 0384).
+  await confirmReply(page);
   await expect(page.locator('[data-original]')).toHaveCount(1, { timeout: 15_000 });
   const [message] = await dbRows<{ body: string; original: string }>(
     `select m.body, o.body as original from hdt_ticket_messages m join hdt_tickets t on t.ticket_id = m.ticket_id join hdt_message_originals o on o.message_id = m.message_id where t.number = $1`,

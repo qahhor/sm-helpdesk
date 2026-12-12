@@ -86,6 +86,15 @@ test('от 1024 до 1280: группы ссылками, меню группы 
   // Только значок: подпись читает программа экранного доступа, ширина меню по значку.
   expect((await queues.getByText('Очереди').boundingBox())?.width).toBeLessThanOrEqual(1);
   expect((await menu.boundingBox())?.width).toBeLessThanOrEqual(64);
+  // Кнопка внизу разворачивает меню: подписи видны, выбор помнится после перехода.
+  await menu.getByRole('button', { name: 'Развернуть меню' }).click();
+  await expect(menu.getByRole('button', { name: 'Свернуть меню' })).toHaveAttribute('aria-expanded', 'true');
+  expect((await menu.boundingBox())?.width).toBe(236);
+  expect((await queues.getByText('Очереди').boundingBox())?.width).toBeGreaterThan(1);
+  await page.reload();
+  await expect(sideNav(page).getByRole('button', { name: 'Свернуть меню' })).toBeVisible();
+  await sideNav(page).getByRole('button', { name: 'Свернуть меню' }).click();
+  expect((await sideNav(page).boundingBox())?.width).toBeLessThanOrEqual(64);
   // От 1024 px поиск и настройки значками в панели.
   await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toBeVisible();
   await expect(page.getByRole('banner').getByRole('button', { name: 'Поиск и команды' })).toBeVisible();

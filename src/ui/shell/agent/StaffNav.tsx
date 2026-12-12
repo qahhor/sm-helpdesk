@@ -1,8 +1,10 @@
 'use client';
 
-import { Circle } from 'lucide-react';
+import { Circle, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { SectionLabel } from '@/ui/components/typography';
+import { cn } from '@/ui/cn';
 import { GROUP_TAB } from '@/ui/menu-trigger';
 import { STAFF_NAV_ICONS } from './nav-icons';
 import { isUnder, matchNav } from './nav-match';
@@ -40,34 +42,71 @@ export function GroupTabs({ groups }: { groups: StaffNavGroup[] }) {
 const ITEM =
   'flex min-h-control-small items-center gap-3 rounded-control px-2.5 text-sm text-foreground outline-none hover:bg-card-soft ' +
   'focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-selected aria-[current=page]:font-semibold ' +
-  'aria-[current=page]:text-selected-foreground max-desktop:size-control max-desktop:justify-center max-desktop:px-0';
+  'aria-[current=page]:text-selected-foreground';
+/** Свёрнутое меню (1024-1279 px): только значок. */
+const RAIL_ITEM = 'max-desktop:size-control max-desktop:justify-center max-desktop:px-0';
+/** Выбор "развернуть" на 1024-1279 px помнит браузер (не данные клиента). */
+const EXPANDED_KEY = 'hub.sideNav.expanded';
+const EXPANDED_EVENT = 'hub-side-nav-expanded';
+
+function subscribeExpanded(onChange: () => void) {
+  window.addEventListener(EXPANDED_EVENT, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(EXPANDED_EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+const readExpanded = () => window.localStorage.getItem(EXPANDED_KEY) === '1';
 
 /**
  * Меню группы слева. Группа по адресу страницы; страница вне групп (главная, профиль, уведомления) показывает первую
  * группу без отмеченного пункта. Фон колонки на всю высоту, сам список прилипает под шапкой и прокручивается в окне.
  */
-export function AgentSideNav({ groups, label }: { groups: StaffNavGroup[]; label: string }) {
+export function AgentSideNav({ groups, label, toggle }: { groups: StaffNavGroup[]; label: string; toggle?: { expand: string; collapse: string } }) {
   const { pathname, found } = useCurrent(groups);
+  // Развёрнуто на 1024-1279 px (лист UX холста, решение владельца 12.12.2026: кнопка внизу разворачивает меню).
+  const expanded = useSyncExternalStore(subscribeExpanded, readExpanded, () => false);
+  const flip = () => {
+    window.localStorage.setItem(EXPANDED_KEY, expanded ? '0' : '1');
+    window.dispatchEvent(new Event(EXPANDED_EVENT));
+  };
+  const rail = !expanded;
   if (isUnder(pathname, SETTINGS)) return null;
   const group = groups.find((entry) => entry.key === found?.group) ?? groups[0];
   if (!group) return null;
   return (
     <div data-side-nav="" className="hidden shrink-0 border-e border-border bg-card laptop:block">
-      <nav aria-label={label} className="sticky top-header max-h-below-header overflow-y-auto px-2.5 pt-2 pb-5 desktop:w-side-nav">
-        <SectionLabel className="px-2.5 pt-3 pb-2 max-desktop:sr-only">{group.label}</SectionLabel>
-        <ul className="flex flex-col gap-1 max-desktop:items-center">
+      <nav aria-label={label} className={cn('sticky top-header flex max-h-below-header flex-col overflow-y-auto px-2.5 pt-2 pb-5 desktop:w-side-nav', expanded && 'w-side-nav')}>
+        <SectionLabel className={cn('px-2.5 pt-3 pb-2', rail && 'max-desktop:sr-only')}>{group.label}</SectionLabel>
+        <ul className={cn('flex flex-col gap-1', rail && 'max-desktop:items-center')}>
           {group.items.map((item) => {
             const Icon = STAFF_NAV_ICONS[item.key] ?? Circle;
             return (
               <li key={item.key}>
-                <Link href={item.href} aria-current={found?.item === item.key ? 'page' : undefined} title={item.label} className={ITEM}>
+                <Link href={item.href} aria-current={found?.item === item.key ? 'page' : undefined} title={item.label} className={cn(ITEM, rail && RAIL_ITEM)}>
                   <Icon className="size-4.5 shrink-0" aria-hidden />
-                  <span className="max-desktop:sr-only">{item.label}</span>
+                  <span className={cn(rail && 'max-desktop:sr-only')}>{item.label}</span>
                 </Link>
               </li>
             );
           })}
         </ul>
+        {toggle && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={expanded ? toggle.collapse : toggle.expand}
+            title={expanded ? toggle.collapse : toggle.expand}
+            onClick={flip}
+            className={cn(
+              'mt-4 inline-flex size-control items-center justify-center rounded-control text-secondary-foreground outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring desktop:hidden',
+              rail && 'self-center',
+            )}
+          >
+            {expanded ? <PanelLeftClose className="size-4.5" aria-hidden /> : <PanelLeftOpen className="size-4.5" aria-hidden />}
+          </button>
+        )}
       </nav>
     </div>
   );

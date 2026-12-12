@@ -108,6 +108,11 @@
     "failed": "Couldn't save placements. Try again."
   },
   "common": {
+    "saveBar": {
+      "unsaved": "You have unsaved changes. They will be recorded in the audit log.",
+      "undo": "Discard",
+      "key": "save"
+    },
     "appName": "Smartup Hub",
     "language": {
       "self": "English",
@@ -1036,6 +1041,8 @@
     "nav": {
       "sections": "Sections",
       "sideMenu": "Section menu",
+      "expand": "Expand menu",
+      "collapse": "Collapse menu",
       "settings": "Settings",
       "search": "Search and commands",
       "searchTitle": "Search and commands: Ctrl+K or F2",
@@ -4154,7 +4161,9 @@
         "window": {
           "left": "WhatsApp 24-hour window: {hours} h {minutes} min left",
           "closed": "WhatsApp 24-hour window closed: the reply goes when the client writes. The client gets an email and, if the template is approved, a \"reply available\" message"
-        }
+        },
+        "keySend": "send",
+        "keyNote": "save note"
       },
       "transfer": {
         "open": "Transfer to the second line",
@@ -7634,7 +7643,12 @@
         "hint": "The bot opens in Telegram. Press \"Start\", then come back here."
       },
       "title": "My profile",
-      "intro": "Telegram for forwarding messages, notifications, password and the devices you are signed in on."
+      "intro": "Telegram for forwarding messages, notifications, password and the devices you are signed in on.",
+      "keyHints": {
+        "title": "Keyboard hints",
+        "label": "Show keyboard hints",
+        "hint": "Small grey hints next to buttons, such as Ctrl+Enter by the reply. Press ? for the full list of keys."
+      }
     },
     "chats": {
       "title": "Chats",

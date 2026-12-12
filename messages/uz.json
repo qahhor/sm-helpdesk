@@ -108,6 +108,11 @@
     "failed": "Boğlanişlarni saqlab bõlmadi. Qayta urinib kõring."
   },
   "common": {
+    "saveBar": {
+      "unsaved": "Saqlanmagan õzgarişlar bor. Ular audit jurnaliga yoziladi.",
+      "undo": "Bekor qiliş",
+      "key": "saqlaş"
+    },
     "appName": "Smartup Hub",
     "language": {
       "self": "Õzbekça",
@@ -1036,6 +1041,8 @@
     "nav": {
       "sections": "Bõlimlar",
       "sideMenu": "Bõlim menyusi",
+      "expand": "Menyuni oçiş",
+      "collapse": "Menyuni yiğiş",
       "settings": "Sozlamalar",
       "search": "Qidiruv va buyruqlar",
       "searchTitle": "Qidiruv va buyruqlar: Ctrl+K yoki F2",
@@ -4154,7 +4161,9 @@
         "window": {
           "left": "WhatsApp sutkalik oynasi: {hours} soat {minutes} daqiqa qoldi",
           "closed": "WhatsApp sutkalik oynasi yopiq: javob mijoz yozganda ketadi. Mijozga xat va, şablon tasdiqlangan bõlsa, \"javob bor\" xabari keladi"
-        }
+        },
+        "keySend": "yuboriş",
+        "keyNote": "qaydni saqlaş"
       },
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",
@@ -7634,7 +7643,12 @@
         "hint": "Telegramda bot oçiladi. «Boşlaş» tugmasini bosing, sõng bu yerga qayting."
       },
       "title": "Mening profilim",
-      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar."
+      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar.",
+      "keyHints": {
+        "title": "Tugmalar boyiça maslahatlar",
+        "label": "Tugmalar boyiça maslahatlarni kõrsatiş",
+        "hint": "Tugmalar yonida kiçik kulrang maslahatlar, masalan javob yonida Ctrl+Enter. Barça tugmalar rõyxati ? tugmasi bilan oçiladi."
+      }
     },
     "chats": {
       "title": "Çatlar",

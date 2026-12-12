@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SaveBar } from '@/ui/components/SaveBar';
+import { saveBarLabels } from '@/ui/components/save-bar-labels';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { savePbxSettingsAction, setExtensionAction } from './actions';
 import { ConnectPbx } from './ConnectPbx';
@@ -91,7 +92,7 @@ export async function TelephonySection({ staff, done, error }: { staff: StaffCon
               </p>
             </CardContent>
           </Card>
-          <SaveBar>
+          <SaveBar labels={await saveBarLabels()}>
             <SubmitButton>{c('save')}</SubmitButton>
           </SaveBar>
         </form>

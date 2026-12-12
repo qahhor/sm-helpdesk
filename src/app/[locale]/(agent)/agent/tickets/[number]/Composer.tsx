@@ -17,6 +17,7 @@ import { TYPING_EVENT } from './PresenceBar';
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
 import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
+import { KeyHint } from '@/ui/components/KeyHint';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Поле ответа агента (FR-AG-03, 8.4): ответ клиенту или внутренняя заметка. Режимы различаются цветом токена,
@@ -39,6 +40,9 @@ export type ComposerLabels = {
   saveNoteNext: string;
   busy: string;
   draftSaved: string;
+  /** Подпись подсказки Ctrl+Enter у ответа и у заметки (план U2, шаг U2-4б). */
+  keySend: string;
+  keyNote: string;
   errors: Record<string, string>;
   changed: ChangedLabels;
   files: FilePickerLabels;
@@ -341,6 +345,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {labels.draftSaved}
           </span>
         )}
+        {/* Подсказка клавиши (план U2, шаг U2-4б): видна всегда, выключается в профиле. */}
+        <KeyHint keys="Ctrl+Enter" label={internal ? labels.keyNote : labels.keySend} className="me-auto" />
         <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" disabled={pending || uploading}>
           {internal ? labels.saveNoteNext : labels.sendNext}
         </SubmitButton>

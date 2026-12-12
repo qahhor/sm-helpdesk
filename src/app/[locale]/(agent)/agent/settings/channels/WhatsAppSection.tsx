@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SaveBar } from '@/ui/components/SaveBar';
+import { saveBarLabels } from '@/ui/components/save-bar-labels';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { saveWhatsAppBillingAction, syncWhatsAppTemplatesAction } from './actions';
 import { ConnectWhatsApp } from './ConnectWhatsApp';
@@ -126,7 +127,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
               </div>
             </CardContent>
           </Card>
-          <SaveBar>
+          <SaveBar labels={await saveBarLabels()}>
             <SubmitButton>{c('billing.save')}</SubmitButton>
           </SaveBar>
         </form>

@@ -520,6 +520,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 saveNoteNext: t('ticket.composer.saveNoteNext'),
                 busy: tc('files.busy'),
                 draftSaved: t('ticket.composer.draftSaved'),
+                keySend: t('ticket.composer.keySend'),
+                keyNote: t('ticket.composer.keyNote'),
                 errors: Object.fromEntries(
                   ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                 ),

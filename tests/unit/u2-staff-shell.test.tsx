@@ -145,3 +145,13 @@ test('база знаний и показатели передают chips, на
   expect(readFileSync('src/app/[locale]/(agent)/agent/metrics/_view/MetricsShell.tsx', 'utf8')).toMatch(/<SectionNav[^>]*chips/);
   expect(readFileSync('src/ui/components/SettingsLayout.tsx', 'utf8')).not.toContain('chips');
 });
+
+test('меню группы на 1024-1279 px разворачивается кнопкой внизу (лист UX, решение владельца 12.12.2026)', () => {
+  pathname = '/agent/kb';
+  const out = html(<AgentSideNav groups={GROUPS} label="Меню раздела" toggle={{ expand: 'Развернуть меню', collapse: 'Свернуть меню' }} />);
+  expect(out).toMatch(/<button type="button" aria-expanded="false" aria-label="Развернуть меню" title="Развернуть меню" class="[^"]*desktop:hidden/);
+  for (const locale of ['ru', 'en', 'uz']) {
+    const nav = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')).agent.nav;
+    expect(nav.expand && nav.collapse, locale).toBeTruthy();
+  }
+});

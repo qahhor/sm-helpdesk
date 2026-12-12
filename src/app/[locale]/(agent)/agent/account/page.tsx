@@ -13,6 +13,9 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SessionsList } from '@/ui/components/SessionsList';
 import { sessionItems } from '../../../sessions-view';
+import { cookies } from 'next/headers';
+import { KEY_HINTS_COOKIE, keyHintsCookieName, keyHintsOn } from '@/ui/key-hints';
+import { KeyHintsSwitch } from './KeyHintsSwitch';
 import { PasswordForm } from './PasswordForm';
 import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
 import { firstParam } from '@/lib/search-params';
@@ -37,6 +40,8 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
   const telegram = botOn ? await staffTelegramLink(staff) : null;
   const telegramError = firstParam(params.telegram);
   const locale = (await getLocale()) as Locale;
+  const jar = await cookies();
+  const keyHints = keyHintsOn(jar.get(keyHintsCookieName(true))?.value ?? jar.get(KEY_HINTS_COOKIE)?.value);
   return (
     <>
       <PageHeader
@@ -94,6 +99,13 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
         savedLabel={t('common.notifications.settings.saved')}
         saved={firstParam(params.prefs) === 'ideas'}
       />
+      {/* Подсказки клавиш (план U2, шаг U2-4б; решение 0354): видны всегда, здесь выключаются. */}
+      <Card data-key-hints-pref="">
+        <CardContent className="flex flex-col gap-3 pt-6">
+          <h2 className="text-lg font-semibold">{t('agent.account.keyHints.title')}</h2>
+          <KeyHintsSwitch initial={keyHints} labels={{ label: t('agent.account.keyHints.label'), hint: t('agent.account.keyHints.hint') }} />
+        </CardContent>
+      </Card>
       <Card>
         <CardContent className="flex flex-col gap-3 pt-6">
           <h2 className="text-lg font-semibold">{t('agent.password.title')}</h2>

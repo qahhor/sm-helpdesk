@@ -127,9 +127,11 @@ test('подтверждение удаления в настройках чер
 test('карточка организации: вкладки Обращения, Люди, Каналы, Настройки, вкладка из адреса', async () => {
   const { orgTabsFor, orgTabOf, orgTabHref, orgTabItems } = await import('@/app/[locale]/(agent)/agent/organizations/[orgId]/tabs');
   const client = orgTabsFor('client');
-  expect(client).toEqual(['tickets', 'people', 'channels', 'settings']);
-  // У служебной организации "Неопознанные" ленты каналов нет (сервис orgChannels отдаёт ей null).
+  expect(client).toEqual(['tickets', 'people', 'channels', 'smartup', 'settings']);
+  // У служебной организации "Неопознанные" ленты каналов нет (сервис orgChannels отдаёт ей null), задач Smartup тоже (INT1-3).
   expect(orgTabsFor('service')).toEqual(['tickets', 'people', 'settings']);
+  expect(orgTabOf('smartup', client)).toBe('smartup');
+  expect(orgTabOf('smartup', orgTabsFor('service'))).toBe('tickets');
   expect(orgTabOf(undefined, client)).toBe('tickets');
   expect(orgTabOf('people', client)).toBe('people');
   expect(orgTabOf('settings', client)).toBe('settings');
@@ -139,11 +141,12 @@ test('карточка организации: вкладки Обращения
   expect(orgTabOf('<script>', client)).toBe('tickets');
   expect(orgTabHref('o1', 'tickets')).toBe('/agent/organizations/o1');
   expect(orgTabHref('o1', 'people')).toBe('/agent/organizations/o1?tab=people');
-  const items = orgTabItems('o1', client, { tickets: 'Обращения', people: 'Люди', channels: 'Каналы', settings: 'Настройки' });
+  const items = orgTabItems('o1', client, { tickets: 'Обращения', people: 'Люди', channels: 'Каналы', smartup: 'Задачи Smartup', settings: 'Настройки' });
   expect(items.map((item) => `${item.key} ${item.href} ${item.label}`)).toEqual([
     'tickets /agent/organizations/o1 Обращения',
     'people /agent/organizations/o1?tab=people Люди',
     'channels /agent/organizations/o1?tab=channels Каналы',
+    'smartup /agent/organizations/o1?tab=smartup Задачи Smartup',
     'settings /agent/organizations/o1?tab=settings Настройки',
   ]);
 });

@@ -18,6 +18,7 @@ import { OrgBilling } from './OrgBilling';
 import { OrgChannels } from './OrgChannels';
 import { OrgPeople } from './OrgPeople';
 import { OrgSettings } from './OrgSettings';
+import { OrgSmartupTasks } from './OrgSmartupTasks';
 import { OrgTickets } from './OrgTickets';
 import { orgTabHref, orgTabItems, orgTabOf, orgTabsFor } from './tabs';
 
@@ -94,6 +95,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
             tickets: t('clientCard.tabs.tickets'),
             people: t('clientCard.tabs.people'),
             channels: t('clientCard.tabs.channels'),
+            smartup: t('clientCard.tabs.smartup'),
             settings: t('clientCard.tabs.settings'),
           })}
         />
@@ -161,6 +163,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
         />
       )}
       {tab === 'channels' && channels && <OrgChannels orgId={org.orgId} orgName={org.name} view={channels} />}
+      {tab === 'smartup' && <OrgSmartupTasks staff={staff} orgId={org.orgId} />}
       {tab === 'settings' && <OrgSettings staff={staff} org={org} canManage={canManage} isAdmin={isAdmin} pilot={pilot} />}
       {tab === 'settings' && billing && <OrgBilling staff={staff} orgId={org.orgId} view={billing} query={firstParam(query.bq)?.trim().slice(0, 100) ?? ''} />}
     </RecordPage>

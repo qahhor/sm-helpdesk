@@ -1329,6 +1329,33 @@
           "refreshed": "Snapshot refreshed.",
           "unlinked": "Link removed."
         }
+      },
+      "smartupTasks": {
+        "title": "Smartup tasks",
+        "caption": "Client tasks in the Smartup task manager",
+        "states": {
+          "disabled": "The Smartup task manager is not connected: the Smartup server address and token are required.",
+          "not_linked": "This organization is not linked to a Smartup billing installation. Link it on the Settings tab.",
+          "no_client": "The installation has no client in billing: there is nothing to link tasks to.",
+          "unavailable": "Smartup did not respond. Refresh the page later.",
+          "rate_limited": "Too many requests to Smartup. Try again in {minutes} min."
+        },
+        "open": "Open: {count}",
+        "overdue": "Overdue: {count}",
+        "emptyTitle": "No tasks",
+        "emptyText": "The client has no open tasks and no tasks closed in the last 180 days.",
+        "columns": {
+          "number": "Number",
+          "title": "Task",
+          "status": "Status",
+          "priority": "Priority",
+          "deadline": "Due"
+        },
+        "closed": "Closed",
+        "openOne": "Open",
+        "overdueOne": "Overdue",
+        "noDeadline": "no due date",
+        "capped": "Showing the latest 100 tasks."
       }
     },
     "settings": {
@@ -8079,7 +8106,8 @@
         "tickets": "Tickets",
         "people": "People",
         "channels": "Channels",
-        "settings": "Settings"
+        "settings": "Settings",
+        "smartup": "Smartup tasks"
       },
       "allChannelsLink": "All channels and calls",
       "unidentified": "Unidentified",

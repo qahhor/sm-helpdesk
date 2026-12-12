@@ -3,6 +3,7 @@ import { getEnv } from '@/env';
 import { createMcpClient, type McpCaller } from '@/modules/hdc/api/mcp-client';
 import { LOOPBACK_HOSTS } from '@/security/outbound';
 import { createSmartupBilling } from './smartup';
+import { createSmartupTasks, type TaskDirectory } from './tasks';
 import { type BillingDirectory, BillingUnavailableError } from './types';
 
 // Модуль hdu: выбор биллинга Smartup по окружению (план INT1, шаг INT1-2, решения 0432, 0433). Пара SMARTUP_MCP_URL и
@@ -19,7 +20,7 @@ const disabled: BillingDirectory = {
   },
 };
 
-const shared = globalThis as typeof globalThis & { __hubSmartupMcp?: { key: string; mcp: McpCaller }; __hubTestBilling?: BillingDirectory | null; __hubTestSmartupMcp?: McpCaller | null };
+const shared = globalThis as typeof globalThis & { __hubSmartupMcp?: { key: string; mcp: McpCaller }; __hubTestBilling?: BillingDirectory | null; __hubTestSmartupMcp?: McpCaller | null; __hubTestTasks?: TaskDirectory | null };
 
 /** Клиент сервера MCP Smartup или null, если адрес и токен не заданы. */
 export function smartupMcp(): McpCaller | null {
@@ -41,6 +42,25 @@ export function getBilling(): BillingDirectory {
   return mcp ? createSmartupBilling(mcp) : disabled;
 }
 
+const tasksDisabled: TaskDirectory = {
+  enabled: false,
+  async listForClient() {
+    throw new BillingUnavailableError('not_connected');
+  },
+};
+
+/** Задачи клиента из таск-менеджера Smartup (INT1-3, решение 0434): тот же клиент MCP, без пары переменных выключены. */
+export function getTasks(): TaskDirectory {
+  if (shared.__hubTestTasks) return shared.__hubTestTasks;
+  const mcp = smartupMcp();
+  return mcp ? createSmartupTasks(mcp) : tasksDisabled;
+}
+
+/** Подменяет задачи клиента в тестах. null возвращает настоящую реализацию. */
+export function setTasksForTests(tasks: TaskDirectory | null): void {
+  shared.__hubTestTasks = tasks;
+}
+
 /** Подменяет биллинг в тестах. null возвращает настоящую реализацию. */
 export function setBillingForTests(billing: BillingDirectory | null): void {
   shared.__hubTestBilling = billing;
@@ -53,3 +73,4 @@ export function setSmartupMcpForTests(mcp: McpCaller | null): void {
 
 export { MemoryBilling } from './memory';
 export { type BillingDirectory, type BillingFailure, type BillingInstance, type BillingInstanceSummary, type BillingLicence, BillingUnavailableError } from './types';
+export { type ClientTask, type ClientTasks, MemoryTasks, type TaskDirectory } from './tasks';

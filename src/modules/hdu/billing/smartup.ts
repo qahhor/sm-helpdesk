@@ -34,19 +34,19 @@ const LICENCES_MAX = 200;
 const listShape = noProtoKeys(z.object({ columns: z.array(z.string().max(80)).max(80), rows: z.array(z.array(z.unknown()).max(80)).max(100) }));
 const viewShape = noProtoKeys(z.object({ result: noProtoKeys(z.object({ licenses: z.array(z.array(z.unknown()).max(20)).max(500).optional() }).passthrough()) }));
 
-const text = (value: unknown, max: number): string | null => {
+export const text = (value: unknown, max: number): string | null => {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value).slice(0, max);
   if (typeof value !== 'string') return null;
   // Управляющие знаки из данных Smartup не переносятся.
   const clean = value.replace(/\p{Cc}/gu, ' ').trim();
   return clean ? clean.slice(0, max) : null;
 };
-const positive = (value: unknown): number | null => {
+export const positive = (value: unknown): number | null => {
   const n = typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : value;
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null;
 };
 const count = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000 ? value : null);
-const flag = (value: unknown): boolean | null => (value === true || value === 'Y' || value === 1 ? true : value === false || value === 'N' || value === 0 ? false : null);
+export const flag = (value: unknown): boolean | null => (value === true || value === 'Y' || value === 1 ? true : value === false || value === 'N' || value === 0 ? false : null);
 /** Дата 'ГГГГ-ММ-ДД' или 'ДД.ММ.ГГГГ' (с временем или без) в 'ГГГГ-ММ-ДД'. */
 export function billingDate(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -62,9 +62,10 @@ const tin = (value: unknown): string | null => {
   return t && TIN.test(t) ? t : null;
 };
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 
-function rowsOf(raw: unknown): Row[] {
+/** Строки ответа списка Smartup (columns + rows) объектами по именам колонок; ответ не по договору: bad_response. */
+export function rowsOf(raw: unknown): Row[] {
   const parsed = listShape.safeParse(raw);
   if (!parsed.success) throw new BillingUnavailableError('bad_response');
   const { columns, rows } = parsed.data;

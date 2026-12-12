@@ -132,3 +132,4 @@ export { needsPolicyNotice, safeReturnPath } from './util';
 export { namesOf } from './core/members';
 export { exportAuditNamed, listAuditNamed, type NamedAuditRow } from './api/audit-view';
 export { BILLING_SYNC_BATCH, linkOrgBilling, type OrgBillingSnapshot, type OrgBillingView, orgBillingView, refreshOrgBilling, searchBillingInstances, syncOrgBilling, unlinkOrgBilling } from './api/billing';
+export { type OrgClientTasks, orgClientTasks } from './api/client-tasks';

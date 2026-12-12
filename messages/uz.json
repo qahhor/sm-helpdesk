@@ -1329,6 +1329,33 @@
           "refreshed": "Surat yangilandi.",
           "unlinked": "Boğlaş olindi."
         }
+      },
+      "smartupTasks": {
+        "title": "Smartup vazifalari",
+        "caption": "Smartup vazifa menejeridagi mijoz vazifalari",
+        "states": {
+          "disabled": "Smartup vazifa menejeri ulanmagan: Smartup serveri manzili va tokeni kerak.",
+          "not_linked": "Taşkilot Smartup billingidagi õrnatmaga boğlanmagan. Uni \"Sozlamalar\" yorliğida boğlang.",
+          "no_client": "Billingda õrnatmaning mijozi kõrsatilmagan: vazifalarni boğlab bõlmaydi.",
+          "unavailable": "Smartup javob bermadi. Sahifani keyinroq yangilang.",
+          "rate_limited": "Smartupga sõrovlar juda kõp. {minutes} daqiqadan keyin urinib kõring."
+        },
+        "open": "Oçiq: {count}",
+        "overdue": "Muddati õtgan: {count}",
+        "emptyTitle": "Vazifalar yõq",
+        "emptyText": "Mijozda oçiq vazifalar va oxirgi 180 kunda yopilgan vazifalar yõq.",
+        "columns": {
+          "number": "Raqam",
+          "title": "Vazifa",
+          "status": "Holat",
+          "priority": "Muhimlik",
+          "deadline": "Muddat"
+        },
+        "closed": "Yopilgan",
+        "openOne": "Oçiq",
+        "overdueOne": "Muddati õtgan",
+        "noDeadline": "muddatsiz",
+        "capped": "Oxirgi 100 ta vazifa kõrsatilgan."
       }
     },
     "settings": {
@@ -8079,7 +8106,8 @@
         "tickets": "Murojaatlar",
         "people": "Odamlar",
         "channels": "Kanallar",
-        "settings": "Sozlamalar"
+        "settings": "Sozlamalar",
+        "smartup": "Smartup vazifalari"
       },
       "allChannelsLink": "Barça kanallar va qõnğiroqlar",
       "unidentified": "Aniqlanmaganlar",

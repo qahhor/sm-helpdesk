@@ -68,6 +68,18 @@ test.describe('Customer Care', () => {
   });
 });
 
+test.describe('вкладка "Задачи Smartup"', () => {
+  test.use({ storageState: storageStateOf('l1') });
+
+  test('без подключения Smartup: строка "не подключён", карточка работает (INT1-3)', async ({ page }) => {
+    await page.goto(`/ru/agent/organizations/${await freeOrg()}`);
+    await page.getByRole('main').getByRole('navigation', { name: 'Разделы карточки организации' }).getByRole('link', { name: 'Задачи Smartup' }).click();
+    await expect(page).toHaveURL(/\?tab=smartup$/);
+    await expect(page.getByTestId('org-smartup-tasks')).toHaveAttribute('data-state', 'disabled');
+    await expect(page.getByTestId('org-smartup-tasks')).toContainText('Таск-менеджер Smartup не подключён');
+  });
+});
+
 test.describe('первая линия', () => {
   test.use({ storageState: storageStateOf('l1') });
 

@@ -9,7 +9,7 @@ const moment = (name: string) => timestamp(name, { withTimezone: true });
 
 export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped' | 'waiting';
 /** Канал строки очереди: почта, Telegram и каналы этапа 3 (миграция 0261). */
-export type OutboxChannel = 'email' | 'telegram' | 'whatsapp' | 'webchat' | 'test';
+export type OutboxChannel = 'email' | 'telegram' | 'whatsapp' | 'webchat' | 'test' | 'app';
 
 /** Очередь исходящих (10.5 "outbox", решения 1-3 вехи M4). */
 export const outbox = pgTable('hdn_outbox', {
@@ -132,6 +132,8 @@ export const notificationPrefs = pgTable(
     ...stampColumns,
     // Согласие на уведомления в WhatsApp (веха C5, CH-35, миграция 0278): по умолчанию нет.
     whatsappEnabled: boolean('whatsapp_enabled').notNull().default(false),
+    // Приложение Smartup через сервер Smartup (миграция 0360, план MOB1).
+    appEnabled: boolean('app_enabled').notNull().default(true),
   },
   (table) => [primaryKey({ name: 'hdn_notification_prefs_pk', columns: [table.userId, table.kind] })],
 );

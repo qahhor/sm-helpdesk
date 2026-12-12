@@ -65,6 +65,17 @@ export async function unreadCountTx(actor: PersonActor): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+/** Число непрочитанных человека для события push в приложении Smartup (план MOB1): читает система при отправке. */
+export async function unreadCountOfTx(actor: SystemActor, userId: string): Promise<number> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), isNull(notifications.readOn))),
+  );
+  return rows[0]?.n ?? 0;
+}
+
 /**
  * Страница уведомлений. before: идентификатор последней показанной строки (следующая страница начинается сразу за
  * ней, строки с одинаковым временем не теряются; M4, мелкое 10) или время, как в прежних ссылках.
@@ -150,10 +161,12 @@ export async function emailAllowed(tx: Tx, userId: string, pref: PrefKind): Prom
   return row?.enabled ?? true;
 }
 
-export type Channels = { email: boolean; telegram: boolean; whatsapp: boolean };
+/** app: событие push в приложении Smartup через сервер Smartup (план MOB1); дополнительный канал, письмо не заменяет. */
+export type Channels = { email: boolean; telegram: boolean; whatsapp: boolean; app: boolean };
 
 // WhatsApp (веха C5, CH-35): согласие клиента, по умолчанию нет; прежние формы поле не присылают.
-const channel = z.object({ email: z.boolean(), telegram: z.boolean(), whatsapp: z.boolean().default(false) }).strict();
+// Приложение Smartup (план MOB1): по умолчанию включено; прежние формы поле не присылают.
+const channel = z.object({ email: z.boolean(), telegram: z.boolean(), whatsapp: z.boolean().default(false), app: z.boolean().default(true) }).strict();
 // Клиент: о своих обращениях и об обращениях коллег, почта и Telegram (решение 3 вехи M4b). Портал всегда.
 const clientPrefs = z.object({ own: channel, watched: channel }).strict();
 const staffPrefs = z.object({ staffMention: z.boolean(), staffBreach: z.boolean() }).strict();
@@ -163,12 +176,12 @@ export type StaffPrefs = z.infer<typeof staffPrefs>;
 async function prefChannels(tx: Tx, userId: string, kind: PrefKind): Promise<Channels> {
   const row = (
     await tx
-      .select({ email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled, whatsapp: notificationPrefs.whatsappEnabled })
+      .select({ email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled, whatsapp: notificationPrefs.whatsappEnabled, app: notificationPrefs.appEnabled })
       .from(notificationPrefs)
       .where(and(eq(notificationPrefs.userId, userId), eq(notificationPrefs.kind, kind)))
       .limit(1)
   )[0];
-  return row ?? { email: true, telegram: true, whatsapp: false };
+  return row ?? { email: true, telegram: true, whatsapp: false, app: true };
 }
 
 /** Согласие клиента на сообщения о своих обращениях в WhatsApp (веха C5, CH-35): в транзакции вызывающего. */
@@ -186,32 +199,35 @@ async function telegramActive(userId: string): Promise<boolean> {
  * привязке. О своих обращениях хотя бы один внешний канал: если Telegram не действует, письмо идёт, даже когда
  * почта выключена в настройке (отвязал Telegram или заблокировал бота).
  */
-export async function channelsFor(tx: Tx, userId: string, scope: 'own' | 'watched'): Promise<Channels> {
+export async function channelsFor(tx: Tx, userId: string, scope: 'own' | 'watched', orgId?: string): Promise<Channels> {
   const pref = await prefChannels(tx, userId, scope === 'own' ? 'own_tickets' : 'watched_tickets');
   const telegram = pref.telegram && (await telegramActive(userId));
   const whatsapp = pref.whatsapp && (await contacts().whatsappLinkedManyInTx(tx, [userId])).has(userId);
-  return { email: pref.email || (scope === 'own' && !telegram), telegram, whatsapp };
+  const app = pref.app && orgId !== undefined && (await contacts().appPushLinkedMany([userId], orgId)).has(userId);
+  return { email: pref.email || (scope === 'own' && !telegram), telegram, whatsapp, app };
 }
 
 /**
  * Каналы сразу нескольких получателей события (аудит 23.11.2026, находка A4): настройки одним запросом, действие
  * Telegram одним запросом. Правила те же, что у channelsFor. own: пользователь, для которого обращение своё.
  */
-export async function channelsForMany(tx: Tx, userIds: string[], own: string | null): Promise<Map<string, Channels>> {
+export async function channelsForMany(tx: Tx, userIds: string[], own: string | null, orgId?: string): Promise<Map<string, Channels>> {
   const result = new Map<string, Channels>();
   if (userIds.length === 0) return result;
   const rows = await tx
-    .select({ userId: notificationPrefs.userId, kind: notificationPrefs.kind, email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled, whatsapp: notificationPrefs.whatsappEnabled })
+    .select({ userId: notificationPrefs.userId, kind: notificationPrefs.kind, email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled, whatsapp: notificationPrefs.whatsappEnabled, app: notificationPrefs.appEnabled })
     .from(notificationPrefs)
     .where(and(inArray(notificationPrefs.userId, userIds), inArray(notificationPrefs.kind, ['own_tickets', 'watched_tickets'])));
   const linked = getTelegramBot().enabled ? await contacts().telegramLinkedMany(userIds) : new Set<string>();
   // Привязка WhatsApp читается, только если кто-то из получателей дал согласие (обычно никто: лишнего запроса нет).
   const waLinked = rows.some((row) => row.whatsapp) ? await contacts().whatsappLinkedManyInTx(tx, userIds.filter((id) => rows.some((row) => row.userId === id && row.whatsapp))) : new Set<string>();
+  // Приложение Smartup (план MOB1): учётная запись на сервере организации с настроенным push, одним запросом.
+  const appLinked = orgId === undefined ? new Set<string>() : await contacts().appPushLinkedMany(userIds, orgId);
   for (const userId of userIds) {
     const scope = userId === own ? 'own' : 'watched';
-    const pref = rows.find((row) => row.userId === userId && row.kind === (scope === 'own' ? 'own_tickets' : 'watched_tickets')) ?? { email: true, telegram: true, whatsapp: false };
+    const pref = rows.find((row) => row.userId === userId && row.kind === (scope === 'own' ? 'own_tickets' : 'watched_tickets')) ?? { email: true, telegram: true, whatsapp: false, app: true };
     const telegram = pref.telegram && linked.has(userId);
-    result.set(userId, { email: pref.email || (scope === 'own' && !telegram), telegram, whatsapp: pref.whatsapp && waLinked.has(userId) });
+    result.set(userId, { email: pref.email || (scope === 'own' && !telegram), telegram, whatsapp: pref.whatsapp && waLinked.has(userId), app: pref.app && appLinked.has(userId) });
   }
   return result;
 }
@@ -226,7 +242,7 @@ async function readPrefsIn(tx: Tx, actor: PersonActor): Promise<ClientPrefs | St
 }
 
 async function upsertPref(tx: Tx, userId: string, kind: PrefKind, value: Channels | boolean): Promise<void> {
-  const set = typeof value === 'boolean' ? { emailEnabled: value } : { emailEnabled: value.email, telegramEnabled: value.telegram, whatsappEnabled: value.whatsapp };
+  const set = typeof value === 'boolean' ? { emailEnabled: value } : { emailEnabled: value.email, telegramEnabled: value.telegram, whatsappEnabled: value.whatsapp, appEnabled: value.app };
   await tx
     .insert(notificationPrefs)
     .values({ userId, kind, ...set })

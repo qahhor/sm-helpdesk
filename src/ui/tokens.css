@@ -244,6 +244,10 @@
   --tracking-title: -0.02em;
 
   --spacing-header: 52px;
+  /* Высота окна под шапкой: меню группы рабочего места прокручивается в ней (план U2, шаг U2-3). */
+  --spacing-below-header: calc(100dvh - var(--spacing-header));
+  /* Ширина меню группы рабочего места шире 1280 px, по прототипу Smartup Web (план U2, шаг U2-3). */
+  --spacing-side-nav: 236px;
   --spacing-row: 48px;
   --spacing-control: 40px;
   --spacing-control-small: 36px;

@@ -24,6 +24,15 @@ export const SECTIONS_TRIGGER =
   'hover:bg-header-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-header-foreground/10 ' +
   `${CURRENT_BAR} aria-[current]:after:-bottom-2`;
 
+/**
+ * Группа разделов ссылкой в верхней панели рабочего места от 1024 px (план U2, шаг U2-3; решение 0352): как в прототипе
+ * Smartup Web, текущая группа белая и полужирная с зелёной полосой, остальные приглушены.
+ */
+export const GROUP_TAB =
+  'inline-flex h-control-small items-center rounded-control px-3 text-sm font-medium text-header-foreground/80 outline-none ' +
+  'hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-2 focus-visible:ring-ring ' +
+  `aria-[current]:font-semibold aria-[current]:text-header-foreground ${CURRENT_BAR} aria-[current]:after:-bottom-2`;
+
 /** Значок в тёмной панели рабочего места (поиск, настройки). */
 export const HEADER_ICON =
   'inline-flex size-control shrink-0 items-center justify-center rounded-control outline-none hover:bg-header-foreground/10 ' +

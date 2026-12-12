@@ -4,6 +4,8 @@ import type { StaffRole } from '@/modules/hdu/pref';
 import { AgentHotkeys } from '@/ui/agent/AgentHotkeys';
 import { AgentRoot } from './AgentRoot';
 import { paletteEntries } from './nav-config';
+import { staffNavGroups } from './nav-view';
+import { AgentSideNav } from './StaffNav';
 import { TopBar } from './TopBar';
 
 /**
@@ -68,9 +70,13 @@ export async function AgentShell({
           }}
         />
       )}
-      <main id="main" className="mx-auto flex w-full max-w-dashboard flex-1 flex-col gap-4 px-4 py-4 laptop:px-6">
-        {children}
-      </main>
+      {/* Меню группы слева от 1024 px (план U2, шаг U2-3; решение 0352), справа содержимое страницы. */}
+      <div className="flex w-full flex-1">
+        <AgentSideNav groups={staffNavGroups(all, role, { kbManager, kbCandidates })} label={ta('nav.sideMenu')} />
+        <main id="main" className="mx-auto flex w-full min-w-0 max-w-dashboard flex-1 flex-col gap-4 px-4 py-4 laptop:px-6">
+          {children}
+        </main>
+      </div>
     </AgentRoot>
   );
 }

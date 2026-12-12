@@ -1035,6 +1035,7 @@
   "agent": {
     "nav": {
       "sections": "Разделы",
+      "sideMenu": "Меню раздела",
       "settings": "Настройки",
       "search": "Поиск и команды",
       "searchTitle": "Поиск и команды: Ctrl+K или F2",

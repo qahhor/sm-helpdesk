@@ -13,6 +13,11 @@
   --logo-mask: url(/brand/logo/smartup-logo-dark-bg.png);
   /* Облёт выходит за надпись справа на 1,2 высоты: место под него, как отступ логотипа в шапке Smartup Web */
   margin-inline-end: calc(var(--h) * 1.2);
+  /* Уже 1024 px в шапке места под облёт нет: панель помещается в экран от 360 px без прокрутки вбок (волна 5,
+     задача 1). Тез раз в несколько минут пролетает над соседней кнопкой и нажатиям не мешает. */
+  @variant max-laptop {
+    margin-inline-end: 0;
+  }
 }
 .live-logo{position:relative;display:block;height:var(--h);width:calc(var(--h)*3.466);flex:none}
 .live-logo .live-logo-mark{position:absolute;left:0;top:0;width:var(--h);height:var(--h);overflow:hidden;transform-origin:50% 50%}

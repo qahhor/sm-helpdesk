@@ -1035,6 +1035,7 @@
   "agent": {
     "nav": {
       "sections": "Bõlimlar",
+      "sideMenu": "Bõlim menyusi",
       "settings": "Sozlamalar",
       "search": "Qidiruv va buyruqlar",
       "searchTitle": "Qidiruv va buyruqlar: Ctrl+K yoki F2",

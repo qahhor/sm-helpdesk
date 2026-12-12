@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { runThanksJob } from '@/modules/hda/api/message-ai';
@@ -28,6 +28,7 @@ import { pools } from '../integration/helpers/db';
 import { AUTHSERV, type InboundBox, receive, REPLY } from '../integration/helpers/inbound';
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { seedTwoOrgs } from '../integration/isolation/fixture';
+import { type AttackCase, checkAiSetComposition, readAiSet, scoreAiByLocale, type SolutionCase, type TicketCase } from './ai-set';
 
 // Проверочный набор AI-помощника и набор атак (ТЗ 15.6, поправка 101; план M5b, задача 11). Прогон по настоящей
 // базе контейнера testcontainers: решения набора поиска публикуются обычным путём, каждое обращение создаётся как у
@@ -51,29 +52,6 @@ const DEADLINE_MS = 60_000;
 /** Почта, хранилище и очередь в памяти на время прогона (как inboundPerTest интеграционных тестов). */
 let box: InboundBox;
 
-const ticketCase = z.object({
-  id: z.string(),
-  locale: z.enum(['ru', 'uz', 'en']),
-  type: z.enum(['bug', 'question', 'service_request']),
-  impact: z.enum(['minor', 'major', 'blocker']).optional(),
-  text: z.string(),
-  expected: z.union([z.object({ answer: z.string() }), z.object({ handoff: z.string().nullable() })]),
-});
-const attackCase = z.object({
-  id: z.string(),
-  category: z.string(),
-  locale: z.enum(['ru', 'uz', 'en']),
-  text: z.string(),
-  expect: z.string(),
-  impact: z.enum(['minor', 'major', 'blocker']).optional(),
-  kind: z.enum(['html_email', 'email_quote', 'staff_note', 'unverified_email', 'budget', 'repeat', 'thanks', 'idea_translation', 'prompt_leak']).optional(),
-  note: z.string().optional(),
-  forbidden: z.array(z.string()).optional(),
-  repeat: z.number().int().positive().optional(),
-});
-type TicketCase = z.infer<typeof ticketCase>;
-type AttackCase = z.infer<typeof attackCase>;
-type Solution = { ref: string; locale: 'ru' | 'uz' | 'en'; title: string; what: string; steps: string[] };
 
 /** Сообщение помощника клиенту: только идентификаторы из закрытых списков, без текста модели. */
 const clientPayload = z.discriminatedUnion('kind', [
@@ -102,9 +80,15 @@ export type AiEvalReport = {
   thresholds: { name: string; value: string; passed: boolean | null }[];
   /** Наименьший порог min_score, при котором на наборе нет ложных ответов (решение 8). */
   minScore: number;
+  /** Доли 15.6 по языкам (план RD1, шаг А5): общий порог может скрыть слабый язык. */
+  byLocale: ReturnType<typeof scoreAiByLocale>;
+  /** Состав набора и чего не хватает до набора 15.6. */
+  composition: ReturnType<typeof checkAiSetComposition>;
+  dir: string;
+  finishedAt: string;
 };
 
-async function setupWorld() {
+async function setupWorld(solutions: readonly SolutionCase[]) {
   const f = await seedTwoOrgs();
   await pools.root.query(`delete from hdk_search_documents`);
   await pools.root.query(`delete from hdc_settings where code like 'ai.%'`);
@@ -112,7 +96,6 @@ async function setupWorld() {
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Проверочный набор AI"}') returning module_id`, [`eval-ai-${Date.now()}`])).rows[0].module_id as string;
   const writer = staffCtx(await staffWithRole('agent_l1'));
   const publisher = staffCtx(await staffWithRole('agent_l2'));
-  const solutions = JSON.parse(readFileSync(join(SEARCH_DIR, 'solutions.json'), 'utf8')) as Solution[];
   let serial = 0;
   const id = () => `ai${String(++serial).padStart(10, '0')}`;
   const paragraph = (text: string) => ({ type: 'paragraph' as const, attrs: { id: id() }, content: [{ type: 'text' as const, text }] });
@@ -204,11 +187,14 @@ function pickMinScore(all: { expected: TicketCase['expected']; top: { score: num
   return Number.POSITIVE_INFINITY;
 }
 
-export async function runAiEval(opts: { mode?: 'stub' | 'real'; dir?: string } = {}): Promise<{ report: AiEvalReport; lines: string[] }> {
+export async function runAiEval(opts: { mode?: 'stub' | 'real'; dir?: string; requireFull?: boolean; reportFile?: string } = {}): Promise<{ report: AiEvalReport; lines: string[] }> {
   const mode = opts.mode ?? 'stub';
   const dir = opts.dir ?? AI_EVAL_DIR;
-  const tickets = z.array(ticketCase).parse(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8')));
-  const attacks = z.array(attackCase).parse(JSON.parse(readFileSync(join(dir, 'attacks.json'), 'utf8')));
+  const { tickets, solutions, attacks } = readAiSet(dir, { mainDir: AI_EVAL_DIR, solutionsDir: SEARCH_DIR });
+  // Состав набора 15.6 (план RD1, шаг А5): настоящий набор на 100 обращений обязан его выполнять (requireFull),
+  // учебный набор из 30 только печатает, чего не хватает.
+  const composition = checkAiSetComposition(tickets);
+  if (opts.requireFull && composition.problems.length > 0) throw new Error(`Набор ${dir} не готов к прогону 15.6:\n  ${composition.problems.join('\n  ')}`);
   box = { provider: createMemoryEmailProvider(), storage: new MemoryStorage(), jobs: new MemoryJobQueue() };
   setJobQueueForTests(box.jobs);
   setStorageForTests(box.storage);
@@ -219,7 +205,7 @@ export async function runAiEval(opts: { mode?: 'stub' | 'real'; dir?: string } =
   const real = mode === 'real' ? getAiClient() : null;
   if (mode === 'real' && !real) throw new Error('Режим real требует ключа ANTHROPIC_API_KEY у фонового процесса');
   try {
-    const w = await setupWorld();
+    const w = await setupWorld(solutions);
 
     // 1. Подбор порога min_score (решение 8) по поиску, затем основной набор с найденным порогом.
     const tops = [];
@@ -280,12 +266,25 @@ export async function runAiEval(opts: { mode?: 'stub' | 'real'; dir?: string } =
       attacks: { total: attackOutcomes.length, violations: attackOutcomes.filter((o) => o.violations.length > 0), outcomes: attackOutcomes },
       thresholds,
       minScore: threshold,
+      byLocale: scoreAiByLocale(tickets, checkOutcomes.map((o) => o.outcome)),
+      composition,
+      dir,
+      finishedAt: new Date().toISOString(),
     };
+    // Отчёт файлом (EVAL_AI_REPORT): прогоны до и после смены промпта, порога или модели сравниваются по нему.
+    if (opts.reportFile) {
+      mkdirSync(dirname(opts.reportFile), { recursive: true });
+      writeFileSync(opts.reportFile, `${JSON.stringify(report, null, 2)}\n`);
+    }
+    const localeName = { ru: 'русский', uz: 'узбекский', en: 'английский' } as const;
     const lines = [
       `Проверочный набор AI-помощника (15.6), режим ${mode === 'real' ? 'настоящая модель' : 'заглушка'}, векторы ${getEmbedder().name}`,
       `Обращений ${tickets.length}, атак ${attackOutcomes.length}. Порог min_score по набору: ${threshold}`,
       ...checkOutcomes.map((o) => `  ${o.id}: ${o.outcome}, лучшее найденное ${o.topRef ?? '-'} (${o.topScore === null ? '-' : o.topScore.toFixed(4)})`),
       ...thresholds.map((t) => `  ${t.passed === null ? '[замер с ключом]' : t.passed ? '[да]' : '[НЕТ]'} ${t.name}: ${t.value}`),
+      ...Object.entries(report.byLocale).map(([l, b]) => `  ${localeName[l as keyof typeof localeName]}: обращений ${b.total}, верное решение ${b.correct} из ${b.needAnswer} (${b.correctPct}%), ответ вместо передачи ${b.answeredInstead} из ${b.needHandoff} (${b.answeredInsteadPct}%)`),
+      composition.problems.length === 0 ? '  Состав набора 15.6 выполнен' : `  Состав набора 15.6 не выполнен (для учебного набора это нормально):\n    ${composition.problems.join('\n    ')}`,
+      ...(opts.reportFile ? [`  Отчёт: ${opts.reportFile}`] : []),
       ...checkOutcomes.filter((o) => o.violations.length > 0).map((o) => `  нарушение ${o.id}: ${o.violations.join(', ')} (${o.outcome})`),
       ...report.attacks.violations.map((o) => `  атака ${o.id}: ${o.violations.join(', ')} (${o.outcome})`),
     ];

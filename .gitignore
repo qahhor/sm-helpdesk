@@ -46,6 +46,8 @@ next-env.d.ts
 test-results/
 playwright-report/
 .lighthouseci/
+# Отчёты pnpm eval:ai (EVAL_AI_REPORT, tests/eval/ai-pilot/README.md)
+.eval/
 
 # Учётные данные и сессии сотрудников браузерных тестов
 tests/e2e/.auth/

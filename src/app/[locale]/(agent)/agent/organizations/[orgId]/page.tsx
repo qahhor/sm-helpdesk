@@ -25,7 +25,7 @@ import { orgTabHref, orgTabItems, orgTabOf, orgTabsFor } from './tabs';
 export const generateMetadata = localizedTitle('agent.orgs.title');
 
 const ERRORS = new Set(['stale_session', 'forbidden', 'not_found', 'invalid_input', 'already_member', 'rate_limited', 'phone_taken', 'phone_invalid']);
-const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'chatEnabled', 'chatDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared']);
+const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'chatEnabled', 'chatDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared', 'smartupSaved']);
 /** Итог действий с доменами почты: свои тексты в orgs.domains. */
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
@@ -33,7 +33,7 @@ const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
 const BILLING_ERRORS = new Set(['billing_taken', 'billing_unavailable', 'rate_limited', 'not_found', 'forbidden', 'invalid_input']);
 const BILLING_DONE = { billingLinked: 'linked', billingRefreshed: 'refreshed', billingUnlinked: 'unlinked' } as const;
 /** Сотрудники, которые заводят обращение за клиента (страница /agent/tickets/new). */
-const TICKET_WRITERS = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
+const TICKET_WRITERS = new Set(['agent_l1', 'agent_l2', 'care', 'admin', 'sales']);
 
 // Карточка организации в рабочем месте (FR-ID-13, FR-ADM-02; образец "Карточка" ТЗ 8.11; аудит 08.12.2026, Н-16;
 // решение 0306): шаблон RecordPage, вкладки "Обращения" (по умолчанию), "Люди", "Каналы" (лента "Все каналы" вехи C7,

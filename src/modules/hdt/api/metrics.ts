@@ -77,7 +77,22 @@ export function canReviewCsat(ctx: StaffContext): boolean {
   return ctx?.actor?.type === 'staff' && REVIEW_ROLES.includes(ctx.actor.staffRole);
 }
 
-const periodInput = z.object({ period: noProtoKeys(z.unknown()).optional(), from: noProtoKeys(z.unknown()).optional(), to: noProtoKeys(z.unknown()).optional(), noProblems: noProtoKeys(z.unknown()).optional() });
+const periodInput = z.object({
+  period: noProtoKeys(z.unknown()).optional(),
+  from: noProtoKeys(z.unknown()).optional(),
+  to: noProtoKeys(z.unknown()).optional(),
+  noProblems: noProtoKeys(z.unknown()).optional(),
+  line: noProtoKeys(z.unknown()).optional(),
+});
+/**
+ * Срез поддержки или продаж (EXT1-5, решение 0348): показатели поддержки без обращений продаж, у продаж свои.
+ * Не задано: роль продаж видит свои, остальные поддержку.
+ */
+export const metricsLineOf = (ctx: StaffContext, input: unknown): 'support' | 'sales' => {
+  const value = typeof input === 'object' && input !== null ? (input as { line?: unknown }).line : undefined;
+  if (value === 'sales' || value === 'support') return value;
+  return ctx.actor.staffRole === 'sales' ? 'sales' : 'support';
+};
 /** Фильтр "без известных проблем" (FR-KP-13): галочка формы или true. */
 const withoutProblemsOf = (input: unknown): boolean => {
   const value = typeof input === 'object' && input !== null ? (input as { noProblems?: unknown }).noProblems : undefined;
@@ -125,6 +140,8 @@ export type MetricsView = {
   period: Period;
   /** Обращения, привязанные к известным проблемам, исключены (FR-KP-13). */
   withoutProblems: boolean;
+  /** Срез поддержки или продаж (EXT1-5). */
+  line: 'support' | 'sales';
   timeZone: string;
   overview: MetricsOverview;
   sources: { source: string; count: number; percent: number | null }[];
@@ -174,7 +191,8 @@ export async function getMetrics(ctx: StaffContext, input: unknown, now: Date = 
   requireStaff(ctx);
   const { period, config } = await resolvePeriod(ctx, input, now);
   const withoutProblems = withoutProblemsOf(input);
-  const range: Range = { from: period.from, to: period.to, withoutProblems };
+  const line = metricsLineOf(ctx, input);
+  const range: Range = { from: period.from, to: period.to, withoutProblems, line };
   const { bySource, finished, responded, resolved, events, low } = await withActor(ctx.actor, async (tx) => {
     const resolvedRows = await resolvedRowsTx(tx, range, METRICS_ROW_CAP + 1);
     return {
@@ -219,6 +237,7 @@ export async function getMetrics(ctx: StaffContext, input: unknown, now: Date = 
   return {
     period,
     withoutProblems,
+    line,
     timeZone: config.calendar.timeZone,
     overview: overviewOf(
       counters,
@@ -310,7 +329,7 @@ export async function getMetricsBreakdown(ctx: StaffContext, input: unknown, now
   const data = parseInput(breakdownInput, input ?? {});
   const { period } = await resolvePeriod(ctx, data, now);
   const pages = data.pages ?? 1;
-  const found = await breakdownItems(ctx, { from: period.from, to: period.to }, data.by, now, pages * BREAKDOWN_PAGE, data.locale ?? 'ru');
+  const found = await breakdownItems(ctx, { from: period.from, to: period.to, line: metricsLineOf(ctx, data) }, data.by, now, pages * BREAKDOWN_PAGE, data.locale ?? 'ru');
   return { period, pages, ...found };
 }
 
@@ -394,7 +413,7 @@ export async function exportMetrics(ctx: StaffContext, input: unknown, now: Date
   const { period, config } = await resolvePeriod(ctx, data, now);
   const limit = await consumeRateLimit(rateKey('metrics-export:user', ctx.actor.userId), RATE_RULES.metricsExportPerUser, now);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
-  const range: Range = { from: period.from, to: period.to };
+  const range: Range = { from: period.from, to: period.to, line: metricsLineOf(ctx, data) };
   const zone = config.calendar.timeZone;
   let rows: CsvValue[][];
   let truncated = false;
@@ -698,7 +717,8 @@ export async function pilotSummary(ctx: StaffContext, input: unknown, now: Date 
   });
   if (orgs.length === 0) return { period, timeZone: config.calendar.timeZone, orgCount: 0, orgs: [], rows: [], rule83: null };
   const orgIds = orgs.map((org) => org.orgId);
-  const range: Range = { from: period.from, to: period.to };
+  // Пилот поддержки: обращения линии продаж в его показатели не входят (EXT1-5, решение 0348).
+  const range: Range = { from: period.from, to: period.to, line: 'support' };
   const c = await withActor(ctx.actor, (tx) => pilotCountersTx(tx, range, orgIds, now));
   const runs = await pilotRunStats(ctx, { from: period.from, to: period.to, orgIds });
   const knowledge = await knowledgeShare(ctx, range, orgIds);

@@ -25,7 +25,7 @@ export { isHdhError } from '../error';
 export type { CallFilter };
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.calls' };
-const LINE_ROLES: StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin'];
+const LINE_ROLES: StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'];
 /** Роли линии: кому виден блок звонков в карточках (план C7, решение 10). */
 export { LINE_ROLES };
 

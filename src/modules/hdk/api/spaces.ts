@@ -42,9 +42,10 @@ import {
   spaceTextsTx,
   updateSpaceTx,
 } from '../core/spaces';
+import { deleteHelpSiteTx, helpSiteOfSpaceCodeTx, upsertHelpSiteTx } from '../core/help-sites';
 import { HdkError } from '../error';
 import { policyFormSchema, policyFromForm, reviewPeriodSchema } from '../policy';
-import { type ApprovalPolicy, kbArticles } from '../schema';
+import { type ApprovalPolicy, HELP_SITE_ACCENTS, type HelpSiteAccent, kbArticles } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
   defaultRoleLevels,
@@ -56,6 +57,7 @@ import {
   SPACE_AUDIENCES,
   SPACE_CODE_PATTERN,
   SPACE_CODES,
+  HELP_SITE_CODE_PATTERN,
   SECTION_DESCRIPTION_MAX,
   SPACE_DESCRIPTION_MAX,
   SPACE_NAME_MAX,
@@ -105,6 +107,8 @@ export type SectionArticles = {
 };
 
 const HELP_SPACE_CODE: (typeof SPACE_CODES)[0] = 'help';
+/** Пространства по умолчанию, которые открытыми не бывают (решение 0347). */
+const CLOSED_DEFAULT_SPACES = SPACE_CODES.filter((code) => code !== HELP_SPACE_CODE);
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -130,8 +134,9 @@ const names = z.strictObject({ ru: name, uz: name.optional(), en: name.optional(
 const description = z.string().trim().max(SPACE_DESCRIPTION_MAX);
 const levelValue = z.int().min(KB_LEVELS.none).max(KB_LEVEL_MAX);
 
-// Аудитория public до вехи K2 только у Справки (решения 0188, пункт 5, и 0199; база отклоняет её же триггером
-// t_hdk_spaces_no_public): экран Справки передаёт её аудиторию без изменения (решение 0193, пункт 3). Снять в K2.
+// Аудитория public: у Справки и у новых пространств, которые становятся отдельной справкой (EXT1-4d, решение 0347;
+// прежнее правило "только Справка" из решений 0188 и 0199 снято, триггер базы снят в K2 миграцией 0164). Пространства
+// по умолчанию для клиентов и сотрудников открытыми не становятся.
 const saveSpaceInput = z
   .strictObject({
     code,
@@ -150,7 +155,7 @@ const saveSpaceInput = z
       .optional(),
     position: z.int().min(0).max(10_000).optional(),
   })
-  .refine((data) => data.maxAudience !== 'public' || data.code === HELP_SPACE_CODE);
+  .refine((data) => data.maxAudience !== 'public' || !(CLOSED_DEFAULT_SPACES as readonly string[]).includes(data.code));
 const roleLevelInput = z.strictObject({ code, role: z.enum(KB_SPACE_ROLES), level: levelValue });
 const memberLevelInput = z.strictObject({ code, userId: z.uuid(), level: levelValue.nullable() });
 // Описание раздела (план IMP2, решение 10): пустая строка снимает описание языка; поля нет: описание не меняется.
@@ -617,4 +622,49 @@ export async function saveSpaceSettings(ctx: StaffContext, input: unknown): Prom
   requireStaff(ctx);
   const data = parse(settingsInput, input);
   await changeSettings(ctx, data.code, [{ approvalPolicy: policyFromForm(data.policy) }, { aiVisible: data.aiVisible }, { reviewPeriodDays: data.reviewPeriodDays }]);
+}
+
+// --- EXT1-4d: отдельная справка пространства (KX-2; миграция 0327, решение 0347). Заводит и меняет менеджер
+// пространства (уровень 5), только у открытого пространства. Журнал kb.help_site_changed: прежнее и новое значение. ---
+
+export type HelpSiteSettings = { code: string; accent: HelpSiteAccent };
+
+const helpSiteInput = z.strictObject({
+  code,
+  site: z.strictObject({ code: z.string().regex(HELP_SITE_CODE_PATTERN), accent: z.enum(HELP_SITE_ACCENTS) }).nullable(),
+});
+
+/** Справка пространства для экрана настроек; нет справки или не видно: null. */
+export async function helpSiteOfSpace(ctx: StaffContext, input: unknown): Promise<HelpSiteSettings | null> {
+  requireStaff(ctx);
+  const data = parse(z.strictObject({ code }), input);
+  return withActor(ctx.actor, async (tx) => {
+    const site = await helpSiteOfSpaceCodeTx(tx, data.code);
+    return site ? { code: site.code, accent: site.accent } : null;
+  });
+}
+
+/** Завести, изменить (site) или убрать (null) отдельную справку пространства. Адрес занят: conflict. */
+export async function saveHelpSite(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(helpSiteInput, input);
+  requireFresh(ctx);
+  try {
+    await withActor(ctx.actor, async (tx) => {
+      const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+      if (data.site) {
+        // Справка только у открытого пространства, и не у общей Справки: её главная /{язык}/kb.
+        if (space.maxAudience !== 'public' || data.code === HELP_SPACE_CODE) throw new HdkError('invalid_input');
+        const { siteId, before } = await upsertHelpSiteTx(tx, space.spaceId, data.site);
+        await writeAudit(tx, { action: 'kb.help_site_changed', objectType: 'kb_space', objectId: space.spaceId, diff: { site: siteId, from: before, to: data.site } });
+        return;
+      }
+      const removed = await deleteHelpSiteTx(tx, space.spaceId);
+      if (removed) await writeAudit(tx, { action: 'kb.help_site_changed', objectType: 'kb_space', objectId: space.spaceId, diff: { site: removed.siteId, from: { code: removed.code }, to: null } });
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    // 23505: адрес справки уже у другого пространства.
+    mapDbError(error, ['23505']);
+  }
 }

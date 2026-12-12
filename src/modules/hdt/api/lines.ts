@@ -1,8 +1,8 @@
 import 'server-only';
 import { readSetting, wakeAutomation } from '@/modules/hdc/api';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
-import { lastL1SenderTx, returnToL1Tx, transferToL2Tx } from '../core/lines';
-import { parseInput, returnInput, transferInput } from '../input';
+import { lastL1SenderTx, returnToL1Tx, transferSalesTx, transferToL2Tx } from '../core/lines';
+import { parseInput, returnInput, salesTransferInput, transferInput } from '../input';
 import type { StaffActionOptions } from './agent';
 import { PICKUP_SETTING } from '../pref';
 
@@ -23,4 +23,10 @@ export async function returnToL1(ctx: StaffContext, input: unknown, opts: StaffA
   await returnToL1Tx(ctx.actor, data.number, data.explanation, sender, { byRule: opts.byMacro === true });
   // Возврат из "В разработке" меняет статус и пишет событие: разбор событий будится сразу, как у остальных действий.
   await wakeAutomation();
+}
+
+/** Передать в продажи или вернуть поддержке с пояснением (EXT1-5, решение 0348). */
+export async function transferSales(ctx: StaffContext, input: unknown): Promise<void> {
+  const data = parseInput(salesTransferInput, input);
+  await transferSalesTx(ctx.actor, data.number, data.to, data.explanation);
 }

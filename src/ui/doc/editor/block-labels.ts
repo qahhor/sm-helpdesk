@@ -2,7 +2,7 @@
 // agent.kb.blocks и agent.kb.paste; страница собирает их этой функцией и передаёт редактору готовыми строками (функции
 // не переходят из серверной страницы в клиентский компонент, поэтому числа подставляет редактор по образцу {count}).
 
-const KEYWORD_KEYS = ['step', 'calloutWarning', 'calloutInfo', 'table', 'image', 'video', 'codeBlock', 'details', 'articleLink', 'reusableBlock'] as const;
+const KEYWORD_KEYS = ['step', 'calloutWarning', 'calloutInfo', 'table', 'image', 'video', 'codeBlock', 'details', 'articleLink', 'reusableBlock', 'tabs', 'columns'] as const;
 const BLOCK_KEYS = [
   'codeBlock',
   'details',
@@ -19,6 +19,12 @@ const BLOCK_KEYS = [
   'captionPrompt',
   'slashMenu',
   'slashEmpty',
+  // EXT1-4b: вкладки и колонки.
+  'tabs',
+  'columns',
+  'addTab',
+  'removeTab',
+  'tabTitle',
 ] as const;
 type PasteLabel = 'pasteDropped' | 'pasteTooLarge' | 'pasteUploading' | 'pasteFailed';
 

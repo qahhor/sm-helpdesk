@@ -10,7 +10,7 @@ import { lineTransfers, tickets } from '../schema';
 import { addWorkingMinutes } from '../sla';
 import { pickupMinutes } from '../util';
 import { assertCanWrite, changeAssigneeTx, changeStatusTx, flushTicketTx, lockAgentTicket, recordChange, stageTicket } from './agent-actions';
-import { calendarFor } from './sla';
+import { calendarFor, salesSlaMinutes } from './sla';
 
 // Модуль hdt, слой core: передача между линиями (FR-LINE-03..07; план M3, задача 9). Передача и возврат одной
 // транзакцией: очередь обращения, строка передачи, внутреннее событие "queue" с запиской, запись журнала.
@@ -30,7 +30,7 @@ async function dbNow(tx: Tx): Promise<Date> {
 export async function transferToL2Tx(actor: StaffActor, number: number, note: TransferNote, pickupSetting: unknown): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     if (ticket.queue !== 'l1' || !TRANSFERABLE_STATUSES.includes(ticket.status)) throw new HdtError('transition_refused');
     const config = await readSlaConfig(tx);
     const minutes = pickupMinutes(ticket.priority, pickupSetting, config.policies[ticket.priority].firstResponseMinutes);
@@ -88,8 +88,9 @@ export async function returnToL1Tx(
 ): Promise<void> {
   if (!(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdtError('forbidden');
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
-    if (ticket.queue === 'l1' || ticket.status === 'resolved' || ticket.status === 'closed') throw new HdtError('transition_refused');
+    const ticket = await lockAgentTicket(tx, number, actor);
+    // Обращение продаж поддержке передаёт transferSalesTx (EXT1-5): без возврата "тому, кто передавал".
+    if (ticket.queue === 'l1' || ticket.queue === 'sales' || ticket.status === 'resolved' || ticket.status === 'closed') throw new HdtError('transition_refused');
     const [last] = await tx
       .select({ byUser: lineTransfers.byUser })
       .from(lineTransfers)
@@ -105,5 +106,27 @@ export async function returnToL1Tx(
     // Имя прочитано до транзакции. Если за это время обращение передавал кто-то другой, событие пишется без имени.
     if (last && last.byUser !== ticket.assigneeId) await changeAssigneeTx(tx, actor, ticket, last.byUser, sender?.userId === last.byUser ? sender.name : null);
     await flushTicketTx(tx, ticket);
+  });
+}
+
+/**
+ * Передать в продажи или вернуть поддержке на первую линию (EXT1-5, решение 0348), с пояснением. В продажи передаёт
+ * поддержка из своей линии, срок "взять в работу" равен сроку первого ответа продаж; поддержке передают продажи,
+ * Customer Care и администратор. Исполнитель снимается: обращение ждёт линию в её очереди. Событие для AI-сотрудника
+ * не пишется: он разбирает передачи на вторую линию.
+ */
+export async function transferSalesTx(actor: StaffActor, number: number, to: 'sales' | 'l1', explanation: string): Promise<void> {
+  assertCanWrite(actor);
+  await withActor(actor, async (tx) => {
+    const ticket = await lockAgentTicket(tx, number, actor);
+    const from = ticket.queue as Queue;
+    if ((to === 'sales') === (from === 'sales') || !TRANSFERABLE_STATUSES.includes(ticket.status)) throw new HdtError('transition_refused');
+    const pickupDueOn = to === 'sales' ? addWorkingMinutes(await dbNow(tx), await salesSlaMinutes(tx), (await readSlaConfig(tx)).calendar) : null;
+    stageTicket(ticket, { queue: to }, { sla: true });
+    if (ticket.assigneeId) await changeAssigneeTx(tx, actor, ticket, null, null);
+    await flushTicketTx(tx, ticket);
+    await tx.insert(lineTransfers).values({ ticketId: ticket.ticketId, fromLine: from, toLine: to, explanation, byUser: actor.userId, pickupDueOn });
+    await recordChange(tx, actor, ticket, { kind: 'queue', payload: { from, to, explanation }, audit: 'ticket.line_transferred' });
+    ticket.queue = to;
   });
 }

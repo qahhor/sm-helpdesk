@@ -46,6 +46,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/metrics/lines`, path: '/ru/agent/metrics/lines', who: 'admin', walk: true },
   { route: `${A}/metrics/channels`, path: '/ru/agent/metrics/channels', who: 'admin' },
   { route: `${A}/metrics/ai`, path: '/ru/agent/metrics/ai', who: 'admin' },
+  { route: `${A}/metrics/nps`, path: '/ru/agent/metrics/nps', who: 'admin' },
   { route: `${A}/metrics/knowledge`, path: '/ru/agent/metrics/knowledge', who: 'admin' },
   // Известные проблемы (веха M5c): последняя проблема базы браузерных тестов, если её нет, "не найдено".
   { route: `${A}/announcements`, path: '/ru/agent/announcements', who: 'admin' },

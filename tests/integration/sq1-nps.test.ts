@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { answerNps, exportNps, getNpsMetrics, NPS_EXPORT_COLUMNS, npsPrompt, orgNps, postponeNps, saveNpsReview } from '@/modules/hdt/api';
+import { answerNps, buildCsv, exportNps, getNpsMetrics, npsPrompt, orgNps, postponeNps, saveNpsReview } from '@/modules/hdt/api';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -21,7 +21,6 @@ const memberSince = (where: string, daysAgo: number) =>
 
 const rows = (userId: string) =>
   pools.root.query(`select state, score, comment, channel, postpone_count, postponed_until is not null as has_until from hdt_nps_responses where user_id = $1 order by created_on`, [userId]).then((r) => r.rows);
-const HEADER = Object.fromEntries(NPS_EXPORT_COLUMNS.map((key) => [key, key])) as Record<(typeof NPS_EXPORT_COLUMNS)[number], string>;
 
 describe('окно опроса', () => {
   test('новый участник не видит опрос первые 30 дней', async () => {
@@ -133,8 +132,10 @@ describe('показатели и разбор', () => {
 
   test('выгрузка CSV: срез по организациям, запись в журнале', async () => {
     await answerNps(await clientCtx(f.bUser), { score: 6, comment: '=HYPERLINK("x")' });
-    await expect(exportNps(staffCtx(f.l1), { period: '7' }, HEADER)).rejects.toMatchObject({ code: 'forbidden' });
-    const { csv } = await exportNps(staffCtx(f.care), { period: '7' }, HEADER);
+    await expect(exportNps(staffCtx(f.l1), { period: '7' })).rejects.toMatchObject({ code: 'forbidden' });
+    const out = await exportNps(staffCtx(f.care), { period: '7' });
+    expect(out.rows.map((row) => [row[1], row[4], row[5]])).toEqual([[f.orgB.name, 6, 'detractor']]);
+    const csv = buildCsv(out.columns, out.rows);
     expect(csv).toContain(f.orgB.name);
     expect(csv).toContain(`'=HYPERLINK`);
     const audit = await pools.root.query(`select diff from hdc_audit_log where action = 'metrics.exported' and actor_id = $1`, [f.care.userId]);

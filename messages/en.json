@@ -301,6 +301,21 @@
         "problems": "What we already know about and are fixing",
         "announcements": "Support news and updates",
         "idea": "What would make Smartup easier to use"
+      },
+      "nps": {
+        "title": "Your opinion of Smartup",
+        "question": "How likely are you to recommend Smartup to a colleague or partner?",
+        "scale": "0 - definitely not, 10 - definitely yes",
+        "comment": "What mattered most for your score? (optional)",
+        "submit": "Send",
+        "later": "Ask me later",
+        "thanks": "Thank you! Your answer helps us improve.",
+        "errors": {
+          "score": "Choose a score from 0 to 10.",
+          "already_rated": "You have already answered this survey. Thank you!",
+          "invalid_input": "Could not save the answer. Check the score and try again.",
+          "forbidden": "The survey is not available in this organization."
+        }
       }
     },
     "nav": {
@@ -1278,7 +1293,10 @@
       },
       "info": "Details",
       "ticketsCaption": "Tickets of the organization, newest first",
-      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here."
+      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here.",
+      "nps": "NPS, last 90 days",
+      "npsValue": "{index, number, ::sign-except-zero} ({count, plural, one {# answer} other {# answers}})",
+      "npsNone": "No answers"
     },
     "settings": {
       "title": "Settings",
@@ -1694,7 +1712,8 @@
           "problem": "Known problem",
           "known_problem": "Known problem",
           "announcement": "Announcement",
-          "call": "Call"
+          "call": "Call",
+          "nps_response": "NPS answer"
         },
         "actionGroups": {
           "tickets": "Tickets",
@@ -2102,6 +2121,9 @@
             "recording_listened": "Call recording listened to",
             "transcript_requested": "Transcript requested",
             "transcript_read": "Transcript text opened"
+          },
+          "nps": {
+            "reviewed": "NPS answer review note written"
           }
         },
         "words": {
@@ -4962,7 +4984,8 @@
         "low_ratings": "Low ratings",
         "requests": "Requests of the period",
         "channels": "Channels",
-        "truncated": "The first {count} rows are shown, the period has more. Narrow the period."
+        "truncated": "The first {count} rows are shown, the period has more. Narrow the period.",
+        "nps": "NPS answers"
       },
       "csv": {
         "columns": {
@@ -5001,7 +5024,11 @@
           "firstResponseAverage": "Average first response, working minutes",
           "paidMessages": "Paid messages",
           "costUsd": "Costs, US dollars",
-          "tickets": "Requests"
+          "tickets": "Requests",
+          "answered": "Answered",
+          "category": "Category",
+          "user": "Member",
+          "group": "Group"
         }
       },
       "done": {
@@ -5161,7 +5188,8 @@
         "channels": "Channels",
         "ai": "AI and Tez",
         "knowledge": "Knowledge base",
-        "pilot": "Pilot"
+        "pilot": "Pilot",
+        "nps": "NPS"
       },
       "breaches": {
         "linesTitle": "Deadlines by line",
@@ -5177,6 +5205,41 @@
         "resolutionBreached": "Resolution breached",
         "unknownStaff": "Staff member",
         "noAssignee": "No assignee"
+      },
+      "nps": {
+        "title": "NPS: likelihood to recommend Smartup",
+        "hint": "Clients answer in their account on a 0-10 scale at most once every 90 days. 9-10 are promoters, 7-8 passives, 0-6 detractors. The NPS index is the share of promoters minus the share of detractors, from -100 to 100. Answers given in the period are counted.",
+        "index": "NPS index",
+        "answers": "{count, plural, one {# answer} other {# answers}}",
+        "groups": {
+          "promoter": "Promoters (9-10)",
+          "passive": "Passives (7-8)",
+          "detractor": "Detractors (0-6)"
+        },
+        "answered": "Response rate",
+        "asked": "Asked {asked}: answered {answered}, postponed {postponed}, skipped {skipped}",
+        "capped": "Calculated from the last {count} answers of the period.",
+        "distribution": "Score distribution",
+        "score": "Score",
+        "count": "Answers",
+        "slices": "By month and client category",
+        "slice": "Slice",
+        "category": "Category {category}",
+        "noCategory": "No category",
+        "detractors": "Detractors",
+        "detractorsHint": "Answers scored 0-6, newest first. Customer Care and the administrator write a review note: what they found and what they did. The client does not see the note.",
+        "noDetractors": "No detractor answers in the period.",
+        "when": "When",
+        "org": "Organization",
+        "comment": "Client comment",
+        "noComment": "No comment",
+        "noteLabel": "Review note: {org}",
+        "exportHint": "Answers of the period with organization, member, score, comment and review. Each export is recorded in the audit log; at most 20 exports per hour.",
+        "groupCodes": {
+          "promoter": "promoter",
+          "passive": "passive",
+          "detractor": "detractor"
+        }
       }
     },
     "solutions": {

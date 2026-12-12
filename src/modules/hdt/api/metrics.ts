@@ -464,7 +464,7 @@ async function orgNames(tx: Parameters<typeof orgFactsTx>[0], orgIds: readonly s
 }
 
 /** Имя файла выгрузки: только латиница, цифры и дефис. channels: отчёт "Каналы" модуля каналов (веха C7). */
-export function exportFileName(report: MetricsReport | 'channels', period: Period): string {
+export function exportFileName(report: MetricsReport | 'channels' | 'nps', period: Period): string {
   return `smartup-hub-${report.replace('_', '-')}-${period.fromDay}-${period.toDay}.csv`;
 }
 

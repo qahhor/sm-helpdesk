@@ -10,7 +10,7 @@ import { auditAsStaff } from '../core/metrics';
 import { answerNpsTx, npsAnswersTx, npsPromptTx, npsWindowsTx, orgNpsAnswersTx, postponeNpsTx, saveNpsReviewTx } from '../core/nps';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
-import { buildCsv, type CsvValue, localMinute, percent, type Period } from '../metrics-util';
+import { type CsvValue, localMinute, percent, type Period } from '../metrics-util';
 import { npsGroup, npsSummary, type NpsSummary } from '../nps';
 import { NPS_COMMENT_MAX, NPS_REVIEW_MAX, NPS_WINDOW_DAYS, type NpsChannel, type NpsGroup } from '../pref';
 import { canSeeBreakdown, metricsPeriod } from './metrics';
@@ -25,6 +25,7 @@ const DAY = 86_400_000;
 export const NPS_ROW_CAP = 20_000;
 /** Критиков в списке разбора. */
 export const NPS_DETRACTORS_LIMIT = 200;
+export { NPS_REVIEW_MAX };
 
 const answerInput = z.strictObject({
   score: z.coerce.number().int().min(0).max(10),
@@ -146,13 +147,17 @@ export async function orgNps(ctx: StaffContext, orgId: string, now: Date = new D
   return rows.length === 0 ? null : npsSummary(rows.map((row) => row.score));
 }
 
+export const NPS_REPORT = 'nps';
+/** Колонки выгрузки: ключи agent.metrics.csv.columns (подписи на языке сотрудника подставляет обработчик адреса). */
 export const NPS_EXPORT_COLUMNS = ['answered', 'org', 'category', 'user', 'score', 'group', 'comment', 'reviewNote', 'reviewedBy', 'reviewed'] as const;
 
+export type NpsExport = { report: typeof NPS_REPORT; period: Period; columns: readonly string[]; rows: CsvValue[][]; truncated: boolean };
+
 /**
- * Выгрузка ответов периода CSV: Customer Care, администратор и все, кому открыт срез по организациям (как отчёт
- * низких оценок). Заголовки колонок на языке сотрудника передаёт обработчик адреса.
+ * Выгрузка ответов периода в CSV: те, кому открыт срез по организациям (как отчёт низких оценок), с общим пределом
+ * частоты выгрузок и записью в журнал аудита. Группа ответа кодом (promoter, passive, detractor).
  */
-export async function exportNps(ctx: StaffContext, input: unknown, header: Record<(typeof NPS_EXPORT_COLUMNS)[number], string>, now: Date = new Date()): Promise<{ period: Period; csv: string }> {
+export async function exportNps(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<NpsExport> {
   if (!canSeeBreakdown(ctx)) throw new HdtError('forbidden');
   const period = await metricsPeriod(ctx, input, now);
   const limit = await consumeRateLimit(rateKey('metrics-export:user', ctx.actor.userId), RATE_RULES.metricsExportPerUser, now);
@@ -171,7 +176,7 @@ export async function exportNps(ctx: StaffContext, input: unknown, header: Recor
     a.review?.by ?? '',
     a.review ? localMinute(a.review.on, timeZone) : '',
   ]);
-  await auditAsStaff(ctx.actor, { action: 'metrics.exported', objectType: 'metrics', diff: { report: 'nps', from: period.fromDay, to: period.toDay, rows: rows.length, truncated: answers.length >= NPS_ROW_CAP } });
-  return { period, csv: buildCsv(NPS_EXPORT_COLUMNS.map((key) => header[key]), rows) };
+  const truncated = answers.length >= NPS_ROW_CAP;
+  await auditAsStaff(ctx.actor, { action: 'metrics.exported', objectType: 'metrics', diff: { report: NPS_REPORT, from: period.fromDay, to: period.toDay, rows: rows.length, truncated } });
+  return { report: NPS_REPORT, period, columns: NPS_EXPORT_COLUMNS, rows, truncated };
 }
-

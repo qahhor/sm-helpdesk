@@ -7,7 +7,7 @@ import { getClientDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { ideaOfMonth } from '@/modules/hdi/api/board';
 import { ideaRef } from '@/modules/hdi/api/constants';
-import { listTickets } from '@/modules/hdt/api';
+import { listTickets, npsPrompt } from '@/modules/hdt/api';
 import { clientChatEnabled, hintsPending, requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { AnnouncementBanners } from '../announcements-view';
@@ -22,6 +22,7 @@ import { offHoursText } from '../expect-view';
 import { HintsSeen } from '../HintsSeen';
 import { TicketList } from '../tickets/TicketList';
 import { HomeTiles, IdeaOfMonthCard } from './home-blocks';
+import { NpsCard } from './NpsCard';
 import { TAP_LINK } from '@/ui/tap';
 import { cn } from '@/ui/cn';
 import { PageTitle, SectionTitle } from '@/ui/components/typography';
@@ -44,12 +45,14 @@ export default async function ClientHomePage() {
   const ti = await getTranslations('client.ideas');
   const tp = await getTranslations('client.problems');
   const ts = await getTranslations('client.tickets.new.suggest');
-  const [recent, pending, month, offHours, chatEnabled] = await Promise.all([
+  const tn = await getTranslations('client.home.nps');
+  const [recent, pending, month, offHours, chatEnabled, askNps] = await Promise.all([
     listTickets(client, { scope: 'mine' }),
     hintsPending(client),
     ideaOfMonth(client, { locale }),
     offHoursText(client),
     clientChatEnabled(client.actor),
+    npsPrompt(client),
   ]);
   const hints = hintsView({ pending, folded: (await cookies()).get(HINTS_FOLDED_COOKIE)?.value === '1' });
   const items = recent.items.slice(0, 3);
@@ -118,6 +121,21 @@ export default async function ClientHomePage() {
       <div className="flex min-w-0 flex-col gap-6 laptop:col-start-1 laptop:row-start-2">
         {/* Объявления модуля на главной видят все клиенты (решение 24): портал не знает, какими модулями пользуется клиент. */}
         <AnnouncementBanners client={client} only="module" />
+        {/* Опрос NPS (план SQ1, решение 0421): раз в 90 дней, карточкой под главным действием, не всплывающим окном. */}
+        {askNps && (
+          <NpsCard
+            labels={{
+              title: tn('title'),
+              question: tn('question'),
+              scale: tn('scale'),
+              comment: tn('comment'),
+              submit: tn('submit'),
+              later: tn('later'),
+              thanks: tn('thanks'),
+              errors: Object.fromEntries(['score', 'already_rated', 'invalid_input', 'forbidden'].map((code) => [code, tn(`errors.${code}`)])),
+            }}
+          />
+        )}
         <HomeTiles title={t('home.blocks.title')} items={blocks} />
         {hints !== 'hidden' && (
           <details

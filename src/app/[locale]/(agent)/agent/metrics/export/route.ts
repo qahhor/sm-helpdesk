@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { isOwnNavigation } from '@/modules/hdc/api';
 import { CHANNELS_REPORT, exportChannelReport, isHdhError } from '@/modules/hdh/api/usage-view';
-import { buildCsv, CSV_MAX_ROWS, exportFileName, exportMetrics, isHdtError } from '@/modules/hdt/api';
+import { buildCsv, CSV_MAX_ROWS, exportFileName, exportMetrics, exportNps, isHdtError, NPS_REPORT } from '@/modules/hdt/api';
 import { currentStaff } from '@/modules/hdu/api';
 
 // Выгрузка показателей в CSV (FR-MET-04; план M8, задача 9, решение 16). Только сотрудник из проверенной сессии;
@@ -27,7 +27,10 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
   const query = request.nextUrl.searchParams;
   try {
     const period = { period: query.get('period') ?? undefined, from: query.get('from') ?? undefined, to: query.get('to') ?? undefined };
-    const out = query.get('report') === CHANNELS_REPORT ? await exportChannelReport(staff, period) : await exportMetrics(staff, { report: query.get('report') ?? undefined, ...period, locale });
+    const report = query.get('report');
+    // Ответы NPS (план SQ1, решение 0421): те же права, предел и журнал, что у отчёта низких оценок.
+    const out =
+      report === CHANNELS_REPORT ? await exportChannelReport(staff, period) : report === NPS_REPORT ? await exportNps(staff, period) : await exportMetrics(staff, { report: report ?? undefined, ...period, locale });
     const t = await getTranslations({ locale, namespace: 'agent.metrics' });
     // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёт "Каналы": название канала.
     const rows =
@@ -35,7 +38,9 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
         ? out.rows.map(([key, ...rest]) => [t(`pilot.metrics.${String(key)}`), ...rest])
         : out.report === CHANNELS_REPORT
           ? out.rows.map(([key, ...rest]) => [t(`channelReport.names.${String(key)}`), ...rest])
-          : out.rows;
+          : out.report === NPS_REPORT
+            ? out.rows.map((row) => row.map((value, index) => (index === 5 ? t(`nps.groupCodes.${String(value)}`) : value)))
+            : out.rows;
     const csv = buildCsv(
       out.columns.map((column) => t(`csv.columns.${column}`)),
       rows,

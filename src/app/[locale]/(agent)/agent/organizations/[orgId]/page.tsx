@@ -5,7 +5,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { orgChannels } from '@/modules/hdh/api/history';
-import { canSeePilot, isPilotOrg } from '@/modules/hdt/api';
+import { canSeePilot, isPilotOrg, orgNps } from '@/modules/hdt/api';
 import { getOrganization, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -53,6 +53,8 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   const pilot = canSeePilot(staff) ? await isPilotOrg(staff, org.orgId) : null;
   // Вкладка "Каналы": сервис отдаёт null служебной организации, у неё вкладки нет.
   const channels = tab === 'channels' ? await orgChannels(staff, org.orgId) : null;
+  // NPS организации за последние 90 дней (план SQ1, решение 0421): только у клиента и только в сведениях справа.
+  const nps = org.kind === 'client' && tab !== 'people' ? await orgNps(staff, org.orgId) : null;
   const error = firstParam(query.error);
   const done = firstParam(query.done);
   // Свежий вход возвращает на ту же вкладку.
@@ -124,6 +126,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 { label: t('orgs.ai'), value: t(org.isAiEnabled ? 'orgs.aiOn' : 'orgs.aiOff') },
                 { label: t('orgs.chat.title'), value: org.kind === 'client' ? <span data-testid="org-chat">{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</span> : null },
                 { label: t('orgs.contract.label'), value: canManage && org.contractEndsOn ? date(org.contractEndsOn) : null },
+                { label: t('orgs.nps'), value: org.kind === 'client' ? <span data-testid="org-nps">{nps && nps.index !== null ? t('orgs.npsValue', { index: nps.index, count: nps.count }) : t('orgs.npsNone')}</span> : null },
               ]}
             />
             <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">

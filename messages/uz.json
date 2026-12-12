@@ -301,6 +301,21 @@
         "problems": "Biz bilgan va tuzatayotgan muammolar",
         "announcements": "Qõllab-quvvatlaş yangiliklari va yangilanişlar",
         "idea": "Smartupda nimani qulayroq qiliş kerak"
+      },
+      "nps": {
+        "title": "Smartup haqida fikringiz",
+        "question": "Smartup'ni hamkasbingiz yoki hamkoringizga tavsiya qiliş ehtimolingiz qançalik?",
+        "scale": "0 - aniq tavsiya qilmayman, 10 - albatta tavsiya qilaman",
+        "comment": "Bahoga eng avvalo nima ta'sir qildi? (ixtiyoriy)",
+        "submit": "Yuboriş",
+        "later": "Keyinroq sõrang",
+        "thanks": "Rahmat! Javobingiz bizga yaxşilanişga yordam beradi.",
+        "errors": {
+          "score": "0 dan 10 gaça baho tanlang.",
+          "already_rated": "Siz bu sõrovnomaga javob bergansiz. Rahmat!",
+          "invalid_input": "Javobni saqlab bõlmadi. Bahoni tekşirib, qayta urinib kõring.",
+          "forbidden": "Bu taşkilotda sõrovnoma mavjud emas."
+        }
       }
     },
     "nav": {
@@ -1278,7 +1293,10 @@
       },
       "info": "Ma'lumotlar",
       "ticketsCaption": "Taşkilot murojaatlari, yangilari yuqorida",
-      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi."
+      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi.",
+      "nps": "NPS, 90 kun",
+      "npsValue": "{index, number, ::sign-except-zero} ({count, plural, other {# ta javob}})",
+      "npsNone": "Javoblar yõq"
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1694,7 +1712,8 @@
           "problem": "Ma'lum muammo",
           "known_problem": "Ma'lum muammo",
           "announcement": "E'lon",
-          "call": "Qõnğiroq"
+          "call": "Qõnğiroq",
+          "nps_response": "NPS javobi"
         },
         "actionGroups": {
           "tickets": "Murojaatlar",
@@ -2102,6 +2121,9 @@
             "recording_listened": "Qõnğiroq yozuvi tinglandi",
             "transcript_requested": "Matnga aylantiriş sõraldi",
             "transcript_read": "Ovoz matni oçildi"
+          },
+          "nps": {
+            "reviewed": "NPS javobi tahlili eslatmasi yozildi"
           }
         },
         "words": {
@@ -4962,7 +4984,8 @@
         "low_ratings": "Past baholar",
         "requests": "Davr murojaatlari",
         "channels": "Kanallar",
-        "truncated": "Birinçi {count} ta qator kõrsatildi, davrda ular kõproq. Davrni qisqartiring."
+        "truncated": "Birinçi {count} ta qator kõrsatildi, davrda ular kõproq. Davrni qisqartiring.",
+        "nps": "NPS javoblari"
       },
       "csv": {
         "columns": {
@@ -5001,7 +5024,11 @@
           "firstResponseAverage": "Birinçi javob õrtaça, iş daqiqalari",
           "paidMessages": "Pullik xabarlar",
           "costUsd": "Xarajatlar, AQŞ dollari",
-          "tickets": "Murojaatlar"
+          "tickets": "Murojaatlar",
+          "answered": "Javob vaqti",
+          "category": "Toifa",
+          "user": "Iştirokçi",
+          "group": "Guruh"
         }
       },
       "done": {
@@ -5161,7 +5188,8 @@
         "channels": "Kanallar",
         "ai": "AI va Tez",
         "knowledge": "Bilimlar bazasi",
-        "pilot": "Pilot"
+        "pilot": "Pilot",
+        "nps": "NPS"
       },
       "breaches": {
         "linesTitle": "Liniyalar bõyiça muddatlar",
@@ -5177,6 +5205,41 @@
         "resolutionBreached": "Hal qiliş buzilgan",
         "unknownStaff": "Xodim",
         "noAssignee": "Ijroçisiz"
+      },
+      "nps": {
+        "title": "NPS: Smartup'ni tavsiya qilişga tayyorlik",
+        "hint": "Mijozlar kabinetda 0-10 şkalada 90 kunda bir martadan kõp bõlmagan holda javob beradi. 9-10 tarafdorlar, 7-8 betaraflar, 0-6 tanqidçilar. NPS indeksi tarafdorlar uluşidan tanqidçilar uluşi ayirmasiga teng, -100 dan 100 gaça. Davrda berilgan javoblar hisobga olinadi.",
+        "index": "NPS indeksi",
+        "answers": "{count, plural, other {# ta javob}}",
+        "groups": {
+          "promoter": "Tarafdorlar (9-10)",
+          "passive": "Betaraflar (7-8)",
+          "detractor": "Tanqidçilar (0-6)"
+        },
+        "answered": "Javob berganlar uluşi",
+        "asked": "Sõralgan {asked}: javob bergan {answered}, keyinga qoldirgan {postponed}, õtkazib yuborgan {skipped}",
+        "capped": "Davrning oxirgi {count} ta javobi bõyiça hisoblandi.",
+        "distribution": "Baholar taqsimoti",
+        "score": "Baho",
+        "count": "Javoblar",
+        "slices": "Oylar va mijoz toifalari bõyiça",
+        "slice": "Kesim",
+        "category": "{category} toifa",
+        "noCategory": "Toifasiz",
+        "detractors": "Tanqidçilar",
+        "detractorsHint": "0-6 baholi javoblar, yangilari birinçi. Customer Care va administrator tahlil eslatmasini yozadi: nima aniqlandi va nima qilindi. Mijoz eslatmani kõrmaydi.",
+        "noDetractors": "Davrda tanqidçilar javoblari yõq.",
+        "when": "Qaçon",
+        "org": "Taşkilot",
+        "comment": "Mijoz izohi",
+        "noComment": "Izohsiz",
+        "noteLabel": "Tahlil eslatmasi: {org}",
+        "exportHint": "Davr javoblari: taşkilot, iştirokçi, baho, izoh va tahlil bilan. Har bir yuklab oliş audit jurnaliga yoziladi; soatiga 20 tadan kõp emas.",
+        "groupCodes": {
+          "promoter": "tarafdor",
+          "passive": "betaraf",
+          "detractor": "tanqidçi"
+        }
       }
     },
     "solutions": {

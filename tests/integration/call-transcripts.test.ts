@@ -218,7 +218,8 @@ test('CH-30: голосовое вложение расшифровываетс�
   const { transcriptId } = await requestTranscription(l1, { attachmentId: id });
   expect(await auditCount('call.transcript_requested', id)).toBe(1);
   expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('done');
-  expect(transcriber.calls).toEqual([{ contentType: 'audio/ogg', bytes: AUDIO.byteLength, language: null }]);
+  // Подсказка языка у голосового: язык обращения клиента (VC1-3, решение 0443).
+  expect(transcriber.calls).toEqual([{ contentType: 'audio/ogg', bytes: AUDIO.byteLength, language: 'ru' }]);
   expect((await rows())[0]).toMatchObject({ state: 'done', attachment_id: id, call_id: null, body: SECRET_TEXT });
   expect(await readTranscript(l1, { attachmentId: id })).toMatchObject({ text: SECRET_TEXT, machine: true });
   expect(await auditCount('call.transcript_read', id)).toBe(1);

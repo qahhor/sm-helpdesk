@@ -5,9 +5,9 @@ import { logEvent } from '@/lib/log';
 import { getStorage, writeAudit } from '@/modules/hdc/api';
 import { voiceAttachmentFor } from '@/modules/hdt/api/voice';
 import { getPbx } from '../pbx';
-import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, type TranscriptFailure, type TranscriptQuality, type TranscriptState } from '../pref';
+import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, VOICE_AUTO_MAX_BYTES, VOICE_AUTO_SOURCES, type TranscriptFailure, type TranscriptQuality, type TranscriptState } from '../pref';
 import { calls, callTranscripts, channelMessageRefs, channelThreads, channelUsage, ticketChannelLinks } from '../schema';
-import { getTranscriber, type TranscribeOutcome, type TranscribeSource } from '../transcriber';
+import { getTranscriber, type TranscribeOutcome, type TranscribeSource, type TranscriptLanguage } from '../transcriber';
 import { recordingConfig, transcriptionUrl } from './recordings';
 import { monthOf } from './usage';
 
@@ -138,6 +138,36 @@ export async function rateTranscriptTx(actor: StaffActor, source: TranscriptSour
   });
 }
 
+export type AutoTranscribeResult = 'queued' | 'exists' | 'off' | 'skipped';
+
+/**
+ * Авто-расшифровка голосового из канала после проверки антивирусом (VC1-3, решение 0443). Только при включённых
+ * расшифровке и настройке telephony.voice_auto и подключённом сервисе; только чистое голосовое из Telegram, WhatsApp
+ * или чата сайта не больше 20 МБ. Строка pending от системы (requested_by пусто) и запись call.transcript_requested с
+ * пометкой auto в одной транзакции. Строка уже есть (повторная проверка, сотрудник успел нажать): exists без записи.
+ */
+export async function autoTranscribeVoiceTx(system: SystemActor, attachmentId: string): Promise<{ result: AutoTranscribeResult; transcriptId?: string }> {
+  const cfg = await recordingConfig();
+  if (!cfg.voiceAuto) return { result: 'off' };
+  const transcriber = getTranscriber();
+  if (!transcriber.enabled) return { result: 'off' };
+  const voice = await voiceAttachmentFor(system, attachmentId);
+  if (!voice || !voice.source || !VOICE_AUTO_SOURCES.includes(voice.source) || voice.size > VOICE_AUTO_MAX_BYTES) return { result: 'skipped' };
+  return withActor(system, async (tx) => {
+    const [created] = await tx
+      .insert(callTranscripts)
+      .values({ attachmentId, provider: transcriber.provider, state: 'pending', requestedBy: null, deleteAfter: sql`now() + make_interval(days => ${cfg.keepDays})` })
+      .onConflictDoNothing()
+      .returning({ transcriptId: callTranscripts.transcriptId });
+    if (!created) return { result: 'exists' as const };
+    await writeAudit(tx, { action: 'call.transcript_requested', objectType: 'attachment', objectId: attachmentId, orgId: voice.orgId, diff: { auto: true } });
+    return { result: 'queued' as const, transcriptId: created.transcriptId };
+  });
+}
+
+/** Язык обращения как подсказка сервису: ru, uz или en; иначе сервис берёт свой язык по умолчанию. */
+const hintOf = (locale: string | null): TranscriptLanguage | null => (locale === 'ru' || locale === 'uz' || locale === 'en' ? locale : null);
+
 export type TranscriptionAttempt = { retryCount: number; retryLimit: number };
 export type TranscriptionResult = 'done' | 'failed' | 'skipped';
 
@@ -190,7 +220,7 @@ async function accountOfVoice(system: SystemActor, voice: { messageId: string | 
   return row?.accountId ?? null;
 }
 
-type Opened = { source: TranscribeSource; accountId: string | null } | { failure: TranscriptFailure } | 'retry';
+type Opened = { source: TranscribeSource; accountId: string | null; language: TranscriptLanguage | null } | { failure: TranscriptFailure } | 'retry';
 
 /** Звук источника потоком: запись у АТС по ссылке или голосовое вложение из хранилища. */
 async function openSource(system: SystemActor, row: TranscriptRow, hosts: readonly string[]): Promise<Opened> {
@@ -206,7 +236,7 @@ async function openSource(system: SystemActor, row: TranscriptRow, hosts: readon
       return 'retry';
     }
     if (!opened.ok) return opened.reason === 'unsupported' ? { failure: 'unavailable' } : 'retry';
-    return { source: { body: opened.body, contentType: opened.contentType }, accountId: call?.accountId ?? null };
+    return { source: { body: opened.body, contentType: opened.contentType }, accountId: call?.accountId ?? null, language: null };
   }
   if (!row.attachmentId) return { failure: 'unavailable' };
   const voice = await voiceAttachmentFor(system, row.attachmentId);
@@ -217,7 +247,7 @@ async function openSource(system: SystemActor, row: TranscriptRow, hosts: readon
   } catch (error) {
     return error instanceof Error && error.name === 'StorageObjectMissingError' ? { failure: 'unavailable' } : 'retry';
   }
-  return { source: { body: stream.body, contentType: voice.mime }, accountId: await accountOfVoice(system, voice) };
+  return { source: { body: stream.body, contentType: voice.mime }, accountId: await accountOfVoice(system, voice), language: hintOf(voice.locale) };
 }
 
 /** Закрывает поток звука, что бы с ним ни случилось: прочитан, оборван или не тронут. */
@@ -253,7 +283,7 @@ export async function runTranscription(system: SystemActor, transcriptId: string
   if ('failure' in opened) return markFailed(system, transcriptId, opened.failure);
   let outcome: TranscribeOutcome;
   try {
-    outcome = await transcriber.transcribe(opened.source, { language: null });
+    outcome = await transcriber.transcribe(opened.source, { language: opened.language });
   } catch {
     // Обрыв посреди передачи: звук нигде не остался, повтор возьмёт его заново.
     outcome = { ok: false, reason: 'failed' };

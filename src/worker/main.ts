@@ -9,7 +9,7 @@ import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHost
 import { cleanupInbound, cleanupOutbox } from '@/modules/hdn/api/maintenance';
 import { checkTelegramPrivacy, cleanupInbound as cleanupChannelInbound, moveGuestCalls, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { purgeVisitorSessions } from '@/modules/hdh/api/visitor-staff';
-import { cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
+import { autoTranscribeVoice, cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
@@ -237,7 +237,13 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // В задаче только идентификатор вложения: остальное берётся из базы.
     const { attachmentId } = scanJob.parse(job?.data);
     try {
-      await scanAttachment(actor('attachment.scan'), attachmentId);
+      const status = await scanAttachment(actor('attachment.scan'), attachmentId);
+      // Голосовое из канала после чистой проверки: авто-расшифровка, если включена (VC1-3, решение 0443). Её сбой не
+      // повторяет проверку файла: сотрудник расшифрует по кнопке.
+      if (status === 'clean')
+        await autoTranscribeVoice(actor('channel.transcribe'), { attachmentId }).catch((error: unknown) =>
+          logEvent('warn', 'channel.voice_auto_failed', { attachmentId, error: error instanceof Error ? error.name : 'unknown' }),
+        );
     } catch (error) {
       // Строки уже нет (удалил обход): делать нечего, повтор не нужен.
       if (isHdtError(error) && error.code === 'not_found') return;

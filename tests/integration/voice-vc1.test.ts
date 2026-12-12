@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
-import { rateTranscript, readTranscript, requestTranscription, voiceTranscriptStates } from '@/modules/hdh/api/recordings';
+import { autoTranscribeVoice, runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
+import { rateTranscript, readTranscript, recordingSettings, requestTranscription, saveRecordingSettings, voiceTranscriptStates } from '@/modules/hdh/api/recordings';
 import { getChannelReport } from '@/modules/hdh/api/usage-view';
 import { MemoryTranscriber, setTranscriberForTests } from '@/modules/hdh/testing';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
@@ -30,20 +30,21 @@ beforeEach(async () => {
 afterEach(() => setTranscriberForTests(null));
 
 /** Голосовое сообщение клиента из Telegram: сообщение и чистое вложение в хранилище. */
-async function voice(mime = 'audio/ogg'): Promise<string> {
+async function voice(mime = 'audio/ogg', opts: { source?: string; size?: number } = {}): Promise<string> {
   const ticketId = f.tickets.aOrg.ticketId;
   const [message] = (
-    await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source) values ($1, $2, $3, 'client', 'Голосовое сообщение', 'telegram') returning message_id`, [
+    await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source) values ($1, $2, $3, 'client', 'Голосовое сообщение', $4) returning message_id`, [
       f.orgA.orgId,
       ticketId,
       f.aUser.userId,
+      opts.source ?? 'telegram',
     ])
   ).rows;
   const id = (await pools.root.query(`select uuidv7() as id`)).rows[0].id as string;
   const key = `files/${f.orgA.orgId}/${id}`;
   await pools.root.query(
     `insert into hdt_attachments (attachment_id, org_id, ticket_id, message_id, uploader_id, storage_key, file_name, mime, size, scan_status) values ($1, $2, $3, $4, $5, $6, 'voice.ogg', $7, $8, 'clean')`,
-    [id, f.orgA.orgId, ticketId, message.message_id, f.aUser.userId, key, mime, AUDIO.byteLength],
+    [id, f.orgA.orgId, ticketId, message.message_id, f.aUser.userId, key, mime, opts.size ?? AUDIO.byteLength],
   );
   box.storage.seed(key, AUDIO);
   return id;
@@ -135,5 +136,67 @@ test('VC1-2: отчёт "Каналы" показывает отметки за 
   // Период по дням часового пояса портала: вчера-завтра по UTC накрывает "сейчас" в любом поясе.
   const day = (shift: number) => new Date(Date.now() + shift * 86_400_000).toISOString().slice(0, 10);
   const report = await getChannelReport(staffCtx(f.l1), { period: 'custom', from: day(-1), to: day(1) });
-  expect(report.transcriptQuality).toEqual([{ provider: 'memory', language: null, good: 1, poor: 1 }]);
+  expect(report.transcriptQuality).toEqual([{ provider: 'memory', language: 'ru', good: 1, poor: 1 }]);
+});
+
+const SCAN = { type: 'system', job: 'attachment.scan' } as const;
+const transcriptOf = async (id: string) => (await pools.root.query(`select state, requested_by from hdh_call_transcripts where attachment_id = $1`, [id])).rows;
+const queued = () => box.jobs.sent.filter((job) => job.name === 'channel.transcribe').length;
+
+test('VC1-3: авто-расшифровка голосового из канала только при включённой настройке, система ставит строку и задачу', async () => {
+  const id = await voice();
+  // Настройка выключена (по умолчанию): ничего не происходит.
+  expect(await autoTranscribeVoice(SCAN, { attachmentId: id })).toBe('off');
+  expect(await transcriptOf(id)).toEqual([]);
+  await setSetting('telephony.voice_auto', true);
+  expect(await autoTranscribeVoice(SCAN, { attachmentId: id })).toBe('queued');
+  expect(await transcriptOf(id)).toEqual([{ state: 'pending', requested_by: null }]);
+  expect(queued()).toBe(1);
+  expect(await auditCount('call.transcript_requested', id)).toBe(1);
+  const [entry] = (await pools.root.query(`select actor_type, diff from hdc_audit_log where action = 'call.transcript_requested' and object_id = $1`, [id])).rows;
+  expect(entry).toMatchObject({ actor_type: 'system', diff: { auto: true } });
+  // Повтор (вторая проверка того же файла): вторая строка и задача не появляются.
+  expect(await autoTranscribeVoice(SCAN, { attachmentId: id })).toBe('exists');
+  expect(queued()).toBe(1);
+  // Язык подсказки: язык обращения клиента.
+  const [{ transcript_id: transcriptId }] = (await pools.root.query(`select transcript_id from hdh_call_transcripts where attachment_id = $1`, [id])).rows;
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('done');
+  expect(transcriber.calls.at(-1)?.language).toBe('ru');
+  // Сама расшифровка выключена: авто тоже не работает, хотя настройка стоит.
+  const other = await voice();
+  await setSetting('telephony.transcription', false);
+  expect(await autoTranscribeVoice(SCAN, { attachmentId: other })).toBe('off');
+  expect(await transcriptOf(other)).toEqual([]);
+});
+
+test('VC1-3: не каналы, не звук, крупный файл и неизвестное вложение не расшифровываются сами; язык uz', async () => {
+  await setSetting('telephony.voice_auto', true);
+  const portal = await voice('audio/ogg', { source: 'portal' });
+  const big = await voice('audio/ogg', { size: 20_000_001 });
+  const image = await voice('image/png');
+  for (const attachmentId of [portal, big, image]) expect(await autoTranscribeVoice(SCAN, { attachmentId })).toBe('skipped');
+  expect(await autoTranscribeVoice(SCAN, { attachmentId: '00000000-0000-7000-8000-000000000000' })).toBe('skipped');
+  await expect(autoTranscribeVoice(SCAN, { attachmentId: 'не-идентификатор' })).rejects.toThrow();
+  expect(queued()).toBe(0);
+  // Узбекское обращение: подсказка uz.
+  await pools.root.query(`update hdt_tickets set locale = 'uz' where ticket_id = $1`, [f.tickets.aOrg.ticketId]);
+  const uz = await voice('audio/ogg', { source: 'whatsapp' });
+  expect(await autoTranscribeVoice(SCAN, { attachmentId: uz })).toBe('queued');
+  const [{ transcript_id: transcriptId }] = (await pools.root.query(`select transcript_id from hdh_call_transcripts where attachment_id = $1`, [uz])).rows;
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('done');
+  expect(transcriber.calls.at(-1)?.language).toBe('uz');
+});
+
+test('VC1-3: настройку включает администратор с основанием, только вместе с расшифровкой, смена в журнале', async () => {
+  const admin = staffCtx(f.adminStaff);
+  const base = { recording: false, transcription: true, reason: '', keepDays: 365, hosts: '' };
+  expect(await recordingSettings(admin)).toMatchObject({ voiceAuto: false });
+  await expect(saveRecordingSettings(admin, { ...base, voiceAuto: true })).rejects.toMatchObject({ code: 'reason_required' });
+  await saveRecordingSettings(admin, { ...base, voiceAuto: true, reason: 'Заключение юриста N 14 от 12.12.2026' });
+  expect(await recordingSettings(admin)).toMatchObject({ transcription: true, voiceAuto: true });
+  expect(await auditCount('channel.voice_auto_changed')).toBe(1);
+  // Выключение расшифровки выключает и авто-расшифровку.
+  await saveRecordingSettings(admin, { ...base, transcription: false, voiceAuto: true });
+  expect(await recordingSettings(admin)).toMatchObject({ transcription: false, voiceAuto: false });
+  expect(await auditCount('channel.voice_auto_changed')).toBe(2);
 });

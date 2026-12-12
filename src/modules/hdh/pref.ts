@@ -205,6 +205,15 @@ export const ORIGINATE_MATCH_S = 120;
 export const RECORDING_SETTING = 'telephony.recording';
 /** Машинная расшифровка включена. По умолчанию выключена; звонок расшифровывается, только если включена и запись. */
 export const TRANSCRIPTION_SETTING = 'telephony.transcription';
+/**
+ * Голосовые из каналов расшифровываются сами, без нажатия (VC1-3, решение 0443). По умолчанию выключена; действует,
+ * только пока включена и сама расшифровка.
+ */
+export const VOICE_AUTO_SETTING = 'telephony.voice_auto';
+/** Сами расшифровываются только голосовые из этих каналов (чат сайта: после передачи сотруднику). */
+export const VOICE_AUTO_SOURCES: readonly string[] = ['telegram', 'whatsapp', 'chat'];
+/** Голосовое больше этого размера само не расшифровывается, только по нажатию: 20 МБ. */
+export const VOICE_AUTO_MAX_BYTES = 20_000_000;
 /** Срок хранения ссылок на записи и расшифровок в сутках (ответ владельца 0272, п. 5). */
 export const KEEP_DAYS_SETTING = 'telephony.keep_days';
 /** Узлы, на которые разрешено перенаправлять за записью, кроме домена АТС (C7-I9: нет открытого перенаправления). */

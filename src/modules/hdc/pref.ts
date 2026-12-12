@@ -102,6 +102,7 @@ export const AUDIT_ACTIONS = [
   // прослушивание записи, запрос расшифровки, открытие текста расшифровки. Ни ссылок, ни текста в журнале нет.
   'channel.recording_changed',
   'channel.transcription_changed',
+  'channel.voice_auto_changed',
   'call.recording_listened',
   'call.transcript_requested',
   'call.transcript_read',

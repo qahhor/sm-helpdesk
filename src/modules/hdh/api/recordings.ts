@@ -22,6 +22,7 @@ import {
   RECORDING_SETTING,
   TRANSCRIPT_QUALITIES,
   TRANSCRIPTION_SETTING,
+  VOICE_AUTO_SETTING,
   type TranscriptFailure,
   type TranscriptQuality,
   type TranscriptState,
@@ -67,7 +68,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 // --- Настройки (администратор) ---
 
-export type RecordingSettingsView = { recording: boolean; transcription: boolean; keepDays: number; hosts: string[]; transcriber: boolean };
+export type RecordingSettingsView = { recording: boolean; transcription: boolean; voiceAuto: boolean; keepDays: number; hosts: string[]; transcriber: boolean };
 
 /** Настройки записи и расшифровки для экрана "Настройки > Каналы". Только администратор. */
 export async function recordingSettings(ctx: StaffContext): Promise<RecordingSettingsView> {
@@ -80,6 +81,8 @@ const settingsInput = z
   .object({
     recording: z.boolean(),
     transcription: z.boolean(),
+    // Голосовые из каналов расшифровываются сами (VC1-3, решение 0443); без расшифровки не действует.
+    voiceAuto: z.boolean().default(false),
     reason: z.string().max(RECORDING_REASON_MAX).transform((v) => v.trim()),
     // Отметка "предупреждение о записи настроено в АТС" (веха CA, задача Б8; решение 0296, ответ 10).
     warningConfigured: z.boolean().default(false),
@@ -106,7 +109,8 @@ export async function saveRecordingSettings(ctx: StaffContext, input: unknown): 
   const actor = requireFreshAdmin(ctx);
   const data = parse(settingsInput, input);
   const current = await recordingConfig();
-  const enabling = (data.recording && !current.recording) || (data.transcription && !current.transcription);
+  const voiceAuto = data.transcription && data.voiceAuto;
+  const enabling = (data.recording && !current.recording) || (data.transcription && !current.transcription) || (voiceAuto && !current.voiceAuto);
   if (enabling && [...data.reason].length < RECORDING_REASON_MIN) throw new HdhError('reason_required');
   // Запись включается только с отметкой, что голосовое предупреждение о записи настроено в АТС (решение 0312).
   if (data.recording && !current.recording && !data.warningConfigured) throw new HdhError('warning_required');
@@ -120,6 +124,10 @@ export async function saveRecordingSettings(ctx: StaffContext, input: unknown): 
     if (data.transcription !== current.transcription) {
       await writeSettingTx(tx, TRANSCRIPTION_SETTING, data.transcription, { audit: false });
       await writeAudit(tx, { action: 'channel.transcription_changed', objectType: 'setting', objectId: TRANSCRIPTION_SETTING, diff: { on: data.transcription, ...reason } });
+    }
+    if (voiceAuto !== current.voiceAuto) {
+      await writeSettingTx(tx, VOICE_AUTO_SETTING, voiceAuto, { audit: false });
+      await writeAudit(tx, { action: 'channel.voice_auto_changed', objectType: 'setting', objectId: VOICE_AUTO_SETTING, diff: { on: voiceAuto, ...reason } });
     }
     if (data.keepDays !== current.keepDays) await writeSettingTx(tx, KEEP_DAYS_SETTING, data.keepDays);
     if (hosts.join(',') !== current.hosts.join(',')) await writeSettingTx(tx, RECORDING_HOSTS_SETTING, hosts);

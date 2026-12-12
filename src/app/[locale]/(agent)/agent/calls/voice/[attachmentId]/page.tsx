@@ -19,7 +19,7 @@ export const generateMetadata = localizedTitle('agent.calls.media.voiceTitle');
 const ERRORS = new Set(['transcription_off', 'transcriber_off', 'no_recording', 'not_found', 'forbidden', 'invalid_input']);
 
 export default async function VoiceTranscriptPage({ params, searchParams }: { params: Promise<{ attachmentId: string }>; searchParams: Promise<{ show?: string; done?: string; error?: string }> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const { attachmentId } = await params;
   const query = await searchParams;
   const voice = await voiceForMedia(staff, attachmentId);

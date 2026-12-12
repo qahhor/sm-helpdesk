@@ -66,16 +66,20 @@ test('role records changed by admin before migration are kept', async () => {
       'clients.agent_l2=4',
       'clients.care=4',
       'clients.product=0',
+      // Роль продаж (миграция 0328, решение 0348): уровень 1 во всех пространствах по умолчанию.
+      'clients.sales=1',
       'help.admin=5',
       'help.agent_l1=2',
       'help.agent_l2=2',
       'help.care=4',
       'help.product=3',
+      'help.sales=1',
       'internal.admin=5',
       'internal.agent_l1=2',
       'internal.agent_l2=4',
       'internal.care=4',
       'internal.product=1',
+      'internal.sales=1',
       'partners.agent_l2=4',
       'partners.product=1',
     ].sort(),
@@ -92,7 +96,14 @@ test('each changed record has an audit row', async () => {
 
   await migrate();
 
-  const rows = (await pools.root.query(`select actor_type, actor_id, object_type, object_id, diff from hdc_audit_log where action = 'kb.level_changed' order by diff ->> 'code', diff ->> 'role'`)).rows;
+  const all = (await pools.root.query(`select actor_type, actor_id, object_type, object_id, diff from hdc_audit_log where action = 'kb.level_changed' order by diff ->> 'code', diff ->> 'role'`)).rows;
+  // Миграция 0328 (роль продаж, решение 0348) пишет по строке на пространство по умолчанию.
+  expect(all.filter((r) => r.diff.migration === '0328').map((r) => [r.diff.code, r.diff.role, r.diff.from, r.diff.to])).toEqual([
+    ['clients', 'sales', null, 1],
+    ['help', 'sales', null, 1],
+    ['internal', 'sales', null, 1],
+  ]);
+  const rows = all.filter((r) => r.diff.migration === '0163');
   expect(rows).toEqual([
     { actor_type: 'system', actor_id: null, object_type: 'kb_space', object_id: await spaceId('clients'), diff: { code: 'clients', role: 'product', from: 1, to: 3, migration: '0163' } },
     { actor_type: 'system', actor_id: null, object_type: 'kb_space', object_id: await spaceId('help'), diff: { code: 'help', role: 'product', from: 1, to: 3, migration: '0163' } },

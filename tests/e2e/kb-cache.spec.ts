@@ -71,7 +71,8 @@ test('every route outside the public zone answers no-store', async () => {
     // отдают no-store, решение 0256; приёмка KA). llms.txt и llms-full.txt лежат на краю 5 минут, как страницы справки
     // (план IMP2, решение 9): в них только открытые статьи.
     const edge = response.headers()[EDGE];
-    const llms = /^\/llms(?:-full)?\.txt$/.test(path);
+    // llms.txt отдельной справки (решение 0347) так же; адреса справки нет: 404 без кеша.
+    const llms = /^\/(?:llms(?:-full)?|sites\/[a-z0-9-]+\/llms)\.txt$/.test(path) && response.status() === 200;
     if (edge !== undefined && !(llms ? /^max-age=300$/ : /^no-store$/).test(edge.trim())) problems.push(`${row.route} ${path}: ${EDGE} "${edge}" вне открытой справки`);
   }
   expect(problems).toEqual([]);

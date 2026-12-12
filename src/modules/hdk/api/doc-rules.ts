@@ -20,6 +20,12 @@ export {
   isFileId,
   MARK_TYPES,
   MAX_BLOCKS,
+  // EXT1-4b: пределы вкладок и колонок.
+  COLUMNS_MAX,
+  COLUMNS_MIN,
+  TAB_TITLE_MAX,
+  TABS_MAX,
+  TABS_MIN,
 } from '../doc-rules';
 // Веха K1, задача 1: разбор ссылки на видео без запросов в сеть (KB-37).
 export { parseVideoUrl, videoEmbedUrl, videoPageUrl } from '../video';

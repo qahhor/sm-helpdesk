@@ -105,6 +105,12 @@ export function docxEntries(model: TransferExportDocument, dimensionsById?: Read
         const [title, ...body] = block.content;
         return paragraph(localRun(title.content?.[0]?.text ?? '', '<w:b/>')) + blocks(body, articleLocale, offset);
       }
+      // EXT1-4b (решение 0345): вкладки подряд с названием, колонки одна за другой.
+      case 'tabs': return block.content.map((tab) => {
+        const [title, ...body] = tab.content;
+        return paragraph(localRun(title.content?.[0]?.text ?? '', '<w:b/>')) + blocks(body, articleLocale, offset);
+      }).join('');
+      case 'columns': return block.content.map((column) => blocks(column.content, articleLocale, offset)).join('');
       case 'codeBlock': return paragraph(localRun(block.content?.[0]?.text ?? '', '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>'));
       case 'articleLink': {
         const number = block.attrs.articleNumber;

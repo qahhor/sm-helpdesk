@@ -101,6 +101,36 @@
     },
     { "type": "video", "attrs": { "id": "video000001", "provider": "youtube", "videoId": "dQw4w9WgXcQ", "title": "Как провести документ" } },
     { "type": "articleLink", "attrs": { "id": "alink000001", "articleNumber": 42 } },
-    { "type": "reusableBlock", "attrs": { "id": "reuse0000001", "blockId": "019ab8c0-0000-7000-8000-0000000000bb" } }
+    { "type": "reusableBlock", "attrs": { "id": "reuse0000001", "blockId": "019ab8c0-0000-7000-8000-0000000000bb" } },
+    {
+      "type": "tabs",
+      "attrs": { "id": "tabs0000001" },
+      "content": [
+        {
+          "type": "tab",
+          "attrs": { "id": "tab00000001" },
+          "content": [
+            { "type": "tabTitle", "content": [{ "type": "text", "text": "Windows" }] },
+            { "type": "paragraph", "attrs": { "id": "ptab0000001" }, "content": [{ "type": "text", "text": "Откройте меню Пуск." }] }
+          ]
+        },
+        {
+          "type": "tab",
+          "attrs": { "id": "tab00000002" },
+          "content": [
+            { "type": "tabTitle", "content": [{ "type": "text", "text": "Android" }] },
+            { "type": "step", "attrs": { "id": "steptab0001" }, "content": [{ "type": "paragraph", "attrs": { "id": "ptab0000002" }, "content": [{ "type": "text", "text": "Откройте приложение Smartup." }] }] }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "columns",
+      "attrs": { "id": "cols0000001" },
+      "content": [
+        { "type": "column", "content": [{ "type": "paragraph", "attrs": { "id": "pcol0000001" }, "content": [{ "type": "text", "text": "Было: отчёт строился вручную." }] }] },
+        { "type": "column", "content": [{ "type": "paragraph", "attrs": { "id": "pcol0000002" }, "content": [{ "type": "text", "text": "Стало: отчёт строится сам." }] }] }
+      ]
+    }
   ]
 }

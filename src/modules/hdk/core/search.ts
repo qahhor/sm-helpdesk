@@ -48,7 +48,20 @@ export type SearchQuery = {
    * part не задан (идеи, документы до вехи K4): часть 0.
    */
   words?: readonly { refId: string; locale: Locale; allWords: boolean; part?: number }[];
+  /**
+   * Отдельные справки (EXT1-4d, решение 0347): only: только строки этих пространств (поиск справки партнёров, чат сайта
+   * с выбранной справкой); except: без строк этих пространств (общая открытая справка). Не задано: как раньше.
+   */
+  spaces?: { only?: readonly string[]; except?: readonly string[] };
 };
+
+/** Условие пространств для строки индекса alias (EXT1-4d). */
+function spaceFilter(alias: 'd' | 'v', spaces: SearchQuery['spaces']) {
+  const column = alias === 'd' ? sql`d.space_id` : sql`v.space_id`;
+  const only = spaces?.only ? sql` and ${column} = any(${sql.param([...spaces.only])}::uuid[])` : sql``;
+  const except = spaces?.except && spaces.except.length > 0 ? sql` and (${column} is null or not (${column} = any(${sql.param([...spaces.except])}::uuid[])))` : sql``;
+  return sql`${only}${except}`;
+}
 
 /**
  * Общая часть гибридного запроса 11.6 для одного вида документов индекса: CTE q, docs, fts, trg, vec, hits. Решения и
@@ -81,7 +94,7 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
              case d.locale when 'ru' then q.ru_any when 'en' then q.en_any else q.uz_any end as any_words,
              case d.locale when 'ru' then q.ru_all when 'en' then q.en_all else q.uz_all end as all_words
         from hdk_search_documents d, q
-       where d.kind = ${kind} and d.audience = any(${sql.param(query.audiences)}::text[]) and d.locale = any(${sql.param(query.locales)}::text[])
+       where d.kind = ${kind} and d.audience = any(${sql.param(query.audiences)}::text[]) and d.locale = any(${sql.param(query.locales)}::text[])${spaceFilter('d', query.spaces)}
     ),
     ${query.words ? wordsLists(query.words) : sqlLists(query.text)},
     vec as (
@@ -89,7 +102,7 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
         from (select distinct on (s.ref_id, s.locale) s.id, s.ref_id, s.locale, s.part, s.dist
                 from (select v.search_document_id as id, v.ref_id, v.locale, v.part, v.embedding <=> ${vector}::vector as dist
                         from hdk_search_documents v
-                       where v.kind = ${kind} and v.audience = any(${sql.param(query.audiences)}::text[]) and v.locale = any(${sql.param(query.locales)}::text[])
+                       where v.kind = ${kind} and v.audience = any(${sql.param(query.audiences)}::text[]) and v.locale = any(${sql.param(query.locales)}::text[])${spaceFilter('v', query.spaces)}
                          and ${vector}::text is not null and v.embedding is not null) s
                where s.dist < ${SEMANTIC_MAX_DISTANCE}
                order by s.ref_id, s.locale, s.dist, s.part) best

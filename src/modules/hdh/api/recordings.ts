@@ -42,7 +42,7 @@ export type { TranscriptQuality, TranscriptState } from '../pref';
 // - Расшифровка по нажатию сотрудника линии, фоновой задачей; текст и итог только сотрудникам линий, каждое открытие
 //   текста в журнале аудита. AI-помощнику и серверу MCP ничего из этого не отдаётся (C-I8).
 
-const LINE_ROLES: readonly StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin'];
+const LINE_ROLES: readonly StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'];
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.transcribe' };
 
 type AnyContext = { actor?: { type: string } } | null | undefined;

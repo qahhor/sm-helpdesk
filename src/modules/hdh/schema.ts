@@ -39,6 +39,8 @@ export const accountProfiles = pgTable('hdh_account_profiles', {
   queue: text('queue').$type<Queue>().notNull().default('l1'),
   aiEnabled: boolean('ai_enabled').notNull().default(true),
   ...stampColumns,
+  /** Справка чата сайта (EXT1-4d, миграция 0327): поиск и ответ справки только по её пространству; пусто: общая. */
+  helpSiteId: uuid('help_site_id'),
 });
 
 /** Адреса сайтов чата сайта (миграция 0321, план EXT1-3): один сайт у одного виджета. */

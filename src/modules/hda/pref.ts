@@ -145,6 +145,17 @@ export const AI_PRICE_PER_MTOK: Readonly<Record<AiModel, { input: number; output
  */
 export const AI_FREE_MODES = ['off', 'shadow'] as const;
 export type AiFreeMode = (typeof AI_FREE_MODES)[number];
+/**
+ * Действия чтения помощника из белого списка (решение 0450, FR-AI-20 в новой редакции; HG1-6, решение 0451). Модель
+ * только просит действие, выполняет код от имени автора обращения под его правами (RLS). Изменений среди них нет.
+ */
+export const AI_READ_ACTIONS = ['ticket_status', 'open_tickets', 'known_problems', 'support_hours'] as const;
+export type AiReadAction = (typeof AI_READ_ACTIONS)[number];
+/** Исход действия чтения в журнале hda_ai_actions. */
+export const AI_ACTION_OUTCOMES = ['ok', 'empty', 'not_found', 'failed'] as const;
+export type AiActionOutcome = (typeof AI_ACTION_OUTCOMES)[number];
+/** Не больше строк в результате действия: открытых обращений и известных проблем. */
+export const AI_ACTION_MAX_ITEMS = 5;
 /** Сколько дней хранится свободный ответ режима "тень" (решение 0450). */
 export const AI_FREE_ANSWER_TTL_DAYS = 90;
 
@@ -164,6 +175,8 @@ export const AI_SETTINGS = {
   newOrgDefault: AI_NEW_ORG_DEFAULT_SETTING,
   // Режим свободных ответов помощника (решение 0450, план HG1): off, shadow, дальше pilot и on.
   freeMode: 'ai.free.mode',
+  // Действия чтения в свободных ответах (HG1-6, решение 0451): по умолчанию выключены.
+  readActions: 'ai.actions.enabled',
 } as const;
 
 /** Поля предложений разбора (10.5 triage_suggestions, FR-TRI-01, 03). */
@@ -196,6 +209,7 @@ export const AI_DEFAULTS = {
   cutoffShare: 0.25,
   newOrgDefault: false,
   freeMode: 'off',
+  readActions: false,
 } as const;
 /** Ответы AI-помощника: 20 вызовов первой линии в час на пользователя (ТЗ 14.5). В коде: предел ТЗ не настройка. */
 export const AI_USER_HOURLY_LIMIT = 20;

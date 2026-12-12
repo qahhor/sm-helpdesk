@@ -179,6 +179,15 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                   {a('general.freeModeHint')}
                 </p>
               </div>
+              <div className="flex flex-col gap-1">
+                <label className="inline-flex min-h-control items-center gap-3">
+                  <input type="checkbox" name="readActions" defaultChecked={view.readActions} aria-describedby="ai-read-actions-hint" className="size-5 accent-primary" />
+                  {a('general.readActions')}
+                </label>
+                <p id="ai-read-actions-hint" className="text-sm text-secondary-foreground">
+                  {a('general.readActionsHint')}
+                </p>
+              </div>
               <div className="grid gap-4 tablet:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="ai-min-score">{a('general.minScore')}</Label>

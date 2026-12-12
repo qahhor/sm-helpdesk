@@ -48,7 +48,7 @@ export async function FreeAnswerBlock({ staff, ticketId, number, canWrite }: { s
               <ol className="flex flex-col gap-0.5">
                 {view.sources.map((source) => (
                   <li key={source.ref}>
-                    [{source.ref}] {source.title}
+                    [{source.ref}] {source.kind === 'action' ? t('action', { title: source.title }) : source.title}
                   </li>
                 ))}
               </ol>

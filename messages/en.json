@@ -935,6 +935,24 @@
         "title": "There is an outage right now. We know about it.",
         "after": "A support specialist has your request. We will let you know when everything works again.",
         "gone": "The outage is over. If the error is still there, write here."
+      },
+      "lookup": {
+        "titles": {
+          "ticket_status": "Request status",
+          "open_tickets": "Your open requests",
+          "known_problems": "Known issues",
+          "support_hours": "Support hours"
+        },
+        "ticketStatus": "Request {number} «{title}». Status: «{status}». Last change: {date}.",
+        "ticketNotFound": "Request {number} is not among the requests you can see.",
+        "openTickets": "Your open requests:",
+        "openTicketsNone": "You have no other open requests.",
+        "ticketLine": "{number} «{title}»: «{status}».",
+        "problems": "Known issues we are working on:",
+        "problemsNone": "There are no known issues right now.",
+        "problemLine": "{number} «{title}»: «{status}».",
+        "workaround": "Workaround: article «{title}».",
+        "hoursNone": "Support hours are not set."
       }
     },
     "problems": {
@@ -3111,7 +3129,9 @@
           "freeModes": {
             "off": "Off",
             "shadow": "Shadow: staff only"
-          }
+          },
+          "readActions": "Read actions in shadow",
+          "readActionsHint": "In shadow mode Tez can look up a request status by number, the client's open requests, known issues and support hours. It reads as the client and changes nothing; the client does not see the result."
         },
         "fields": {
           "module": "Module",
@@ -4685,7 +4705,8 @@
           "promise": "promise",
           "prompt_echo": "rules text",
           "language": "other language"
-        }
+        },
+        "action": "Portal data: {title}"
       }
     },
     "playbooks": {

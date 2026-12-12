@@ -935,6 +935,24 @@
         "title": "Hozir nosozlik bor. Biz bu haqda bilamiz.",
         "after": "Murojaat xodimda. Hammasi işlaganda xabar beramiz.",
         "gone": "Nosozlik tugadi. Xato qolgan bõlsa, şu yerga yozing."
+      },
+      "lookup": {
+        "titles": {
+          "ticket_status": "Murojaat holati",
+          "open_tickets": "Oçiq murojaatlaringiz",
+          "known_problems": "Ma'lum muammolar",
+          "support_hours": "Qõllab-quvvatlaş iş vaqti"
+        },
+        "ticketStatus": "{number} murojaat «{title}». Holati: «{status}». Oxirgi õzgariş: {date}.",
+        "ticketNotFound": "{number} murojaat siz kõradigan murojaatlar orasida yõq.",
+        "openTickets": "Oçiq murojaatlaringiz:",
+        "openTicketsNone": "Bundan boşqa oçiq murojaatingiz yõq.",
+        "ticketLine": "{number} «{title}»: «{status}».",
+        "problems": "Ustida iş olib borilayotgan ma'lum muammolar:",
+        "problemsNone": "Hozir ma'lum muammolar yõq.",
+        "problemLine": "{number} «{title}»: «{status}».",
+        "workaround": "Aylanma yõl: «{title}» maqolasi.",
+        "hoursNone": "Qõllab-quvvatlaş iş vaqti belgilanmagan."
       }
     },
     "problems": {
@@ -3111,7 +3129,9 @@
           "freeModes": {
             "off": "Õçirilgan",
             "shadow": "Soya: faqat xodimlar kõradi"
-          }
+          },
+          "readActions": "Soyada õqiş amallari",
+          "readActionsHint": "Soya rejimida Tez murojaat holatini raqami bõyiça, mijozning oçiq murojaatlarini, ma'lum muammolarni va iş vaqtini õzi kõra oladi. Mijoz nomidan õqiydi, heç narsani õzgartirmaydi; mijoz natijani kõrmaydi."
         },
         "fields": {
           "module": "Modul",
@@ -4685,7 +4705,8 @@
           "promise": "va'da",
           "prompt_echo": "qoidalar matni",
           "language": "boşqa til"
-        }
+        },
+        "action": "Portal ma'lumotlari: {title}"
       }
     },
     "playbooks": {

@@ -19,6 +19,8 @@ export type AiConfig = {
   newOrgDefault: boolean;
   /** Режим свободных ответов помощника (решение 0450): по умолчанию off. */
   freeMode: AiFreeMode;
+  /** Действия чтения в свободных ответах (HG1-6, решение 0451): по умолчанию выключены. */
+  readActions: boolean;
   models: Partial<Record<AiPurpose, AiModel>>;
   triageFieldsOff: TriageField[];
   /** Обязательные темы со списками слов по языкам (решение 17). */
@@ -38,6 +40,7 @@ export const aiConfigSchemas = {
   cutoffShare: z.number().gt(0).max(1),
   newOrgDefault: z.boolean(),
   freeMode: z.enum(AI_FREE_MODES),
+  readActions: z.boolean(),
   models: z.partialRecord(z.enum(AI_PURPOSES), z.enum(AI_MODELS)),
   triageFieldsOff: z.array(z.enum(TRIAGE_FIELDS)).max(TRIAGE_FIELDS.length),
   restrictedTopics: z.strictObject(

@@ -12,13 +12,14 @@ import { stripQuote } from '@/modules/hdn/api/inbound';
 import { firstLineTicket } from '@/modules/hdt/api/ai';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { replyRole } from '@/modules/hdu/api/recipients';
-import { assembleFreeAnswerData } from '../assemble';
+import { assembleFreeAnswerData, type FreeAnswerSourceInput } from '../assemble';
 import { aiConfig } from '../api/config';
 import { callAi } from '../api/run';
 import { HdaError } from '../error';
-import { AI_FIRST_LINE_TIMEOUT_MS, AI_FREE_ANSWER_TTL_DAYS } from '../pref';
-import { aiFreeAnswers, type FreeAnswerIssueRow, type FreeAnswerSourceRef } from '../schema';
+import { AI_FIRST_LINE_TIMEOUT_MS, AI_FREE_ANSWER_TTL_DAYS, AI_READ_ACTIONS } from '../pref';
+import { aiActions, aiFreeAnswers, type FreeAnswerIssueRow, type FreeAnswerSourceRef } from '../schema';
 import { unescapeData } from '../util';
+import { type ReadActionResult, runReadAction } from './actions';
 import { checkFreeAnswer, FREE_ANSWER_MAX_CHARS, type FreeSource } from './check';
 
 // Модуль hda: свободный ответ помощника в режиме "тень" (решение 0450, FR-AI-03 в новой редакции; план HG1, шаг HG1-3).
@@ -33,7 +34,7 @@ import { checkFreeAnswer, FREE_ANSWER_MAX_CHARS, type FreeSource } from './check
 // Клиент строку не видит и ответа не получает. Сотрудник видит ответ на странице обращения и отмечает "верно" или
 // "неверно" с записью в журнал аудита. Отметки - ворота перехода в режим "пилот" (решение 0450, раздел "Защита").
 
-export const FREE_ANSWER_SYSTEM = `Ты помощник первой линии поддержки Smartup. Напиши клиенту короткий ответ своими словами,
+const FREE_ANSWER_RULES = `Ты помощник первой линии поддержки Smartup. Напиши клиенту короткий ответ своими словами,
 но только по источникам внутри тега <sources>.
 
 Правила:
@@ -47,11 +48,35 @@ export const FREE_ANSWER_SYSTEM = `Ты помощник первой линии
 - Если источники не отвечают на вопрос клиента, верни answerable: false и пустой text.
 - Не обещай сроков, исправлений, компенсаций и изменений в продукте. Не пиши контактов, адресов почты и телефонов.
 - Пиши на языке из строки "Язык ответа", на "вы", спокойно, сначала суть, одна мысль - одно предложение, без канцелярита.
-  До 900 знаков, без HTML и картинок. Шаги можно писать списком "1. ...".
+  До 900 знаков, без HTML и картинок. Шаги можно писать списком "1. ...".`;
+
+export const FREE_ANSWER_SYSTEM = `${FREE_ANSWER_RULES}
 
 Ответ строго в JSON: {"answerable": boolean, "text": string}`;
 
+/**
+ * Подсказка первого вызова с действиями чтения (HG1-6, решение 0451): модель может попросить одно действие из белого
+ * списка. Выполняет его код от имени клиента, результат приходит вторым вызовом с обычной подсказкой, где действий нет:
+ * больше одного действия на ответ не бывает.
+ */
+export const FREE_ANSWER_ACTIONS_SYSTEM = `${FREE_ANSWER_RULES}
+
+Действия. Если для ответа нужны данные, которых нет в источниках, верни answerable: false, пустой text и call с одним
+действием из списка:
+- ticket_status: статус обращения по номеру; номер в ticketNumber, только если клиент сам его написал;
+- open_tickets: открытые обращения клиента;
+- known_problems: известные проблемы, над которыми идёт работа;
+- support_hours: часы работы поддержки.
+Результат действия придёт следующим источником. Если действие не нужно, call: null.
+
+Ответ строго в JSON: {"answerable": boolean, "text": string, "call": {"name": string, "ticketNumber": number | null} | null}`;
+
+
 export const freeAnswerOutput = z.object({ answerable: z.boolean(), text: z.string().max(4000) });
+/** Первый вызов с действиями: ответ или просьба одного действия из белого списка (HG1-6). */
+export const freeAnswerCallOutput = freeAnswerOutput.extend({
+  call: z.object({ name: z.enum(AI_READ_ACTIONS), ticketNumber: z.number().int().positive().max(2_147_483_647).nullable() }).nullable(),
+});
 
 const LANGUAGE_NAMES: Record<Locale, string> = { ru: 'русский', uz: 'узбекский (латиница)', en: 'английский' };
 const WRITE_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin'];
@@ -63,10 +88,12 @@ export type FreeAnswerArticle = { number: number; locale: Locale; part?: number 
 export type FreeAnswerJob = { ticketId: string; locale: Locale; articles: readonly FreeAnswerArticle[] };
 // Данные задания плоские (JobData): статьи одной строкой "номер:язык:часть", через запятую, не больше трёх.
 const ARTICLES = /^\d{1,9}:(?:ru|uz|en):\d{0,4}(?:,\d{1,9}:(?:ru|uz|en):\d{0,4}){0,2}$/;
-const jobInput = z.strictObject({ ticketId: z.uuid(), locale, articles: z.string().regex(ARTICLES) });
+// Пустая строка: статей нет, ответ возможен только через действие чтения (HG1-6).
+const jobInput = z.strictObject({ ticketId: z.uuid(), locale, articles: z.union([z.string().regex(ARTICLES), z.literal('')]) });
 
 const encodeArticles = (articles: readonly FreeAnswerArticle[]) => articles.map((a) => `${a.number}:${a.locale}:${a.part ?? ''}`).join(',');
 function decodeArticles(value: string): FreeAnswerArticle[] {
+  if (value === '') return [];
   return value.split(',').map((item) => {
     const [number, lang, part] = item.split(':');
     return { number: Number(number), locale: lang as Locale, ...(part ? { part: Number(part) } : {}) };
@@ -75,7 +102,6 @@ function decodeArticles(value: string): FreeAnswerArticle[] {
 
 /** Задание свободного ответа после поиска первой линии. Сбой постановки ответ клиенту не задерживает. */
 export async function enqueueFreeAnswer(job: FreeAnswerJob): Promise<void> {
-  if (job.articles.length === 0) return;
   const data = jobInput.parse({ ticketId: job.ticketId, locale: job.locale, articles: encodeArticles(job.articles.slice(0, 3)) });
   await enqueue('ai.free_answer', data).catch((error: unknown) => logEvent('warn', 'ai.free_answer_enqueue_failed', { error: error instanceof Error ? error.name : 'ошибка' }));
 }
@@ -100,57 +126,100 @@ export async function runFreeAnswerJob(system: SystemActor, data: unknown): Prom
   const articles = (await Promise.all(decodeArticles(job.articles).map((a) => assistantSolution(author, { number: a.number, locale: a.locale, ...(a.part === undefined ? {} : { part: a.part }) })))).filter(
     (s): s is NonNullable<typeof s> => s !== null && s.invariantsOk,
   );
-  if (articles.length === 0) return 'skipped';
+  // С действиями чтения (HG1-6) ответ возможен и без статей: через результат действия.
+  if (articles.length === 0 && !config.readActions) return 'skipped';
 
   const people = profile.people.filter((p) => !p.isStaff).map((p) => p.name);
-  const assembled = assembleFreeAnswerData({
-    title: t.title,
-    description: t.source === 'email' ? stripQuote(t.description) : t.description,
-    clientMessages: t.clientMessages,
-    sources: articles.map((s, i) => ({ ref: i + 1, title: s.title, text: s.text })),
-    language: LANGUAGE_NAMES[job.locale],
-    redaction: { clientNames: [...people, ...profile.memberNames], staffNames: profile.people.filter((p) => p.isStaff).map((p) => p.name), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
-  });
+  const redaction = { clientNames: [...people, ...profile.memberNames], staffNames: profile.people.filter((p) => p.isStaff).map((p) => p.name), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] };
+  const description = t.source === 'email' ? stripQuote(t.description) : t.description;
+  const articleSources: FreeAnswerSourceInput[] = articles.map((s, i) => ({ ref: i + 1, title: s.title, text: s.text }));
+  const assemble = (extra: FreeAnswerSourceInput[]) =>
+    assembleFreeAnswerData({ title: t.title, description, clientMessages: t.clientMessages, sources: [...articleSources, ...extra], language: LANGUAGE_NAMES[job.locale], redaction });
   const refs: FreeAnswerSourceRef[] = articles.map((s, i) => ({ ref: i + 1, kind: s.type === 'solution' ? 'solution' : 'article', id: s.articleId, number: s.number, title: s.title }));
-  const sources: FreeSource[] = assembled.sources.map((s, i) => ({ ref: s.ref, kind: refs[i]!.kind === 'solution' ? 'solution' : 'article', id: refs[i]!.id, title: s.title, text: s.text, links: [] }));
+  const performed: ReadActionResult[] = [];
   const save = (row: { status: 'passed' | 'rejected' | 'declined' | 'failed'; runId?: string | null; answerText?: string | null; issues?: FreeAnswerIssueRow[] }) =>
-    withActor(system, (tx) =>
-      tx.insert(aiFreeAnswers).values({ orgId: t.orgId, ticketId: t.ticketId, mode: 'shadow', locale: job.locale, sources: refs, runId: row.runId ?? null, status: row.status, answerText: row.answerText ?? null, issues: row.issues ?? [] }),
-    );
-
-  let outcome: Awaited<ReturnType<typeof callAi<z.infer<typeof freeAnswerOutput>>>>;
-  try {
-    outcome = await callAi(system, {
+    withActor(system, async (tx) => {
+      const [saved] = await tx
+        .insert(aiFreeAnswers)
+        .values({ orgId: t.orgId, ticketId: t.ticketId, mode: 'shadow', locale: job.locale, sources: refs, runId: row.runId ?? null, status: row.status, answerText: row.answerText ?? null, issues: row.issues ?? [] })
+        .returning({ freeAnswerId: aiFreeAnswers.freeAnswerId });
+      // Журнал действий той же транзакцией: действие без строки ответа не остаётся (решение 0451).
+      if (performed.length > 0)
+        await tx
+          .insert(aiActions)
+          .values(performed.map((a) => ({ orgId: t.orgId, ticketId: t.ticketId, freeAnswerId: saved!.freeAnswerId, mode: 'shadow' as const, name: a.name, params: a.params, outcome: a.outcome, itemCount: a.itemCount })));
+    });
+  const ask = <T>(systemPrompt: string, data: string, schema: z.ZodType<T>) =>
+    callAi(system, {
       purpose: 'free_answer',
       orgId: t.orgId,
       refId: null,
       ticketId: t.ticketId,
       // Пределы клиента не расходуются: теневой ответ не должен отнимать ответы первой линии (решение 0450).
       userId: null,
-      system: FREE_ANSWER_SYSTEM,
-      data: assembled.data,
-      schema: freeAnswerOutput,
+      system: systemPrompt,
+      data,
+      schema,
       maxTokens: MAX_TOKENS,
       structured: true,
       effort: 'low',
       timeoutMs: AI_FIRST_LINE_TIMEOUT_MS,
     });
-  } catch (error) {
+  const failed = async (error: unknown) => {
     logEvent('warn', 'ai.free_answer_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
     await save({ status: 'failed' });
-    return 'failed';
+    return 'failed' as const;
+  };
+
+  // Первый вызов: с действиями модель может вместо ответа попросить одно действие из белого списка.
+  let assembled = assemble([]);
+  let systemPrompt = config.readActions ? FREE_ANSWER_ACTIONS_SYSTEM : FREE_ANSWER_SYSTEM;
+  let answer: z.infer<typeof freeAnswerOutput>;
+  let runId: string;
+  try {
+    const first = config.readActions ? await ask(systemPrompt, assembled.data, freeAnswerCallOutput) : await ask(systemPrompt, assembled.data, freeAnswerOutput);
+    // Нет ключа или исчерпан предел: строки нет, иначе каждое обращение без ключа получало бы пустую отметку.
+    if (first.status !== 'ok') return 'skipped';
+    answer = first.value;
+    runId = first.runId;
+    const call = 'call' in first.value ? (first.value.call as z.infer<typeof freeAnswerCallOutput>['call']) : null;
+    if (call) {
+      // Код выполняет действие от имени автора обращения под его правами (RLS): чужого модель не получит.
+      const result = await runReadAction(author, call, { locale: job.locale, currentTicketNumber: t.number });
+      performed.push(result);
+      if (result.text === '') {
+        const status = result.outcome === 'failed' ? 'failed' : 'declined';
+        await save({ status, runId });
+        return status;
+      }
+      const ref = articleSources.length + 1;
+      refs.push({ ref, kind: 'action', id: call.name, number: result.params.ticketNumber ?? null, title: result.title });
+      assembled = assemble([{ ref, title: result.title, text: result.text, clientText: result.clientText }]);
+      // Второй вызов с результатом действия и подсказкой без действий: второго действия не бывает.
+      systemPrompt = FREE_ANSWER_SYSTEM;
+      const second = await ask(systemPrompt, assembled.data, freeAnswerOutput);
+      // Действие уже выполнено и должно остаться в журнале: строка failed, а не пропуск.
+      if (second.status !== 'ok') {
+        await save({ status: 'failed', runId });
+        return 'failed';
+      }
+      answer = second.value;
+      runId = second.runId;
+    }
+  } catch (error) {
+    return failed(error);
   }
-  // Нет ключа или исчерпан предел: строки нет, иначе каждое обращение без ключа получало бы пустую отметку.
-  if (outcome.status !== 'ok') return 'skipped';
-  const text = unescapeData(outcome.value.text).replace(/\r\n?/g, '\n').trim();
-  if (!outcome.value.answerable || text === '') {
-    await save({ status: 'declined', runId: outcome.runId });
+
+  const text = unescapeData(answer.text).replace(/\r\n?/g, '\n').trim();
+  if (!answer.answerable || text === '') {
+    await save({ status: 'declined', runId });
     return 'declined';
   }
-  const check = checkFreeAnswer({ text, sources, ticketText: assembled.ticketText, locale: job.locale, system: FREE_ANSWER_SYSTEM, allowedDomains: await readAllowedDomains() });
+  const sources: FreeSource[] = assembled.sources.map((s, i) => ({ ref: s.ref, kind: refs[i]!.kind === 'solution' ? 'solution' : refs[i]!.kind === 'action' ? 'action' : 'article', id: refs[i]!.id, title: s.title, text: s.text, links: [] }));
+  const check = checkFreeAnswer({ text, sources, ticketText: assembled.ticketText, locale: job.locale, system: systemPrompt, allowedDomains: await readAllowedDomains() });
   const status = check.issues.length === 0 ? 'passed' : 'rejected';
-  await save({ status, runId: outcome.runId, answerText: text.slice(0, 4000), issues: check.issues });
-  logEvent('info', 'ai.free_answer', { status, issues: check.issues.map((i) => i.kind).join(','), long: text.length > FREE_ANSWER_MAX_CHARS });
+  await save({ status, runId, answerText: text.slice(0, 4000), issues: check.issues });
+  logEvent('info', 'ai.free_answer', { status, issues: check.issues.map((i) => i.kind).join(','), long: text.length > FREE_ANSWER_MAX_CHARS, action: performed[0]?.name ?? null });
   return status;
 }
 

@@ -90,6 +90,8 @@ const generalInput = z.strictObject({
   triageFieldsOff: z.array(z.enum(TRIAGE_FIELDS)).max(TRIAGE_FIELDS.length).default([]),
   // Режим свободных ответов (решение 0450). Нет в форме: значение не меняется.
   freeMode: aiConfigSchemas.freeMode.optional(),
+  // Действия чтения в свободных ответах (HG1-6, решение 0451).
+  readActions: flag,
 });
 
 /** Переключатели, порог, пределы и отключённые поля разбора: одна запись журнала на каждое изменённое значение. */
@@ -110,6 +112,7 @@ export async function saveAiSettings(ctx: StaffContext, input: unknown): Promise
     cutoffShare: d.cutoffPercent / 100,
     triageFieldsOff: [...new Set(d.triageFieldsOff)],
     freeMode: d.freeMode ?? current.freeMode,
+    readActions: d.readActions !== undefined,
   };
   await withActor(ctx.actor, async (tx) => {
     // Темы правятся своей формой: здесь их нет.

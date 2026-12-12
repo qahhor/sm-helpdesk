@@ -181,8 +181,9 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
   );
   const known = new Map(solutions.map((s) => [s.articleId, s]));
   // Режим "тень" свободных ответов (решение 0450, HG1-3): отдельное задание по тем же статьям, клиент его не видит.
-  // P1 сюда не доходит без точного совпадения и в тень не идёт: у P1 своё правило (FR-AI-07).
-  if (config.freeMode === 'shadow' && solutions.length > 0 && t.priority !== 'p1') {
+  // P1 сюда не доходит без точного совпадения и в тень не идёт: у P1 своё правило (FR-AI-07). С действиями чтения
+  // (HG1-6, решение 0451) задание ставится и без статей: ответ может дать результат действия.
+  if (config.freeMode === 'shadow' && (solutions.length > 0 || config.readActions) && t.priority !== 'p1') {
     await enqueueFreeAnswer({ ticketId: t.ticketId, locale: lang, articles: confident.filter((s) => known.has(s.articleId)).map((s) => ({ number: s.number, locale: s.locale, ...(s.part === undefined ? {} : { part: s.part }) })) });
   }
   const scoreOf = new Map<string, FoundSolution>(confident.map((s) => [s.articleId, s]));

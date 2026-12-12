@@ -180,3 +180,44 @@ describe('миграция и вход модели (HG1-3)', () => {
     expect(out.sources).toEqual([{ ref: 1, title: 'Остаток <склада>', text: 'Откройте «Склад».' }]);
   });
 });
+
+describe('действия чтения (HG1-6)', () => {
+  test('миграция 0402: имена и исходы как в коде, RLS включена и принудительна, параметры только номер', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { AI_ACTION_OUTCOMES, AI_READ_ACTIONS } = await import('@/modules/hda/pref');
+    const sql = readFileSync(`drizzle/${readdirSync('drizzle').find((file) => file.startsWith('0402_'))!}`, 'utf8');
+    const listOf = (constraint: string) => [...(new RegExp(`${constraint} CHECK \\((?:name|outcome) IN \\(([^)]*)\\)`).exec(sql)?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(listOf('hda_ai_actions_c2')).toEqual([...AI_READ_ACTIONS]);
+    expect(listOf('hda_ai_actions_c3')).toEqual([...AI_ACTION_OUTCOMES]);
+    expect(sql).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(sql).toMatch(/FORCE ROW LEVEL SECURITY/);
+    expect(sql).toMatch(/params - 'ticketNumber'/);
+    expect(sql).not.toMatch(/GRANT[^;]*UPDATE[^;]*hda_ai_actions/);
+  });
+
+  test('источник с текстом клиента очищается: имена, почта и телефон не уходят модели', async () => {
+    const { assembleFreeAnswerData } = await import('@/modules/hda/assemble');
+    const out = assembleFreeAnswerData({
+      title: 'Вопрос',
+      description: 'Где мои обращения?',
+      clientMessages: [],
+      sources: [{ ref: 1, title: 'Ваши открытые обращения', text: 'SUP-7 «Алишер не может войти, alisher@mail.uz, +998 90 123 45 67»: «В работе».', clientText: true }],
+      language: 'русский',
+      redaction: { clientNames: ['Алишер Каримов'], staffNames: [], orgTerms: [] },
+    });
+    expect(out.data).toContain('SUP-7');
+    for (const forbidden of ['Алишер', 'alisher@mail.uz', '123 45 67']) expect(out.data, forbidden).not.toContain(forbidden);
+    expect(out.sources[0]!.text).not.toContain('&lt;');
+  });
+
+  test('заготовка модели просит действие по словам обращения только с подсказкой действий', async () => {
+    const { defaultStubResponse } = await import('@/modules/hda/client/stub');
+    const { FREE_ANSWER_ACTIONS_SYSTEM, FREE_ANSWER_SYSTEM } = await import('@/modules/hda/free-answer/run');
+    const data = (text: string) => `Язык ответа: русский\n<ticket>\n<msg role="client">${text}</msg>\n</ticket>\n<sources>\n</sources>`;
+    const ask = (system: string, text: string) => defaultStubResponse({ model: 'stub', system, data: data(text), maxTokens: 100 });
+    expect(ask(FREE_ANSWER_ACTIONS_SYSTEM, 'Что с SUP-12?')).toEqual({ answerable: false, text: '', call: { name: 'ticket_status', ticketNumber: 12 } });
+    expect(ask(FREE_ANSWER_ACTIONS_SYSTEM, 'Опять сбой')).toMatchObject({ call: { name: 'known_problems' } });
+    expect(ask(FREE_ANSWER_ACTIONS_SYSTEM, 'Какие часы работы?')).toMatchObject({ call: { name: 'support_hours' } });
+    expect(ask(FREE_ANSWER_SYSTEM, 'Что с SUP-12?')).toEqual({ answerable: false, text: '' });
+  });
+});

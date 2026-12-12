@@ -150,7 +150,11 @@ function ticketLines(input: { title: string; description: string; clientMessages
 }
 
 /** Источник свободного ответа во входе модели (решение 0450): номер, заголовок и текст, который видит клиент. */
-export type FreeAnswerSourceInput = { ref: number; title: string; text: string };
+/**
+ * Источник свободного ответа. clientText: в тексте есть слова клиента (темы его обращений в результате действия чтения,
+ * HG1-6): очищается как текст обращения, с вырезанием имён, названия организации, почты и телефонов (перечень 14.3).
+ */
+export type FreeAnswerSourceInput = { ref: number; title: string; text: string; clientText?: boolean };
 
 /**
  * Вход свободного ответа помощника (решение 0450, план HG1, шаг HG1-3). Обращение собирается так же, как у первой линии
@@ -166,7 +170,9 @@ export function assembleFreeAnswerData(input: {
   redaction: Redaction;
 }): { data: string; ticketText: string; sources: FreeAnswerSourceInput[] } {
   const lines = ticketLines(input);
-  const sources = input.sources.map((s) => ({ ref: s.ref, title: sanitizeForAi(s.title), text: clip(sanitizeForAi(s.text), FIRST_LINE_LIMITS.solution) }));
+  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
+  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
+  const sources = input.sources.map((s) => ({ ref: s.ref, title: sanitizeForAi(s.title), text: clip(s.clientText ? unescapeData(cleanText(s.text, redaction)) : sanitizeForAi(s.text), FIRST_LINE_LIMITS.solution) }));
   const tagged = sources.map((s) => `<source ref="${s.ref}">\nЗаголовок: ${escapeData(s.title)}\n${escapeData(s.text)}\n</source>`);
   return {
     data: `Язык ответа: ${input.language}\n<ticket>\n${lines.join('\n')}\n</ticket>\n<sources>\n${tagged.map((s) => `${s}\n`).join('')}</sources>`,

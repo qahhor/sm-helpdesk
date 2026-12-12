@@ -495,3 +495,19 @@ export const aiFreeAnswers = pgTable('hda_free_answers', {
   verdictOn: moment('verdict_on'),
   ...stampColumns,
 });
+
+/** Действия помощника из белого списка (решение 0450, HG1-6, решение 0451). Миграция 0402. Клиент не видит. */
+export const aiActions = pgTable('hda_ai_actions', {
+  actionId: uuid('action_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  freeAnswerId: uuid('free_answer_id'),
+  mode: text('mode').$type<'shadow'>().notNull(),
+  name: text('name').$type<'ticket_status' | 'open_tickets' | 'known_problems' | 'support_hours'>().notNull(),
+  params: jsonb('params').$type<{ ticketNumber?: number }>().notNull().default({}),
+  outcome: text('outcome').$type<'ok' | 'empty' | 'not_found' | 'failed'>().notNull(),
+  itemCount: integer('item_count').notNull().default(0),
+  ...stampColumns,
+});

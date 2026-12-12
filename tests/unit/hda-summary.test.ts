@@ -47,7 +47,8 @@ const sqlOf = (number: string) => readFileSync(join('drizzle', readdirSync('driz
 
 test('миграция 0330 перечисляет все цели AI_PURPOSES в hda_runs_c1 без проверки, 0331 проверяет прежние строки', () => {
   const sql = sqlOf('0330');
-  expect(AI_PURPOSES.filter((purpose) => !sql.includes(`'${purpose}'`))).toEqual([]);
+  // idea_explanation добавила позже миграция 0342 (план MR3, задача З).
+  expect(AI_PURPOSES.filter((purpose) => purpose !== 'idea_explanation' && !sql.includes(`'${purpose}'`))).toEqual([]);
   expect(sql).toMatch(/^SET LOCAL lock_timeout = '5s';$/m);
   expect(sql).toMatch(/\)\) NOT VALID;/);
   expect(sqlOf('0331')).toMatch(/VALIDATE CONSTRAINT hda_runs_c1/);

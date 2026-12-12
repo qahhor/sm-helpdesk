@@ -59,6 +59,24 @@ test('GAME1: приглашение через порог, игра грузит
   await expect(game.locator('[data-wait-game-moves]')).toHaveAttribute('data-wait-game-moves', '1');
   await expect(shelves.nth(4)).not.toHaveAttribute('aria-label', /пусто/);
 
+  // Шахматы (решение 0441): свой кусок грузится только при выборе вкладки. Первая задача - мат в 1 ход (Лb5-b8).
+  const beforeChess = chunks.length;
+  await game.getByRole('button', { name: 'Шахматы' }).click();
+  const board = game.getByRole('group', { name: 'Шахматная доска, белые внизу' });
+  await expect(board).toBeVisible();
+  expect(chunks.length).toBeGreaterThan(beforeChess);
+  await expect(game.locator('[data-wait-game-puzzle]')).toHaveText('Задача 1 из 30');
+  await board.getByRole('button', { name: 'b5, белая ладья' }).click();
+  await board.locator('[data-square="b2"]').click();
+  await expect(game.locator('[data-wait-game-line]')).toHaveText('Этот ход не ставит мат. Попробуйте другой.');
+  await board.getByRole('button', { name: 'b5, белая ладья' }).click();
+  await board.locator('[data-square="b8"]').click();
+  await expect(game.locator('[data-wait-game-line]')).toHaveText('Мат! Задача решена.');
+  await expect(game.getByText('Решено: 1')).toBeVisible();
+  // Назад к "Сборке заказа": партия на месте.
+  await game.getByRole('button', { name: 'Сборка заказа' }).click();
+  await expect(game.locator('[data-wait-game-moves]')).toHaveAttribute('data-wait-game-moves', '1');
+
   // Ответ сотрудника: пауза с текстом и кнопками, партия сохранена.
   const staffContext = await browser.newContext({ storageState: storageStateOf('l1') });
   const staff = await staffContext.newPage();

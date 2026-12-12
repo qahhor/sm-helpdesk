@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
+import { cn } from '@/ui/cn';
 import type { WaitGameLabels } from './labels';
 import { offerDueAt, type WaitState } from './offer';
 
@@ -11,9 +12,32 @@ import { offerDueAt, type WaitState } from './offer';
 // waitGameAfter). Через порог настройки в переписке одна карточка "Сотрудник скоро ответит" с кнопками "Поиграть" и
 // "Не предлагать", без всплывающих окон. Код игры грузится отдельным куском только по кнопке "Поиграть" (бюджет
 // скриптов первого экрана, ТЗ 8.9). Пришёл ответ: игра на паузе с кнопками "К ответу" и "Доиграть", партия сохранена.
+// Две игры на выбор: "Сборка заказа" и шахматы (решение 0441), каждая своим куском.
 // Игра ничего не отправляет на сервер. Тез в карточке неподвижный значок (ТЗ 8.13): героя игры из него не делаем.
 
 const OrderSort = lazy(() => import('./OrderSort'));
+// Шахматы (решение 0441): свой кусок, грузится только при выборе вкладки "Шахматы".
+const Chess = lazy(() => import('./Chess'));
+
+type Pick = 'sort' | 'chess';
+/** Выбранная игра на время вкладки. */
+const PICK_KEY = 'hub:wait-game-pick';
+
+function readPick(): Pick {
+  try {
+    return window.sessionStorage.getItem(PICK_KEY) === 'chess' ? 'chess' : 'sort';
+  } catch {
+    return 'sort';
+  }
+}
+
+function writePick(pick: Pick): void {
+  try {
+    window.sessionStorage.setItem(PICK_KEY, pick);
+  } catch {
+    // выбор живёт до закрытия панели
+  }
+}
 
 /** "Не предлагать" на этом устройстве. */
 const OFF_KEY = 'hub:wait-game-off';
@@ -41,6 +65,7 @@ export function WaitGame({ state, labels }: { state: WaitState; labels: WaitGame
   const awaiting = state?.awaitingSince ?? null;
   const [phase, setPhase] = useState<Phase>('idle');
   const [said, setSaid] = useState('');
+  const [pick, setPick] = useState<Pick | null>(null);
   // Ожидание, для которого карточка уже была: одна карточка на ожидание. После отказа от игры в этом чате карточки
   // больше нет, после партии она приходит и в следующее ожидание.
   const offeredFor = useRef<string | null>(null);
@@ -78,7 +103,12 @@ export function WaitGame({ state, labels }: { state: WaitState; labels: WaitGame
 
   const play = () => {
     played.current = true;
+    if (pick === null) setPick(readPick());
     setPhase('playing');
+  };
+  const choose = (next: Pick) => {
+    setPick(next);
+    writePick(next);
   };
   const close = () => {
     refocus.current = true;
@@ -120,16 +150,34 @@ export function WaitGame({ state, labels }: { state: WaitState; labels: WaitGame
       </div>
     );
 
+  const current = pick ?? 'sort';
+  const reply = phase === 'paused' ? { onToReply: close, onResume: () => setPhase('playing') } : null;
   return (
     <section ref={(node) => void (root.current = node)} tabIndex={-1} aria-label={labels.title} className="flex flex-col gap-2 rounded-card border border-border bg-card-soft p-3" data-wait-game={phase}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold">{labels.title}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label={labels.gamePick} className="inline-flex gap-0.5 rounded-control border border-border bg-card p-0.5">
+          {(['sort', 'chess'] as const).map((game) => (
+            <button
+              key={game}
+              type="button"
+              aria-pressed={current === game}
+              data-wait-game-pick={game}
+              onClick={() => choose(game)}
+              className={cn(
+                'min-h-9 rounded-control px-3 text-sm font-semibold',
+                current === game ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft',
+              )}
+            >
+              {game === 'sort' ? labels.gameSort : labels.gameChess}
+            </button>
+          ))}
+        </div>
         <Button type="button" size="small" variant="ghost" onClick={close}>
           {labels.hide}
         </Button>
       </div>
       <Suspense fallback={<p className="text-sm text-secondary-foreground">{labels.loading}</p>}>
-        <OrderSort labels={labels} reply={phase === 'paused' ? { onToReply: close, onResume: () => setPhase('playing') } : null} />
+        {current === 'chess' ? <Chess labels={labels} reply={reply} /> : <OrderSort labels={labels} reply={reply} />}
       </Suspense>
     </section>
   );

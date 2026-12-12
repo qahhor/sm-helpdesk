@@ -90,6 +90,16 @@
   --hub-on-primary: #FFFFFF;
   /* Кнопка под указателем темнеет: с осветлением белый текст не проходит контраст */
   --hub-primary-hover: #036486;
+  /* Шахматы мини-игры в чате (решение 0441): доска в голубых тонах Smartup, фигуры белые и тёмно-синие (цвет шапки).
+     Белая фигура видна по тёмному контуру, поэтому цвет фигуры одинаков в обеих темах. */
+  --hub-board-light: var(--sm-tint);
+  --hub-board-dark: var(--sm-logo-sky);
+  --hub-board-last-light: var(--sm-ambbg);
+  --hub-board-last-dark: #E6B95C;
+  --hub-board-coord-light: var(--sm-link);
+  --hub-board-coord-dark: var(--sm-header);
+  --hub-piece-white: #FFFFFF;
+  --hub-piece-black: var(--sm-header);
   --hub-on-header: #FFFFFF;
   --hub-muted-fg: #667072;
   --hub-red-on-bg: #B92925;
@@ -128,6 +138,14 @@
   --hub-label-blue-bg: transparent;
   --hub-label-teal-fg: #6FD6C9;
   --hub-label-teal-bg: transparent;
+
+  /* Доска приглушена, но остаётся светлой: тёмно-синие фигуры не теряются на тёмных клетках */
+  --hub-board-light: #A9CCDA;
+  --hub-board-dark: #4F8299;
+  --hub-board-last-light: #E9D9A0;
+  --hub-board-last-dark: #B79E57;
+  --hub-board-coord-light: #24505F;
+  --hub-board-coord-dark: #DDEBF1;
 }
 
 /* Тёмная тема включается классом dark на корневом элементе */
@@ -198,6 +216,16 @@
   --color-label-blue-bg: var(--hub-label-blue-bg);
   --color-label-teal-fg: var(--hub-label-teal-fg);
   --color-label-teal-bg: var(--hub-label-teal-bg);
+
+  /* Шахматная доска мини-игры (решение 0441) */
+  --color-board-light: var(--hub-board-light);
+  --color-board-dark: var(--hub-board-dark);
+  --color-board-last-light: var(--hub-board-last-light);
+  --color-board-last-dark: var(--hub-board-last-dark);
+  --color-board-coord-light: var(--hub-board-coord-light);
+  --color-board-coord-dark: var(--hub-board-coord-dark);
+  --color-piece-white: var(--hub-piece-white);
+  --color-piece-black: var(--hub-piece-black);
 
   --shadow-card: 0 8px 24px var(--sm-shadow);
   /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */

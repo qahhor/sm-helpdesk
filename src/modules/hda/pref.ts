@@ -9,7 +9,7 @@ import { AI_NEW_ORG_DEFAULT_SETTING } from '@/modules/hdu/pref';
  * (announcement_translation), написанного сотрудником. K5: проверка качества статьи (kb_quality) и черновик статьи с
  * Claude (kb_article_draft).
  */
-export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft'] as const;
+export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'idea_explanation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft'] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 
 /**
@@ -63,6 +63,8 @@ export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   solution_draft: 'fast',
   translation: 'fast',
   idea_translation: 'fast',
+  // Черновик объяснения выбора идеи месяца (план MR3, задача З): своя цель, прежде шёл как idea_translation.
+  idea_explanation: 'fast',
   first_line: 'quality',
   triage: 'fast',
   message_translation: 'fast',

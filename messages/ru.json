@@ -3099,6 +3099,7 @@
           "solution_draft": "Черновик решения",
           "translation": "Перевод решения",
           "idea_translation": "Перевод идеи",
+          "idea_explanation": "Объяснение выбора идеи",
           "message_translation": "Перевод сообщения",
           "thanks": "Проверка благодарности",
           "problem_translation": "Перевод известной проблемы",

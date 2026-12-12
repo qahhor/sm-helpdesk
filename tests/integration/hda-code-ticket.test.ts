@@ -10,7 +10,7 @@ import { createTicket } from '@/modules/hdt/api';
 import { seedAgentToken } from './helpers/agent';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { seedCodeCatalog, type SeededCatalog } from './helpers/code';
-import { pools } from './helpers/db';
+import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Блок "Что известно по коду" и решение из записи (веха M8c, задача 6; ТЗ 7.22 FR-CODE-06, 07, 11, FR-SOL-04, 8.12;
@@ -98,6 +98,26 @@ test('проверка перед публикацией решения из з�
   const saved = await saveSolutionDraft(l2, { number, locale: 'ru', versionId: state!.current.versionId, title: state!.current.title, doc, revision: state!.current.revision });
   const internal = (saved as { review: { findings: { kind: string; text: string }[] } }).review.findings.filter((x) => x.kind === 'internal').map((x) => x.text.toLowerCase());
   expect(internal).toEqual(expect.arrayContaining(['save_order', 'order_pkg.pkb']));
+});
+
+test('MR3 И: сотрудник без права на знания из кода тоже получает находку о внутреннем имени, но не список имён записи', async () => {
+  const l2 = staffCtx({ ...(await staffWithRole('agent_l2')), name: 'Вторая' });
+  const { number } = await createSolutionFromCodeEntry(l2, { key: catalog.approvedKey, locale: 'ru' }, LABELS, newId);
+  // Черновик правит первая линия: знаний из кода она не видит.
+  const l1 = staffCtx(f.l1);
+  const { saveSolutionDraft } = await import('@/modules/hdk/api/editor');
+  const state = await solutionEditorState(l1, { number });
+  const doc = structuredClone(state!.current.doc) as { blocks: { type: string; content?: { type: string; text?: string }[] }[] };
+  doc.blocks.push({ type: 'paragraph', attrs: { id: newId() }, content: [{ type: 'text', text: 'Ошибка в Save_Order, смотрите order_pkg.pkb' }] } as never);
+  const saved = await saveSolutionDraft(l1, { number, locale: 'ru', versionId: state!.current.versionId, title: state!.current.title, doc, revision: state!.current.revision });
+  const internal = (saved as { review: { findings: { kind: string; text: string }[] } }).review.findings.filter((x) => x.kind === 'internal').map((x) => x.text.toLowerCase());
+  expect(internal).toEqual(expect.arrayContaining(['save_order', 'order_pkg.pkb']));
+  // Функция базы отдаёт только имена, которые уже есть в переданном тексте, и только тому, кто пишет решения.
+  const terms = async (actor: Parameters<typeof asActor>[1], text: string) =>
+    (await asActor(pools.app, actor, (c) => c.query(`select app.hda_code_entry_terms_in($1, $2) as t`, [catalog.approvedId, text]))).rows[0].t as string[];
+  expect(await terms(f.l1.actor, 'Обычный текст без имён')).toEqual([]);
+  expect((await terms(f.l1.actor, 'смотрите order_pkg.pkb')).map((t) => t.toLowerCase())).toContain('order_pkg.pkb');
+  expect(await terms(f.aUser.actor, 'смотрите order_pkg.pkb')).toEqual([]);
 });
 
 test('создать решение из записи могут agent_l2, care, admin и только из утверждённой', async () => {

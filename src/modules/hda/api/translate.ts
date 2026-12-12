@@ -97,6 +97,7 @@ export async function requestIdeaTranslation(
  * Машинный черновик объяснения выбора на другом языке. Текст пишет сотрудник Smartup (данных клиентов в нём нет), в
  * модель он уходит тем же путём, что перевод идеи (тег <idea>, очистка невидимых знаков, почты и телефонов). Черновик
  * не сохраняется: сотрудник читает его, правит и сохраняет сам, без пометки машинного клиенту он не уходит никогда.
+ * Цель вызова своя, idea_explanation (план MR3, задача З).
  */
 export async function requestExplanationDraft(system: SystemActor, input: { from: string; to: string; text: string }): Promise<RunOutcome<string>> {
   const data = assembleIdeaTranslationData({
@@ -106,7 +107,7 @@ export async function requestExplanationDraft(system: SystemActor, input: { from
     body: input.text,
     redaction: { names: [], orgTerms: [] },
   });
-  const outcome = await runAi(system, { purpose: 'idea_translation', orgId: null, refId: null, system: IDEA_TRANSLATION_SYSTEM, data, schema: ideaTranslationSchema, maxTokens: 2000 });
+  const outcome = await runAi(system, { purpose: 'idea_explanation', orgId: null, refId: null, system: IDEA_TRANSLATION_SYSTEM, data, schema: ideaTranslationSchema, maxTokens: 2000 });
   if (outcome.status !== 'ok') return outcome;
   return { status: 'ok', value: unescapeData(outcome.value.body) };
 }

@@ -35,6 +35,9 @@ export const HDU_ERROR_CODES = [
   // Установка биллинга Smartup уже привязана к другой организации; биллинг не подключён или не ответил (план INT1, решение 0433).
   'billing_taken',
   'billing_unavailable',
+  // Сотрудник Verifix уже привязан к другому сотруднику портала; Verifix не подключён или не ответил (план INT1, решение 0436).
+  'hrm_taken',
+  'hrm_unavailable',
 ] as const;
 
 export type HduErrorCode = (typeof HDU_ERROR_CODES)[number];

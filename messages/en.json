@@ -1423,6 +1423,10 @@
         "channels": {
           "title": "Channels",
           "text": "Customer contact channels: state, messages this month, turning them on and off."
+        },
+        "hrm": {
+          "title": "Verifix",
+          "text": "Company HRM: staff schedules for metrics and KPI export."
         }
       },
       "servers": {
@@ -2182,6 +2186,11 @@
             "recording_listened": "Call recording listened to",
             "transcript_requested": "Transcript requested",
             "transcript_read": "Transcript text opened"
+          },
+          "hrm": {
+            "linked": "Staff member linked to Verifix",
+            "unlinked": "Staff member unlinked from Verifix",
+            "kpi_exported": "Monthly metrics sent to Verifix"
           }
         },
         "words": {
@@ -3800,7 +3809,56 @@
         "recentText": "Audit log entries for the week: who changed what.",
         "allAudit": "Full audit log"
       },
-      "history": "Change history"
+      "history": "Change history",
+      "hrm": {
+        "title": "Verifix",
+        "intro": "Verifix is the company HRM. The portal takes only \"at work / not at work\" days and planned hours of staff from it; it does not take the reason for absence. Ticket SLAs are still counted by the support calendar.",
+        "connection": {
+          "title": "Connection",
+          "on": "Connected",
+          "off": "Not connected",
+          "onHint": "Verifix keys are set on the server.",
+          "offHint": "VERIFIX_CLIENT_ID and VERIFIX_CLIENT_SECRET are required on the server: the Verifix administrator issues them.",
+          "check": "Check connection"
+        },
+        "check": {
+          "ok": "Verifix responds, the keys work.",
+          "not_connected": "Verifix is not connected.",
+          "not_supported": "The portal does not know this Verifix method yet.",
+          "unavailable": "Verifix did not respond. Try again later.",
+          "refused": "Verifix refused: check the keys and permissions.",
+          "bad_response": "Verifix responded unexpectedly."
+        },
+        "export": {
+          "title": "KPI export",
+          "hint": "Once a month, on the 1st, the portal sends last month's metrics of linked staff to Verifix: the same numbers as in \"Metrics > Staff\". Each export is recorded in the audit log.",
+          "on": "Export is on.",
+          "off": "Export is off.",
+          "enable": "Turn export on",
+          "disable": "Turn export off"
+        },
+        "staff": {
+          "title": "Staff",
+          "hint": "Enter the staff member's Verifix ID. One Verifix employee links to one portal staff member.",
+          "employee": "Verifix: {id}",
+          "employeeLabel": "Verifix ID: {name}",
+          "link": "Link",
+          "unlink": "Unlink"
+        },
+        "done": {
+          "linked": "Staff member linked to Verifix.",
+          "unlinked": "Link removed.",
+          "exportOn": "KPI export turned on.",
+          "exportOff": "KPI export turned off."
+        },
+        "errors": {
+          "forbidden": "This action is not available to you.",
+          "not_found": "Staff member not found. Refresh the page.",
+          "invalid_input": "Verifix ID: digits only.",
+          "hrm_taken": "This staff member or Verifix ID is already linked.",
+          "hrm_unavailable": "Verifix is not connected or did not respond."
+        }
+      }
     },
     "queues": {
       "title": "Queues",
@@ -5292,8 +5350,10 @@
           "csatAverage": "Average rating",
           "reopened": "Reopened",
           "replies": "Replies",
-          "notes": "Notes"
-        }
+          "notes": "Notes",
+          "workdays": "Working days"
+        },
+        "workdaysHint": "Working days by Verifix schedule: the column appears when staff are linked to Verifix."
       },
       "trend": {
         "title": {

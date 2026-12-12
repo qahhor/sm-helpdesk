@@ -60,6 +60,9 @@ export const QUEUES = {
   'devtasks.sync': { policy: 'short', retryLimit: 0, expireInSeconds: 600, deleteAfterSeconds: 86_400 },
   // Лицензия из биллинга Smartup (план INT1, решение 0433): ночью, без повторов, следующая ночь догонит.
   'billing.sync': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
+  // HRM Verifix (план INT1, решение 0436): сверка ночью и выгрузка KPI раз в месяц, без повторов: следующий запуск догонит.
+  'hrm.sync': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
+  'hrm.kpi_export': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 * 40 },
   // Сигналы дежурным о состоянии портала (план W0, задача 4): раз в 5 минут, без повторов.
   'ops.watch': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Отметка "фоновый процесс жив" для /api/ready/worker (план подготовки M9, решение 5): раз в минуту, без повторов,

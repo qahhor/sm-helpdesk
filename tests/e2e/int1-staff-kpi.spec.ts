@@ -83,3 +83,24 @@ test.describe('динамика', () => {
     await expect(main(page).locator('[data-trend-unit="week"]')).toBeVisible();
   });
 });
+
+// Verifix (план INT1, шаг INT1-6, решение 0436): экран администратора; на стенде ключей нет.
+test.describe('Verifix', () => {
+  test.use({ storageState: storageStateOf('admin') });
+
+  test('администратор видит "Не подключено", включает и выключает выгрузку KPI', async ({ page }) => {
+    await dbRows(`delete from hdc_settings where code = 'hrm.kpi_export_enabled'`);
+    await page.goto('/ru/agent/settings');
+    await main(page).getByRole('link', { name: 'Verifix' }).first().click();
+    await expect(page).toHaveURL(/\/ru\/agent\/settings\/hrm$/);
+    await expect(page.getByTestId('hrm-connection')).toContainText('Не подключено');
+    await expect(page.getByTestId('hrm-staff').locator('li').first()).toBeVisible();
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await page.getByTestId('hrm-export').getByRole('button', { name: 'Включить выгрузку' }).click();
+    await expect(main(page).getByRole('status')).toContainText('Выгрузка KPI включена.');
+    await page.getByTestId('hrm-export').getByRole('button', { name: 'Выключить выгрузку' }).click();
+    await expect(main(page).getByRole('status')).toContainText('Выгрузка KPI выключена.');
+    expect(await dbRows(`select value from hdc_settings where code = 'hrm.kpi_export_enabled'`)).toEqual([{ value: false }]);
+  });
+});

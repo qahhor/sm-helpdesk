@@ -680,3 +680,4 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
 export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/similar';
 export type { TicketFacts } from './api/ticket-facts';
 export { getMetricsTrend, type MetricsTrend, TREND_DAILY_MAX_DAYS, type TrendPoint } from './api/trend';
+export { exportStaffKpiToHrm, previousMonth } from './api/staff-kpi';

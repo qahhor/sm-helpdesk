@@ -1423,6 +1423,10 @@
         "channels": {
           "title": "Kanallar",
           "text": "Mijozlar bilan aloqa kanallari: holati, oy davomidagi xabarlar, yoqiş va õçirib qõyiş."
+        },
+        "hrm": {
+          "title": "Verifix",
+          "text": "Kompaniya HRM tizimi: kõrsatkiçlar uçun xodimlar jadvali va KPI yuboriş."
         }
       },
       "servers": {
@@ -2182,6 +2186,11 @@
             "recording_listened": "Qõnğiroq yozuvi tinglandi",
             "transcript_requested": "Matnga aylantiriş sõraldi",
             "transcript_read": "Ovoz matni oçildi"
+          },
+          "hrm": {
+            "linked": "Xodim Verifixga boğlandi",
+            "unlinked": "Xodimning Verifix bilan boğlanişi olindi",
+            "kpi_exported": "Oylik kõrsatkiçlar Verifixga yuborildi"
           }
         },
         "words": {
@@ -3800,7 +3809,56 @@
         "recentText": "Bir haftalik audit jurnali yozuvlari: kim nimani õzgartirgan.",
         "allAudit": "Butun audit jurnali"
       },
-      "history": "Õzgarişlar tarixi"
+      "history": "Õzgarişlar tarixi",
+      "hrm": {
+        "title": "Verifix",
+        "intro": "Verifix kompaniyaning HRM tizimi. Portal undan faqat xodimlarning \"işda / işda emas\" kunlari va rejadagi soatlarini oladi; yõqlik sababini olmaydi. Murojaatlar muddatlari avvalgidek qõllab-quvvatlaş taqvimi bõyiça hisoblanadi.",
+        "connection": {
+          "title": "Ulaniş",
+          "on": "Ulangan",
+          "off": "Ulanmagan",
+          "onHint": "Verifix kalitlari serverda berilgan.",
+          "offHint": "Serverda VERIFIX_CLIENT_ID va VERIFIX_CLIENT_SECRET kerak: ularni Verifix administratori beradi.",
+          "check": "Ulanişni tekşiriş"
+        },
+        "check": {
+          "ok": "Verifix javob beradi, kalitlar tõğri.",
+          "not_connected": "Verifix ulanmagan.",
+          "not_supported": "Bu Verifix usuli portalga hali ma'lum emas.",
+          "unavailable": "Verifix javob bermadi. Keyinroq urinib kõring.",
+          "refused": "Verifix rad etdi: kalitlar va huquqlarni tekşiring.",
+          "bad_response": "Verifix kutilmagan javob berdi."
+        },
+        "export": {
+          "title": "KPI yuboriş",
+          "hint": "Oyda bir marta, 1-sanada portal boğlangan xodimlarning õtgan oydagi kõrsatkiçlarini Verifixga yuboradi: \"Kõrsatkiçlar > Xodimlar\" bõlimidagi raqamlarning õzi. Har bir yuboriş jurnalga yoziladi.",
+          "on": "Yuboriş yoqilgan.",
+          "off": "Yuboriş õçirilgan.",
+          "enable": "Yuborişni yoqiş",
+          "disable": "Yuborişni õçiriş"
+        },
+        "staff": {
+          "title": "Xodimlar",
+          "hint": "Xodimning Verifixdagi identifikatorini kiriting. Bitta Verifix xodimi bitta portal xodimiga boğlanadi.",
+          "employee": "Verifix: {id}",
+          "employeeLabel": "Verifixdagi identifikator: {name}",
+          "link": "Boğlaş",
+          "unlink": "Boğlaşni oliş"
+        },
+        "done": {
+          "linked": "Xodim Verifixga boğlandi.",
+          "unlinked": "Boğlaş olindi.",
+          "exportOn": "KPI yuboriş yoqildi.",
+          "exportOff": "KPI yuboriş õçirildi."
+        },
+        "errors": {
+          "forbidden": "Bu amal sizga mavjud emas.",
+          "not_found": "Xodim topilmadi. Sahifani yangilang.",
+          "invalid_input": "Verifix identifikatori: faqat raqamlar.",
+          "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan.",
+          "hrm_unavailable": "Verifix ulanmagan yoki javob bermadi."
+        }
+      }
     },
     "queues": {
       "title": "Navbatlar",
@@ -5292,8 +5350,10 @@
           "csatAverage": "Õrtaça baho",
           "reopened": "Qayta oçilgan",
           "replies": "Javoblar",
-          "notes": "Eslatmalar"
-        }
+          "notes": "Eslatmalar",
+          "workdays": "Iş kunlari"
+        },
+        "workdaysHint": "Verifix jadvali bõyiça iş kunlari: xodimlar Verifixga boğlanganda ustun kõrinadi."
       },
       "trend": {
         "title": {

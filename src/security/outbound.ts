@@ -221,6 +221,8 @@ export type GuardedPostOptions = {
   readBody?: boolean;
   /** Имена заголовков ответа (строчными), которые вернуть вместе с телом при readBody. */
   responseHeaders?: readonly string[];
+  /** Вид тела: по умолчанию JSON; форма нужна точке выдачи токена OAuth2 (RFC 6749, раздел 4.4; Verifix, решение 0436). */
+  form?: boolean;
 };
 /**
  * body есть только при readBody и только если ответ дочитан и уложился в предел. headers: только заголовки из
@@ -260,7 +262,7 @@ export const guardedPostJson: GuardedPost = (cfg, input, opts) =>
       url,
       {
         method: 'POST',
-        headers: { ...opts.headers, 'content-type': 'application/json', 'content-length': String(body.length) },
+        headers: { ...opts.headers, 'content-type': opts.form ? 'application/x-www-form-urlencoded' : 'application/json', 'content-length': String(body.length) },
         agent: false,
         ...(loopback ? {} : { lookup: guardedLookup(resolverFor(cfg.resolve)) }),
       },

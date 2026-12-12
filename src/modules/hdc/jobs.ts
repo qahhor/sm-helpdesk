@@ -40,6 +40,9 @@ export const JOB_NAMES = [
   'channel.transcribe',
   'devtasks.sync',
   'email.inbound',
+  // HRM Verifix (план INT1, шаг INT1-6, решение 0436): ночная сверка дней сотрудников и ежемесячная выгрузка KPI.
+  'hrm.kpi_export',
+  'hrm.sync',
   'ideas.cycle',
   'ideas.index',
   'ideas.moderation_digest',

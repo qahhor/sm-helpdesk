@@ -329,6 +329,30 @@ const schema = z
       .trim()
       .regex(/^[\x21-\x7e]{16,4096}$/, { error: 'ожидается от 16 до 4096 знаков: латинские буквы, цифры и знаки без пробелов' })
       .optional(),
+    // HRM Verifix (план INT1, решение 0436): графики сотрудников и выгрузка KPI. Ключи client_credentials задаются
+    // парой; без пары портал к Verifix не обращается. Адрес по умолчанию app.verifix.com, филиал по желанию.
+    VERIFIX_URL: z
+      .string()
+      .trim()
+      .refine(
+        (value) => {
+          const url = toUrl(value);
+          return url !== null && (url.protocol === 'https:' || url.protocol === 'http:') && url.username === '' && url.password === '' && url.hash === '' && url.search === '';
+        },
+        { error: 'ожидается адрес Verifix вида https://app.verifix.com без учётной записи' },
+      )
+      .default('https://app.verifix.com'),
+    VERIFIX_CLIENT_ID: z
+      .string()
+      .trim()
+      .regex(/^[\x21-\x7e]{1,200}$/, { error: 'ожидается до 200 знаков: латинские буквы, цифры и знаки без пробелов' })
+      .optional(),
+    VERIFIX_CLIENT_SECRET: z
+      .string()
+      .trim()
+      .regex(/^[\x21-\x7e]{8,512}$/, { error: 'ожидается от 8 до 512 знаков: латинские буквы, цифры и знаки без пробелов' })
+      .optional(),
+    VERIFIX_FILIAL_ID: z.string().trim().regex(/^\d{1,20}$/, { error: 'ожидается номер филиала Verifix цифрами' }).optional(),
     // Сервер MCP для AI-сотрудников (ТЗ 13, 7.21 FR-AGT-02; план M8b, решение 11): общий список адресов и сетей через
     // запятую. Задан: запрос принимается, только если адрес входит и в него, и в список токена. Не задан: только список токена.
     MCP_ALLOWED_IPS: z
@@ -457,6 +481,11 @@ const schema = z
     const smartupMcp = value.SMARTUP_MCP_URL ? toUrl(value.SMARTUP_MCP_URL) : null;
     if (smartupMcp && smartupMcp.protocol !== 'https:' && !(LOCAL_HOSTS.has(host) && LOCAL_HOSTS.has(smartupMcp.hostname)))
       ctx.addIssue({ code: 'custom', path: ['SMARTUP_MCP_URL'], message: 'http допускается только для localhost и только когда портал сам работает на localhost' });
+    if (Boolean(value.VERIFIX_CLIENT_ID) !== Boolean(value.VERIFIX_CLIENT_SECRET))
+      ctx.addIssue({ code: 'custom', path: [value.VERIFIX_CLIENT_ID ? 'VERIFIX_CLIENT_SECRET' : 'VERIFIX_CLIENT_ID'], message: 'VERIFIX_CLIENT_ID и VERIFIX_CLIENT_SECRET задаются парой' });
+    const verifix = toUrl(value.VERIFIX_URL);
+    if (verifix && verifix.protocol !== 'https:' && !(LOCAL_HOSTS.has(host) && LOCAL_HOSTS.has(verifix.hostname)))
+      ctx.addIssue({ code: 'custom', path: ['VERIFIX_URL'], message: 'http допускается только для localhost и только когда портал сам работает на localhost' });
     if (value.DEV_TRACKER_WEBHOOK_SECRET && [value.BETTER_AUTH_SECRET, value.ENCRYPTION_KEY, value.DEV_TRACKER_TOKEN].includes(value.DEV_TRACKER_WEBHOOK_SECRET))
       ctx.addIssue({ code: 'custom', path: ['DEV_TRACKER_WEBHOOK_SECRET'], message: 'не должен совпадать с BETTER_AUTH_SECRET, ENCRYPTION_KEY и DEV_TRACKER_TOKEN' });
     if (value.AGENT_WEBHOOK_URL && !value.AGENT_WEBHOOK_SECRET)

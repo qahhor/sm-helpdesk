@@ -39,14 +39,14 @@ test('колонка базы знаний: три группы, пункты п
 test('колонка настроек: четыре группы у администратора, у care только "Каналы"', () => {
   expect(SETTINGS_GROUPS.map((group) => group.key)).toEqual(['team', 'tickets', 'channels', 'ai']);
   expect(keys(settingsGroupsFor('admin'))).toEqual([
-    'team: staff audit',
+    'team: staff hrm audit',
     'tickets: sla tags templates macros rules',
     'channels: channels mail servers webhooks',
     'ai: ai agents search knowledge',
   ]);
-  // Все 15 разделов на месте, ни один не потерян и не повторён.
+  // Все 16 разделов на месте (Verifix с плана INT1-6), ни один не потерян и не повторён.
   const all = settingsGroupsFor('admin').flatMap((group) => group.items.map((item) => item.key));
-  expect(new Set(all).size).toBe(15);
+  expect(new Set(all).size).toBe(16);
   expect(keys(settingsGroupsFor('care'))).toEqual(['channels: channels']);
   expect(settingsGroupsFor('agent_l1')).toEqual([]);
 });

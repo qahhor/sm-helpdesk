@@ -41,12 +41,15 @@ async function StaffContent({ staff, query }: { staff: StaffContext; query: Metr
   // Значения нет, а случаи есть: выборка меньше порога. Случаев нет: "нет данных".
   const sampled = (text: string, value: number | null, count: number) => (value === null && count > 0 ? low : text);
   const roleName = (role: string | null) => (role && t.has(`settings.staff.roles.${role}`) ? t(`settings.staff.roles.${role}`) : t('metrics.staff.formerStaff'));
+  // Рабочие дни по графику Verifix (план INT1-6, решение 0436): колонка, только когда сверка что-то записала.
+  const showWorkdays = kpi.items.some((item) => item.workdays !== null);
   const row = (item: StaffKpiItem) => (
     <tr key={item.userId} className="border-b border-border last:border-b-0" data-staff-kpi={item.userId}>
       <th scope="row" className={`${cell} text-start font-medium`}>
         {item.name ?? t('metrics.breaches.unknownStaff')}
         {kpi.scope === 'all' && <span className="block text-xs font-normal text-muted-foreground">{roleName(item.role)}</span>}
       </th>
+      {showWorkdays && <td className={numeric}>{item.workdays ? format.number(item.workdays.days) : t('metrics.none')}</td>}
       <td className={numeric}>{format.number(item.assigned)}</td>
       <td className={numeric}>{format.number(item.resolved)}</td>
       <td className={numeric}>{format.number(item.firstResponse.count)}</td>
@@ -83,6 +86,11 @@ async function StaffContent({ staff, query }: { staff: StaffContext; query: Metr
             <thead>
               <tr className="border-b border-border">
                 <th scope="col" className={head}>{t('metrics.staff.columns.staff')}</th>
+                {showWorkdays && (
+                  <th scope="col" className={head} title={t('metrics.staff.workdaysHint')}>
+                    {t('metrics.staff.columns.workdays')}
+                  </th>
+                )}
                 <th scope="col" className={head}>{t('metrics.staff.columns.assigned')}</th>
                 <th scope="col" className={head}>{t('metrics.staff.columns.resolved')}</th>
                 <th scope="col" className={head}>{t('metrics.staff.columns.firstResponses')}</th>

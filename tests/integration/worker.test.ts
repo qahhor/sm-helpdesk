@@ -362,6 +362,9 @@ test('собранный worker.mjs запускается без каталог
     // Ежедневная проверка бота Telegram (веха CA, CH-55; решение 0312): 09:05 по Ташкенту.
     { name: 'channel.telegram_check', cron: '5 9 * * *', timezone: 'Asia/Tashkent' },
     { name: 'devtasks.sync', cron: '*/15 * * * *', timezone: 'UTC' },
+    // HRM Verifix (план INT1-6, решение 0436): дни в 05:10, KPI 1-го числа в 06:00 по Ташкенту.
+    { name: 'hrm.kpi_export', cron: '0 6 1 * *', timezone: 'Asia/Tashkent' },
+    { name: 'hrm.sync', cron: '10 5 * * *', timezone: 'Asia/Tashkent' },
     // Сводка модерации идей роли product (план M7, задача 8).
     // Отбор месяца 1-го числа в 09:00 по Ташкенту (план M7, задача 9).
     { name: 'ideas.cycle', cron: '0 9 1 * *', timezone: 'Asia/Tashkent' },

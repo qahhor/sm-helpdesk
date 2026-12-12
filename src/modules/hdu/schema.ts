@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, date, jsonb, pgTable, pgView, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, jsonb, pgTable, pgView, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { ClientRole, ContextKeyMode, MembershipSource, RecordState, ServerIssue, StaffRole } from './pref';
 
@@ -260,3 +260,30 @@ export const orgBilling = pgTable('hdu_org_billing', {
   syncError: text('sync_error'),
   ...stampColumns,
 });
+
+// Сотрудники портала в HRM Verifix (план INT1, шаг INT1-6, решение 0436; миграция 0381). Причины отсутствия нет.
+export const staffHrm = pgTable('hdu_staff_hrm', {
+  userId: uuid('user_id').primaryKey(),
+  employeeId: bigint('employee_id', { mode: 'number' }).notNull(),
+  linkedBy: uuid('linked_by').notNull(),
+  createdBy: text('created_by'),
+  createdOn: moment('created_on').notNull().defaultNow(),
+  modifiedBy: text('modified_by'),
+  modifiedOn: moment('modified_on').notNull().defaultNow(),
+});
+
+export const staffWorkdays = pgTable(
+  'hdu_staff_workdays',
+  {
+    userId: uuid('user_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    atWork: boolean('at_work').notNull(),
+    plannedMinutes: smallint('planned_minutes'),
+    syncedOn: moment('synced_on').notNull().defaultNow(),
+    createdBy: text('created_by'),
+    createdOn: moment('created_on').notNull().defaultNow(),
+    modifiedBy: text('modified_by'),
+    modifiedOn: moment('modified_on').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);

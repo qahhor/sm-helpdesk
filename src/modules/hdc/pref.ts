@@ -38,6 +38,10 @@ export const AUDIT_ACTIONS = [
   // Привязка организации к установке биллинга Smartup поставлена или снята (план INT1, решение 0433). Денег нет.
   'org.billing_linked',
   'org.billing_unlinked',
+  // Сотрудник привязан к HRM Verifix или отвязан; показатели месяца отправлены в Verifix (план INT1, решение 0436).
+  'hrm.linked',
+  'hrm.unlinked',
+  'hrm.kpi_exported',
   'member.joined',
   'member.role_changed',
   'member.state_changed',

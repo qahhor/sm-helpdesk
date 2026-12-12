@@ -133,3 +133,5 @@ export { namesOf } from './core/members';
 export { exportAuditNamed, listAuditNamed, type NamedAuditRow } from './api/audit-view';
 export { BILLING_SYNC_BATCH, linkOrgBilling, type OrgBillingSnapshot, type OrgBillingView, orgBillingView, refreshOrgBilling, searchBillingInstances, syncOrgBilling, unlinkOrgBilling } from './api/billing';
 export { type OrgClientTasks, orgClientTasks } from './api/client-tasks';
+export { checkHrmConnection, HRM_KPI_EXPORT_SETTING, hrmKpiExportTargets, type HrmSettingsView, hrmSettingsView, type HrmStaffRow, linkStaffHrm, sendHrmKpi, setHrmKpiExport, staffWorkdays, syncHrmWorkdays, unlinkStaffHrm } from './api/hrm';
+export { type HrmKpiRow } from './hrm/types';

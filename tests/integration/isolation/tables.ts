@@ -438,6 +438,10 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   // Снимок установки из биллинга Smartup (план INT1, решение 0433; миграция 0380): таблица предметной области под
   // hub_app; привязку ставят и снимают Customer Care и администратор, снимок пишет система. Клиент и агент не видят.
   hdu_org_billing: { client: 'none', app: IUD },
+  // Сотрудники портала в HRM Verifix (план INT1-6, решение 0436; миграция 0381): привязку ставит и снимает
+  // администратор, дни на работе пишет система. Причины отсутствия нет. Клиент и агент не видят.
+  hdu_staff_hrm: { client: 'none', app: ['insert', 'delete'] },
+  hdu_staff_workdays: { client: 'none', app: IUD },
   hdu_servers: { client: 'none', auth: IU },
   hdu_staff: { client: 'none', auth: IU },
   hdu_user_profiles: { client: 'org-people' },

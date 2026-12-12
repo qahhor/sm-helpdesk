@@ -2066,7 +2066,9 @@
             "connect_refused": "Telegram botini ulaş rad etildi: maxfiylik rejimi õçirilgan",
             "group_refused": "Telegram guruhini boğlaş rad etildi: botda administrator huquqlari bor",
             "secrets_saved": "Kanal sirlari saqlandi (qiymatlari jurnalga yozilmaydi)",
-            "primary_set": "Kanalning asosiy akkaunti tanlandi"
+            "primary_set": "Kanalning asosiy akkaunti tanlandi",
+            "profile_saved": "Kanal profili õzgartirildi (vazifasi, navbat, AI javobi)",
+            "origins_saved": "Saytdagi çatning sayt manzillari õzgartirildi"
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"

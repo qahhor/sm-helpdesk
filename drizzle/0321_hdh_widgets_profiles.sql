@@ -87,11 +87,17 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON hdh_account_origins TO hub_app;
 
 -- 3. Ключ встраивания чата сайта. Ключ открытый (стоит в коде вставки на сайте), он только выбирает виджет.
 ALTER TABLE hdh_accounts ADD COLUMN embed_key text;
-ALTER TABLE hdh_accounts ADD CONSTRAINT hdh_accounts_c7 CHECK (embed_key IS NULL OR (kind = 'webchat_site' AND embed_key ~ '^[0-9a-f]{32}$'));
+-- Ограничение к прежней таблице добавляется NOT VALID и проверяется миграцией 0323 (решение 0244, B-M1): без
+-- просмотра всей таблицы под ACCESS EXCLUSIVE. Новые и изменённые строки оно проверяет сразу.
+ALTER TABLE hdh_accounts ADD CONSTRAINT hdh_accounts_c7 CHECK (embed_key IS NULL OR (kind = 'webchat_site' AND embed_key ~ '^[0-9a-f]{32}$')) NOT VALID;
 CREATE UNIQUE INDEX hdh_accounts_u3 ON hdh_accounts (embed_key) WHERE embed_key IS NOT NULL;
 COMMENT ON COLUMN hdh_accounts.embed_key IS 'Открытый ключ встраивания чата сайта (план EXT1-3): выбирает виджет и его адреса сайтов. Только у вида webchat_site';
 COMMENT ON INDEX hdh_accounts_u3 IS 'Ключ встраивания однозначно находит виджет';
+-- Ключи прежним чатам сайта. Временная политика для hub_owner только внутри этой транзакции (решение 0343, как 0141),
+-- иначе UPDATE под FORCE ROW LEVEL SECURITY не видит строк.
+CREATE POLICY hdh_accounts_owner_migrate ON hdh_accounts FOR ALL TO hub_owner USING (true) WITH CHECK (true);
 UPDATE hdh_accounts SET embed_key = replace(gen_random_uuid()::text, '-', '') WHERE kind = 'webchat_site';
+DROP POLICY hdh_accounts_owner_migrate ON hdh_accounts;
 
 -- 4. Виджет сессии посетителя. Пусто: сессия открыта без ключа (основной чат сайта).
 ALTER TABLE hdh_visitor_sessions ADD COLUMN account_id uuid;

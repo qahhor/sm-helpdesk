@@ -99,6 +99,7 @@ export {
   type TicketChannel,
 } from './api/metrics';
 export { type PickupMinutes, readPickup, readTimings, savePickup, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
+export { canExportStaffKpi, canSeeStaffKpi, exportStaffKpi, getStaffKpi, KPI_MIN_SAMPLE, type KpiScope, STAFF_KPI_COLUMNS, STAFF_KPI_REPORT, type StaffKpiItem, type StaffKpiView } from './api/staff-kpi';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,

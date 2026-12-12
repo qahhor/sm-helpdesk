@@ -5001,7 +5001,16 @@
           "firstResponseAverage": "Average first response, working minutes",
           "paidMessages": "Paid messages",
           "costUsd": "Costs, US dollars",
-          "tickets": "Requests"
+          "tickets": "Requests",
+          "staff": "Staff member",
+          "staffRole": "Role",
+          "assigned": "Requests",
+          "firstResponseCount": "First responses",
+          "firstResponseMedianMinutes": "First response, median working minutes",
+          "reopened": "Reopened",
+          "reopenedPercent": "Reopened, %",
+          "replies": "Replies",
+          "notes": "Notes"
         }
       },
       "done": {
@@ -5158,6 +5167,7 @@
         "menu": "Section: {name}",
         "overview": "Overview",
         "lines": "Lines and deadlines",
+        "staff": "Staff",
         "channels": "Channels",
         "ai": "AI and Tez",
         "knowledge": "Knowledge base",
@@ -5177,6 +5187,32 @@
         "resolutionBreached": "Resolution breached",
         "unknownStaff": "Staff member",
         "noAssignee": "No assignee"
+      },
+      "staff": {
+        "title": {
+          "all": "Staff metrics",
+          "line": "Your line metrics",
+          "self": "Your metrics"
+        },
+        "hint": "Requests created in the period, current assignee. A first response counts for whoever answered the customer first, in working minutes. Replies and notes count by message date. Fewer than 5 cases: share and median are hidden. This is not a ranking: rows go by name; read speed together with ratings and reopened requests.",
+        "empty": "No staff data for the period.",
+        "lowSample": "too few cases",
+        "formerStaff": "Former staff member",
+        "export": "Download CSV",
+        "columns": {
+          "staff": "Staff member",
+          "assigned": "Requests",
+          "resolved": "Resolved",
+          "firstResponses": "First responses",
+          "firstResponseMedian": "First response, median",
+          "firstResponseSla": "First response on time",
+          "resolutionSla": "Resolution on time",
+          "csatCount": "Ratings",
+          "csatAverage": "Average rating",
+          "reopened": "Reopened",
+          "replies": "Replies",
+          "notes": "Notes"
+        }
       }
     },
     "solutions": {

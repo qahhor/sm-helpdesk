@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { isOwnNavigation } from '@/modules/hdc/api';
 import { CHANNELS_REPORT, exportChannelReport, isHdhError } from '@/modules/hdh/api/usage-view';
-import { buildCsv, CSV_MAX_ROWS, exportFileName, exportMetrics, isHdtError } from '@/modules/hdt/api';
+import { buildCsv, CSV_MAX_ROWS, exportFileName, exportMetrics, exportStaffKpi, isHdtError, STAFF_KPI_REPORT } from '@/modules/hdt/api';
 import { currentStaff } from '@/modules/hdu/api';
 
 // Выгрузка показателей в CSV (FR-MET-04; план M8, задача 9, решение 16). Только сотрудник из проверенной сессии;
@@ -27,15 +27,25 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
   const query = request.nextUrl.searchParams;
   try {
     const period = { period: query.get('period') ?? undefined, from: query.get('from') ?? undefined, to: query.get('to') ?? undefined };
-    const out = query.get('report') === CHANNELS_REPORT ? await exportChannelReport(staff, period) : await exportMetrics(staff, { report: query.get('report') ?? undefined, ...period, locale });
+    const report = query.get('report');
+    // Отчёт "Сотрудники" (план INT1, решение 0431) считает свой модуль показателей с тем же пределом и журналом.
+    const out =
+      report === CHANNELS_REPORT
+        ? await exportChannelReport(staff, period)
+        : report === STAFF_KPI_REPORT
+          ? await exportStaffKpi(staff, period)
+          : await exportMetrics(staff, { report: report ?? undefined, ...period, locale });
     const t = await getTranslations({ locale, namespace: 'agent.metrics' });
+    const roles = await getTranslations({ locale, namespace: 'agent.settings.staff.roles' });
     // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёт "Каналы": название канала.
     const rows =
       out.report === 'pilot'
         ? out.rows.map(([key, ...rest]) => [t(`pilot.metrics.${String(key)}`), ...rest])
         : out.report === CHANNELS_REPORT
           ? out.rows.map(([key, ...rest]) => [t(`channelReport.names.${String(key)}`), ...rest])
-          : out.rows;
+          : out.report === STAFF_KPI_REPORT
+            ? out.rows.map(([name, role, ...rest]) => [name, role && roles.has(String(role)) ? roles(String(role)) : '', ...rest])
+            : out.rows;
     const csv = buildCsv(
       out.columns.map((column) => t(`csv.columns.${column}`)),
       rows,

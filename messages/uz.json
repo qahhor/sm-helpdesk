@@ -5001,7 +5001,16 @@
           "firstResponseAverage": "Birinçi javob õrtaça, iş daqiqalari",
           "paidMessages": "Pullik xabarlar",
           "costUsd": "Xarajatlar, AQŞ dollari",
-          "tickets": "Murojaatlar"
+          "tickets": "Murojaatlar",
+          "staff": "Xodim",
+          "staffRole": "Rol",
+          "assigned": "Murojaatlar",
+          "firstResponseCount": "Birinçi javoblar",
+          "firstResponseMedianMinutes": "Birinçi javob, iş daqiqalari medianasi",
+          "reopened": "Qayta oçilgan",
+          "reopenedPercent": "Qayta oçilgan, %",
+          "replies": "Javoblar",
+          "notes": "Eslatmalar"
         }
       },
       "done": {
@@ -5158,6 +5167,7 @@
         "menu": "Bõlim: {name}",
         "overview": "Umumiy kõriniş",
         "lines": "Liniyalar va muddatlar",
+        "staff": "Xodimlar",
         "channels": "Kanallar",
         "ai": "AI va Tez",
         "knowledge": "Bilimlar bazasi",
@@ -5177,6 +5187,32 @@
         "resolutionBreached": "Hal qiliş buzilgan",
         "unknownStaff": "Xodim",
         "noAssignee": "Ijroçisiz"
+      },
+      "staff": {
+        "title": {
+          "all": "Xodimlar kõrsatkiçlari",
+          "line": "Liniyangiz kõrsatkiçlari",
+          "self": "Sizning kõrsatkiçlaringiz"
+        },
+        "hint": "Davr murojaatlari yaratilgan sana bõyiça, ijroçi hozirgi. Birinçi javob mijozga birinçi javob bergan xodimga yoziladi, vaqt iş daqiqalarida. Javoblar va eslatmalar xabar sanasi bõyiça hisoblanadi. 5 tadan kam holatda uluş va mediana kõrsatilmaydi. Bu reyting emas: qatorlar ism bõyiça, tezlikni baholar va qayta oçilganlar bilan birga kõring.",
+        "empty": "Bu davrda xodimlar bõyiça ma'lumot yõq.",
+        "lowSample": "ma'lumot kam",
+        "formerStaff": "Sobiq xodim",
+        "export": "CSV yuklab oliş",
+        "columns": {
+          "staff": "Xodim",
+          "assigned": "Murojaatlar",
+          "resolved": "Hal qilingan",
+          "firstResponses": "Birinçi javoblar",
+          "firstResponseMedian": "Birinçi javob, mediana",
+          "firstResponseSla": "Birinçi javob muddatida",
+          "resolutionSla": "Hal qiliş muddatida",
+          "csatCount": "Baholar",
+          "csatAverage": "Õrtaça baho",
+          "reopened": "Qayta oçilgan",
+          "replies": "Javoblar",
+          "notes": "Eslatmalar"
+        }
       }
     },
     "solutions": {

@@ -101,7 +101,7 @@ test('вкладки раздела AI: вкладка из адреса, ина
 // --- Показатели ---
 
 test('колонка показателей: шесть подразделов отдельными адресами, период переносится, пилот по праву', () => {
-  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge', 'pilot']);
+  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'lines', 'staff', 'channels', 'ai', 'knowledge', 'pilot']);
   const [group] = metricsNavFor('period=7', true);
   expect(group!.items.map((item) => item.href)).toEqual([
     '/agent/metrics?period=7',
@@ -113,6 +113,8 @@ test('колонка показателей: шесть подразделов �
   ]);
   expect(metricsNavFor('', false)[0]!.items.map((item) => item.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge']);
   expect(metricsNavFor('', false)[0]!.items[0]!.href).toBe('/agent/metrics');
+  // Показатели сотрудников только по праву (план INT1, решение 0431).
+  expect(metricsNavFor('period=7', false, true)[0]!.items.map((item) => item.href)).toContain('/agent/metrics/staff?period=7');
 });
 
 test('период в ссылках колонки: только известные параметры с допустимыми значениями', () => {

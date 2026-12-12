@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
-import { canSeePilot, type MetricsView, METRICS_PRESETS } from '@/modules/hdt/api';
+import { canSeePilot, canSeeStaffKpi, type MetricsView, METRICS_PRESETS } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdc/api';
 import { firstParam } from '@/lib/search-params';
 import { getDates } from '@/i18n/dates';
@@ -22,7 +22,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 export async function MetricsShell({ staff, current, query, title, children }: { staff: StaffContext; current: MetricsSectionKey; query: MetricsQuery; title?: string; children: ReactNode }) {
   const t = await getTranslations('agent');
   const name = t(`metrics.nav.${current}`);
-  const groups = metricsNavFor(periodCarry(query), canSeePilot(staff)).map((group) => ({ ...group, items: group.items.map((item) => ({ ...item, label: t(`metrics.nav.${item.key}`) })) }));
+  const groups = metricsNavFor(periodCarry(query), canSeePilot(staff), canSeeStaffKpi(staff)).map((group) => ({ ...group, items: group.items.map((item) => ({ ...item, label: t(`metrics.nav.${item.key}`) })) }));
   const overview = current === 'overview';
   return (
     <>

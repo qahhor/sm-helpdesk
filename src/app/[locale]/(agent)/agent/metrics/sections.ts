@@ -8,6 +8,7 @@ import { firstParam } from '@/lib/search-params';
 export const METRICS_SECTIONS = [
   { key: 'overview', path: '/agent/metrics' },
   { key: 'lines', path: '/agent/metrics/lines' },
+  { key: 'staff', path: '/agent/metrics/staff' },
   { key: 'channels', path: '/agent/metrics/channels' },
   { key: 'ai', path: '/agent/metrics/ai' },
   { key: 'knowledge', path: '/agent/metrics/knowledge' },
@@ -16,13 +17,16 @@ export const METRICS_SECTIONS = [
 
 export type MetricsSectionKey = (typeof METRICS_SECTIONS)[number]['key'];
 
-/** Одна группа подразделов без заголовка: ссылки с периодом, пилот только по праву. */
-export function metricsNavFor(query: string, showPilot: boolean): { key: string; items: { key: MetricsSectionKey; href: string }[] }[] {
+/**
+ * Одна группа подразделов без заголовка: ссылки с периодом, пилот и сотрудники только по праву (показатели
+ * сотрудников: план INT1, решение 0431).
+ */
+export function metricsNavFor(query: string, showPilot: boolean, showStaff = false): { key: string; items: { key: MetricsSectionKey; href: string }[] }[] {
   const suffix = query ? `?${query}` : '';
   return [
     {
       key: 'metrics',
-      items: METRICS_SECTIONS.filter((section) => showPilot || section.key !== 'pilot').map((section) => ({ key: section.key, href: `${section.path}${suffix}` })),
+      items: METRICS_SECTIONS.filter((section) => (showPilot || section.key !== 'pilot') && (showStaff || section.key !== 'staff')).map((section) => ({ key: section.key, href: `${section.path}${suffix}` })),
     },
   ];
 }

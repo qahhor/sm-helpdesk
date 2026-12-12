@@ -9,10 +9,10 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
+import { Table, THead, Th } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.servers.title');
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3';
 
 /** Итог последней проверки связи меткой: текстом, а не только цветом. */
@@ -51,22 +51,22 @@ export default async function ServersPage() {
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('settings.servers.code')}</th>
-                  <th scope="col" className={head}>{t('settings.servers.name')}</th>
-                  <th scope="col" className={head}>{t('settings.servers.address')}</th>
-                  <th scope="col" className={head}>{t('settings.servers.isDefault')}</th>
-                  <th scope="col" className={head}>{t('settings.servers.state')}</th>
-                  <th scope="col" className={head}>{t('settings.servers.lastCheck')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('settings.servers.code')}</Th>
+                  <Th>{t('settings.servers.name')}</Th>
+                  <Th>{t('settings.servers.address')}</Th>
+                  <Th>{t('settings.servers.isDefault')}</Th>
+                  <Th>{t('settings.servers.state')}</Th>
+                  <Th>{t('settings.servers.lastCheck')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {servers.map((server) => {
                   const check = checkTone(server);
                   return (
-                    <tr key={server.code} className="h-row border-b border-border last:border-b-0">
+                    <tr key={server.code} className="h-row border-b border-border last:border-0 hover:bg-accent">
                       <td className={cell}>
                         <Link href={`/agent/settings/servers/${server.code}`} className="font-medium text-link underline-offset-2 hover:underline">
                           {server.code}
@@ -85,7 +85,7 @@ export default async function ServersPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
       </SettingsLayout>

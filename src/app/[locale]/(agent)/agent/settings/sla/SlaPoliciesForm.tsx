@@ -12,6 +12,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead } from '@/ui/components/DataTable';
 
 // Сроки четырёх приоритетов одной формой с предпросмотром (аудит удобства 06.12.2026, С7; план UX3, решение 0316):
 // первый ответ часами и минутами, ошибка порядка сроков у поля приоритета, предпросмотр по несохранённым значениям,
@@ -275,14 +276,14 @@ export function SlaPoliciesForm({
         </div>
         {preview === null && <p className="text-sm text-secondary-foreground">{labels.previewUnavailable}</p>}
         {preview && (
-          <table className="w-full text-sm">
-            <thead>
+          <Table>
+            <THead>
               <tr className="text-start text-secondary-foreground">
                 <th scope="col" className="py-1 text-start font-medium">{labels.previewPriority}</th>
                 <th scope="col" className="py-1 text-start font-medium">{labels.previewFirst}</th>
                 <th scope="col" className="py-1 text-start font-medium">{labels.previewResolution}</th>
               </tr>
-            </thead>
+            </THead>
             <tbody>
               {PRIORITIES.map((p) => {
                 const row = preview.priorities[p];
@@ -298,7 +299,7 @@ export function SlaPoliciesForm({
                 );
               })}
             </tbody>
-          </table>
+          </Table>
         )}
       </section>
     </div>

@@ -30,6 +30,7 @@ import { SiteWidgetsSection } from './SiteWidgetsSection';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
+import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
@@ -201,20 +202,20 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             <EmptyState title={c('emptyTitle')} text={c('emptyText')} />
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={c('listLabel')}>
-              <thead>
-                <tr className="border-b border-border text-start text-muted-foreground">
+          <TableFrame label={c('listLabel')}>
+            <Table aria-label={c('listLabel')}>
+              <THead>
+                <tr>
                   {(['name', 'kind', 'profile', 'state', 'month', 'last', 'actions'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {c(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {accounts.map((account) => (
-                  <tr key={account.accountId} data-channel-account={account.name} className="border-b border-border align-top last:border-b-0">
+                  <Tr key={account.accountId} data-channel-account={account.name}>
                     <th scope="row" className="px-3 py-3 text-start font-semibold">
                       {account.name}
                       {account.isPrimary && (
@@ -223,15 +224,15 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                         </span>
                       )}
                     </th>
-                    <td className="px-3 py-3">{c(`kinds.${account.kind}`)}</td>
-                    <td className="px-3 py-3" data-channel-profile-summary="">
+                    <Td>{c(`kinds.${account.kind}`)}</Td>
+                    <Td data-channel-profile-summary="">
                       <ProfileSummary profile={profiles.get(account.accountId)} purpose={(p) => c(`profile.purposes.${p}`)} queue={(q) => lines(q)} aiOff={c('profile.aiOff')} summary={(purpose, queue) => c('profile.summary', { purpose, queue })} />
-                    </td>
-                    <td className="px-3 py-3">
+                    </Td>
+                    <Td>
                       <StatusLabel tone={account.status === 'active' ? 'green' : 'gray'}>{c(`states.${account.status}`)}</StatusLabel>
-                    </td>
-                    <td className="px-3 py-3">{c('messages', { count: account.messages30d })}</td>
-                    <td className="px-3 py-3">{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</td>
+                    </Td>
+                    <Td>{c('messages', { count: account.messages30d })}</Td>
+                    <Td>{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</Td>
                     <td className="flex flex-wrap gap-2 px-3 py-3">
                       {account.kind !== 'test' && (
                         <form method="get">
@@ -266,11 +267,11 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                         </form>
                       )}
                     </td>
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
-          </Card>
+            </Table>
+          </TableFrame>
         )}
         {tab === 'accounts' && testChannel && (
           <Card>

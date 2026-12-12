@@ -4,10 +4,10 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { TAP_BOX } from '@/ui/tap';
 
 // Каналы уведомлений клиента (FR-NT-04, FR-NT-14; решения 3 и 4 вехи M4b): строки "О своих обращениях" и
-// "Об обращениях коллег", столбцы "Почта" и "Telegram". Портал всегда. Имя галочки складывается из строки и
+// "Об обращениях коллег", столбцы "Почта", "Telegram" и "Приложение Smartup" (план MOB1). Портал всегда. Имя галочки складывается из строки и
 // столбца (aria-labelledby). Правило "хотя бы один внешний канал о своих обращениях" проверяет сервер.
 
-export type ChannelRow = { key: 'own' | 'watched'; label: string; email: boolean; telegram: boolean };
+export type ChannelRow = { key: 'own' | 'watched'; label: string; email: boolean; telegram: boolean; app: boolean };
 
 export type ClientChannelsLabels = {
   title: string;
@@ -15,6 +15,8 @@ export type ClientChannelsLabels = {
   kind: string;
   email: string;
   telegram: string;
+  /** Столбец "Приложение Smartup" (план MOB1): push через сервер Smartup. */
+  app: string;
   ownRule: string;
   telegramMissing: string;
   /** Привязка есть, но человек заблокировал бота: причина другая, и подсказка другая (M4b, мелкое 3). */
@@ -32,6 +34,7 @@ export function ClientChannelsForm({
   telegram,
   status,
   ownFallback,
+  app,
   save,
 }: {
   rows: ChannelRow[];
@@ -42,6 +45,8 @@ export function ClientChannelsForm({
   status: 'saved' | 'need_telegram' | null;
   /** Почта о своих обращениях выключена, но Telegram не действует: письма всё равно идут. */
   ownFallback: boolean;
+  /** Push в приложении Smartup доступен: сервер организации его отправляет и человек входит через Smartup (план MOB1). */
+  app: boolean;
   save: (formData: FormData) => Promise<void>;
 }) {
   const cell = 'px-2 py-2 text-center';
@@ -68,6 +73,11 @@ export function ClientChannelsForm({
                 {telegram && (
                   <th scope="col" id="channel-telegram" className={`${cell} font-medium`}>
                     {labels.telegram}
+                  </th>
+                )}
+                {app && (
+                  <th scope="col" id="channel-app" className={`${cell} font-medium`}>
+                    {labels.app}
                   </th>
                 )}
               </tr>
@@ -113,12 +123,21 @@ export function ClientChannelsForm({
                       </label>
                     </td>
                   )}
+                  {app && (
+                    <td className={cell}>
+                      <label className={TAP_BOX}>
+                        <input type="checkbox" name={`${row.key}App`} defaultChecked={row.app} aria-labelledby={`channel-row-${row.key} channel-app`} className="size-5 accent-primary" />
+                      </label>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
           {/* Без Telegram столбца нет: значение сохраняется включённым, канал начнёт действовать после привязки. */}
           {!telegram && rows.map((row) => <input key={row.key} type="hidden" name={`${row.key}Telegram`} value={row.telegram ? 'on' : ''} />)}
+          {/* Без приложения Smartup столбца нет: значение сохраняется как было. */}
+          {!app && rows.map((row) => <input key={`${row.key}-app`} type="hidden" name={`${row.key}App`} value={row.app ? 'on' : ''} />)}
           {telegram && <p className="text-sm text-secondary-foreground">{labels.ownRule}</p>}
           {telegram && !telegram.active && (
             <p className="text-sm text-secondary-foreground">

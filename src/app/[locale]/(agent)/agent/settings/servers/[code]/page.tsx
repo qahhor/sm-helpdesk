@@ -13,7 +13,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { settingsNav } from '../../sections';
 import { checkServerAction, disableServerAction, enableServerAction } from '../actions';
-import { serverFormLabels, widgetFormLabels } from '../form-labels';
+import { pushFormLabels, serverFormLabels, widgetFormLabels } from '../form-labels';
+import { PushForm } from '../PushForm';
 import { ServerForm } from '../ServerForm';
 import { WidgetForm } from '../WidgetForm';
 import { firstParam } from '@/lib/search-params';
@@ -185,6 +186,22 @@ export default async function ServerPage({ params, searchParams }: PageProps<'/[
               labels={await widgetFormLabels()}
               reauthHref={reauthHref}
             />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <h2 className="text-base font-semibold">{ts('push.title')}</h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm text-secondary-foreground">{ts('push.intro')}</p>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm tablet:grid-cols-[max-content_1fr]">
+              <dt className="text-secondary-foreground">{ts('push.signature')}</dt>
+              <dd className="wrap-anywhere">
+                <code>{ts('push.signatureValue')}</code> {ts('push.signatureHint')}
+              </dd>
+            </dl>
+            <PushForm code={server.code} pushUrl={server.push.pushUrl ?? ''} hasSecret={server.push.hasPushSecret} labels={await pushFormLabels()} reauthHref={reauthHref} />
           </CardContent>
         </Card>
 

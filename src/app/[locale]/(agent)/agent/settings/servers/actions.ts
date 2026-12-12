@@ -6,12 +6,14 @@ import {
   addServer,
   checkServer,
   createContextSecret,
+  createPushSecret,
   disableServer,
   enableServer,
   isHduError,
   requireStaffActor,
   type StaffContext,
   updateServer,
+  updatePushSettings,
   updateWidgetSettings,
 } from '@/modules/hdu/api';
 
@@ -169,5 +171,41 @@ export async function rotateContextSecretAction(_previous: WidgetFormState, form
   } catch (error) {
     if (!isHduError(error)) throw error;
     return widgetError(error.code);
+  }
+}
+
+// --- Push в приложении Smartup через сервер Smartup (план MOB1, решение 0410) ---
+
+/** secret: новый секрет подписи событий, показывается один раз. pushUrl: введённый адрес при ошибке. */
+export type PushFormState = { error?: string; reauth?: boolean; saved?: boolean; secret?: string; pushUrl?: string };
+
+async function pushError(code: string): Promise<PushFormState> {
+  const t = await getTranslations('agent.settings.servers');
+  const known = KNOWN_ERRORS.has(code) ? code : 'invalid_input';
+  return { error: known === 'invalid_input' ? t('push.invalid') : t(`errors.${known}`), reauth: known === 'stale_session' };
+}
+
+/** Адрес событий push. Пустое поле выключает события. */
+export async function savePushAction(_previous: PushFormState, formData: FormData): Promise<PushFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const pushUrl = field(formData, 'pushUrl').trim();
+  try {
+    await updatePushSettings(staff, { code: field(formData, 'code'), pushUrl: pushUrl === '' ? null : pushUrl });
+    return { saved: true, pushUrl };
+  } catch (error) {
+    if (!isHduError(error)) throw error;
+    return { ...(await pushError(error.code)), pushUrl };
+  }
+}
+
+/** Новый секрет подписи событий push. Секрет возвращается странице один раз. */
+export async function rotatePushSecretAction(_previous: PushFormState, formData: FormData): Promise<PushFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  try {
+    const { secret } = await createPushSecret(staff, field(formData, 'code'));
+    return { secret };
+  } catch (error) {
+    if (!isHduError(error)) throw error;
+    return pushError(error.code);
   }
 }

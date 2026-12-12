@@ -11,6 +11,7 @@ const labels: ClientChannelsLabels = {
   kind: 'О чём',
   email: 'Почта',
   telegram: 'Telegram',
+  app: 'Приложение Smartup',
   ownRule: 'Правило',
   telegramMissing: 'Telegram не привязан.',
   telegramBlocked: 'Бот заблокирован в Telegram.',
@@ -21,14 +22,15 @@ const labels: ClientChannelsLabels = {
   saved: 'Сохранено',
 };
 
-const render = (telegram: { active: boolean; blocked: boolean; linkHref: string } | null) =>
+const render = (telegram: { active: boolean; blocked: boolean; linkHref: string } | null, app = false) =>
   renderToStaticMarkup(
     <ClientChannelsForm
-      rows={[{ key: 'own', label: 'О своих', email: true, telegram: true }]}
+      rows={[{ key: 'own', label: 'О своих', email: true, telegram: true, app: false }]}
       labels={labels}
       telegram={telegram}
       status={null}
       ownFallback={false}
+      app={app}
       save={async () => {}}
     />,
   );
@@ -47,4 +49,13 @@ test('Telegram не привязан: прежняя подсказка; при�
   const active = render({ active: true, blocked: false, linkHref: '#telegram' });
   expect(active).not.toContain(labels.telegramMissing);
   expect(active).not.toContain(labels.telegramBlocked);
+});
+
+test('приложение Smartup (план MOB1): столбец с галочкой, когда push доступен; иначе значение сохраняется скрытым полем', () => {
+  const shown = render({ active: true, blocked: false, linkHref: '#telegram' }, true);
+  expect(shown).toContain(labels.app);
+  expect(shown).toMatch(/type="checkbox"[^>]*name="ownApp"/);
+  const hidden = render({ active: true, blocked: false, linkHref: '#telegram' }, false);
+  expect(hidden).not.toContain(labels.app);
+  expect(hidden).toMatch(/type="hidden" name="ownApp" value=""/);
 });

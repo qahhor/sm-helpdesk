@@ -96,8 +96,8 @@ export async function saveClientPrefsAction(formData: FormData): Promise<void> {
     const current = await readPrefs(client.actor);
     const whatsapp = 'own' in current ? current.own.whatsapp : false;
     await savePrefs(client.actor, {
-      own: { email: on('ownEmail'), telegram: on('ownTelegram'), whatsapp },
-      watched: { email: on('watchedEmail'), telegram: on('watchedTelegram'), whatsapp: false },
+      own: { email: on('ownEmail'), telegram: on('ownTelegram'), whatsapp, app: on('ownApp') },
+      watched: { email: on('watchedEmail'), telegram: on('watchedTelegram'), whatsapp: false, app: on('watchedApp') },
     });
   } catch (error) {
     if (!isHdnError(error)) throw error;

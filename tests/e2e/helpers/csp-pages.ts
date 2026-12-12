@@ -274,6 +274,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/solutions/[ref]', path: '/api/embed/solutions/{helpRef}', who: 'guest' },
   { route: 'api/embed/tickets', path: '/api/embed/tickets', who: 'guest' },
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
+  { route: 'api/embed/unread', path: '/api/embed/unread', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
   // Страница для Chromium: только POST с короткоживущей подписью фонового процесса.
   { route: 'api/internal/kb-export/print', path: '/api/internal/kb-export/print', who: 'guest' },

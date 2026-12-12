@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ContactDirectory } from '@/modules/hdc/api';
-import { appPushTargetTx } from '../core/app-push';
+import { appPushLinkedManyTx, appPushTargetTx } from '../core/app-push';
+import type { ClientContext } from './orgs';
 import { snapshotAppPushLinked } from './identity-snapshot';
 import { whatsappLinkedManyInTx } from './channel-senders';
 import { mailRecipient, markTelegramBlocked, telegramChat, telegramLinked, telegramLinkedMany } from './recipients';
@@ -27,3 +28,8 @@ export const contactDirectory: ContactDirectory = {
   appPushLinkedMany,
   appPushTarget: appPushTargetTx,
 };
+
+/** Доступен ли человеку push в приложении Smartup (план MOB1): для столбца в настройках уведомлений. */
+export async function ownAppPushAvailable(ctx: ClientContext): Promise<boolean> {
+  return (await appPushLinkedManyTx([ctx.actor.userId], ctx.actor.orgId)).has(ctx.actor.userId);
+}

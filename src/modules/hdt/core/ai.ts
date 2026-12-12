@@ -28,7 +28,10 @@ const SERVICE_BODY: Record<AiPayload['kind'], string> = {
   outage: 'Тез: сообщение о сбое',
 };
 
-type Locked = { ticketId: string; orgId: string; status: TicketStatus; aiState: string; aiReplyCount: number; priority: string; firstRespondedOn: Date | null };
+type Locked = { ticketId: string; orgId: string; status: TicketStatus; aiState: string; aiReplyCount: number; priority: string; firstRespondedOn: Date | null; queue: string };
+
+/** Куда помощник передаёт обращение: на первую линию, обращение продаж остаётся у продаж (EXT1-5, решение 0348). */
+const handoffQueue = (queue: string): 'l1' | 'sales' => (queue === 'sales' ? 'sales' : 'l1');
 
 async function lockAi(tx: Tx, ticketId: string): Promise<Locked> {
   const [row] = await tx
@@ -40,6 +43,7 @@ async function lockAi(tx: Tx, ticketId: string): Promise<Locked> {
       aiReplyCount: tickets.aiReplyCount,
       priority: tickets.priority,
       firstRespondedOn: tickets.firstRespondedOn,
+      queue: tickets.queue,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
@@ -249,7 +253,7 @@ export async function handoffTx(
     aiState: 'handed_off',
     aiHandoffReason: input.reason,
     aiHandoffOn: input.now,
-    queue: 'l1',
+    queue: handoffQueue(t.queue),
     ...(input.keepFirstResponse ? {} : { firstRespondedOn: null, firstResponseBreachedOn: null }),
   });
   const config = await readSlaConfig(tx);
@@ -394,7 +398,7 @@ export async function aiReopenedTx(tx: Tx, input: { ticketId: string; now: Date 
   const t = await lockAi(tx, input.ticketId);
   if (t.aiState !== 'resolved_by_ai' || t.status === 'resolved' || t.status === 'closed') return false;
   const reason: AiHandoffReason = 'not_helped';
-  await refreshSla(tx, t.ticketId, input.now, { aiState: 'handed_off', aiHandoffReason: reason, aiHandoffOn: input.now, queue: 'l1', firstRespondedOn: null, firstResponseBreachedOn: null });
+  await refreshSla(tx, t.ticketId, input.now, { aiState: 'handed_off', aiHandoffReason: reason, aiHandoffOn: input.now, queue: handoffQueue(t.queue), firstRespondedOn: null, firstResponseBreachedOn: null });
   await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: t.ticketId, kind: 'ai_handoff', actorType: 'system', payload: { reason }, isInternal: true });
   await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'ai_handoff', payload: { reason, priority: t.priority } });
   await writeAudit(tx, { action: 'ticket.ai_handoff', objectType: 'ticket', objectId: t.ticketId, orgId: t.orgId, diff: { reason, from: 'resolved_by_ai' } });

@@ -4,7 +4,16 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
 import type { SlaConfig } from '@/modules/hdr/api';
 import { readSlaConfig } from '@/modules/hdr/api';
-import { CALLBACK_SLA_DEFAULT_MIN, CALLBACK_SLA_SETTING, LIVE_SLA_DEFAULT_MIN, LIVE_SLA_SETTING, type Priority, type TicketStatus } from '../pref';
+import {
+  CALLBACK_SLA_DEFAULT_MIN,
+  CALLBACK_SLA_SETTING,
+  LIVE_SLA_DEFAULT_MIN,
+  LIVE_SLA_SETTING,
+  type Priority,
+  SALES_SLA_DEFAULT_MIN,
+  SALES_SLA_SETTING,
+  type TicketStatus,
+} from '../pref';
 import { readSettingTx } from '@/modules/hdc/api';
 import { addWorkingMinutes, type Calendar, policyDue, workingMinutesBetween } from '../sla';
 import { ticketEvents, tickets } from '../schema';
@@ -27,6 +36,12 @@ export async function liveSlaMinutes(tx: Tx): Promise<number> {
 export async function callbackSlaMinutes(tx: Tx): Promise<number> {
   const value = await readSettingTx(tx, CALLBACK_SLA_SETTING);
   return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 480 ? value : CALLBACK_SLA_DEFAULT_MIN;
+}
+
+/** Срок первого ответа линии продаж в рабочих минутах: настройка, иначе 15 (EXT1-5, решение 0348, ответ владельца 2). */
+export async function salesSlaMinutes(tx: Tx): Promise<number> {
+  const value = await readSettingTx(tx, SALES_SLA_SETTING);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 480 ? value : SALES_SLA_DEFAULT_MIN;
 }
 
 export const calendarFor = (config: SlaConfig, priority: Priority): Calendar =>
@@ -151,6 +166,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
       liveSlaOn: tickets.liveSlaOn,
       boundOn: tickets.boundOn,
       callbackSlaOn: tickets.callbackSlaOn,
+      queue: tickets.queue,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
@@ -191,6 +207,9 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config).firstResponseDueOn;
   if (liveSla) due.firstResponseDueOn = addWorkingMinutes(liveSla, await liveSlaMinutes(tx), cal);
   if (callbackOn && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), config.calendar);
+  // Линия продаж: свой срок первого ответа в рабочее время (EXT1-5). Живой чат и перезвон держат свои сроки.
+  const queue = typeof set.queue === 'string' ? set.queue : t.queue;
+  if (queue === 'sales' && !liveSla && !callbackOn) due.firstResponseDueOn = addWorkingMinutes(handoffOn ?? base, await salesSlaMinutes(tx), config.calendar);
   const next = {
     firstResponseDueOn: settled && t.firstResponseDueOn ? t.firstResponseDueOn : due.firstResponseDueOn,
     resolutionDueOn: settled && t.resolutionDueOn ? t.resolutionDueOn : due.resolutionDueOn,

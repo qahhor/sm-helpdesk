@@ -92,6 +92,8 @@ export const SEMANTIC_STRONG_DISTANCE = 0.25;
 export const TRIGRAM_MIN_SIMILARITY = 0.5;
 /** Прибавка за совпадение модуля: множитель к оценке (решение 17). */
 export const MODULE_BOOST = 1.1;
+/** Множитель статей модулей Smartup организации клиента в выдаче справки (план EXT1-4, KX-1, решение 0344). */
+export const ORG_MODULE_BOOST = 1.1;
 /** Не больше трёх решений в подсказке (FR-SOL-08). */
 export const SUGGEST_MAX = 3;
 /** Сколько показанных решений помнит строка исходов сессии формы (ограничение hdk_deflection_events_c5, миграция 0077). */
@@ -122,18 +124,20 @@ export const KB_LEVELS = { none: 0, reader: 1, author: 2, reviewer: 3, publisher
 export type KbLevel = (typeof KB_LEVELS)[keyof typeof KB_LEVELS];
 export const KB_LEVEL_MAX = 5;
 /** Роли сотрудников, у которых есть запись уровня в пространстве (hdk_space_members_c2). */
-export const KB_SPACE_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
+/** sales: роль продаж читает справку, в том числе внутреннюю (EXT1-5, решение 0348; миграция 0328). */
+export const KB_SPACE_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'sales'] as const;
 export type KbSpaceRole = (typeof KB_SPACE_ROLES)[number];
 /** Уровни ролей K0, одинаковые во всех пространствах (права этапа 1, решение 0188, пункт 4; миграция 0144). */
-export const K0_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 };
+export const K0_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5, sales: 1 };
 /**
  * Уровни ролей по умолчанию с вехи K2 (ТЗ 18.5, строки 4229-4236; решение владельца 0220, пункт 2, вариант Б;
- * решение 0211): по таблице 18.5, но agent_l1 во "Внутреннем" остаётся автором. Те же числа пишет миграция 0163.
+ * решение 0211): по таблице 18.5, но agent_l1 во "Внутреннем" остаётся автором. Те же числа пишет миграция 0163;
+ * продажи читают все три (миграция 0328).
  */
 export const DEFAULT_ROLE_LEVELS: Record<SpaceCode, Record<KbSpaceRole, KbLevel>> = {
-  help: { agent_l1: 2, agent_l2: 3, care: 4, product: 3, admin: 5 },
-  clients: { agent_l1: 2, agent_l2: 4, care: 4, product: 3, admin: 5 },
-  internal: { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 },
+  help: { agent_l1: 2, agent_l2: 3, care: 4, product: 3, admin: 5, sales: 1 },
+  clients: { agent_l1: 2, agent_l2: 4, care: 4, product: 3, admin: 5, sales: 1 },
+  internal: { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5, sales: 1 },
 };
 /** Уровни ролей нового пространства: как у пространства по умолчанию с той же аудиторией (решение 0211). */
 export function defaultRoleLevels(maxAudience: SpaceAudience): Record<KbSpaceRole, KbLevel> {
@@ -198,6 +202,13 @@ export const LOCK_TTL_MS = 120_000;
 export const LOCK_HEARTBEAT_MS = 30_000;
 /** Второй сотрудник проверяет, свободен ли черновик, раз в 5 секунд, пока ждёт передачи. */
 export const LOCK_POLL_MS = 5_000;
+
+// --- EXT1-4c: правка статьи вдвоём (KX-5; решение 0346) ---
+
+/** Строка соавтора и занятый им блок действуют минуту после сигнала: ушедший освобождает блок быстро. */
+export const EDITOR_TTL_MS = 60_000;
+/** Сигнал присутствия редактора: раз в 20 секунд и при переходе в другой блок. */
+export const EDITOR_PRESENCE_MS = 20_000;
 // --- Шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205) ---
 
 /** Виды с шаблоном (hdk_templates_c1): у ai_fragment шаблона нет (KB-28 в K4). */
@@ -464,3 +475,9 @@ export const ATTENTION_AFTER_READING_PERCENT = 20;
 export const ATTENTION_NO_VIEWS_DAYS = 180;
 /** Строк в списке не больше этого. */
 export const ATTENTION_LIST_MAX = 200;
+
+/** Адрес отдельной справки (EXT1-4d, миграция 0327, ограничение hdk_help_sites_c1): от двух знаков, без занятых слов. */
+export const HELP_SITE_CODE_PATTERN = /^(?!(?:search|releases|feed)$)[a-z][a-z0-9-]{1,29}$/;
+/** Цвет полосы отдельной справки: только из списка цветов токенов (раздел 8.11 ТЗ; ограничение hdk_help_sites_c2). */
+export const HELP_SITE_ACCENTS = ['brand', 'blue', 'green', 'orange', 'purple', 'teal'] as const;
+export type HelpSiteAccent = (typeof HELP_SITE_ACCENTS)[number];

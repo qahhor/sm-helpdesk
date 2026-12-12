@@ -31,7 +31,7 @@ test('клиент отвечает на опрос NPS, сотрудник ви
     // Опрос по умолчанию выключен (решение 0421, п. 7); в конце теста выключается обратно.
     await query(`insert into hdc_settings (code, value) values ('nps.survey_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
     await query(`set local session_replication_role = replica`);
-    await query(`update hdu_memberships set created_on = now() - interval '40 days' where user_id = (select user_id from hdu_user_profiles where name = $1 limit 1)`, [name]);
+    await query(`update hdu_memberships set created_on = now() - interval '40 days' where user_id = (select id from auth."user" where name = $1 limit 1)`, [name]);
   });
   await page.reload();
   const card = page.getByTestId('nps-card');
@@ -46,7 +46,7 @@ test('клиент отвечает на опрос NPS, сотрудник ви
   await page.reload();
   await expect(page.getByTestId('nps-card')).toHaveCount(0);
   const [row] = await dbRows<{ score: number; channel: string }>(
-    `select score, channel from hdt_nps_responses r join hdu_user_profiles p on p.user_id = r.user_id where p.name = $1`,
+    `select score, channel from hdt_nps_responses r join auth."user" u on u.id = r.user_id where u.name = $1`,
     [name],
   );
   expect(row).toEqual({ score: 3, channel: 'portal' });

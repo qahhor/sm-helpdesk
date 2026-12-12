@@ -3062,7 +3062,12 @@
           "cutOrg": "Cut off until the end of the month: {name}",
           "cutAll": "Assistant off for everyone until the end of the month",
           "cutPublic": "Help answers to visitors are off until the end of the month",
-          "lift": "Lift"
+          "lift": "Lift",
+          "liftTitle": "Lift the cutoff?",
+          "liftText": "The assistant will answer again and spend this month's budget. If spending reaches the limit again, the cutoff returns.",
+          "liftConfirm": "Lift the cutoff",
+          "liftCancel": "Cancel",
+          "liftClose": "Close"
         },
         "general": {
           "title": "Assistant",
@@ -3138,7 +3143,12 @@
         "autoOff": {
           "title": "Turned off by the nightly check",
           "row": "{field}: {share} of {count} suggestions accepted this month",
-          "lift": "Turn on again"
+          "lift": "Turn on again",
+          "liftTitle": "Turn the field back on?",
+          "liftText": "Triage will suggest this field again. The nightly check turns it off again if the acceptance share stays low.",
+          "liftConfirm": "Turn on",
+          "liftCancel": "Cancel",
+          "liftClose": "Close"
         },
         "candidates": {
           "title": "Solution candidates",

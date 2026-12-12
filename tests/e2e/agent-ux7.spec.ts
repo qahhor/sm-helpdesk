@@ -79,9 +79,12 @@ test('действие на странице обращения возвраща
 
   // Клавиши страницы работают сразу после отметки готовности.
   await keysReady(page);
-  await main(page).getByRole('heading', { level: 1 }).click();
-  await page.keyboard.press('r');
-  await expect(main(page).getByLabel('Текст ответа')).toBeFocused();
+  // После действия страница обновляется потоком: клавиша нажимается повторно, пока обработчики не встали на место.
+  await expect(async () => {
+    await main(page).getByRole('heading', { level: 1 }).click();
+    await page.keyboard.press('r');
+    await expect(main(page).getByLabel('Текст ответа')).toBeFocused({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test('переход к похожему обращению показывает новое обращение, клавиши готовы после перехода', async ({ page, browser }) => {

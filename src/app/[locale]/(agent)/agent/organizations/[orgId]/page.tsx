@@ -28,7 +28,7 @@ const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked'
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
 /** Сотрудники, которые заводят обращение за клиента (страница /agent/tickets/new). */
-const TICKET_WRITERS = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
+const TICKET_WRITERS = new Set(['agent_l1', 'agent_l2', 'care', 'admin', 'sales']);
 
 // Карточка организации в рабочем месте (FR-ID-13, FR-ADM-02; образец "Карточка" ТЗ 8.11; аудит 08.12.2026, Н-16;
 // решение 0306): шаблон RecordPage, вкладки "Обращения" (по умолчанию), "Люди", "Каналы" (лента "Все каналы" вехи C7,

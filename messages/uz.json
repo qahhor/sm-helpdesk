@@ -1518,7 +1518,8 @@
           "agent_l2": "Ikkinçi liniya",
           "care": "Customer Care",
           "product": "Mahsulot",
-          "admin": "Portal administratori"
+          "admin": "Portal administratori",
+          "sales": "Sotuv"
         },
         "lead": "liniya rahbari",
         "self": "bu siz",
@@ -2195,7 +2196,8 @@
           "replaced": "yangisi bilan almaştirildi",
           "not_sent": "hodisa yuborilmadi",
           "rows": "Qatorlar",
-          "filters": "Filtrlar"
+          "filters": "Filtrlar",
+          "sales": "Sotuv"
         },
         "group": "Bõlim",
         "allGroups": "Barça bõlimlar",
@@ -2237,13 +2239,21 @@
           "field": "{priority}, daqiqa",
           "hint": "Bõş bõlsa: {minutes} daq, birinçi javob muddati kabi."
         },
+        "sales": {
+          "title": "Sotuvning birinçi javobi",
+          "intro": "Sotuv liniyasidagi murojaatga birinçi javob uçun sotuvda neça iş daqiqasi bor. Jonli çat va qayta qõnğiroqning õz muddatlari bor.",
+          "field": "Daqiqa, 1 dan 480 gaça",
+          "hint": "Standart: {minutes} daq.",
+          "save": "Sotuv muddatini saqlaş"
+        },
         "save": "Saqlaş",
         "done": {
           "policy": "Muddatlar saqlandi",
           "calendar": "Iş vaqti saqlandi",
           "holidays": "Bayramlar va alohida kunlar saqlandi",
           "pickup": "\"Işga oliş\" muddati saqlandi",
-          "timings": "Eslatma muddatlari saqlandi"
+          "timings": "Eslatma muddatlari saqlandi",
+          "sales": "Sotuvning birinçi javob muddati saqlandi"
         },
         "errors": {
           "forbidden": "Muddatlarni faqat administrator õzgartira oladi",
@@ -3709,6 +3719,7 @@
             "partners": "Hamkorlar"
           },
           "queue": "Yangi murojaatlar navbati",
+          "queueHint": "\"Sotuv\" maqsadi tanlansa, yangi murojaatlar \"Sotuv\" navbatiga tuşadi, AI esa õçadi. Keyin ikkalasini ham õzgartiriş mumkin.",
           "ai": "AI javob beradi",
           "aiHint": "Õçirilsa, messenjerda murojaat darhol xodimni kutadi, saytdagi çatda esa çat-bot faqat yordam maqolalarini taklif qiladi.",
           "save": "Profilni saqlaş",
@@ -3751,6 +3762,7 @@
         "new": "Yangi",
         "mine": "Meniki",
         "l2": "Ikkinçi liniya",
+        "sales": "Sotuv",
         "waiting": "Mijozni kutmoqda",
         "development": "Işlab çiqişda",
         "breached": "Muddat buzilgan",
@@ -4013,7 +4025,9 @@
         "callOut": "{actor}: çiquvçi qõnğiroq",
         "callLength": "{minutes} daq {seconds} s",
         "missedCall": "Mijozning õtkazib yuborilgan qõnğiroği",
-        "callSeconds": "{seconds} s"
+        "callSeconds": "{seconds} s",
+        "toSales": "{actor}: sotuvga õtkazildi. {explanation}",
+        "fromSales": "{actor}: sotuvdan qõllab-quvvatlaşga õtkazildi. {explanation}"
       },
       "ruleActions": {
         "set_queue": "navbat {to}",
@@ -4062,7 +4076,8 @@
       "lines": {
         "l1": "Birinçi liniya",
         "l2": "Ikkinçi liniya",
-        "care": "Customer Care"
+        "care": "Customer Care",
+        "sales": "Sotuv"
       },
       "types": {
         "bug": "Xato",
@@ -4170,7 +4185,9 @@
           "problem_linked": "Murojaat ma'lum muammoga boğlandi",
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
           "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
-          "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi."
+          "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi.",
+          "toSales": "Murojaat sotuvga õtkazildi",
+          "fromSales": "Murojaat qõllab-quvvatlaşga õtkazildi"
         },
         "errors": {
           "forbidden": "Rolingiz bu amalga ruxsat bermaydi.",
@@ -4630,6 +4647,20 @@
       "doneLate": "{time} da keçikib berildi",
       "contextTitle": "Kontekst",
       "contextEmpty": "Smartup'dan kontekst kelmagan.",
+      "salesMove": {
+        "sales": {
+          "open": "Sotuvga õtkaziş",
+          "title": "Sotuvga õtkaziş",
+          "explanation": "Sotuv uçun izoh",
+          "submit": "Õtkaziş"
+        },
+        "l1": {
+          "open": "Qõllab-quvvatlaşga õtkaziş",
+          "title": "Qõllab-quvvatlaşga õtkaziş",
+          "explanation": "Birinçi liniya uçun izoh",
+          "submit": "Õtkaziş"
+        }
+      },
       "replyDraft": {
         "intro": "Assalomu alaykum! Sizga bu yeçim yordam beradi şekilli.",
         "otherLanguage": "Yeçim hali sizning tilingizda yõq, boşqa til kõrsatildi.",
@@ -4928,7 +4959,8 @@
           "first": "Birinçi liniya",
           "second": "Ikkinçi liniya",
           "development": "Işlab çiqiş",
-          "assistant": "AI-yordamçi"
+          "assistant": "AI-yordamçi",
+          "sales": "Sotuv"
         }
       },
       "breakdown": {
@@ -5081,6 +5113,11 @@
         "hint": "Davrda yaratilgan va yordamçi olib borgan murojaatlar hisoblanadi. Birinçi javob vaqti soniyalarda, keça-kunduz: yordamçi istalgan vaqtda javob beradi. Xarajat Toşkent bõyiça joriy kalendar oyi uçun."
       },
       "noProblems": "Ma'lum muammolarsiz",
+      "line": {
+        "label": "Liniya",
+        "support": "Qõllab-quvvatlaş",
+        "sales": "Sotuv"
+      },
       "hours": "{hours} soat",
       "problems": {
         "title": "Ma'lum muammolar",
@@ -6357,7 +6394,8 @@
           "agent_l2": "Ikkinçi liniya",
           "care": "Ğamxõrlik bõlimi",
           "product": "Mahsulot",
-          "admin": "Administrator"
+          "admin": "Administrator",
+          "sales": "Sotuv"
         },
         "languages": {
           "ru": "Rusça",

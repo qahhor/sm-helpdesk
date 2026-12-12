@@ -1173,7 +1173,8 @@
         "phoneSaved": "Telefon raqami saqlandi.",
         "phoneCleared": "Telefon raqami olib taşlandi.",
         "chatEnabled": "Qõllab-quvvatlaş bilan çat yoqildi.",
-        "chatDisabled": "Qõllab-quvvatlaş bilan çat õçirib qõyildi."
+        "chatDisabled": "Qõllab-quvvatlaş bilan çat õçirib qõyildi.",
+        "smartupSaved": "Smartup modullari va versiyasi saqlandi."
       },
       "settingsTitle": "Taşkilot sozlamalari",
       "categoryLabel": "Mijoz toifasi",
@@ -1260,7 +1261,20 @@
       },
       "info": "Ma'lumotlar",
       "ticketsCaption": "Taşkilot murojaatlari, yangilari yuqorida",
-      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi."
+      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi.",
+      "smartup": {
+        "title": "Mijozning Smartup tizimi",
+        "text": "Taşkilot foydalanadigan Smartup modullari va versiyasi. Kabinet va vidjetdagi ma'lumotnoma şu modullar maqolalarini birinçi kõrsatadi va maqola mijoz versiyasiga mosligini belgilaydi.",
+        "modules": "Modullar",
+        "noModules": "Modullar ma'lumotnomasi bõş.",
+        "hint": "Sõnggi {days} kundagi murojaatlardan: {list}.",
+        "hintItem": "{name} ({count})",
+        "hintNone": "Sõnggi {days} kunda taşkilot murojaatlarida modul kõrsatilmagan.",
+        "version": "Smartup versiyasi",
+        "versionPlaceholder": "5.12",
+        "versionHint": "Ma'lumotnoma maqolalaridagidek: 5.12 yoki 5.12.3. Versiya noma'lum bõlsa, bõş qoldiring.",
+        "save": "Saqlaş"
+      }
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1735,7 +1749,8 @@
             "ai_consent_recorded": "AI orqali kõrib çiqişga rozilik belgilandi",
             "ai_disabled": "Taşkilotni AI orqali kõrib çiqiş õçirib qõyildi",
             "contract_end_set": "Şartnoma tugaş sanasi õzgartirildi",
-            "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi"
+            "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi",
+            "smartup_saved": "Taşkilotning Smartup modullari va versiyasi õzgartirildi"
           },
           "member": {
             "joined": "A'zo qõşildi",
@@ -8741,7 +8756,11 @@
             "other": "{n} ta maqola topildi."
           }
         },
-        "updated": "yangilangan {date}"
+        "updated": "yangilangan {date}",
+        "version": {
+          "yours": "Sizning versiyangiz uçun",
+          "newer": "{version} versiyasi uçun"
+        }
       }
     },
     "answer": {

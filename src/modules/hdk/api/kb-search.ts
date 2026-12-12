@@ -4,6 +4,8 @@ import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { noteIsolationDrop, pendingEntities, type SearchActor } from '@/modules/hdc/api';
+import { clientSmartup } from '@/modules/hdu/api';
+import { type ClientFit, orgModuleBoost, versionFit } from '../client-fit';
 import { hybridSearchTx, type SearchHit } from '../core/search';
 import { typesenseWords, type WordHit } from '../core/word-search';
 import type { KbArticleHit, KbSearchHit } from '../kb-search-types';
@@ -90,7 +92,14 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
   const audiences = audiencesOf(actor);
   // Вектор запроса и слова Typesense одновременно (разбор модуля hdk, план MR2, пункт И): у каждого свой предел времени,
   // раньше они ждали друг друга подряд.
-  const [vector, words] = await Promise.all([queryVector(text), typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted })]);
+  // Справка под клиента (план EXT1-4, KX-1, решение 0344): модули и версия Smartup своей организации клиента.
+  const [vector, words, smartup] = await Promise.all([
+    queryVector(text),
+    typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted }),
+    actor.type === 'client' ? clientSmartup(actor) : Promise.resolve<ClientFit | null>(null),
+  ]);
+  // Организация без модулей и версии: выдача и поля прежние.
+  const fit = smartup && (smartup.moduleIds.length > 0 || smartup.version) ? smartup : null;
   const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, vector, locales, audiences, ...(words ? { words } : {}) }));
   if (words) await noteDrops(actor, words, found);
 
@@ -102,7 +111,9 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
     const prev = best.get(hit.articleId);
     if (!prev || hit.rrf > prev.rrf || (hit.rrf === prev.rrf && order(hit.locale) < order(prev.locale))) best.set(hit.articleId, hit);
   }
-  const ranked = [...best.values()].sort((a, b) => b.rrf - a.rrf || a.number - b.number).slice(0, limit);
+  // Статьи модулей организации клиента выше (множитель), остальные как были: ничего не скрывается.
+  const score = (hit: SearchHit) => hit.rrf * orgModuleBoost(hit.moduleId, fit);
+  const ranked = [...best.values()].sort((a, b) => score(b) - score(a) || a.number - b.number).slice(0, limit);
   if (ranked.length === 0) return { hits: [], articles: [], mode: vector ? 'hybrid' : 'words' };
 
   // "Коротко" и поля выдачи из копии для читателей запросом спрашивающего: копия не видна, значит статьи в ответе нет.
@@ -120,6 +131,7 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
         audience: kbPublished.audience,
         sectionId: kbPublished.sectionId,
         publishedOn: kbPublished.publishedOn,
+        productVersion: kbPublished.productVersion,
       })
       .from(kbPublished)
       .where(and(inArray(kbPublished.articleId, ranked.map((hit) => hit.articleId)), inArray(kbPublished.audience, [...audiences])));
@@ -161,6 +173,8 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
         audience: copy.audience,
         section: sectionOf(copy.sectionId, copy.locale),
         updatedOn: copy.publishedOn,
+        // Пометка версии только клиенту (решение 0344): у посетителя и сотрудника версии организации нет.
+        ...(fit ? { productVersion: copy.productVersion, versionFit: versionFit(copy.productVersion, fit) } : {}),
       });
   }
   return { hits, articles, mode: vector ? 'hybrid' : 'words' };

@@ -1,12 +1,14 @@
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { listActiveModules } from '@/modules/hdr/api';
+import { ORG_MODULES_HINT_DAYS, orgTicketModules } from '@/modules/hdt/api';
 import { listOrgDomains, type StaffContext } from '@/modules/hdu/api';
 
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { Select } from '@/ui/components/select';
-import { setContractEndAction, setOrgAiAction, setOrgChatAction, setPilotAction, updateOrgSettingsAction } from './actions';
+import { setContractEndAction, setOrgAiAction, setOrgChatAction, setOrgSmartupAction, setPilotAction, updateOrgSettingsAction } from './actions';
 import { EmailDomains } from './EmailDomains';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
@@ -24,6 +26,8 @@ type Org = {
   aiConsentOn: string | null;
   aiConsentRef: string | null;
   contractEndsOn: string | null;
+  smartupModuleIds: string[];
+  smartupVersion: string | null;
 };
 
 export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { staff: StaffContext; org: Org; canManage: boolean; isAdmin: boolean; pilot: boolean | null }) {
@@ -113,6 +117,9 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
         </div>
       )}
 
+      {/* Справка под клиента (план EXT1-4, KX-1, решение 0344): модули и версия Smartup, подсказка из обращений. */}
+      {canManage && org.kind === 'client' && <OrgSmartup staff={staff} org={org} hidden={hidden} />}
+
       {pilot !== null && (
         <SectionCard title={t('orgs.pilot.title')}>
           <p className="text-sm text-secondary-foreground" data-testid="org-pilot">
@@ -160,5 +167,53 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
 
       <EmailDomains orgId={org.orgId} domains={domains} canManage={canManage} />
     </>
+  );
+}
+
+/** Модули и версия Smartup организации (решение 0344): care и admin; подсказка из обращений за 180 дней. */
+async function OrgSmartup({ staff, org, hidden }: { staff: StaffContext; org: Org; hidden: React.ReactNode }) {
+  const t = await getTranslations('agent.orgs.smartup');
+  const locale = await getLocale();
+  const [modules, used] = await Promise.all([listActiveModules(staff.actor, locale), orgTicketModules(staff, org.orgId)]);
+  const nameOf = new Map(modules.map((m) => [m.moduleId, m.name]));
+  const hint = used.filter((row) => nameOf.has(row.moduleId)).map((row) => t('hintItem', { name: nameOf.get(row.moduleId) ?? '', count: row.count }));
+  const chosen = new Set(org.smartupModuleIds);
+  return (
+    <div data-testid="org-smartup-card">
+      <SectionCard title={t('title')}>
+        <form action={setOrgSmartupAction} className="flex flex-col gap-4">
+          {hidden}
+          <p id="org-smartup-text" className="text-sm text-secondary-foreground">
+            {t('text')}
+          </p>
+          <fieldset className="flex flex-col gap-2" aria-describedby="org-smartup-hint">
+            <legend className="mb-1 text-sm font-semibold">{t('modules')}</legend>
+            {modules.length === 0 ? (
+              <p className="text-sm text-secondary-foreground">{t('noModules')}</p>
+            ) : (
+              <div className="grid gap-2 tablet:grid-cols-2">
+                {modules.map((m) => (
+                  <label key={m.moduleId} className="flex min-h-11 items-center gap-2 text-sm">
+                    <input type="checkbox" name="moduleIds" value={m.moduleId} defaultChecked={chosen.has(m.moduleId)} className="size-4" />
+                    {m.name}
+                  </label>
+                ))}
+              </div>
+            )}
+            <p id="org-smartup-hint" className="text-sm text-muted-foreground" data-testid="org-smartup-hint">
+              {hint.length > 0 ? t('hint', { days: ORG_MODULES_HINT_DAYS, list: hint.join(', ') }) : t('hintNone', { days: ORG_MODULES_HINT_DAYS })}
+            </p>
+          </fieldset>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="org-smartup-version">{t('version')}</Label>
+            <Input id="org-smartup-version" name="version" defaultValue={org.smartupVersion ?? ''} inputMode="decimal" placeholder={t('versionPlaceholder')} aria-describedby="org-smartup-version-hint" className="max-w-40" />
+            <p id="org-smartup-version-hint" className="text-sm text-muted-foreground">
+              {t('versionHint')}
+            </p>
+          </div>
+          <SubmitButton className="self-start">{t('save')}</SubmitButton>
+        </form>
+      </SectionCard>
+    </div>
   );
 }

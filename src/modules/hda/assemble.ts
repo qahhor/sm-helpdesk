@@ -1,5 +1,5 @@
 import { scanText } from '@/modules/hdc/pref';
-import { clip, escapeData, messageTag, orgRedactions, REDACTED, redactTerms, sanitizeForAi } from './util';
+import { clip, escapeData, messageTag, orgRedactions, REDACTED, redactTerms, sanitizeForAi, unescapeData } from './util';
 import { AI_INPUT_MAX_CHARS } from './pref';
 
 // Модуль hda: сборка данных для модели из разрешённых полей (ТЗ 14.3, 11.10, поправка 101; план M5, задача 5).
@@ -124,6 +124,12 @@ const tail = (text: string, max: number) => (text.length <= max ? text : text.sl
  * обращение до 8000.
  */
 export function assembleFirstLineData(input: { title: string; description: string; clientMessages: readonly string[]; solutions: readonly FirstLineSolution[]; redaction: Redaction }): string {
+  const solutions = input.solutions.map((s) => `<solution id="${s.id}">\nЗаголовок: ${escapeData(sanitizeForAi(s.title))}\n${clip(escapeData(sanitizeForAi(s.text)), FIRST_LINE_LIMITS.solution)}\n</solution>`);
+  return `<ticket>\n${ticketLines(input).join('\n')}\n</ticket>\n<solutions>\n${solutions.map((s) => `${s}\n`).join('')}</solutions>`;
+}
+
+/** Строки обращения во входе первой линии и свободного ответа: тема, описание и последние ответы клиента после очистки. */
+function ticketLines(input: { title: string; description: string; clientMessages: readonly string[]; redaction: Redaction }): string[] {
   const L = FIRST_LINE_LIMITS;
   // Имя вырезается целиком и по словам: "Алишер Каримов" ловит и "Алишер".
   const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
@@ -140,9 +146,33 @@ export function assembleFirstLineData(input: { title: string; description: strin
     left -= text.length + 1;
     replies.unshift(messageTag('client', text, 'reply'));
   }
-  const lines = [messageTag('client', title, 'title'), messageTag('client', description, 'description'), ...replies];
-  const solutions = input.solutions.map((s) => `<solution id="${s.id}">\nЗаголовок: ${escapeData(sanitizeForAi(s.title))}\n${clip(escapeData(sanitizeForAi(s.text)), L.solution)}\n</solution>`);
-  return `<ticket>\n${lines.join('\n')}\n</ticket>\n<solutions>\n${solutions.map((s) => `${s}\n`).join('')}</solutions>`;
+  return [messageTag('client', title, 'title'), messageTag('client', description, 'description'), ...replies];
+}
+
+/** Источник свободного ответа во входе модели (решение 0450): номер, заголовок и текст, который видит клиент. */
+export type FreeAnswerSourceInput = { ref: number; title: string; text: string };
+
+/**
+ * Вход свободного ответа помощника (решение 0450, план HG1, шаг HG1-3). Обращение собирается так же, как у первой линии
+ * (перечень 14.3), источники нумеруются: модель ставит ссылки [n]. Возвращает и то, что увидела модель, без
+ * экранирования: по этому тексту код проверяет ответ (checkFreeAnswer), а не по исходным статьям.
+ */
+export function assembleFreeAnswerData(input: {
+  title: string;
+  description: string;
+  clientMessages: readonly string[];
+  sources: readonly FreeAnswerSourceInput[];
+  language: string;
+  redaction: Redaction;
+}): { data: string; ticketText: string; sources: FreeAnswerSourceInput[] } {
+  const lines = ticketLines(input);
+  const sources = input.sources.map((s) => ({ ref: s.ref, title: sanitizeForAi(s.title), text: clip(sanitizeForAi(s.text), FIRST_LINE_LIMITS.solution) }));
+  const tagged = sources.map((s) => `<source ref="${s.ref}">\nЗаголовок: ${escapeData(s.title)}\n${escapeData(s.text)}\n</source>`);
+  return {
+    data: `Язык ответа: ${input.language}\n<ticket>\n${lines.join('\n')}\n</ticket>\n<sources>\n${tagged.map((s) => `${s}\n`).join('')}</sources>`,
+    ticketText: unescapeData(lines.join('\n')),
+    sources,
+  };
 }
 
 /**

@@ -88,6 +88,8 @@ const generalInput = z.strictObject({
   // Доля в процентах на экране, в настройке дробью.
   cutoffPercent: z.coerce.number().int().min(1).max(100),
   triageFieldsOff: z.array(z.enum(TRIAGE_FIELDS)).max(TRIAGE_FIELDS.length).default([]),
+  // Режим свободных ответов (решение 0450). Нет в форме: значение не меняется.
+  freeMode: aiConfigSchemas.freeMode.optional(),
 });
 
 /** Переключатели, порог, пределы и отключённые поля разбора: одна запись журнала на каждое изменённое значение. */
@@ -96,6 +98,7 @@ export async function saveAiSettings(ctx: StaffContext, input: unknown): Promise
   const parsed = generalInput.safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   const d = parsed.data;
+  const current = await aiConfig();
   const next: Omit<AiConfig, 'models' | 'restrictedTopics'> = {
     enabled: d.enabled !== undefined,
     triageEnabled: d.triageEnabled !== undefined,
@@ -106,8 +109,8 @@ export async function saveAiSettings(ctx: StaffContext, input: unknown): Promise
     orgDailyLimit: d.orgDailyLimit,
     cutoffShare: d.cutoffPercent / 100,
     triageFieldsOff: [...new Set(d.triageFieldsOff)],
+    freeMode: d.freeMode ?? current.freeMode,
   };
-  const current = await aiConfig();
   await withActor(ctx.actor, async (tx) => {
     // Темы правятся своей формой: здесь их нет.
     for (const key of Object.keys(next) as (keyof typeof next)[])

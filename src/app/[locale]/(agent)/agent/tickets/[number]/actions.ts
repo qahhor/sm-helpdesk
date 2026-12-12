@@ -37,6 +37,7 @@ import {
 } from '@/modules/hdt/api';
 import { requestMessageTranslation } from '@/modules/hda/api/message-ai';
 import { requestTicketSummary } from '@/modules/hda/api/summary';
+import { markFreeAnswer } from '@/modules/hda/api/free-answer';
 import { replyTranslationResult, requestReplyTranslation } from '@/modules/hda/api/reply-translate';
 import { flagAiAnswer, isHdaError } from '@/modules/hda/api/review';
 import { acceptTriage } from '@/modules/hdt/api/triage';
@@ -196,6 +197,21 @@ export async function summarizeAction(form: FormData): Promise<void> {
     return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' || error.code === 'ai_disabled' ? 'forbidden' : 'invalid_input'}`);
   }
   return redirectAfterTicketAction(`${page}?done=summarizing`);
+}
+
+/** "Верно" или "Неверно" у свободного ответа Теза в режиме "тень" (решение 0450, HG1-3). */
+export async function markFreeAnswerAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const locale = await getLocale();
+  const number = Number(text(form, 'number'));
+  const page = `/${locale}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
+  try {
+    await markFreeAnswer(staff, { freeAnswerId: text(form, 'freeAnswerId'), verdict: text(form, 'verdict') });
+  } catch (error) {
+    if (!isHdaError(error)) throw error;
+    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : 'invalid_input'}`);
+  }
+  return redirectAfterTicketAction(`${page}?done=freeMarked`);
 }
 
 /** "Перевести" у сообщения клиента (план M5b, задача 9; FR-AG-11): перевод на язык интерфейса сотрудника. */

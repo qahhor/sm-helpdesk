@@ -1,7 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import type { ReactNode } from 'react';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
-import { AI_MODELS, AI_PURPOSES, AI_REPLY_CHANNELS, AI_REPLY_LIMIT, RESTRICTED_TOPICS, TRIAGE_FIELDS } from '@/modules/hda/api/constants';
+import { AI_FREE_MODES, AI_MODELS, AI_PURPOSES, AI_REPLY_CHANNELS, AI_REPLY_LIMIT, RESTRICTED_TOPICS, TRIAGE_FIELDS } from '@/modules/hda/api/constants';
 import { aiReplyLimits, aiSettingsView, candidateSettingsView, kbAnswerSettingsView } from '@/modules/hda/api/settings';
 import { spikeSettingsView } from '@/modules/hda/api/agent-jobs';
 import { triageFieldOffs } from '@/modules/hda/api/triage';
@@ -164,6 +164,19 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 </label>
                 <p id="ai-new-org-hint" className="text-sm text-secondary-foreground">
                   {a('general.newOrgDefaultHint')}
+                </p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ai-free-mode">{a('general.freeMode')}</Label>
+                <Select id="ai-free-mode" name="freeMode" defaultValue={view.freeMode} aria-describedby="ai-free-mode-hint">
+                  {AI_FREE_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {a(`general.freeModes.${mode}`)}
+                    </option>
+                  ))}
+                </Select>
+                <p id="ai-free-mode-hint" className="text-sm text-secondary-foreground">
+                  {a('general.freeModeHint')}
                 </p>
               </div>
               <div className="grid gap-4 tablet:grid-cols-2">

@@ -470,3 +470,28 @@ export type CodeAnalysisRequestRow = typeof codeAnalysisRequests.$inferSelect;
 export type AgentTokenRow = typeof agentTokens.$inferSelect;
 export type AgentToolCallRow = typeof agentToolCalls.$inferSelect;
 export type AgentReportRow = typeof agentReports.$inferSelect;
+
+/** Источник свободного ответа в строке: номер во входе модели, вид, идентификатор, номер статьи, заголовок. */
+export type FreeAnswerSourceRef = { ref: number; kind: string; id: string; number: number | null; title: string };
+/** Нарушение проверки свободного ответа кодом (checkFreeAnswer): вид и короткий образец. */
+export type FreeAnswerIssueRow = { kind: string; sample: string };
+
+/** Свободные ответы помощника в режиме "тень" (решение 0450, HG1-3). Миграция 0400. Клиент не видит. */
+export const aiFreeAnswers = pgTable('hda_free_answers', {
+  freeAnswerId: uuid('free_answer_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  runId: uuid('run_id'),
+  mode: text('mode').$type<'shadow'>().notNull(),
+  locale: text('locale').$type<'ru' | 'uz' | 'en'>().notNull(),
+  status: text('status').$type<'passed' | 'rejected' | 'declined' | 'failed'>().notNull(),
+  answerText: text('answer_text'),
+  sources: jsonb('sources').$type<FreeAnswerSourceRef[]>().notNull().default([]),
+  issues: jsonb('issues').$type<FreeAnswerIssueRow[]>().notNull().default([]),
+  verdict: text('verdict').$type<'correct' | 'wrong'>(),
+  verdictBy: uuid('verdict_by'),
+  verdictOn: moment('verdict_on'),
+  ...stampColumns,
+});

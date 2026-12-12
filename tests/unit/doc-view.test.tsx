@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { parseSolutionDoc, type SolutionDoc } from '@/modules/hdk/doc-schema';
 import { solutionTemplate } from '@/modules/hdk/template';
+import { DocTabs } from '@/ui/doc/DocTabs';
 import { DocView, type DocViewLabels } from '@/ui/doc/DocView';
 import everyBlock from '../fixtures/doc/every-block.json';
 
@@ -72,7 +73,9 @@ function collectProps(node: ReactNode, into: Record<string, unknown>[] = []): Re
   else if (isValidElement(node)) {
     const props = node.props as Record<string, unknown>;
     into.push(props);
-    if (typeof node.type === 'function') collectProps((node.type as (p: unknown) => ReactNode)(props), into);
+    // Клиентские вкладки (EXT1-4b) с хуками вне React не вызываются: их содержимое приходит готовыми панелями.
+    if (node.type === DocTabs) collectProps(props.panels as ReactNode, into);
+    else if (typeof node.type === 'function') collectProps((node.type as (p: unknown) => ReactNode)(props), into);
     else collectProps(props.children as ReactNode, into);
   }
   return into;
@@ -196,4 +199,24 @@ test('collapsed blocks are expanded in print', () => {
   expect(html).toMatch(/<details(?![^>]*\bopen\b)[^>]*data-block="details0001"/);
   const printed = renderToStaticMarkup(<DocView doc={doc} labels={labels} imageSrc={imageSrc} expandDetails />);
   expect(printed).toMatch(/<details[^>]*\bopen=""[^>]*data-block="details0001"|<details[^>]*data-block="details0001"[^>]*\bopen=""/);
+});
+
+// EXT1-4b (решение 0345): вкладки по образцу WAI-ARIA Tabs, текст всех вкладок на странице; в печати подряд.
+test('tabs render a tablist with every panel in the page, only the first visible', () => {
+  expect(html).toMatch(/<div[^>]*data-block="tabs0000001"[^>]*data-tabs=""/);
+  expect(html).toMatch(/<div role="tablist"/);
+  const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)];
+  expect(tabs.map((m) => m[1])).toEqual(['Windows', 'Android']);
+  expect(tabs[0]![0]).toMatch(/aria-selected="true"[^>]*tabindex="0"/);
+  expect(tabs[1]![0]).toMatch(/aria-selected="false"[^>]*tabindex="-1"/);
+  expect(html).toMatch(/<div role="tabpanel" id="tabs0000001-panel-0" aria-labelledby="tabs0000001-tab-0" tabindex="0"[^>]*>.*Откройте меню Пуск\./);
+  expect(html).toMatch(/<div role="tabpanel" id="tabs0000001-panel-1" aria-labelledby="tabs0000001-tab-1" hidden=""[^>]*>.*Откройте приложение Smartup\./);
+  const printed = renderToStaticMarkup(<DocView doc={doc} labels={labels} imageSrc={imageSrc} expandDetails />);
+  expect(printed).not.toContain('role="tablist"');
+  expect(printed).toMatch(/Windows<\/p>.*Откройте меню Пуск\..*Android<\/p>.*Откройте приложение Smartup\./);
+});
+
+test('columns stack on a phone and sit side by side from tablet width', () => {
+  expect(html).toMatch(/<div data-block="cols0000001" data-columns="2" class="grid grid-cols-1 gap-4 tablet:grid-cols-2">/);
+  expect(html.indexOf('Было: отчёт строился вручную.')).toBeLessThan(html.indexOf('Стало: отчёт строится сам.'));
 });

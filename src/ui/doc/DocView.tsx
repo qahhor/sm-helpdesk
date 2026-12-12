@@ -5,6 +5,7 @@ import type {
   Block,
   CalloutNode,
   CodeBlockNode,
+  ColumnsNode,
   DetailsNode,
   ImageNode,
   InlineNode,
@@ -14,11 +15,13 @@ import type {
   SolutionDoc,
   StepNode,
   TableNode,
+  TabsNode,
   TextNode,
   VideoNode,
 } from '@/modules/hdk/doc-schema';
 import type { ReusableBlockNode } from '@/modules/hdk/reusable-node';
 import { cn } from '@/ui/cn';
+import { DocTabs } from './DocTabs';
 import { HeadingLink } from './HeadingLink';
 import { PAGE_IDS, visibleBlocks } from './outline';
 import { VideoPlayer } from './VideoPlayer';
@@ -271,6 +274,50 @@ function Details({ node, ctx }: { node: DetailsNode; ctx: Ctx }) {
   );
 }
 
+/** Блоки вкладки или колонки: соседние шаги одним нумерованным списком, как на верхнем уровне. */
+function Pane({ blocks, ctx }: { blocks: Block[]; ctx: Ctx }) {
+  return (
+    <>
+      {group(blocks).map((item) =>
+        Array.isArray(item) ? <Steps key={item[0]!.attrs.id} steps={item} ctx={ctx} /> : <BlockView key={item.attrs.id} block={item} ctx={ctx} />,
+      )}
+    </>
+  );
+}
+
+// EXT1-4b (решение 0345): вкладки переключаются у читателя (DocTabs, WAI-ARIA Tabs). На странице печати и в выгрузке
+// (expandDetails) вкладки идут подряд, каждая со своим названием: бумага не переключается. Пустое название
+// показывается номером вкладки.
+function TabsView({ node, ctx }: { node: TabsNode; ctx: Ctx }) {
+  const titles = node.content.map((tab, index) => tab.content[0].content?.[0]?.text || String(index + 1));
+  const panels = node.content.map((tab) => tab.content.slice(1));
+  if (ctx.expandDetails)
+    return (
+      <div data-block={node.attrs.id} data-tabs="" className="flex flex-col gap-3">
+        {node.content.map((tab, index) => (
+          <section key={tab.attrs.id} data-block={tab.attrs.id} className="flex flex-col gap-2 rounded-control border border-border p-3">
+            <p className="font-semibold">{titles[index]}</p>
+            <Pane blocks={panels[index] as Block[]} ctx={ctx} />
+          </section>
+        ))}
+      </div>
+    );
+  return <DocTabs id={node.attrs.id} titles={titles} panels={panels.map((body, index) => <Pane key={index} blocks={body as Block[]} ctx={ctx} />)} />;
+}
+
+// Колонки рядом с ширины планшета, на телефоне одна под другой (EXT1-4b).
+function ColumnsView({ node, ctx }: { node: ColumnsNode; ctx: Ctx }) {
+  return (
+    <div data-block={node.attrs.id} data-columns={node.content.length} className={cn('grid grid-cols-1 gap-4', node.content.length === 3 ? 'tablet:grid-cols-3' : 'tablet:grid-cols-2')}>
+      {node.content.map((column, index) => (
+        <div key={index} className="flex min-w-0 flex-col gap-3">
+          <Pane blocks={column.content as Block[]} ctx={ctx} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Video({ node, ctx }: { node: VideoNode; ctx: Ctx }) {
   // Кадр по нажатию только там, где политика страницы его пускает и есть подпись кнопки.
   if (ctx.videoFrames && ctx.labels.videoPlay)
@@ -356,6 +403,10 @@ function BlockView({ block, ctx }: { block: Exclude<Block, StepNode>; ctx: Ctx }
       return <CodeBlock node={block} />;
     case 'details':
       return <Details node={block} ctx={ctx} />;
+    case 'tabs':
+      return <TabsView node={block} ctx={ctx} />;
+    case 'columns':
+      return <ColumnsView node={block} ctx={ctx} />;
     case 'video':
       return <Video node={block} ctx={ctx} />;
     case 'articleLink':

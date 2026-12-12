@@ -224,7 +224,9 @@ export function glossaryInDoc(doc: SolutionDoc, locale: Locale, terms: readonly 
       case 'video':
         if (media) add(node.attrs?.id, node.attrs?.title);
         return;
-      case 'details': {
+      // EXT1-4b: название вкладки относится к самой вкладке.
+      case 'details':
+      case 'tab': {
         const [summary, ...rest] = node.content ?? [];
         add(node.attrs?.id, inlineText((summary as DocNode | undefined)?.content));
         rest.forEach(walk);

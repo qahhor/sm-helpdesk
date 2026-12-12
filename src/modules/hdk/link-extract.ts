@@ -95,7 +95,7 @@ export function extractLinks(doc: SolutionDoc, opts: { portalHosts?: readonly st
       return;
     }
     // Заголовок сворачиваемого блока текстом без отметок: адрес в нём не ссылка.
-    if (node.type === 'detailsSummary') return;
+    if (node.type === 'detailsSummary' || node.type === 'tabTitle') return;
     for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as AnyNode);
   };
   for (const block of doc.blocks) walk(block as unknown as AnyNode);

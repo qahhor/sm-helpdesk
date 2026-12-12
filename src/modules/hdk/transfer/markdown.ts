@@ -86,6 +86,12 @@ export function markdownParts(model: TransferExportDocument, publicImageUrl?: (f
           const [title, ...body] = block.content;
           return '**' + inline(title.content) + '**\n\n' + blocks(body, headingOffset);
         }
+        // EXT1-4b (решение 0345): вкладки подряд с названием, колонки одна за другой.
+        case 'tabs': return block.content.map((tab) => {
+          const [title, ...body] = tab.content;
+          return '**' + inline(title.content) + '**\n\n' + blocks(body, headingOffset);
+        }).join('\n\n');
+        case 'columns': return block.content.map((column) => blocks(column.content, headingOffset)).join('\n\n');
         case 'codeBlock': {
           const contents = block.content?.[0]?.text ?? '';
           const fence = '\x60'.repeat(Math.max(2, ...(contents.match(/\x60+/g) ?? []).map((run) => run.length)) + 1);

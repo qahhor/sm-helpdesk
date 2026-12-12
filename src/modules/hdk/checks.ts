@@ -198,7 +198,8 @@ function textBlocks(doc: SolutionDoc): TextBlock[] {
       blocks.push({ blockId: id, text: plain(node.content), hrefs: [] });
       return;
     }
-    if (node.type === 'details' && id) {
+    // EXT1-4b (решение 0345): название вкладки своим блоком, как заголовок сворачиваемого блока.
+    if ((node.type === 'details' || node.type === 'tab') && id) {
       const [summary, ...rest] = node.content ?? [];
       blocks.push({ blockId: id, text: plain((summary as { content?: unknown[] } | undefined)?.content), hrefs: [] });
       for (const child of rest) if (child && typeof child === 'object') walk(child as typeof node);

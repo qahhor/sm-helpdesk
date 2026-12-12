@@ -48,6 +48,11 @@ test.describe('signed-in client', () => {
     await expect(list.getByRole('link', { name: new RegExp(mine.title) })).toHaveAttribute('href', `/ru/help/a/${mine.ref}`);
     await expect(page.getByRole('main')).not.toContainText(internal.title);
     await expect(page.getByRole('main')).not.toContainText(fragment.title);
+    // EXT1-4b (решение 0345): статьи раздела карточками, на телефоне одна колонка, шире две.
+    await expect(list).toHaveAttribute('data-layout', 'cards');
+    const [first, second] = [await list.getByRole('listitem').nth(0).boundingBox(), await list.getByRole('listitem').nth(1).boundingBox()];
+    if ((page.viewportSize()?.width ?? 0) >= 600) expect(Math.abs(first!.y - second!.y)).toBeLessThan(2);
+    else expect(second!.y).toBeGreaterThan(first!.y + first!.height - 1);
 
     await list.getByRole('link', { name: new RegExp(mine.title) }).click();
     await expect(page.getByRole('heading', { level: 1, name: mine.title })).toBeVisible();

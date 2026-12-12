@@ -6,7 +6,8 @@ import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 
 // Матрица экранов (план EXT1-1, задача 1; EXT1 раздел 4: A-1, A-3, A-7, A-8). Ключевые страницы посетителя, клиента и
-// сотрудника на шести размерах: 320 (перестроение WCAG 1.4.10, масштаб 400% на 1280 px), 360 (телефон, ТЗ 8.1), 768 и
+// сотрудника на восьми размерах: 320 (перестроение WCAG 1.4.10, масштаб 400% на 1280 px), 360 (телефон, ТЗ 8.1), 390 и
+// 600 (телефон и планшет прототипа U2), 768 и
 // 1024 (планшет стоя и лёжа, нижняя граница упрощённого рабочего места UX-S-11), 1440 и 1920 (монитор). На каждой:
 // нет прокрутки вбок, видна основная область, навигация доступна, ни один элемент управления не уходит за правый край.
 // Проект matrix (playwright.config.ts) задаёт только браузер: размеры окна выставляет сам тест.
@@ -14,6 +15,9 @@ import { createClientTicket } from './helpers/tickets';
 const SIZES = [
   { width: 320, height: 640 },
   { width: 360, height: 740 },
+  // Телефон и планшет прототипа (холст U2: доски 390, 600 и 1024; владелец утвердил 12.12.2026).
+  { width: 390, height: 844 },
+  { width: 600, height: 960 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
   { width: 1440, height: 900 },
@@ -151,6 +155,7 @@ const targets = (): Target[] => [
   { who: 'visitor', path: '/ru/kb/search?q=возврат', nav: 'reader' },
   { who: 'visitor', path: '/uz/kb', nav: 'reader' },
   { who: 'visitor', path: '/ru/embed/site-chat', nav: 'none' },
+  { who: 'visitor', path: '/ru/login', nav: 'none' },
   { who: 'client', path: '/ru', nav: 'client' },
   { who: 'client', path: '/ru/tickets', nav: 'client' },
   { who: 'client', path: '/ru/tickets/new', nav: 'client' },
@@ -159,6 +164,8 @@ const targets = (): Target[] => [
   { who: 'client', path: `/ru/help/a/${articleRef}`, nav: 'client' },
   { who: 'client', path: '/ru/ideas', nav: 'client' },
   { who: 'client', path: '/ru/settings', nav: 'client' },
+  { who: 'client', path: '/ru/notifications', nav: 'client' },
+  { who: 'client', path: '/ru/announcements', nav: 'client' },
   { who: 'client', path: '/uz/tickets', nav: 'client' },
   { who: 'staff', path: '/ru/agent', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/queues', nav: 'staff' },
@@ -166,27 +173,35 @@ const targets = (): Target[] => [
   { who: 'staff', path: '/ru/agent/queues/unidentified', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/kb', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/calls', nav: 'staff' },
+  { who: 'staff', path: '/ru/agent/solutions', nav: 'staff' },
+  { who: 'staff', path: '/ru/agent/organizations', nav: 'staff' },
+  { who: 'staff', path: '/ru/agent/chats', nav: 'staff' },
+  { who: 'staff', path: '/ru/agent/notifications', nav: 'staff' },
   { who: 'admin', path: '/ru/agent/settings/channels', nav: 'staff' },
   { who: 'admin', path: '/uz/agent/settings/channels', nav: 'staff' },
+  { who: 'admin', path: '/ru/agent/settings', nav: 'staff' },
+  { who: 'admin', path: '/ru/agent/settings/sla', nav: 'staff' },
+  { who: 'admin', path: '/ru/agent/settings/staff', nav: 'staff' },
+  { who: 'admin', path: '/ru/agent/metrics', nav: 'staff' },
 ];
 
-test('посетитель: справка и чат на сайте на шести размерах', async ({ browser }) => {
-  test.setTimeout(240_000);
+test('посетитель: справка и чат на сайте на восьми размерах', async ({ browser }) => {
+  test.setTimeout(360_000);
   await checkAll(browser, 'visitor', targets());
 });
 
-test('клиент: кабинет на шести размерах', async ({ browser }) => {
-  test.setTimeout(300_000);
+test('клиент: кабинет на восьми размерах', async ({ browser }) => {
+  test.setTimeout(480_000);
   await checkAll(browser, 'client', targets());
 });
 
-test('сотрудник: рабочее место на шести размерах', async ({ browser }) => {
-  test.setTimeout(300_000);
+test('сотрудник: рабочее место на восьми размерах', async ({ browser }) => {
+  test.setTimeout(480_000);
   await checkAll(browser, 'staff', targets());
 });
 
-test('администратор: настройки каналов на шести размерах', async ({ browser }) => {
-  test.setTimeout(180_000);
+test('администратор: настройки каналов на восьми размерах', async ({ browser }) => {
+  test.setTimeout(360_000);
   await checkAll(browser, 'admin', targets());
 });
 

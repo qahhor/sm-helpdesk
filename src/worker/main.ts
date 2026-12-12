@@ -37,6 +37,7 @@ import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { cleanupAiRuns } from '@/modules/hda/api/runs';
+import { cleanupAiService } from '@/modules/hda/api/service-cleanup';
 import { cleanupAnswers } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
@@ -621,6 +622,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('audit', 'записи журнала аудита старше 3 лет', () => cleanupAudit(system)),
       // Журнал вызовов AI хранится 13 месяцев, неразобранная отметка "неверно" до разбора (план DB1; решение 0334).
       step('ai_runs', 'вызовы AI старше 13 месяцев', () => cleanupAiRuns(system)),
+      // Служебные данные AI (план MR3, решение 0360): сводки агента, всплески, решённые кандидаты и закрытые запросы
+      // анализа 13 месяцев, сканирования кода без ссылок каталога 90 дней.
+      step('ai_service', 'служебные данные AI по срокам решения 0360', async () => {
+        const done = await cleanupAiService(system);
+        return Object.values(done).reduce((sum, n) => sum + n, 0);
+      }),
     ]);
   }));
   if (opts.schedules !== false) for (const s of SCHEDULES) await boss.schedule(s.name, s.cron, null, { tz: s.tz });

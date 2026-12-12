@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod';
+import { stripQuote } from '@/modules/hdn/api/inbound';
 import { rankSimilar } from '@/modules/hdt/api/similar';
 import { PRIORITIES, QUEUES, TICKET_STATUSES } from '@/modules/hdt/pref';
 import { HdaAgentError } from '../../error';
@@ -264,12 +265,20 @@ function ticketOf(
         paused_on: iso(row.slaPausedOn),
         client_waiting_since: iso(row.clientWaitingSince),
       },
-      untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), description: cap(redact(row.orgId, row.description), DESCRIPTION_MAX) },
+      untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), description: cap(redact(row.orgId, customerDescription(row)), DESCRIPTION_MAX) },
       messages: messages.slice(0, MESSAGES_MAX),
       messages_truncated: messages.length > MESSAGES_MAX,
       transfers,
     };
     return { result: { notice: AGENT_NOTICE, ticket }, objectRefs: [{ kind: 'ticket' as const, ref: row.number }] };
+}
+
+/**
+ * Описание обращения для агента: у письма без цитаты прежней переписки, как во всех путях в Claude (first-line/run.ts,
+ * api/draft.ts, candidates/run.ts, api/kb-draft.ts). В цитате бывают имена и текст третьих лиц (план MR3, задача Г).
+ */
+function customerDescription(row: { source: string; description: string }): string {
+  return row.source === 'email' ? stripQuote(row.description) : row.description;
 }
 
 // --- similar_tickets ---
@@ -330,7 +339,7 @@ export const similarTickets = defineTool({
       same_org: row.orgId === base.orgId,
       signature_match: base.errorSignature !== null && row.errorSignature === base.errorSignature,
       org: orgOf(row),
-      untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), excerpt: agentExcerpt(redact(row.orgId, row.description), 300) },
+      untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), excerpt: agentExcerpt(redact(row.orgId, customerDescription(row)), 300) },
     }));
     return { result: { notice: AGENT_NOTICE, items }, objectRefs: ticketRefs([{ number: base.number }, ...items]) };
       },

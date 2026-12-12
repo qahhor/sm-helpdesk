@@ -177,6 +177,16 @@ test('"Ответ из решения" стоит рядом со вставко
   expect(button).not.toMatch(/staffMessageAction|postStaffMessage/);
 });
 
+test('перевод ответа (CMP1-1, часть В): кнопки отправки заблокированы, пока перевод не проверен', () => {
+  const dir = join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]');
+  const composer = readFileSync(join(dir, 'Composer.tsx'), 'utf8');
+  expect(composer.match(/disabled=\{pending \|\| uploading \|\| blocked\}/g)).toHaveLength(2);
+  expect(composer).toMatch(/const canSend = [^;]*!blocked;/);
+  const field = readFileSync(join(dir, 'ReplyTranslationField.tsx'), 'utf8');
+  expect(field).toMatch(/const blocked = translation !== null && \(!reviewed \|\| stale \|\| translation\.text\.trim\(\) === ''\);/);
+  expect(field).toContain('name="translationReviewed"');
+});
+
 // --- Кнопки отправки (UX8, Р-5) ---
 
 test('на странице обращения нет обычных кнопок отправки: только SubmitButton (блокировка и aria-busy)', () => {

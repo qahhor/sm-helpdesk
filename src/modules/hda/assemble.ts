@@ -57,16 +57,33 @@ const attribute = (text: string) => escapeData(sanitizeForAi(text)).replace(/"/g
  * владельца 0245): после текста <glossary> с парами <term from to/> только найденных в кусках терминов и <avoid> с
  * запрещёнными вариантами языка перевода; пояснений глоссария в типе нет. Нет пар: тега нет.
  */
+/** Тег <glossary> с парами терминов; пар нет: пустая строка. */
+function glossaryTag(pairs: readonly GlossaryPair[]): string {
+  return pairs.length === 0
+    ? ''
+    : `\n<glossary>\n${pairs
+        .map((pair) => [`<term from="${attribute(pair.from)}" to="${attribute(pair.to)}"/>`, ...pair.avoid.map((word) => `<avoid>${escapeData(sanitizeForAi(word))}</avoid>`)].join('\n'))
+        .join('\n')}\n</glossary>`;
+}
+
 export function assembleTranslationData(input: { from: string; to: string; segments: readonly TranslationSegment[]; glossary?: readonly GlossaryPair[] }): string {
   const body = input.segments.map((s) => `<segment id="${s.id}">${escapeData(sanitizeForAi(s.text))}</segment>`).join('\n');
-  const pairs = input.glossary ?? [];
-  const glossary =
-    pairs.length === 0
-      ? ''
-      : `\n<glossary>\n${pairs
-          .map((pair) => [`<term from="${attribute(pair.from)}" to="${attribute(pair.to)}"/>`, ...pair.avoid.map((word) => `<avoid>${escapeData(sanitizeForAi(word))}</avoid>`)].join('\n'))
-          .join('\n')}\n</glossary>`;
-  return `Перевод с ${input.from} на ${input.to}\n<solution>\n${clip(body, 40_000)}\n</solution>${glossary}`;
+  return `Перевод с ${input.from} на ${input.to}\n<solution>\n${clip(body, 40_000)}\n</solution>${glossaryTag(input.glossary ?? [])}`;
+}
+
+/** Предел текста ответа сотрудника для перевода (CMP1-1, часть В): знаков. */
+export const REPLY_TRANSLATION_MAX_CHARS = 3000;
+
+/**
+ * Ответ сотрудника для перевода на язык клиента (веха CMP1-1, часть В; решение 0350, поправка 14.3 ТЗ): только текст
+ * этого ответа после очистки (имена, название и ИНН организации, почта и телефоны вырезаны, невидимые знаки убраны),
+ * до 3000 знаков, внутри <agent_reply>, и пары глоссария, найденные в тексте. Переписки, заметок и вложений в типе нет.
+ */
+export function assembleReplyTranslationData(input: { from: string; to: string; text: string; glossary?: readonly GlossaryPair[]; redaction: Redaction }): string {
+  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
+  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
+  const body = clip(cleanText(input.text, redaction), REPLY_TRANSLATION_MAX_CHARS);
+  return `Перевод с ${input.from} на ${input.to}\n<agent_reply>\n${body}\n</agent_reply>${glossaryTag(input.glossary ?? [])}`;
 }
 
 /**

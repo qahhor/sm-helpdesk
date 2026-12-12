@@ -1,9 +1,14 @@
 import 'server-only';
+import { eq } from 'drizzle-orm';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
 import { listStaffDirectory, namesOf, type StaffContext } from '@/modules/hdu/api';
 import { assertCanWrite } from '../core/agent-actions';
 import { type ChangeSummary, listPresenceTx, loadDraftTx, postStaffMessageTx, saveDraftTx, syncPresenceTx, touchPresenceTx } from '../core/agent-messages';
 import { draftInput, numberInput, parseInput, presenceInput, staffMessageInput } from '../input';
 import type { PresenceMode } from '../pref';
+import { HdtError } from '../error';
+import { messageOriginals as messageOriginalsTable } from '../schema';
 import { wakeAutomation } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 
@@ -64,4 +69,17 @@ export async function listPresence(ctx: StaffContext, number: unknown): Promise<
   const rows = await listPresenceTx(ctx.actor, parseInput(numberInput, number));
   const names = await namesOf(ctx.actor, rows.map((row) => row.userId));
   return rows.map((row) => ({ userId: row.userId, name: names.get(row.userId) ?? '', mode: row.mode }));
+}
+
+/**
+ * Оригиналы ответов, отправленных клиенту машинным переводом (веха CMP1-1, часть В; решение 0350): текст сотрудника
+ * до перевода по сообщению. Только сотрудник; строки отбирает база по видимым ему обращениям.
+ */
+export async function messageOriginals(ctx: StaffContext, input: unknown): Promise<Map<string, { body: string; translatedTo: 'ru' | 'uz' | 'en' }>> {
+  if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
+  const { ticketId } = parseInput(z.strictObject({ ticketId: z.uuid() }), input);
+  const rows = await withActor(ctx.actor, (tx) =>
+    tx.select({ messageId: messageOriginalsTable.messageId, body: messageOriginalsTable.body, translatedTo: messageOriginalsTable.translatedTo }).from(messageOriginalsTable).where(eq(messageOriginalsTable.ticketId, ticketId)),
+  );
+  return new Map(rows.map((row) => [row.messageId, { body: row.body, translatedTo: row.translatedTo }]));
 }

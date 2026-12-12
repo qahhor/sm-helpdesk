@@ -4149,7 +4149,8 @@
           "file_unavailable": "Fayllardan birini endi qõşib bõlmaydi. Uni olib taşlab, qayta yuboring.",
           "other": "Yuborilmadi. Matn saqlandi, yana urinib kõring.",
           "merged": "Murojaat asosiysi bilan birlaştirilgan: mijozga õşa yerda javob bering. Bu yerda eslatma qoldiriş mumkin.",
-          "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring."
+          "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring.",
+          "translation_unreviewed": "«Tarjimani tekşirdim» deb belgilang yoki tarjimani olib taşlang."
         },
         "changed": {
           "title": "Siz yozayotganingizda murojaat õzgardi. Javob yuborilmadi.",
@@ -4544,6 +4545,24 @@
         "done": "Nima qilingan",
         "open": "Nima oçiq qolgan",
         "none": "Heç narsa"
+      },
+      "replyTranslation": {
+        "button": "{language} tiliga tarjima",
+        "busy": "Tarjima qilinmoqda...",
+        "field": "Mijoz uçun tarjima",
+        "hint": "Maşina tarjimasi. Mijoz uni tarjima belgisi bilan oladi, sizning matningiz tarixda faqat xodimlar uçun qoladi. Agar tarjimada ismlar õrnida «Mijoz», «Xodim» yoki «Taşkilot» sõzlari tursa, ismlarni õzingiz yozing.",
+        "reviewed": "Tarjimani tekşirdim",
+        "stale": "Matn tarjimadan keyin õzgardi: qayta tarjima qiling yoki tarjimani olib taşlang.",
+        "remove": "Tarjimani olib taşlaş",
+        "limited": "Bugungi tarjimalar çegarasi tugadi. Õz tilingizda javob bering yoki õzingiz tarjima qiling.",
+        "unavailable": "Tarjima çiqmadi. Yana urinib kõring yoki õzingiz javob bering.",
+        "mark": "Avtomatik tarjima qilingan, tarjimani qõllab-quvvatlaş xodimi tekşirgan.",
+        "original": "Tarjimadan oldingi xodim matni",
+        "languages": {
+          "ru": "rus",
+          "uz": "õzbek",
+          "en": "ingliz"
+        }
       }
     },
     "playbooks": {

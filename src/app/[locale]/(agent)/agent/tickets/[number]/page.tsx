@@ -91,7 +91,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const tc = await getTranslations('client.tickets');
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
-  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, devTask, canDevelop, canHandOver, channels, translations: translated, devMode, fromQueue, fromSort, done, error, changed } = data;
+  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, devTask, canDevelop, canHandOver, channels, translations: translated, originals, devMode, fromQueue, fromSort, done, error, changed } = data;
   // Независимые чтения страницы одним Promise.all (план IMP2, решение 5): звонок из обращения (веха C6), номер для
   // перезвона по звонку обращения (CH-48, SC7: целиком, только сотруднику линии), записи и расшифровка (веха C7:
   // ссылка "Расшифровка" у голосовых вложений и блок звонков с записью; настройки под кешем запроса, их читает и макет).
@@ -468,7 +468,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               тот же, что у поля ответа: при двух одинаковых ключах в одной колонке React после каждого перечитывания
               создавал обновление заново, оно снова спрашивало "изменилось ли" и снова перечитывало страницу (U1-3). */}
           <LiveRefresh key={`live-${ticket.version}`} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
-          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} />
+          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} originals={originals} />
           {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
           {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
           {canWrite && macros.length > 0 && (
@@ -505,6 +505,21 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 })),
               }}
               templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}
+              // Перевод ответа на язык клиента (CMP1-1, часть В; решение 0350): язык обращения не язык сотрудника и
+              // AI-обработка организации включена.
+              translate={
+                translations.canTranslate && ticket.locale !== uiLocale && ['ru', 'uz', 'en'].includes(ticket.locale)
+                  ? {
+                      button: t('ticket.replyTranslation.button', { language: t(`ticket.replyTranslation.languages.${ticket.locale}`) }),
+                      busy: t('ticket.replyTranslation.busy'),
+                      field: t('ticket.replyTranslation.field'),
+                      hint: t('ticket.replyTranslation.hint'),
+                      reviewed: t('ticket.replyTranslation.reviewed'),
+                      stale: t('ticket.replyTranslation.stale'),
+                      remove: t('ticket.replyTranslation.remove'),
+                    }
+                  : undefined
+              }
               labels={{
                 templates: {
                   open: t('ticket.composer.templates.open'),
@@ -528,7 +543,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 busy: tc('files.busy'),
                 draftSaved: t('ticket.composer.draftSaved'),
                 errors: Object.fromEntries(
-                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
+                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                 ),
                 changed: {
                   title: t('ticket.composer.changed.title'),

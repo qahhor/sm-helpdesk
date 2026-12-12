@@ -4149,7 +4149,8 @@
           "file_unavailable": "One of the files can no longer be attached. Remove it and send again.",
           "other": "Could not send. The text is saved, try again.",
           "merged": "The ticket is merged into the main one: reply to the client there. You can still leave a note here.",
-          "channel_unavailable": "This channel is not available right now. Choose another channel or send the reply to the portal only."
+          "channel_unavailable": "This channel is not available right now. Choose another channel or send the reply to the portal only.",
+          "translation_unreviewed": "Tick \"I checked the translation\" or remove the translation."
         },
         "changed": {
           "title": "The ticket changed while you were writing. The reply was not sent.",
@@ -4544,6 +4545,24 @@
         "done": "What has been done",
         "open": "What is still open",
         "none": "Nothing"
+      },
+      "replyTranslation": {
+        "button": "Translate into {language}",
+        "busy": "Translating...",
+        "field": "Translation for the client",
+        "hint": "Machine translation. The client gets it with a translation note, your text stays in the history for staff only. If the translation has the words \"Client\", \"Staff\" or \"Organization\" instead of names, type the names yourself.",
+        "reviewed": "I checked the translation",
+        "stale": "The text changed after translation: translate again or remove the translation.",
+        "remove": "Remove translation",
+        "limited": "The translation limit for today is used up. Reply in your language or translate yourself.",
+        "unavailable": "The translation failed. Try again or reply yourself.",
+        "mark": "Translated automatically and checked by a support agent.",
+        "original": "Staff text before translation",
+        "languages": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        }
       }
     },
     "playbooks": {

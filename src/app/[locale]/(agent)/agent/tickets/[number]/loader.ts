@@ -3,7 +3,7 @@ import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
-import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
+import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
 import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
@@ -54,7 +54,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   // Второй этап: четыре независимых чтения параллельно (аудит удобства 06.12.2026, П2; решение 0291). Раньше они шли
   // друг за другом после первого этапа. Этапы не сливаются в один: первый уже держит шесть соединений, а пул - десять
   // на процесс, одна страница не должна занимать его целиком.
-  const [playbook, devTask, channels, translations] = await Promise.all([
+  const [playbook, devTask, channels, translations, originals] = await Promise.all([
     // Регламент или памятка первой линии для модуля и типа (KB-54, веха K4): опубликованный регламент модуля, памятка
     // модуля, общий регламент типа, общая памятка. Пока регламент не опубликован, видна прежняя памятка.
     canTransfer ? regulationForTicket(staff, { moduleId: ticket.moduleId, type: ticket.type, locale: isLocale(locale) ? locale : 'ru' }) : null,
@@ -67,6 +67,8 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
       : { options: [], defaultThreadId: null },
     // Машинные переводы сообщений клиента (FR-AG-11): только сотруднику, только при включённой AI-обработке организации.
     ticket.org ? messageTranslations(staff, { ticketId: ticket.ticketId, orgId: ticket.org.orgId }) : { aiAllowed: false, items: [] },
+    // Тексты сотрудников до машинного перевода на язык клиента (CMP1-1, часть В; решение 0350): только сотрудникам.
+    messageOriginals(staff, { ticketId: ticket.ticketId }),
   ]);
   // Кнопка "Передать в разработку" есть, когда переход разрешён (из "В работе") или обращение уже "В разработке", но
   // ещё без задачи.
@@ -90,6 +92,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     canHandOver,
     channels,
     translations,
+    originals,
     devMode: devTrackerMode(),
     // Очередь и сортировка, из которых открыто обращение (FR-AG-17): по ним "Отправить и к следующему".
     fromQueue,

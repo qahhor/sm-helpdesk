@@ -2135,6 +2135,9 @@
           },
           "nps": {
             "reviewed": "NPS javobi tahlili eslatmasi yozildi"
+          },
+          "qa": {
+            "reviewed": "Xodim javoblari çek-list bõyiça tekşirildi"
           }
         },
         "words": {
@@ -5211,7 +5214,8 @@
         "ai": "AI va Tez",
         "knowledge": "Bilimlar bazasi",
         "pilot": "Pilot",
-        "nps": "NPS"
+        "nps": "NPS",
+        "quality": "Javoblar sifati"
       },
       "breaches": {
         "linesTitle": "Liniyalar bõyiça muddatlar",
@@ -5286,6 +5290,87 @@
         "empty": "Davrda uzilişlar yõq",
         "going": "davom etmoqda",
         "bySeverity": "SEV1: {sev1}, SEV2: {sev2}, SEV3: {sev3}"
+      },
+      "qa": {
+        "title": "Javoblarni çek-list bõyiça tekşiriş",
+        "hint": "Rahbar hal qilingan murojaatlarda xodimning mijozga javoblarini beş band bõyiça tekşiradi: 0 yõq, 1 qisman, 2 ha. Natija: bandlar yiğindisi x 10, 0 dan 100% gaça. Jiddiy xato (mijozga notõğri ma'lumot, xavfsizlik buzilişi) natijani 0 qiladi. Tanlovga davrdagi xodim mijozga yozgan murojaatlar olinadi: avval mijoz 1-3 baho berganlari, keyin tasodifiylari, har bir xodimga 5 tagaça. Bu reyting yoki KPI emas.",
+        "hintOwn": "Bu yerda mijozlarga javoblaringiz tekşiruvlari: rahbar ularni beş band bõyiça baholaydi, 0 yõq, 1 qisman, 2 ha. Natija: bandlar yiğindisi x 10, 0 dan 100% gaça. Jiddiy xato natijani 0 qiladi.",
+        "sample": "Tekşirişga",
+        "sampleHint": "Davrdagi tekşirilmagan hal qilingan va yopilgan murojaatlar: avval mijoz bahosi pastlari.",
+        "noSample": "Davrda tekşiriladigan murojaat yõq.",
+        "ticket": "Murojaat",
+        "agent": "Xodim",
+        "csat": "Mijoz bahosi",
+        "replies": "Javoblar",
+        "resolved": "Hal qilindi",
+        "action": "Amal",
+        "review": "Tekşiriş",
+        "reviewTicket": "{number} murojaatda {name} javoblarini tekşiriş",
+        "agents": "Xodimlar bõyiça xulosa",
+        "own": "Sizning xulosangiz",
+        "agentsHint": "Davr tekşiruvlari bõyiça. Bandlar eng yuqori balldan foizda. Xodimlar ism bõyiça, reytingsiz.",
+        "noReviews": "Davrda tekşiruv yõq.",
+        "count": "Tekşiruvlar",
+        "average": "Õrtaça natija",
+        "critical": "Jiddiy",
+        "reviews": "Tekşiruvlar",
+        "when": "Qaçon",
+        "by": "Tekşirdi: {name}",
+        "score": "Natija",
+        "criticalMark": "Jiddiy xato",
+        "comment": "Izoh",
+        "noComment": "Izohsiz",
+        "edit": "Õzgartiriş",
+        "editTicket": "{number} murojaatda {name} javoblari tekşiruvini õzgartiriş",
+        "capped": "Davrning oxirgi 300 ta tekşiruvi kõrsatilgan.",
+        "saved": "Tekşiruv saqlandi.",
+        "formTitle": "Javoblarni tekşiriş",
+        "formAgent": "Xodim javoblari: {name}",
+        "formReviewed": "Allaqaçon tekşirilgan: {name}, {date}. Qayta saqlaş tekşiruvni almaştiradi.",
+        "formReplies": "Mijozga javoblar ({count})",
+        "checklist": "Çek-list",
+        "points": {
+          "0": "Yõq",
+          "1": "Qisman",
+          "2": "Ha"
+        },
+        "criteria": {
+          "understood": {
+            "label": "Savolni tuşundi",
+            "short": "Savol",
+            "hint": "Mijozga nima kerakligini aniqladi, yetişmaganini sõradi."
+          },
+          "correct": {
+            "label": "Tõğri yeçim",
+            "short": "Yeçim",
+            "hint": "Javob tõğri va tõliq, mijoz qayta sõramadi."
+          },
+          "clarity": {
+            "label": "Tuşunarli yozilgan",
+            "short": "Aniqlik",
+            "hint": "Bosqiçma-bosqiç, içki jargonsiz, kerakli havolalar bilan."
+          },
+          "tone": {
+            "label": "Ohang va xuşmuomalalik",
+            "short": "Ohang",
+            "hint": "Xuşmuomala, xotirjam, Smartup ovozida."
+          },
+          "process": {
+            "label": "Jarayonga rioya qilindi",
+            "short": "Jarayon",
+            "hint": "Tõğri holat va modul, yeçim yoki maqolaga havola, muddatlar saqlandi."
+          }
+        },
+        "criticalLabel": "Jiddiy xato",
+        "criticalHint": "Mijozga notõğri ma'lumot, xavfsizlik yoki kiriş huquqi buzilişi. Natija 0% bõladi.",
+        "commentLabel": "Xodim uçun izoh",
+        "save": "Tekşiruvni saqlaş",
+        "cancel": "Rõyxatga qaytiş",
+        "errors": {
+          "forbidden": "Customer Care va administrator tekşiradi, õz javoblaringizni tekşirib bõlmaydi.",
+          "invalid_input": "Tekşiruv saqlanmadi: murojaat hali hal qilinmagan yoki bandlar notõğri.",
+          "not_found": "Murojaat yoki xodim javoblari topilmadi."
+        }
       }
     },
     "solutions": {

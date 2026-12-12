@@ -331,3 +331,22 @@ export const npsResponses = pgTable('hdt_nps_responses', {
   reviewedOn: moment('reviewed_on'),
   ...stampColumns,
 });
+
+// Миграция 0374 (план SQ1, шаг SQ1-5; решение 0425): проверка ответов сотрудника по чек-листу.
+export const qaReviews = pgTable('hdt_qa_reviews', {
+  reviewId: uuid('review_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  ticketId: uuid('ticket_id').notNull(),
+  agentId: uuid('agent_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  understood: smallint('understood').notNull(),
+  correct: smallint('correct').notNull(),
+  clarity: smallint('clarity').notNull(),
+  tone: smallint('tone').notNull(),
+  process: smallint('process').notNull(),
+  critical: boolean('critical').notNull().default(false),
+  score: smallint('score').notNull(),
+  comment: text('comment'),
+  ...stampColumns,
+});

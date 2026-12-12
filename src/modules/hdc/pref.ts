@@ -205,6 +205,8 @@ export const AUDIT_ACTIONS = [
   'ticket.csat_reviewed',
   // Опрос NPS (план SQ1, решение 0421): заметка о разборе ответа критика.
   'nps.reviewed',
+  // Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425).
+  'qa.reviewed',
   // AI-помощник (веха M5b): передача сотруднику, кнопки клиента под ответом помощника.
   'ticket.ai_handoff',
   'ticket.ai_feedback',

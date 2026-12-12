@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdtError, saveCsatReview, saveNpsReview, saveNpsSurvey } from '@/modules/hdt/api';
+import { isHdtError, QA_CRITERIA, saveCsatReview, saveNpsReview, saveNpsSurvey, saveQaReview } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Заметка о разборе низкой оценки (FR-MET-07). Права и данные проверяет модуль hdt (Customer Care и администратор),
@@ -53,4 +53,26 @@ export async function saveNpsSurveyAction(form: FormData): Promise<void> {
     redirect(error.code === 'stale_session' ? `/${await getLocale()}/staff/login?reauth=1&next=${encodeURIComponent(page)}` : `${page}?error=${error.code}`);
   }
   redirect(page);
+}
+
+/**
+ * Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425): Customer Care и администратор. Сохранено:
+ * обратно к списку "Качество ответов"; ошибка: на форму с кодом в адресе.
+ */
+export async function saveQaReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const back = String(form.get('back') ?? '');
+  const query = SAFE_QUERY.test(back) ? back : '';
+  const locale = await getLocale();
+  const number = String(form.get('number') ?? '');
+  const agent = String(form.get('agent') ?? '');
+  const points = Object.fromEntries(QA_CRITERIA.map((key) => [key, form.get(key)]));
+  try {
+    await saveQaReview(staff, { number, agent, ...points, critical: form.get('critical') === 'on', comment: String(form.get('comment') ?? '') });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    const params = new URLSearchParams({ number, agent, qaError: error.code });
+    redirect(`/${locale}/agent/metrics/quality/review?${params.toString()}${query ? `&${query}` : ''}`);
+  }
+  redirect(`/${locale}/agent/metrics/quality?${query ? `${query}&` : ''}qaDone=saved`);
 }

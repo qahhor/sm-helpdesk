@@ -8,6 +8,7 @@ import { AUDIT_ACTIONS, type AuditAction } from './pref';
 const PREFIX_GROUP: Record<string, AuditGroupKey> = {
   ticket: 'tickets',
   nps: 'tickets',
+  qa: 'tickets',
   attachment: 'tickets',
   sender: 'tickets',
   guest: 'tickets',

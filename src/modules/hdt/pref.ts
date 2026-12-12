@@ -411,3 +411,18 @@ export const PILOT_TARGETS: Record<PilotMetricKey, { target: number | null; dire
 };
 /** Ниже этой доли закрытых помощником без сотрудника помощник пересматривается (ТЗ 16.7). */
 export const PILOT_AI_RESOLVED_REVIEW = 5;
+
+/**
+ * Чек-лист проверки ответов сотрудника (план SQ1, шаг SQ1-5; решение 0425). Порядок пунктов - порядок на экране и в
+ * колонках таблицы hdt_qa_reviews. Каждый пункт 0 нет, 1 частично, 2 да; итог сумма x 10, критическая ошибка 0.
+ */
+export const QA_CRITERIA = ['understood', 'correct', 'clarity', 'tone', 'process'] as const;
+export type QaCriterion = (typeof QA_CRITERIA)[number];
+export const QA_POINTS = [0, 1, 2] as const;
+export const QA_COMMENT_MAX = 2000;
+/** Обращений одного сотрудника в выборке на проверку за период. */
+export const QA_SAMPLE_PER_AGENT = 5;
+/** Строк выборки на странице. */
+export const QA_SAMPLE_MAX = 60;
+/** Проверок в списке страницы. */
+export const QA_REVIEWS_MAX = 300;

@@ -102,7 +102,7 @@ test('вкладки раздела AI: вкладка из адреса, ина
 
 // План SQ1 (решение 0421): седьмой подраздел "NPS" перед пилотом.
 test('колонка показателей: семь подразделов отдельными адресами, период переносится, пилот по праву', () => {
-  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge', 'nps', 'pilot']);
+  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge', 'nps', 'quality', 'pilot']);
   const [group] = metricsNavFor('period=7', true);
   expect(group!.items.map((item) => item.href)).toEqual([
     '/agent/metrics?period=7',
@@ -111,9 +111,10 @@ test('колонка показателей: семь подразделов о�
     '/agent/metrics/ai?period=7',
     '/agent/metrics/knowledge?period=7',
     '/agent/metrics/nps?period=7',
+    '/agent/metrics/quality?period=7',
     '/agent/metrics/pilot?period=7',
   ]);
-  expect(metricsNavFor('', false)[0]!.items.map((item) => item.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge', 'nps']);
+  expect(metricsNavFor('', false)[0]!.items.map((item) => item.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge', 'nps', 'quality']);
   expect(metricsNavFor('', false)[0]!.items[0]!.href).toBe('/agent/metrics');
 });
 

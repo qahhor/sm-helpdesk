@@ -2135,6 +2135,9 @@
           },
           "nps": {
             "reviewed": "NPS answer review note written"
+          },
+          "qa": {
+            "reviewed": "Staff replies reviewed against the checklist"
           }
         },
         "words": {
@@ -5211,7 +5214,8 @@
         "ai": "AI and Tez",
         "knowledge": "Knowledge base",
         "pilot": "Pilot",
-        "nps": "NPS"
+        "nps": "NPS",
+        "quality": "Reply quality"
       },
       "breaches": {
         "linesTitle": "Deadlines by line",
@@ -5286,6 +5290,87 @@
         "empty": "No outages in the period",
         "going": "ongoing",
         "bySeverity": "SEV1: {sev1}, SEV2: {sev2}, SEV3: {sev3}"
+      },
+      "qa": {
+        "title": "Checklist review of replies",
+        "hint": "A lead reviews a staff member's replies to the client in resolved requests on five points: 0 no, 1 partly, 2 yes. Score: sum of points x 10, from 0 to 100%. A critical error (wrong data given to the client, a security breach) sets the score to 0. The sample takes requests of the period where the staff member replied to the client: first those rated 1-3 by the client, then random ones, up to 5 per staff member. This is not a ranking or a KPI.",
+        "hintOwn": "Reviews of your replies to clients: a lead scores them on five points, 0 no, 1 partly, 2 yes. Score: sum of points x 10, from 0 to 100%. A critical error sets the score to 0.",
+        "sample": "To review",
+        "sampleHint": "Resolved and closed requests of the period without a review: low client ratings first.",
+        "noSample": "No requests to review in this period.",
+        "ticket": "Request",
+        "agent": "Staff member",
+        "csat": "Client rating",
+        "replies": "Replies",
+        "resolved": "Resolved",
+        "action": "Action",
+        "review": "Review",
+        "reviewTicket": "Review replies of {name} in request {number}",
+        "agents": "Summary by staff member",
+        "own": "Your summary",
+        "agentsHint": "Based on reviews of the period. Points as a percentage of the maximum. Staff listed by name, no ranking.",
+        "noReviews": "No reviews in this period.",
+        "count": "Reviews",
+        "average": "Average score",
+        "critical": "Critical",
+        "reviews": "Reviews",
+        "when": "When",
+        "by": "Reviewed by {name}",
+        "score": "Score",
+        "criticalMark": "Critical error",
+        "comment": "Comment",
+        "noComment": "No comment",
+        "edit": "Edit",
+        "editTicket": "Edit review of {name} replies in request {number}",
+        "capped": "Showing the last 300 reviews of the period.",
+        "saved": "Review saved.",
+        "formTitle": "Reply review",
+        "formAgent": "Replies by {name}",
+        "formReviewed": "Already reviewed by {name}, {date}. Saving again replaces the review.",
+        "formReplies": "Replies to the client ({count})",
+        "checklist": "Checklist",
+        "points": {
+          "0": "No",
+          "1": "Partly",
+          "2": "Yes"
+        },
+        "criteria": {
+          "understood": {
+            "label": "Understood the question",
+            "short": "Question",
+            "hint": "Figured out what the client needs and asked for what was missing."
+          },
+          "correct": {
+            "label": "Correct solution",
+            "short": "Solution",
+            "hint": "The answer is right and complete, the client did not have to ask again."
+          },
+          "clarity": {
+            "label": "Clearly written",
+            "short": "Clarity",
+            "hint": "Step by step, no internal jargon, with the links needed."
+          },
+          "tone": {
+            "label": "Tone and courtesy",
+            "short": "Tone",
+            "hint": "Polite, calm, in the Smartup voice."
+          },
+          "process": {
+            "label": "Process followed",
+            "short": "Process",
+            "hint": "Correct status and module, link to a solution or article, deadlines kept."
+          }
+        },
+        "criticalLabel": "Critical error",
+        "criticalHint": "Wrong data given to the client, a security or access breach. The score becomes 0%.",
+        "commentLabel": "Comment for the staff member",
+        "save": "Save review",
+        "cancel": "Back to list",
+        "errors": {
+          "forbidden": "Customer Care and administrators review replies; you cannot review your own.",
+          "invalid_input": "Review not saved: the request is not resolved yet or the points are invalid.",
+          "not_found": "The request or the staff member's replies were not found."
+        }
       }
     },
     "solutions": {

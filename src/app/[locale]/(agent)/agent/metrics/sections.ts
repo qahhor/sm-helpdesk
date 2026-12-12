@@ -12,6 +12,7 @@ export const METRICS_SECTIONS = [
   { key: 'ai', path: '/agent/metrics/ai' },
   { key: 'knowledge', path: '/agent/metrics/knowledge' },
   { key: 'nps', path: '/agent/metrics/nps' },
+  { key: 'quality', path: '/agent/metrics/quality' },
   { key: 'pilot', path: '/agent/metrics/pilot' },
 ] as const;
 

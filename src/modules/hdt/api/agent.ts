@@ -573,7 +573,7 @@ export async function snoozeTicket(ctx: StaffContext, input: unknown): Promise<v
 }
 
 export type { SavedFilter } from '../core/agent-queues';
-export { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from '../core/agent-queue-keys';
+export { QUEUE_KEYS, QUEUE_SORTS, queueKeysFor, type QueueKey, type QueueSort } from '../core/agent-queue-keys';
 export { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, SAVED_QUERY_KEYS, savedQueueHref, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation, type QueueFilters, type QueueLocation, type QueueTarget } from '../queue-href';
 
 // --- Благодарности, не открывшие обращение (FR-TK-14; план M3, задача 13) ---

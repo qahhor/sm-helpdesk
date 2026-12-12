@@ -76,3 +76,9 @@ test('question for the request form: trimmed, without control characters, at mos
   expect(newTicketPath('ru', 'как закрыть смену')).toBe('/ru/tickets/new?q=%D0%BA%D0%B0%D0%BA+%D0%B7%D0%B0%D0%BA%D1%80%D1%8B%D1%82%D1%8C+%D1%81%D0%BC%D0%B5%D0%BD%D1%83');
   expect(newTicketPath('uz', '')).toBe('/uz/tickets/new');
 });
+
+test('пометка версии Smartup (решение 0344): только yours или newer, иначе полей нет', () => {
+  const base = { number: 7, slug: 's', title: 'T', summary: '', locale: 'ru', type: 'faq', section: null, updatedOn: null };
+  expect(readSearchPayload({ articles: [{ ...base, productVersion: '5.4', versionFit: 'newer' }], logId: null })?.articles[0]).toMatchObject({ productVersion: '5.4', versionFit: 'newer' });
+  expect(readSearchPayload({ articles: [{ ...base, productVersion: '5.4', versionFit: 'other' }], logId: null })?.articles[0]).not.toHaveProperty('versionFit');
+});

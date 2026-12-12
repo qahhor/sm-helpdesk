@@ -337,7 +337,7 @@ test('списки для редактора правила: сотрудник�
   await pools.root.query(`insert into hdr_product_modules (code, name) values ('orders', '{"ru": "Заказы", "en": "Orders"}')`);
   const options = await ruleOptions(admin, { locale: 'en', orgIds: [f.orgB.orgId, ID] });
   expect(options.events).toEqual(['ticket_created', 'client_replied', 'staff_replied', 'status_changed', 'priority_changed', 'rated', 'sla_soon', 'sla_breached', 'no_activity', 'ai_handoff']);
-  expect(options.queues).toEqual(['l1', 'l2', 'care']);
+  expect(options.queues).toEqual(['l1', 'l2', 'care', 'sales']);
   expect(options.statusTargets).toEqual(['in_progress', 'waiting_customer', 'in_development', 'closed']);
   expect(options.categories).toEqual(['A', 'B', 'C', 'D', 'none']);
   expect(new Set(options.staff.map((s) => `${s.name}:${s.role}`))).toEqual(new Set(['Камила:care', 'Азиз:agent_l1', 'Рустам:admin']));

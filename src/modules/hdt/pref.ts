@@ -29,9 +29,9 @@ export const CHAT_OPEN_STATUSES = ['new', 'in_progress', 'waiting_customer', 'in
 export const AVAILABILITY_STATUSES = ['online', 'away', 'offline'] as const;
 export type AvailabilityStatus = (typeof AVAILABILITY_STATUSES)[number];
 /** Роли, которые выходят на линию чата (решение 4): линии и администратор. */
-export const LIVE_CHAT_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
+export const LIVE_CHAT_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as const;
 /** Роли линии для живого чата (решение 5): чат линии получает её роль или администратор, вышедший на линию. */
-export const LIVE_LINE_ROLES: Record<'l1' | 'l2' | 'care', readonly string[]> = { l1: ['agent_l1'], l2: ['agent_l2'], care: ['care'] };
+export const LIVE_LINE_ROLES: Record<'l1' | 'l2' | 'care' | 'sales', readonly string[]> = { l1: ['agent_l1'], l2: ['agent_l2'], care: ['care'], sales: ['sales'] };
 /** Предел одновременных живых чатов по умолчанию и его границы (решение 4, макет 19.14 "2 из 4"). */
 export const MAX_LIVE_CHATS_DEFAULT = 4;
 export const MAX_LIVE_CHATS_LIMIT = 20;
@@ -42,6 +42,9 @@ export const CHAT_SILENCE_MIN = 10;
 /** Срок первого ответа сотрудника в живом чате, рабочих минут (ТЗ 19.18, решение 85; план C3, решение 7). */
 export const LIVE_SLA_SETTING = 'sla.live_first_response_minutes';
 export const LIVE_SLA_DEFAULT_MIN = 3;
+/** Срок первого ответа линии продаж, рабочих минут (EXT1-5, ответ владельца 2): настройка, по умолчанию 15. */
+export const SALES_SLA_SETTING = 'sla.sales_first_response_minutes';
+export const SALES_SLA_DEFAULT_MIN = 15;
 /** Срок привязки или закрытия обращения в "Неопознанных", рабочих часов (веха C4, ТЗ 19.18, решение 85; ответ 0269). */
 export const UNIDENTIFIED_BIND_SETTING = 'sla.unidentified_bind_hours';
 export const UNIDENTIFIED_BIND_DEFAULT_HOURS = 4;
@@ -68,7 +71,8 @@ export const canTransition = (from: TicketStatus, to: TicketStatus): boolean => 
 export const VISIBILITIES = ['org', 'private'] as const;
 export type Visibility = (typeof VISIBILITIES)[number];
 
-export const QUEUES = ['l1', 'l2', 'care'] as const;
+/** Линии обращений; sales: линия продаж (EXT1-5, решение 0348), её ведут роль sales, care и admin. */
+export const QUEUES = ['l1', 'l2', 'care', 'sales'] as const;
 export type Queue = (typeof QUEUES)[number];
 
 /**
@@ -87,7 +91,18 @@ export const EVENT_KINDS = ['created', 'status', 'visibility', 'rated', 'priorit
 /** События, которые клиент может видеть. Остальные база принимает только внутренними (миграция 0021). */
 export const CLIENT_VISIBLE_EVENT_KINDS: readonly EventKind[] = ['created', 'status', 'visibility', 'rated', 'merge'];
 /** Кто из сотрудников ведёт обращения: product только читает (ТЗ 5.2). */
-export const STAFF_WRITE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
+export const STAFF_WRITE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as const;
+/** Кто ведёт обращения линии продаж (EXT1-5, решение 0348): роль продаж, Customer Care и администратор. */
+export const SALES_LINE_ROLES = ['sales', 'care', 'admin'] as const;
+/**
+ * Может ли роль менять обращение этой линии (триггер hdt_tickets_staff_guard, миграция 0328): продажи только линию
+ * продаж, первая и вторая линия не линию продаж, остальные роли, которые ведут обращения, любую.
+ */
+export function canHandleLine(role: string, queue: string): boolean {
+  if (!(STAFF_WRITE_ROLES as readonly string[]).includes(role)) return false;
+  if (role === 'sales') return queue === 'sales';
+  return queue !== 'sales' || (SALES_LINE_ROLES as readonly string[]).includes(role);
+}
 /** Кто ставит "В разработке" и возвращает обращение на первую линию (ТЗ 5.2, FR-LINE-04). */
 export const DEVELOPMENT_ROLES = ['agent_l2', 'care', 'admin'] as const;
 /** Ведёт ли роль обращения второй линии: берёт, назначает и бывает их исполнителем (решение 0031, п.15; MR1). */

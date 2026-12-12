@@ -1,6 +1,7 @@
 import 'server-only';
 import { listReleaseInput, releaseInput, releaseDetailTx, releaseListTx } from '../core/release-reader';
 import * as z from 'zod';
+import type { Tx } from '@/db/client';
 import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
@@ -8,10 +9,11 @@ import { publicAnswerSpend } from '@/modules/hda/api/budget';
 import { consumeRateLimit, problemResponse } from '@/modules/hdc/api';
 import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
-import { articleLocationsTx, llmsCopiesTx, releaseLocationsTx, sectionLocationsTx } from '../core/discovery';
-import { indexHomes, type LlmsArticle, llmsFull } from '../discovery';
+import { articleLocationsTx, type DiscoveryPage, llmsCopiesTx, releaseLocationsTx, sectionLocationsTx, type SpaceScope } from '../core/discovery';
+import { articleIdsInSpacesTx, helpSiteByCodeTx, helpSiteOfSpaceCodeTx, helpSitesTx, type HelpSiteRow } from '../core/help-sites';
+import { indexHomes, type LlmsArticle, llmsFull, llmsIndex, siteSitemap } from '../discovery';
 import { markdownParts } from '../transfer/markdown';
-import { absoluteUrl } from '../urls';
+import { absoluteUrl, publicSitePath } from '../urls';
 import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
 import { mediaByIdTx } from '../core/media';
@@ -22,7 +24,8 @@ import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { buildReleaseRss, buildRss } from '../feed';
-import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
+import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
+import type { HelpSiteAccent } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
 import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, rateAnswer, readAs } from './answer';
@@ -40,8 +43,84 @@ const VISITOR: PublicActor = Object.freeze({ type: 'public' });
 export { discoveryResponse, indexHomes, languageLinks, languageSitemap, llmsIndex, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '../discovery';
 export type { DiscoveryPage } from '../core/discovery';
 
+/** Общая справка без отдельных справок (EXT1-4d, решение 0347): их пространства исключаются из карты сайта и llms.txt. */
+async function mainScopeTx(tx: Tx): Promise<SpaceScope> {
+  return { except: (await helpSitesTx(tx)).map((site) => site.spaceId) };
+}
+
 export function publicDiscoveryPages() {
-  return withActor(VISITOR, async tx => [...indexHomes(), ...await articleLocationsTx(tx), ...await sectionLocationsTx(tx), ...await releaseLocationsTx(tx)]);
+  return withActor(VISITOR, async tx => {
+    const scope = await mainScopeTx(tx);
+    return [...indexHomes(), ...await articleLocationsTx(tx, undefined, scope), ...await sectionLocationsTx(tx, undefined, scope), ...await releaseLocationsTx(tx)];
+  });
+}
+
+// --- EXT1-4d: отдельные справки (KX-2; миграция 0327, решение 0347). Справка это открытое пространство со своей
+// главной /{язык}/kb/{code}, цветом полосы и файлами /sites/{code}/llms.txt и sitemap.xml. Адреса статей и разделов
+// общие. Видимость справки решает политика под актором посетителя: пространство, не открытое посетителю, не найдено. ---
+
+/** Справка на странице: адрес главной, название на языке страницы и цвет полосы. */
+export type PublicSiteRef = { code: string; name: string; accent: HelpSiteAccent };
+export type PublicSiteHome = { site: PublicSiteRef & { description: string }; home: ReaderHome };
+
+const siteCode = z.string().regex(HELP_SITE_CODE_PATTERN);
+const siteHomeInput = z.strictObject({ code: siteCode, locale: z.enum(LOCALES) });
+
+/** Главная отдельной справки по адресу /{язык}/kb/{code}; справки нет или она не видна посетителю: null. */
+export async function publicHelpSite(input: { code: string; locale: Locale }): Promise<PublicSiteHome | null> {
+  const parsed = siteHomeInput.safeParse(input);
+  if (!parsed.success) return null;
+  return withActor(VISITOR, async (tx) => {
+    const site = await helpSiteByCodeTx(tx, parsed.data.code);
+    if (!site) return null;
+    const home = await homeTx(tx, parsed.data.locale, site.spaceId);
+    const space = home.spaces[0];
+    if (!space) return null;
+    return { site: { code: site.code, name: space.name, description: space.description, accent: site.accent }, home };
+  });
+}
+
+/** Справка пространства статьи или раздела для полосы и крошек; общая справка: null. */
+async function siteOfSpace(spaceCode: string, name: string): Promise<PublicSiteRef | null> {
+  const site = await withActor(VISITOR, (tx) => helpSiteOfSpaceCodeTx(tx, spaceCode));
+  return site ? { code: site.code, name, accent: site.accent } : null;
+}
+
+/** Страницы карты отдельной справки: её главная на каждом языке, разделы и статьи её пространства. */
+async function siteDiscovery(code: string): Promise<{ site: HelpSiteRow; pages: DiscoveryPage[]; sections: DiscoveryPage[] } | null> {
+  if (!siteCode.safeParse(code).success) return null;
+  return withActor(VISITOR, async (tx) => {
+    const site = await helpSiteByCodeTx(tx, code);
+    if (!site) return null;
+    const scope = { only: [site.spaceId] };
+    const sections = await sectionLocationsTx(tx, undefined, scope);
+    const homes = LOCALES.map((locale) => ({ key: 'site-' + site.code, locale, path: publicSitePath(locale, site.code), title: site.code }));
+    return { site, sections, pages: [...homes, ...(await articleLocationsTx(tx, undefined, scope)), ...sections] };
+  });
+}
+
+/** sitemap.xml отдельной справки (/sites/{code}/sitemap.xml): только её страницы. Справки нет: null. */
+export async function publicSiteSitemap(code: string): Promise<string | null> {
+  const found = await siteDiscovery(code);
+  return found ? siteSitemap(getEnv().HUB_URL, found.pages) : null;
+}
+
+/** llms.txt отдельной справки (/sites/{code}/llms.txt): главная, разделы и статьи только её пространства. */
+export async function publicSiteLlms(code: string): Promise<string | null> {
+  const found = await siteDiscovery(code);
+  if (!found) return null;
+  const rows = await withActor(VISITOR, (tx) => llmsCopiesTx(tx, { only: [found.site.spaceId] }));
+  const name = (await publicHelpSite({ code, locale: 'ru' }))?.site.name ?? code;
+  return llmsIndex(
+    getEnv().HUB_URL,
+    { sections: found.sections, articles: rows.map((row) => ({ locale: row.locale, path: publicArticlePath(row.locale, row.number, row.slug), title: row.title, summary: row.summary })) },
+    { title: name, homePath: (locale: Locale) => publicSitePath(locale, code) },
+  );
+}
+
+/** Адреса отдельных справок для robots.txt и индекса карт сайта. */
+export async function publicSiteCodes(): Promise<string[]> {
+  return withActor(VISITOR, async (tx) => (await helpSitesTx(tx)).map((site) => site.code));
 }
 
 const viewInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale: z.enum(LOCALES) });
@@ -58,12 +137,12 @@ export async function publicViewArticleId(input: unknown): Promise<string | null
 }
 
 export function publicSectionLocations() {
-  return withActor(VISITOR, tx => sectionLocationsTx(tx));
+  return withActor(VISITOR, async tx => sectionLocationsTx(tx, undefined, await mainScopeTx(tx)));
 }
 
 /** Открытые статьи для llms.txt (план IMP2, решение 9): адрес, заголовок и "Коротко" копий, видимых посетителю. */
 export async function publicLlmsArticles(): Promise<LlmsArticle[]> {
-  const rows = await withActor(VISITOR, (tx) => llmsCopiesTx(tx));
+  const rows = await withActor(VISITOR, async (tx) => llmsCopiesTx(tx, await mainScopeTx(tx)));
   return rows.map((row) => ({ locale: row.locale, path: publicArticlePath(row.locale, row.number, row.slug), title: row.title, summary: row.summary }));
 }
 
@@ -73,7 +152,7 @@ export async function publicLlmsArticles(): Promise<LlmsArticle[]> {
  */
 export async function publicLlmsFull(): Promise<string> {
   const base = getEnv().HUB_URL;
-  const rows = await withActor(VISITOR, (tx) => llmsCopiesTx(tx));
+  const rows = await withActor(VISITOR, async (tx) => llmsCopiesTx(tx, await mainScopeTx(tx)));
   const copies = rows.flatMap((row) => {
     const doc = safeParseSolutionDoc(row.doc);
     return doc.success ? [{ ...row, doc: doc.data }] : [];
@@ -190,6 +269,9 @@ export {
   publicReleasesPath,
   publicSearchPath,
   publicSectionPath,
+  publicSiteLlmsPath,
+  publicSitePath,
+  publicSiteSitemapPath,
 } from '../urls';
 
 /** Статья или раздел найдены по номеру, но адрес устарел: страница отвечает перенаправлением на to (внутренний путь). */
@@ -209,13 +291,19 @@ const SYSTEM: SystemActor = { type: 'system', job: 'kb.public' };
 const PUBLIC_ZONE: ReaderZone = Object.freeze({ reader: VISITOR, articlePath: publicArticlePath, sectionPath: publicSectionPath, archivedAudiences: ['public'] as const });
 
 const localeInput = z.strictObject({ locale: z.enum(LOCALES) });
+const popularInput = z.strictObject({ locale: z.enum(LOCALES), site: z.string().regex(HELP_SITE_CODE_PATTERN).optional() });
 const refInput = z.strictObject({ ref: z.string().max(200), locale: z.enum(LOCALES) });
 
 /** Главная открытой справки: публичные пространства и их разделы. */
 export async function publicHome(input: { locale: Locale }): Promise<ReaderHome> {
   const parsed = localeInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  return withActor(VISITOR, (tx) => homeTx(tx, parsed.data.locale));
+  // Отдельные справки (EXT1-4d) на общей главной не показываются: у них своя главная.
+  return withActor(VISITOR, async (tx) => {
+    const sites = new Set((await helpSitesTx(tx)).map((site) => site.spaceCode));
+    const home = await homeTx(tx, parsed.data.locale);
+    return { spaces: home.spaces.filter((space) => !sites.has(space.code)) };
+  });
 }
 
 /**
@@ -224,21 +312,30 @@ export async function publicHome(input: { locale: Locale }): Promise<ReaderHome>
  * (миграция 0306): оценки и просмотры посетителю закрыты, а система получает только идентификаторы, не текст статьи.
  * Заголовок, "коротко" и адрес читает посетитель из копий, видимых ему. Одинаково для всех посетителей, не кешируется.
  */
-export async function publicPopular(input: { locale: Locale }): Promise<ReaderPopularCard[]> {
-  const parsed = localeInput.safeParse(input);
+export async function publicPopular(input: { locale: Locale; site?: string }): Promise<ReaderPopularCard[]> {
+  const parsed = popularInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const ids = await withActor(SYSTEM, (tx) => publicPopularIdsTx(tx));
-  return withActor(VISITOR, (tx) => publicPopularTx(tx, ids, parsed.data.locale));
+  return withActor(VISITOR, async (tx) => {
+    // Общая справка без статей отдельных справок, отдельная справка только со своими (EXT1-4d).
+    const sites = await helpSitesTx(tx);
+    const own = parsed.data.site ? sites.find((site) => site.code === parsed.data.site) : undefined;
+    if (parsed.data.site && !own) return [];
+    const inSites = await articleIdsInSpacesTx(tx, own ? [own.spaceId] : sites.map((site) => site.spaceId));
+    return publicPopularTx(tx, ids.filter((id) => (own ? inSites.has(id) : !inSites.has(id))), parsed.data.locale);
+  });
 }
 
 /**
  * Раздел по адресу /kb/s/{ref}. Не адрес раздела и раздел, не видимый посетителю: null. Раздел найден по номеру, а
  * slug в адресе другой (прежнее название, адрес без slug): moved на действующий адрес (KB-42).
  */
-export async function publicSection(input: { ref: string; locale: Locale }): Promise<ReaderSection | ReaderMoved | null> {
+export async function publicSection(input: { ref: string; locale: Locale }): Promise<(ReaderSection & { site: PublicSiteRef | null }) | ReaderMoved | null> {
   const parsed = refInput.safeParse(input);
   if (!parsed.success) return null;
-  return resolveSection(PUBLIC_ZONE, parsed.data.ref, parsed.data.locale);
+  const found = await resolveSection(PUBLIC_ZONE, parsed.data.ref, parsed.data.locale);
+  if (found?.kind !== 'section') return found;
+  return { ...found, site: await siteOfSpace(found.space.code, found.space.name) };
 }
 
 /**
@@ -247,11 +344,12 @@ export async function publicSection(input: { ref: string; locale: Locale }): Pro
  * адрес без slug): moved на действующий адрес. Архивная публичная статья с заменой, видимой посетителю: moved на
  * замену; без видимой замены null (страницы "больше не действует" в открытой зоне нет, решение 4 плана K3).
  */
-export async function publicArticlePage(input: { ref: string; locale: Locale }): Promise<ReaderArticle | ReaderMoved | null> {
+export async function publicArticlePage(input: { ref: string; locale: Locale }): Promise<(ReaderArticle & { site: PublicSiteRef | null }) | ReaderMoved | null> {
   const parsed = refInput.safeParse(input);
   if (!parsed.success) return null;
   const { ref, locale } = parsed.data;
   const found = await resolveArticle(PUBLIC_ZONE, ref, locale);
+  if (found?.kind === 'article') return { ...found, site: await siteOfSpace(found.space.code, found.space.name) };
   if (found?.kind !== 'archived') return found;
   return found.replacement ? { kind: 'moved', to: publicArticlePath(locale, found.replacement.number, found.replacement.slug) } : null;
 }
@@ -424,8 +522,21 @@ export async function publicFeedback(input: unknown, visitor: { hash: string; re
 
 export type { KbSearchResult, KbTitleSuggestion } from './kb-search';
 
-const kbSearchInput = z.strictObject({ text: z.string().max(KB_SEARCH_QUERY_MAX), locale: z.enum(LOCALES), limit: z.int().min(1).max(KB_SEARCH_LIMIT_MAX).optional() });
-const kbSuggestInput = z.strictObject({ prefix: z.string().max(KB_SEARCH_QUERY_MAX), locale: z.enum(LOCALES) });
+const kbSearchInput = z.strictObject({ text: z.string().max(KB_SEARCH_QUERY_MAX), locale: z.enum(LOCALES), limit: z.int().min(1).max(KB_SEARCH_LIMIT_MAX).optional(), site: siteCode.optional() });
+const kbSuggestInput = z.strictObject({ prefix: z.string().max(KB_SEARCH_QUERY_MAX), locale: z.enum(LOCALES), site: siteCode.optional() });
+
+/**
+ * Пространства поиска открытой справки (EXT1-4d): site задан, только её пространство (справки нет: null, пустая
+ * выдача); не задан, общая справка без отдельных справок.
+ */
+async function searchScope(site: string | undefined): Promise<SpaceScope | null> {
+  return withActor(VISITOR, async (tx) => {
+    const sites = await helpSitesTx(tx);
+    if (!site) return { except: sites.map((row) => row.spaceId) };
+    const own = sites.find((row) => row.code === site);
+    return own ? { only: [own.spaceId] } : null;
+  });
+}
 
 /**
  * Поиск по открытой справке: статьи для всех. Виды статей, которых нет в выдаче (фрагмент для AI), не возвращаются:
@@ -434,15 +545,19 @@ const kbSuggestInput = z.strictObject({ prefix: z.string().max(KB_SEARCH_QUERY_M
 export async function publicSearchKb(input: unknown): Promise<KbSearchResult> {
   const parsed = kbSearchInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const { text, locale, limit } = parsed.data;
-  return searchKbAs(VISITOR, { text, locale, ...(limit ? { limit } : {}) });
+  const { text, locale, limit, site } = parsed.data;
+  const spaces = await searchScope(site);
+  if (!spaces) return { hits: [], articles: [], mode: 'words' };
+  return searchKbAs(VISITOR, { text, locale, spaces, ...(limit ? { limit } : {}) });
 }
 
 /** Подсказки при вводе в открытой справке: заголовки статей для всех, до шести. */
 export async function publicSuggestTitles(input: unknown): Promise<KbTitleSuggestion[]> {
   const parsed = kbSuggestInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  return suggestTitlesAs(VISITOR, parsed.data);
+  const spaces = await searchScope(parsed.data.site);
+  if (!spaces) return [];
+  return suggestTitlesAs(VISITOR, { prefix: parsed.data.prefix, locale: parsed.data.locale, spaces });
 }
 
 // --- Веха K4, поток В, задачи 6 и 7: ответ AI посетителю (KB-14, KB-46, KB-48, K-T8; решения 10-14 плана K4; решение
@@ -458,10 +573,13 @@ const answerGuard = z.strictObject({ rateKey: z.string().min(1).max(200), botTok
  * Вопрос посетителя (POST /api/kb/answer, zone=site). guard.rateKey считает маршрут из адреса (ipRateKey), botToken:
  * токен виджета проверки "не робот" или null. deps: поиск по частям (параметр для тестов и стыка с потоком А).
  */
-export async function publicAskQuestion(input: unknown, guard: { rateKey: string; botToken: string | null; ip?: string | null }, deps: AnswerDeps = DEFAULT_ANSWER_DEPS): Promise<AskResult> {
+export async function publicAskQuestion(input: unknown, guard: { rateKey: string; botToken: string | null; ip?: string | null }, deps: AnswerDeps = DEFAULT_ANSWER_DEPS, site?: string): Promise<AskResult> {
   const parsed = askInput.safeParse(input);
   const who = answerGuard.safeParse(guard);
-  if (!parsed.success || !who.success) throw new HdkError('invalid_input');
+  if (!parsed.success || !who.success || (site !== undefined && !siteCode.safeParse(site).success)) throw new HdkError('invalid_input');
+  // Отдельная справка (EXT1-4d): ответ только из её статей; справки нет, значит ответа нет.
+  const spaces = await searchScope(site);
+  if (!spaces) return { status: 'no_answer', articles: [] };
   // Короткий предел адреса до проверки "не робот": каждая проверка это запрос к сервису Cloudflare (находка B-M3).
   // Неудачная проверка расходует место предела, как и вопрос.
   if (!(await consumeRateLimit(`${who.data.rateKey}:short`, KB_ANSWER_PUBLIC_RATE)).allowed) return { status: 'limited', articles: [] };
@@ -469,7 +587,7 @@ export async function publicAskQuestion(input: unknown, guard: { rateKey: string
   if (!(await consumeRateLimit(`${who.data.rateKey}:day`, KB_ANSWER_PUBLIC_DAY_RATE)).allowed) return { status: 'limited', articles: [] };
   const spend = await publicAnswerSpend(SYSTEM);
   if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };
-  return askAs(VISITOR, parsed.data, deps);
+  return askAs(VISITOR, parsed.data, deps, spaces);
 }
 
 /**
@@ -478,15 +596,18 @@ export async function publicAskQuestion(input: unknown, guard: { rateKey: string
  * посетитель прошёл при начале чата (POST /api/chat/visitor-session), поэтому на каждый вопрос она не повторяется.
  * Вызывает только модуль каналов после проверки токена посетителя.
  */
-export async function publicAskFromChat(input: unknown, guard: { rateKey: string }, deps: AnswerDeps = DEFAULT_ANSWER_DEPS): Promise<AskResult> {
+export async function publicAskFromChat(input: unknown, guard: { rateKey: string }, deps: AnswerDeps = DEFAULT_ANSWER_DEPS, site?: string): Promise<AskResult> {
   const parsed = askInput.safeParse(input);
   const who = z.strictObject({ rateKey: z.string().min(1).max(200) }).safeParse(guard);
-  if (!parsed.success || !who.success) throw new HdkError('invalid_input');
+  if (!parsed.success || !who.success || (site !== undefined && !siteCode.safeParse(site).success)) throw new HdkError('invalid_input');
+  // Справка чата сайта из профиля канала (EXT1-4d): ответ только из её статей.
+  const spaces = await searchScope(site);
+  if (!spaces) return { status: 'no_answer', articles: [] };
   if (!(await consumeRateLimit(`${who.data.rateKey}:short`, KB_ANSWER_PUBLIC_RATE)).allowed) return { status: 'limited', articles: [] };
   if (!(await consumeRateLimit(`${who.data.rateKey}:day`, KB_ANSWER_PUBLIC_DAY_RATE)).allowed) return { status: 'limited', articles: [] };
   const spend = await publicAnswerSpend(SYSTEM);
   if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };
-  return askAs(VISITOR, parsed.data, deps);
+  return askAs(VISITOR, parsed.data, deps, spaces);
 }
 
 /** Оценка ответа из чата посетителя: тот же путь, что у страницы поиска (токен опроса проверяет rateAnswer). */

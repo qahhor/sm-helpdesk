@@ -4,6 +4,8 @@ import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { noteIsolationDrop, pendingEntities, type SearchActor } from '@/modules/hdc/api';
+import { clientSmartup } from '@/modules/hdu/api';
+import { type ClientFit, orgModuleBoost, versionFit } from '../client-fit';
 import { hybridSearchTx, type SearchHit } from '../core/search';
 import { typesenseWords, type WordHit } from '../core/word-search';
 import type { KbArticleHit, KbSearchHit } from '../kb-search-types';
@@ -48,6 +50,8 @@ export type KbSearchInput = {
    * плана K4). В перечень статей выдачи такие виды не попадают никогда.
    */
   includeUnlisted?: boolean;
+  /** Отдельные справки (EXT1-4d, решение 0347): только эти пространства или без этих. Ставит сервер, не запрос. */
+  spaces?: { only?: readonly string[]; except?: readonly string[] };
 };
 export type KbSearchResult = { hits: KbSearchHit[]; articles: KbArticleHit[]; mode: SearchMode };
 export type KbTitleSuggestion = { number: number; slug: string; title: string };
@@ -90,8 +94,15 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
   const audiences = audiencesOf(actor);
   // Вектор запроса и слова Typesense одновременно (разбор модуля hdk, план MR2, пункт И): у каждого свой предел времени,
   // раньше они ждали друг друга подряд.
-  const [vector, words] = await Promise.all([queryVector(text), typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted })]);
-  const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, vector, locales, audiences, ...(words ? { words } : {}) }));
+  // Справка под клиента (план EXT1-4, KX-1, решение 0344): модули и версия Smartup своей организации клиента.
+  const [vector, words, smartup] = await Promise.all([
+    queryVector(text),
+    typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted }),
+    actor.type === 'client' ? clientSmartup(actor) : Promise.resolve<ClientFit | null>(null),
+  ]);
+  // Организация без модулей и версии: выдача и поля прежние.
+  const fit = smartup && (smartup.moduleIds.length > 0 || smartup.version) ? smartup : null;
+  const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, vector, locales, audiences, ...(words ? { words } : {}), ...(input.spaces ? { spaces: input.spaces } : {}) }));
   if (words) await noteDrops(actor, words, found);
 
   // Статья один раз: из её языков строка с большей оценкой, при равной язык, стоящий раньше в цепочке.
@@ -102,7 +113,9 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
     const prev = best.get(hit.articleId);
     if (!prev || hit.rrf > prev.rrf || (hit.rrf === prev.rrf && order(hit.locale) < order(prev.locale))) best.set(hit.articleId, hit);
   }
-  const ranked = [...best.values()].sort((a, b) => b.rrf - a.rrf || a.number - b.number).slice(0, limit);
+  // Статьи модулей организации клиента выше (множитель), остальные как были: ничего не скрывается.
+  const score = (hit: SearchHit) => hit.rrf * orgModuleBoost(hit.moduleId, fit);
+  const ranked = [...best.values()].sort((a, b) => score(b) - score(a) || a.number - b.number).slice(0, limit);
   if (ranked.length === 0) return { hits: [], articles: [], mode: vector ? 'hybrid' : 'words' };
 
   // "Коротко" и поля выдачи из копии для читателей запросом спрашивающего: копия не видна, значит статьи в ответе нет.
@@ -120,6 +133,7 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
         audience: kbPublished.audience,
         sectionId: kbPublished.sectionId,
         publishedOn: kbPublished.publishedOn,
+        productVersion: kbPublished.productVersion,
       })
       .from(kbPublished)
       .where(and(inArray(kbPublished.articleId, ranked.map((hit) => hit.articleId)), inArray(kbPublished.audience, [...audiences])));
@@ -161,6 +175,8 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
         audience: copy.audience,
         section: sectionOf(copy.sectionId, copy.locale),
         updatedOn: copy.publishedOn,
+        // Пометка версии только клиенту (решение 0344): у посетителя и сотрудника версии организации нет.
+        ...(fit ? { productVersion: copy.productVersion, versionFit: versionFit(copy.productVersion, fit) } : {}),
       });
   }
   return { hits, articles, mode: vector ? 'hybrid' : 'words' };
@@ -176,7 +192,7 @@ export async function searchKb(actor: ClientActor | StaffActor, input: KbSearchI
  * текст. Источник один: заголовки частей 0 индекса под RLS спрашивающего. Сначала заголовки, которые с набранного
  * начинаются, затем остальные; статья один раз, на языке страницы или следующем по цепочке языков. До шести.
  */
-export async function suggestTitlesAs(actor: SearchActor, input: { prefix: string; locale: Locale }): Promise<KbTitleSuggestion[]> {
+export async function suggestTitlesAs(actor: SearchActor, input: { prefix: string; locale: Locale; spaces?: KbSearchInput['spaces'] }): Promise<KbTitleSuggestion[]> {
   const prefix = input.prefix.trim().slice(0, KB_SEARCH_QUERY_MAX);
   if (prefix.length < KB_SEARCH_QUERY_MIN) return [];
   const locales = localeChain(input.locale);
@@ -203,6 +219,8 @@ export async function suggestTitlesAs(actor: SearchActor, input: { prefix: strin
           inArray(kbSearchDocuments.locale, locales),
           notInArray(kbSearchDocuments.articleType, [...UNLISTED_TYPES]),
           notInArray(kbPublished.type, [...UNLISTED_TYPES]),
+          input.spaces?.only ? inArray(kbPublished.spaceId, [...input.spaces.only]) : undefined,
+          input.spaces?.except && input.spaces.except.length > 0 ? notInArray(kbPublished.spaceId, [...input.spaces.except]) : undefined,
           sql`${at} > 0`,
         ),
       )

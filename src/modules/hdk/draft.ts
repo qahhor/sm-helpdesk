@@ -124,6 +124,10 @@ export function draftSourceBlocks(doc: SolutionDoc): DraftSourceBlock[] {
       case 'detailsSummary':
         push('details', plain(node));
         return;
+      // EXT1-4b (решение 0345): название вкладки видимый текст статьи.
+      case 'tabTitle':
+        push('tab', plain(node));
+        return;
       case 'video':
         if (typeof node.attrs?.title === 'string') push('video', node.attrs.title);
         return;

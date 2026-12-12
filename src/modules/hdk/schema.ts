@@ -5,7 +5,7 @@ import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
 // Веха K5, поток В (миграции 0230, 0231): отчёты и замечания проверки качества.
-import type { QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
+import type { HelpSiteAccent, QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
 import type {
   AnswerLeadId,
   AnswerStatus,
@@ -470,6 +470,35 @@ export const kbDraftLocks = pgTable('hdk_draft_locks', {
   // Решение владельца 0220, пункт 5 (миграция 0155, решение 0209): кто и когда принудительно снял блокировку.
   releasedBy: uuid('released_by'),
   releasedOn: timestamp('released_on', { withTimezone: true }),
+});
+
+// --- EXT1-4c: кто в черновике и какой блок правит (KX-5; миграция 0326, решение 0346) ---
+
+/** Строка соавтора: продлевается сигналом редактора, блок верхнего уровня занят им, пока строка жива. */
+export const kbDraftEditors = pgTable('hdk_draft_editors', {
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  userId: uuid('user_id').notNull(),
+  blockId: text('block_id'),
+  coAuthor: boolean('co_author').notNull().default(false),
+  seenOn: timestamp('seen_on', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  ...stampColumns,
+});
+
+// --- EXT1-4d: отдельные справки на основе открытых пространств (KX-2; миграция 0327, решение 0347) ---
+
+export { HELP_SITE_ACCENTS, type HelpSiteAccent } from './pref';
+
+/** Отдельная справка: главная /{язык}/kb/{code}, свои llms.txt и карта сайта; адреса статей прежние. */
+export const kbHelpSites = pgTable('hdk_help_sites', {
+  siteId: uuid('site_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  code: text('code').notNull(),
+  accent: text('accent').$type<HelpSiteAccent>().notNull().default('brand'),
+  ...stampColumns,
 });
 
 // --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,

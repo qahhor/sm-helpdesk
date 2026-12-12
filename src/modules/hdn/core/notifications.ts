@@ -103,6 +103,19 @@ export async function markReadTx(actor: PersonActor, ids: string[] | 'all'): Pro
   );
 }
 
+/**
+ * Обращение открыто на странице мобильного приложения (план MOB1, задача 2): свои непрочитанные уведомления о нём
+ * становятся прочитанными, и значок приложения уменьшается. Номер берётся из уже проверенного доступа к обращению.
+ */
+export async function markTicketNoticesReadTx(actor: PersonActor, ticketNumber: number): Promise<void> {
+  await withActor(actor, (tx) =>
+    tx
+      .update(notifications)
+      .set({ readOn: sql`now()` })
+      .where(and(eq(notifications.userId, actor.userId), isNull(notifications.readOn), isNotNull(notifications.ticketId), sql`${notifications.payload} ->> 'number' = ${String(ticketNumber)}`)),
+  );
+}
+
 /** Открыть уведомление: отметка прочтения и данные для перехода. Чужое или несуществующее: null. */
 export async function openNotificationTx(actor: PersonActor, id: string): Promise<NotificationRow | null> {
   return withActor(actor, async (tx) => {

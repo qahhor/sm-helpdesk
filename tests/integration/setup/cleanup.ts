@@ -107,3 +107,19 @@ export async function cleanTables(owner: Pool, root: Pool): Promise<'full' | 'ro
   cleanupCounts[done] += 1;
   return done;
 }
+
+/**
+ * Фоновый сбор статистики выключен у таблиц портала (global-setup.ts, проверка качества Q9). Тест миграций удаляет
+ * схему и применяет миграции заново: пересозданные таблицы получают его обратно, и он посреди следующих тестов того же
+ * воркера собирает статистику, после чего очистка без причины идёт полная, а планы запросов зависят от случая
+ * (RD1 А5, решение 0402). Перед каждым тестом выключается снова; обычно таких таблиц нет и запрос ничего не меняет.
+ */
+export async function keepAutovacuumOff(root: Pool): Promise<void> {
+  const tables = await root.query<{ name: string }>(
+    `select format('%I.%I', n.nspname, c.relname) as name
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in (${SCHEMAS}) and c.relkind = 'r'
+        and not coalesce('autovacuum_enabled=false' = any (c.reloptions), false)`,
+  );
+  for (const { name } of tables.rows) await root.query(`alter table ${name} set (autovacuum_enabled = false)`);
+}

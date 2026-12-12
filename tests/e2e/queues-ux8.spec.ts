@@ -185,13 +185,16 @@ test('палитра: "Ничего не найдено" в живой обла�
 });
 
 test('главная: подсказки "Начните с очередей" нет, когда в "Моих" есть обращение', async ({ page, browser }) => {
-  const number = await createClientTicket(browser, `Главная ${Date.now()}`);
+  const title = `Главная ${Date.now()}`;
+  const number = await createClientTicket(browser, title);
   const [me] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l1').email]);
   await dbRows(`update hdt_tickets set assignee_id = $1, status = 'in_progress' where number = $2`, [me!.id, number]);
   await page.goto('/ru/agent');
   await expect(main(page).locator('[data-queue="mine"]')).toBeVisible();
   await expect(main(page).getByTestId('home-hint')).toHaveCount(0);
   await expect(main(page).getByRole('heading', { name: 'Начните с очередей' })).toHaveCount(0);
+  // Холст, метка РМ3 (план U2, шаг U2-10б): "Ближе всего к сроку" из "Моих" со ссылкой на обращение.
+  await expect(main(page).getByTestId('home-due').getByRole('link', { name: new RegExp(title) })).toBeVisible();
   expect(await seriousViolations(page)).toEqual([]);
   // Обращение из теста не остаётся в "Моих" сотрудника: соседние тесты считают свои строки.
   await dbRows(`update hdt_tickets set assignee_id = null where number = $1`, [number]);

@@ -1101,7 +1101,9 @@
       "emptyText": "Mijozlar murojaatlari javob muddati bõyiça navbatlarga yiğilgan.",
       "openQueues": "Navbatlarni oçiş",
       "openPlaybooks": "Birinçi liniya yõriqnomalari",
-      "countersTitle": "Hozir nima kutmoqda"
+      "countersTitle": "Hozir nima kutmoqda",
+      "dueTitle": "Muddati eng yaqin",
+      "dueEmpty": "\"Meniki\"da oçiq murojaatlar yõq."
     },
     "orgs": {
       "title": "Taşkilotlar",

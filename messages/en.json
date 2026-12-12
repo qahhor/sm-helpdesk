@@ -1101,7 +1101,9 @@
       "emptyText": "Client tickets are gathered in queues by reply deadline.",
       "openQueues": "Open queues",
       "openPlaybooks": "First-line playbooks",
-      "countersTitle": "What is waiting now"
+      "countersTitle": "What is waiting now",
+      "dueTitle": "Closest to the deadline",
+      "dueEmpty": "No open requests in \"Mine\"."
     },
     "orgs": {
       "title": "Organizations",

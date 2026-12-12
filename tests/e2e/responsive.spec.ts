@@ -20,9 +20,12 @@ const SIZES = [
   { width: 1920, height: 1080 },
 ] as const;
 
-/** Точки перелома из src/ui/tokens.css: нижняя панель клиента до tablet, кнопка "Разделы" у сотрудника до burger. */
+/**
+ * Точки перелома из src/ui/tokens.css (вид прототипа U2): у клиента нижняя панель до tablet, строка меню под шапкой до
+ * laptop, меню в шапке от laptop; у сотрудника кнопка "Разделы" до laptop, вкладки групп в шапке от laptop.
+ */
 const TABLET = 600;
-const BURGER = 1200;
+const LAPTOP = 1024;
 
 type Who = 'visitor' | 'client' | 'staff' | 'admin';
 type Nav = 'reader' | 'client' | 'staff' | 'none';
@@ -67,10 +70,13 @@ async function overflow(page: Page, width: number): Promise<string[]> {
 async function navReachable(page: Page, nav: Nav, width: number): Promise<void> {
   if (nav === 'client') {
     if (width < TABLET) await expect(page.locator('[data-nav="bottom"]')).toBeVisible();
-    else await expect(page.locator('[data-nav="top"]')).toBeVisible();
+    else if (width < LAPTOP) await expect(page.locator('[data-nav="top"]')).toBeVisible();
+    else await expect(page.locator('[data-nav="header"]')).toBeVisible();
   } else if (nav === 'staff') {
     await expect(page.getByRole('banner')).toBeVisible();
-    if (width <= BURGER) await expect(page.getByRole('banner').getByRole('button', { name: /^(Разделы|Bõlimlar|Sections)$/ })).toBeVisible();
+    const sections = page.getByRole('banner').getByRole('navigation', { name: /^(Разделы|Bõlimlar|Sections)$/ });
+    if (width < LAPTOP) await expect(sections.getByRole('button', { name: /^(Разделы|Bõlimlar|Sections)$/ })).toBeVisible();
+    else await expect(sections.getByRole('link').first()).toBeVisible();
   } else if (nav === 'reader') {
     await expect(page.getByRole('banner')).toBeVisible();
   }

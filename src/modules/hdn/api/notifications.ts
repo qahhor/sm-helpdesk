@@ -33,11 +33,12 @@ export async function unreadCount(actor: PersonActor): Promise<number> {
   return unreadCountTx(actor);
 }
 
-export async function listNotifications(actor: PersonActor, input: { before?: string }): Promise<NotificationRow[]> {
-  if (!input.before) return listNotificationsTx(actor, null);
+export async function listNotifications(actor: PersonActor, input: { before?: string; unread?: boolean }): Promise<NotificationRow[]> {
+  const unread = input.unread === true;
+  if (!input.before) return listNotificationsTx(actor, null, unread);
   // Курсор: идентификатор последней показанной строки. Время принимается ради прежних ссылок.
   const cursor = z.union([z.uuid(), z.iso.datetime()]).parse(input.before);
-  return listNotificationsTx(actor, z.uuid().safeParse(cursor).success ? { afterId: cursor } : new Date(cursor));
+  return listNotificationsTx(actor, z.uuid().safeParse(cursor).success ? { afterId: cursor } : new Date(cursor), unread);
 }
 
 export async function markRead(actor: PersonActor, input: string[] | 'all'): Promise<void> {

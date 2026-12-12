@@ -93,6 +93,10 @@
   --hub-on-header: #FFFFFF;
   --hub-muted-fg: #667072;
   --hub-red-on-bg: #B92925;
+  /* Рамка полей ввода, флажков и переключателей: линия поставки (line2) даёт 1,48:1, граница поля по WCAG 1.4.11
+     нужна от 3:1 (план U2, шаг U2-6; решение 0389). */
+  --hub-input-border: #868F92;
+  --hub-ring: var(--sm-pri);
   /* QR-код одинаков в обеих темах: тёмный рисунок на светлом поле, иначе сканер его не читает */
   --hub-qr-fg: #090C0D;
   --hub-qr-bg: #FFFFFF;
@@ -114,6 +118,9 @@
 .dark {
   --hub-muted-fg: var(--sm-ink3);
   --hub-red-on-bg: var(--sm-red);
+  --hub-input-border: #6B777A;
+  /* Фокус в тёмной теме голубой, как ссылки (прототип, лист UX раздел 8). */
+  --hub-ring: var(--sm-link);
 
   /* В тёмной теме метка без заливки: светлый текст и рамка того же цвета */
   --hub-label-gray-fg: #B4BCBF;
@@ -164,10 +171,10 @@
   --color-primary-foreground: var(--hub-on-primary);
   --color-primary-hover: var(--hub-primary-hover);
   --color-link: var(--sm-link);
-  --color-ring: var(--sm-pri);
+  --color-ring: var(--hub-ring);
 
   --color-border: var(--sm-line);
-  --color-input: var(--sm-line2);
+  --color-input: var(--hub-input-border);
 
   --color-header: var(--sm-header);
   --color-header-foreground: var(--hub-on-header);
@@ -203,7 +210,7 @@
   /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */
   --shadow-hairline: inset 0 0 0 1px var(--sm-line);
   /* Строка поиска главной справки и контур карточки раздела под указателем (план U2, шаг U2-5а; холст, метки Г1, Г2) */
-  --shadow-search-hero: inset 0 0 0 1px var(--sm-line2), 0 8px 24px var(--sm-shadow);
+  --shadow-search-hero: inset 0 0 0 1px var(--hub-input-border), 0 8px 24px var(--sm-shadow);
   --shadow-primary-ring: inset 0 0 0 1px var(--sm-pri);
   /* Карточка входа на тёмном фоне (план U2, шаг U2-5д) */
   --shadow-auth: 0 24px 60px var(--sm-shadow);

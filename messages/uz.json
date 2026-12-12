@@ -183,6 +183,11 @@
       "markAll": "Hammasini õqilgan deb belgilaş",
       "unread": "Yangi",
       "more": "Yana kõrsatiş",
+      "filterLabel": "Qaysi bildirişnomalarni kõrsatiş",
+      "filterAll": "Hammasi",
+      "filterUnread": "Õqilmaganlar",
+      "emptyUnread": "Õqilmagan bildirişnomalar yõq",
+      "emptyUnreadText": "Barça bildirişnomalar õqilgan.",
       "notFound": "Bildirişnoma topilmadi",
       "kinds": {
         "ticket_created": "SUP-{number} murojaati yaratildi",
@@ -842,7 +847,8 @@
       }
     },
     "footer": {
-      "support": "Qõllab-quvvatlaş: <address></address>"
+      "support": "Qõllab-quvvatlaş: <address></address>",
+      "label": "Qõllab-quvvatlaş kontaktlari"
     },
     "solution": {
       "module": "Modul: {module}",
@@ -8807,7 +8813,8 @@
         "placeholder": "Masalan: smenani qanday yopiş",
         "submit": "Topiş",
         "suggestions": "Takliflar",
-        "tooShort": "Kamida {min} ta belgi kiriting."
+        "tooShort": "Kamida {min} ta belgi kiriting.",
+        "clear": "Maydonni tozalaş"
       },
       "page": {
         "title": "Yordam bõyiça qidiruv",
@@ -8837,7 +8844,9 @@
             "other": "{n} ta maqola topildi."
           }
         },
-        "updated": "yangilangan {date}"
+        "updated": "yangilangan {date}",
+        "sections": "Bõlim",
+        "allSections": "Barça bõlimlar"
       }
     },
     "answer": {

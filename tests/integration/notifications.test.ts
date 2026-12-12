@@ -43,6 +43,23 @@ test('уведомление видит и отмечает только адр�
   expect(others.rows[0].n).toBe(0);
 });
 
+test('отбор "Непрочитанные" скрывает прочитанные и листается (U2-6, решение 0389)', async () => {
+  await markRead(f.aUser.actor, 'all');
+  await notifyAUser();
+  await notifyAUser('ticket_status');
+  const [newest, older] = await listNotifications(f.aUser.actor, { unread: true });
+  expect(newest).toBeDefined();
+  expect(older).toBeDefined();
+  await markRead(f.aUser.actor, [newest!.notificationId]);
+  const unread = await listNotifications(f.aUser.actor, { unread: true });
+  expect(unread.map((n) => n.notificationId)).toEqual([older!.notificationId]);
+  expect(unread.every((n) => n.readOn === null)).toBe(true);
+  // Без отбора прочитанное остаётся в списке.
+  expect((await listNotifications(f.aUser.actor, {})).some((n) => n.notificationId === newest!.notificationId)).toBe(true);
+  // Следующая страница после последнего непрочитанного пуста и тоже без прочитанных.
+  expect(await listNotifications(f.aUser.actor, { unread: true, before: older!.notificationId })).toEqual([]);
+});
+
 test('счётчик непрочитанных и "Прочитать все"', async () => {
   const before = await unreadCount(f.aUser.actor);
   await notifyAUser();

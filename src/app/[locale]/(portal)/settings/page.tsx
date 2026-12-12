@@ -19,6 +19,8 @@ import { reauthAction, revokeOtherSessionsAction, revokeSessionAction, saveClien
 import { ChannelsSection } from './ChannelsSection';
 import { EmailSection } from './EmailSection';
 import { firstParam } from '@/lib/search-params';
+import { signOutAction } from '@/app/[locale]/session-actions';
+import { Button } from '@/ui/components/button';
 import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.nav.profile');
@@ -103,6 +105,12 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
           {sessionStatus === 'not_found' && <Alert tone="danger">{t('common.sessions.notFound')}</Alert>}
           {sessionStatus === 'stale' && <ReauthNotice text={t('common.sessions.stale')} label={t('client.settings.reauth')} next={here} action={reauthAction} />}
           <SessionsList items={items} labels={labels} revoke={revokeSessionAction} revokeOthers={revokeOtherSessionsAction} />
+          {/* Выход с этого устройства прямо из профиля, как в меню пользователя (план U2, шаг U2-6в; холст, П8). */}
+          <form action={signOutAction} data-profile-sign-out="" className="border-t border-border pt-4">
+            <Button type="submit" variant="secondary">
+              {t('common.userMenu.signOut')}
+            </Button>
+          </form>
         </CardContent>
       </Card>
     </>

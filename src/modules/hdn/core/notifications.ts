@@ -69,7 +69,12 @@ export async function unreadCountTx(actor: PersonActor): Promise<number> {
  * Страница уведомлений. before: идентификатор последней показанной строки (следующая страница начинается сразу за
  * ней, строки с одинаковым временем не теряются; M4, мелкое 10) или время, как в прежних ссылках.
  */
-export async function listNotificationsTx(actor: PersonActor, before: Date | { afterId: string } | null): Promise<NotificationRow[]> {
+// unread: только непрочитанные, отбор "Непрочитанные" на странице уведомлений (U2-6, решение 0389).
+export async function listNotificationsTx(
+  actor: PersonActor,
+  before: Date | { afterId: string } | null,
+  unread = false,
+): Promise<NotificationRow[]> {
   const cursor =
     before === null
       ? undefined
@@ -80,7 +85,7 @@ export async function listNotificationsTx(actor: PersonActor, before: Date | { a
     tx
       .select()
       .from(notifications)
-      .where(and(eq(notifications.userId, actor.userId), cursor))
+      .where(and(eq(notifications.userId, actor.userId), cursor, unread ? isNull(notifications.readOn) : undefined))
       .orderBy(desc(notifications.createdOn), desc(notifications.notificationId))
       .limit(PAGE),
   );

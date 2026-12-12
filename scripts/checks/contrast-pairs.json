@@ -54,5 +54,9 @@
   { "name": "основной текст на жёлтой подложке предупреждения", "fg": "foreground", "bg": "warning-bg" },
   { "name": "ошибка на карточке", "fg": "destructive-on-bg", "bg": "card" },
   { "name": "ошибка на фоне страницы", "fg": "destructive-on-bg", "bg": "background" },
-  { "name": "кольцо фокуса на шапке (нетекстовый контраст, WCAG 1.4.11)", "fg": "ring", "bg": "header", "min": 3 }
+  { "name": "кольцо фокуса на шапке (нетекстовый контраст, WCAG 1.4.11)", "fg": "ring", "bg": "header", "min": 3 },
+  { "name": "рамка поля ввода на карточке (план U2, U2-6; WCAG 1.4.11)", "fg": "input", "bg": "card", "min": 3 },
+  { "name": "рамка поля ввода на фоне страницы (план U2, U2-6; WCAG 1.4.11)", "fg": "input", "bg": "background", "min": 3 },
+  { "name": "кольцо фокуса на карточке (план U2, U2-6)", "fg": "ring", "bg": "card", "min": 3 },
+  { "name": "кольцо фокуса на фоне страницы (план U2, U2-6)", "fg": "ring", "bg": "background", "min": 3 }
 ]

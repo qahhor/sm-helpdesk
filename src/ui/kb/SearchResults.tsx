@@ -48,6 +48,8 @@ export type SearchResultsLabels = {
   /** Шаблон "обновлено {date}" строки выдачи. */
   updated: string;
   empty: { title: string; text: string };
+  /** Отбор найденного по разделам (план U2, шаг U2-6б): подпись группы чипов и "Все разделы". */
+  sections?: { label: string; all: string };
   /** note: "Нужен вход в кабинет Smartup" под кнопкой посетителя открытой справки. */
   ask: { title: string; button: string; note: string };
   /** "Тез готовит ответ" и пояснение под ним. */
@@ -238,18 +240,9 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
       {results.state === 'done' &&
         (results.articles.length > 0 ? (
           // Статьи карточкой с подписью внутри, как "Популярное" (план U2, шаг U2-5г; холст, метка П3).
-          <section aria-labelledby="kb-search-articles" className="flex flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline">
-            <SectionLabel id="kb-search-articles" className="px-2">
-              {labels.articles} ({results.articles.length})
-            </SectionLabel>
-            <ul className="flex flex-col" data-testid="kb-search-articles">
-              {results.articles.map((card) => (
-                <li key={card.number} className="min-w-0">
-                  <ResultRow card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />
-                </li>
-              ))}
-            </ul>
-          </section>
+          <FoundArticles articles={results.articles} labels={labels}>
+            {(card) => <ResultRow card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />}
+          </FoundArticles>
         ) : (
           <div data-testid="kb-search-empty">
             {/* Пустой экран: крупный Тез "крылья сложены", на экране он один (ТЗ 8.13, UX-B-04; план KB1, решение 3). */}
@@ -277,6 +270,60 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
         </section>
       )}
     </div>
+  );
+}
+
+/** Разделы найденных статей по порядку первого появления, без пустых и повторов (план U2, шаг U2-6б). */
+export function sectionsOf(articles: readonly KbCard[]): string[] {
+  return [...new Set(articles.map((card) => card.section).filter((section): section is string => section !== null))];
+}
+
+/**
+ * Чипы отбора по разделам над найденными статьями (план U2, шаг U2-6б; холст, лист UX раздел 5). Отбор идёт по уже
+ * найденному, без нового запроса. Раздел один или ни одного: чипов нет.
+ */
+export function SectionChips({ sections, selected, labels, onSelect }: { sections: string[]; selected: string | null; labels: { label: string; all: string }; onSelect: (section: string | null) => void }) {
+  if (sections.length < 2) return null;
+  const chip = (on: boolean) =>
+    cn(
+      'inline-flex min-h-control-small shrink-0 items-center rounded-chip px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      on ? 'bg-selected font-semibold text-selected-foreground' : 'bg-card text-secondary-foreground shadow-hairline hover:bg-card-soft',
+    );
+  return (
+    <div role="group" aria-label={labels.label} className="flex flex-wrap gap-1.5 px-2" data-testid="kb-search-sections">
+      <button type="button" aria-pressed={selected === null} className={chip(selected === null)} onClick={() => onSelect(null)}>
+        {labels.all}
+      </button>
+      {sections.map((section) => (
+        <button key={section} type="button" aria-pressed={selected === section} className={chip(selected === section)} onClick={() => onSelect(section)}>
+          {section}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Найденные статьи карточкой с подписью внутри, как "Популярное" (план U2, шаг U2-5г; холст, метка П3), с отбором по разделам. */
+function FoundArticles({ articles, labels, children }: { articles: KbCard[]; labels: SearchResultsLabels; children: (card: KbCard) => ReactNode }) {
+  const [section, setSection] = useState<string | null>(null);
+  const sections = sectionsOf(articles);
+  // Выбранного раздела больше нет в выдаче (новый запрос): показываются все статьи.
+  const current = section !== null && sections.includes(section) ? section : null;
+  const shown = current === null ? articles : articles.filter((card) => card.section === current);
+  return (
+    <section aria-labelledby="kb-search-articles" className="flex flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline">
+      <SectionLabel id="kb-search-articles" className="px-2">
+        {labels.articles} ({articles.length})
+      </SectionLabel>
+      {labels.sections && <SectionChips sections={sections} selected={current} labels={labels.sections} onSelect={setSection} />}
+      <ul className="flex flex-col" data-testid="kb-search-articles">
+        {shown.map((card) => (
+          <li key={card.number} className="min-w-0">
+            {children(card)}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -10,7 +10,7 @@ import type { SearchResultsLabels } from './SearchResults';
 
 export async function searchBoxLabels(): Promise<SearchBoxLabels> {
   const t = await getTranslations('kb.search.box');
-  return { label: t('label'), placeholder: t('placeholder'), submit: t('submit'), suggestions: t('suggestions'), tooShort: t('tooShort', { min: KB_QUERY_MIN }) };
+  return { label: t('label'), placeholder: t('placeholder'), submit: t('submit'), suggestions: t('suggestions'), tooShort: t('tooShort', { min: KB_QUERY_MIN }), clear: t('clear') };
 }
 
 export async function searchResultsLabels(): Promise<SearchResultsLabels> {
@@ -26,6 +26,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     preparing: t('preparing'),
     failed: t('failed'),
     articles: t('articles'),
+    sections: { label: t('sections'), all: t('allSections') },
     // Шаблоны с {date} и {n}: значения подставляет браузер (число и дата известны только там).
     updated: t.raw('updated') as string,
     empty: { title: t('empty.title'), text: t('empty.text') },

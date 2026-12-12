@@ -1,6 +1,6 @@
 'use client';
 
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/i18n/locales';
@@ -15,7 +15,8 @@ import { KB_QUERY_MAX, KB_QUERY_MIN, type KbSuggestion, type KbZone, readSuggest
 // Подсказки (mode=suggest) это заголовки статей, видимых спрашивающему; выбор подсказки открывает статью. "Найти"
 // ведёт на страницу поиска с запросом в ?q=. Без скриптов форма работает обычным переходом GET.
 
-export type SearchBoxLabels = { label: string; placeholder: string; submit: string; suggestions: string; tooShort: string };
+/** clear: подпись кнопки очистки поля (план U2, шаг U2-6б); без неё кнопки нет. */
+export type SearchBoxLabels = { label: string; placeholder: string; submit: string; suggestions: string; tooShort: string; clear?: string };
 
 const SUGGEST_DELAY_MS = 200;
 
@@ -182,8 +183,29 @@ export function SearchBox({
             setFocused(true);
             setOpen(items.length > 0);
           }}
-          className={hero ? 'h-search-hero border-0 bg-transparent ps-12 font-medium focus-visible:ring-0' : 'ps-9'}
+          className={cn(
+            hero ? 'h-search-hero border-0 bg-transparent ps-12 font-medium focus-visible:ring-0' : 'ps-9',
+            // Значок очистки браузера мелкий и есть не везде: вместо него своя кнопка 44 px (план U2, шаг U2-6б).
+            labels.clear && 'pe-11 [&::-webkit-search-cancel-button]:appearance-none',
+          )}
         />
+        {labels.clear && value !== '' && (
+          <button
+            type="button"
+            data-search-clear=""
+            aria-label={labels.clear}
+            title={labels.clear}
+            onClick={() => {
+              setValue('');
+              setTyped(false);
+              setShowLengthError(false);
+              inputRef.current?.focus();
+            }}
+            className="absolute end-0 top-1/2 inline-flex size-control-small -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
         <ul
           id={listId}
           role="listbox"

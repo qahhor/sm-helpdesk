@@ -286,9 +286,10 @@ test('скелетоны главной, списка обращений, обр
 
 // --- Подвал кабинета ---
 
-test('линия подвала кабинета на всю ширину сетки, текст в ширину чтения', () => {
+test('линия подвала кабинета во всю ширину, ссылки по сетке (решение 0389 уточняет 0306: полоса как в справке)', () => {
   const shell = read('src/ui/shell/client/ClientShell.tsx');
   const footer = shell.slice(shell.indexOf('<footer'), shell.indexOf('</footer>'));
-  expect(footer).toMatch(/<div className="border-t border-border pt-4">/);
+  expect(footer).toMatch(/className="[^"]*w-full border-t border-border bg-card/);
+  expect(footer).toMatch(/<nav [^>]*className="mx-auto w-full max-w-client px-4/);
   expect(footer).not.toMatch(/max-w-client-text[^"]*border-t|border-t[^"]*max-w-client-text/);
 });

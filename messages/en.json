@@ -183,6 +183,11 @@
       "markAll": "Mark all as read",
       "unread": "New",
       "more": "Show more",
+      "filterLabel": "Which notifications to show",
+      "filterAll": "All",
+      "filterUnread": "Unread",
+      "emptyUnread": "No unread notifications",
+      "emptyUnreadText": "You have read all notifications.",
       "notFound": "Notification not found",
       "kinds": {
         "ticket_created": "Request SUP-{number} created",
@@ -842,7 +847,8 @@
       }
     },
     "footer": {
-      "support": "Support: <address></address>"
+      "support": "Support: <address></address>",
+      "label": "Support contacts"
     },
     "solution": {
       "module": "Module: {module}",
@@ -8807,7 +8813,8 @@
         "placeholder": "For example: how to close a shift",
         "submit": "Search",
         "suggestions": "Suggestions",
-        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}."
+        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}.",
+        "clear": "Clear the field"
       },
       "page": {
         "title": "Search help",
@@ -8837,7 +8844,9 @@
             "other": "Found {n} articles."
           }
         },
-        "updated": "updated {date}"
+        "updated": "updated {date}",
+        "sections": "Section",
+        "allSections": "All sections"
       }
     },
     "answer": {

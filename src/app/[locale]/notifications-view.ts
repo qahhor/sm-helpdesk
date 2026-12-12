@@ -42,7 +42,32 @@ export async function bellLabels() {
 }
 
 /** Следующая страница списка: время последнего уведомления страницы. */
-export function moreHrefOf(path: string, rows: NotificationRow[], pageSize: number): string | null {
+export function moreHrefOf(path: string, rows: NotificationRow[], pageSize: number, unread = false): string | null {
   const last = rows[rows.length - 1];
-  return rows.length >= pageSize && last ? `${path}?before=${encodeURIComponent(last.notificationId)}` : null;
+  const show = unread ? 'show=unread&' : '';
+  return rows.length >= pageSize && last ? `${path}?${show}before=${encodeURIComponent(last.notificationId)}` : null;
+}
+
+/** Отбор "Все / Непрочитанные" (U2-6, решение 0389): show=unread в адресе, работает без скриптов. */
+export function isUnreadView(show: string | undefined): boolean {
+  return show === 'unread';
+}
+
+export async function notificationFilter(base: '/notifications' | '/agent/notifications', unread: boolean) {
+  const t = await getTranslations('common.notifications');
+  return {
+    label: t('filterLabel'),
+    items: [
+      { key: 'all', href: base, label: t('filterAll'), active: !unread },
+      { key: 'unread', href: `${base}?show=unread`, label: t('filterUnread'), active: unread },
+    ],
+  };
+}
+
+/** Пустой отбор "Непрочитанные" говорит, что всё прочитано, а не что уведомлений нет. */
+export async function notificationLabelsFor(unread: boolean) {
+  const labels = await notificationLabels();
+  if (!unread) return labels;
+  const t = await getTranslations('common.notifications');
+  return { ...labels, empty: t('emptyUnread'), emptyText: t('emptyUnreadText') };
 }

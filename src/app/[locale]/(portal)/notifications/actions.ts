@@ -22,8 +22,10 @@ export async function openClientNotificationAction(formData: FormData): Promise<
   redirect(row?.ticketNumber ? `/${locale}/tickets/SUP-${row.ticketNumber}` : `/${locale}/notifications`);
 }
 
-export async function markAllClientAction(): Promise<void> {
+// Отбор "Непрочитанные" после "Прочитать все" остаётся (U2-6, решение 0389): страница скажет "Непрочитанных нет".
+export async function markAllClientAction(formData?: FormData): Promise<void> {
   const client = await requireClientActor();
   await markRead(client.actor, 'all');
-  redirect(`/${await getLocale()}/notifications`);
+  const show = formData?.get('show') === 'unread' ? '?show=unread' : '';
+  redirect(`/${await getLocale()}/notifications${show}`);
 }

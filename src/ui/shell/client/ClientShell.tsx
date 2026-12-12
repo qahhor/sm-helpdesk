@@ -11,6 +11,7 @@ import { BottomNav } from './BottomNav';
 import { CLIENT_NAV, type ClientNavItem } from './nav-config';
 import { TopNav } from './TopNav';
 import { OfflineNotice } from '@/ui/components/OfflineNotice';
+import { FooterLinks } from '@/ui/reader/ReaderFooter';
 
 /**
  * Оболочка кабинета клиента: сначала телефон (ТЗ 8.1).
@@ -27,6 +28,7 @@ export async function ClientShell({
   bell,
   chat,
   support,
+  policy = false,
 }: {
   children: ReactNode;
   org?: ReactNode;
@@ -34,8 +36,10 @@ export async function ClientShell({
   bell?: ReactNode;
   /** Значок "Чат с поддержкой" в шапке (план U1, решение 4): строит раскладка кабинета. */
   chat?: ReactNode;
-  /** Показываемый адрес поддержки (решение 23 вехи M4): подвал кабинета. Не задан: подвала нет. */
+  /** Показываемый адрес поддержки (решение 23 вехи M4): первый пункт подвала. Не задан: пункта нет. */
   support?: string | null;
+  /** Утверждена политика обработки данных: ссылка на неё в подвале (решение 0017). */
+  policy?: boolean;
 }) {
   const t = await getTranslations();
   const items: ClientNavItem[] = CLIENT_NAV.map(({ key, href }) => ({ key, href, label: t(`client.nav.${key}`) }));
@@ -86,27 +90,42 @@ export async function ClientShell({
         id="main"
         className={cn(
           'mx-auto flex w-full max-w-client flex-1 flex-col gap-6 px-4 pt-6 [&>*:not([data-wide])]:max-w-client-text',
-          support ? 'pb-6' : 'pb-24 tablet:pb-8',
+          'pb-6',
         )}
       >
         {children}
       </main>
-      {support && (
-        // Линия подвала на всю ширину сетки кабинета, текст в ширину чтения (решение 0306).
-        <footer className="mx-auto w-full max-w-client px-4 pb-24 text-sm text-secondary-foreground tablet:pb-8">
-          <div className="border-t border-border pt-4">
-            <p className="max-w-client-text">
-              {t.rich('client.footer.support', {
-                address: () => (
-                  <a href={`mailto:${support}`} className="text-link underline underline-offset-2">
-                    {support}
-                  </a>
-                ),
-              })}
-            </p>
-          </div>
-        </footer>
-      )}
+      {/* Подвал как в справке (план U2, шаг U2-6д; решение 0389): полоса на фоне карточки во всю ширину, ссылки по сетке
+          кабинета (решение 0306). На телефоне полоса стоит над нижним меню, а не под ним. */}
+      <footer
+        data-testid="client-footer"
+        className="mb-[calc(var(--spacing-nav-tab)+env(safe-area-inset-bottom))] w-full border-t border-border bg-card py-2 tablet:mb-0"
+      >
+        <nav aria-label={t('client.footer.label')} className="mx-auto w-full max-w-client px-4 text-sm text-secondary-foreground">
+          <FooterLinks
+            locale={(await getLocale()) as Locale}
+            policy={policy}
+            labels={{
+              phoneLabel: t('kbReader.footer.phoneLabel'),
+              phone: t('kbReader.footer.phone'),
+              site: t('kbReader.footer.site'),
+              privacy: t('common.legal.privacy'),
+              releases: t('releaseReader.title'),
+            }}
+            first={
+              support
+                ? t.rich('client.footer.support', {
+                    address: () => (
+                      <a href={`mailto:${support}`} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
+                        {support}
+                      </a>
+                    ),
+                  })
+                : null
+            }
+          />
+        </nav>
+      </footer>
       <BottomNav items={items} label={navLabel} />
     </div>
   );

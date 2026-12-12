@@ -183,6 +183,11 @@
       "markAll": "Прочитать все",
       "unread": "Новое",
       "more": "Показать ещё",
+      "filterLabel": "Какие уведомления показать",
+      "filterAll": "Все",
+      "filterUnread": "Непрочитанные",
+      "emptyUnread": "Непрочитанных нет",
+      "emptyUnreadText": "Все уведомления прочитаны.",
       "notFound": "Уведомление не найдено",
       "kinds": {
         "ticket_created": "Обращение SUP-{number} создано",
@@ -842,7 +847,8 @@
       }
     },
     "footer": {
-      "support": "Поддержка: <address></address>"
+      "support": "Поддержка: <address></address>",
+      "label": "Контакты поддержки"
     },
     "solution": {
       "module": "Модуль: {module}",
@@ -8807,7 +8813,8 @@
         "placeholder": "Например: как закрыть смену",
         "submit": "Найти",
         "suggestions": "Подсказки",
-        "tooShort": "Введите хотя бы {min, plural, one {# символ} few {# символа} many {# символов} other {# символа}}."
+        "tooShort": "Введите хотя бы {min, plural, one {# символ} few {# символа} many {# символов} other {# символа}}.",
+        "clear": "Очистить поле"
       },
       "page": {
         "title": "Поиск по справке",
@@ -8837,7 +8844,9 @@
             "other": "Найдено {n} статьи."
           }
         },
-        "updated": "обновлено {date}"
+        "updated": "обновлено {date}",
+        "sections": "Раздел",
+        "allSections": "Все разделы"
       }
     },
     "answer": {

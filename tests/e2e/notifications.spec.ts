@@ -72,3 +72,37 @@ test('каналы уведомлений: без Telegram почту о сво�
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Письма о своих обращениях выключаются, только если Telegram привязан');
   await expect(ownEmail()).toBeChecked();
 });
+
+test('отбор "Непрочитанные" скрывает прочитанное, "Все" возвращает (U2-6, решение 0389)', async ({ page }) => {
+  const client = await freshClient(page);
+  const [ticket] = await dbRows<{ ticket_id: string; number: string }>(
+    `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source)
+     values ($1, $2, 'question', 'minor', 'p3', 'org', 'Отбор уведомлений', 'Проверка отбора', 'ru', 'portal') returning ticket_id, number`,
+    [client.orgId, client.userId],
+  );
+  if (!ticket) throw new Error('обращение не создано');
+  const payload = JSON.stringify({ number: Number(ticket.number) });
+  await dbRows(
+    `insert into hdn_notifications (org_id, user_id, ticket_id, kind, payload, read_on) values
+     ($1, $2, $3, 'ticket_reply', $4, null), ($1, $2, $3, 'ticket_status', $4, now())`,
+    [client.orgId, client.userId, ticket.ticket_id, payload],
+  );
+  await page.goto('/ru/notifications');
+  const filter = page.getByRole('navigation', { name: 'Какие уведомления показать' });
+  await expect(filter.getByRole('link', { name: 'Все' })).toHaveAttribute('aria-current', 'page');
+  const reply = page.getByRole('button', { name: new RegExp(`Ответ по обращению SUP-${ticket.number}`) });
+  const status = page.getByRole('button', { name: new RegExp(`Новости по обращению SUP-${ticket.number}`) });
+  await expect(status).toBeVisible();
+  await filter.getByRole('link', { name: 'Непрочитанные' }).click();
+  await expect(page).toHaveURL(/\/ru\/notifications\?show=unread$/);
+  await expect(filter.getByRole('link', { name: 'Непрочитанные' })).toHaveAttribute('aria-current', 'page');
+  await expect(reply).toBeVisible();
+  await expect(status).toHaveCount(0);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  // Прочитать все: отбор пуст и говорит об этом, а не "уведомлений пока нет".
+  await page.getByRole('button', { name: 'Прочитать все' }).click();
+  await expect(page.getByText('Непрочитанных нет')).toBeVisible();
+  await filter.getByRole('link', { name: 'Все' }).click();
+  await expect(status).toBeVisible();
+});

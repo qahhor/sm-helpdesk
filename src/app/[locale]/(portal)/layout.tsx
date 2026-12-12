@@ -26,7 +26,8 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
   const client = await requireClientActor();
   // Вышла новая редакция политики обработки данных: сначала короткий шаг о ней (решение 0017).
   // Адрес страницы сохраняется: после шага человек попадает туда, куда шёл.
-  if (needsPolicyNotice(client.user, await getPolicyVersion())) redirect(await policyNoticePath());
+  const policyVersion = await getPolicyVersion();
+  if (needsPolicyNotice(client.user, policyVersion)) redirect(await policyNoticePath());
   // Независимые чтения оболочки параллельно (аудит удобства 06.12.2026, П9; решение 0319): раньше они шли друг за
   // другом прямо в разметке.
   const [t, orgs, whatsapp, support, chatEnabled, unread, bell, storedTimeZone] = await Promise.all([
@@ -49,6 +50,7 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
   return (
     <ClientShell
       support={support}
+      policy={policyVersion !== null}
       // Чат с поддержкой (веха C3; решение 0292): значок только организации, которой чат включён (решение 0304).
       chat={<ChatLink label={t('client.chat.title')} enabled={chatEnabled} />}
       bell={<NotificationBell href="/notifications" initialCount={unread} labels={bell} refresh={clientUnreadAction} />}

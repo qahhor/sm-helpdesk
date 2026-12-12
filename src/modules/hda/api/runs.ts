@@ -43,3 +43,30 @@ export async function kbAnswerRunsSince(system: SystemActor, since: Date): Promi
   );
   return { total: row?.total ?? 0, failed: row?.failed ?? 0 };
 }
+
+/** Срок хранения журнала вызовов AI, месяцев (решение 0334). Тот же срок стоит в политике базы (миграция 0310). */
+export const AI_RUNS_RETENTION_MONTHS = 13;
+
+/**
+ * Ночная очистка журнала вызовов AI (план DB1, задача DB1-6; решение 0334): вызовы старше срока, пачками, чтобы не
+ * держать долгую блокировку. Вызов, отмеченный неверным и ещё не разобранный, остаётся до разбора. Более свежий вызов
+ * не удалит и ошибочный вызов: его не пускает политика базы. Возвращает число удалённых вызовов.
+ */
+export async function cleanupAiRuns(system: SystemActor, now: Date = new Date()): Promise<number> {
+  if (system?.type !== 'system') throw new Error('hda: журнал вызовов чистит только система');
+  const before = new Date(now);
+  before.setUTCMonth(before.getUTCMonth() - AI_RUNS_RETENTION_MONTHS);
+  let total = 0;
+  for (let batch = 0; batch < 100; batch++) {
+    const removed = await withActor(system, (tx) =>
+      tx.execute(sql`delete from hda_runs where run_id in (
+        select run_id from hda_runs
+         where created_on < ${before.toISOString()}::timestamptz and (flagged_by is null or review_result is not null)
+         limit 5000)`),
+    );
+    const count = removed.rowCount ?? 0;
+    total += count;
+    if (count < 5000) break;
+  }
+  return total;
+}

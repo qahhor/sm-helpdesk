@@ -220,7 +220,7 @@
  * Слой 3. Размеры, скругления, шрифт, точки перелома
  * ------------------------------------------------------------------------- */
 @theme {
-  --font-sans: "Montserrat", system-ui, sans-serif;
+  --font-sans: "Montserrat", "Montserrat Fallback", system-ui, sans-serif;
 
   --text-base: 14px;
   --text-base--line-height: 1.35;

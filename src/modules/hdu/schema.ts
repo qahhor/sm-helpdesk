@@ -84,6 +84,9 @@ export const organizations = pgTable('hdu_organizations', {
   contractEndsOn: date('contract_ends_on', { mode: 'string' }),
   // Чат с поддержкой включён организации (миграция 0300, решение 0304). По умолчанию выключен.
   isChatEnabled: boolean('is_chat_enabled').notNull().default(false),
+  // Справка под клиента (миграция 0324, решение 0344): модули и версия Smartup организации.
+  smartupModuleIds: uuid('smartup_module_ids').array().notNull().default(sql`'{}'`),
+  smartupVersion: text('smartup_version'),
 });
 
 /** Кто в какой организации состоит. */

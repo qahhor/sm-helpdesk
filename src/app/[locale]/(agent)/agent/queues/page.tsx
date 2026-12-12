@@ -17,6 +17,7 @@ import {
   queueSidebar,
   searchAllHref,
   QUEUE_KEYS,
+  queueKeysFor,
   type QueueRow,
   type QueueTarget,
   TICKET_SOURCES,
@@ -103,7 +104,10 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations('agent');
   const c = await getTranslations('common');
   const params = await searchParams;
-  const location = readQueueLocation(params);
+  // Очереди по роли (EXT1-5, решение 0348): у продаж начальная очередь "Продажи", чужая очередь в адресе ведёт в неё.
+  const keys = queueKeysFor(staff.actor.staffRole);
+  const fallback = keys[0] === 'sales' ? 'sales' : 'new';
+  const location = readQueueLocation(keys.some((key) => key === params.queue) ? params : { ...params, queue: undefined }, fallback);
   const { queue, sort, q, tag, priority, status, assignee, channel, org, page, after } = location;
   const orgQuery = org ? '' : (params.orgq?.trim().slice(0, 100) ?? '');
   const filtered = hasQueueFilters(location);
@@ -408,7 +412,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
 /** Колонка очередей со счётчиками и сохранёнными списками: своя граница, строки её не ждут. */
 async function QueueAside({ staff, location }: { staff: StaffContext; location: Location }) {
   const { counts, filters, unidentified } = await queueSidebar(staff);
-  return <QueueNav location={location} counts={counts} filters={filters} unidentified={unidentified} />;
+  return <QueueNav location={location} keys={queueKeysFor(staff.actor.staffRole)} counts={counts} filters={filters} unidentified={unidentified} />;
 }
 
 /** Счёт "N из M" в панели отбора: приходит вместе со списком. */

@@ -12,7 +12,7 @@ import { cn } from '@/ui/cn';
 export function TableFrame({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     // Прокручиваемая область получает фокус, чтобы её можно было листать клавишами (WCAG 2.1.1). relative: скрытые
-    // подписи заголовков (sr-only, position absolute) остаются внутри прокрутки и не раздвигают страницу на телефоне.
+    // подписи (sr-only, absolute) остаются внутри прокрутки и не раздвигают страницу (план TQ1, задача Г; решение 0390).
     <div role="region" aria-label={label} tabIndex={0} className={cn('relative overflow-x-auto rounded-card border border-border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
       {children}
     </div>

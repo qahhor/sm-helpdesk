@@ -1191,7 +1191,8 @@
         "phoneSaved": "The phone number is saved.",
         "phoneCleared": "The phone number is removed.",
         "chatEnabled": "Chat with support is on.",
-        "chatDisabled": "Chat with support is off."
+        "chatDisabled": "Chat with support is off.",
+        "smartupSaved": "Smartup modules and version saved."
       },
       "settingsTitle": "Organization settings",
       "categoryLabel": "Client category",
@@ -1278,7 +1279,20 @@
       },
       "info": "Details",
       "ticketsCaption": "Tickets of the organization, newest first",
-      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here."
+      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here.",
+      "smartup": {
+        "title": "Client's Smartup",
+        "text": "Smartup modules and version the organization uses. Help in the cabinet and widget shows articles for these modules first and marks whether an article fits the client's version.",
+        "modules": "Modules",
+        "noModules": "The module list is empty.",
+        "hint": "From tickets of the last {days} days: {list}.",
+        "hintItem": "{name} ({count})",
+        "hintNone": "No module was set in the organization's tickets in the last {days} days.",
+        "version": "Smartup version",
+        "versionPlaceholder": "5.12",
+        "versionHint": "As in help articles: 5.12 or 5.12.3. Leave empty if the version is unknown.",
+        "save": "Save"
+      }
     },
     "settings": {
       "title": "Settings",
@@ -1504,7 +1518,8 @@
           "agent_l2": "Second line",
           "care": "Customer Care",
           "product": "Product",
-          "admin": "Portal administrator"
+          "admin": "Portal administrator",
+          "sales": "Sales"
         },
         "lead": "line lead",
         "self": "you",
@@ -1753,7 +1768,8 @@
             "ai_consent_recorded": "AI processing consent recorded",
             "ai_disabled": "AI processing turned off for the organization",
             "contract_end_set": "Contract end date changed",
-            "chat_changed": "Chat with support turned on or off"
+            "chat_changed": "Chat with support turned on or off",
+            "smartup_saved": "Organization's Smartup modules and version changed"
           },
           "member": {
             "joined": "Member added",
@@ -2068,7 +2084,8 @@
             "import_finished": "Knowledge base import finished",
             "import_interrupted": "Knowledge base import interrupted",
             "import_item_processed": "Import material processed",
-            "media_imported": "Image quarantine entry created"
+            "media_imported": "Image quarantine entry created",
+            "help_site_changed": "Space help site changed"
           },
           "channel": {
             "account_created": "Channel connected",
@@ -2179,7 +2196,8 @@
           "replaced": "replaced",
           "not_sent": "event not sent",
           "rows": "Rows",
-          "filters": "Filters"
+          "filters": "Filters",
+          "sales": "Sales"
         },
         "group": "Section",
         "allGroups": "All sections",
@@ -2221,13 +2239,21 @@
           "field": "{priority}, minutes",
           "hint": "Empty: {minutes} min, same as the first response time."
         },
+        "sales": {
+          "title": "Sales first response",
+          "intro": "How many working minutes sales have for the first response to a request in the sales line. Live chat and callbacks keep their own deadlines.",
+          "field": "Minutes, 1 to 480",
+          "hint": "Default: {minutes} min.",
+          "save": "Save sales deadline"
+        },
         "save": "Save",
         "done": {
           "policy": "Targets saved",
           "calendar": "Working hours saved",
           "holidays": "Holidays and special days saved",
           "pickup": "The pick up time is saved",
-          "timings": "Reminder deadlines saved"
+          "timings": "Reminder deadlines saved",
+          "sales": "Sales first response deadline saved"
         },
         "errors": {
           "forbidden": "Only an administrator can change targets",
@@ -3693,13 +3719,17 @@
             "partners": "Partners"
           },
           "queue": "Queue for new requests",
+          "queueHint": "Choosing the \"Sales\" purpose sends new requests to the Sales queue and turns AI off. You can change both afterwards.",
           "ai": "AI answers",
           "aiHint": "When off, a messenger request waits for an agent right away, and the website chat bot only suggests help articles.",
           "save": "Save profile",
           "edit": "Profile",
           "editOf": "Profile of channel {name}",
           "summary": "{purpose}, {queue}",
-          "aiOff": "AI off"
+          "aiOff": "AI off",
+          "helpSite": "Help site",
+          "helpSiteMain": "Main help",
+          "helpSiteHint": "The chat bot searches and answers only from this help site."
         }
       },
       "groups": {
@@ -3732,6 +3762,7 @@
         "new": "New",
         "mine": "Mine",
         "l2": "Second line",
+        "sales": "Sales",
         "waiting": "Waiting for client",
         "development": "In development",
         "breached": "Overdue",
@@ -3994,7 +4025,9 @@
         "callOut": "{actor}: outgoing call",
         "callLength": "{minutes} min {seconds} s",
         "missedCall": "Missed call from the client",
-        "callSeconds": "{seconds} s"
+        "callSeconds": "{seconds} s",
+        "toSales": "{actor}: transferred to sales. {explanation}",
+        "fromSales": "{actor}: transferred from sales to support. {explanation}"
       },
       "ruleActions": {
         "set_queue": "queue {to}",
@@ -4043,7 +4076,8 @@
       "lines": {
         "l1": "First line",
         "l2": "Second line",
-        "care": "Customer Care"
+        "care": "Customer Care",
+        "sales": "Sales"
       },
       "types": {
         "bug": "Bug",
@@ -4151,7 +4185,9 @@
           "problem_linked": "The request is linked to the known problem",
           "problem_unlinked": "The request is unlinked from the known problem",
           "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
-          "closed_on_request": "The request is closed at the client request."
+          "closed_on_request": "The request is closed at the client request.",
+          "toSales": "Request transferred to sales",
+          "fromSales": "Request transferred to support"
         },
         "errors": {
           "forbidden": "Your role does not allow this action.",
@@ -4612,6 +4648,20 @@
       "doneLate": "given {time}, late",
       "contextTitle": "Context",
       "contextEmpty": "No context from Smartup.",
+      "salesMove": {
+        "sales": {
+          "open": "Transfer to sales",
+          "title": "Transfer to sales",
+          "explanation": "Note for sales",
+          "submit": "Transfer"
+        },
+        "l1": {
+          "open": "Transfer to support",
+          "title": "Transfer to support",
+          "explanation": "Note for the first line",
+          "submit": "Transfer"
+        }
+      },
       "replyDraft": {
         "intro": "Hello! This solution will likely help.",
         "otherLanguage": "The solution is not available in your language yet, another language is shown.",
@@ -4910,7 +4960,8 @@
           "first": "First line",
           "second": "Second line",
           "development": "Development",
-          "assistant": "AI assistant"
+          "assistant": "AI assistant",
+          "sales": "Sales"
         }
       },
       "breakdown": {
@@ -5063,6 +5114,11 @@
         "hint": "Counts requests created in the period that the assistant handled. First reply time in seconds around the clock: the assistant replies at any time. Spending for the current calendar month in Tashkent time."
       },
       "noProblems": "Without known problems",
+      "line": {
+        "label": "Line",
+        "support": "Support",
+        "sales": "Sales"
+      },
       "hours": "{hours} h",
       "problems": {
         "title": "Known problems",
@@ -6339,7 +6395,8 @@
           "agent_l2": "Second line",
           "care": "Care team",
           "product": "Product",
-          "admin": "Administrator"
+          "admin": "Administrator",
+          "sales": "Sales"
         },
         "languages": {
           "ru": "Russian",
@@ -6462,6 +6519,38 @@
             "conflict_space": "The space has already changed: refresh the page."
           },
           "reauth": "Sign in again"
+        },
+        "helpSite": {
+          "title": "Separate help site",
+          "intro": "A space can be shown as a separate help site, for example for partners: its own home page, search and AI answer over its articles only, its own sitemap and llms.txt. Article addresses do not change.",
+          "needPublic": "A separate help site is available when the space is visible to everyone, including visitors who are not signed in. Change the audience above.",
+          "code": "Help site address",
+          "codeHint": "Latin letters, starting with a letter: 2 to 30 characters, letters, digits and hyphen. The home page will be at an address like {example}.",
+          "accent": "Band colour",
+          "accents": {
+            "brand": "Brand",
+            "blue": "Blue",
+            "green": "Green",
+            "orange": "Orange",
+            "purple": "Purple",
+            "teal": "Teal"
+          },
+          "address": "Help site home:",
+          "create": "Make a separate help site",
+          "save": "Save help site",
+          "remove": "Remove help site",
+          "reauth": "Sign in again",
+          "done": {
+            "saved": "The separate help site is saved and recorded in the audit log.",
+            "removed": "The separate help site is removed: the space articles are back in the main help."
+          },
+          "errors": {
+            "taken": "This address is already used by another help site: nothing was saved.",
+            "forbidden": "Only the space manager can change this.",
+            "stale_session": "Sign in again to make this change.",
+            "invalid_input": "Check the address and colour: nothing was saved. The space must be visible to everyone.",
+            "not_found": "Not found: the page may have changed. Refresh it."
+          }
         }
       },
       "tasks": {
@@ -7118,7 +7207,9 @@
           "codeBlock": "code error error text",
           "details": "collapsible details more",
           "articleLink": "link article",
-          "reusableBlock": "reusable block fragment"
+          "reusableBlock": "reusable block fragment",
+          "tabs": "tabs windows android variant",
+          "columns": "columns side by side compare"
         },
         "view": {
           "articleUnavailable": "Article unavailable",
@@ -7137,7 +7228,12 @@
           "published": "Published: {languages}",
           "notPublished": "Not published yet",
           "emptyHint": "A block can be inserted if it is active and its audience is not narrower than the article audience."
-        }
+        },
+        "tabs": "Tabs",
+        "columns": "Columns",
+        "addTab": "Add tab",
+        "removeTab": "Remove tab",
+        "tabTitle": "Tab title"
       },
       "paste": {
         "dropped": "Images not inserted: {count}. Upload them as files.",
@@ -7769,7 +7865,14 @@
           "links": "Link check"
         }
       },
-      "number": "No. {number}"
+      "number": "No. {number}",
+      "coedit": {
+        "join": "Edit together",
+        "joined": "You are editing together. A block another author is editing stays closed until they finish.",
+        "inArticle": "In the article now: {names}",
+        "busy": "Edited by {name}",
+        "failed": "Could not join the article. Try again."
+      }
     },
     "account": {
       "telegram": {
@@ -8838,7 +8941,11 @@
             "other": "Found {n} articles."
           }
         },
-        "updated": "updated {date}"
+        "updated": "updated {date}",
+        "version": {
+          "yours": "For your version",
+          "newer": "For version {version}"
+        }
       }
     },
     "answer": {
@@ -8982,7 +9089,10 @@
       "copied": "Link to section copied"
     },
     "toHome": "Smartup Help: home",
-    "nav": "Help sections"
+    "nav": "Help sections",
+    "site": {
+      "lead": "Guides and answers for {name}."
+    }
   },
   "kbFeedback": {
     "question": "Was this article helpful?",

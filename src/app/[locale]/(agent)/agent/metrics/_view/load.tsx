@@ -12,7 +12,7 @@ import type { StaffContext } from '@/modules/hdc/api';
 export type MetricsQuery = Record<string, string | string[] | undefined>;
 
 export async function loadMetricsView(staff: StaffContext, query: MetricsQuery) {
-  const input = { period: firstParam(query.period), from: firstParam(query.from), to: firstParam(query.to), noProblems: firstParam(query.noProblems) };
+  const input = { period: firstParam(query.period), from: firstParam(query.from), to: firstParam(query.to), noProblems: firstParam(query.noProblems), line: firstParam(query.line) };
   let view: MetricsView;
   let invalid = false;
   try {
@@ -23,7 +23,9 @@ export async function loadMetricsView(staff: StaffContext, query: MetricsQuery) 
     view = await getMetrics(staff, {});
   }
   const { period, overview } = view;
-  const periodQuery = period.preset === 'custom' ? `period=custom&from=${period.fromDay}&to=${period.toDay}` : `period=${period.preset}`;
+  // Срез продаж (EXT1-5) переходит в ссылки подразделов вместе с периодом.
+  const lineQuery = view.line === 'sales' ? '&line=sales' : '';
+  const periodQuery = (period.preset === 'custom' ? `period=custom&from=${period.fromDay}&to=${period.toDay}` : `period=${period.preset}`) + lineQuery;
   // Пусто, когда в периоде нет ни созданных, ни завершённых обращений: завершённые считаются и без созданных.
   const empty = overview.created === 0 && overview.finished === 0;
   return { view, invalid, input: invalid ? {} : input, periodQuery, empty };

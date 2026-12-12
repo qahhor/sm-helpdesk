@@ -1191,7 +1191,8 @@
         "phoneSaved": "Telefon raqami saqlandi.",
         "phoneCleared": "Telefon raqami olib taşlandi.",
         "chatEnabled": "Qõllab-quvvatlaş bilan çat yoqildi.",
-        "chatDisabled": "Qõllab-quvvatlaş bilan çat õçirib qõyildi."
+        "chatDisabled": "Qõllab-quvvatlaş bilan çat õçirib qõyildi.",
+        "smartupSaved": "Smartup modullari va versiyasi saqlandi."
       },
       "settingsTitle": "Taşkilot sozlamalari",
       "categoryLabel": "Mijoz toifasi",
@@ -1278,7 +1279,20 @@
       },
       "info": "Ma'lumotlar",
       "ticketsCaption": "Taşkilot murojaatlari, yangilari yuqorida",
-      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi."
+      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi.",
+      "smartup": {
+        "title": "Mijozning Smartup tizimi",
+        "text": "Taşkilot foydalanadigan Smartup modullari va versiyasi. Kabinet va vidjetdagi ma'lumotnoma şu modullar maqolalarini birinçi kõrsatadi va maqola mijoz versiyasiga mosligini belgilaydi.",
+        "modules": "Modullar",
+        "noModules": "Modullar ma'lumotnomasi bõş.",
+        "hint": "Sõnggi {days} kundagi murojaatlardan: {list}.",
+        "hintItem": "{name} ({count})",
+        "hintNone": "Sõnggi {days} kunda taşkilot murojaatlarida modul kõrsatilmagan.",
+        "version": "Smartup versiyasi",
+        "versionPlaceholder": "5.12",
+        "versionHint": "Ma'lumotnoma maqolalaridagidek: 5.12 yoki 5.12.3. Versiya noma'lum bõlsa, bõş qoldiring.",
+        "save": "Saqlaş"
+      }
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1504,7 +1518,8 @@
           "agent_l2": "Ikkinçi liniya",
           "care": "Customer Care",
           "product": "Mahsulot",
-          "admin": "Portal administratori"
+          "admin": "Portal administratori",
+          "sales": "Sotuv"
         },
         "lead": "liniya rahbari",
         "self": "bu siz",
@@ -1753,7 +1768,8 @@
             "ai_consent_recorded": "AI orqali kõrib çiqişga rozilik belgilandi",
             "ai_disabled": "Taşkilotni AI orqali kõrib çiqiş õçirib qõyildi",
             "contract_end_set": "Şartnoma tugaş sanasi õzgartirildi",
-            "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi"
+            "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi",
+            "smartup_saved": "Taşkilotning Smartup modullari va versiyasi õzgartirildi"
           },
           "member": {
             "joined": "A'zo qõşildi",
@@ -2068,7 +2084,8 @@
             "import_finished": "Yordam importi yakunlandi",
             "import_interrupted": "Yordam importi tõxtab qoldi",
             "import_item_processed": "Import materiali qayta işlandi",
-            "media_imported": "Rasm uçun karantin yozuvi yaratildi"
+            "media_imported": "Rasm uçun karantin yozuvi yaratildi",
+            "help_site_changed": "Makonning alohida yordam sayti õzgartirildi"
           },
           "channel": {
             "account_created": "Kanal ulandi",
@@ -2179,7 +2196,8 @@
           "replaced": "yangisi bilan almaştirildi",
           "not_sent": "hodisa yuborilmadi",
           "rows": "Qatorlar",
-          "filters": "Filtrlar"
+          "filters": "Filtrlar",
+          "sales": "Sotuv"
         },
         "group": "Bõlim",
         "allGroups": "Barça bõlimlar",
@@ -2221,13 +2239,21 @@
           "field": "{priority}, daqiqa",
           "hint": "Bõş bõlsa: {minutes} daq, birinçi javob muddati kabi."
         },
+        "sales": {
+          "title": "Sotuvning birinçi javobi",
+          "intro": "Sotuv liniyasidagi murojaatga birinçi javob uçun sotuvda neça iş daqiqasi bor. Jonli çat va qayta qõnğiroqning õz muddatlari bor.",
+          "field": "Daqiqa, 1 dan 480 gaça",
+          "hint": "Standart: {minutes} daq.",
+          "save": "Sotuv muddatini saqlaş"
+        },
         "save": "Saqlaş",
         "done": {
           "policy": "Muddatlar saqlandi",
           "calendar": "Iş vaqti saqlandi",
           "holidays": "Bayramlar va alohida kunlar saqlandi",
           "pickup": "\"Işga oliş\" muddati saqlandi",
-          "timings": "Eslatma muddatlari saqlandi"
+          "timings": "Eslatma muddatlari saqlandi",
+          "sales": "Sotuvning birinçi javob muddati saqlandi"
         },
         "errors": {
           "forbidden": "Muddatlarni faqat administrator õzgartira oladi",
@@ -3693,13 +3719,17 @@
             "partners": "Hamkorlar"
           },
           "queue": "Yangi murojaatlar navbati",
+          "queueHint": "\"Sotuv\" maqsadi tanlansa, yangi murojaatlar \"Sotuv\" navbatiga tuşadi, AI esa õçadi. Keyin ikkalasini ham õzgartiriş mumkin.",
           "ai": "AI javob beradi",
           "aiHint": "Õçirilsa, messenjerda murojaat darhol xodimni kutadi, saytdagi çatda esa çat-bot faqat yordam maqolalarini taklif qiladi.",
           "save": "Profilni saqlaş",
           "edit": "Profil",
           "editOf": "{name} kanali profili",
           "summary": "{purpose}, {queue}",
-          "aiOff": "AI õçirilgan"
+          "aiOff": "AI õçirilgan",
+          "helpSite": "Yordam",
+          "helpSiteMain": "Umumiy yordam",
+          "helpSiteHint": "Çat-bot maqolalarni faqat şu yordamdan qidiradi va javob beradi."
         }
       },
       "groups": {
@@ -3732,6 +3762,7 @@
         "new": "Yangi",
         "mine": "Meniki",
         "l2": "Ikkinçi liniya",
+        "sales": "Sotuv",
         "waiting": "Mijozni kutmoqda",
         "development": "Işlab çiqişda",
         "breached": "Muddat buzilgan",
@@ -3994,7 +4025,9 @@
         "callOut": "{actor}: çiquvçi qõnğiroq",
         "callLength": "{minutes} daq {seconds} s",
         "missedCall": "Mijozning õtkazib yuborilgan qõnğiroği",
-        "callSeconds": "{seconds} s"
+        "callSeconds": "{seconds} s",
+        "toSales": "{actor}: sotuvga õtkazildi. {explanation}",
+        "fromSales": "{actor}: sotuvdan qõllab-quvvatlaşga õtkazildi. {explanation}"
       },
       "ruleActions": {
         "set_queue": "navbat {to}",
@@ -4043,7 +4076,8 @@
       "lines": {
         "l1": "Birinçi liniya",
         "l2": "Ikkinçi liniya",
-        "care": "Customer Care"
+        "care": "Customer Care",
+        "sales": "Sotuv"
       },
       "types": {
         "bug": "Xato",
@@ -4151,7 +4185,9 @@
           "problem_linked": "Murojaat ma'lum muammoga boğlandi",
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
           "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
-          "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi."
+          "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi.",
+          "toSales": "Murojaat sotuvga õtkazildi",
+          "fromSales": "Murojaat qõllab-quvvatlaşga õtkazildi"
         },
         "errors": {
           "forbidden": "Rolingiz bu amalga ruxsat bermaydi.",
@@ -4612,6 +4648,20 @@
       "doneLate": "{time} da keçikib berildi",
       "contextTitle": "Kontekst",
       "contextEmpty": "Smartup'dan kontekst kelmagan.",
+      "salesMove": {
+        "sales": {
+          "open": "Sotuvga õtkaziş",
+          "title": "Sotuvga õtkaziş",
+          "explanation": "Sotuv uçun izoh",
+          "submit": "Õtkaziş"
+        },
+        "l1": {
+          "open": "Qõllab-quvvatlaşga õtkaziş",
+          "title": "Qõllab-quvvatlaşga õtkaziş",
+          "explanation": "Birinçi liniya uçun izoh",
+          "submit": "Õtkaziş"
+        }
+      },
       "replyDraft": {
         "intro": "Assalomu alaykum! Sizga bu yeçim yordam beradi şekilli.",
         "otherLanguage": "Yeçim hali sizning tilingizda yõq, boşqa til kõrsatildi.",
@@ -4910,7 +4960,8 @@
           "first": "Birinçi liniya",
           "second": "Ikkinçi liniya",
           "development": "Işlab çiqiş",
-          "assistant": "AI-yordamçi"
+          "assistant": "AI-yordamçi",
+          "sales": "Sotuv"
         }
       },
       "breakdown": {
@@ -5063,6 +5114,11 @@
         "hint": "Davrda yaratilgan va yordamçi olib borgan murojaatlar hisoblanadi. Birinçi javob vaqti soniyalarda, keça-kunduz: yordamçi istalgan vaqtda javob beradi. Xarajat Toşkent bõyiça joriy kalendar oyi uçun."
       },
       "noProblems": "Ma'lum muammolarsiz",
+      "line": {
+        "label": "Liniya",
+        "support": "Qõllab-quvvatlaş",
+        "sales": "Sotuv"
+      },
       "hours": "{hours} soat",
       "problems": {
         "title": "Ma'lum muammolar",
@@ -6339,7 +6395,8 @@
           "agent_l2": "Ikkinçi liniya",
           "care": "Ğamxõrlik bõlimi",
           "product": "Mahsulot",
-          "admin": "Administrator"
+          "admin": "Administrator",
+          "sales": "Sotuv"
         },
         "languages": {
           "ru": "Rusça",
@@ -6462,6 +6519,38 @@
             "conflict_space": "Makon allaqaçon õzgargan: sahifani yangilang."
           },
           "reauth": "Qayta kiriş"
+        },
+        "helpSite": {
+          "title": "Alohida yordam sayti",
+          "intro": "Makonni alohida yordam sayti sifatida kõrsatiş mumkin, masalan hamkorlar uçun: õz boş sahifasi, faqat uning maqolalari bõyiça qidiruv va AI javobi, õz sayt xaritasi va llms.txt. Maqolalar manzili õzgarmaydi.",
+          "needPublic": "Alohida yordam sayti makon hammaga, şu jumladan tizimga kirmagan taşrifçilarga kõrinsa, mavjud bõladi. Yuqorida auditoriyani õzgartiring.",
+          "code": "Yordam sayti manzili",
+          "codeHint": "Lotin harflarida, harf bilan boşlanadi: 2 dan 30 gaça belgi, harflar, raqamlar va çiziqça. Boş sahifa {example} kõrinişidagi manzilda bõladi.",
+          "accent": "Çiziq rangi",
+          "accents": {
+            "brand": "Brend rangi",
+            "blue": "Kõk",
+            "green": "Yaşil",
+            "orange": "Tõq sariq",
+            "purple": "Binafşa",
+            "teal": "Moviy-yaşil"
+          },
+          "address": "Yordam sayti boş sahifasi:",
+          "create": "Alohida yordam sayti qiliş",
+          "save": "Yordam saytini saqlaş",
+          "remove": "Yordam saytini olib taşlaş",
+          "reauth": "Qayta kiriş",
+          "done": {
+            "saved": "Alohida yordam sayti saqlandi va audit jurnaliga yozildi.",
+            "removed": "Alohida yordam sayti olib taşlandi: makon maqolalari yana umumiy yordamda."
+          },
+          "errors": {
+            "taken": "Bu manzil boşqa yordam sayti tomonidan band: heç narsa saqlanmadi.",
+            "forbidden": "Buni faqat makon boşqaruvçisi õzgartiradi.",
+            "stale_session": "Bu õzgariş uçun qayta kiring.",
+            "invalid_input": "Manzil va rangni tekşiring: heç narsa saqlanmadi. Makon hammaga kõrinişi kerak.",
+            "not_found": "Topilmadi: sahifa õzgargan bõlişi mumkin. Uni yangilang."
+          }
         }
       },
       "tasks": {
@@ -7118,7 +7207,9 @@
           "codeBlock": "kod xato xato matni code",
           "details": "yiğiladigan batafsil details",
           "articleLink": "havola maqola link article",
-          "reusableBlock": "qayta işlatiladigan blok parça reusable"
+          "reusableBlock": "qayta işlatiladigan blok parça reusable",
+          "tabs": "varaqlar tabs windows android variant",
+          "columns": "ustunlar columns yonma-yon taqqoslaş"
         },
         "view": {
           "articleUnavailable": "Maqola mavjud emas",
@@ -7137,7 +7228,12 @@
           "published": "E'lon qilingan: {languages}",
           "notPublished": "Hali e'lon qilinmagan",
           "emptyHint": "Blok amalda bõlsa va auditoriyasi maqola auditoriyasidan tor bõlmasa, uni qõyiş mumkin."
-        }
+        },
+        "tabs": "Varaqlar",
+        "columns": "Ustunlar",
+        "addTab": "Varaq qõşiş",
+        "removeTab": "Varaqni olib taşlaş",
+        "tabTitle": "Varaq nomi"
       },
       "paste": {
         "dropped": "Rasmlar qõyilmadi: {count}. Ularni fayl sifatida yuklang.",
@@ -7769,7 +7865,14 @@
           "links": "Havolalarni tekşiriş"
         }
       },
-      "number": "№{number}"
+      "number": "№{number}",
+      "coedit": {
+        "join": "Birga tahrirlaş",
+        "joined": "Siz birga tahrirlayapsiz. Boşqa muallif tahrirlayotgan blok u tugatmagunça yopiq.",
+        "inArticle": "Hozir maqolada: {names}",
+        "busy": "{name} tahrirlamoqda",
+        "failed": "Maqolaga kirib bõlmadi. Qayta urinib kõring."
+      }
     },
     "account": {
       "telegram": {
@@ -8838,7 +8941,11 @@
             "other": "{n} ta maqola topildi."
           }
         },
-        "updated": "yangilangan {date}"
+        "updated": "yangilangan {date}",
+        "version": {
+          "yours": "Sizning versiyangiz uçun",
+          "newer": "{version} versiyasi uçun"
+        }
       }
     },
     "answer": {
@@ -8982,7 +9089,10 @@
       "copied": "Bõlim havolasi nusxalandi"
     },
     "toHome": "Smartup yordami: boş sahifa",
-    "nav": "Yordam bõlimlari"
+    "nav": "Yordam bõlimlari",
+    "site": {
+      "lead": "{name} uçun yõriqnomalar va javoblar."
+    }
   },
   "kbFeedback": {
     "question": "Maqola foydali bõldimi?",

@@ -175,13 +175,13 @@ async function tell(
 ): Promise<void> {
   const locale = ticket.locale as 'ru' | 'uz' | 'en';
   const seeing = await whoSees(ticket, recipients);
-  const channelsOf = await channelsForMany(tx, seeing, ticket.authorId);
+  const channelsOf = await channelsForMany(tx, seeing, ticket.authorId, ticket.orgId);
   for (const userId of seeing) {
     if (only !== 'external') await notifyTx(tx, { userId, kind, ticketId, orgId: ticket.orgId, payload: { number: ticket.number, title: ticket.title }, read: userId === readBy });
     // Живой чат (C3, CH-40): ответ уже на экране клиента, письмо и Telegram уйдут, если чат станет обычным обращением.
     if (only === 'portal') continue;
     const own = userId === ticket.authorId;
-    const channels = channelsOf.get(userId) ?? { email: true, telegram: false, whatsapp: false };
+    const channels = channelsOf.get(userId) ?? { email: true, telegram: false, whatsapp: false, app: false };
     // Согласие на WhatsApp (веха C5, CH-35): автору о новом ответе шаблон "есть ответ"; статусы в WhatsApp не идут (19.8).
     if (channels.whatsapp && own && kind === 'ticket_reply' && mail.template === 'ticket_reply' && channelReply?.userId !== userId)
       await replyChannels().enqueueAnswerNoticeTx(tx, { ticketId, userId, number: ticket.number, locale });
@@ -200,6 +200,11 @@ async function tell(
       });
       continue;
     }
+    // Приложение Smartup (план MOB1, решение 0410): то же короткое уведомление, что в Telegram, событием на сервер
+    // Smartup. Канал дополнительный: письмо и Telegram ставятся по прежним правилам. Ответ, ушедший в диалог канала
+    // (выше), события не получает: человек уже видит его там.
+    if (channels.app && TELEGRAM_TEMPLATES.has(mail.template))
+      await enqueueTx(tx, { channel: 'app', recipient: { kind: 'user', userId }, template: mail.template, payload: mail, ticketId, orgId: ticket.orgId, locale });
     const telegramId =
       channels.telegram && TELEGRAM_TEMPLATES.has(mail.template)
         ? await enqueueTx(tx, { channel: 'telegram', recipient: { kind: 'user', userId }, template: mail.template, payload: mail, ticketId, locale })

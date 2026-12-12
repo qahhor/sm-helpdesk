@@ -1,6 +1,7 @@
 import 'server-only';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as z from 'zod';
+import { appPushLinkedManyTx } from '../core/app-push';
 import { organizationNameTx, replyRolesTx, telegramLinkedManyTx } from '../core/recipients';
 
 // Модуль hdu, слой api: сведения о получателях уведомления, прочитанные до транзакции записи (проверка качества, Q2).
@@ -20,6 +21,8 @@ export type IdentitySnapshot = {
   userIds: ReadonlySet<string>;
   roles: ReadonlyMap<string, 'client_user' | 'client_admin'>;
   telegramLinked: ReadonlySet<string>;
+  /** У кого есть учётная запись на сервере Smartup организации с настроенным push (план MOB1). */
+  appPushLinked: ReadonlySet<string>;
   orgName: string | null;
 };
 
@@ -29,8 +32,13 @@ const store = new AsyncLocalStorage<readonly IdentitySnapshot[]>();
 export async function readIdentitySnapshot(orgId: string, userIds: readonly string[]): Promise<IdentitySnapshot | null> {
   if (!z.uuid().safeParse(orgId).success) return null;
   const ids = [...new Set(userIds.filter((id) => z.uuid().safeParse(id).success))].slice(0, 500);
-  const [roles, telegramLinked, orgName] = await Promise.all([replyRolesTx(ids, orgId), telegramLinkedManyTx(ids), organizationNameTx(orgId)]);
-  return { orgId, userIds: new Set(ids), roles, telegramLinked, orgName };
+  const [roles, telegramLinked, appPushLinked, orgName] = await Promise.all([
+    replyRolesTx(ids, orgId),
+    telegramLinkedManyTx(ids),
+    appPushLinkedManyTx(ids, orgId),
+    organizationNameTx(orgId),
+  ]);
+  return { orgId, userIds: new Set(ids), roles, telegramLinked, appPushLinked, orgName };
 }
 
 /** Выполняет операцию со снимками: чтения внутри неё берут ответ из снимка. Пустые снимки пропускаются. */
@@ -59,6 +67,13 @@ export function snapshotTelegramLinked(userIds: readonly string[]): Set<string> 
     if (snapshot.telegramLinked.has(id)) linked.add(id);
   }
   return linked;
+}
+
+/** Учётные записи на сервере Smartup с push из снимка этой организации, если он знает всех спрошенных. Иначе null. */
+export function snapshotAppPushLinked(userIds: readonly string[], orgId: string): Set<string> | null {
+  const snapshot = current().find((s) => s.orgId === orgId && userIds.every((id) => s.userIds.has(id)));
+  if (!snapshot) return null;
+  return new Set(userIds.filter((id) => snapshot.appPushLinked.has(id)));
 }
 
 /** Название организации из снимка. undefined: снимка этой организации нет, читать базу. */

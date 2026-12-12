@@ -1743,7 +1743,9 @@
             "enabled": "Server yoqildi",
             "updated": "Server õzgartirildi",
             "widget_updated": "Server vidjeti sozlamalari õzgartirildi",
-            "context_secret_created": "Kontekst tokeni uçun yangi sir yaratildi"
+            "context_secret_created": "Kontekst tokeni uçun yangi sir yaratildi",
+            "push_updated": "Smartup ilovasidagi push sozlamalari õzgartirildi",
+            "push_secret_created": "Push hodisalari uçun yangi sir yaratildi"
           },
           "org": {
             "provisioned": "Taşkilot yaratildi",

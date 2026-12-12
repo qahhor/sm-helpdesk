@@ -1743,7 +1743,9 @@
             "enabled": "Сервер включён",
             "updated": "Сервер изменён",
             "widget_updated": "Настройки виджета сервера изменены",
-            "context_secret_created": "Создан новый секрет токена контекста"
+            "context_secret_created": "Создан новый секрет токена контекста",
+            "push_updated": "Настройки push в приложении Smartup изменены",
+            "push_secret_created": "Создан новый секрет событий push"
           },
           "org": {
             "provisioned": "Организация создана",

@@ -12,6 +12,12 @@ export type MailContact = { address: string; locale: Locale | null };
 /** Чат Telegram: действующая привязка без блокировки бота. */
 export type TelegramContact = { chatId: string; locale: Locale | null };
 
+/**
+ * Куда отправить событие push в приложении Smartup (план MOB1): адрес событий и секрет подписи сервера Smartup
+ * организации и учётная запись человека на нём (sub). Только для отправки, наружу не отдаётся.
+ */
+export type AppPushTarget = { serverCode: string; pushUrl: string; secret: string; subject: string };
+
 export interface ContactDirectory {
   /** Адрес для письма пользователю или null: адреса нет или он не подтверждён. */
   mailRecipient(userId: string): Promise<MailContact | null>;
@@ -26,6 +32,10 @@ export interface ContactDirectory {
    * или система), без вложенной транзакции.
    */
   whatsappLinkedManyInTx(tx: Tx, userIds: string[]): Promise<Set<string>>;
+  /** У кого есть учётная запись на сервере Smartup организации с настроенным push (план MOB1): одним запросом. */
+  appPushLinkedMany(userIds: string[], orgId: string): Promise<Set<string>>;
+  /** Адрес, секрет и sub для события push человеку из этой организации. Нет: null. */
+  appPushTarget(userId: string, orgId: string): Promise<AppPushTarget | null>;
   /** Telegram ответил 403 на сообщение в этот чат: бот заблокирован, уведомления в Telegram прекращаются. */
   markTelegramBlocked(chatId: string): Promise<void>;
 }

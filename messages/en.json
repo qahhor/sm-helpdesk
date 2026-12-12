@@ -1743,7 +1743,9 @@
             "enabled": "Server enabled",
             "updated": "Server changed",
             "widget_updated": "Server widget settings changed",
-            "context_secret_created": "New context token secret created"
+            "context_secret_created": "New context token secret created",
+            "push_updated": "Smartup app push settings changed",
+            "push_secret_created": "New push event secret created"
           },
           "org": {
             "provisioned": "Organization created",

@@ -15,7 +15,7 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Уведомления в портале (FR-NT-03, решение 5 вехи M4) и настройки писем (FR-NT-04).
 
-const WATCHED_OFF = { own: { email: true, telegram: true, whatsapp: false }, watched: { email: false, telegram: true, whatsapp: false } };
+const WATCHED_OFF = { own: { email: true, telegram: true, whatsapp: false, app: true }, watched: { email: false, telegram: true, whatsapp: false, app: true } };
 let f: Fixture;
 beforeEach(async () => {
   f = await seedTwoOrgs();
@@ -65,7 +65,7 @@ test('клиент не ставит уведомление по чужому о
 });
 
 test('настройки клиента и сотрудника: каждому свой вид, без привязки Telegram почту о своих обращениях не выключить', async () => {
-  await expect(savePrefs(f.aUser.actor, { own: { email: false, telegram: true, whatsapp: false }, watched: { email: true, telegram: true, whatsapp: false } })).rejects.toThrow();
+  await expect(savePrefs(f.aUser.actor, { own: { email: false, telegram: true, whatsapp: false, app: true }, watched: { email: true, telegram: true, whatsapp: false, app: true } })).rejects.toThrow();
   await expect(savePrefs(f.aUser.actor, { watchedTickets: 'нет' })).rejects.toThrow();
   // Клиенту недоступны настройки сотрудника и наоборот.
   await expect(savePrefs(f.aUser.actor, { staffMention: false })).rejects.toThrow();

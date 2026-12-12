@@ -30,6 +30,8 @@ async function uniqueAddresses<T>(work: Promise<T>): Promise<T> {
 export const secretContext = (code: string) => `hdu_servers:${code}`;
 /** Место хранения секрета токена контекста: строку секрета OAuth нельзя подставить вместо него и наоборот. */
 export const contextSecretContext = (code: string) => `hdu_servers:${code}:context`;
+/** Место хранения секрета событий push (план MOB1): строки других секретов сервера вместо него не подставить. */
+export const pushSecretContext = (code: string) => `hdu_servers:${code}:push`;
 
 /**
  * Действующие серверы с расшифрованным секретом. Только для библиотеки входа: наружу не отдаётся.
@@ -71,7 +73,7 @@ export async function resealServerSecrets(actor: Actor): Promise<{ resealed: num
   const box = getSecretBox();
   return withIdentity(actor, async (tx) => {
     const rows = await tx
-      .select({ code: servers.code, sealed: servers.oauthClientSecret, contextSealed: servers.contextSecret })
+      .select({ code: servers.code, sealed: servers.oauthClientSecret, contextSealed: servers.contextSecret, pushSealed: servers.pushSecret })
       .from(servers)
       .orderBy(asc(servers.code));
     let resealed = 0;
@@ -88,10 +90,13 @@ export async function resealServerSecrets(actor: Actor): Promise<{ resealed: num
       // Секрет клиента OAuth и секрет токена контекста (план M6, задача 1): оба шифруются ключом ENCRYPTION_KEY.
       const oauth = resealOne(row.sealed, secretContext(row.code));
       const context = row.contextSealed === null ? null : resealOne(row.contextSealed, contextSecretContext(row.code));
-      if (oauth === 'failed' || context === 'failed') failed.push(row.code);
+      // Секрет событий push (план MOB1) шифруется тем же ключом.
+      const push = row.pushSealed === null ? null : resealOne(row.pushSealed, pushSecretContext(row.code));
+      if (oauth === 'failed' || context === 'failed' || push === 'failed') failed.push(row.code);
       const patch = {
         ...(oauth !== null && oauth !== 'failed' && { oauthClientSecret: oauth }),
         ...(context !== null && context !== 'failed' && { contextSecret: context }),
+        ...(push !== null && push !== 'failed' && { pushSecret: push }),
       };
       if (Object.keys(patch).length === 0) continue;
       await tx.update(servers).set(patch).where(eq(servers.code, row.code));
@@ -233,12 +238,16 @@ export type ServerWidget = {
   embedOrigins: string[];
 };
 
+/** Push в приложении Smartup (план MOB1) для карточки администратора: адрес событий и признак, что секрет задан. */
+export type ServerPush = { pushUrl: string | null; hasPushSecret: boolean };
+
 export type ServerDetails = ServerRow & {
   issuer: string;
   clientId: string;
   roleMap: Record<string, ClientRole>;
   endpoints: OidcEndpoints | null;
   widget: ServerWidget;
+  push: ServerPush;
 };
 
 /** Один сервер для карточки администратора: всё, кроме секретов. */
@@ -255,13 +264,15 @@ export async function readServer(actor: Actor, code: string): Promise<ServerDeta
     hasContextSecret: sql<boolean>`${servers.contextSecret} is not null`,
     embedKey: servers.embedKey,
     embedOrigins: servers.embedOrigins,
+    pushUrl: servers.pushUrl,
+    hasPushSecret: sql<boolean>`${servers.pushSecret} is not null`,
   };
   const rows = await withIdentity(actor, (tx) =>
     tx.select(columns).from(servers).leftJoin(serverChecks, eq(serverChecks.serverId, servers.serverId)).where(eq(servers.code, code)).limit(1),
   );
   const row = rows[0];
   if (!row) return null;
-  const { issuer, clientId, roleMap, endpoints, contextIssuer, contextKeyMode, contextJwksUrl, hasContextSecret, embedKey, embedOrigins, ...rest } = row;
+  const { issuer, clientId, roleMap, endpoints, contextIssuer, contextKeyMode, contextJwksUrl, hasContextSecret, embedKey, embedOrigins, pushUrl, hasPushSecret, ...rest } = row;
   return {
     ...toRow(rest),
     issuer,
@@ -269,6 +280,7 @@ export async function readServer(actor: Actor, code: string): Promise<ServerDeta
     roleMap,
     endpoints,
     widget: { contextIssuer, contextKeyMode, contextJwksUrl, hasContextSecret, embedKey, embedOrigins },
+    push: { pushUrl, hasPushSecret },
   };
 }
 
@@ -459,6 +471,37 @@ export async function rotateContextSecret(actor: Actor, code: string, ip: string
 }
 
 /** Сервер для проверки токена контекста: действующий, с выбранным режимом. Секрет расшифрован и наружу не отдаётся. */
+// --- Push в приложении Smartup через сервер Smartup (план MOB1, решение 0410) ---
+
+/**
+ * Меняет адрес событий push сервера. null выключает события. В журнал идёт только факт изменения, без адреса.
+ * Ничего не изменилось: ни записи, ни журнала. Сервера нет: null.
+ */
+export async function updatePushRow(actor: Actor, code: string, pushUrl: string | null, ip: string | null = null): Promise<boolean | null> {
+  return withIdentity(actor, async (tx) => {
+    const found = await tx.select({ pushUrl: servers.pushUrl }).from(servers).where(eq(servers.code, code)).limit(1).for('update');
+    const current = found[0];
+    if (!current) return null;
+    if (current.pushUrl === pushUrl) return false;
+    await tx.update(servers).set({ pushUrl }).where(eq(servers.code, code));
+    await writeAudit(tx, { action: 'server.push_updated', objectType: 'server', objectId: code, diff: { enabled: pushUrl !== null }, ip });
+    return true;
+  });
+}
+
+/** Новый секрет подписи событий push вместо прежнего. Открытый текст возвращается один раз, в базе он зашифрован. */
+export async function rotatePushSecret(actor: Actor, code: string, ip: string | null = null): Promise<{ secret: string } | null> {
+  const secret = randomBytes(32).toString('base64url');
+  const sealed = getSecretBox().seal(secret, pushSecretContext(code));
+  return withIdentity(actor, async (tx) => {
+    const updated = await tx.update(servers).set({ pushSecret: sealed }).where(eq(servers.code, code)).returning({ code: servers.code });
+    if (updated.length === 0) return null;
+    // В журнале только факт замены: ни секрета, ни зашифрованной строки.
+    await writeAudit(tx, { action: 'server.push_secret_created', objectType: 'server', objectId: code, ip });
+    return { secret };
+  });
+}
+
 export type ContextServer = {
   serverId: string;
   code: string;

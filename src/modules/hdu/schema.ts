@@ -39,6 +39,9 @@ export const servers = pgTable('hdu_servers', {
     .notNull()
     .default(sql`substr(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'), 1, 32)`),
   embedOrigins: text('embed_origins').array().notNull().default(sql`'{}'`),
+  // Push в приложении Smartup (миграция 0360, план MOB1). Секрет зашифрован и под ролью hub_app не читается.
+  pushUrl: text('push_url'),
+  pushSecret: text('push_secret'),
 });
 
 /** Использованные токены контекста виджета (миграция 0078): повторный jti того же сервера отклоняется. Только система. */

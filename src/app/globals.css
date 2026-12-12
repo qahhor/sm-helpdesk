@@ -24,3 +24,32 @@ main:has(> [data-print-article]) > :not([data-print-article]) {
     background: none;
   }
 }
+
+/* Значки панели виджета (план U2, шаг U2-7б): маской из файлов src/ui/widget/icons, а не путями в скрипте, чтобы панель держала бюджет
+ * скриптов 170 КБ (ТЗ 8.9). Цвет берётся из текста (currentColor), размер задаёт класс size-*. */
+.widget-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+.widget-icon-help {
+  mask-image: url("../ui/widget/icons/help.svg");
+}
+.widget-icon-chat {
+  mask-image: url("../ui/widget/icons/chat.svg");
+}
+.widget-icon-report {
+  mask-image: url("../ui/widget/icons/report.svg");
+}
+.widget-icon-whatsNew {
+  mask-image: url("../ui/widget/icons/whatsNew.svg");
+}
+.widget-icon-tickets {
+  mask-image: url("../ui/widget/icons/tickets.svg");
+}
+.widget-icon-check {
+  mask-image: url("../ui/widget/icons/check.svg");
+}

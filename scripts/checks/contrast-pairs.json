@@ -18,6 +18,7 @@
   { "name": "выбранная строка", "fg": "selected-foreground", "bg": "selected" },
   { "name": "опасность на своей подложке", "fg": "destructive-on-bg", "bg": "destructive-bg" },
   { "name": "успех на своей подложке", "fg": "success", "bg": "success-bg" },
+  { "name": "успех на карточке (\"уже решали\" в виджете, U2-7в)", "fg": "success", "bg": "card" },
   { "name": "предупреждение на своей подложке", "fg": "warning", "bg": "warning-bg" },
   { "name": "приглушённый текст на подложке внутренней заметки", "fg": "muted-foreground", "bg": "warning-bg" },
   { "name": "метка серая", "fg": "label-gray-fg", "bg": "label-gray-bg" },

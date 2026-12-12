@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { MessageBubble, TimelineEvent } from '@/app/[locale]/(portal)/tickets/[number]/MessageBubble';
+import { MessageBubble, TimelineEvent } from '@/ui/components/MessageBubble';
 import { StatusLine } from '@/app/[locale]/(portal)/tickets/[number]/StatusLine';
 
 // Веха U2, шаг U2-5к (docs/plans/U2.md): страница обращения клиента по холсту "2 · Кабинет и обращения", метки Т1-Т3.

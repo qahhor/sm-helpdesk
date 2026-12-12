@@ -3,7 +3,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Alert } from '@/ui/components/alert';
-import { KnownProblemBanner } from '@/ui/components/KnownProblemBanner';
 import { AnnouncementBanner, DismissIcon } from '@/ui/components/AnnouncementBanner';
 import { Button } from '@/ui/components/button';
 import { FilePicker } from '@/ui/components/file-picker';
@@ -15,6 +14,7 @@ import { browserDrafts, clearDraft, draftKey, loadDraft, saveDraft } from '@/ui/
 import { formatCalendar } from '@/i18n/format';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { fill, type FormModule, formModulesLoader, useWidget } from './session';
+import type { Suggestion } from './SuggestionCard';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PageTitle } from '@/ui/components/typography';
 
@@ -32,8 +32,10 @@ import { PageTitle } from '@/ui/components/typography';
 const SUGGEST_DELAY_MS = 400;
 // Решение открывается не на первом экране: его отрисовка (DocView) грузится отдельно, бюджет 170 КБ (ТЗ 8.9).
 const SolutionPanel = lazy(() => import('./SolutionPanel').then((m) => ({ default: m.SolutionPanel })));
+const SuggestionCard = lazy(() => import('./SuggestionCard').then((m) => ({ default: m.SuggestionCard })));
+// Баннер известной проблемы появляется только после ответа подсказок: тоже отдельной загрузкой (план U2, шаг U2-7в).
+const KnownProblemBanner = lazy(() => import('@/ui/components/KnownProblemBanner').then((m) => ({ default: m.KnownProblemBanner })));
 
-type Suggestion = { number: number; slug: string; title: string; exact: boolean; orgCount: number | null };
 type Announcement = { id: string; kind: 'maintenance' | 'outage' | 'news'; title: string; body: string };
 type KnownProblem = { number: number; status: string; publicTitle: string; publicBody: string; workaround: { number: number; slug: string; title: string } | null };
 type ReportError = { field: 'description' | null; message: string };
@@ -272,6 +274,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
       )}
 
       {problem && !otherProblem && (
+        <Suspense fallback={null}>
         <KnownProblemBanner
           testId="widget-known-problem"
           heading={l['problems.heading'] ?? ''}
@@ -299,6 +302,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
             {l['problems.other']}
           </Button>
         </KnownProblemBanner>
+        </Suspense>
       )}
 
       {(!problem || otherProblem) && (
@@ -341,32 +345,19 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
             не сдвигают поле из-под пальца. */}
         <div aria-live="polite">
           {items.length > 0 && (
-            <section aria-labelledby="widget-suggest-title" className="flex flex-col gap-2" data-testid="widget-suggestions">
-              <h2 id="widget-suggest-title" className="font-semibold">
-                {known ? l['report.known'] : l['report.similar']}
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {items.map((item) => (
-                  <li key={item.number} className="flex flex-col gap-2 rounded-card border border-border bg-card p-3">
-                    <p className="font-medium break-words">{item.title}</p>
-                    {item.orgCount !== null && <p className="text-sm text-secondary-foreground">{fill(l['report.orgCount'] ?? '', { count: item.orgCount })}</p>}
-                    <Button variant="secondary" size="small" className="self-end" onClick={() => setSolution(`${item.number}-${item.slug}`)}>
-                      {l['report.openSolution']}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-              <Button
-                variant="secondary"
-                className="self-start"
-                onClick={() => {
+            // Карточка подсказок грузится отдельно, когда подсказки пришли: бюджет 170 КБ первого экрана (ТЗ 8.9).
+            <Suspense fallback={null}>
+              <SuggestionCard
+                items={items}
+                known={known}
+                labels={l}
+                onOpen={(item) => setSolution(`${item.number}-${item.slug}`)}
+                onNotHelped={() => {
                   void w.request('/api/suggest', { body: { outcome: 'not_helped', sessionId } }).catch(() => undefined);
                   textarea.current?.focus();
                 }}
-              >
-                {l['report.notHelped']}
-              </Button>
-            </section>
+              />
+            </Suspense>
           )}
         </div>
         {modules && modules.length > 0 && (

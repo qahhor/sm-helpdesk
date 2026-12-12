@@ -21,6 +21,7 @@ import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { RichText } from './RichText';
 import { fill, useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
+import { MessageBubble } from '@/ui/components/MessageBubble';
 import { unsentWidgetLabels } from './unsent-labels';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
@@ -282,14 +283,22 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             m.authorType === 'ai' && m.ai ? (
               <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
             ) : (
-            <div key={m.messageId} className="flex flex-col gap-1 rounded-card border border-border bg-card p-3" data-author={m.authorType}>
-              <p className="text-sm font-semibold">
-                {m.isMine ? l['page.you'] : m.authorType === 'support' ? l['page.support'] : (m.authorName ?? l['page.colleague'])}
-                {m.isAuto && <span className="font-normal text-secondary-foreground"> · {l['page.autoReply']}</span>}
-                <span className="font-normal text-secondary-foreground">, {formatDateTime(new Date(m.createdOn), locale, device)}</span>
-              </p>
-              <Body text={m.body} rich={m.rich} />
-              {files(m.attachments)}
+            // Пузыри, как в кабинете (холст, метка В6; план U2, шаг U2-7д): своё справа, поддержка и коллеги слева.
+            <div key={m.messageId} data-author={m.authorType} className={m.isMine ? 'flex flex-col items-end' : 'flex flex-col items-start'}>
+              <MessageBubble
+                own={m.isMine}
+                meta={
+                  <>
+                    <span className="font-semibold text-foreground">
+                      {m.isMine ? l['page.you'] : m.authorType === 'support' ? l['page.support'] : (m.authorName ?? l['page.colleague'])}
+                    </span>
+                    {m.isAuto && <> · {l['page.autoReply']}</>}, {formatDateTime(new Date(m.createdOn), locale, device)}
+                  </>
+                }
+              >
+                <Body text={m.body} rich={m.rich} />
+                {files(m.attachments)}
+              </MessageBubble>
             </div>
             ),
           )}

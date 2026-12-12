@@ -482,106 +482,111 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy'), failed: t('ticket.macros.failed') }} />
           )}
           {canWrite && (
-            <Composer
-              key={`composer-${ticket.version}`}
-              number={ticket.number}
-              version={ticket.version}
-              draft={draft ? { body: draft.body, internal: draft.internal } : null}
-              accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
-              maxFiles={MAX_FILES_PER_MESSAGE}
-              // Шаблон на языке обращения, без перевода русский с отметкой для агента (FR-AG-06).
-              queue={fromQueue}
-              sort={fromSort}
-              channels={{
-                defaultThreadId: channels.defaultThreadId,
-                options: channels.options.map((option) => ({
-                  threadId: option.threadId,
-                  // Группа проекта подписана своим названием: ответ всей группе не путается с личным диалогом (проверка C2).
-                  label: option.groupTitle !== undefined ? t('ticket.delivery.channels.telegramGroup', { title: option.groupTitle || t('ticket.delivery.channels.untitledGroup') }) : `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
-                  available: option.available,
-                  reason: option.reason ? t(`ticket.composer.channelReasons.${option.reason}`) : null,
-                  // WhatsApp (веха C5, CH-32): остаток окна или "окно закрыто: шаблон и письмо".
-                  ...(option.windowLeftMinutes !== undefined
+            // Ниже 1024 px поле ответа прилипает к низу экрана, пока видна переписка: дежурный отвечает с телефона без
+            // прокрутки к концу страницы (ТЗ UX-S-11; холст, метки М6 и М9; план CMP1-2, шаг 2b).
+            <div data-composer-dock="" className="max-laptop:sticky max-laptop:bottom-0 max-laptop:z-10 max-laptop:rounded-card max-laptop:shadow-card">
+              <Composer
+                key={`composer-${ticket.version}`}
+                number={ticket.number}
+                version={ticket.version}
+                draft={draft ? { body: draft.body, internal: draft.internal } : null}
+                accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
+                maxFiles={MAX_FILES_PER_MESSAGE}
+                // Шаблон на языке обращения, без перевода русский с отметкой для агента (FR-AG-06).
+                queue={fromQueue}
+                sort={fromSort}
+                channels={{
+                  defaultThreadId: channels.defaultThreadId,
+                  options: channels.options.map((option) => ({
+                    threadId: option.threadId,
+                    // Группа проекта подписана своим названием: ответ всей группе не путается с личным диалогом (проверка C2).
+                    label: option.groupTitle !== undefined ? t('ticket.delivery.channels.telegramGroup', { title: option.groupTitle || t('ticket.delivery.channels.untitledGroup') }) : `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
+                    available: option.available,
+                    reason: option.reason ? t(`ticket.composer.channelReasons.${option.reason}`) : null,
+                    // WhatsApp (веха C5, CH-32): остаток окна или "окно закрыто: шаблон и письмо".
+                    ...(option.windowLeftMinutes !== undefined
+                      ? {
+                          note:
+                            option.windowLeftMinutes === null
+                              ? t('ticket.composer.window.closed')
+                              : t('ticket.composer.window.left', { hours: Math.floor(option.windowLeftMinutes / 60), minutes: option.windowLeftMinutes % 60 }),
+                        }
+                      : {}),
+                  })),
+                }}
+                templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}
+                // Перевод ответа на язык клиента (CMP1-1, часть В; решение 0350): язык обращения не язык сотрудника и
+                // AI-обработка организации включена.
+                translate={
+                  translations.canTranslate && ticket.locale !== uiLocale && ['ru', 'uz', 'en'].includes(ticket.locale)
                     ? {
-                        note:
-                          option.windowLeftMinutes === null
-                            ? t('ticket.composer.window.closed')
-                            : t('ticket.composer.window.left', { hours: Math.floor(option.windowLeftMinutes / 60), minutes: option.windowLeftMinutes % 60 }),
+                        button: t('ticket.replyTranslation.button', { language: t(`ticket.replyTranslation.languages.${ticket.locale}`) }),
+                        busy: t('ticket.replyTranslation.busy'),
+                        field: t('ticket.replyTranslation.field'),
+                        hint: t('ticket.replyTranslation.hint'),
+                        reviewed: t('ticket.replyTranslation.reviewed'),
+                        stale: t('ticket.replyTranslation.stale'),
+                        remove: t('ticket.replyTranslation.remove'),
                       }
-                    : {}),
-                })),
-              }}
-              templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}
-              // Перевод ответа на язык клиента (CMP1-1, часть В; решение 0350): язык обращения не язык сотрудника и
-              // AI-обработка организации включена.
-              translate={
-                translations.canTranslate && ticket.locale !== uiLocale && ['ru', 'uz', 'en'].includes(ticket.locale)
-                  ? {
-                      button: t('ticket.replyTranslation.button', { language: t(`ticket.replyTranslation.languages.${ticket.locale}`) }),
-                      busy: t('ticket.replyTranslation.busy'),
-                      field: t('ticket.replyTranslation.field'),
-                      hint: t('ticket.replyTranslation.hint'),
-                      reviewed: t('ticket.replyTranslation.reviewed'),
-                      stale: t('ticket.replyTranslation.stale'),
-                      remove: t('ticket.replyTranslation.remove'),
-                    }
-                  : undefined
-              }
-              labels={{
-                templates: {
-                  open: t('ticket.composer.templates.open'),
-                  list: t('ticket.composer.templates.list'),
-                  empty: t('ticket.composer.templates.empty'),
-                  fallback: t('ticket.composer.templates.fallback'),
-                },
-                form: t('ticket.composer.form'),
-                channel: { field: t('ticket.composer.channel.field'), portalOnly: t('ticket.composer.channel.portalOnly'), portalAlways: t('ticket.composer.channel.portalAlways') },
-                mode: t('ticket.composer.mode'),
-                modeReply: t('ticket.composer.modeReply'),
-                modeNote: t('ticket.composer.modeNote'),
-                replyField: t('ticket.composer.replyField'),
-                noteField: t('ticket.composer.noteField'),
-                noteHint: t('ticket.composer.noteHint'),
-                waitForClient: t('ticket.composer.waitForClient'),
-                send: t('ticket.composer.send'),
-                saveNote: t('ticket.composer.saveNote'),
-                sendNext: t('ticket.composer.sendNext'),
-                saveNoteNext: t('ticket.composer.saveNoteNext'),
-                busy: tc('files.busy'),
-                draftSaved: t('ticket.composer.draftSaved'),
-                keySend: t('ticket.composer.keySend'),
-                // Ответ клиенту отозвать нельзя: подтверждение (план U2, шаг U2-4г; решение 0384). Кроме живого чата
-                // сайта: там ответы идут репликами разговора, окно на каждую замедлило бы ответ посетителю.
-                confirm: ticket.source === 'chat' ? null : {
-                  title: ticket.author.name ? t('ticket.composer.confirm.title', { name: ticket.author.name }) : t('ticket.composer.confirm.titleNoName'),
-                  text: t('ticket.composer.confirm.text'),
-                  send: t('ticket.composer.confirm.send'),
-                  cancel: t('ticket.composer.confirm.cancel'),
-                  close: t('ticket.composer.confirm.close'),
-                },
-                keyNote: t('ticket.composer.keyNote'),
-                errors: Object.fromEntries(
-                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
-                ),
-                changed: {
-                  title: t('ticket.composer.changed.title'),
-                  messages: t.raw('ticket.composer.changed.messages') as string,
-                  status: t('ticket.composer.changed.status'),
-                  assignee: t('ticket.composer.changed.assignee'),
-                  show: t('ticket.composer.changed.show'),
-                  sendAnyway: t('ticket.composer.changed.sendAnyway'),
-                },
-                files: {
-                  add: tc('files.add'),
-                  hint: tc('files.hint'),
-                  remove: tc.raw('files.remove') as string,
-                  uploading: tc.raw('files.uploading') as string,
-                  ready: tc('files.ready'),
-                  failed: tc('files.failed'),
-                  errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, tc(`errors.${code}`)])),
-                },
-              }}
-            />
+                    : undefined
+                }
+                labels={{
+                  templates: {
+                    open: t('ticket.composer.templates.open'),
+                    list: t('ticket.composer.templates.list'),
+                    empty: t('ticket.composer.templates.empty'),
+                    fallback: t('ticket.composer.templates.fallback'),
+                  },
+                  form: t('ticket.composer.form'),
+                  channel: { field: t('ticket.composer.channel.field'), portalOnly: t('ticket.composer.channel.portalOnly'), portalAlways: t('ticket.composer.channel.portalAlways') },
+                  mode: t('ticket.composer.mode'),
+                  modeReply: t('ticket.composer.modeReply'),
+                  modeNote: t('ticket.composer.modeNote'),
+                  replyField: t('ticket.composer.replyField'),
+                  noteField: t('ticket.composer.noteField'),
+                  noteHint: t('ticket.composer.noteHint'),
+                  waitForClient: t('ticket.composer.waitForClient'),
+                  send: t('ticket.composer.send'),
+                  saveNote: t('ticket.composer.saveNote'),
+                  sendNext: t('ticket.composer.sendNext'),
+                  saveNoteNext: t('ticket.composer.saveNoteNext'),
+                  busy: tc('files.busy'),
+                  draftSaved: t('ticket.composer.draftSaved'),
+                  keySend: t('ticket.composer.keySend'),
+                  // Ответ клиенту отозвать нельзя: подтверждение (план U2, шаг U2-4г; решение 0384). Кроме живого чата
+                  // сайта: там ответы идут репликами разговора, окно на каждую замедлило бы ответ посетителю.
+                  confirm: ticket.source === 'chat' ? null : {
+                    title: ticket.author.name ? t('ticket.composer.confirm.title', { name: ticket.author.name }) : t('ticket.composer.confirm.titleNoName'),
+                    text: t('ticket.composer.confirm.text'),
+                    send: t('ticket.composer.confirm.send'),
+                    cancel: t('ticket.composer.confirm.cancel'),
+                    close: t('ticket.composer.confirm.close'),
+                  },
+                  keyNote: t('ticket.composer.keyNote'),
+                  more: t('ticket.composer.more'),
+                  errors: Object.fromEntries(
+                    ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
+                  ),
+                  changed: {
+                    title: t('ticket.composer.changed.title'),
+                    messages: t.raw('ticket.composer.changed.messages') as string,
+                    status: t('ticket.composer.changed.status'),
+                    assignee: t('ticket.composer.changed.assignee'),
+                    show: t('ticket.composer.changed.show'),
+                    sendAnyway: t('ticket.composer.changed.sendAnyway'),
+                  },
+                  files: {
+                    add: tc('files.add'),
+                    hint: tc('files.hint'),
+                    remove: tc.raw('files.remove') as string,
+                    uploading: tc.raw('files.uploading') as string,
+                    ready: tc('files.ready'),
+                    failed: tc('files.failed'),
+                    errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, tc(`errors.${code}`)])),
+                  },
+                }}
+              />
+            </div>
           )}
         </div>
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}

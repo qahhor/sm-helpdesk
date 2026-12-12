@@ -153,4 +153,15 @@ export function clearDeviceData(stores: readonly (ListedStore | null)[] = [brows
       // Хранилище закрыто: удалять нечего.
     }
   }
+  // Кеш сервис-воркера рабочего места (план CMP1-2, решение 0351): в нём только файлы сборки и бренда, но при выходе
+  // он тоже очищается.
+  try {
+    if (typeof caches !== 'undefined')
+      void caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((key) => key.startsWith('hub-')).map((key) => caches.delete(key))))
+        .catch(() => undefined);
+  } catch {
+    // Кеш недоступен (не защищённый адрес): очищать нечего.
+  }
 }

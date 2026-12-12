@@ -4267,7 +4267,8 @@
           "send": "Send",
           "cancel": "Cancel",
           "close": "Close"
-        }
+        },
+        "more": "Files and channel"
       },
       "transfer": {
         "open": "Transfer to the second line",

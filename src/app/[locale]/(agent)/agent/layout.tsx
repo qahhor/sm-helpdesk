@@ -1,3 +1,4 @@
+import type { Metadata, Viewport } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutStaffAction } from '@/app/[locale]/session-actions';
 import { knowledgeNavRights } from '@/modules/hdk/api/levels';
@@ -8,10 +9,27 @@ import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 import { ErrorTextsProvider } from '@/ui/errors/ErrorScreen';
 import { AgentShell } from '@/ui/shell/agent/AgentShell';
 import { StaffActivity } from '@/ui/shell/agent/StaffActivity';
+import { AppInstall } from '@/ui/shell/agent/AppInstall';
+import { APP_COLORS } from '@/ui/brand/app-manifest';
 import { NotificationBell } from '@/ui/shell/NotificationBell';
 import { UserMenu } from '@/ui/shell/UserMenu';
 import { bellLabels } from '../../notifications-view';
 import { CallCard } from './calls/CallCard';
+
+// Рабочее место ставится на телефон как приложение (план CMP1-2, решение 0351): манифест на языке страницы, значок
+// для iPhone и цвет полосы состояния. Экранная клавиатура уменьшает область страницы: поле ответа, прилипшее к низу
+// экрана, остаётся над клавиатурой.
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const t = await getTranslations('common');
+  return {
+    manifest: `/${locale}/agent/app.webmanifest`,
+    appleWebApp: { capable: true, title: t('appName'), statusBarStyle: 'black-translucent' },
+    icons: { apple: [{ url: '/brand/app-icons/app-icon-180.png', sizes: '180x180', type: 'image/png' }] },
+  };
+}
+
+export const viewport: Viewport = { themeColor: APP_COLORS.theme, interactiveWidget: 'resizes-content' };
 
 // Все страницы рабочего места идут в общей оболочке и только для сотрудников (FR-ID-09).
 // Раскладка при переходе между страницами не перерисовывается, поэтому каждая страница
@@ -89,6 +107,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
           оболочки (активность, непрочитанные, карточка звонка) идут обычными запросами к /api/agent/*, а не действиями
           сервера: не стоят в очереди действий сотрудника (план IMP2, решение 3). */}
       <StaffActivity />
+      <AppInstall locale={locale} />
       {/* Карточка звонка (веха C6, CH-46): у сотрудников линий, чей внутренний номер звонит. */}
       {lines && callLabels && <CallCard labels={{ ...callLabels, ...callMedia }} />}
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}

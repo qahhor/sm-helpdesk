@@ -498,6 +498,45 @@ async function QueueList({
       <EmptyState kind={searching ? 'no-results' : 'empty'} title={t('queues.emptyTitle')} text={emptyText} {...(searching ? { reset: { href: reset, label: c('list.resetFilters') } } : {})} />
     ) : undefined;
 
+  // Пометки под темой (вторая линия, отложено, причина передачи AI, метки, "вернулось", "просят закрыть"): в строке
+  // таблицы и в карточке телефона одни и те же.
+  const titleExtras = (row: QueueRow) => (
+    <>
+      {(row.line === 'l2' || row.snoozedUntil) && (
+        <span className="block text-xs text-muted-foreground">
+          {[row.line === 'l2' ? t('queues.lineL2') : null, row.snoozedUntil ? t('queues.snoozed', { time: d.calendar(row.snoozedUntil) }) : null].filter(Boolean).join(' · ')}
+        </span>
+      )}
+      {/* Причина передачи помощником в строке очереди "После AI" (FR-AG-19). */}
+      {queue === 'after_ai' && row.aiHandoffReason && (
+        <span className="block text-xs text-secondary-foreground" data-ai-reason={row.aiHandoffReason}>
+          {t('queues.aiReason', { reason: t(`ticket.aiReasons.${row.aiHandoffReason}`) })}
+        </span>
+      )}
+      {row.tags.length > 0 && (
+        <span className="mt-1 flex flex-wrap gap-1" data-row-tags>
+          {row.tags.map((item) => (
+            <Link key={item.tagId} href={href({ queue: 'all', tag: item.tagId, page: 1 })} title={t('queues.byTag', { name: item.name })}>
+              <TagChip color={item.color}>{item.name}</TagChip>
+            </Link>
+          ))}
+        </span>
+      )}
+      {/* Вернулось из отложенных: пометка стоит до первого действия сотрудника (FR-AG-13). */}
+      {row.snoozeReturned && (
+        <span data-snooze-returned className="mt-1 block">
+          <StatusLabel tone="orange">{t('queues.snoozeReturned')}</StatusLabel>
+        </span>
+      )}
+      {/* Клиент попросил закрыть (решение 0317): пометка до закрытия или нового сообщения клиента. */}
+      {row.closeRequested && (
+        <span data-close-requested className="mt-1 block">
+          <StatusLabel tone="blue">{t('queues.closeRequested')}</StatusLabel>
+        </span>
+      )}
+    </>
+  );
+
   const cell = (row: QueueRow, column: QueueColumn) => {
     switch (column) {
       case 'select':
@@ -529,38 +568,7 @@ async function QueueList({
             <span className="line-clamp-2 break-words" title={row.title}>
               {row.title}
             </span>
-            {(row.line === 'l2' || row.snoozedUntil) && (
-              <span className="block text-xs text-muted-foreground">
-                {[row.line === 'l2' ? t('queues.lineL2') : null, row.snoozedUntil ? t('queues.snoozed', { time: d.calendar(row.snoozedUntil) }) : null].filter(Boolean).join(' · ')}
-              </span>
-            )}
-            {/* Причина передачи помощником в строке очереди "После AI" (FR-AG-19). */}
-            {queue === 'after_ai' && row.aiHandoffReason && (
-              <span className="block text-xs text-secondary-foreground" data-ai-reason={row.aiHandoffReason}>
-                {t('queues.aiReason', { reason: t(`ticket.aiReasons.${row.aiHandoffReason}`) })}
-              </span>
-            )}
-            {row.tags.length > 0 && (
-              <span className="mt-1 flex flex-wrap gap-1" data-row-tags>
-                {row.tags.map((item) => (
-                  <Link key={item.tagId} href={href({ queue: 'all', tag: item.tagId, page: 1 })} title={t('queues.byTag', { name: item.name })}>
-                    <TagChip color={item.color}>{item.name}</TagChip>
-                  </Link>
-                ))}
-              </span>
-            )}
-            {/* Вернулось из отложенных: пометка стоит до первого действия сотрудника (FR-AG-13). */}
-            {row.snoozeReturned && (
-              <span data-snooze-returned className="mt-1 block">
-                <StatusLabel tone="orange">{t('queues.snoozeReturned')}</StatusLabel>
-              </span>
-            )}
-            {/* Клиент попросил закрыть (решение 0317): пометка до закрытия или нового сообщения клиента. */}
-            {row.closeRequested && (
-              <span data-close-requested className="mt-1 block">
-                <StatusLabel tone="blue">{t('queues.closeRequested')}</StatusLabel>
-              </span>
-            )}
+            {titleExtras(row)}
           </>
         );
       case 'client':
@@ -599,51 +607,54 @@ async function QueueList({
         <Card>{empty}</Card>
       ) : (
         <>
+          {/* Выбор нескольких строк есть только у таблицы (от 1024 px): на телефоне карточки без флажков (решение 0351). */}
           {canWrite && (
-            <BulkBar
-              staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
-              reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
-              labels={{
-                title: t('queues.bulk.title'),
-                action: t('queues.bulk.action'),
-                actions: {
-                  assign: t('queues.bulk.actions.assign'),
-                  queue_l2: t('queues.bulk.actions.queue_l2'),
-                  queue_l1: t('queues.bulk.actions.queue_l1'),
-                  duplicate: t('queues.bulk.actions.duplicate'),
-                  link_problem: t('queues.bulk.actions.link_problem'),
-                },
-                assignee: t('ticket.controls.assignee'),
-                unassigned: t('queues.unassigned'),
-                reason: t('ticket.transfer.reason'),
-                reasonHint: t('ticket.transfer.reasonHint'),
-                checked: t('ticket.transfer.checked'),
-                needed: t('ticket.transfer.needed'),
-                explanation: t('ticket.return.explanation'),
-                into: t('ticket.merge.into'),
-                problem: t('queues.bulk.problem'),
-                submit: t('queues.bulk.submit'),
-                selected: t.raw('queues.bulk.selected') as string,
-                selectAll: t('queues.bulk.selectAllButton'),
-                clear: t('queues.bulk.clearButton'),
-                confirm: {
-                  title: t('queues.bulk.confirm.title'),
-                  text: t.raw('queues.bulk.confirm.text') as string,
-                  confirm: t('queues.bulk.confirm.confirm'),
-                  cancel: t('queues.bulk.confirm.cancel'),
-                  close: c('close'),
-                },
-                done: t.raw('queues.bulk.done') as string,
-                refused: t.raw('queues.bulk.refused') as string,
-                errors: Object.fromEntries([
-                  ...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]),
-                  ['invalid_input', t('queues.bulk.invalid')],
-                  ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })]),
-                ]),
-              }}
-            />
+            <div className="max-laptop:hidden">
+              <BulkBar
+                staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
+                reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
+                labels={{
+                  title: t('queues.bulk.title'),
+                  action: t('queues.bulk.action'),
+                  actions: {
+                    assign: t('queues.bulk.actions.assign'),
+                    queue_l2: t('queues.bulk.actions.queue_l2'),
+                    queue_l1: t('queues.bulk.actions.queue_l1'),
+                    duplicate: t('queues.bulk.actions.duplicate'),
+                    link_problem: t('queues.bulk.actions.link_problem'),
+                  },
+                  assignee: t('ticket.controls.assignee'),
+                  unassigned: t('queues.unassigned'),
+                  reason: t('ticket.transfer.reason'),
+                  reasonHint: t('ticket.transfer.reasonHint'),
+                  checked: t('ticket.transfer.checked'),
+                  needed: t('ticket.transfer.needed'),
+                  explanation: t('ticket.return.explanation'),
+                  into: t('ticket.merge.into'),
+                  problem: t('queues.bulk.problem'),
+                  submit: t('queues.bulk.submit'),
+                  selected: t.raw('queues.bulk.selected') as string,
+                  selectAll: t('queues.bulk.selectAllButton'),
+                  clear: t('queues.bulk.clearButton'),
+                  confirm: {
+                    title: t('queues.bulk.confirm.title'),
+                    text: t.raw('queues.bulk.confirm.text') as string,
+                    confirm: t('queues.bulk.confirm.confirm'),
+                    cancel: t('queues.bulk.confirm.cancel'),
+                    close: c('close'),
+                  },
+                  done: t.raw('queues.bulk.done') as string,
+                  refused: t.raw('queues.bulk.refused') as string,
+                  errors: Object.fromEntries([
+                    ...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]),
+                    ['invalid_input', t('queues.bulk.invalid')],
+                    ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })]),
+                  ]),
+                }}
+              />
+            </div>
           )}
-          <TableFrame label={t(`queues.names.${queue}`)}>
+          <TableFrame label={t(`queues.names.${queue}`)} className="max-laptop:hidden">
             <Table data-queue-table="">
               <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
               <THead>
@@ -695,6 +706,32 @@ async function QueueList({
               </tfoot>
             </Table>
           </TableFrame>
+          {/* Ниже 1024 px очередь карточками (ТЗ UX-S-11; холст "4 · Рабочее место", метка М3; план CMP1-2, шаг 2a). Те же
+              строки, второго запроса нет. Тема карточки ведёт в обращение, цель нажатия не меньше 44 px. */}
+          <ul data-queue-cards="" aria-label={t(`queues.names.${queue}`)} className="flex flex-col overflow-hidden rounded-card border border-border bg-card laptop:hidden">
+            {list.items.map((row) => (
+              <li key={row.number} data-card={row.number} className="flex min-w-0 flex-col gap-1.5 border-b border-border px-4 py-3 last:border-b-0">
+                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span data-card-priority="">{cell(row, 'priority')}</span>
+                  <TicketRef number={row.number} href={queueTicketHref(row.number, location, location)} />
+                  <span data-card-status="" className="ms-auto">
+                    {cell(row, 'status')}
+                  </span>
+                </span>
+                <Link href={queueTicketHref(row.number, location, location)} className="flex min-h-11 items-center rounded-control text-base font-semibold break-words outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <span className="line-clamp-3">{row.title}</span>
+                </Link>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
+                  <span data-card-sla="">{cell(row, 'sla')}</span>
+                  <span data-card-org="" className="min-w-0 truncate">
+                    {row.orgName}
+                  </span>
+                  <span className="text-muted-foreground">· {row.assigneeName ?? t('queues.unassigned')}</span>
+                </span>
+                {titleExtras(row)}
+              </li>
+            ))}
+          </ul>
         </>
       )}
       <Pagination

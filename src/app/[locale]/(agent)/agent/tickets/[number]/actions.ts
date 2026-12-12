@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { env } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
@@ -17,6 +18,8 @@ import {
   parseNumber,
   postStaffMessage,
   removeTicketTag,
+  replyDraftSource,
+  replyDraftText,
   returnToL1,
   saveDraft,
   setPriority,
@@ -402,4 +405,30 @@ export async function runMacroAction(number: number, macroId: string, seenVersio
   const page = `/${await getLocale()}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
   await redirectAfterTicketAction(`${page}?error=changed&ch=${changed.newMessages}.${changed.statusChanged ? 1 : 0}.${changed.assigneeChanged ? 1 : 0}`);
   return {};
+}
+
+/**
+ * "Ответ из решения" (веха CMP1-1, часть А; решение 0350, п. 1): черновик ответа клиенту из опубликованного решения
+ * без модели. Шаблоны берутся на языке обращения, шаги дословно из копии решения, которую клиент откроет. Текст ничего
+ * не отправляет: страница вставляет его в поле ответа, сотрудник проверяет и отправляет сам.
+ */
+export async function replyDraftAction(number: number, article: number): Promise<{ text: string } | { error: string }> {
+  const staff = await requireStaffActor();
+  const t = await getTranslations('agent.ticket.related');
+  try {
+    const source = await replyDraftSource(staff, { number, article });
+    const d = await getTranslations({ locale: source.ticketLocale, namespace: 'agent.ticket.replyDraft' });
+    const text = replyDraftText({
+      texts: { intro: d('intro'), open: d('open'), closing: d('closing'), otherLanguage: d('otherLanguage') },
+      title: source.title,
+      lines: source.lines,
+      // Адрес без slug: страница статьи перенаправит на верный (help/a/[ref], код 307).
+      url: `${env.HUB_URL}/${source.ticketLocale}/help/a/${source.number}`,
+      otherLanguage: source.otherLanguage,
+    });
+    return { text };
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    return { error: t('fromSolutionError') };
+  }
 }

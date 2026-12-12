@@ -162,6 +162,21 @@ test('связанные решения передают во вставку з�
   expect(source).toMatch(/solutionInsertText\(item\.title,/);
 });
 
+test('"Ответ из решения" стоит рядом со вставкой ссылки и только там, где ссылку можно вставить (CMP1-1, часть А)', () => {
+  const dir = join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]');
+  const related = readFileSync(join(dir, 'RelatedSolutions.tsx'), 'utf8');
+  const insert = related.indexOf('<InsertSolutionLink');
+  const draft = related.indexOf('<ReplyFromSolution');
+  expect(insert).toBeGreaterThan(0);
+  expect(draft).toBeGreaterThan(insert);
+  // Внутреннее и фрагмент для AI отсекаются раньше: обе кнопки в одной ветке после проверки аудитории и вида.
+  expect(related.slice(insert, draft)).not.toMatch(/\) : |\? \(/);
+  // Черновик не отправляется сам: кнопка только вставляет текст в поле ответа.
+  const button = readFileSync(join(dir, 'ReplyFromSolution.tsx'), 'utf8');
+  expect(button).toContain('COMPOSER_INSERT');
+  expect(button).not.toMatch(/staffMessageAction|postStaffMessage/);
+});
+
 // --- Кнопки отправки (UX8, Р-5) ---
 
 test('на странице обращения нет обычных кнопок отправки: только SubmitButton (блокировка и aria-busy)', () => {

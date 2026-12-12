@@ -4303,7 +4303,9 @@
         "exact": "Exact match for the error",
         "internal": "Staff only: explain it to the client in your own words",
         "insert": "Insert link into reply",
-        "aiFragment": "Fragment for the AI assistant: no link for the client"
+        "aiFragment": "Fragment for the AI assistant: no link for the client",
+        "fromSolution": "Reply from solution",
+        "fromSolutionError": "Could not build the draft: the solution is not available to the client. Insert the link or reply in your own words."
       },
       "ai": {
         "title": "AI assistant",
@@ -4521,7 +4523,13 @@
       },
       "doneLate": "given {time}, late",
       "contextTitle": "Context",
-      "contextEmpty": "No context from Smartup."
+      "contextEmpty": "No context from Smartup.",
+      "replyDraft": {
+        "intro": "Hello! This solution will likely help.",
+        "otherLanguage": "The solution is not available in your language yet, another language is shown.",
+        "open": "Full solution",
+        "closing": "Please let us know if this helped."
+      }
     },
     "playbooks": {
       "title": "First-line playbooks",

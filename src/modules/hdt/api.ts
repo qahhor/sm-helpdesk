@@ -50,6 +50,9 @@ export { returnToL1, transferToL2 } from './api/lines';
 export { csatLinkNumber, rateByLink, type RateByLinkResult } from './api/csat-link';
 // Ответ, заметка, черновик и присутствие сотрудника (план M3, задача 8).
 export { type ChangeSummary, listPresence, loadDraft, postStaffMessage, type PresenceEntry, saveDraft, syncPresence, touchPresence } from './api/agent-messages';
+// Черновик ответа из опубликованного решения, без модели (веха CMP1-1, часть А; решение 0350).
+export { type ReplyDraftSource, replyDraftSource } from './api/reply-draft';
+export { REPLY_DRAFT_MAX_LINES, type ReplyDraftTexts, replyDraftText } from './reply-draft';
 // Скачивание вложений (задача 8).
 export { attachmentRedirect, attachmentResponse, DOWNLOAD_LINK_TTL_SEC, handleAttachmentRequest, staffAttachmentRedirect } from './api/attachments';
 // Проверка и обход вложений для фонового процесса (задачи 6 и 7): только актор system.

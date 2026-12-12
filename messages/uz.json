@@ -4303,7 +4303,9 @@
         "exact": "Xato bõyiça aniq moslik",
         "internal": "Faqat xodim orqali: mijozga õz sõzlaringiz bilan tuşuntiring",
         "insert": "Havolani javobga qõyiş",
-        "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi"
+        "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi",
+        "fromSolution": "Yeçimdan javob",
+        "fromSolutionError": "Qoralamani yiğib bõlmadi: yeçim mijozga oçiq emas. Havolani qõying yoki õz sõzlaringiz bilan javob bering."
       },
       "ai": {
         "title": "AI-yordamçi",
@@ -4521,7 +4523,13 @@
       },
       "doneLate": "{time} da keçikib berildi",
       "contextTitle": "Kontekst",
-      "contextEmpty": "Smartup'dan kontekst kelmagan."
+      "contextEmpty": "Smartup'dan kontekst kelmagan.",
+      "replyDraft": {
+        "intro": "Assalomu alaykum! Sizga bu yeçim yordam beradi şekilli.",
+        "otherLanguage": "Yeçim hali sizning tilingizda yõq, boşqa til kõrsatildi.",
+        "open": "Yeçim tõliq",
+        "closing": "Iltimos, yordam berdimi, yozib yuboring."
+      }
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",

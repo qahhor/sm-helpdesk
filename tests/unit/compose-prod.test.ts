@@ -112,6 +112,13 @@ test('PostgreSQL настроен под сервер: статистика за
     expect(command).toContain(part);
 });
 
+test('PostgreSQL знает, что диск SSD, и не компилирует короткие запросы (план DB1, задача DB1-4; решение 0333)', () => {
+  const command = (services.postgres?.command as string[]).join(' ');
+  // random_page_cost 4 по умолчанию рассчитан на диск с головкой: планировщик переоценивает чтение по индексу.
+  // jit на коротких запросах портала тратит время на компиляцию дольше самого запроса.
+  for (const part of ['random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}', 'effective_io_concurrency=200', 'jit=off']) expect(command).toContain(part);
+});
+
 test('у каждой постоянной службы предел памяти: сбой одной не забирает память у базы', () => {
   for (const name of ['caddy', 'web', 'worker', 'clamav', 'postgres', 'tei', 'typesense']) expect(String(services[name]?.mem_limit ?? ''), name).toMatch(/^\$\{[A-Z_]+:-\d+[mg]\}$/);
 });

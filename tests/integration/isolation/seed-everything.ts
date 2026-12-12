@@ -240,6 +240,8 @@ export async function seedEverything() {
       await pools.root.query(`insert into hdk_media_usages (media_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [media, v, a.article_id]);
       // Блокировка черновика (веха K1, задача 3): её видят только сотрудники и система.
       await pools.root.query(`insert into hdk_draft_locks (article_id, locale, user_id, expires_at) values ($1, 'ru', $2, now() + interval '2 minutes')`, [a.article_id, f.l1.userId]);
+      // Соавтор черновика (EXT1-4c): строку видят только сотрудники.
+      await pools.root.query(`insert into hdk_draft_editors (article_id, locale, user_id, expires_at) values ($1, 'ru', $2, now() + interval '2 minutes')`, [a.article_id, f.l1.userId]);
       const sig = (await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, repeat('a', 32)) returning signature_id`, [a.article_id])).rows[0].signature_id;
       await pools.root.query(`insert into hdk_signature_orgs (org_id, signature_id) values ($1, $2)`, [f.orgA.orgId, sig]);
       // Итог проверки ссылки (веха K5, поток Г, задача 12, миграция 0234): только сотрудники и система.

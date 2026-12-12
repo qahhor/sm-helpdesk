@@ -21,6 +21,7 @@ import { PendingSelection } from './pending-selection';
 import { ReusableBlock } from './reusable-block';
 import { moveBlock } from './commands';
 import { assignMissingIds, stableIdsPlugin } from './stable-ids';
+import { BusyBlocks } from './coedit';
 
 // Набор расширений Tiptap редактора решения (план M5, задача 1): ровно закрытый список блоков документа
 // (src/modules/hdk/doc-rules.ts). Тот же набор строит схему в тестах модели, поэтому здесь нет React.
@@ -635,6 +636,8 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     InternalCopy,
     StableIds,
     Findings,
+    // EXT1-4c: блоки, занятые другими авторами, не меняются.
+    BusyBlocks,
     // Веха K5, поток Б, задача 6: подсветка терминов не по глоссарию поверх текста (документ не меняется).
     GlossaryHighlight.configure(options.glossary ?? { terms: [], locale: 'ru' }),
     // Клавиша сразу после щелчка правит место щелчка, а не прежнее место курсора.

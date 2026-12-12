@@ -7699,7 +7699,14 @@
           "links": "Havolalarni tekşiriş"
         }
       },
-      "number": "№{number}"
+      "number": "№{number}",
+      "coedit": {
+        "join": "Birga tahrirlaş",
+        "joined": "Siz birga tahrirlayapsiz. Boşqa muallif tahrirlayotgan blok u tugatmagunça yopiq.",
+        "inArticle": "Hozir maqolada: {names}",
+        "busy": "{name} tahrirlamoqda",
+        "failed": "Maqolaga kirib bõlmadi. Qayta urinib kõring."
+      }
     },
     "account": {
       "telegram": {

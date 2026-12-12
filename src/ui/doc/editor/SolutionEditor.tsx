@@ -44,6 +44,7 @@ import { ARTICLE_LINK_MAX, CAPTION_MAX, docMeasures, isAllowedHref, parseVideoUr
 import { cn } from '@/ui/cn';
 import type { EditorBlockLabels } from './block-labels';
 import { fromEditorJson, toEditorJson } from './convert';
+import { currentTopBlockId, REMOTE_META, replaceDocRemote, setBusyBlocks } from './coedit';
 import { createSolutionExtensions, findingsKey, type ImageSrcResolver, type NodeLabels } from './extensions';
 import { type GlossaryCursorHit, glossaryHitAt, glossarySignature, replaceGlossaryHit, setGlossary } from './glossary-highlight';
 import { pasteLimits } from './paste-limits';
@@ -245,7 +246,7 @@ function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionE
   return (
     <div role="toolbar" aria-label={labels.toolbar} aria-orientation="horizontal" onKeyDown={onKeyDown} className="flex flex-wrap items-center gap-1 border-b border-border p-2">
       {groups.map((group, g) => (
-        <div key={g} role="group" className="flex items-center gap-1 pe-2 not-last:border-e not-last:border-border">
+        <div key={g} role="group" className="flex flex-wrap items-center gap-1 pe-2 not-last:border-e not-last:border-border">
           {group.map((tool, t) => {
             const i = offsets[g]! + t;
             const { active, enabled } = state?.[i] ?? { active: false, enabled: true };
@@ -393,7 +394,11 @@ export type SolutionEditorProps = {
   /** Веха K5: глоссарий языка документа для подсветки терминов и подсказки с заменой. Без него подсветки нет. */
   glossary?: EditorGlossary | undefined;
   /** Готовый редактор: страница вставляет изображение после окна разметки. */
-  onReady?: (api: { insertImage: (image: { fileId: string; alt: string }) => void }) => void;
+  onReady?: (api: { insertImage: (image: { fileId: string; alt: string }) => void; replaceDoc: (blocks: unknown[]) => void }) => void;
+  /** EXT1-4c: блоки, занятые другими авторами: идентификатор и имя. */
+  busyBlocks?: ReadonlyMap<string, string>;
+  /** EXT1-4c: курсор перешёл в другой блок верхнего уровня. */
+  onBlockChange?: (blockId: string | null) => void;
   /** Только чтение: редактор показывает документ без правки. */
   editable?: boolean;
   /** Документ для сохранения после каждой правки (ещё не проверен схемой). */
@@ -417,6 +422,8 @@ export function SolutionEditor({
   editable = true,
   onChange,
   exposeForTests,
+  busyBlocks,
+  onBlockChange,
 }: SolutionEditorProps) {
   // Свойства страницы, которые читают расширения и обработчики редактора. Страница решения отрисовывается на каждую
   // правку документа и каждый раз передаёт новые функции; настройки редактора при этом одни и те же объекты (ниже), а
@@ -568,8 +575,29 @@ export function SolutionEditor({
     immediatelyRender: false,
     injectCSS: false,
     editorProps,
-    onUpdate: ({ editor: e }) => live.get().onChange?.(fromEditorJson(e.getJSON())),
+    // Чужие правки соавтора (EXT1-4c) не считаются правкой автора: их не нужно сохранять.
+    onUpdate: ({ editor: e, transaction }) => {
+      if (!transaction.getMeta(REMOTE_META)) live.get().onChange?.(fromEditorJson(e.getJSON()));
+    },
+    onSelectionUpdate: ({ editor: e }) => {
+      const id = currentTopBlockId(e.state);
+      if (id !== lastBlock.current) {
+        lastBlock.current = id;
+        blockChange.current?.(id);
+      }
+    },
   });
+
+  const lastBlock = useRef<string | null>(null);
+  const blockChange = useRef(onBlockChange);
+  useEffect(() => {
+    blockChange.current = onBlockChange;
+  }, [onBlockChange]);
+  const busyKeyText = busyBlocks ? [...busyBlocks].map(([id, name]) => `${id}=${name}`).join('|') : '';
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    setBusyBlocks(editor, new Map(busyKeyText ? busyKeyText.split('|').map((pair) => pair.split('=') as [string, string]) : []));
+  }, [editor, busyKeyText]);
 
   // Смена права правки после создания редактора (блокировку взял другой сотрудник, проверка K1-K2, F5).
   useEffect(() => {
@@ -600,7 +628,7 @@ export function SolutionEditor({
   }, [editor, glossaryKey, glossaryTerms, glossaryLocale]);
 
   useEffect(() => {
-    if (editor && onReady) onReady({ insertImage: (image) => insertImageNode(editor, image) });
+    if (editor && onReady) onReady({ insertImage: (image) => insertImageNode(editor, image), replaceDoc: (blocks) => replaceDocRemote(editor, toEditorJson({ version: 1, blocks } as SolutionDoc).content ?? []) });
   }, [editor, onReady]);
 
   useEffect(() => {

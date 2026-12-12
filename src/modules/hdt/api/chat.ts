@@ -22,7 +22,7 @@ import { and, eq, gte, inArray } from 'drizzle-orm';
 import { titleFromDescription } from '../util';
 import { tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
-import { appendChannelMessage } from './channel-intake';
+import { appendChannelMessage, type IntakeFile } from './channel-intake';
 import { assistantOnClientReply, startAssistant } from './ai';
 import { availabilityTick, recheckLiveAssignee, tryAssignLiveChat } from './availability';
 import { thanksOnClientReply } from './ai-messages';
@@ -170,7 +170,7 @@ export async function startVisitorChat(system: SystemActor, ticketId: string): P
  * обращение его гостя. Обращение уже привязано к организации, закрыто или чужое: not_found (посетитель видит только
  * "разговор завершён"). Предел частоты как у чата клиента; чат возвращается в живой режим, AI-помощник не отвечает.
  */
-export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string; clientKey?: string }): Promise<void> {
+export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string; clientKey?: string; files?: IntakeFile[] }): Promise<void> {
   if (system?.type !== 'system') throw new Error('Сообщение посетителя пишет только система');
   const data = parseInput(chatMessageInput, { body: input.body, attachmentIds: [], ...(input.clientKey ? { clientKey: input.clientKey } : {}) });
   // Повтор отправки посетителя с тем же ключом (C7, поток Д): уже записанное, пределы частоты не расходуются. Автор
@@ -184,7 +184,7 @@ export async function visitorChatMessage(system: SystemActor, input: { ticketId:
   // зафиксированные между отдельной проверкой и записью, иначе дали бы сообщению переоткрыть закрытое обращение.
   const written = await appendChannelMessage(
     SYSTEM,
-    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [], ...(key ? { clientKey: key } : {}) },
+    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: input.files ?? [], ...(key ? { clientKey: key } : {}) },
     {
       claim: async (tx) => {
         const [ticket] = await tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1).for('update');

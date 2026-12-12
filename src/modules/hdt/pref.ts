@@ -206,13 +206,16 @@ export const ACCEPTED_TYPES: Readonly<Record<string, readonly DetectedType[]>> =
   'application/xml': ['text'],
   'video/mp4': ['mp4'],
   'audio/ogg': ['ogg'],
+  // Голосовое из чата сайта (VC1-4, решение 0444): Opus в WebM и AAC в MP4 (Safari).
+  'audio/webm': ['webm'],
+  'audio/mp4': ['mp4'],
 };
 
 /**
  * Типы, которые принимаются только у сообщений из каналов (веха C1, CH-30): голосовое сообщение мессенджера. Форма
  * портала и письмо их не принимают (перечень FR-TK-13 не меняется). Звук в модель не уходит (19.17).
  */
-export const CHANNEL_ONLY_FILES: Readonly<Record<string, string>> = { ogg: 'audio/ogg' };
+export const CHANNEL_ONLY_FILES: Readonly<Record<string, string>> = { ogg: 'audio/ogg', webm: 'audio/webm', m4a: 'audio/mp4' };
 
 /**
  * Почему файл не принят, если причину можно назвать клиенту (решение 0027, пункт 20): зашифрован (архив или

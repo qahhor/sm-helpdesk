@@ -246,9 +246,9 @@ export const callTranscripts = pgTable('hdh_call_transcripts', {
   failure: text('failure').$type<TranscriptFailure>(),
   requestedBy: uuid('requested_by'),
   deleteAfter: moment('delete_after').notNull(),
+  ...stampColumns,
   /** Отметка качества сотрудником (VC1-2, миграция 0390): good - верно, poor - есть ошибки. */
   quality: text('quality').$type<TranscriptQuality>(),
   qualityBy: uuid('quality_by'),
   qualityOn: moment('quality_on'),
-  ...stampColumns,
 });

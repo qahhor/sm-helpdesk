@@ -119,9 +119,15 @@ export function problemResponse(status: number, code: string, headers: Record<st
  * Заявленная длина больше предела отклоняется без чтения.
  */
 export async function readLimited(message: Request | Response, maxBytes: number): Promise<string | null> {
+  const bytes = await readLimitedBytes(message, maxBytes);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
+}
+
+/** То же, байтами (голосовое посетителя, VC1-4). */
+export async function readLimitedBytes(message: Request | Response, maxBytes: number): Promise<Uint8Array | null> {
   const declared = Number(message.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) return null;
-  if (!message.body) return '';
+  if (!message.body) return new Uint8Array(0);
   const reader = message.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -135,7 +141,7 @@ export async function readLimited(message: Request | Response, maxBytes: number)
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 /**

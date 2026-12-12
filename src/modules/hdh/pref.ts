@@ -214,6 +214,17 @@ export const VOICE_AUTO_SETTING = 'telephony.voice_auto';
 export const VOICE_AUTO_SOURCES: readonly string[] = ['telegram', 'whatsapp', 'chat'];
 /** Голосовое больше этого размера само не расшифровывается, только по нажатию: 20 МБ. */
 export const VOICE_AUTO_MAX_BYTES = 20_000_000;
+/**
+ * Голосовое посетителя в чате сайта (VC1-4, решение 0444): тип записи браузера, расширение файла и настоящий тип по
+ * содержимому. Chrome и Firefox пишут Opus в WebM или Ogg, Safari AAC в MP4.
+ */
+export const VISITOR_VOICE_TYPES: Readonly<Record<string, { ext: string; sniff: 'webm' | 'ogg' | 'mp4' }>> = {
+  'audio/webm': { ext: 'webm', sniff: 'webm' },
+  'audio/ogg': { ext: 'ogg', sniff: 'ogg' },
+  'audio/mp4': { ext: 'm4a', sniff: 'mp4' },
+};
+/** Предел голосового посетителя: 1,5 МБ (2 минуты при 32-64 кбит/с), меньше предела тела запроса Caddy 2 МБ. */
+export const VISITOR_VOICE_MAX_BYTES = 1_500_000;
 /** Срок хранения ссылок на записи и расшифровок в сутках (ответ владельца 0272, п. 5). */
 export const KEEP_DAYS_SETTING = 'telephony.keep_days';
 /** Узлы, на которые разрешено перенаправлять за записью, кроме домена АТС (C7-I9: нет открытого перенаправления). */

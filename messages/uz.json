@@ -9234,7 +9234,22 @@
           "send": "Yuboriş"
         },
         "introSales": "Smartup'ni sotib oliş va ulaş haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
-        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring."
+        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
+        "voice": {
+          "record": "Ovoz yoziş",
+          "consent": "Ovozli xabarni Smartup qõllab-quvvatlaş xodimi oladi. Xodim uçun uni matnga aylantiriş mumkin. Yozuv 2 daqiqagaça.",
+          "allow": "Yoziş",
+          "cancel": "Bekor qiliş",
+          "recording": "Yozilmoqda {time}",
+          "stop": "Tõxtatiş",
+          "send": "Yuboriş",
+          "remove": "Õçiriş",
+          "preview": "Sizning yozuvingiz",
+          "denied": "Mikrofonga ruxsat yõq. Uni brauzer sozlamalarida yoqing yoki matn bilan yozing.",
+          "failed": "Ovozli xabar yuborilmadi. Yana urinib kõring yoki matn bilan yozing.",
+          "tooLarge": "Yozuv juda uzun. Qisqaroq yozing.",
+          "sent": "Ovozli xabar"
+        }
       }
     },
     "calls": {

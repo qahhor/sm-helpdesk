@@ -9234,7 +9234,22 @@
           "send": "Send"
         },
         "introSales": "Ask about buying or connecting Smartup. I will look for the answer in the help. If it does not help, call an agent.",
-        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent."
+        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent.",
+        "voice": {
+          "record": "Record voice",
+          "consent": "Your voice message goes to a Smartup support agent. It may be transcribed to text for the agent. Up to 2 minutes.",
+          "allow": "Record",
+          "cancel": "Cancel",
+          "recording": "Recording {time}",
+          "stop": "Stop",
+          "send": "Send",
+          "remove": "Delete",
+          "preview": "Your recording",
+          "denied": "No access to the microphone. Allow it in your browser settings or type your message.",
+          "failed": "The voice message was not sent. Try again or type your message.",
+          "tooLarge": "The recording is too long. Record a shorter one.",
+          "sent": "Voice message"
+        }
       }
     },
     "calls": {

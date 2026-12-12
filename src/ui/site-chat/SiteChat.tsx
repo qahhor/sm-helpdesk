@@ -19,6 +19,7 @@ import type { SearchResultsLabels } from '@/ui/kb/SearchResults';
 import { useLive } from '@/ui/realtime/live';
 import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
+import { VoiceButton, type VoiceLabels } from './VoiceButton';
 
 // Чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", CH-05, CH-37, CH-43, CH-44, CH-54; план C4, решения
 // 1-7; решение 0269). Имя, телефон и проверка "не робот", затем разговор с чат-ботом справки: ответ блоками
@@ -62,6 +63,8 @@ export type SiteChatLabels = {
   loading: string;
   files: string;
   phonePlaceholder: string;
+  /** Голосовое после передачи сотруднику (VC1-4, решение 0444). */
+  voice: VoiceLabels;
   errors: Record<'bot_check' | 'rate_limited' | 'visitor_blocked' | 'invalid_input' | 'turns_full' | 'session_closed' | 'other', string>;
   unsent: UnsentLabels;
 };
@@ -95,6 +98,8 @@ const subscribe = (listener: () => void) => {
 type Answer = { state: 'waiting' } | { state: 'answered'; data: AnswerCardData } | { state: 'none' };
 type BotTurn = Extract<VisitorTurn, { kind: 'bot' }>;
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
+/** Своё голосовое: тело сообщения - имя файла записи (visitorVoice), посетитель видит подпись, а не имя файла. */
+const VOICE_BODY = /^voice-[0-9]{14}\.(?:webm|ogg|m4a)$/;
 const ERROR_CODES = ['bot_check', 'rate_limited', 'visitor_blocked', 'invalid_input', 'turns_full', 'session_closed'] as const;
 
 /**
@@ -456,7 +461,7 @@ export function SiteChat({
             <li key={m.messageId} className={m.authorType === 'client' ? 'self-end rounded-card bg-card-soft px-3 py-2 text-sm' : 'flex flex-col gap-1 text-sm'}>
               {m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.support}</span>}
               {m.authorType === 'client' && <span className="sr-only">{labels.you}: </span>}
-              <span className="whitespace-pre-wrap break-words">{m.body}</span>
+              <span className="whitespace-pre-wrap break-words">{m.authorType === 'client' && m.files > 0 && VOICE_BODY.test(m.body) ? labels.voice.sent : m.body}</span>
               {m.files > 0 && m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.files}</span>}
             </li>
           ))}
@@ -524,6 +529,7 @@ export function SiteChat({
               )}
             </div>
           </form>
+          {state === 'staff' && <VoiceButton labels={labels.voice} request={request} onSent={() => void load()} />}
           {state === 'bot' && lastBot === undefined && (
             <a href={helpHref} target="_blank" rel="noopener" className="text-sm text-link underline underline-offset-2">
               {labels.helpLink}

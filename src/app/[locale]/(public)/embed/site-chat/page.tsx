@@ -50,6 +50,8 @@ const KEYS = [
   'phonePlaceholder',
 ] as const;
 
+const VOICE_KEYS = ['record', 'consent', 'allow', 'cancel', 'recording', 'stop', 'send', 'remove', 'preview', 'denied', 'failed', 'tooLarge', 'sent'] as const;
+
 /** Ключ виджета из кода вставки (план EXT1-3): 32 шестнадцатеричных знака, иначе основной чат сайта. */
 const widgetKey = (value: string | string[] | undefined): string | null => (typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) ? value : null);
 
@@ -62,6 +64,8 @@ export default async function SiteChatPage({ searchParams }: { searchParams: Pro
     // Номер обращения подставляет браузер.
     handedOff: t.raw('handedOff') as string,
     errors: Object.fromEntries(ERRORS.map((code) => [code, t(`errors.${code}`)])) as SiteChatLabels['errors'],
+    // Голосовое после передачи (VC1-4, решение 0444); время записи подставляет браузер.
+    voice: Object.fromEntries(VOICE_KEYS.map((key) => [key, key === 'recording' ? (t.raw('voice.recording') as string) : t(`voice.${key}`)])) as SiteChatLabels['voice'],
     // Пометка "не отправлено" (веха C7, поток Д).
     unsent: {
       mark: t('unsent.mark'),

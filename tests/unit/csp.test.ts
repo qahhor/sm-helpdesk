@@ -141,6 +141,10 @@ test('страницы виджета и мобильного приложени
   for (const path of ['/ru', '/ru/tickets/new', '/api/embed/session', '/ru/mobile'])
     expect(last(path, 'Referrer-Policy'), path).toBe('strict-origin-when-cross-origin');
   expect(last('/widget/v1/hub-widget.js', 'Cache-Control')).toBe('public, max-age=300');
+  // Микрофон только чату сайта (VC1-4, решение 0444).
+  for (const path of ['/ru/embed/site-chat', '/uz/embed/site-chat', '/embed/site-chat']) expect(last(path, 'Permissions-Policy'), path).toBe('camera=(), microphone=(self), geolocation=()');
+  for (const path of ['/ru/embed/site-search', '/ru/embed/report', '/ru/tickets', '/api/chat/visitor-voice', '/ru/embed/site-chat/x'])
+    expect(last(path, 'Permissions-Policy'), path).toBe('camera=(), microphone=(), geolocation=()');
   expect(last('/ru/tickets', 'Cache-Control')).toBeUndefined();
 });
 

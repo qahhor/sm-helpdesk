@@ -1,44 +1,43 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { storageStateOf } from './helpers/staff';
+import { groupTab, sideNav } from './helpers/staff-nav';
 
 // Рабочее место открыто только сотрудникам: тесты оболочки идут от имени вошедшего сотрудника.
 test.use({ storageState: storageStateOf('care') });
 
 const HEADER_COLOR = 'rgb(7, 32, 48)';
-const GROUPS = /^(Работа|Знания|Клиенты|Аналитика|Настройки)$/;
+const sections = (page: Page) => page.getByRole('navigation', { name: 'Разделы', exact: true });
 
-test('1280: тёмная панель 52 px, четыре группы, справа поиск и шестерёнка настроек (решение 0299)', async ({ page }) => {
+test('1280: тёмная панель 52 px, четыре группы ссылками, справа поиск и шестерёнка настроек (решения 0299, 0382)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/ru/agent');
   const bar = page.getByRole('banner');
   expect((await bar.boundingBox())?.height).toBe(52);
   await expect(bar).toHaveCSS('background-color', HEADER_COLOR);
-  await expect(bar.getByRole('button', { name: GROUPS })).toHaveText(['Работа', 'Знания', 'Клиенты', 'Аналитика']);
+  await expect(sections(page).getByRole('link')).toHaveText(['Работа', 'Знания', 'Клиенты', 'Аналитика']);
+  await expect(sections(page).getByRole('link', { name: 'Работа' })).toHaveAttribute('href', '/ru/agent/queues');
   await expect(bar.getByRole('button', { name: 'Поиск и команды' })).toBeVisible();
   // care: настройки только "Каналы" (группы проектов в Telegram).
   await expect(bar.getByRole('link', { name: 'Настройки' })).toHaveAttribute('href', '/ru/agent/settings/channels?tab=groups');
 });
 
-test('текущая группа отмечена aria-current и полосой, текущий раздел в мегаменю aria-current="page"', async ({ page }) => {
+test('текущая группа отмечена aria-current и зелёной полосой, текущий пункт в меню группы слева (план U2, шаг U2-3)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/ru/agent/solutions');
-  const nav = page.getByRole('navigation', { name: 'Разделы' });
-  const knowledge = nav.getByRole('button', { name: 'Знания' });
+  const knowledge = groupTab(page, 'Знания');
   await expect(knowledge).toHaveAttribute('aria-current', 'true');
-  await expect(nav.getByRole('button', { name: 'Работа' })).not.toHaveAttribute('aria-current');
-  // Отметка не только цветом: полоса под кнопкой.
-  expect(await knowledge.evaluate((node) => getComputedStyle(node, '::after').height)).toBe('2px');
-  await knowledge.click();
-  const menu = page.getByRole('menu', { name: 'Знания' });
+  await expect(groupTab(page, 'Работа')).not.toHaveAttribute('aria-current');
+  // Отметка не только цветом: полоса 3 px под ссылкой, начертание полужирное.
+  expect(await knowledge.evaluate((node) => getComputedStyle(node, '::after').height)).toBe('3px');
+  expect(await knowledge.evaluate((node) => getComputedStyle(node).fontWeight)).toBe('600');
+  // Меню группы: название группы, пункты со значком и подписью, шириной 236 px.
+  const menu = sideNav(page);
+  await expect(menu.getByRole('heading', { name: 'Знания' })).toBeVisible();
+  expect((await menu.boundingBox())?.width).toBe(236);
   // Решения не пункт меню: они вкладка базы знаний, отмечен пункт "База знаний".
-  await expect(menu.getByRole('menuitem', { name: 'Решения' })).toHaveCount(0);
-  await expect(menu.getByRole('menuitem', { name: 'База знаний' })).toHaveAttribute('aria-current', 'page');
-  // Мегаменю: колонки с заголовками на фоне панели.
-  await expect(menu.getByRole('group')).toHaveCount(2);
-  await expect(menu).toHaveCSS('background-color', HEADER_COLOR);
-  await page.keyboard.press('Escape');
-  await expect(knowledge).toBeFocused();
+  await expect(menu.getByRole('link', { name: 'Решения', exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'База знаний', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Статьи и решения' }).getByRole('link', { name: 'Решения' })).toHaveAttribute('aria-current', 'page');
 });
 
@@ -61,7 +60,9 @@ test('шестерёнка отмечена в разделе настроек',
   await page.goto('/ru/agent/settings/channels');
   await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toHaveAttribute('aria-current', 'page');
   // Имя точное: иначе подходит и левая колонка "Разделы настроек", где текущий подраздел отмечен по праву.
-  await expect(page.getByRole('navigation', { name: 'Разделы', exact: true }).locator('[aria-current]')).toHaveCount(0);
+  await expect(sections(page).locator('[aria-current]')).toHaveCount(0);
+  // У настроек своя левая колонка: меню группы там нет.
+  await expect(sideNav(page)).toHaveCount(0);
 });
 
 test('панель тёмная и в тёмной теме', async ({ page, context, baseURL }) => {
@@ -71,19 +72,32 @@ test('панель тёмная и в тёмной теме', async ({ page, con
   await expect(page.getByRole('banner')).toHaveCSS('background-color', HEADER_COLOR);
 });
 
-test('1200 и уже: группы свёрнуты в кнопку "Разделы"', async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 800 });
-  await page.goto('/ru/agent');
-  await expect(page.getByRole('button', { name: 'Работа' })).toBeHidden();
-  await page.getByRole('button', { name: 'Разделы' }).click();
-  await expect(page.getByRole('menu')).toContainText('Работа');
-  await expect(page.getByRole('menu')).toContainText('Аналитика');
-  // От 1024 px поиск и настройки значками в панели, в меню их нет.
-  await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeHidden();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toBeHidden();
-  // Открытое меню скрывает остальную страницу от программ чтения с экрана: значок проверяется после закрытия.
+test('от 1024 до 1280: группы ссылками, меню группы свёрнуто до значков с подсказкой (решение владельца 12.12.2026)', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto('/ru/agent/queues');
+  await expect(groupTab(page, 'Работа')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Разделы' })).toBeHidden();
+  const menu = sideNav(page);
+  // Название группы и подписи пунктов только для программы экранного доступа (размер 1 px).
+  expect((await menu.getByRole('heading', { name: 'Работа' }).boundingBox())?.width).toBeLessThanOrEqual(1);
+  const queues = menu.getByRole('link', { name: 'Очереди', exact: true });
+  await expect(queues).toHaveAttribute('aria-current', 'page');
+  await expect(queues).toHaveAttribute('title', 'Очереди');
+  // Только значок: подпись читает программа экранного доступа, ширина меню по значку.
+  expect((await queues.getByText('Очереди').boundingBox())?.width).toBeLessThanOrEqual(1);
+  expect((await menu.boundingBox())?.width).toBeLessThanOrEqual(64);
+  // Кнопка внизу разворачивает меню: подписи видны, выбор помнится после перехода.
+  await menu.getByRole('button', { name: 'Развернуть меню' }).click();
+  await expect(menu.getByRole('button', { name: 'Свернуть меню' })).toHaveAttribute('aria-expanded', 'true');
+  expect((await menu.boundingBox())?.width).toBe(236);
+  expect((await queues.getByText('Очереди').boundingBox())?.width).toBeGreaterThan(1);
+  await page.reload();
+  await expect(sideNav(page).getByRole('button', { name: 'Свернуть меню' })).toBeVisible();
+  await sideNav(page).getByRole('button', { name: 'Свернуть меню' }).click();
+  expect((await sideNav(page).boundingBox())?.width).toBeLessThanOrEqual(64);
+  // От 1024 px поиск и настройки значками в панели.
   await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Поиск и команды' })).toBeVisible();
 });
 
 test('ниже 1024: поиск и настройки в меню "Разделы", значков в панели нет', async ({ page }) => {
@@ -99,24 +113,34 @@ test('ниже 1024: поиск и настройки в меню "Раздел�
   await expect(page.getByRole('dialog', { name: 'Палитра команд' }).getByRole('combobox')).toBeFocused();
 });
 
-test('1201: группы видны, кнопки "Разделы" нет', async ({ page }) => {
-  await page.setViewportSize({ width: 1201, height: 800 });
+test('1024: группы видны, кнопки "Разделы" нет; 1023: наоборот, меню группы нет', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/ru/agent');
-  await expect(page.getByRole('button', { name: 'Работа' })).toBeVisible();
+  await expect(groupTab(page, 'Работа')).toBeVisible();
+  await expect(sideNav(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Разделы' })).toBeHidden();
+  await page.setViewportSize({ width: 1023, height: 800 });
+  await expect(groupTab(page, 'Работа')).toBeHidden();
+  await expect(sideNav(page)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Разделы' })).toBeVisible();
 });
 
-test('группа открывает своё меню', async ({ page }) => {
+test('группа ведёт на свой первый раздел, меню слева меняется на её пункты', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/ru/agent');
-  await page.getByRole('button', { name: 'Знания' }).click();
-  await expect(page.getByRole('menu', { name: 'Знания' })).toBeVisible();
+  // Страница вне групп: меню первой группы без отмеченного пункта.
+  await expect(sideNav(page).getByRole('heading', { name: 'Работа' })).toBeVisible();
+  await expect(sideNav(page).locator('[aria-current]')).toHaveCount(0);
+  await groupTab(page, 'Знания').click();
+  await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
+  await expect(sideNav(page).getByRole('heading', { name: 'Знания' })).toBeVisible();
+  await expect(sideNav(page).getByRole('link', { name: 'База знаний', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
-test('код меню разделов не загрузился: рабочее место на месте, второе нажатие открывает меню', async ({ page }) => {
-  // Проверка W15, I2 (решение 0228). Меню разделов подгружается по первому обращению к кнопке. Отказ загрузки (вышла
-  // новая сборка, оборвалась сеть) ронял весь макет рабочего места на экран ошибки, и повторное нажатие не помогало.
-  await page.setViewportSize({ width: 1280, height: 800 });
+test('код меню "Разделы" не загрузился: рабочее место на месте, второе нажатие открывает меню', async ({ page }) => {
+  // Проверка W15, I2 (решение 0228). Меню подгружается по первому обращению к кнопке. Отказ загрузки (вышла новая
+  // сборка, оборвалась сеть) ронял весь макет рабочего места на экран ошибки, и повторное нажатие не помогало.
+  await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto('/ru/agent');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const heading = await page.getByRole('heading', { level: 1 }).innerText();
@@ -129,57 +153,46 @@ test('код меню разделов не загрузился: рабочее
   });
   const errors: string[] = [];
   page.on('pageerror', (error) => void errors.push(String(error)));
-  const knowledge = page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Знания' });
-  await knowledge.click();
-  await expect(page.getByRole('navigation', { name: 'Разделы' }).getByRole('status')).toContainText('Меню не загрузилось');
+  const button = sections(page).getByRole('button', { name: 'Разделы' });
+  await button.click();
+  await expect(sections(page).getByRole('status')).toContainText('Меню не загрузилось');
   expect(refused).toBeGreaterThan(0);
-  // Страница и панель те же: экрана ошибки нет, кнопки на месте.
+  // Страница и панель те же: экрана ошибки нет, кнопка на месте.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(knowledge).toBeVisible();
+  await expect(button).toBeVisible();
   expect(errors).toEqual([]);
   // Сеть вернулась: то же нажатие открывает меню без перезагрузки страницы.
   await page.unroute('**/_next/static/**/*.js');
-  await knowledge.click();
-  await expect(page.getByRole('menu', { name: 'Знания' })).toBeVisible();
+  await button.click();
+  await expect(page.getByRole('menu', { name: 'Разделы' })).toBeVisible();
   // Открытое меню скрывает остальную страницу от программ экранного доступа: сообщение ищется по тексту.
   await expect(page.getByText('Меню не загрузилось')).toHaveCount(0);
 });
 
-test('меню разделов с клавиатуры: Enter открывает и ставит фокус на первый пункт, Escape возвращает его на кнопку', async ({ page }) => {
+test('меню "Разделы" с клавиатуры: Enter открывает и ставит фокус на первый пункт, Escape возвращает его на кнопку', async ({ page }) => {
   // Проверка W15, M2 (решение 0228).
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto('/ru/agent');
-  const nav = page.getByRole('navigation', { name: 'Разделы' });
-  const knowledge = nav.getByRole('button', { name: 'Знания' });
+  const button = sections(page).getByRole('button', { name: 'Разделы' });
   // Первое открытие, код меню ещё не загружен: фокус с кнопки не теряется.
-  await knowledge.focus();
+  await button.focus();
   await page.keyboard.press('Enter');
-  const menu = page.getByRole('menu', { name: 'Знания' });
+  const menu = page.getByRole('menu', { name: 'Разделы' });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
-  await expect(knowledge).toBeFocused();
-  // Соседняя группа стрелкой вниз, как у меню: первый пункт в фокусе.
-  await page.keyboard.press('Tab');
-  const clients = nav.getByRole('button', { name: 'Клиенты' });
-  await expect(clients).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  const second = page.getByRole('menu', { name: 'Клиенты' });
-  await expect(second).toBeVisible();
-  await expect(second.getByRole('menuitem').first()).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(clients).toBeFocused();
+  await expect(button).toBeFocused();
 });
 
-test('стрелка вниз открывает меню разделов и до первого нажатия', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+test('стрелка вниз открывает меню "Разделы" и до первого нажатия', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto('/ru/agent');
-  const work = page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Работа' });
-  await work.focus();
+  const button = sections(page).getByRole('button', { name: 'Разделы' });
+  await button.focus();
   await page.keyboard.press('ArrowDown');
-  const menu = page.getByRole('menu', { name: 'Работа' });
+  const menu = page.getByRole('menu', { name: 'Разделы' });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
 });

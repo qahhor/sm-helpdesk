@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, Menu } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { type ComponentType, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from '@/i18n/navigation';
 import { SECTIONS_TRIGGER } from '@/ui/menu-trigger';
@@ -9,14 +9,14 @@ import { isUnder, matchNav } from './nav-match';
 export type NavLinkView = { key: string; href: string; label: string; match: string[] };
 export type NavColumnView = { key: string; title?: string; items: NavLinkView[] };
 export type NavGroupView = { key: string; label: string; columns: NavColumnView[] };
-/** Пункты свёрнутого меню "Разделы" ниже 1024 px: там же поиск и настройки, значков в панели на этой ширине нет. */
+/** Пункты меню "Разделы" ниже 1024 px: там же поиск и настройки, значков в панели на этой ширине нет. */
 export type NavExtras = { search?: string; settings?: { href: string; label: string; match: string } };
 /** Текущая группа, пункт и признак "открыт раздел настроек". */
 export type NavCurrent = { group: string | null; item: string | null; settings: boolean };
 
-/** Свёрнутая кнопка "Разделы": одно меню со всеми группами. */
+/** Кнопка "Разделы": одно меню со всеми группами. */
 export const ALL_SECTIONS = '*';
-/** Признак кнопки группы: по нему фокус возвращается на ту же кнопку после подмены лёгких кнопок на меню. */
+/** Признак кнопки меню: по нему фокус возвращается на ту же кнопку после подмены лёгкой кнопки на меню. */
 export const SECTIONS_KEY = 'data-sections-key';
 
 export type SectionsMenuContentProps = {
@@ -24,7 +24,7 @@ export type SectionsMenuContentProps = {
   sectionsLabel: string;
   extras: NavExtras;
   current: NavCurrent;
-  /** Меню этой кнопки открыто сразу; null: меню загружены заранее, все закрыты. */
+  /** Меню открыто сразу (ALL_SECTIONS); null: меню загружено заранее и закрыто. */
   opened: string | null;
   /** Открыто с клавиатуры: фокус встаёт на первый пункт. */
   focusFirst: boolean;
@@ -40,15 +40,14 @@ export type SectionsMenuContentProps = {
 // повтор следующим нажатием. Лёгкие кнопки не размонтируются до конца загрузки, фокус с них не уходит.
 const loadMenus = () => import('./SectionsMenuContent');
 
-/** Лёгкая кнопка группы до загрузки кода меню: выглядит и называется как кнопка меню, отмечает текущую группу. */
-function LightTrigger({ menuKey, busy, current, onLoad, onOpen, children }: { menuKey: string; busy: boolean; current?: boolean; onLoad: () => void; onOpen: (key: string, keyboard: boolean) => void; children: ReactNode }) {
+/** Лёгкая кнопка до загрузки кода меню: выглядит и называется как кнопка меню. */
+function LightTrigger({ menuKey, busy, onLoad, onOpen, children }: { menuKey: string; busy: boolean; onLoad: () => void; onOpen: (key: string, keyboard: boolean) => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-haspopup="menu"
       aria-expanded={false}
       aria-busy={busy}
-      aria-current={current ? 'true' : undefined}
       data-state="closed"
       {...{ [SECTIONS_KEY]: menuKey }}
       className={SECTIONS_TRIGGER}
@@ -71,10 +70,9 @@ function LightTrigger({ menuKey, busy, current, onLoad, onOpen, children }: { me
 type Loaded = { Menus: ComponentType<SectionsMenuContentProps>; opened: string | null; focusFirst: boolean; refocus: string | null };
 
 /**
- * Группы разделов в верхней панели (план U1, решение 1; решение 0299). Шире 1200 px кнопка на группу, каждая открывает
- * мегаменю с колонками подразделов; кнопка текущей группы отмечена (aria-current и полоса снизу). При 1200 px и уже
- * группы свёрнуты в одну кнопку "Разделы", как в Smartup Web; ниже 1024 px в ней же поиск и настройки. На телефоне у
- * кнопки остаётся значок, название читает программа экранного доступа.
+ * Кнопка "Разделы" в верхней панели ниже 1024 px (план U1, решение 1; решение 0299): одно меню со всеми группами, поиском
+ * и настройками, как в Smartup Web. От 1024 px группы стоят в панели ссылками, пункты группы в меню слева (план U2,
+ * шаг U2-3; решение 0382). На телефоне у кнопки остаётся значок, название читает программа экранного доступа.
  */
 export function SectionsMenu({
   groups,
@@ -141,22 +139,10 @@ export function SectionsMenu({
       {loaded ? (
         <loaded.Menus groups={groups} sectionsLabel={sectionsLabel} extras={extras} current={current} opened={loaded.opened} focusFirst={loaded.focusFirst} />
       ) : (
-        <>
-          <div className="hidden items-center gap-1 nav-full:flex">
-            {groups.map((group) => (
-              <LightTrigger key={group.key} menuKey={group.key} busy={pending === group.key} current={current.group === group.key} onLoad={load} onOpen={open}>
-                {group.label}
-                <ChevronDown className="size-4" aria-hidden />
-              </LightTrigger>
-            ))}
-          </div>
-          <div className="nav-full:hidden">
-            <LightTrigger menuKey={ALL_SECTIONS} busy={pending === ALL_SECTIONS} onLoad={load} onOpen={open}>
-              <Menu className="size-5" aria-hidden />
-              <span className="max-tablet:sr-only">{sectionsLabel}</span>
-            </LightTrigger>
-          </div>
-        </>
+        <LightTrigger menuKey={ALL_SECTIONS} busy={pending === ALL_SECTIONS} onLoad={load} onOpen={open}>
+          <Menu className="size-5" aria-hidden />
+          <span className="max-tablet:sr-only">{sectionsLabel}</span>
+        </LightTrigger>
       )}
       {/* Область объявлений есть, только пока есть что сказать: загрузка слышна программе экранного доступа, отказ
           виден под панелью. Пустая постоянная область с ролью status была бы второй такой областью на каждой

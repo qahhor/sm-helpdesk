@@ -4,6 +4,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 import { chooseImpact } from './helpers/tickets';
+import { confirmReply } from './helpers/ticket-page';
 
 // Макросы (FR-AG-15, UX-A-16, FR-ADM-10; план M8, задача 6): администратор создаёт макрос "Запросить версию и
 // скриншот" (шаблон и статус "Ждём клиента"), агент запускает его на обращении: текст шаблона оказывается в поле
@@ -131,6 +132,7 @@ test('администратор создаёт макрос "Запросить
 
   // Агент читает текст и отправляет ответ сам.
   await agent.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(agent);
   await expect(agent.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   await expect(main(agent).locator('article', { hasText: reply })).toBeVisible();
   expect(await dbRows(`select m.body, m.is_auto, t.status from hdt_ticket_messages m join hdt_tickets t using (ticket_id) where t.number = $1 and m.author_type = 'staff'`, [number])).toEqual([

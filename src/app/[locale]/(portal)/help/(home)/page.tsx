@@ -25,12 +25,14 @@ export default async function HelpHomePage() {
   return (
     <>
       <section className="flex flex-col gap-3" data-testid="reader-hero">
-        <PageTitle className="wrap-anywhere">{t('brand')}</PageTitle>
+        <PageTitle size="hero" className="wrap-anywhere">
+          {t('brand')}
+        </PageTitle>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
         {/* Цель касания не меньше 44 px и не шире текста (приёмка KA, kb-reading.spec.ts). */}
         <a href={`/${locale}/help/releases`} className="inline-flex min-h-11 items-center self-start text-link underline">{releases('title')}</a>
         <SearchSlot>
-          <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} />
+          <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} hero />
         </SearchSlot>
       </section>
       {spaces.length === 0 ? (

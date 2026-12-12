@@ -3,6 +3,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
+import { applyStatusNow } from './helpers/ticket-page';
 
 // Решения с AI на заглушке модели (план M5, задачи 6 и 7; ТЗ S5, UX-W-06, UX-W-09). Сценарий S5: агент закрывает
 // обращение с отметкой "Опубликовать как решение", фоновый процесс готовит черновик (заглушка AI_STUB=1), сотрудник
@@ -62,6 +63,7 @@ test('S5: закрытие с отметкой "Опубликовать как 
   await resolve.getByLabel('Итог').selectOption({ label: 'Решено' });
   await resolve.getByLabel(/Опубликовать как решение/).check();
   await resolve.getByRole('button', { name: 'Отметить решённым' }).click();
+  await applyStatusNow(page);
   await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+\?done=from_ticket$/);
   const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
 

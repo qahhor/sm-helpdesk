@@ -37,7 +37,7 @@ import {
 } from '@/modules/hdt/api';
 import { requestMessageTranslation } from '@/modules/hda/api/message-ai';
 import { requestTicketSummary } from '@/modules/hda/api/summary';
-import { translateAgentReply } from '@/modules/hda/api/reply-translate';
+import { replyTranslationResult, requestReplyTranslation } from '@/modules/hda/api/reply-translate';
 import { flagAiAnswer, isHdaError } from '@/modules/hda/api/review';
 import { acceptTriage } from '@/modules/hdt/api/triage';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
@@ -466,11 +466,24 @@ export async function replyDraftAction(number: number, article: number): Promise
  * "Перевести на язык клиента" в поле ответа (веха CMP1-1, часть В; решение 0350): перевод текста сотрудника с языка
  * его интерфейса на язык обращения. Ничего не отправляет: перевод возвращается в поле, сотрудник правит и проверяет.
  */
-export async function translateReplyAction(number: number, body: string): Promise<{ text: string; locale: string } | { error: string }> {
+export async function translateReplyAction(number: number, body: string): Promise<{ translationId: string } | { error: string }> {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent.ticket.replyTranslation');
   try {
-    const result = await translateAgentReply(staff, { number, text: body, from: await getLocale() });
+    return await requestReplyTranslation(staff, { number, text: body, from: await getLocale() });
+  } catch (error) {
+    if (!isHdaError(error)) throw error;
+    return { error: t('unavailable') };
+  }
+}
+
+/** Итог перевода ответа (решение 0361): поле спрашивает, пока фоновый процесс не ответит. */
+export async function replyTranslationResultAction(translationId: string): Promise<{ pending: true } | { text: string; locale: string } | { error: string }> {
+  const staff = await requireStaffActor();
+  const t = await getTranslations('agent.ticket.replyTranslation');
+  try {
+    const result = await replyTranslationResult(staff, { translationId });
+    if (result.status === 'pending') return { pending: true };
     if (result.status === 'ok') return { text: result.text, locale: result.locale };
     return { error: t(result.status === 'limited' ? 'limited' : 'unavailable') };
   } catch (error) {

@@ -42,8 +42,9 @@ test('позы "крылья сложены" и "взмах" из пакета �
 });
 
 test('движение Теза только с motion-safe: цикл "Думает" и один взмах "Помогло"', () => {
+  // "Думает" собран из слоёв (план U2, шаг U2-1): Тез покачивается, крылья машут; всё только с motion-safe.
   const thinking = html(<TezMark size={32} pose="vzmah" motion="thinking" />);
-  expect(animations(thinking)).toEqual(['motion-safe:animate-tez-think']);
+  expect(animations(thinking).sort()).toEqual(['motion-safe:animate-tez-think', 'motion-safe:animate-tez-wing-left', 'motion-safe:animate-tez-wing-right'].sort());
   const once = html(<TezMark size={24} motion="once" />);
   expect(animations(once)).toEqual(['motion-safe:animate-tez-wave']);
   expect(animations(html(<TezMark size={24} />))).toEqual([]);
@@ -60,11 +61,12 @@ test('"Тез думает": Тез 32 в позе взмах и три точк
   const markup = html(<TezThinking labels={{ title: 'Тез готовит ответ', hint: 'Читаю статьи справки.' }} />);
   expect(markup).toContain('data-testid="tez-thinking"');
   expect(markup).toContain('data-pose="vzmah"');
-  expect(markup).toContain('width="32"');
+  // Тез 32 из слоёв (план U2, шаг U2-1): покачивание, два крыла и три точки.
+  expect(markup).toMatch(/data-tez-layers="" class="[^"]*size-8/);
   expect(markup).toContain('Тез готовит ответ');
   expect((markup.match(/data-dot=""/g) ?? []).length).toBe(3);
   const used = animations(markup);
-  expect(used.length).toBe(4);
+  expect(used.length).toBe(6);
   expect(used.every((c) => c.startsWith('motion-safe:'))).toBe(true);
   // На странице поиска одна живая область (находка U-I1): ожидание её не добавляет.
   expect(markup).not.toMatch(/role="status"|aria-live/);
@@ -228,10 +230,10 @@ test('"Популярное": список статей открытой спр�
 
 test('"Что нового": два последних выпуска и ссылка "Все релизы"', () => {
   const items = [
-    { href: '/ru/releases/5.13', label: 'Версия 5.13 от 02.12.2026', title: 'Заказы с телефона' },
-    { href: '/ru/releases/5.12', label: 'Версия 5.12 от 04.11.2026', title: 'Склад' },
+    { href: '/ru/releases/5.13', version: '5.13', date: '02.12.2026', title: 'Заказы с телефона' },
+    { href: '/ru/releases/5.12', version: '5.12', date: '04.11.2026', title: 'Склад' },
   ];
-  const markup = html(<WhatsNew title="Что нового" all={{ href: '/ru/releases', label: 'Все релизы' }} items={items} />);
+  const markup = html(<WhatsNew title="Что нового" releaseLabel="Версия {version} от {date}" all={{ href: '/ru/releases', label: 'Все релизы' }} items={items} />);
   expect(markup).toContain('data-testid="reader-whats-new"');
   expect(markup).toMatch(/<h2[^>]*>Что нового<\/h2>/);
   expect((markup.match(/href="\/ru\/releases\/5\.1\d"/g) ?? []).length).toBe(2);
@@ -241,7 +243,7 @@ test('"Что нового": два последних выпуска и ссы�
 
 test('заголовок группы через общий компонент шкалы, а не вручную на страницах справки', () => {
   const markup = html(<SectionLabel id="x">Разделы</SectionLabel>);
-  expect(markup).toMatch(/^<h2 [^>]*class="[^"]*text-caption[^"]*uppercase/);
+  expect(markup).toMatch(/^<h2 [^>]*class="[^"]*text-label[^"]*uppercase/);
   for (const file of [
     'src/app/[locale]/(public)/kb/page.tsx',
     'src/app/[locale]/(public)/kb/a/[ref]/page.tsx',
@@ -259,7 +261,7 @@ test('заголовок группы через общий компонент �
 test('открытая статья: версия для печати, Markdown только в <link rel="alternate">, без "Скачать через кабинет"', () => {
   const markup = html(<ArticleActions printHref="/ru/kb/a/7-zakaz/print" printLabel="Версия для печати" markdownHref="/ru/kb/a/7-zakaz.md" />);
   expect(markup).toContain('<link rel="alternate" type="text/markdown" href="/ru/kb/a/7-zakaz.md"/>');
-  expect(markup).toMatch(/<a [^>]*href="\/ru\/kb\/a\/7-zakaz\/print"[^>]*>Версия для печати<\/a>/);
+  expect(markup).toMatch(/<a [^>]*href="\/ru\/kb\/a\/7-zakaz\/print"[^>]*>.*Версия для печати<\/a>/);
   expect((markup.match(/<a /g) ?? []).length).toBe(1);
   for (const file of ['src/app/[locale]/(public)/kb/a/[ref]/page.tsx', 'src/app/[locale]/(public)/kb/s/[ref]/page.tsx']) {
     const source = readFileSync(file, 'utf8');

@@ -1,8 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { createContext, type ReactNode, startTransition, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
+import { deferAction, type DeferredAction, UNDO_DELAY_MS } from './deferred-action';
 import { noticeCookieValue, type TicketActionNotice, TICKET_NOTICE_COOKIE } from './notice-cookie';
 
 // Итог действия в шапке обращения по ответу действия (план IMP2, решение 4). "Взять себе" и смена статуса раньше
@@ -12,6 +14,8 @@ import { noticeCookieValue, type TicketActionNotice, TICKET_NOTICE_COOKIE } from
 // показывает тот же итог сама (FocusNotice, напоминание об отметке знаний, сводка изменений), и ранний итог с той же
 // отметкой показа скрывается. При отказе ("обращение уже взял другой") ранний итог - сразу сообщение об ошибке.
 // До загрузки скриптов форма остаётся обычной формой действия сервера: итог через cookie и перечитывание, как раньше.
+// Смена статуса уходит на сервер через 8 с с "Отменить" (веха U2, шаг U2-4в; решение 0384, выбор владельца 12.12):
+// клиент не получает уведомление о статусе, который сотрудник тут же отменил. Уход со страницы отправляет сразу.
 
 export type EarlyNoticeLabels = {
   /** Тексты "сделано" по коду. */
@@ -20,11 +24,36 @@ export type EarlyNoticeLabels = {
   errors: Record<string, string>;
   /** "другой сотрудник", когда имя взявшего неизвестно. */
   someone: string;
+  /** Ожидание отложенной смены статуса: {status} - название, {seconds} - срок. */
+  pending: { status: string; undo: string; now: string; undone: string };
+  /** Названия статусов по коду. */
+  statuses: Record<string, string>;
 };
 
-type Ctx = { show: (notice: TicketActionNotice) => void; early: TicketActionNotice | null; labels: EarlyNoticeLabels | null };
+type Pending = { text: string; deferred: DeferredAction };
 
-const NoticeContext = createContext<Ctx>({ show: () => undefined, early: null, labels: null });
+type Ctx = {
+  show: (notice: TicketActionNotice) => void;
+  early: TicketActionNotice | null;
+  labels: EarlyNoticeLabels | null;
+  /** Отложить отправку формы на 8 с с "Отменить". */
+  defer: (run: () => void, text: string) => void;
+  pending: Pending | null;
+  undone: boolean;
+  cancel: () => void;
+  flush: () => void;
+};
+
+const NoticeContext = createContext<Ctx>({
+  show: () => undefined,
+  early: null,
+  labels: null,
+  defer: (run) => run(),
+  pending: null,
+  undone: false,
+  cancel: () => undefined,
+  flush: () => undefined,
+});
 const noSubscribe = () => () => undefined;
 /** Перечитывание не дошло (сеть): кнопки снова доступны, ранний итог снимается. */
 const STALE_MS = 15_000;
@@ -42,7 +71,48 @@ export function TicketNoticeProvider({ noticeId, labels, children }: { noticeId:
     return () => window.clearTimeout(timer);
   }, [early]);
   const show = useCallback((notice: TicketActionNotice) => setEarly(notice), []);
-  const value = useMemo(() => ({ show, early, labels }), [show, early, labels]);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [undone, setUndone] = useState(false);
+  const pendingRef = useRef<Pending | null>(null);
+  const defer = useCallback((run: () => void, text: string) => {
+    pendingRef.current?.deferred.flush();
+    const deferred = deferAction(() => {
+      pendingRef.current = null;
+      setPending(null);
+      run();
+    });
+    const next = { text, deferred };
+    pendingRef.current = next;
+    setUndone(false);
+    setPending(next);
+  }, []);
+  const cancel = useCallback(() => {
+    pendingRef.current?.deferred.cancel();
+    pendingRef.current = null;
+    setPending(null);
+    setUndone(true);
+  }, []);
+  const flush = useCallback(() => pendingRef.current?.deferred.flush(), []);
+  // Закрытие вкладки или переход: предупреждение браузера, при уходе действие всё равно отправляется сразу.
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const leave = () => pendingRef.current?.deferred.flush();
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('pagehide', leave);
+    };
+  }, [pending]);
+  // Переход внутри портала снимает страницу: отложенное действие уходит сразу.
+  useEffect(() => () => pendingRef.current?.deferred.flush(), []);
+  useEffect(() => {
+    if (!undone) return;
+    const timer = window.setTimeout(() => setUndone(false), UNDO_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [undone]);
+  const value = useMemo(() => ({ show, early, labels, defer, pending, undone, cancel, flush }), [show, early, labels, defer, pending, undone, cancel, flush]);
   return <NoticeContext.Provider value={value}>{children}</NoticeContext.Provider>;
 }
 
@@ -52,9 +122,47 @@ function noticeText(notice: TicketActionNotice, labels: EarlyNoticeLabels): stri
   return (labels.errors[code] ?? labels.errors.other ?? '').replace('{holder}', notice.holder ?? labels.someone);
 }
 
+/** Отложить смену статуса на 8 с с "Отменить": для формы шапки и команды палитры (решение 0384). */
+export function useDeferredStatus(): (run: () => void, to: string) => void {
+  const { labels, defer } = useContext(NoticeContext);
+  return useCallback(
+    (run: () => void, to: string) => {
+      if (!labels) return run();
+      defer(run, labels.pending.status.replace('{status}', labels.statuses[to] ?? to).replace('{seconds}', String(UNDO_DELAY_MS / 1000)));
+    },
+    [labels, defer],
+  );
+}
+
+/** Ожидание отложенного действия: текст, "Отменить" и "Применить сейчас". */
+export function PendingNotice({ text, undo, now, onUndo, onNow }: { text: string; undo: string; now: string; onUndo: () => void; onNow: () => void }) {
+  return (
+    <div data-pending-action="">
+      <Alert tone="info">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>{text}</span>
+          <Button type="button" variant="secondary" size="small" onClick={onUndo} autoFocus>
+            {undo}
+          </Button>
+          <Button type="button" variant="ghost" size="small" onClick={onNow}>
+            {now}
+          </Button>
+        </div>
+      </Alert>
+    </div>
+  );
+}
+
 /** Ранний итог над перепиской: виден, пока страница с тем же итогом не перечитана. */
 export function EarlyNotice() {
-  const { early, labels } = useContext(NoticeContext);
+  const { early, labels, pending, undone, cancel, flush } = useContext(NoticeContext);
+  if (pending && labels) return <PendingNotice text={pending.text} undo={labels.pending.undo} now={labels.pending.now} onUndo={cancel} onNow={flush} />;
+  if (undone && labels)
+    return (
+      <div data-pending-undone="">
+        <Alert tone="info">{labels.pending.undone}</Alert>
+      </div>
+    );
   if (!early || !labels) return null;
   const text = noticeText(early, labels);
   if (!text) return null;
@@ -71,20 +179,24 @@ export function EarlyNotice() {
  */
 export function TicketActionForm({
   action,
+  deferred = false,
   children,
   className,
   ...rest
 }: {
   action: (form: FormData) => Promise<TicketActionNotice | null>;
+  /** Смена статуса: отправка через 8 с с "Отменить" (решение 0384). */
+  deferred?: boolean;
   children: ReactNode;
   className?: string;
   'aria-label'?: string;
   'data-resolve-form'?: string;
 }) {
   const enhanced = useSyncExternalStore(noSubscribe, () => true, () => false);
-  const { show, early: pending } = useContext(NoticeContext);
+  const { show, early: shown, pending } = useContext(NoticeContext);
+  const deferStatus = useDeferredStatus();
   const router = useRouter();
-  const early = async (form: FormData) => {
+  const send = async (form: FormData) => {
     form.set('early', '1');
     const notice = await action(form);
     if (!notice) return;
@@ -94,10 +206,14 @@ export function TicketActionForm({
     show(notice);
     startTransition(() => router.refresh());
   };
+  const early = (form: FormData) => {
+    if (!deferred) return send(form);
+    deferStatus(() => void send(form), String(form.get('to') ?? ''));
+  };
   return (
     // До загрузки скриптов обычная форма действия сервера: возвращённый итог не нужен, его покажет cookie.
     <form action={enhanced ? early : (action as unknown as (form: FormData) => Promise<void>)} className={className} {...rest}>
-      <fieldset disabled={pending !== null} className="contents">
+      <fieldset disabled={shown !== null || pending !== null} className="contents">
         {children}
       </fieldset>
     </form>

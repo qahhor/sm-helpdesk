@@ -4,6 +4,7 @@ import { uniqueReport } from '../helpers/code-scan';
 import { callOk, e2eMcpClient, seedAgentForE2e } from './helpers/agent';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { groupTab, openStaffSection, sideNav } from './helpers/staff-nav';
 
 // Раздел "Знания из кода" (веха M8c, задача 4; 8.12; FR-CODE-03, 13, FR-ADM-15): AI-сотрудник передаёт отчёт о
 // сканировании через сервер MCP, вторая линия видит новые записи выделенными, открывает карточку (место в коде
@@ -29,9 +30,7 @@ test('очередь утверждения: новые записи выдел�
 
   await signInStaff(page, staffAccount('l2'));
   await page.goto('/ru/agent');
-  const nav = page.getByRole('navigation', { name: 'Разделы' });
-  await nav.getByRole('button', { name: 'Знания' }).click();
-  await page.getByRole('menuitem', { name: 'Знания из кода' }).click();
+  await openStaffSection(page, 'Знания', 'Знания из кода');
   await expect(page).toHaveURL(/\/ru\/agent\/code-knowledge$/);
   const row = main(page).locator(`tr[data-code-entry="${orders}"]`);
   await expect(row).toContainText('ORA-20001');
@@ -79,8 +78,9 @@ test('первая линия раздела "Знания из кода" не �
   test.setTimeout(120_000);
   await signInStaff(page, staffAccount('l1'));
   await page.goto('/ru/agent');
-  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Знания' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Знания из кода' })).toHaveCount(0);
+  await groupTab(page, 'Знания').click();
+  await expect(sideNav(page).getByRole('link', { name: 'База знаний', exact: true })).toBeVisible();
+  await expect(sideNav(page).getByRole('link', { name: 'Знания из кода' })).toHaveCount(0);
   const response = await page.goto('/ru/agent/code-knowledge');
   expect(response?.status()).not.toBe(200);
 });

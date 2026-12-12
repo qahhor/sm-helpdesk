@@ -4,7 +4,7 @@ import { clientTicket, headerMenu, main, resetLimits } from './helpers/agent-wor
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { NOTICE_TIMEOUT, openSettledTicket, ticketAction } from './helpers/ticket-page';
+import { applyStatusNow, NOTICE_TIMEOUT, openSettledTicket, ticketAction, confirmReply } from './helpers/ticket-page';
 
 // Рабочее место агента, страница обращения (план M3; FR-AG-02..05, 09, 14): открытие, затихание, действия, ответ и
 // заметка, устаревшая страница, шаблоны, похожие.
@@ -95,6 +95,7 @@ test('действия агента: взять себе, подтвердить
   const status = await headerMenu(page, 'status');
   await expect(status.getByRole('button', { name: 'В работе', exact: true })).toHaveCount(0);
   await status.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
+  await applyStatusNow(page);
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
   await expect(panel).toContainText('на паузе, ждём клиента');
 
@@ -132,6 +133,7 @@ test('ответ и заметка: два режима, "Ждём ответа 
   await composer.getByLabel('Текст ответа').fill('Пришлите, пожалуйста, снимок экрана с ошибкой');
   await composer.getByLabel('Ждём ответа клиента').check();
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Пришлите, пожалуйста, снимок экрана');
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
@@ -178,14 +180,20 @@ test('действие со старой страницы: клиент напи
   await clientContext.close();
   // Сотрудник со старой страницы ставит "Ждём клиента": действие не выполняется, страница говорит почему.
   const status = await headerMenu(page, 'status');
-  await ticketAction(page, number, () => status.getByRole('button', { name: 'Ждём клиента', exact: true }).click());
+  await ticketAction(page, number, async () => {
+    await status.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
+    await applyStatusNow(page);
+  });
   await expect(main(page).getByText('Пока страница была открыта, обращение изменилось')).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).getByText('новых сообщений: 1')).toBeVisible();
   expect((await dbRows(`select status from hdt_tickets where number = $1`, [number]))[0]).toEqual({ status: 'new' });
   // Страница уже свежая (итог действия перечитал её): повтор проходит. Живое обновление снова включено.
   await unfreeze?.();
   const again = await headerMenu(page, 'status');
-  await ticketAction(page, number, () => again.getByRole('button', { name: 'Ждём клиента', exact: true }).click());
+  await ticketAction(page, number, async () => {
+    await again.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
+    await applyStatusNow(page);
+  });
   await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
 });
@@ -212,6 +220,7 @@ test('обращение изменилось, пока агент писал: �
   await clientContext.close();
 
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   const warning = main(page).getByRole('alert').filter({ hasText: 'Пока вы писали' });
   await expect(warning).toContainText('новых сообщений: 1', { timeout: NOTICE_TIMEOUT });
   await expect(main(page).locator('article:not([data-internal])').last()).not.toContainText('Ответ, написанный до сообщения клиента');

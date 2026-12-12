@@ -108,6 +108,11 @@
     "failed": "Boğlanişlarni saqlab bõlmadi. Qayta urinib kõring."
   },
   "common": {
+    "saveBar": {
+      "unsaved": "Saqlanmagan õzgarişlar bor. Ular audit jurnaliga yoziladi.",
+      "undo": "Bekor qiliş",
+      "key": "saqlaş"
+    },
     "appName": "Smartup Hub",
     "language": {
       "self": "Õzbekça",
@@ -379,7 +384,17 @@
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
         "private": "Şaxsiy",
         "filters": "Filtrlar",
-        "reset": "Filtrlarni tozalaş"
+        "reset": "Filtrlarni tozalaş",
+        "columns": {
+          "number": "№",
+          "title": "Mavzu",
+          "turn": "Kimning navbati",
+          "when": "Yangilangan"
+        },
+        "turn": {
+          "client": "Navbat sizda",
+          "support": "Qõllab-quvvatlaş"
+        }
       },
       "page": {
         "copy": "{number} raqamini nusxalaş",
@@ -1035,6 +1050,9 @@
   "agent": {
     "nav": {
       "sections": "Bõlimlar",
+      "sideMenu": "Bõlim menyusi",
+      "expand": "Menyuni oçiş",
+      "collapse": "Menyuni yiğiş",
       "settings": "Sozlamalar",
       "search": "Qidiruv va buyruqlar",
       "searchTitle": "Qidiruv va buyruqlar: Ctrl+K yoki F2",
@@ -4166,7 +4184,13 @@
         },
         "publishSolution": "Yeçim sifatida e'lon qiliş",
         "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yeçim qoralamasi oçiladi: AI uni yozişma bõyiça tayyorlaydi, xodim e'lon qiladi.",
-        "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin."
+        "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin.",
+        "pending": {
+          "status": "Holat {seconds} soniyadan keyin «{status}» ga õzgaradi. Mijozga xabar şundan keyin boradi.",
+          "undo": "Bekor qiliş",
+          "now": "Hozir qõllaş",
+          "undone": "Holat õzgarişi bekor qilindi. Mijozga heç narsa bormadi."
+        }
       },
       "header": {
         "transfer": "Õtkaziş",
@@ -4233,6 +4257,16 @@
         "window": {
           "left": "WhatsApp sutkalik oynasi: {hours} soat {minutes} daqiqa qoldi",
           "closed": "WhatsApp sutkalik oynasi yopiq: javob mijoz yozganda ketadi. Mijozga xat va, şablon tasdiqlangan bõlsa, \"javob bor\" xabari keladi"
+        },
+        "keySend": "yuboriş",
+        "keyNote": "qaydni saqlaş",
+        "confirm": {
+          "title": "{name} ga javob yuborilsinmi?",
+          "titleNoName": "Mijozga javob yuborilsinmi?",
+          "text": "Yuborilgan javobni qaytarib bõlmaydi.",
+          "send": "Yuboriş",
+          "cancel": "Bekor qiliş",
+          "close": "Yopiş"
         }
       },
       "transfer": {
@@ -4611,7 +4645,8 @@
           "ru": "rus",
           "uz": "õzbek",
           "en": "ingliz"
-        }
+        },
+        "timeout": "Tarjima odatdagidan uzoq tayyorlanmoqda. Yana urinib kõring yoki õzingiz javob bering."
       }
     },
     "playbooks": {
@@ -7751,7 +7786,12 @@
         "hint": "Telegramda bot oçiladi. «Boşlaş» tugmasini bosing, sõng bu yerga qayting."
       },
       "title": "Mening profilim",
-      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar."
+      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar.",
+      "keyHints": {
+        "title": "Tugmalar boyiça maslahatlar",
+        "label": "Tugmalar boyiça maslahatlarni kõrsatiş",
+        "hint": "Tugmalar yonida kiçik kulrang maslahatlar, masalan javob yonida Ctrl+Enter. Barça tugmalar rõyxati ? tugmasi bilan oçiladi."
+      }
     },
     "chats": {
       "title": "Çatlar",
@@ -8854,6 +8894,7 @@
         "text": "Birinçi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
       },
       "popular": "Ommabop",
+      "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak.",
       "release": "{version} versiyasi, {date}"
     },
     "count": "{count, plural, other {# ta maqola}}",
@@ -8875,7 +8916,9 @@
       "original": "Asl nusxa: {language}",
       "related": "Şu bõlimda yana",
       "fallback": "Şu tilda kõrsatilgan: {language}",
-      "similar": "Õxşaş maqolalar"
+      "similar": "Õxşaş maqolalar",
+      "forVersion": "Versiya uçun dolzarb",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "rus tili",
@@ -8936,7 +8979,9 @@
     "headingLink": {
       "copy": "Havolani nusxalaş",
       "copied": "Bõlim havolasi nusxalandi"
-    }
+    },
+    "toHome": "Smartup yordami: boş sahifa",
+    "nav": "Yordam bõlimlari"
   },
   "kbFeedback": {
     "question": "Maqola foydali bõldimi?",

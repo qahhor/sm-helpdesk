@@ -80,3 +80,18 @@ export async function ticketAction(page: Page, number: number, act: () => Promis
 
 /** Ожидание сообщения об итоге действия на тяжёлой странице обращения после ответа сервера. */
 export const NOTICE_TIMEOUT = 10_000;
+
+/**
+ * Подтверждение ответа клиенту (план U2, шаг U2-4г; решение 0384): после "Отправить" в обращении сотрудника окно
+ * "Отправить ответ клиенту ...?", кнопка "Отправить" в нём.
+ */
+export async function confirmReply(page: Page): Promise<void> {
+  await page.getByRole('dialog', { name: /Отправить ответ клиенту/ }).getByRole('button', { name: 'Отправить', exact: true }).click();
+}
+
+/**
+ * Смена статуса уходит через 8 с с "Отменить" (план U2, шаг U2-4в; решение 0384): "Применить сейчас" отправляет сразу.
+ */
+export async function applyStatusNow(page: Page): Promise<void> {
+  await page.locator('[data-pending-action]').getByRole('button', { name: 'Применить сейчас' }).click();
+}

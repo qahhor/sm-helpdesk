@@ -14,6 +14,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SaveBar } from '@/ui/components/SaveBar';
+import { saveBarLabels } from '@/ui/components/save-bar-labels';
 import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -37,7 +38,7 @@ const LANGS = ['ru', 'uz', 'en'] as const;
 const ERRORS = new Set(['forbidden', 'invalid_input']);
 
 /** Форма вкладки: поля в карточке, ниже закреплённая полоса с единственной кнопкой сохранения. */
-function TabForm({ action, testId, title, intro, save, children }: { action: (form: FormData) => Promise<void>; testId?: string; title: string; intro?: string; save: string; children: ReactNode }) {
+async function TabForm({ action, testId, title, intro, save, children }: { action: (form: FormData) => Promise<void>; testId?: string; title: string; intro?: string; save: string; children: ReactNode }) {
   return (
     <form action={action} className="flex flex-col gap-4" {...(testId ? { 'data-testid': testId } : {})}>
       <Card>
@@ -47,7 +48,7 @@ function TabForm({ action, testId, title, intro, save, children }: { action: (fo
           {children}
         </CardContent>
       </Card>
-      <SaveBar>
+      <SaveBar labels={await saveBarLabels()}>
         <SubmitButton>{save}</SubmitButton>
       </SaveBar>
     </form>

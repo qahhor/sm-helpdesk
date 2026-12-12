@@ -23,7 +23,27 @@ const SUGGEST_DELAY_MS = 200;
  * landmark: false у второй строки на одной странице (первый экран главной справки рядом со строкой в шапке): ориентир
  * "поиск" один, программа экранного доступа не показывает два одинаковых (находка U-M2).
  */
-export function SearchBox({ zone, locale, labels, className, landmark = true, embedded = false }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; landmark?: boolean; embedded?: boolean }) {
+/**
+ * hero: строка первого экрана главной справки (план U2, шаг U2-5а; холст, метка Г1): крупная карточка с тенью, поле без
+ * своей рамки (рамка фокуса у всей карточки) и кнопка "Найти" цвета действия.
+ */
+export function SearchBox({
+  zone,
+  locale,
+  labels,
+  className,
+  landmark = true,
+  embedded = false,
+  hero = false,
+}: {
+  zone: KbZone;
+  locale: Locale;
+  labels: SearchBoxLabels;
+  className?: string;
+  landmark?: boolean;
+  embedded?: boolean;
+  hero?: boolean;
+}) {
   const id = useId();
   const router = useRouter();
   const searchPath = embedded ? `/${locale}/embed/site-search` : zone === 'site' ? publicSearchPath(locale) : helpSearchPath(locale);
@@ -123,12 +143,14 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
 
   const listId = `${id}-list`;
   return (
-    <form role={landmark ? 'search' : undefined} action={searchPath} method="get" onSubmit={submit} className={cn('relative flex min-w-0 flex-wrap items-center gap-2', className)} data-testid="kb-search-box">
+    <form role={landmark ? 'search' : undefined} action={searchPath} method="get" onSubmit={submit} className={cn('relative flex min-w-0 flex-wrap items-center gap-2', hero && 'rounded-card bg-card pe-2 shadow-search-hero focus-within:ring-2 focus-within:ring-ring', className)}
+      data-testid="kb-search-box"
+    >
       <label htmlFor={`${id}-q`} className="sr-only">
         {labels.label}
       </label>
       <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Search className={cn('pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground', hero ? 'start-4 size-5' : 'start-3 size-4')} aria-hidden="true" />
         <Input
           ref={inputRef}
           id={`${id}-q`}
@@ -160,7 +182,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
             setFocused(true);
             setOpen(items.length > 0);
           }}
-          className="ps-9"
+          className={hero ? 'h-search-hero border-0 bg-transparent ps-12 font-medium focus-visible:ring-0' : 'ps-9'}
         />
         <ul
           id={listId}
@@ -187,7 +209,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
           ))}
         </ul>
       </div>
-      <Button type="submit" variant="secondary" className="shrink-0">
+      <Button type="submit" variant={hero ? 'primary' : 'secondary'} className="shrink-0">
         {labels.submit}
       </Button>
       {showLengthError && (

@@ -62,7 +62,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
   );
   // Форма итога одна на странице: в кнопке "Решено" или в меню "Статус" (statusMenuTransitions).
   const resolveForm = transitions.includes('resolved') ? (
-    <TicketActionForm action={statusAction} className="flex flex-col gap-2" data-resolve-form="">
+    <TicketActionForm action={statusAction} deferred className="flex flex-col gap-2" data-resolve-form="">
       {hidden}
       <input type="hidden" name="to" value="resolved" />
       <label htmlFor="ctl-resolution" className={fieldLabel}>
@@ -209,7 +209,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       {menu.length > 0 && (
         <DisclosureMenu name="status" label={t('ticket.controls.status')}>
           {menu.some((to) => to !== 'resolved') && (
-            <TicketActionForm action={statusAction} className="flex flex-col gap-1" aria-label={t('ticket.controls.changeStatus')}>
+            <TicketActionForm action={statusAction} deferred className="flex flex-col gap-1" aria-label={t('ticket.controls.changeStatus')}>
               {hidden}
               {menu
                 .filter((to) => to !== 'resolved')

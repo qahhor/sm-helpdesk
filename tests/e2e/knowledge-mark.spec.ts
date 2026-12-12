@@ -3,7 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
+import { applyStatusNow, NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
 import { chooseImpact } from './helpers/tickets';
 
 // Отметка "ответ уже был в знаниях" на странице обращения сотрудника (волна W9, задача 4; решение 0184): признак (г)
@@ -115,7 +115,10 @@ test.describe('напоминание при решении', () => {
     const menu = main(page).locator('details[data-menu]').filter({ has: page.locator('#ctl-resolution') });
     await menu.locator(':scope > summary').click();
     await menu.getByLabel('Итог', { exact: true }).selectOption('solved');
-    await ticketAction(page, number, () => menu.getByRole('button', { name: 'Отметить решённым' }).click());
+    await ticketAction(page, number, async () => {
+      await menu.getByRole('button', { name: 'Отметить решённым' }).click();
+      await applyStatusNow(page);
+    });
     await expect(main(page).getByText('Статус изменён', { exact: false }).first()).toBeVisible({ timeout: NOTICE_TIMEOUT });
   }
 

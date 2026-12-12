@@ -41,9 +41,13 @@ export type AnswerCardLabels = {
 export type AnswerCardData = { leadId: AnswerLeadId; blocks: KbAnswerBlock[]; sources: KbCard[] };
 
 /** Рамка карточки ответа: её же берёт ожидание ответа на странице поиска, чтобы место не меняло размер. */
-export const ANSWER_CARD_CLASS = 'flex flex-col gap-3 rounded-card border border-border bg-card p-4';
-/** Строка заголовка: высота значка Теза 24 с охранным полем. */
-export const ANSWER_HEAD_CLASS = 'flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1';
+// Вид по холсту (план U2, шаг U2-5г; метка П2): контур тенью, сверху полоса Теза на подложке выбора во всю ширину,
+// содержимое с полями по бокам (ANSWER_PAD), источник и оценка внизу за чертой.
+export const ANSWER_CARD_CLASS = 'flex flex-col gap-3 overflow-hidden rounded-card bg-card pb-4 shadow-hairline';
+/** Поля содержимого карточки по бокам: тело, источник, оценка, места ожидания. */
+export const ANSWER_PAD = 'px-4';
+/** Полоса заголовка: Тез 24 в круге с охранным полем. */
+export const ANSWER_HEAD_CLASS = 'flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 bg-selected px-4 py-2 text-selected-foreground';
 /** Тело ответа фиксированной высоты на странице поиска: та же высота у ожидания (план KB1, решение 5). */
 export const ANSWER_BODY_CLASS = 'relative h-48 overflow-hidden';
 
@@ -53,16 +57,19 @@ export const ANSWER_BODY_CLASS = 'relative h-48 overflow-hidden';
  */
 export function AnswerHead({ labels, pending = false }: { labels: Pick<AnswerCardLabels, 'title' | 'assistant' | 'badge'>; pending?: boolean }) {
   return (
-    <div className={ANSWER_HEAD_CLASS} data-testid="kb-answer-head">
-      <SectionLabel id="kb-answer-title">{labels.title}</SectionLabel>
+    <div data-testid="kb-answer-head" className={ANSWER_HEAD_CLASS}>
+      {/* Значок Теза 24 у ответа AI (UX-B-02: ТЗ сильнее холста, где Тез 32). */}
+      <span data-tez-circle="" aria-hidden="true" className={cn('inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-card', pending && 'invisible')}>
+        <TezMark size={24} className="p-0" />
+      </span>
+      <SectionLabel id="kb-answer-title" className="text-selected-foreground">
+        {labels.title}
+      </SectionLabel>
       <div className={cn('flex flex-wrap items-center gap-x-2 text-sm', pending && 'invisible')} aria-hidden={pending || undefined}>
-        <TezMark size={24} />
         <span className="font-semibold" data-testid="kb-answer-assistant">
           {labels.assistant}
         </span>
-        <span className="text-muted-foreground" data-testid="kb-answer-badge">
-          {labels.badge}
-        </span>
+        <span data-testid="kb-answer-badge">{labels.badge}</span>
       </div>
     </div>
   );
@@ -94,7 +101,7 @@ function ClampedBody({ more, children }: { more: string; children: ReactNode }) 
     <div
       ref={ref}
       tabIndex={-1}
-      className={cn(open ? 'relative' : ANSWER_BODY_CLASS, 'outline-none')}
+      className={cn(open ? 'relative' : ANSWER_BODY_CLASS, ANSWER_PAD, 'outline-none')}
       data-testid="kb-answer-body"
       data-open={open ? 'true' : undefined}
       onFocus={(event) => {
@@ -187,12 +194,12 @@ export function AnswerCard({
       {clamp ? (
         <ClampedBody more={labels.more}>{body}</ClampedBody>
       ) : (
-        <div className="flex flex-col gap-3" data-testid="kb-answer-body">
+        <div className={cn('flex flex-col gap-3', ANSWER_PAD)} data-testid="kb-answer-body">
           {body}
         </div>
       )}
       {answer.sources.length > 0 && (
-        <p className="flex flex-wrap items-center gap-x-2 text-sm" data-testid="kb-answer-sources">
+        <p className={cn('flex flex-wrap items-center gap-x-2 border-t border-border pt-2 text-sm', ANSWER_PAD)} data-testid="kb-answer-sources">
           <span className="text-secondary-foreground">{labels.source}:</span>
           {answer.sources.map((card, index) => (
             <span key={card.number} className="inline-flex items-center">
@@ -205,7 +212,7 @@ export function AnswerCard({
           ))}
         </p>
       )}
-      {rating}
+      {rating && <div className={ANSWER_PAD}>{rating}</div>}
     </section>
   );
 }

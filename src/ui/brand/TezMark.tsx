@@ -1,5 +1,5 @@
 import { cn } from '@/ui/cn';
-import { pickTezAsset, TEZ_ASSETS, TEZ_POSES, type TezPose } from './tez-assets';
+import { pickTezAsset, TEZ_ASSETS, TEZ_LAYERS, TEZ_POSES, type TezPose } from './tez-assets';
 
 // Размеры Теза в интерфейсе и охранное поле для каждого (1/6 размера, tezClearSpace).
 // Список закрытый: поле задаётся классом, а не вычисленным стилем.
@@ -14,6 +14,46 @@ const SIZES = {
 
 export type TezSize = keyof typeof SIZES;
 
+// Размер сборки из слоёв под тот же размер Теза.
+const BOX = { 24: 'size-6', 32: 'size-8', 40: 'size-10', 64: 'size-16', 96: 'size-24', 120: 'size-30' } as const;
+
+const LAYER = 'absolute inset-0 size-full';
+
+/** Один слой Теза: украшение, диктор его не читает. */
+function Layer({ file, className }: { file: string; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- next/image нарушает CSP (docs/decisions/0002)
+  return <img src={`/brand/tez/layers/${file}`} alt="" aria-hidden className={cn(LAYER, className)} />;
+}
+
+/**
+ * "Думает" из четырёх слоёв (план U2, шаг U2-1): тело, крылья, голова; сборка повёрнута на курс 32°, как основной Тез.
+ * Крылья машут около плеча (взмах полосы подсказки Smartup Web 11.11.2026) только с вариантом motion-safe, тело и голова
+ * неподвижны.
+ */
+function LayeredTez({ size, onDark }: { size: TezSize; onDark?: boolean }) {
+  const variant = (light: string, dark: string) =>
+    onDark === undefined ? (
+      <>
+        <Layer file={light} className="dark:hidden" />
+        <Layer file={dark} className="hidden dark:block" />
+      </>
+    ) : (
+      <Layer file={onDark ? dark : light} />
+    );
+  return (
+    <span data-tez-layers="" className={cn('relative block rotate-32', BOX[size])}>
+      {variant(TEZ_LAYERS.body, TEZ_LAYERS.bodyOnDark)}
+      <span className={cn(LAYER, 'origin-tez-wing-left motion-safe:animate-tez-wing-left')}>
+        <Layer file={TEZ_LAYERS.wingLeft} />
+      </span>
+      <span className={cn(LAYER, 'origin-tez-wing-right motion-safe:animate-tez-wing-right')}>
+        <Layer file={TEZ_LAYERS.wingRight} />
+      </span>
+      {variant(TEZ_LAYERS.head, TEZ_LAYERS.headOnDark)}
+    </span>
+  );
+}
+
 /**
  * Тез, герой бренда и лицо AI-помощника. Файл выбирается по размеру и фону.
  * Параметров поворота, отражения и цвета нет: гид бренда это запрещает.
@@ -22,13 +62,20 @@ export type TezSize = keyof typeof SIZES;
  * onDark не задан: фон следует за темой, файл подбирается сам.
  * onDark задан: фон постоянный, например тёмная шапка в обеих темах.
  * pose: поза из пакета бренда под смысл экрана (TEZ_POSES); у позы один файл на оба фона.
- * motion: движение Теза (UX-B-03, токены --animate-tez-* слоя 3): thinking - единственный цикл, пока Тез готовит ответ;
+ * motion: движение Теза (UX-B-03, токены --animate-tez-* слоя 3): thinking - единственный цикл, пока Тез готовит ответ,
+ * Тез собран из слоёв и машет крыльями (план U2, шаг U2-1);
  * once - один взмах после "Помогло". Только с вариантом motion-safe: при настройке "меньше движения" Тез неподвижен.
  */
 const MOTION = { thinking: 'motion-safe:animate-tez-think', once: 'motion-safe:animate-tez-wave' } as const;
 
 export function TezMark({ size, onDark, pose, motion, className }: { size: TezSize; onDark?: boolean; pose?: TezPose; motion?: keyof typeof MOTION; className?: string }) {
   const motionClass = motion ? MOTION[motion] : undefined;
+  if (motion === 'thinking')
+    return (
+      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>
+        <LayeredTez size={size} {...(onDark === undefined ? {} : { onDark })} />
+      </span>
+    );
   if (pose)
     return (
       <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>

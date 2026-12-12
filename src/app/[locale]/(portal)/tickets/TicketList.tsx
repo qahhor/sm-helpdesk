@@ -1,29 +1,79 @@
 import { Link } from '@/i18n/navigation';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { cn } from '@/ui/cn';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Строки списка обращений: номер, тема, статус словами и время изменения. Используется списком и главной.
+// Со столбцами (список обращений, план U2, шаг U2-5з) от 1024 px строки стоят таблицей, как на холсте (метка О3):
+// "№, Тема, Статус, Чей ход, Обновлено". Разметка одна: обёртки строки на компьютере становятся contents, и их части
+// встают в колонки сетки. Ниже 1024 px строки карточками, как раньше.
 
-export type TicketListItem = { number: number; title: string; status: string; statusLabel: string; when: string; privateLabel: string | null };
+export type TicketListItem = {
+  number: number;
+  title: string;
+  status: string;
+  statusLabel: string;
+  when: string;
+  privateLabel: string | null;
+  /** Тип обращения под темой (только со столбцами). */
+  typeLabel?: string;
+  /** Чей ход: mine у клиента выделен, как "Ваш ход" на холсте. */
+  turn?: { label: string; mine: boolean };
+};
 
-export function TicketList({ items }: { items: TicketListItem[] }) {
+export type TicketListColumns = { number: string; title: string; status: string; turn: string; when: string };
+
+const ROW_GRID = 'laptop:grid laptop:grid-cols-ticket-row laptop:items-center laptop:gap-4';
+
+export function TicketList({ items, columns }: { items: TicketListItem[]; columns?: TicketListColumns }) {
   return (
-    <ul className="flex flex-col divide-y divide-border">
-      {items.map((item) => (
-        <li key={item.number}>
-          <Link href={ticketPath(item.number, 'client')} className="flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 text-sm font-semibold text-secondary-foreground">{formatTicketRef(item.number)}</span>
-              <span className="min-w-0 break-words font-medium">{item.title}</span>
-            </span>
-            <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <TicketStatusLabel status={item.status} label={item.statusLabel} />
-              {item.privateLabel && <span>{item.privateLabel}</span>}
-              <span>{item.when}</span>
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col">
+      {columns && (
+        // Заголовок только для глаз: в каждой строке те же сведения читаются ссылкой целиком.
+        <div aria-hidden="true" data-ticket-head="" className={cn('hidden border-b border-border px-4 py-2 text-xs font-semibold text-muted-foreground', ROW_GRID)}>
+          <span>{columns.number}</span>
+          <span>{columns.title}</span>
+          <span>{columns.status}</span>
+          <span>{columns.turn}</span>
+          <span className="text-end">{columns.when}</span>
+        </div>
+      )}
+      <ul className="flex flex-col divide-y divide-border">
+        {items.map((item) => (
+          <li key={item.number}>
+            <Link
+              href={ticketPath(item.number, 'client')}
+              className={cn(
+                'flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                columns && ROW_GRID,
+              )}
+            >
+              <span className={cn('flex min-w-0 items-baseline gap-2', columns && 'laptop:contents')}>
+                <span className={cn('shrink-0 text-sm font-semibold text-secondary-foreground', columns && 'laptop:text-link')}>{formatTicketRef(item.number)}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="min-w-0 break-words font-medium">{item.title}</span>
+                  {columns && item.typeLabel && <span className="hidden text-xs text-muted-foreground laptop:inline">{item.typeLabel}</span>}
+                </span>
+              </span>
+              <span className={cn('flex flex-wrap items-center gap-2 text-sm text-muted-foreground', columns && 'laptop:contents')}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <TicketStatusLabel status={item.status} label={item.statusLabel} />
+                  {item.privateLabel && <span>{item.privateLabel}</span>}
+                </span>
+                {item.turn && (
+                  <span
+                    data-turn={item.turn.mine ? 'client' : 'other'}
+                    className={cn(item.turn.mine ? 'font-bold text-link' : 'text-secondary-foreground', !item.turn.mine && 'max-laptop:hidden')}
+                  >
+                    {item.turn.label}
+                  </span>
+                )}
+                <span className={cn(columns && 'laptop:text-end')}>{item.when}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

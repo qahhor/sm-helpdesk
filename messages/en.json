@@ -108,6 +108,11 @@
     "failed": "Couldn't save placements. Try again."
   },
   "common": {
+    "saveBar": {
+      "unsaved": "You have unsaved changes. They will be recorded in the audit log.",
+      "undo": "Discard",
+      "key": "save"
+    },
     "appName": "Smartup Hub",
     "language": {
       "self": "English",
@@ -379,7 +384,17 @@
         "limited": "Too many searches in a row. Wait a minute and try again. Search by request number is not limited.",
         "private": "Private",
         "filters": "Filters",
-        "reset": "Reset filters"
+        "reset": "Reset filters",
+        "columns": {
+          "number": "No.",
+          "title": "Subject",
+          "turn": "Whose turn",
+          "when": "Updated"
+        },
+        "turn": {
+          "client": "Your turn",
+          "support": "Support"
+        }
       },
       "page": {
         "copy": "Copy number {number}",
@@ -1035,6 +1050,9 @@
   "agent": {
     "nav": {
       "sections": "Sections",
+      "sideMenu": "Section menu",
+      "expand": "Expand menu",
+      "collapse": "Collapse menu",
       "settings": "Settings",
       "search": "Search and commands",
       "searchTitle": "Search and commands: Ctrl+K or F2",
@@ -4166,7 +4184,13 @@
         },
         "publishSolution": "Publish as a solution",
         "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it.",
-        "reasonHint": "Required when changing the priority. You can confirm the current one without it."
+        "reasonHint": "Required when changing the priority. You can confirm the current one without it.",
+        "pending": {
+          "status": "The status changes to \"{status}\" in {seconds} s. The client is notified after that.",
+          "undo": "Undo",
+          "now": "Apply now",
+          "undone": "Status change undone. The client got nothing."
+        }
       },
       "header": {
         "transfer": "Transfer",
@@ -4233,6 +4257,16 @@
         "window": {
           "left": "WhatsApp 24-hour window: {hours} h {minutes} min left",
           "closed": "WhatsApp 24-hour window closed: the reply goes when the client writes. The client gets an email and, if the template is approved, a \"reply available\" message"
+        },
+        "keySend": "send",
+        "keyNote": "save note",
+        "confirm": {
+          "title": "Send the reply to {name}?",
+          "titleNoName": "Send the reply to the client?",
+          "text": "A sent reply cannot be recalled.",
+          "send": "Send",
+          "cancel": "Cancel",
+          "close": "Close"
         }
       },
       "transfer": {
@@ -4611,7 +4645,8 @@
           "ru": "Russian",
           "uz": "Uzbek",
           "en": "English"
-        }
+        },
+        "timeout": "The translation is taking longer than usual. Try again or reply yourself."
       }
     },
     "playbooks": {
@@ -7751,7 +7786,12 @@
         "hint": "The bot opens in Telegram. Press \"Start\", then come back here."
       },
       "title": "My profile",
-      "intro": "Telegram for forwarding messages, notifications, password and the devices you are signed in on."
+      "intro": "Telegram for forwarding messages, notifications, password and the devices you are signed in on.",
+      "keyHints": {
+        "title": "Keyboard hints",
+        "label": "Show keyboard hints",
+        "hint": "Small grey hints next to buttons, such as Ctrl+Enter by the reply. Press ? for the full list of keys."
+      }
     },
     "chats": {
       "title": "Chats",
@@ -8854,6 +8894,7 @@
         "text": "We are preparing the first articles. Need help now? Create a request."
       },
       "popular": "Popular",
+      "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal.",
       "release": "Version {version} of {date}"
     },
     "count": "{count, plural, one {# article} other {# articles}}",
@@ -8875,7 +8916,9 @@
       "original": "Original: {language}",
       "related": "More in this section",
       "fallback": "Shown in: {language}",
-      "similar": "Similar articles"
+      "similar": "Similar articles",
+      "forVersion": "Valid for version",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "Russian",
@@ -8936,7 +8979,9 @@
     "headingLink": {
       "copy": "Copy link",
       "copied": "Link to section copied"
-    }
+    },
+    "toHome": "Smartup Help: home",
+    "nav": "Help sections"
   },
   "kbFeedback": {
     "question": "Was this article helpful?",

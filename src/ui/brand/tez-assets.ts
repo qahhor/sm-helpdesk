@@ -20,6 +20,20 @@ export type TezAsset = keyof typeof TEZ_ASSETS;
 export const TEZ_POSES = { virazh: 'pose-virazh.svg', krylyaSlozheny: 'pose-krylya-slozheny.svg', vzmah: 'pose-vzmah.svg' } as const;
 export type TezPose = keyof typeof TEZ_POSES;
 
+/**
+ * Слои Теза для движения (план U2, шаг U2-1; решение владельца 12.12.2026): тело, два крыла и голова из прототипа Smartup Web
+ * 11.11.2026, файлы в docs/brand/tez/layers без изменений. Собраны вместе и повёрнуты на курс 32°, они дают тот же Тез, что
+ * основной файл; машут только крылья. Тело и голова свои для светлого и тёмного фона, крылья общие.
+ */
+export const TEZ_LAYERS = {
+  body: 'tez-layer-body.svg',
+  bodyOnDark: 'tez-layer-body-on-dark.svg',
+  head: 'tez-layer-head.svg',
+  headOnDark: 'tez-layer-head-on-dark.svg',
+  wingLeft: 'tez-layer-wing-left.svg',
+  wingRight: 'tez-layer-wing-right.svg',
+} as const;
+
 /** Меньше этого размера Тез не ставится. */
 export const TEZ_MIN_SIZE = 16;
 /** До этого размера включительно берётся значок, выше основной Тез с перьями. */

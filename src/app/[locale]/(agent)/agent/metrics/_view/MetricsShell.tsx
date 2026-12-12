@@ -31,7 +31,7 @@ export async function MetricsShell({ staff, current, query, title, children }: {
         breadcrumbs={[{ label: t('nav.groups.analytics') }, ...(overview ? [{ label: t('metrics.title') }] : [{ label: t('metrics.title'), href: '/agent/metrics' }, { label: name }])]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
-      <SectionNav groups={groups} current={current} label={t('metrics.nav.label')} menuLabel={t('metrics.nav.menu', { name })}>
+      <SectionNav groups={groups} current={current} label={t('metrics.nav.label')} menuLabel={t('metrics.nav.menu', { name })} chips>
         {children}
       </SectionNav>
     </>

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
-import type { AccountKind, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptState, VisitorTurn } from './pref';
+import type { AccountKind, AccountSecretName, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptState, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
 // drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql, шаблоны WhatsApp
@@ -24,6 +24,16 @@ export const channelAccounts = pgTable('hdh_accounts', {
   webhookKeyHash: text('webhook_key_hash').notNull(),
   status: text('status').$type<AccountStatus>().notNull().default('active'),
   lastInboundOn: moment('last_inbound_on'),
+  ...stampColumns,
+  /** Миграция 0320 (решение 0331): основной аккаунт своего вида, не больше одного на вид. */
+  isPrimary: boolean('is_primary').notNull().default(false),
+});
+
+/** Секреты аккаунтов каналов (миграция 0320, план EXT1-2, решение 2): только зашифрованными, читает и пишет система. */
+export const accountSecrets = pgTable('hdh_account_secrets', {
+  accountId: uuid('account_id').notNull(),
+  name: text('name').$type<AccountSecretName>().notNull(),
+  sealed: text('sealed').notNull(),
   ...stampColumns,
 });
 
@@ -168,11 +178,17 @@ export const calls = pgTable('hdh_calls', {
 });
 
 /** Внутренние номера сотрудников на АТС (C6, ТЗ 19.13 "staff_extensions"): читают сотрудники, пишет admin. */
-export const staffExtensions = pgTable('hdh_staff_extensions', {
-  userId: uuid('user_id').primaryKey(),
-  extension: text('extension').notNull(),
-  ...stampColumns,
-});
+export const staffExtensions = pgTable(
+  'hdh_staff_extensions',
+  {
+    userId: uuid('user_id').notNull(),
+    extension: text('extension').notNull(),
+    ...stampColumns,
+    /** Миграция 0320 (решение 0331): АТС, на которой у сотрудника этот номер. */
+    accountId: uuid('account_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.accountId] })],
+);
 
 /**
  * Ссылки АТС на записи разговоров (C7, миграция 0283; CH-45, CH-49): зашифрованы secret-box, один звонок - одна

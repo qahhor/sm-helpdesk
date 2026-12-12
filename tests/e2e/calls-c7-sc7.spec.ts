@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { E2E_PBX_KEY, e2ePbxAccount } from './helpers/pbx';
+import { E2E_PBX_KEY, e2eExtension, e2ePbxAccount } from './helpers/pbx';
 import { staffAccount, storageStateOf } from './helpers/staff';
 
 // Веха CA, поток Б, задача Б6 (ТЗ 19.12 SC7, CH-48, CH-51; решение 0312): сценарий SC7 в браузере на заглушке АТС
@@ -18,8 +18,7 @@ test('SC7: пропущенный с неизвестного номера, об
   await e2ePbxAccount();
   // Внутренний номер сотрудника поддержки: свой номер теста, карточки звонков других тестов (101) не задеваются.
   const [care] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('care').email]);
-  await dbRows(`delete from hdh_staff_extensions where extension = '188' and user_id <> $1`, [care!.id]);
-  await dbRows(`insert into hdh_staff_extensions (user_id, extension) values ($1, '188') on conflict (user_id) do update set extension = '188'`, [care!.id]);
+  await e2eExtension(care!.id, '188');
 
   const post = async (event: Record<string, unknown>) => {
     const response = await request.post(`/api/webhooks/telephony/${E2E_PBX_KEY}`, { data: event, headers: { 'x-forwarded-for': '127.0.0.1' } });

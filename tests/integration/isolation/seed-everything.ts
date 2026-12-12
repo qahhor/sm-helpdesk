@@ -93,7 +93,9 @@ export async function seedEverything() {
      insert into hdh_calls (account_id, external_call_id, direction, client_number, user_id, org_id, ticket_id, status, started_on) select account_id, 'call-1', 'in', '+998901110099', $1, $2, $3, 'missed', now() from account`,
     [f.aUser.userId, f.orgA.orgId, f.tickets.aOrg.ticketId],
   );
-  await pools.root.query(`insert into hdh_staff_extensions (user_id, extension) values ($1, '101')`, [f.care.userId]);
+  await pools.root.query(`insert into hdh_staff_extensions (user_id, extension, account_id) select $1, '101', account_id from hdh_accounts where kind = 'pbx'`, [f.care.userId]);
+  // Секрет аккаунта (миграция 0320, план EXT1-2): ключ API АТС только зашифрованным.
+  await pools.root.query(`insert into hdh_account_secrets (account_id, name, sealed) select account_id, 'api_key', 'v1.aaaa.bbbb.cccc' from hdh_accounts where kind = 'pbx'`);
   // Ссылка на запись и машинная расшифровка этого звонка (веха C7): ссылка только зашифрованной.
   await pools.root.query(
     `insert into hdh_call_recordings (call_id, sealed_url, delete_after) select call_id, 'v1.aaaa.bbbb.cccc', now() + interval '365 days' from hdh_calls where external_call_id = 'call-1'`,

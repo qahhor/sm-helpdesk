@@ -2072,7 +2072,9 @@
             "recording_changed": "Suhbatlarni yoziş yoqildi yoki õçirib qõyildi",
             "transcription_changed": "Maşina matnga aylantirişi yoqildi yoki õçirib qõyildi",
             "connect_refused": "Telegram botini ulaş rad etildi: maxfiylik rejimi õçirilgan",
-            "group_refused": "Telegram guruhini boğlaş rad etildi: botda administrator huquqlari bor"
+            "group_refused": "Telegram guruhini boğlaş rad etildi: botda administrator huquqlari bor",
+            "secrets_saved": "Kanal sirlari saqlandi (qiymatlari jurnalga yozilmaydi)",
+            "primary_set": "Kanalning asosiy akkaunti tanlandi"
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"
@@ -3384,7 +3386,8 @@
           "billing": "WhatsApp narxlari va çegarasi saqlandi.",
           "pbx": "ATS sozlamalari saqlandi.",
           "extension": "Içki raqam saqlandi.",
-          "recording": "Yozuv va matnga aylantiriş sozlamalari saqlandi."
+          "recording": "Yozuv va matnga aylantiriş sozlamalari saqlandi.",
+          "primary": "Asosiy akkaunt tanlandi. Bildirişnomalar, kiriş va murojaatdan qõnğiroqlar u orqali boradi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori õzgartiradi.",
@@ -3399,7 +3402,8 @@
           "extension_taken": "Bu içki raqam boşqa xodimda.",
           "reason_required": "Asosni kiriting: yurist xulosasining raqami va sanasi.",
           "warning_required": "Yozib oliş haqidagi ogohlantiriş ATSda sozlanganini belgilang: usiz yozib oliş yoqilmaydi.",
-          "telegram_privacy_off": "Bot ulanmadi: botda guruhlardagi maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqigan bõlardi. @BotFather ni oçing, /setprivacy yuboring, botni tanlang va Enable tugmasini bosing. Sõng botni qayta ulang."
+          "telegram_privacy_off": "Bot ulanmadi: botda guruhlardagi maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqigan bõlardi. @BotFather ni oçing, /setprivacy yuboring, botni tanlang va Enable tugmasini bosing. Sõng botni qayta ulang.",
+          "telegram_duplicate": "Bu bot allaqaçon ulangan. Vebhuk manzilini almaştiriş uçun botdagi «Qayta ulaş» tugmasini bosing."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3444,6 +3448,12 @@
             "off": "Bot tokeni server sozlamalarida berilmagan.",
             "notConnected": "Bot hali ulanmagan.",
             "failed": "Tekşiruv bajarilmadi, qayta urinib kõring."
+          },
+          "add": {
+            "title": "Yana bot qõşiş",
+            "text": "@BotFather orqali bot yarating va uning tokenini kiriting. Token şifrlangan holda saqlanadi va ekranga qaytarilmaydi. Bildirişnomalar, kiriş va boğlaş asosiy bot orqali boradi.",
+            "token": "Bot tokeni",
+            "submit": "Bot qõşiş"
           }
         },
         "groups": {
@@ -3507,7 +3517,8 @@
           "text": "Smartup sayti taşrif buyuruvçilari kirişsiz oçiq yordam bõyiça çat-botga savol beradi va kerak bõlsa xodimni çaqiradi. Murojaatlar \"Aniqlanmaganlar\"ga tuşadi.",
           "connect": "Saytdagi çatni ulaş",
           "connected": "Saytdagi çat ulangan. Uni quyidagi kanallar rõyxatida yoqiş yoki õçirib qõyiş mumkin.",
-          "defaultName": "Smartup sayti"
+          "defaultName": "Smartup sayti",
+          "addAnother": "Yana çat qõşiş"
         },
         "whatsapp": {
           "title": "WhatsApp",
@@ -3522,7 +3533,12 @@
             "submit": "WhatsApp ni ulaş",
             "created": "Raqam ulandi. Uşbu vebhuk manzilini va WHATSAPP_VERIFY_TOKEN tekşiruv kodini Meta kabinetida kõrsating. Manzil bir marta kõrsatiladi.",
             "invalid": "Maydonlarni tekşiring: identifikatorlar raqamlardan, raqam mamlakat kodi bilan. Faqat bitta raqam ulanadi.",
-            "continue": "Manzil Metaga õtkazildi: davom etiş"
+            "continue": "Manzil Metaga õtkazildi: davom etiş",
+            "secretsTitle": "Raqam sirlari",
+            "secretsHint": "Uçala maydon yoki heç biri. Bõş: sirlar server muhitidan, birinçi raqamdagi kabi.",
+            "accessToken": "Kiriş tokeni",
+            "appSecret": "Ilova siri",
+            "verifyToken": "Vebhuk tekşiruv kodi"
           },
           "templates": {
             "title": "Xabar şablonlari",
@@ -3552,7 +3568,8 @@
             "marketing": "marketing",
             "authentication": "kiriş kodlari",
             "unknown": "toifasiz"
-          }
+          },
+          "addAnother": "Yana raqam ulaş"
         },
         "telephony": {
           "title": "Telefoniya",
@@ -3605,14 +3622,24 @@
           "recordingWarning": {
             "label": "Yozib oliş haqidagi ogohlantiriş ATSda sozlangan",
             "hint": "Yozib olişni yoqişda majburiy: mijoz qõnğiroq boşida ogohlantirişni eşitadi. Salomlaşuv matni uç tilda: kanallarni işga tuşiriş rõyxati, 7-bõlim."
-          }
+          },
+          "switch": "Portal ATSlari",
+          "apiKey": "ATS API kaliti (ixtiyoriy)",
+          "apiKeyHint": "Bõş: kalit server muhitidan, birinçi ATSdagi kabi. Kalit şifrlangan holda saqlanadi va ekranga qaytarilmaydi.",
+          "apiKeyNew": "Yangi API kaliti",
+          "apiKeyNewHint": "Bõş: kalit õzgarmaydi.",
+          "addAnother": "Yana ATS ulaş",
+          "addAnotherHint": "Har bir ATSning õz xodim içki raqamlari va õz vebhuk manzili bor. Murojaatdan qõnğiroq, agar xodim raqami asosiy ATSda bõlsa, u orqali boradi."
         },
         "privacy": {
           "accountOff": "Kunlik tekşiruv: botda maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqiy oladi. Rejimni @BotFather da yoqing (/setprivacy, Enable). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan.",
           "groupsAdmin": "Kunlik tekşiruv: botda guruhlarda administrator huquqlari bor ({count}). Ularni şu guruhlar sozlamalarida olib taşlang.",
           "checkedOn": "Oxirgi tekşiruv: {date}."
         },
-        "mailMoved": "Qõllab-quvvatlaş manzillari va poçta qabuli şu bõlimda sozlanadi:"
+        "mailMoved": "Qõllab-quvvatlaş manzillari va poçta qabuli şu bõlimda sozlanadi:",
+        "primary": "Asosiy",
+        "makePrimary": "Asosiy qiliş",
+        "makePrimaryOf": "Asosiy qiliş: {name}"
       },
       "groups": {
         "team": "Jamoa",

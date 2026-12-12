@@ -44,7 +44,7 @@ test('карточка клиента из обращения и из карто
     [ticket!.author_id, telegramId, `+99890${String(1_000_000 + tail)}`],
   );
   await dbRows(
-    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'ONLINEPBX_API_KEY', '{"domain":"smartup.onpbx.ru","allowedIps":["127.0.0.1"],"originate":false}')
+    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary) values ('pbx', 'АТС поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'ONLINEPBX_API_KEY', '{"domain":"smartup.onpbx.ru","allowedIps":["127.0.0.1"],"originate":false}', true)
      on conflict do nothing`,
   );
   await dbRows(

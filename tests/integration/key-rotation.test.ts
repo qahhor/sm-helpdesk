@@ -109,3 +109,19 @@ test('secrets:reseal называет секрет, который не откр
   // Строка не тронута: её ещё можно открыть, если прежний ключ найдётся.
   expect(createSecretBox(oldKey).open(sealed, 'hdu_servers:cloud')).toBe('client-secret-value');
 });
+
+test('secrets:reseal перешифровывает секреты аккаунтов каналов (решение 0340): значение открывается новым ключом', async () => {
+  const account = (
+    await pools.root.query(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('telegram_bot', '@second_bot', repeat('b', 64)) returning account_id`)
+  ).rows[0].account_id as string;
+  const context = `hdh_account_secrets:${account}:token`;
+  await pools.root.query(`insert into hdh_account_secrets (account_id, name, sealed) values ($1, 'token', $2)`, [account, createSecretBox(oldKey).seal(TOKEN, context)]);
+  shared.__hubSecretBox = createSecretBox(newKey, [oldKey]);
+  const run = fakeIo();
+  expect(await runCli(['secrets:reseal'], run.io)).toBe(0);
+  expect(run.lines.join('\n')).toContain('секреты каналов 1');
+  expect(run.lines.join('\n')).not.toContain(TOKEN);
+  const sealed = (await pools.root.query(`select sealed from hdh_account_secrets where account_id = $1`, [account])).rows[0].sealed as string;
+  expect(createSecretBox(newKey).open(sealed, context)).toBe(TOKEN);
+  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'secrets.resealed' and object_type = 'channel_account'`)).rows).toEqual([{ diff: { resealed: 1, failed: 0 } }]);
+});

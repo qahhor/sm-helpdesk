@@ -5,7 +5,7 @@ import { logEvent } from '@/lib/log';
 import { readSettings, writeAudit } from '@/modules/hdc/api';
 import { getSecretBox } from '@/security/secret-box';
 import type { ChannelAccount } from '../adapter';
-import { getPbx } from '../pbx';
+import { pbxApiFor } from './pbx-client';
 import { type PbxEvent, recordingUrlOf, sealedRecordingOf, storedPbxEvent } from '../pbx-events';
 import { KEEP_DAYS_DEFAULT, KEEP_DAYS_MAX, KEEP_DAYS_MIN, RECORDING_HOSTS_MAX, RECORDING_HOSTS_SETTING, RECORDING_SETTING, KEEP_DAYS_SETTING, TRANSCRIPTION_SETTING } from '../pref';
 import { callRecordings, calls, callTranscripts, channelAccounts, channelInbound } from '../schema';
@@ -122,17 +122,29 @@ export async function keepRecording(system: SystemActor, account: Pick<ChannelAc
 }
 
 /** Звонок с записью глазами сотрудника: аккаунт, идентификатор АТС, организация, домен АТС. null: нет звонка или записи. */
-async function recordedCallOf(actor: StaffActor | SystemActor, callId: string): Promise<{ callId: string; accountId: string; externalCallId: string; orgId: string | null; domain: string } | null> {
+async function recordedCallOf(
+  actor: StaffActor | SystemActor,
+  callId: string,
+): Promise<{ callId: string; accountId: string; externalCallId: string; orgId: string | null; domain: string; account: { accountId: string; kind: 'pbx'; secretRef: string | null; config: Record<string, unknown> } } | null> {
   const [row] = await withActor(actor, (tx) =>
     tx
-      .select({ callId: calls.callId, accountId: calls.accountId, externalCallId: calls.externalCallId, orgId: calls.orgId, config: channelAccounts.config })
+      .select({ callId: calls.callId, accountId: calls.accountId, externalCallId: calls.externalCallId, orgId: calls.orgId, config: channelAccounts.config, secretRef: channelAccounts.secretRef })
       .from(calls)
       .innerJoin(callRecordings, eq(callRecordings.callId, calls.callId))
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, calls.accountId))
       .where(eq(calls.callId, callId))
       .limit(1),
   );
-  return row ? { callId: row.callId, accountId: row.accountId, externalCallId: row.externalCallId, orgId: row.orgId, domain: domainOf(row.config) } : null;
+  return row
+    ? {
+        callId: row.callId,
+        accountId: row.accountId,
+        externalCallId: row.externalCallId,
+        orgId: row.orgId,
+        domain: domainOf(row.config),
+        account: { accountId: row.accountId, kind: 'pbx', secretRef: row.secretRef, config: row.config },
+      }
+    : null;
 }
 
 /** Есть ли у звонка сохранённая ссылка на запись (под актором вызывающего). */
@@ -141,8 +153,9 @@ export async function hasRecording(actor: StaffActor | SystemActor, callId: stri
 }
 
 /** Свежая ссылка от АТС по uuid, если АТС это умеет (решение 4). Сбой АТС: null, берётся сохранённая. */
-async function freshLink(domain: string, externalCallId: string): Promise<string | null> {
-  const api = getPbx();
+async function freshLink(call: { domain: string; externalCallId: string; account: Parameters<typeof pbxApiFor>[0] }): Promise<string | null> {
+  const { domain, externalCallId } = call;
+  const api = await pbxApiFor(call.account);
   if (!api.enabled) return null;
   try {
     const answer = await api.recordingLink(domain, externalCallId);
@@ -161,7 +174,7 @@ export async function listenUrl(actor: StaffActor, callId: string): Promise<stri
   if (!cfg.recording) return null;
   const call = await recordedCallOf(actor, callId);
   if (!call) return null;
-  const fresh = await freshLink(call.domain, call.externalCallId);
+  const fresh = await freshLink(call);
   return withActor(actor, async (tx) => {
     const [rec] = await tx.select({ sealedUrl: callRecordings.sealedUrl }).from(callRecordings).where(eq(callRecordings.callId, callId)).limit(1);
     if (!rec) return null;
@@ -179,7 +192,7 @@ export async function listenUrl(actor: StaffActor, callId: string): Promise<stri
 export async function transcriptionUrl(system: SystemActor, callId: string, hosts: readonly string[]): Promise<string | null> {
   const call = await recordedCallOf(system, callId);
   if (!call) return null;
-  const fresh = await freshLink(call.domain, call.externalCallId);
+  const fresh = await freshLink(call);
   const [rec] = await withActor(system, (tx) => tx.select({ sealedUrl: callRecordings.sealedUrl }).from(callRecordings).where(eq(callRecordings.callId, callId)).limit(1));
   const url = fresh ?? (rec ? openRecordingUrl(rec.sealedUrl, call.accountId, call.externalCallId) : null);
   return url && hostAllowed(url, call.domain, hosts) ? url : null;

@@ -78,7 +78,7 @@ function isBatch(raw: unknown): boolean {
 export async function confirmChannelWebhook(request: Request, key: string): Promise<Response> {
   const account = await accountByWebhookKey(SYSTEM, key);
   const adapter = account ? adapterFor(account.kind) : null;
-  const challenge = account && adapter?.confirm ? adapter.confirm(new URL(request.url).searchParams, account) : null;
+  const challenge = account && adapter?.confirm ? await adapter.confirm(new URL(request.url).searchParams, account) : null;
   if (!challenge) return notFound();
   return new Response(challenge, { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' } });
 }

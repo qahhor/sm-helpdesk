@@ -12,6 +12,8 @@ export type ChannelAccount = {
   config: Record<string, unknown>;
   secretRef: string | null;
   status: AccountStatus;
+  /** Основной аккаунт вида (план EXT1-2, решение 0340). Нет в выборке: не основной. */
+  isPrimary?: boolean;
 };
 
 /** Входящее событие в общем виде (19.15). delivery: отметка доставки исходящего сообщения. */
@@ -126,7 +128,7 @@ export interface ChannelAdapter {
    */
   split?(raw: unknown, account: ChannelAccount): unknown[];
   /** Подтверждение адреса вебхука по параметрам GET-запроса: ответное значение или null. */
-  confirm?(params: URLSearchParams, account: ChannelAccount): string | null;
+  confirm?(params: URLSearchParams, account: ChannelAccount): Promise<string | null>;
   /** Общий вид события. Пустой список: событие канала, которое портал не обрабатывает. */
   parse(raw: unknown): InboundEvent[];
   /** Отправка. Вызывает фоновый процесс из очереди исходящих. */

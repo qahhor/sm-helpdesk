@@ -27,6 +27,17 @@ const CONCURRENT_DROP = /^DROP\s+INDEX\s+CONCURRENTLY\s+IF\s+EXISTS\s+(?:([a-z_]
 const runsOutsideTransaction = (sql) => sql.split('\n', 1)[0]?.trim() === NO_TRANSACTION;
 
 /**
+ * Прежние контрольные суммы исправленных миграций (решение 0343). Файл правится, только если его прежняя версия падала
+ * на рабочих данных и ещё не применена на стендах; там, где прежняя версия прошла, журнал молча получает новую сумму,
+ * а недописанные данные досылает следующая миграция. Любая другая правка применённого файла по-прежнему ошибка.
+ * @type {ReadonlyMap<string, ReadonlySet<string>>}
+ */
+const SUPERSEDED = new Map([
+  // 0320: перенос данных под FORCE ROW LEVEL SECURITY видел 0 строк (досылка в 0322).
+  ['0320_hdh_multi_accounts.sql', new Set(['66cba8c325cb706fb3fa7c8cefea8e4c17f38ec5f37005ac20cc1fb9186939c3'])],
+]);
+
+/**
  * Команды файла без транзакции. Любая другая команда: ошибка до выполнения.
  * @param {string} name
  * @param {string} sql
@@ -133,7 +144,12 @@ export async function migrate(opts = {}) {
       const { sql, statements } = /** @type {{ sql: string; statements: { text: string; index: string; schema: string; creates: boolean }[] | null }} */ (loaded.get(name));
       const sum = checksum(sql);
       if (done.has(name)) {
-        if (done.get(name) !== sum)
+        const recorded = /** @type {string} */ (done.get(name));
+        if (recorded !== sum && SUPERSEDED.get(name)?.has(recorded)) {
+          await client.query('update migrations.applied set checksum = $2 where name = $1', [name, sum]);
+          continue;
+        }
+        if (recorded !== sum)
           throw new Error(
             `Файл миграции ${name} изменён после применения. Применённые миграции не правятся: добавьте новую.`,
           );

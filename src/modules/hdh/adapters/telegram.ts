@@ -1,7 +1,8 @@
 import 'server-only';
 import * as z from 'zod';
 import { logEvent } from '@/lib/log';
-import { getTelegramBot, type KeyboardButton, type SendOptions, TelegramError } from '@/modules/hdn/api';
+import { type KeyboardButton, type SendOptions, TelegramError } from '@/modules/hdn/api';
+import { telegramBotFor } from '../core/telegram-bots';
 import type { ChannelAccount, ChannelAdapter, InboundEvent, OutboundMessage, SendResult } from '../adapter';
 
 // Модуль hdh: адаптер Telegram (веха C1, план C1, решения 1, 9, 10; ТЗ 19.7 "технические правила"). Клиентский бот
@@ -326,9 +327,10 @@ function resultOf(error: unknown): SendResult {
 export const telegramAdapter: ChannelAdapter = {
   kind: 'telegram_bot',
   capabilities: { buttons: true, readReceipts: false, maxFileMb: DOWNLOAD_MAX_MB, sendFileMb: UPLOAD_MAX_MB, keyboard: true },
-  // Секрет вебхука в заголовке x-telegram-bot-api-secret-token, сравнение за постоянное время (19.7, C-T1).
-  async verifyWebhook(req: Request): Promise<boolean> {
-    const bot = getTelegramBot();
+  // Секрет вебхука в заголовке x-telegram-bot-api-secret-token, сравнение за постоянное время (19.7, C-T1). У каждого
+  // бота свой секрет (решение 0340): событие одного бота с секретом другого не принимается.
+  async verifyWebhook(req: Request, account: ChannelAccount): Promise<boolean> {
+    const bot = await telegramBotFor(account);
     return bot.enabled && bot.checkSecret(req.headers.get('x-telegram-bot-api-secret-token'));
   },
   eventId(raw: unknown): string | null {
@@ -336,8 +338,8 @@ export const telegramAdapter: ChannelAdapter = {
     return parsed.success ? String(parsed.data.update_id) : null;
   },
   parse: parseTelegramUpdate,
-  async send(_account: ChannelAccount, out: OutboundMessage): Promise<SendResult> {
-    const bot = getTelegramBot();
+  async send(account: ChannelAccount, out: OutboundMessage): Promise<SendResult> {
+    const bot = await telegramBotFor(account);
     if (!bot.enabled) return { kind: 'error', reason: 'telegram_off' };
     // Ответ сотрудника бывает до 20 000 знаков, сообщение Telegram до 4096: текст уходит частями по порядку.
     // Цитата (replyTo) только у первой части, кнопки, ссылка и клавиатура у последней: они остаются внизу ответа.
@@ -374,8 +376,8 @@ export const telegramAdapter: ChannelAdapter = {
   },
   // Больше предела или Telegram не отдаёт файл (400: файл больше 20 МБ): null. Временный сбой (сеть, 5xx, 429)
   // бросает ошибку: задача разбора повторится, файл не теряется под видом "слишком большого" (проверка C1, В4).
-  async fetchFile(_account: ChannelAccount, externalFileId: string, maxBytes: number) {
-    const bot = getTelegramBot();
+  async fetchFile(account: ChannelAccount, externalFileId: string, maxBytes: number) {
+    const bot = await telegramBotFor(account);
     let info: { filePath: string | null; fileSize: number | null };
     try {
       info = await bot.getFile(externalFileId);
@@ -387,9 +389,9 @@ export const telegramAdapter: ChannelAdapter = {
     const data = await bot.downloadFile(info.filePath, maxBytes);
     return data ? { data, mime: null } : null;
   },
-  async ack(_account: ChannelAccount, ev: InboundEvent): Promise<void> {
+  async ack(account: ChannelAccount, ev: InboundEvent): Promise<void> {
     if (!ev.ackId) return;
-    await getTelegramBot()
+    await (await telegramBotFor(account))
       .answerCallback(ev.ackId)
       .catch(() => {});
   },

@@ -161,7 +161,12 @@ export class MemoryWhatsApp implements WhatsAppApi {
 
 const shared = globalThis as typeof globalThis & { __hubWhatsApp?: WhatsAppApi; __hubTestWhatsApp?: WhatsAppApi | null };
 
-/** Клиент процесса по настройкам окружения. */
+/** Заглушка тестов для всех номеров (setWhatsAppForTests), иначе null. */
+export function whatsappOverride(): WhatsAppApi | null {
+  return shared.__hubTestWhatsApp ?? null;
+}
+
+/** Клиент процесса по настройкам окружения: номер, подключённый до EXT1-2 (secret_ref WHATSAPP_ACCESS_TOKEN). */
 export function getWhatsApp(): WhatsAppApi {
   if (shared.__hubTestWhatsApp) return shared.__hubTestWhatsApp;
   if (!shared.__hubWhatsApp) {

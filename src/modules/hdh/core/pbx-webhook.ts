@@ -2,7 +2,8 @@ import 'server-only';
 import type { SystemActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { clientIp, readLimited } from '@/modules/hdc/api';
-import { parsePbxBody, pbxBodyOf, pbxEventKey } from '../pbx-events';
+import { pbxEventKey } from '../pbx-events';
+import { pbxProviderOf } from '../pbx-providers';
 import { WEBHOOK_BODY_MAX } from '../pref';
 import { accountByWebhookKey } from './accounts';
 import { allowedIpsOf, ipAllowed } from './calls';
@@ -22,6 +23,9 @@ export async function receivePbxWebhook(request: Request, key: string, now: Date
   if (request.method !== 'POST') return notFound();
   const account = await accountByWebhookKey(SYSTEM, key);
   if (!account || account.kind !== 'pbx') return notFound();
+  // Тело разбирает провайдер этой АТС (решение 0340); неизвестный провайдер: 404.
+  const provider = pbxProviderOf(account.config);
+  if (!provider) return notFound();
   const allowed = allowedIpsOf(account);
   if (allowed.length > 0) {
     const ip = clientIp(request.headers);
@@ -29,10 +33,10 @@ export async function receivePbxWebhook(request: Request, key: string, now: Date
   }
   const text = await readLimited(request, WEBHOOK_BODY_MAX);
   if (text === null) return notFound();
-  const body = pbxBodyOf(text, request.headers.get('content-type'));
+  const body = provider.bodyOf(text, request.headers.get('content-type'));
   if (body === null || typeof body !== 'object') return notFound();
   // Событие, которое портал не разбирает (внутренний звонок, другой вид): 200, иначе АТС повторяет доставку.
-  const ev = parsePbxBody(body, Math.floor(now.getTime() / 1000));
+  const ev = provider.parse(body, Math.floor(now.getTime() / 1000));
   if (!ev) return ok();
   // Ссылка на запись (веха C7): при включённой записи в сырое событие ложится только её шифр, иначе она отбрасывается.
   const stored = await withRecording(account.accountId, ev, body);

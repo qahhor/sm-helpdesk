@@ -2072,7 +2072,9 @@
             "recording_changed": "Call recording turned on or off",
             "transcription_changed": "Machine transcription turned on or off",
             "connect_refused": "Telegram bot connection refused: privacy mode is off",
-            "group_refused": "Telegram group link refused: the bot has admin rights"
+            "group_refused": "Telegram group link refused: the bot has admin rights",
+            "secrets_saved": "Channel secrets saved (values are not logged)",
+            "primary_set": "Primary channel account chosen"
           },
           "audit": {
             "exported": "Audit log exported to CSV"
@@ -3384,7 +3386,8 @@
           "billing": "WhatsApp prices and limit are saved.",
           "pbx": "PBX settings are saved.",
           "extension": "Extension is saved.",
-          "recording": "Recording and transcription settings saved."
+          "recording": "Recording and transcription settings saved.",
+          "primary": "Primary account chosen. Notifications, sign-in and calls from tickets go through it."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3399,7 +3402,8 @@
           "extension_taken": "This extension already belongs to another staff member.",
           "reason_required": "Enter the basis: number and date of the lawyer's opinion.",
           "warning_required": "Confirm that the recording notice is set up in the PBX: recording is not turned on without it.",
-          "telegram_privacy_off": "The bot is not connected: its group privacy mode is off, so it would read every group message. Open @BotFather, send /setprivacy, choose the bot and press Enable. Then connect the bot again."
+          "telegram_privacy_off": "The bot is not connected: its group privacy mode is off, so it would read every group message. Open @BotFather, send /setprivacy, choose the bot and press Enable. Then connect the bot again.",
+          "telegram_duplicate": "This bot is already connected. To change its webhook address, press “Reconnect” on the bot."
         },
         "test": {
           "title": "Channel stub",
@@ -3444,6 +3448,12 @@
             "off": "The bot token is not set in the server settings.",
             "notConnected": "The bot is not connected yet.",
             "failed": "The check failed, try again."
+          },
+          "add": {
+            "title": "Add another bot",
+            "text": "Create a bot in @BotFather and paste its token. The token is stored encrypted and is never shown again. Notifications, sign-in and linking go through the primary bot.",
+            "token": "Bot token",
+            "submit": "Add bot"
           }
         },
         "groups": {
@@ -3507,7 +3517,8 @@
           "text": "Smartup website visitors ask the chat bot about the open help without signing in and call a support agent when needed. Their requests go to \"Unidentified\".",
           "connect": "Connect website chat",
           "connected": "Website chat is connected. Turn it on or off in the channel list below.",
-          "defaultName": "Smartup site"
+          "defaultName": "Smartup site",
+          "addAnother": "Add another chat"
         },
         "whatsapp": {
           "title": "WhatsApp",
@@ -3522,7 +3533,12 @@
             "submit": "Connect WhatsApp",
             "created": "The number is connected. Enter this webhook address and the WHATSAPP_VERIFY_TOKEN verify code in the Meta dashboard. The address is shown once.",
             "invalid": "Check the fields: IDs are digits, the number has a country code. Only one number can be connected.",
-            "continue": "Address is in Meta: continue"
+            "continue": "Address is in Meta: continue",
+            "secretsTitle": "Number secrets",
+            "secretsHint": "All three fields or none. Empty: secrets come from the server environment, as for the first number.",
+            "accessToken": "Access token",
+            "appSecret": "App secret",
+            "verifyToken": "Webhook verify token"
           },
           "templates": {
             "title": "Message templates",
@@ -3552,7 +3568,8 @@
             "marketing": "marketing",
             "authentication": "authentication",
             "unknown": "no category"
-          }
+          },
+          "addAnother": "Connect another number"
         },
         "telephony": {
           "title": "Telephony",
@@ -3605,14 +3622,24 @@
           "recordingWarning": {
             "label": "The recording notice is set up in the PBX",
             "hint": "Required to turn recording on: the client hears the notice at the start of the call. Greeting text in three languages: channel launch checklist, section 7."
-          }
+          },
+          "switch": "Portal PBXs",
+          "apiKey": "PBX API key (optional)",
+          "apiKeyHint": "Empty: the key comes from the server environment, as for the first PBX. The key is stored encrypted and is never shown again.",
+          "apiKeyNew": "New API key",
+          "apiKeyNewHint": "Empty: the key stays the same.",
+          "addAnother": "Connect another PBX",
+          "addAnotherHint": "Each PBX has its own staff extensions and its own webhook address. A call from a ticket goes through the primary PBX if the agent has an extension there."
         },
         "privacy": {
           "accountOff": "Daily check: the bot privacy mode is off, so it can read every group message. Turn the mode on in @BotFather (/setprivacy, Enable). Intake from groups is not stopped.",
           "groupsAdmin": "Daily check: the bot has admin rights in groups ({count}). Remove them in the settings of those groups.",
           "checkedOn": "Last check: {date}."
         },
-        "mailMoved": "Support addresses and mail intake are set in:"
+        "mailMoved": "Support addresses and mail intake are set in:",
+        "primary": "Primary",
+        "makePrimary": "Make primary",
+        "makePrimaryOf": "Make primary: {name}"
       },
       "groups": {
         "team": "Team",

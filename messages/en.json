@@ -5251,7 +5251,8 @@
         "channels": "Channels",
         "ai": "AI and Tez",
         "knowledge": "Knowledge base",
-        "pilot": "Pilot"
+        "pilot": "Pilot",
+        "trend": "Trend"
       },
       "breaches": {
         "linesTitle": "Deadlines by line",
@@ -5293,6 +5294,32 @@
           "replies": "Replies",
           "notes": "Notes"
         }
+      },
+      "trend": {
+        "title": {
+          "day": "Daily trend",
+          "week": "Weekly trend"
+        },
+        "hint": "Created, SLA and ratings count tickets created on that day or week. Resolved: tickets resolved on that day or week, whenever they were created. Open: not resolved at the end of the day or week, by resolution date. Up to 31 days the series is daily, longer periods are weekly from Monday.",
+        "chartTitle": "Created and resolved by period",
+        "legend": "Chart legend",
+        "tableCaption": "Ticket trend by period",
+        "columns": {
+          "day": "Day",
+          "week": "Week",
+          "created": "Created",
+          "resolved": "Resolved",
+          "open": "Open at end",
+          "firstResponse": "First response on time",
+          "resolution": "Resolution on time",
+          "csat": "Average rating"
+        },
+        "weekOf": "week of {date}",
+        "rated": "ratings: {count}",
+        "heatmapTitle": "Load by weekday and hour",
+        "heatmapHint": "How many tickets were created in each hour of each weekday in the period, time zone {timeZone}. Darker cells mean more tickets.",
+        "weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+        "empty": "No tickets in the period."
       }
     },
     "solutions": {

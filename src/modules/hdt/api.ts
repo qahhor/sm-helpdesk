@@ -679,3 +679,4 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
 // Похожие обращения на странице обращения сотрудника (волна 9, задача 2; FR-AG-05).
 export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/similar';
 export type { TicketFacts } from './api/ticket-facts';
+export { getMetricsTrend, type MetricsTrend, TREND_DAILY_MAX_DAYS, type TrendPoint } from './api/trend';

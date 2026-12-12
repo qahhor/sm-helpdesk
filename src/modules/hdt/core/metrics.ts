@@ -26,14 +26,14 @@ import { ticketEvents, ticketMessages, tickets } from '../schema';
 /** withoutProblems: только обращения без известной проблемы (FR-KP-13; план M5c, решение 12). */
 export type Range = { from: Date; to: Date; withoutProblems?: boolean };
 
-const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
-const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range)) as SQL;
+export const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
+export const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range)) as SQL;
 
 /** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
 const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;
 
 /** Обращение решено: статус "Решено" или "Закрыто" с датой решения, не дубль и не снято клиентом. Открытое заново сюда не входит. */
-const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null and not ${WITHDRAWN})`;
+export const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null and not ${WITHDRAWN})`;
 
 const firstResponseDecided = (now: Date) =>
   sql`(${tickets.mergedIntoId} is null and (${tickets.firstRespondedOn} is not null or ${tickets.firstResponseBreachedOn} is not null or ${tickets.firstResponseDueOn} < ${now.toISOString()}::timestamptz))`;
@@ -43,7 +43,7 @@ const resolutionDecided = (now: Date) =>
 const count = (where?: SQL) => (where ? sql<number>`(count(*) filter (where ${where}))::int` : sql<number>`count(*)::int`);
 
 /** Счётчики, общие для сводки и срезов. */
-const counters = (now: Date) => ({
+export const counters = (now: Date) => ({
   created: count(),
   resolved: count(RESOLVED),
   closed: count(sql`${tickets.status} = 'closed' and ${tickets.mergedIntoId} is null`),

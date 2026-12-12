@@ -101,17 +101,18 @@ test('вкладки раздела AI: вкладка из адреса, ина
 // --- Показатели ---
 
 test('колонка показателей: шесть подразделов отдельными адресами, период переносится, пилот по праву', () => {
-  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'lines', 'staff', 'channels', 'ai', 'knowledge', 'pilot']);
+  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'trend', 'lines', 'staff', 'channels', 'ai', 'knowledge', 'pilot']);
   const [group] = metricsNavFor('period=7', true);
   expect(group!.items.map((item) => item.href)).toEqual([
     '/agent/metrics?period=7',
+    '/agent/metrics/trend?period=7',
     '/agent/metrics/lines?period=7',
     '/agent/metrics/channels?period=7',
     '/agent/metrics/ai?period=7',
     '/agent/metrics/knowledge?period=7',
     '/agent/metrics/pilot?period=7',
   ]);
-  expect(metricsNavFor('', false)[0]!.items.map((item) => item.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge']);
+  expect(metricsNavFor('', false)[0]!.items.map((item) => item.key)).toEqual(['overview', 'trend', 'lines', 'channels', 'ai', 'knowledge']);
   expect(metricsNavFor('', false)[0]!.items[0]!.href).toBe('/agent/metrics');
   // Показатели сотрудников только по праву (план INT1, решение 0431).
   expect(metricsNavFor('period=7', false, true)[0]!.items.map((item) => item.href)).toContain('/agent/metrics/staff?period=7');

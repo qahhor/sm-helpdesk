@@ -7,6 +7,7 @@ import { firstParam } from '@/lib/search-params';
 
 export const METRICS_SECTIONS = [
   { key: 'overview', path: '/agent/metrics' },
+  { key: 'trend', path: '/agent/metrics/trend' },
   { key: 'lines', path: '/agent/metrics/lines' },
   { key: 'staff', path: '/agent/metrics/staff' },
   { key: 'channels', path: '/agent/metrics/channels' },

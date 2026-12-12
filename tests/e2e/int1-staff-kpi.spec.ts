@@ -63,3 +63,23 @@ test.describe('продукт', () => {
     expect(response?.status()).toBe(404);
   });
 });
+
+// Динамика и нагрузка (план INT1, шаг INT1-4, решение 0435): видят все сотрудники, по дням до 31 дня, по неделям дольше.
+test.describe('динамика', () => {
+  test.use({ storageState: storageStateOf('l1') });
+
+  test('первая линия открывает "Динамику": график, таблица по дням, карта нагрузки; 90 дней по неделям', async ({ page }) => {
+    await page.goto('/ru/agent/metrics?period=7');
+    await main(page).getByRole('navigation', { name: 'Разделы показателей' }).getByRole('link', { name: 'Динамика' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/metrics\/trend\?period=7$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Динамика');
+    await expect(main(page).locator('[data-trend-unit="day"]')).toBeVisible();
+    await expect(main(page).getByRole('img', { name: 'Создано и решено по периодам' })).toBeVisible();
+    await expect(main(page).locator('[data-trend-table] tbody tr')).toHaveCount(7);
+    await expect(main(page).getByRole('heading', { name: 'Нагрузка по дням недели и часам' })).toBeVisible();
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await page.goto('/ru/agent/metrics/trend?period=90');
+    await expect(main(page).locator('[data-trend-unit="week"]')).toBeVisible();
+  });
+});

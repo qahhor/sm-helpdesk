@@ -46,6 +46,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/metrics/lines`, path: '/ru/agent/metrics/lines', who: 'admin', walk: true },
   // Показатели сотрудников (план INT1, решение 0431).
   { route: `${A}/metrics/staff`, path: '/ru/agent/metrics/staff', who: 'admin' },
+  { route: `${A}/metrics/trend`, path: '/ru/agent/metrics/trend', who: 'admin' },
   { route: `${A}/metrics/channels`, path: '/ru/agent/metrics/channels', who: 'admin' },
   { route: `${A}/metrics/ai`, path: '/ru/agent/metrics/ai', who: 'admin' },
   { route: `${A}/metrics/knowledge`, path: '/ru/agent/metrics/knowledge', who: 'admin' },

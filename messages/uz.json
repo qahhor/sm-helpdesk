@@ -5251,7 +5251,8 @@
         "channels": "Kanallar",
         "ai": "AI va Tez",
         "knowledge": "Bilimlar bazasi",
-        "pilot": "Pilot"
+        "pilot": "Pilot",
+        "trend": "Dinamika"
       },
       "breaches": {
         "linesTitle": "Liniyalar bõyiça muddatlar",
@@ -5293,6 +5294,32 @@
           "replies": "Javoblar",
           "notes": "Eslatmalar"
         }
+      },
+      "trend": {
+        "title": {
+          "day": "Kunlar bõyiça dinamika",
+          "week": "Haftalar bõyiça dinamika"
+        },
+        "hint": "Yaratilgan, muddatlar va baholar şu kun yoki haftada yaratilgan murojaatlar bõyiça hisoblanadi. Hal qilingan: şu kun yoki haftada hal qilingan murojaatlar, qaçon yaratilganidan qat'i nazar. Oçiq: kun yoki hafta oxirida hal qilinmaganlar, hal qilingan sana bõyiça. 31 kungaça qator kunlar bõyiça, undan uzoq davrlar duşanbadan boşlanadigan haftalar bõyiça.",
+        "chartTitle": "Davrlar bõyiça yaratilgan va hal qilingan",
+        "legend": "Grafik belgilari",
+        "tableCaption": "Davrlar bõyiça murojaatlar dinamikasi",
+        "columns": {
+          "day": "Kun",
+          "week": "Hafta",
+          "created": "Yaratilgan",
+          "resolved": "Hal qilingan",
+          "open": "Oxirida oçiq",
+          "firstResponse": "Birinçi javob muddatida",
+          "resolution": "Hal qiliş muddatida",
+          "csat": "Õrtaça baho"
+        },
+        "weekOf": "{date} dan boşlangan hafta",
+        "rated": "baholar: {count}",
+        "heatmapTitle": "Hafta kunlari va soatlar bõyiça yuklama",
+        "heatmapHint": "Davr içida har bir hafta kunining har bir soatida neçta murojaat yaratilgan, vaqt {timeZone} mintaqasi bõyiça. Katak qançalik tõq bõlsa, murojaatlar şunça kõp.",
+        "weekdays": "Du,Se,Ç,Pa,Ju,Ş,Ya",
+        "empty": "Davr içida murojaatlar yõq."
       }
     },
     "solutions": {

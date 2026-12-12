@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { createGemini, getTranscriber, MemoryTranscriber, setTranscriberForTests, transcriberFromEnv } from '@/modules/hdh/transcriber';
+import { createGemini, createTinyAsr, getTranscriber, MemoryTranscriber, setTranscriberForTests, transcriberFromEnv } from '@/modules/hdh/transcriber';
 
 // Веха C7, поток А (CH-50; решение 0273): интерфейс сервиса расшифровки. Источник один: поток байт и тип содержимого.
 // Ответ: текст и необязательный итог. VC1 (решение 0445): KotibAI снят владельцем, настоящая реализация - Gemini.
@@ -131,11 +131,42 @@ test('Gemini без ключа у процесса (портал): кнопка 
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
-test('выбор сервиса по окружению: по умолчанию выключен, TRANSCRIBER=gemini включает', () => {
+test('tinyasr (служба на своём сервере): звук и язык в теле и заголовке, текст, язык и длительность из ответа', async () => {
+  const calls: { url: string; headers: Record<string, string>; bytes: number }[] = [];
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), headers: Object.fromEntries(new Headers(init?.headers).entries()), bytes: (init?.body as Uint8Array).byteLength });
+    return Response.json({ text: 'Assalomu alaykum, chek chiqmayapti.', language: 'uz', durationS: 7 });
+  }) as typeof fetch;
+  const asr = createTinyAsr({ url: 'http://asr:8090', fetchImpl });
+  expect([asr.enabled, asr.provider]).toEqual([true, 'tinyasr']);
+  const out = await asr.transcribe({ body: streamOf(bytes(6), bytes(4)).body, contentType: 'audio/ogg' }, { language: 'uz' });
+  expect(out).toEqual({ ok: true, text: 'Assalomu alaykum, chek chiqmayapti.', summary: null, language: 'uz', durationS: 7 });
+  expect(calls).toEqual([{ url: 'http://asr:8090/v1/transcribe', headers: { 'content-type': 'audio/ogg', 'x-language': 'uz' }, bytes: 10 }]);
+});
+
+test('tinyasr: служба недоступна или занята - повтор; не разобрала звук - failed; больше предела - too_large без запроса', async () => {
+  const status = (code: number) => (async () => new Response('{}', { status: code })) as unknown as typeof fetch;
+  const make = (fetchImpl: typeof fetch, maxBytes?: number) => createTinyAsr({ url: 'http://asr:8090', fetchImpl, ...(maxBytes ? { maxBytes } : {}) });
+  const source = () => ({ body: streamOf(bytes(4)).body, contentType: 'audio/webm' });
+  expect(await make(status(503)).transcribe(source(), { language: null })).toEqual({ ok: false, reason: 'failed' });
+  expect(await make((async () => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch).transcribe(source(), { language: null })).toEqual({ ok: false, reason: 'failed' });
+  expect(await make(status(422)).transcribe(source(), { language: null })).toEqual({ ok: false, reason: 'failed' });
+  expect(await make(status(413)).transcribe(source(), { language: null })).toEqual({ ok: false, reason: 'too_large' });
+  const never = vi.fn();
+  expect(await make(never as unknown as typeof fetch, 3).transcribe(source(), { language: null })).toEqual({ ok: false, reason: 'too_large' });
+  expect(never).not.toHaveBeenCalled();
+});
+
+test('выбор сервиса по окружению: по умолчанию выключен, TRANSCRIBER=tinyasr или gemini включает', () => {
   expect(transcriberFromEnv({}).enabled).toBe(false);
   expect(transcriberFromEnv({}).provider).toBe('none');
   const g = transcriberFromEnv({ TRANSCRIBER: 'gemini', GEMINI_API_KEY: 'gm-secret-key-0123456789' });
   expect([g.enabled, g.provider]).toEqual([true, 'gemini']);
+  const t = transcriberFromEnv({ TRANSCRIBER: 'tinyasr', ASR_URL: 'http://asr:8090' });
+  expect([t.enabled, t.provider]).toEqual([true, 'tinyasr']);
+  // Без адреса службы tinyasr не включается: кнопки нет.
+  expect(transcriberFromEnv({ TRANSCRIBER: 'tinyasr' }).enabled).toBe(false);
+  expect(transcriberFromEnv({ TRANSCRIBER: 'tinyasr', ASR_URL: 'ftp://asr' }).enabled).toBe(false);
 });
 
 test('по умолчанию процесс без сервиса; подмена в тестах и возврат', () => {

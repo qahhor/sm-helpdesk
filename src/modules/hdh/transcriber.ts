@@ -10,10 +10,11 @@ import 'server-only';
 // Ответ: текст и необязательный краткий итог. Оба машинные: страница показывает их с пометкой "машинная расшифровка",
 // только сотрудникам.
 //
-// Сервис выбирается окружением (решение 0445): TRANSCRIBER=gemini включает Gemini API, без переменной расшифровки нет.
-// Владелец 12.12.2026 снял KotibAI ("Kotib ai не нужен, можем через claude или Gemini"); Claude API звук не принимает,
-// поэтому Gemini. Переменная TRANSCRIBER общая (портал по ней показывает кнопку), ключ GEMINI_API_KEY только в
-// .env.worker: расшифровывает фоновый процесс (задача channel.transcribe).
+// Сервис выбирается окружением (решения 0445 и 0446). Владелец 12.12.2026 снял KotibAI ("Kotib ai не нужен"), Claude API
+// звук не принимает. Основной сервис - tinyasr на своём сервере (TRANSCRIBER=tinyasr, ASR_URL=http://asr:8090): звук
+// не покидает сервер. Запасной - Gemini API (TRANSCRIBER=gemini, ключ GEMINI_API_KEY только в .env.worker). Без
+// переменной расшифровки нет. TRANSCRIBER общая (портал по ней показывает кнопку), расшифровывает фоновый процесс
+// (задача channel.transcribe).
 
 export type TranscriptLanguage = 'ru' | 'uz' | 'en';
 
@@ -191,11 +192,60 @@ export function createGemini(opts: GeminiOptions): Transcriber {
   };
 }
 
+export type TinyAsrOptions = { url: string; fetchImpl?: typeof fetch; maxBytes?: number };
+
+/** Ожидание ответа службы tinyasr: час звука на четырёх ядрах распознаётся за 3-4 минуты (замер 12.12.2026). */
+const TINYASR_TIMEOUT_MS = 600_000;
+
+/**
+ * tinyasr на своём сервере (решение 0446): служба docker/asr во внутренней сети, звук не покидает сервер. Тело - звук,
+ * заголовок X-Language - язык клиента (ru, uz, en; пусто - язык по умолчанию службы). 413: too_large; остальные
+ * отказы и недоступность службы: повтор по правилам очереди.
+ */
+export function createTinyAsr(opts: TinyAsrOptions): Transcriber {
+  const url = `${opts.url.replace(/\/$/, '')}/v1/transcribe`;
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const maxBytes = opts.maxBytes ?? GEMINI_MAX_BYTES;
+  return {
+    enabled: true,
+    provider: 'tinyasr',
+    async transcribe(source, { language }) {
+      const audio = await readAll(source.body, maxBytes);
+      if (!audio) return { ok: false, reason: 'too_large' };
+      try {
+        const response = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'Content-Type': source.contentType.split(';')[0]?.trim() || 'application/octet-stream', 'X-Language': language ?? '' },
+          body: audio,
+          signal: AbortSignal.timeout(TINYASR_TIMEOUT_MS),
+        });
+        if (response.status === 413) return { ok: false, reason: 'too_large' };
+        if (!response.ok) return { ok: false, reason: 'failed' };
+        const json = (await response.json()) as { text?: unknown; language?: unknown; durationS?: unknown };
+        if (typeof json.text !== 'string') return { ok: false, reason: 'failed' };
+        return {
+          ok: true,
+          text: json.text.trim(),
+          summary: null,
+          language: typeof json.language === 'string' ? json.language : language,
+          durationS: typeof json.durationS === 'number' ? json.durationS : null,
+        };
+      } catch {
+        return { ok: false, reason: 'failed' };
+      }
+    },
+  };
+}
+
 /** Модель Gemini для расшифровки по умолчанию (документация Gemini API, раздел Transcribe, 12.12.2026). */
 export const GEMINI_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
 
-/** Сервис по окружению процесса (решение 0445): TRANSCRIBER=gemini или выключен. Ключ читает только тот, у кого он есть. */
+/** Сервис по окружению процесса (решения 0445, 0446): TRANSCRIBER=tinyasr (основной), gemini или выключен. Ключ читает только тот, у кого он есть. */
 export function transcriberFromEnv(source: Record<string, string | undefined>): Transcriber {
+  if (source.TRANSCRIBER === 'tinyasr') {
+    const url = source.ASR_URL?.trim();
+    return url && /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?\/?$/i.test(url) ? createTinyAsr({ url }) : createOff();
+  }
   if (source.TRANSCRIBER !== 'gemini') return createOff();
   const key = source.GEMINI_API_KEY?.trim();
   const model = source.GEMINI_TRANSCRIBE_MODEL?.trim();

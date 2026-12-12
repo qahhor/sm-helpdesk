@@ -9,6 +9,7 @@ export type ChannelTab = (typeof CHANNEL_TABS)[number];
 
 const TAB_OF_DONE: Record<string, ChannelTab> = {
   status: 'accounts',
+  primary: 'accounts',
   telegram: 'telegram',
   site: 'site',
   templates: 'whatsapp',
@@ -25,6 +26,7 @@ const TAB_OF_ERROR: Record<string, ChannelTab> = {
   telegram_off: 'telegram',
   telegram_unavailable: 'telegram',
   telegram_privacy_off: 'telegram',
+  telegram_duplicate: 'telegram',
   whatsapp_unavailable: 'whatsapp',
   pbx_off: 'telephony',
   extension_taken: 'telephony',

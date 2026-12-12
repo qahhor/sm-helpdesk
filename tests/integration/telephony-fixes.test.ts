@@ -140,8 +140,9 @@ test('внутренний номер отключённого сотрудни�
   await setStaffExtension(admin, { userId: f.care.userId, extension: '120' });
   expect((await pools.root.query(`select user_id from hdh_staff_extensions where extension = '120'`)).rows).toEqual([{ user_id: f.care.userId }]);
   expect((await pools.root.query(`select diff from hdc_audit_log where action = 'channel.extension_set' and object_id = $1 order by created_on`, [f.l1.userId])).rows.map((r) => r.diff)).toEqual([
-    { extension: '120' },
-    { extension: null },
+    // Номер принадлежит АТС (решение 0340): в записи журнала и АТС.
+    { extension: '120', accountId: account.accountId },
+    { extension: null, accountId: account.accountId },
   ]);
   pbx.known.add('call-n1');
   await deliver(account, inbound('call-start', 'call-n1', '998901110351'));

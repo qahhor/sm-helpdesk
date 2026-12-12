@@ -162,7 +162,16 @@ export class MemoryPbx implements PbxApi {
 
 const shared = globalThis as typeof globalThis & { __hubPbx?: PbxApi; __hubTestPbx?: PbxApi | null };
 
-/** Клиент процесса по настройкам окружения. */
+/**
+ * Подмена клиента для всех АТС: заглушка тестов (setPbxForTests) или стенда (HUB_TEST_PBX=1). Нет подмены: null,
+ * клиент создаётся на аккаунт с его ключом (core/pbx-client.ts).
+ */
+export function pbxOverride(): PbxApi | null {
+  if (shared.__hubTestPbx) return shared.__hubTestPbx;
+  return getEnv().HUB_TEST_PBX === '1' ? getPbx() : null;
+}
+
+/** Клиент процесса по настройкам окружения (ключ ONLINEPBX_API_KEY): то, что не зависит от аккаунта (поток записи). */
 export function getPbx(): PbxApi {
   if (shared.__hubTestPbx) return shared.__hubTestPbx;
   if (!shared.__hubPbx) {

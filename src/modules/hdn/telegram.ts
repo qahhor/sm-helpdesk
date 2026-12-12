@@ -342,6 +342,13 @@ export class MemoryTelegramBot implements TelegramBot {
   /** Секрет вебхука бота в памяти. */
   static readonly SECRET = 'memory-bot-webhook-secret-0123456789';
   readonly enabled = true;
+  /** Секрет вебхука и имя этого бота: второй бот портала в тестах (план EXT1-2) со своими. */
+  readonly secret: string;
+  readonly username: string;
+  constructor(opts: { secret?: string; username?: string } = {}) {
+    this.secret = opts.secret ?? MemoryTelegramBot.SECRET;
+    this.username = opts.username ?? 'hub_test_bot';
+  }
   readonly sent: MemorySent[] = [];
   readonly documents: { chatId: string; name: string; mime: string; size: number; caption?: string; messageId: number }[] = [];
   readonly answered: string[] = [];
@@ -374,7 +381,7 @@ export class MemoryTelegramBot implements TelegramBot {
 
   async getMe() {
     if (this.getMeError) throw this.getMeError;
-    return { username: 'hub_test_bot', id: MemoryTelegramBot.BOT_ID, canReadAllGroupMessages: this.canReadAllGroupMessages };
+    return { username: this.username, id: MemoryTelegramBot.BOT_ID, canReadAllGroupMessages: this.canReadAllGroupMessages };
   }
 
   async getChatMember(chatId: string) {
@@ -406,7 +413,7 @@ export class MemoryTelegramBot implements TelegramBot {
   }
 
   async setWebhook(url: string, secret?: string) {
-    this.webhooks.push({ url, secret: secret ?? MemoryTelegramBot.SECRET });
+    this.webhooks.push({ url, secret: secret ?? this.secret });
   }
 
   async answerCallback(callbackId: string) {
@@ -444,7 +451,7 @@ export class MemoryTelegramBot implements TelegramBot {
   }
 
   checkSecret(header: string | null) {
-    return header !== null && header.length === MemoryTelegramBot.SECRET.length && timingSafeEqual(digest(header), digest(MemoryTelegramBot.SECRET));
+    return header !== null && header.length === this.secret.length && timingSafeEqual(digest(header), digest(this.secret));
   }
 
   /** Следующая отправка упадёт: проверка повторной доставки события. retryAfter: время ожидания для 429. */

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { e2eExtension } from './helpers/pbx';
 import { staffAccount, storageStateOf } from './helpers/staff';
 import { chooseImpact } from './helpers/tickets';
 
@@ -31,13 +32,12 @@ test('SC6: карточка звонка у сотрудника, разбор �
   const [ticket] = await dbRows<{ author_id: string; org_id: string }>(`select author_id, org_id from hdt_tickets where number = $1`, [number]);
   const [l1] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l1').email]);
   await dbRows(
-    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'ONLINEPBX_API_KEY', '{"domain":"smartup.onpbx.ru","allowedIps":["127.0.0.1"],"originate":false}')
+    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary) values ('pbx', 'АТС поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'ONLINEPBX_API_KEY', '{"domain":"smartup.onpbx.ru","allowedIps":["127.0.0.1"],"originate":false}', true)
      on conflict do nothing`,
   );
   // База браузерных тестов не пересоздаётся, а сотрудники проекта setup новые в каждом прогоне: номер 101 мог остаться
-  // за сотрудником прошлого прогона (один сотрудник на номер, hdh_staff_extensions_u1).
-  await dbRows(`delete from hdh_staff_extensions where extension = '101' and user_id <> $1`, [l1!.id]);
-  await dbRows(`insert into hdh_staff_extensions (user_id, extension) values ($1, '101') on conflict (user_id) do update set extension = '101'`, [l1!.id]);
+  // за сотрудником прошлого прогона (один сотрудник на номер АТС, hdh_staff_extensions_u1).
+  await e2eExtension(l1!.id, '101');
 
   const staffContext = await browser.newContext({ storageState: storageStateOf('l1') });
   const staff = await staffContext.newPage();

@@ -367,6 +367,8 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // Каналы связи (веха C0, ТЗ 19.13; строки изоляции C-I5): пишет система, читают сотрудники, аккаунты меняет
   // администратор. Клиент, посетитель и AI-сотрудник не видят ни одной строки; сырые события читает только система.
   hdh_accounts: { client: 'none', app: IUD },
+  // Секреты аккаунтов (миграция 0320, план EXT1-2): только система.
+  hdh_account_secrets: { client: 'none', app: IUD },
   hdh_threads: { client: 'none', app: IUD },
   hdh_ticket_links: { client: 'none', app: IUD },
   hdh_message_refs: { client: 'none', app: IUD },

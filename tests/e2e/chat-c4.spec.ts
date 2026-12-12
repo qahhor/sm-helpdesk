@@ -20,10 +20,10 @@ test('SC4: чат на сайте, ответ по публичной стать
   await indexed(article);
   await dbRows("insert into hdc_settings(code,value) values ('kb.answer_enabled','true'::jsonb) on conflict(code) do update set value=excluded.value");
   await dbRows(
-    `insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'))
+    `insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true)
      on conflict do nothing`,
   );
-  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
 
   // Посетитель: имя, телефон, вопрос; ответ по публичной статье со ссылкой на неё.
   await page.goto('/ru/embed/site-chat');

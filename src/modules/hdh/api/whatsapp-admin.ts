@@ -7,8 +7,10 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { monthOf, waLimit, waPrices } from '../core/usage';
 import { HdhError } from '../error';
 import { TRANSCRIPTION_USAGE_CATEGORY, WA_LIMIT_SETTING, WA_PRICES_SETTING } from '../pref';
-import { channelAccounts, channelUsage } from '../schema';
+import { channelUsage } from '../schema';
 import { getWhatsApp } from '../whatsapp';
+import { primaryAccount } from '../core/accounts';
+import { whatsappFor } from '../core/whatsapp-clients';
 
 // Модуль hdh, слой api: WhatsApp на экране "Настройки > Каналы" (веха C5; ТЗ 19.14 "WhatsApp: номер ... расходы ...
 // шаблонов: 4", CH-33, CH-34; план C5, решения 5, 6, 9). Расходы месяца по категориям, цены категорий и предел видит и
@@ -34,7 +36,8 @@ function requireAdmin(ctx: StaffContext): void {
 
 export async function whatsappOverview(ctx: StaffContext, now: Date = new Date()): Promise<WhatsAppOverview> {
   requireAdmin(ctx);
-  const [account] = await withActor(SYSTEM, (tx) => tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number')).limit(1));
+  // Расходы и предел по основному номеру (решение 0340); у каждого номера учёт свой.
+  const account = await primaryAccount(SYSTEM, 'whatsapp_number');
   const month = monthOf(now);
   const rows = account
     ? await withActor(ctx.actor, (tx) =>
@@ -49,7 +52,7 @@ export async function whatsappOverview(ctx: StaffContext, now: Date = new Date()
   const usage = rows.map((r) => ({ category: r.category, count: r.count, cost: Number(r.cost) }));
   const prices = await waPrices();
   return {
-    enabled: getWhatsApp().enabled,
+    enabled: account ? (await whatsappFor(account)).enabled : getWhatsApp().enabled,
     connected: Boolean(account),
     month,
     usage,

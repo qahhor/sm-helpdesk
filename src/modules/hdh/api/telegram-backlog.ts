@@ -2,9 +2,11 @@ import 'server-only';
 import type { SystemActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, peekRateLimit } from '@/modules/hdc/api';
-import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
+import { TelegramError } from '@/modules/hdn/api';
 import { opsAlertHasTargets, sendOpsAlert } from '@/modules/hdn/api/ops';
-import { telegramAccount } from '../core/accounts';
+import type { ChannelAccount } from '../adapter';
+import { accountsOfKind } from '../core/accounts';
+import { telegramBotFor } from '../core/telegram-bots';
 
 // Модуль hdh, слой api: очередь недоставленных событий Telegram (веха C7, поток Д, пункт 3; решение 0277). Пока
 // портал лежит, Telegram держит сообщения клиентов у себя и доставляет их повторно до суток. Если доставка не идёт
@@ -29,10 +31,21 @@ export const TELEGRAM_BACKLOG_WINDOW_SEC = 3600;
  */
 export type TelegramBacklogResult = 'skipped' | 'ok' | 'alerted' | 'quiet' | 'unavailable';
 
+const RANK: Record<TelegramBacklogResult, number> = { skipped: 0, ok: 1, unavailable: 2, quiet: 3, alerted: 4 };
+
+/** Очередь каждого бота портала (решение 0340): итог самый важный из итогов ботов. */
 export async function checkTelegramBacklog(system: SystemActor, now: Date): Promise<TelegramBacklogResult> {
-  const account = await telegramAccount(system);
-  if (!account || account.status !== 'active') return 'skipped';
-  const bot = getTelegramBot();
+  let result: TelegramBacklogResult = 'skipped';
+  for (const account of await accountsOfKind(system, 'telegram_bot')) {
+    const one = await checkOne(account, now);
+    if (RANK[one] > RANK[result]) result = one;
+  }
+  return result;
+}
+
+async function checkOne(account: ChannelAccount, now: Date): Promise<TelegramBacklogResult> {
+  if (account.status !== 'active') return 'skipped';
+  const bot = await telegramBotFor(account);
   if (!bot.enabled) return 'skipped';
   let info;
   try {

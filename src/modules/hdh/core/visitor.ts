@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { env } from '@/env';
@@ -53,13 +53,18 @@ const SELECT = {
 
 const expiry = (now: Date) => new Date(now.getTime() + VISITOR_SESSION_HOURS * 3_600_000);
 
-/** Чат на сайте включён: аккаунт канала webchat_site есть и активен (CH-20, решение 10 плана C4). */
+/**
+ * Чат на сайте включён: основной аккаунт канала webchat_site есть и активен (CH-20, решение 10 плана C4). Аккаунтов
+ * может быть несколько (решение 0340); пока у них нет своих адресов сайтов (план EXT1-3), страница чата открывает
+ * основной.
+ */
 export async function siteChatActiveTx(actor: SystemActor): Promise<boolean> {
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ status: channelAccounts.status })
       .from(channelAccounts)
       .where(eq(channelAccounts.kind, 'webchat_site'))
+      .orderBy(desc(channelAccounts.isPrimary), asc(channelAccounts.createdOn))
       .limit(1),
   );
   return rows[0]?.status === 'active';

@@ -32,7 +32,7 @@ test('SC5: поле ответа показывает остаток окна Wh
 
   // Номер WhatsApp и диалог клиента, привязанный к обращению; последнее сообщение клиента 30 часов назад.
   await dbRows(
-    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('whatsapp_number', 'WhatsApp поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'WHATSAPP_ACCESS_TOKEN', '{"phoneNumberId":"100200300400","wabaId":"900800700","displayPhone":"998712000000"}')
+    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary) values ('whatsapp_number', 'WhatsApp поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'WHATSAPP_ACCESS_TOKEN', '{"phoneNumberId":"100200300400","wabaId":"900800700","displayPhone":"998712000000"}', true)
      on conflict do nothing`,
   );
   const waId = `9989${String(stamp).slice(-8)}`;

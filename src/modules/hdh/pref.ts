@@ -9,6 +9,13 @@ export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 export const MESSAGING_KINDS = ['telegram_bot', 'whatsapp_number', 'webchat_site', 'test'] as const satisfies readonly AccountKind[];
 export type MessagingKind = (typeof MESSAGING_KINDS)[number];
 
+/**
+ * Секреты аккаунта (hdh_account_secrets_c1, миграция 0320; план EXT1-2, решение 2). token: токен бота Telegram или
+ * доступа WhatsApp; webhook_secret: секрет вебхука Telegram; app_secret и verify_token: WhatsApp; api_key: АТС.
+ */
+export const ACCOUNT_SECRET_NAMES = ['token', 'webhook_secret', 'app_secret', 'verify_token', 'api_key'] as const;
+export type AccountSecretName = (typeof ACCOUNT_SECRET_NAMES)[number];
+
 export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
@@ -221,3 +228,10 @@ export const TRANSCRIPT_TEXT_MAX = 100_000;
 export const TRANSCRIPT_SUMMARY_MAX = 4000;
 /** Категория учёта секунд расшифрованного звука в hdh_channel_usage (план C7, решение 7): без оценки стоимости. */
 export const TRANSCRIPTION_USAGE_CATEGORY = 'transcription';
+
+/**
+ * Провайдеры АТС (план EXT1-2, решение 4; решение 0340): код в настройках аккаунта АТС (config.provider). Новый
+ * провайдер добавляется одним файлом реализации и строкой здесь и в реестре pbx-providers.ts.
+ */
+export const PBX_PROVIDERS = ['onlinepbx'] as const;
+export type PbxProviderCode = (typeof PBX_PROVIDERS)[number];

@@ -10,15 +10,16 @@ import { NAV_ICONS } from './nav-icons';
  * Навигация кабинета на планшете и компьютере.
  * placement="header": от 1024 px подписи в тёмной шапке, текущий раздел белый и полужирный с зелёной полосой у нижнего
  * края шапки, как группы рабочего места (план U2, шаг U2-5е; холст "2 · Кабинет и обращения").
+ * При крупном системном шрифте подписи не помещаются: меню прокручивается вбок внутри шапки, страница не уезжает (UX-C-12).
  * placement="row": от 600 до 1023 px строка со значками под шапкой: в шапке этой ширины меню не помещается.
  */
 export function TopNav({ items, label, placement = 'row' }: { items: ClientNavItem[]; label: string; placement?: 'header' | 'row' }) {
   const pathname = usePathname();
   if (placement === 'header') {
     return (
-      <nav aria-label={label} data-nav="header" className="hidden items-center gap-1 laptop:flex">
+      <nav aria-label={label} data-nav="header" className="hidden min-w-0 items-center gap-1 self-stretch overflow-x-auto overflow-y-hidden laptop:flex">
         {items.map((item) => (
-          <Link key={item.key} href={item.href} aria-current={isActive(pathname, item.href) ? 'page' : undefined} className={GROUP_TAB}>
+          <Link key={item.key} href={item.href} aria-current={isActive(pathname, item.href) ? 'page' : undefined} className={`${GROUP_TAB} shrink-0`}>
             {item.label}
           </Link>
         ))}

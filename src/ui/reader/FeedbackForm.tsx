@@ -165,7 +165,7 @@ export function FeedbackForm({
                 key={value}
                 className="relative inline-flex min-h-control cursor-pointer items-center rounded-chip bg-card px-3.5 text-sm font-semibold shadow-hairline has-[:checked]:bg-selected has-[:checked]:text-selected-foreground has-[:checked]:shadow-primary-ring has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
               >
-                <input type="radio" name={`${id}-reason`} value={value} required className="absolute inset-0 cursor-pointer appearance-none rounded-chip outline-none" checked={reason === value} onChange={() => setReason(value)} />
+                <input type="radio" name={`${id}-reason`} value={value} required className="absolute inset-0 size-full cursor-pointer appearance-none rounded-chip outline-none" checked={reason === value} onChange={() => setReason(value)} />
                 {labels.reasons[value]}
               </label>
             ))}

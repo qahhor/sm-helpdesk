@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
@@ -24,9 +25,12 @@ test('в шапке: меню видно от 1024, пункты как груп
   const nav = out.match(/<nav[^>]*>/)?.[0] ?? '';
   expect(nav).toContain('data-nav="header"');
   expect(nav).toMatch(/class="[^"]*\bhidden\b[^"]*\blaptop:flex\b/);
+  // При крупном шрифте меню прокручивается внутри шапки, а не сдвигает страницу (UX-C-12).
+  expect(nav).toMatch(/class="[^"]*\bmin-w-0\b[^"]*\boverflow-x-auto\b/);
   const current = out.match(/<a[^>]*aria-current="page"[^>]*>/)?.[0] ?? '';
   expect(current).toContain('href="/tickets"');
   for (const cls of GROUP_TAB.split(' ')) expect(current).toContain(cls);
+  expect(current).toContain('shrink-0');
   // В тёмной шапке подписи без значков, как на холсте.
   expect(out).not.toContain('<svg');
 });
@@ -44,4 +48,10 @@ test('нижняя панель телефона: полоса 3 px у верх�
   const current = out.match(/<a[^>]*aria-current="page"[^>]*>.*?<\/a>/)?.[0] ?? '';
   expect(current).toContain('min-h-nav-tab');
   expect(current).toMatch(/<span aria-hidden="true" class="[^"]*\bh-0\.75\b[^"]*\brounded-b-chip\b/);
+});
+
+test('имя под аватаром в шапке кабинета видно с 1280 px: с 1024 шапку делит меню разделов', () => {
+  const layout = readFileSync('src/app/[locale]/(portal)/layout.tsx', 'utf8');
+  expect(layout).toContain('nameFrom="desktop"');
+  expect(readFileSync('src/ui/shell/UserMenu.tsx', 'utf8')).toContain("nameFrom === 'desktop' ? 'max-desktop:sr-only' : 'max-tablet:sr-only'");
 });

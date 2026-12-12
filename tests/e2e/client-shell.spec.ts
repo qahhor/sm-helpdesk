@@ -83,10 +83,16 @@ test.describe('телефон 360', () => {
 
   test('нижняя панель не закрывает содержимое', async ({ page }) => {
     await page.goto('/ru');
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const last = await page.locator('main > :last-child').boundingBox();
-    const nav = await page.locator('[data-nav="bottom"]').boundingBox();
-    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(nav?.y ?? 0);
+    // Прокрутка может идти плавно: замер, когда страница доехала до низа (в полном прогоне замер посреди прокрутки
+    // давал ложное наложение).
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const last = await page.locator('main > :last-child').boundingBox();
+        const nav = await page.locator('[data-nav="bottom"]').boundingBox();
+        return (last?.y ?? 0) + (last?.height ?? 0) - (nav?.y ?? 0);
+      })
+      .toBeLessThanOrEqual(0);
   });
 });
 

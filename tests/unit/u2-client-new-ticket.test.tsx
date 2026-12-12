@@ -16,7 +16,7 @@ test('переключателем (тип, кто видит): обычные �
   expect(out).toContain('has-[:checked]:text-card');
   // Переключатель прозрачным слоем на весь вариант: нажатие приходится на него самого (браузерные тесты проверяют,
   // что точку нажатия не перекрывает подпись).
-  expect(out).toMatch(/<input type="radio"[^>]*class="[^"]*\babsolute\b[^"]*\binset-0\b[^"]*\bappearance-none\b/);
+  expect(out).toMatch(/<input type="radio"[^>]*class="[^"]*\babsolute\b[^"]*\binset-0\b[^"]*\bsize-full\b[^"]*\bappearance-none\b/);
 });
 
 test('плитками (влияние на работу): две колонки от 600 px, выбранная плитка с контуром бренда, пояснение внутри', () => {
@@ -36,8 +36,9 @@ test('плитками (влияние на работу): две колонки
   expect(out).toMatch(/data-look="tiles"[^>]*class="[^"]*\btablet:grid-cols-2\b/);
   expect(out).toContain('has-[:checked]:shadow-primary-ring');
   expect(out).toContain('aria-describedby="radio-impact-blocker-hint"');
-  // Имя переключателя только подпись: пояснение вне <label> (тесты выбирают вариант по точному имени).
-  expect(out).toMatch(/Работа остановлена<\/label><span id="radio-impact-blocker-hint"/);
+  // Имя переключателя только подпись (тесты выбирают вариант по точному имени), пояснение описанием.
+  expect(out).toContain('aria-labelledby="radio-impact-blocker-label"');
+  expect(out).toContain('<span id="radio-impact-blocker-label" class="font-semibold">Работа остановлена</span>');
 });
 
 test('без вида: прежние переключатели строкой', () => {

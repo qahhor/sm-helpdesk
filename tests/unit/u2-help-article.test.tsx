@@ -58,5 +58,5 @@ test('С8 оценка: вопрос и кнопки одной строкой, 
   expect(form).toContain('data-feedback-row=""');
   expect(form).toContain('has-[:checked]:bg-selected');
   // Переключатель прозрачным слоем на всю метку: нажатие приходится на него (браузерные тесты).
-  expect(form).toContain('absolute inset-0 cursor-pointer appearance-none rounded-chip');
+  expect(form).toContain('absolute inset-0 size-full cursor-pointer appearance-none rounded-chip');
 });

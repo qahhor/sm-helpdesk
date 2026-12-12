@@ -28,11 +28,11 @@ const LOOK_OPTION = {
 } as const;
 
 /**
- * Переключатель лежит прозрачным слоем поверх всего варианта (плитки или кнопки): нажатие в любом месте приходится на
- * него, контур фокуса рисует он сам. Он внутри подписи, поэтому имя переключателя только подпись; пояснение плитки лежит
- * вне подписи и связано через aria-describedby.
+ * Вариант целиком (плитка или кнопка) это <label>, переключатель лежит прозрачным слоем поверх него: нажатие в любом
+ * месте приходится на переключатель, цель нажатия равна варианту. Имя переключателя только подпись (aria-labelledby),
+ * пояснение плитки связано через aria-describedby.
  */
-const OVERLAY_INPUT = 'absolute inset-0 cursor-pointer appearance-none rounded-control outline-none';
+const OVERLAY_INPUT = 'absolute inset-0 size-full cursor-pointer appearance-none rounded-control outline-none';
 
 export function RadioGroup({
   name,
@@ -68,25 +68,27 @@ export function RadioGroup({
         <div data-look={look} className={LOOK_LIST[look]}>
           {options.map((option) => {
             const optionHintId = option.hint ? `radio-${name}-${option.value}-hint` : undefined;
+            const optionLabelId = `radio-${name}-${option.value}-label`;
             return (
-              <div key={option.value} className={LOOK_OPTION[look]}>
-                <label className={look === 'tiles' ? 'font-semibold' : undefined}>
-                  <input
-                    type="radio"
-                    name={name}
-                    value={option.value}
-                    className={OVERLAY_INPUT}
-                    aria-describedby={optionHintId}
-                    {...(value !== undefined ? { checked: value === option.value, onChange: () => onChange?.(option.value) } : { defaultChecked: defaultValue === option.value })}
-                  />
+              <label key={option.value} className={LOOK_OPTION[look]}>
+                <input
+                  type="radio"
+                  name={name}
+                  value={option.value}
+                  className={OVERLAY_INPUT}
+                  aria-labelledby={optionLabelId}
+                  aria-describedby={optionHintId}
+                  {...(value !== undefined ? { checked: value === option.value, onChange: () => onChange?.(option.value) } : { defaultChecked: defaultValue === option.value })}
+                />
+                <span id={optionLabelId} className={look === 'tiles' ? 'font-semibold' : undefined}>
                   {option.label}
-                </label>
+                </span>
                 {option.hint && (
                   <span id={optionHintId} className="text-sm text-muted-foreground">
                     {option.hint}
                   </span>
                 )}
-              </div>
+              </label>
             );
           })}
         </div>

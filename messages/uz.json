@@ -1305,6 +1305,11 @@
         "csatValue": "5 dan {average, number}, baholar: {count}",
         "none": "Hozirça ma'lumot yõq",
         "export": "90 kunlik murojaatlarni muddatlari bilan yuklab oliş (CSV)"
+      },
+      "health": {
+        "title": "{days} kun içida mijoz",
+        "summary": "Murojaatlar {created}, şoşilinç {urgent}, past baholar {low}, qayta oçilgan {reopened}",
+        "ok": "E'tibor kerakligi belgilari yõq"
       }
     },
     "settings": {
@@ -5215,7 +5220,8 @@
         "knowledge": "Bilimlar bazasi",
         "pilot": "Pilot",
         "nps": "NPS",
-        "quality": "Javoblar sifati"
+        "quality": "Javoblar sifati",
+        "clients": "Mijozlar"
       },
       "breaches": {
         "linesTitle": "Liniyalar bõyiça muddatlar",
@@ -5370,6 +5376,29 @@
           "forbidden": "Customer Care va administrator tekşiradi, õz javoblaringizni tekşirib bõlmaydi.",
           "invalid_input": "Tekşiruv saqlanmadi: murojaat hali hal qilinmagan yoki bandlar notõğri.",
           "not_found": "Murojaat yoki xodim javoblari topilmadi."
+        }
+      },
+      "clients": {
+        "title": "E'tibor kerak bõlgan mijozlar",
+        "hint": "Oxirgi {days} kunda murojaati va oxirgi {npsDays} kunda NPS javobi bor taşkilotlar. Belgilar ma'lumotlardan hisoblanadi: kamida {low} ta past baho (1-3), NPS tanqidçisi (0-6), kamida {reopened} ta qayta oçilgan murojaat, birinçi javob va hal qiliş muddatlarining {percent}% dan kõpi buzilgan (kamida {min} ta yakunlangan muddatda). Mijozga yorliq qõyilmaydi. Sahifa davri bu yerda amal qilmaydi.",
+        "attention": "{count, plural, =0 {Belgili taşkilot yõq} other {Belgili # ta taşkilot}}",
+        "none": "Hozir heç bir taşkilotda belgi yõq.",
+        "org": "Taşkilot",
+        "flags": "Belgilar",
+        "created": "Murojaatlar",
+        "urgent": "{count, plural, other {# ta şoşilinç}}",
+        "low": "Past baholar",
+        "reopened": "Qayta oçilgan",
+        "breaches": "Buzilgan muddatlar",
+        "detractors": "NPS tanqidçilari",
+        "noNps": "Javob yõq",
+        "npsValue": "{answers} dan {detractors}",
+        "capped": "Belgili dastlabki {count} ta taşkilot kõrsatilgan.",
+        "flag": {
+          "low_ratings": "Past baholar",
+          "nps_detractor": "NPS tanqidçisi",
+          "reopened": "Qayta oçadi",
+          "sla_breaches": "Muddat buzilişi"
         }
       }
     },

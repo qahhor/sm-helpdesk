@@ -13,18 +13,22 @@ export const METRICS_SECTIONS = [
   { key: 'knowledge', path: '/agent/metrics/knowledge' },
   { key: 'nps', path: '/agent/metrics/nps' },
   { key: 'quality', path: '/agent/metrics/quality' },
+  { key: 'clients', path: '/agent/metrics/clients' },
   { key: 'pilot', path: '/agent/metrics/pilot' },
 ] as const;
 
 export type MetricsSectionKey = (typeof METRICS_SECTIONS)[number]['key'];
 
-/** Одна группа подразделов без заголовка: ссылки с периодом, пилот только по праву. */
-export function metricsNavFor(query: string, showPilot: boolean): { key: string; items: { key: MetricsSectionKey; href: string }[] }[] {
+/**
+ * Одна группа подразделов без заголовка: ссылки с периодом, пилот только по праву. "Клиенты" (решение 0426) только
+ * тем, кому открыт срез по организациям.
+ */
+export function metricsNavFor(query: string, showPilot: boolean, showClients = false): { key: string; items: { key: MetricsSectionKey; href: string }[] }[] {
   const suffix = query ? `?${query}` : '';
   return [
     {
       key: 'metrics',
-      items: METRICS_SECTIONS.filter((section) => showPilot || section.key !== 'pilot').map((section) => ({ key: section.key, href: `${section.path}${suffix}` })),
+      items: METRICS_SECTIONS.filter((section) => (showPilot || section.key !== 'pilot') && (showClients || section.key !== 'clients')).map((section) => ({ key: section.key, href: `${section.path}${suffix}` })),
     },
   ];
 }

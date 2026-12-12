@@ -129,6 +129,15 @@ export function orgNpsAnswersTx(tx: Tx, orgId: string, since: Date): Promise<{ s
     .limit(500);
 }
 
+/** Критики NPS (0-6) по организациям с ответами не раньше since (план SQ1, решение 0426): признак "нужно внимание". */
+export function npsDetractorsByOrgTx(tx: Tx, since: Date, orgId: string | null): Promise<{ orgId: string; answers: number; detractors: number }[]> {
+  return tx
+    .select({ orgId: npsResponses.orgId, answers: sql<number>`count(*)::int`, detractors: sql<number>`(count(*) filter (where ${npsResponses.score} <= 6))::int` })
+    .from(npsResponses)
+    .where(and(eq(npsResponses.state, 'answered'), gte(npsResponses.answeredOn, since), orgId ? eq(npsResponses.orgId, orgId) : undefined))
+    .groupBy(npsResponses.orgId);
+}
+
 /**
  * Заметка о разборе ответа критика (0-6). Одной транзакцией с записью журнала; текст заметки в журнал не идёт. Роль,
  * оценку и автора проверяет ещё и триггер базы (миграция 0370).

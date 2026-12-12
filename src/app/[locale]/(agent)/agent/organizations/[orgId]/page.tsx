@@ -5,7 +5,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { orgChannels } from '@/modules/hdh/api/history';
-import { canSeePilot, isPilotOrg, ORG_SLA_DAYS, orgNps, orgSlaSummary, type SlaShare } from '@/modules/hdt/api';
+import { canSeePilot, CLIENT_HEALTH_DAYS, isPilotOrg, ORG_SLA_DAYS, orgHealth, orgNps, orgSlaSummary, type SlaShare } from '@/modules/hdt/api';
 import { getOrganization, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -57,6 +57,8 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   const nps = org.kind === 'client' && tab !== 'people' ? await orgNps(staff, org.orgId) : null;
   // Сроки и оценки организации за 90 дней (план SQ1, решение 0424): тем, кому открыт срез по организациям.
   const sla = org.kind === 'client' && tab !== 'people' ? await orgSlaSummary(staff, org.orgId) : null;
+  // Клиент за 180 дней и признаки "нужно внимание" (план SQ1, решение 0426): тем же, кому открыт срез по организациям.
+  const health = org.kind === 'client' && tab !== 'people' ? await orgHealth(staff, org.orgId) : null;
   const slaText = (value: SlaShare) => (value.percent === null ? t('orgs.sla.none') : t('orgs.sla.share', { percent: value.percent, breached: value.breached }));
   const error = firstParam(query.error);
   const done = firstParam(query.done);
@@ -138,6 +140,23 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 },
               ]}
             />
+            {health && (
+              <div className="flex flex-col gap-1 text-sm" data-testid="org-health">
+                <span className="font-medium">{t('orgs.health.title', { days: CLIENT_HEALTH_DAYS })}</span>
+                <span>{t('orgs.health.summary', { created: health.created, urgent: health.urgent, low: health.low, reopened: health.reopened })}</span>
+                {health.flags.length === 0 ? (
+                  <span className="text-secondary-foreground">{t('orgs.health.ok')}</span>
+                ) : (
+                  <span className="flex flex-wrap gap-1">
+                    {health.flags.map((flag) => (
+                      <span key={flag} data-flag={flag}>
+                        <StatusLabel tone="danger">{t(`metrics.clients.flag.${flag}`)}</StatusLabel>
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </div>
+            )}
             <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
               {org.aiConsentOn && org.aiConsentRef ? t('orgs.aiConsent', { date: date(org.aiConsentOn), ref: org.aiConsentRef }) : t('orgs.aiConsentNone')}
             </p>

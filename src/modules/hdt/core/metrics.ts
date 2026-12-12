@@ -516,3 +516,26 @@ export async function channelRespondedRowsTx(tx: Tx, range: Range, limit: number
     .limit(limit);
   return rows.flatMap((row) => (row.firstRespondedOn ? [{ ...row, firstRespondedOn: row.firstRespondedOn }] : []));
 }
+
+export type ClientHealthRow = Counters & { orgId: string; low: number; reopened: number; urgent: number };
+
+/**
+ * Качество работы с клиентом по организациям (план SQ1, шаг SQ1-6; решение 0426): счётчики периода (по дате создания)
+ * плюс низкие оценки 1-3, открытые заново (статус из "Решено" обратно в работу) и срочные P1. orgId в range: одна
+ * организация. Больше обращений выше.
+ */
+export function clientHealthTx(tx: Tx, range: Range, now: Date, limit: number): Promise<ClientHealthRow[]> {
+  return tx
+    .select({
+      orgId: tickets.orgId,
+      ...counters(now),
+      low: count(sql`${tickets.csatScore} <= 3`),
+      reopened: count(sql`exists (select 1 from hdt_ticket_events e where e.ticket_id = ${tickets.ticketId} and e.kind = 'status' and e.payload ->> 'from' = 'resolved' and e.payload ->> 'to' <> 'closed')`),
+      urgent: count(sql`${tickets.priority} = 'p1'`),
+    })
+    .from(tickets)
+    .where(and(inPeriod(range), isNull(tickets.mergedIntoId)))
+    .groupBy(tickets.orgId)
+    .orderBy(sql`count(*) desc`, asc(tickets.orgId))
+    .limit(limit);
+}

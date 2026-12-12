@@ -89,7 +89,8 @@ test('topic carries no personal data and a ticket that grew into an article is n
   expect(await collectGaps(SYSTEM)).toEqual({ search: 0, ticket: 1, aiHandoff: 1 });
   const all = await gaps();
   expect(all).toHaveLength(2);
-  const text = JSON.stringify(all);
+  // Идентификатор модуля случайный и может содержать "998": проверяется всё, кроме него.
+  const text = JSON.stringify(all, (key, value) => (key === 'module_id' ? undefined : value));
   for (const secret of ['998', '123-45-67', '301234567', 'ivan@example.com', '4455667', f.orgA.orgId, f.orgA.name, f.aUser.userId, f.tickets.aOrg.ticketId]) expect(text, secret).not.toContain(secret);
   expect(all[0]!.topic).toContain('Не приходит код');
   // Колонок организации, пользователя и обращения в таблице нет.

@@ -19,6 +19,12 @@
     margin-inline-end: 0;
   }
 }
+/* Логотип над карточкой входа (план U2, шаг U2-5д): 34 px, по центру, без места под облёт справа. */
+.live-logo-lg .live-logo {
+  --h: var(--spacing-logo-lg);
+  margin-inline-end: 0;
+}
+
 .live-logo{position:relative;display:block;height:var(--h);width:calc(var(--h)*3.466);flex:none}
 .live-logo .live-logo-mark{position:absolute;left:0;top:0;width:var(--h);height:var(--h);overflow:hidden;transform-origin:50% 50%}
 .live-logo .live-logo-word{position:absolute;left:calc(var(--h)*1.297);top:0;width:calc(var(--h)*2.169);height:var(--h);overflow:hidden}

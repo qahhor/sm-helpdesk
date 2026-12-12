@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
-import type { AccountKind, AccountSecretName, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptState, VisitorTurn } from './pref';
+import type { Queue } from '@/modules/hdt/pref';
+import type { AccountKind, AccountPurpose, AccountSecretName, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptState, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
 // drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql, шаблоны WhatsApp
@@ -27,6 +28,24 @@ export const channelAccounts = pgTable('hdh_accounts', {
   ...stampColumns,
   /** Миграция 0320 (решение 0331): основной аккаунт своего вида, не больше одного на вид. */
   isPrimary: boolean('is_primary').notNull().default(false),
+  /** Миграция 0321 (план EXT1-3): открытый ключ встраивания чата сайта. */
+  embedKey: text('embed_key'),
+});
+
+/** Профиль аккаунта канала (миграция 0321, план EXT1-3): назначение, очередь, ответ AI. Нет строки: значения по умолчанию. */
+export const accountProfiles = pgTable('hdh_account_profiles', {
+  accountId: uuid('account_id').primaryKey(),
+  purpose: text('purpose').$type<AccountPurpose>().notNull().default('support'),
+  queue: text('queue').$type<Queue>().notNull().default('l1'),
+  aiEnabled: boolean('ai_enabled').notNull().default(true),
+  ...stampColumns,
+});
+
+/** Адреса сайтов чата сайта (миграция 0321, план EXT1-3): один сайт у одного виджета. */
+export const accountOrigins = pgTable('hdh_account_origins', {
+  accountId: uuid('account_id').notNull(),
+  origin: text('origin').notNull(),
+  ...stampColumns,
 });
 
 /** Секреты аккаунтов каналов (миграция 0320, план EXT1-2, решение 2): только зашифрованными, читает и пишет система. */
@@ -120,6 +139,8 @@ export const visitorSessions = pgTable('hdh_visitor_sessions', {
   lastActiveOn: moment('last_active_on').notNull().defaultNow(),
   expiresOn: moment('expires_on').notNull(),
   ...stampColumns,
+  /** Миграция 0321 (план EXT1-3): виджет, через который открыта сессия; пусто: основной чат сайта. */
+  accountId: uuid('account_id'),
 });
 
 /** Шаблоны WhatsApp из кабинета Meta (C5, ТЗ 19.13 "wa_templates", CH-33). Читают сотрудники, пишет система. */

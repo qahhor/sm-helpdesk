@@ -261,6 +261,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/chat/visitor-session', path: '/api/chat/visitor-session', who: 'guest' },
   { route: 'api/chat/visitor-handoff', path: '/api/chat/visitor-handoff', who: 'guest' },
   { route: 'api/chat/visitor-rate', path: '/api/chat/visitor-rate', who: 'guest' },
+  { route: 'api/chat/visitor-widget', path: '/api/chat/visitor-widget', who: 'guest' },
   { route: 'api/csp-report', path: '/api/csp-report', who: 'guest' },
   { route: 'api/embed/form', path: '/api/embed/form', who: 'guest' },
   { route: 'api/embed/help', path: '/api/embed/help?locale=ru', who: 'guest' },

@@ -74,6 +74,7 @@ import { askForWindow } from './outgoing';
 import { monthOf, monthSpendTx, recordBillableTx, waLimit } from './usage';
 import { usesEnvBot } from './telegram-bots';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
+import { profileOf } from './widgets';
 
 // Модуль hdh, слой core: разбор входящего события канала (ТЗ 19.6, шаги 2-8; CH-12, CH-13, CH-14, CH-18, CH-20;
 // план C0, решения 6-11, 16, 17). Вебхук только записал сырое событие; здесь фоновый процесс приводит его к общему
@@ -731,9 +732,11 @@ async function intoTicketOutcome(ctx: Ctx, sender: Sender, pending: Pending | nu
   // Неопознанному номер не чаще раза в час на отправителя (FR-EM-07), как у писем.
   const ack = !guest || (await consumeRateLimit(rateKey('channel:ack', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.unidentifiedAckPerSender)).allowed;
   const title = cut((text || body).replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
+  // Профиль аккаунта (план EXT1-3): очередь нового обращения и запуск помощника первой линии.
+  const profile = await profileOf(ctx.system, ctx.account.accountId);
   const created = await newChannelTicket(
     ctx.system,
-    { orgId: sender.orgId, authorId: sender.userId, sender: sender.state, locale: localeOf(sender), title, body, source, files: got.files, ...(route.impact ? { impact: route.impact } : {}) },
+    { orgId: sender.orgId, authorId: sender.userId, sender: sender.state, locale: localeOf(sender), title, body, source, files: got.files, ...(route.impact ? { impact: route.impact } : {}), queue: profile.queue, assistant: profile.aiEnabled },
     hooks(ctx, sender, {
       notices: (out) => [
         ...(ack ? [guest ? { notice: 'created_guest' as const, number: out.number } : { notice: 'created' as const, number: out.number, ...(out.dueOn ? { due: out.dueOn.toISOString() } : {}) }] : []),
@@ -1133,9 +1136,10 @@ async function runGroup(ctx: Ctx): Promise<InboundResult> {
   const { text, body } = bodyOf(withoutMention(source.text ?? '', botName), got, lang.locale);
   if (!body) return finishGroup(ctx, 'command', [{ notice: 'group_ticket_how' }], ev.externalMessageId);
   const title = cut((text || body).replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
+  const profile = await profileOf(ctx.system, ctx.account.accountId);
   const created = await newChannelTicket(
     ctx.system,
-    { orgId, authorId: author.userId, sender: 'group', locale: lang.locale, title, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files, ...(author.unconfirmed ? { unconfirmed: true } : {}) },
+    { orgId, authorId: author.userId, sender: 'group', locale: lang.locale, title, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files, ...(author.unconfirmed ? { unconfirmed: true } : {}), queue: profile.queue, assistant: profile.aiEnabled },
     hooks(rootCtx, lang, { notices: (out) => [{ notice: 'group_created', number: out.number }], pending: null, replyTo: source.externalMessageId }),
   );
   return created ? 'message' : 'duplicate';

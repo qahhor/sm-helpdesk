@@ -6,7 +6,7 @@ import { wakeAutomation, writeAudit } from '@/modules/hdc/api';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import type { TicketStatus } from '../pref';
+import type { Queue, TicketStatus } from '../pref';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
 import { withActorForAuthor } from './notice-identity';
 import { refreshSla } from './sla';
@@ -128,7 +128,7 @@ export async function addMissedCall(actor: SystemActor, input: { ticketId: strin
  */
 export async function newMissedCallTicket(
   actor: SystemActor,
-  input: { orgId: string; authorId: string; unconfirmed: boolean; locale: 'ru' | 'uz' | 'en'; title: string; body: string; at: Date; payload: CallEventPayload; link?: MissedCallLink },
+  input: { orgId: string; authorId: string; unconfirmed: boolean; locale: 'ru' | 'uz' | 'en'; title: string; body: string; at: Date; payload: CallEventPayload; link?: MissedCallLink; queue?: Queue },
 ): Promise<{ ticketId: string; number: number } | null> {
   const created = await withActorForAuthor(actor, { orgId: input.orgId, userId: input.authorId }, async (tx) => {
     // Звонок уже получил обращение (параллельный разбор, повтор задачи): второе не создаётся.
@@ -142,6 +142,8 @@ export async function newMissedCallTicket(
       visibility: 'private',
       senderUnconfirmed: input.unconfirmed && input.orgId !== SERVICE_ORG_ID,
       source: 'phone',
+      // Очередь из профиля АТС (план EXT1-3); без профиля первая линия.
+      ...(input.queue ? { queue: input.queue } : {}),
     });
     await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: ticket.ticketId, kind: 'missed_call', actorType: 'system', actorId: null, payload: input.payload, isInternal: true });
     await refreshSla(tx, ticket.ticketId, new Date(), { callbackSlaOn: input.at });

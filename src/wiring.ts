@@ -3,7 +3,7 @@ import { knownProblemLinker } from '@/modules/hdp/api/links';
 import { ticketSignatureRecorder } from '@/modules/hdk/api/signatures';
 import { contactDirectory } from '@/modules/hdu/api/contacts';
 import { embedOriginsByKey } from '@/modules/hdu/api/servers';
-import { registerEmbedOriginsLoader } from '@/security/embed-frame';
+import { registerEmbedOriginsLoader, SITE_WIDGET_PREFIX } from '@/security/embed-frame';
 import { registerIdeaDevTaskClosed } from '@/modules/hdw/api/idea-hook';
 import { registerProblemDevTaskVersion } from '@/modules/hdp/api/dev-task-version';
 
@@ -20,7 +20,13 @@ registerTicketSignatureRecorder(ticketSignatureRecorder);
 registerKnownProblemLinker(knownProblemLinker);
 // Адреса встраивания страниц виджета для прокси (план M6, задача 3): прокси к базе не ходит, список читает из памяти
 // процесса, а загружает его этот загрузчик. В фоновом процессе и команде консоли он не вызывается ни разу.
-registerEmbedOriginsLoader(embedOriginsByKey);
+// Адреса сайтов виджетов чата (план EXT1-3) идут в тот же список с приставкой "site:": ключ сервера Smartup их не
+// открывает. Модуль каналов загружается при первой загрузке списка.
+registerEmbedOriginsLoader(async () => {
+  const [servers, sites] = await Promise.all([embedOriginsByKey(), (await import('@/modules/hdh/api/widgets')).siteWidgetOrigins()]);
+  for (const [key, origins] of sites) servers.set(`${SITE_WIDGET_PREFIX}${key}`, origins);
+  return servers;
+});
 // Кнопки под ответом Теза в Telegram (план M5b, задача 6): бот в hdu, нажатие обрабатывает модуль обращений hdt.
 registerTezFeedback(async (userId, data) => (await import('@/modules/hdt/api/ai-link')).aiFeedbackByTelegram(userId, data));
 // Закрытие задачи разработки идеи (план M7, задача 9): hdw не знает идей, уведомление роли product ставит модуль hdi.

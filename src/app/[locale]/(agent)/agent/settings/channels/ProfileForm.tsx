@@ -1,0 +1,57 @@
+import { getTranslations } from 'next-intl/server';
+import { ACCOUNT_PURPOSES, type AccountProfile, PROFILE_QUEUES } from '@/modules/hdh/api/widgets';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { saveChannelProfileAction } from './actions';
+
+// Форма профиля канала (план EXT1-3; решения 0341, 0342): назначение, очередь новых обращений, ответ AI. Одна форма
+// для любого вида канала: в списке каналов и у каждого чата на сайте. back: вкладка, на которую вернуться.
+
+export async function ProfileForm({ accountId, profile, back }: { accountId: string; profile: AccountProfile; back: 'accounts' | 'site' }) {
+  const c = await getTranslations('agent.settings.channels.profile');
+  const lines = await getTranslations('agent.ticket.lines');
+  const id = (name: string) => `profile-${accountId}-${name}`;
+  return (
+    <form action={saveChannelProfileAction} className="flex flex-col gap-3" data-channel-profile={accountId}>
+      <input type="hidden" name="accountId" value={accountId} />
+      <input type="hidden" name="back" value={back} />
+      <div className="flex flex-wrap gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Label htmlFor={id('purpose')}>{c('purpose')}</Label>
+          <Select id={id('purpose')} name="purpose" defaultValue={profile.purpose}>
+            {ACCOUNT_PURPOSES.map((purpose) => (
+              <option key={purpose} value={purpose}>
+                {c(`purposes.${purpose}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Label htmlFor={id('queue')}>{c('queue')}</Label>
+          <Select id={id('queue')} name="queue" defaultValue={profile.queue}>
+            {PROFILE_QUEUES.map((queue) => (
+              <option key={queue} value={queue}>
+                {lines(queue)}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      <label className="flex items-start gap-2">
+        <input type="checkbox" name="aiEnabled" defaultChecked={profile.aiEnabled} aria-describedby={id('ai-hint')} className="size-5 accent-primary" />
+        <span className="flex flex-col gap-1">
+          <span>{c('ai')}</span>
+          <span id={id('ai-hint')} className="text-sm text-muted-foreground">
+            {c('aiHint')}
+          </span>
+        </span>
+      </label>
+      <div>
+        <SubmitButton size="small" variant="secondary">
+          {c('save')}
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}

@@ -1,6 +1,7 @@
 import { createTranslator } from 'next-intl';
 import * as z from 'zod';
 import type { Locale } from '@/i18n/locales';
+import type { AccountPurpose } from './pref';
 import en from '../../../messages/en.json';
 import ru from '../../../messages/ru.json';
 import uz from '../../../messages/uz.json';
@@ -14,6 +15,7 @@ const MESSAGES = { ru, uz, en } as const;
 export type SummaryLine =
   | { kind: 'visitor'; name: string; phone: string }
   | { kind: 'page'; page: string }
+  | { kind: 'widget'; name: string; purpose: AccountPurpose }
   | { kind: 'question'; text: string }
   | { kind: 'answered'; articles: string }
   | { kind: 'no_answer' }
@@ -56,6 +58,7 @@ export function summaryText(locale: Locale, lines: SummaryLine[]): string {
   for (const line of lines) {
     if (line.kind === 'visitor') out.push(t('visitor', { name: cleanVisitorName(line.name), phone: line.phone }));
     else if (line.kind === 'page') out.push(t('page', { page: line.page }));
+    else if (line.kind === 'widget') out.push(t('widget', { name: line.name, purpose: t(`purpose.${line.purpose}`) }));
     else if (line.kind === 'question') out.push(t('question', { text: indentVisitorText(line.text) }));
     else if (line.kind === 'answered') out.push(t('answered', { articles: line.articles }));
     else if (line.kind === 'no_answer') out.push(t('noAnswer'));

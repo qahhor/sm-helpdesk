@@ -1016,7 +1016,8 @@
         "send": "Send"
       },
       "disabled": "Chat with support is not yet available for your organization. Describe your question in a request, and support will answer there.",
-      "disabledAction": "Create a request"
+      "disabledAction": "Create a request",
+      "reply": "We reply within ~{minutes} min"
     },
     "menu": {
       "channels": "Contact channels"
@@ -9220,7 +9221,8 @@
           "send": "Send"
         },
         "introSales": "Ask about buying or connecting Smartup. I will look for the answer in the help. If it does not help, call an agent.",
-        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent."
+        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent.",
+        "reply": "We reply within ~{minutes} min"
       }
     },
     "calls": {

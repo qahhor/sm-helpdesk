@@ -22,6 +22,7 @@ const KEYS = [
   'intro',
   'introSales',
   'introPartners',
+  'reply',
   'name',
   'phone',
   'phoneHint',

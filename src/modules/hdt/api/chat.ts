@@ -8,7 +8,7 @@ import { type ClientMessageSource, replyTx } from '../core/actions';
 import { isClientKeyConflict, type KeyedSend, sentWithKeyTx } from '../core/client-key';
 import { type ChatMessageRow, chatViewTx, goAsyncTx, liveChatsTx, openChatTicket, returnChatToLive, signalClientTypingTx, silentLiveChatsTx } from '../core/chat';
 import { liveCandidates } from '../core/live-assign';
-import { calendarFor } from '../core/sla';
+import { calendarFor, liveSlaMinutes } from '../core/sla';
 import { nextWorkStart } from '../sla';
 import { createTicketTx } from '../core/tickets';
 import { HdtError } from '../error';
@@ -233,6 +233,8 @@ export async function chatMinute(actor: SystemActor, now: Date = new Date()): Pr
 
 export type ChatMessageView = Omit<ChatMessageRow, 'createdOn'> & { createdOn: string };
 export type ChatView = {
+  /** Только без открытого чата (пустой экран): срок ответа для строки "Отвечаем в течение ~N мин" (CR-1). */
+  replyMinutes?: number | null;
   ticket: { number: number; mode: 'async' | 'live'; status: string; aiAnswering: boolean; assigned: boolean; staffOnline: boolean; working: boolean; dueOn: string | null; responded: boolean } | null;
   messages: ChatMessageView[];
 };
@@ -246,7 +248,7 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
   const data = parseInput(chatViewInput, input);
   // state=1: только состояние для полосы чата, без сообщений (лёгкий запрос на каждый сигнал и опрос).
   const view = await chatViewTx(ctx.actor, data.after ?? null, data.state ? 0 : 100);
-  if (!view) return { ticket: null, messages: [] };
+  if (!view) return { replyMinutes: await chatReplyMinutes(), ticket: null, messages: [] };
   const t = view.ticket;
   const config = await loadSlaConfig(ctx.actor);
   const working = nextWorkStart(new Date(), calendarFor(config, t.priority as Priority)) === null;
@@ -268,6 +270,17 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
 }
 
 /** Есть ли на линии хоть один сотрудник, который может получить чат этой линии. Читает система: клиенту строки закрыты. */
+/**
+ * Срок ответа для шапки чата (пункт Crisp CR-1, решение 0389 п.14): срок первого ответа живого чата из настройки
+ * портала, только в рабочее время, иначе null. Это обещание поддержки, а не замер: замер по всем организациям клиенту
+ * под его актором не виден. Данных клиентов и сотрудников в ответе нет.
+ */
+export async function chatReplyMinutes(now: Date = new Date()): Promise<number | null> {
+  const config = await loadSlaConfig(SYSTEM);
+  if (nextWorkStart(now, config.calendar) !== null) return null;
+  return withActor(SYSTEM, (tx) => liveSlaMinutes(tx));
+}
+
 async function anyoneOnline(queue: Queue): Promise<boolean> {
   const ids = liveCandidates(await staffRoster(), queue).map((m) => m.userId);
   if (ids.length === 0) return false;

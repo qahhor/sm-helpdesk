@@ -36,6 +36,8 @@ export type SiteChatLabels = {
   intro: string;
   introSales: string;
   introPartners: string;
+  /** Срок ответа в шапке, подстановка {minutes} (CR-1). */
+  reply: string;
   name: string;
   phone: string;
   phoneHint: string;
@@ -124,15 +126,19 @@ const OWN = 'motion-safe:animate-message-in self-end rounded-card rounded-ee-bub
 const OTHER = 'whitespace-pre-wrap break-words rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
 const BOT = 'flex flex-col gap-2 rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
 
-function ChatHeader({ title }: { title: string }) {
+function ChatHeader({ title, reply }: { title: string; reply: string | null }) {
   return (
     <header className="sticky top-0 z-10 flex items-center gap-3 bg-header px-4 py-3 text-header-foreground">
       <span className="flex shrink-0 rounded-chip bg-card">
         <TezMark size={32} onDark={false} />
       </span>
-      <h1 id="site-chat-title" className="text-lg font-semibold">
-        {title}
-      </h1>
+      <div className="flex min-w-0 flex-col">
+        <h1 id="site-chat-title" className="text-lg font-semibold">
+          {title}
+        </h1>
+        {/* Срок ответа (пункт Crisp CR-1, решение 0389 п.14): только в рабочее время. */}
+        {reply ? <p className="text-xs" data-chat-reply="">{reply}</p> : null}
+      </div>
     </header>
   );
 }
@@ -160,6 +166,7 @@ export function SiteChat({
   const [error, setError] = useState<string | null>(null);
   const [off, setOff] = useState(false);
   const [purpose, setPurpose] = useState<'support' | 'sales' | 'partners'>('support');
+  const [replyMinutes, setReplyMinutes] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [rated, setRated] = useState<Record<string, true>>({});
@@ -207,8 +214,9 @@ export function SiteChat({
       .then(async (response) => {
         if (!alive) return;
         if (response.ok) {
-          const body = (await response.json().catch(() => null)) as { purpose?: unknown } | null;
+          const body = (await response.json().catch(() => null)) as { purpose?: unknown; replyMinutes?: unknown } | null;
           if (body?.purpose === 'sales' || body?.purpose === 'partners' || body?.purpose === 'support') setPurpose(body.purpose);
+          if (typeof body?.replyMinutes === 'number') setReplyMinutes(body.replyMinutes);
         } else if ((await errorCode(response)) === 'site_chat_off') setOff(true);
       })
       .catch(() => {});
@@ -346,11 +354,12 @@ export function SiteChat({
   const cardLabels: AnswerCardLabels = { ...cardRest, view: { warning: viewLabels.warning, info: viewLabels.info, step: (n) => viewLabels.step.replace('{n}', String(n)) } };
   const errorText = error ? labels.errors[(ERROR_CODES as readonly string[]).includes(error) ? (error as (typeof ERROR_CODES)[number]) : 'other'] : null;
   const helpHref = `/${locale}/kb`;
+  const reply = replyMinutes === null ? null : labels.reply.replace('{minutes}', String(replyMinutes));
 
   if (off) {
     return (
       <section className={SHELL} aria-labelledby="site-chat-title">
-        <ChatHeader title={labels.title} />
+        <ChatHeader title={labels.title} reply={reply} />
         <div className={BODY}>
           <p className="text-secondary-foreground">{labels.off}</p>
           <a href={helpHref} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
@@ -364,7 +373,7 @@ export function SiteChat({
   if (!token) {
     return (
       <section className={SHELL} aria-labelledby="site-chat-title">
-        <ChatHeader title={labels.title} />
+        <ChatHeader title={labels.title} reply={reply} />
         <div className={BODY}>
         <p className="text-secondary-foreground">{purpose === 'sales' ? labels.introSales : purpose === 'partners' ? labels.introPartners : labels.intro}</p>
         <form onSubmit={start} className="flex flex-col gap-3" data-testid="site-chat-start">
@@ -399,7 +408,7 @@ export function SiteChat({
     // Токен есть, состояние ещё не прочитано (или нет связи): без формы и кнопок, которые могли бы не совпасть с ним.
     return (
       <section className={SHELL} aria-labelledby="site-chat-title" aria-busy="true">
-        <ChatHeader title={labels.title} />
+        <ChatHeader title={labels.title} reply={reply} />
         <div className={BODY}>
           <p role="status" className="text-secondary-foreground">
             {labels.loading}
@@ -414,7 +423,7 @@ export function SiteChat({
   const lastBot = [...(view?.turns ?? [])].reverse().find((t): t is BotTurn => t.kind === 'bot');
   return (
     <section className={SHELL} aria-labelledby="site-chat-title" data-site-chat-state={state}>
-      <ChatHeader title={labels.title} />
+      <ChatHeader title={labels.title} reply={reply} />
       <div className={BODY}>
       <ol className="flex flex-col gap-3" aria-label={labels.title} role="log" aria-live="polite">
         {(view?.turns ?? []).map((turn, index) => {

@@ -1016,7 +1016,8 @@
         "send": "Yuboriş"
       },
       "disabled": "Taşkilotingiz uçun qõllab-quvvatlaş bilan çat hali yoqilmagan. Savolingizni murojaatda yozing, qõllab-quvvatlaş xizmati unda javob beradi.",
-      "disabledAction": "Murojaat yaratiş"
+      "disabledAction": "Murojaat yaratiş",
+      "reply": "~{minutes} daqiqa içida javob beramiz"
     },
     "menu": {
       "channels": "Aloqa kanallari"
@@ -9220,7 +9221,8 @@
           "send": "Yuboriş"
         },
         "introSales": "Smartup'ni sotib oliş va ulaş haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
-        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring."
+        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
+        "reply": "~{minutes} daqiqa içida javob beramiz"
       }
     },
     "calls": {

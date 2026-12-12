@@ -11,7 +11,7 @@ test('шапка чата сайта: тёмная полоса, Тез из п�
   expect(chat).toMatch(/<header className="sticky top-0 z-10 flex items-center gap-3 bg-header [^"]*text-header-foreground">/);
   expect(chat).toContain('<TezMark size={32} onDark={false} />');
   // Все состояния окна (выключен, начало, загрузка, разговор) с одной шапкой.
-  expect(chat.match(/<ChatHeader title=\{labels\.title\} \/>/g)).toHaveLength(4);
+  expect(chat.match(/<ChatHeader title=\{labels\.title\} reply=\{reply\} \/>/g)).toHaveLength(4);
 });
 
 test('поле ввода чата сайта закреплено внизу, переписка пузырями, окно прокручивается к новой реплике (Ч4)', () => {
@@ -28,4 +28,18 @@ test('живой чат в виджете: поле ответа закрепл�
   const ticket = read('src/ui/widget/TicketView.tsx');
   expect(ticket).toContain("className={chat ? 'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}");
   expect(ticket).toMatch(/if \(chat && lines > 0\) window\.scrollTo/);
+});
+
+test('CR-1: строка срока ответа под заголовком шапки чата сайта и в пустом чате виджета', () => {
+  const chat = read('src/ui/site-chat/SiteChat.tsx');
+  expect(chat).toMatch(/function ChatHeader\(\{ title, reply \}/);
+  expect(chat).toMatch(/\{reply \? <p className="text-xs" data-chat-reply="">\{reply\}<\/p> : null\}/);
+  expect(chat.match(/<ChatHeader title=\{labels\.title\} reply=\{reply\} \/>/g)).toHaveLength(4);
+  const tab = read('src/ui/widget/ChatTab.tsx');
+  expect(tab).toMatch(/data-chat-reply=""/);
+  for (const locale of ['ru', 'en', 'uz']) {
+    const messages = JSON.parse(read(`messages/${locale}.json`));
+    expect(messages.channels.site.chat.reply).toContain('{minutes}');
+    expect(messages.client.chat.reply).toContain('{minutes}');
+  }
 });

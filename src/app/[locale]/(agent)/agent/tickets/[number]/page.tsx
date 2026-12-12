@@ -517,6 +517,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                       reviewed: t('ticket.replyTranslation.reviewed'),
                       stale: t('ticket.replyTranslation.stale'),
                       remove: t('ticket.replyTranslation.remove'),
+                      timeout: t('ticket.replyTranslation.timeout'),
                     }
                   : undefined
               }

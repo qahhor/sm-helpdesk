@@ -8,7 +8,7 @@ import { dropMigratedObjects, pools } from './helpers/db';
 // Решение 0343: миграции 0320 и 0321 переносили данные каналов под FORCE ROW LEVEL SECURITY без политик для hub_owner.
 // UPDATE и DELETE видели 0 строк: прежние аккаунты не становились основными, а база со строками внутренних номеров
 // падала на NOT NULL. Исправленная 0320 снимает RLS для владельца на время переноса; там, где прежняя 0320 прошла,
-// журнал получает новую сумму, а 0322 досылает основной аккаунт и ключи встраивания.
+// журнал получает новую сумму, а 0322 досылает основной аккаунт.
 
 const OLD_0320 = '66cba8c325cb706fb3fa7c8cefea8e4c17f38ec5f37005ac20cc1fb9186939c3';
 
@@ -22,7 +22,7 @@ const seedAccounts = async (kinds: string[]): Promise<void> => {
     await pools.root.query(`insert into hdh_accounts (kind, name, webhook_key_hash) values ($1, $2, encode(sha256($3::bytea), 'hex'))`, [kind, kind, kind]);
 };
 const accounts = async () =>
-  (await pools.root.query(`select kind, is_primary, embed_key is not null as has_key from hdh_accounts order by kind`)).rows;
+  (await pools.root.query(`select kind, is_primary from hdh_accounts order by kind`)).rows;
 const forced = async (table: string) =>
   (await pools.root.query(`select relforcerowsecurity from pg_class where oid = $1::regclass`, [`public.${table}`])).rows[0].relforcerowsecurity;
 
@@ -38,8 +38,8 @@ test('0320 moves channel data under FORCE RLS: accounts become primary, extensio
   await migrate();
 
   expect(await accounts()).toEqual([
-    { kind: 'pbx', is_primary: true, has_key: false },
-    { kind: 'telegram_bot', is_primary: true, has_key: false },
+    { kind: 'pbx', is_primary: true },
+    { kind: 'telegram_bot', is_primary: true },
   ]);
   const ext = await pools.root.query(
     `select e.extension, a.kind from hdh_staff_extensions e join hdh_accounts a using (account_id) where e.user_id = $1`,
@@ -50,7 +50,7 @@ test('0320 moves channel data under FORCE RLS: accounts become primary, extensio
   expect(await forced('hdh_staff_extensions')).toBe(true);
 });
 
-test('where the first 0320 already ran, the journal takes the new checksum and 0322 repairs primaries and embed keys', async () => {
+test('where the first 0320 already ran, the journal takes the new checksum and 0322 repairs primaries', async () => {
   await dropMigratedObjects();
   await upTo('0320');
   await seedAccounts(['pbx', 'telegram_bot', 'webchat_site']);
@@ -62,14 +62,12 @@ test('where the first 0320 already ran, the journal takes the new checksum and 0
   await migrate();
 
   expect(await accounts()).toEqual([
-    { kind: 'pbx', is_primary: true, has_key: false },
-    { kind: 'telegram_bot', is_primary: true, has_key: false },
-    { kind: 'webchat_site', is_primary: true, has_key: true },
+    { kind: 'pbx', is_primary: true },
+    { kind: 'telegram_bot', is_primary: true },
+    { kind: 'webchat_site', is_primary: true },
   ]);
   const journal = await pools.root.query(`select checksum from migrations.applied where name = '0320_hdh_multi_accounts.sql'`);
   expect(journal.rows[0].checksum).not.toBe(OLD_0320);
-  const c7 = await pools.root.query(`select convalidated from pg_constraint where conname = 'hdh_accounts_c7'`);
-  expect(c7.rows[0].convalidated).toBe(true);
   expect(await forced('hdh_accounts')).toBe(true);
 
   // Повтор ничего не меняет, а другая сумма для 0320 по-прежнему ошибка.

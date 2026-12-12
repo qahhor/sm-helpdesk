@@ -87,7 +87,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON hdh_account_origins TO hub_app;
 
 -- 3. Ключ встраивания чата сайта. Ключ открытый (стоит в коде вставки на сайте), он только выбирает виджет.
 ALTER TABLE hdh_accounts ADD COLUMN embed_key text;
--- Ограничение к прежней таблице добавляется NOT VALID и проверяется миграцией 0322 (решение 0244, B-M1): без
+-- Ограничение к прежней таблице добавляется NOT VALID и проверяется миграцией 0323 (решение 0244, B-M1): без
 -- просмотра всей таблицы под ACCESS EXCLUSIVE. Новые и изменённые строки оно проверяет сразу.
 ALTER TABLE hdh_accounts ADD CONSTRAINT hdh_accounts_c7 CHECK (embed_key IS NULL OR (kind = 'webchat_site' AND embed_key ~ '^[0-9a-f]{32}$')) NOT VALID;
 CREATE UNIQUE INDEX hdh_accounts_u3 ON hdh_accounts (embed_key) WHERE embed_key IS NOT NULL;

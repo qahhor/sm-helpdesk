@@ -75,7 +75,7 @@ export async function AgentShell({
           }}
         />
       )}
-      {/* Меню группы слева от 1024 px (план U2, шаг U2-3; решение 0352), справа содержимое страницы. */}
+      {/* Меню группы слева от 1024 px (план U2, шаг U2-3; решение 0382), справа содержимое страницы. */}
       <div className="flex w-full flex-1">
         <AgentSideNav groups={staffNavGroups(all, role, { kbManager, kbCandidates })} label={ta('nav.sideMenu')} toggle={{ expand: ta('nav.expand'), collapse: ta('nav.collapse') }} />
         <main id="main" className="mx-auto flex w-full min-w-0 max-w-dashboard flex-1 flex-col gap-4 px-4 py-4 laptop:px-6">

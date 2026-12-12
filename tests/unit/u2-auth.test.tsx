@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-5д (docs/plans/U2.md; решение 0356): страницы входа по холсту "Smartup Hub" (страница 0.5 "Вход",
+// Веха U2, шаг U2-5д (docs/plans/U2.md; решение 0386): страницы входа по холсту "Smartup Hub" (страница 0.5 "Вход",
 // метки А1-А8): тёмный фон цвета шапки, живой логотип 34 px по центру, белая карточка с крупной тенью.
 
 const shell = readFileSync('src/ui/shell/AuthShell.tsx', 'utf8');

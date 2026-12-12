@@ -15,6 +15,7 @@ import { cn } from '@/ui/cn';
 import { type ComposerState, saveDraftAction, staffMessageAction } from './actions';
 import { ChangedWarning, type ChangedLabels } from './ChangedWarning';
 import { TYPING_EVENT } from './PresenceBar';
+import { ReplyTranslationField, type ReplyTranslationLabels } from './ReplyTranslationField';
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
 import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
@@ -71,6 +72,8 @@ type Props = {
   sort: string;
   /** Каналы клиента для ответа и канал по умолчанию (канал последнего сообщения клиента). Пусто: выбора нет. */
   channels?: { options: ComposerChannel[]; defaultThreadId: string | null };
+  /** Перевод ответа на язык клиента (CMP1-1, часть В): только если язык обращения другой и AI-обработка разрешена. */
+  translate?: ReplyTranslationLabels;
   labels: ComposerLabels;
 };
 
@@ -82,12 +85,14 @@ const DRAFT_DELAY_MS = 1000;
 const INITIAL: ComposerState = { status: 'idle' };
 const noop = () => () => undefined;
 
-export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, labels }: Props) {
+export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, translate, labels }: Props) {
   const router = useRouter();
   const [state, action, pending] = useActionState(staffMessageAction, INITIAL);
   const [internal, setInternal] = useState(draft?.internal ?? false);
   const [body, setBody] = useState(draft?.body ?? '');
   const [uploading, setUploading] = useState(false);
+  // Перевод есть, но не проверен, пуст или текст изменён после перевода: ответ не уходит (CMP1-1, часть В).
+  const [translationBlocked, setTranslationBlocked] = useState(false);
   // Страница ожила (скрипты загружены): по отметке data-ready браузерные тесты ждут готовности формы.
   const ready = useSyncExternalStore(noop, () => true, () => false);
   const [saved, setSaved] = useState<'idle' | 'saved'>('idle');
@@ -97,7 +102,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const field = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-  // Ответ клиенту отозвать нельзя: сначала подтверждение (план U2, шаг U2-4г; решение 0354). Заметка без него.
+  // Ответ клиенту отозвать нельзя: сначала подтверждение (план U2, шаг U2-4г; решение 0384). Заметка без него.
   const [confirmOpen, setConfirmOpen] = useState(false);
   const confirmed = useRef(false);
   const submitter = useRef<HTMLElement | null>(null);
@@ -224,7 +229,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
     };
   }, [body]);
   // Ctrl+Enter отправляет, Ctrl+Shift+Enter отправляет и открывает следующее обращение очереди (FR-AG-17).
-  const canSend = body.trim() !== '' && !pending && !uploading;
+  const blocked = !internal && translationBlocked;
+  const canSend = body.trim() !== '' && !pending && !uploading && !blocked;
   useHotkey('form.complete', useCallback(() => formRef.current?.requestSubmit(), []), canSend);
   useHotkey('reply.sendNext', useCallback(() => formRef.current?.requestSubmit(nextRef.current), []), canSend);
 
@@ -316,6 +322,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           {labels.templates.open}
         </Button>
       )}
+      {!internal && translate && <ReplyTranslationField number={number} body={body} labels={translate} onBlockedChange={setTranslationBlocked} />}
       <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
       {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
           причиной и не выбирается. Заметка в канал не уходит. */}
@@ -364,10 +371,10 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         )}
         {/* Подсказка клавиши (план U2, шаг U2-4б): видна всегда, выключается в профиле. */}
         <KeyHint keys="Ctrl+Enter" label={internal ? labels.keyNote : labels.keySend} className="me-auto" />
-        <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" disabled={pending || uploading}>
+        <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" disabled={pending || uploading || blocked}>
           {internal ? labels.saveNoteNext : labels.sendNext}
         </SubmitButton>
-        <SubmitButton disabled={pending || uploading}>
+        <SubmitButton disabled={pending || uploading || blocked}>
           {internal ? labels.saveNote : labels.send}
         </SubmitButton>
       </div>

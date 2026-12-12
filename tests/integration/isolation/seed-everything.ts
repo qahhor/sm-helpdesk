@@ -295,6 +295,11 @@ export async function seedEverything() {
   const seedMessage = (await pools.root.query(`select message_id from hdt_ticket_messages where ticket_id = $1 order by created_on limit 1`, [f.tickets.aOrg.ticketId])).rows[0].message_id;
   // Машинный перевод сообщения клиента для сотрудника (веха M5b, задача 9).
   await pools.root.query(`insert into hda_message_translations (org_id, ticket_id, message_id, locale, status, text, requested_by) values ($1, $2, $3, 'ru', 'ready', 'Отчёт не открывается', $4)`, [f.orgA.orgId, f.tickets.aOrg.ticketId, seedMessage, f.l1.userId]);
+  await pools.root.query(`insert into hda_ticket_summaries (org_id, ticket_id, message_count, locale, status, summary, requested_by) values ($1, $2, 6, 'ru', 'ready', '{"asks": "Отчёт", "done": "", "open": []}', $3)`, [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId]);
+  await pools.root.query(
+    `insert into hdt_message_originals (message_id, org_id, ticket_id, body, translated_to, reviewed_by) select message_id, org_id, ticket_id, 'Оригинал ответа', 'uz', $3 from hdt_ticket_messages where org_id = $1 and ticket_id = $2 limit 1`,
+    [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId],
+  );
   await pools.root.query(`insert into hda_triage_field_offs (field, month, share, decisions) values ('module', date_trunc('month', now())::date, 0.5, 40)`);
   // Кандидат в решение и его источник (веха M5c, задача 9): только сотрудникам, клиенту ни одной строки.
   const candidate = (await pools.root.query(`insert into hda_solution_candidates (locale, title, problem, source_count, org_count) values ('ru', 'Кандидат: накладная', 'Текст', 1, 1) returning candidate_id`)).rows[0].candidate_id;

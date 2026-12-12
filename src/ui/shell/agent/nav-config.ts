@@ -142,7 +142,7 @@ export function menuColumns(items: readonly AgentNavItem[]): { key: string; item
   return [...columns].map(([key, list]) => ({ key, items: list }));
 }
 
-/** Адрес группы в шапке (план U2, шаг U2-3; решение 0352): первый доступный пункт группы. null: пунктов нет. */
+/** Адрес группы в шапке (план U2, шаг U2-3; решение 0382): первый доступный пункт группы. null: пунктов нет. */
 export function groupHref(items: readonly AgentNavItem[]): string | null {
   return items[0]?.href ?? null;
 }

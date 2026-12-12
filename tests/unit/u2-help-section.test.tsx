@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-5б (docs/plans/U2.md; решение 0355): страница раздела справки по холсту "Smartup Hub" (экран section,
+// Веха U2, шаг U2-5б (docs/plans/U2.md; решение 0385): страница раздела справки по холсту "Smartup Hub" (экран section,
 // метки Р1-Р3) и путь к странице.
 
 const { Breadcrumbs } = await import('@/ui/reader/Breadcrumbs');

@@ -19,7 +19,7 @@ export function currentNavItem(groups: SectionNavGroup[], current: string | null
   return null;
 }
 
-// Подпункт колонки по прототипу Smartup Web (план U2, шаг U2-3б; решение 0353): строка 32 px, текущий полужирный
+// Подпункт колонки по прототипу Smartup Web (план U2, шаг U2-3б; решение 0383): строка 32 px, текущий полужирный
 // с чертой в начале строки, а не только цветом.
 const COLUMN_ITEM =
   'flex min-h-8 items-center rounded-e-control border-s-2 px-3 text-sm outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
@@ -99,7 +99,7 @@ function ChipRow({ groups, current, label }: { groups: SectionNavGroup[]; curren
 
 /**
  * Раздел с подразделами. chips: страница внутри оболочки рабочего места с меню группы слева (план U2, шаг U2-3б;
- * решение 0353). Тогда от 1024 до 1279 px, где меню группы свёрнуто до значков, подразделы строкой кнопок над
+ * решение 0383). Тогда от 1024 до 1279 px, где меню группы свёрнуто до значков, подразделы строкой кнопок над
  * содержимым, а колонка только от 1280 px. Без chips (настройки, где меню группы нет) колонка от 1024 px.
  */
 export function SectionNav({

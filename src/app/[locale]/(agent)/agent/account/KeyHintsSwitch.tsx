@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { KEY_HINTS_COOKIE, KEY_HINTS_COOKIE_MAX_AGE, keyHintsCookieName } from '@/ui/key-hints';
 
 /**
- * Выключатель подсказок клавиш в профиле (план U2, шаг U2-4б; решение 0354; РМ32 листа UX). Выбор в куке на год,
+ * Выключатель подсказок клавиш в профиле (план U2, шаг U2-4б; решение 0384; РМ32 листа UX). Выбор в куке на год,
  * применяется сразу: признак data-key-hints на корне рабочего места.
  */
 export function KeyHintsSwitch({ initial, labels }: { initial: boolean; labels: { label: string; hint: string } }) {

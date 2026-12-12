@@ -66,7 +66,7 @@ test('смена статуса: итог по ответу действия, з
   const menu = main(page).locator('[data-menu="status"]');
   await menu.locator('summary').click();
   await menu.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
-  // Смена статуса уходит через 8 с с "Отменить" (решение 0354): "Применить сейчас" отправляет сразу.
+  // Смена статуса уходит через 8 с с "Отменить" (решение 0384): "Применить сейчас" отправляет сразу.
   await expect(main(page).locator('[data-pending-action]')).toContainText('Статус изменится на «Ждём клиента» через 8 с.');
   await applyStatusNow(page);
   await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible();

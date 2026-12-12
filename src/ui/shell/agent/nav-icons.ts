@@ -19,7 +19,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 
-/** Значки пунктов меню группы рабочего места (план U2, шаг U2-3; решение 0352): lucide, по ключу пункта из nav-config.ts. */
+/** Значки пунктов меню группы рабочего места (план U2, шаг U2-3; решение 0382): lucide, по ключу пункта из nav-config.ts. */
 export const STAFF_NAV_ICONS: Record<string, LucideIcon> = {
   queues: ListTodo,
   newTicket: FilePlus2,

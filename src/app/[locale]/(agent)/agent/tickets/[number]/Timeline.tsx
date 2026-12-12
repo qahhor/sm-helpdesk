@@ -32,9 +32,11 @@ type Props = {
   translations?: { canTranslate: boolean; byMessage: Map<string, { status: 'pending' | 'ready' | 'failed'; text: string | null }> };
   /** Ссылка "Расшифровка" у голосовых вложений (веха C7, CH-30): расшифровка включена, сотрудник линии. */
   voiceTranscripts?: boolean;
+  /** Текст сотрудника до машинного перевода на язык клиента по сообщению (CMP1-1, часть В): только сотрудникам. */
+  originals?: Map<string, { body: string }>;
 };
 
-export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false }: Props) {
+export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false, originals }: Props) {
   const older = new URLSearchParams(queueReturnHref(from).split('?')[1]);
   older.set('shown', String(ticket.shown + TIMELINE_PAGE));
   const t = await getTranslations('agent');
@@ -208,6 +210,13 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
             {entry.delivery?.status === 'failed' && <p className="text-sm text-secondary-foreground">{t('ticket.delivery.failedHint')}</p>}
             {/* Текст AI-сотрудника обычным текстом: без разметки и активных ссылок (решение 22 плана M8b). */}
             {entry.authorType === 'agent' ? <p className="whitespace-pre-wrap break-words" data-agent-text="">{entry.body}</p> : <Markdown text={entry.body} />}
+            {/* Ответ ушёл клиенту машинным переводом (CMP1-1, часть В): текст сотрудника до перевода, клиенту не виден. */}
+            {originals?.has(entry.id) && (
+              <details className="text-sm" data-original={entry.id}>
+                <summary className="cursor-pointer text-link">{t('ticket.replyTranslation.original')}</summary>
+                <p className="mt-1 whitespace-pre-wrap break-words text-secondary-foreground">{originals.get(entry.id)!.body}</p>
+              </details>
+            )}
             {files(entry.attachments)}
             {entry.authorType === 'client' && !entry.isInternal && translations && (() => {
               const found = translations.byMessage.get(entry.id);

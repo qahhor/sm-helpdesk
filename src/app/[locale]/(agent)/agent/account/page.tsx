@@ -99,7 +99,7 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
         savedLabel={t('common.notifications.settings.saved')}
         saved={firstParam(params.prefs) === 'ideas'}
       />
-      {/* Подсказки клавиш (план U2, шаг U2-4б; решение 0354): видны всегда, здесь выключаются. */}
+      {/* Подсказки клавиш (план U2, шаг U2-4б; решение 0384): видны всегда, здесь выключаются. */}
       <Card data-key-hints-pref="">
         <CardContent className="flex flex-col gap-3 pt-6">
           <h2 className="text-lg font-semibold">{t('agent.account.keyHints.title')}</h2>

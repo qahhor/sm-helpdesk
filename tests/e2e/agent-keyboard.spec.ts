@@ -81,7 +81,7 @@ test('цикл S3 с клавиатуры без мыши', async ({ page, brows
   await page.keyboard.press('Control+k');
   await page.getByRole('dialog', { name: 'Палитра команд' }).getByRole('combobox').fill('Ждём');
   await page.keyboard.press('Enter');
-  // Смена статуса через 8 с с "Отменить" в фокусе (решение 0354): Tab к "Применить сейчас", Enter отправляет сразу.
+  // Смена статуса через 8 с с "Отменить" в фокусе (решение 0384): Tab к "Применить сейчас", Enter отправляет сразу.
   const pending = main(page).locator('[data-pending-action]');
   await expect(pending.getByRole('button', { name: 'Отменить' })).toBeFocused();
   await page.keyboard.press('Tab');

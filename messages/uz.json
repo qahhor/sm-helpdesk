@@ -3128,7 +3128,9 @@
           "kb_answer_public": "Yordam bõyiça mehmonga javob",
           "kb_quality": "Maqola sifatini tekşiriş",
           "kb_article_draft": "Maqola qoralamasi",
-          "kb_release_draft": "Reliz bandlari qoralamasi"
+          "kb_release_draft": "Reliz bandlari qoralamasi",
+          "ticket_summary": "Xodim uçun yozişmalar xulosasi",
+          "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -4131,6 +4133,7 @@
           "triaged": "Saralaş taklifi qabul qilindi.",
           "flagged": "Javob notõğri deb belgilandi.",
           "translating": "Tarjima tayyorlanmoqda.",
+          "summarizing": "Xulosa tayyorlanmoqda.",
           "problem_linked": "Murojaat ma'lum muammoga boğlandi",
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
           "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
@@ -4205,7 +4208,8 @@
           "file_unavailable": "Fayllardan birini endi qõşib bõlmaydi. Uni olib taşlab, qayta yuboring.",
           "other": "Yuborilmadi. Matn saqlandi, yana urinib kõring.",
           "merged": "Murojaat asosiysi bilan birlaştirilgan: mijozga õşa yerda javob bering. Bu yerda eslatma qoldiriş mumkin.",
-          "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring."
+          "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring.",
+          "translation_unreviewed": "«Tarjimani tekşirdim» deb belgilang yoki tarjimani olib taşlang."
         },
         "changed": {
           "title": "Siz yozayotganingizda murojaat õzgardi. Javob yuborilmadi.",
@@ -4372,7 +4376,9 @@
         "exact": "Xato bõyiça aniq moslik",
         "internal": "Faqat xodim orqali: mijozga õz sõzlaringiz bilan tuşuntiring",
         "insert": "Havolani javobga qõyiş",
-        "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi"
+        "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi",
+        "fromSolution": "Yeçimdan javob",
+        "fromSolutionError": "Qoralamani yiğib bõlmadi: yeçim mijozga oçiq emas. Havolani qõying yoki õz sõzlaringiz bilan javob bering."
       },
       "ai": {
         "title": "AI-yordamçi",
@@ -4590,7 +4596,43 @@
       },
       "doneLate": "{time} da keçikib berildi",
       "contextTitle": "Kontekst",
-      "contextEmpty": "Smartup'dan kontekst kelmagan."
+      "contextEmpty": "Smartup'dan kontekst kelmagan.",
+      "replyDraft": {
+        "intro": "Assalomu alaykum! Sizga bu yeçim yordam beradi şekilli.",
+        "otherLanguage": "Yeçim hali sizning tilingizda yõq, boşqa til kõrsatildi.",
+        "open": "Yeçim tõliq",
+        "closing": "Iltimos, yordam berdimi, yozib yuboring."
+      },
+      "chatSummary": {
+        "title": "Yozişma xulosasi",
+        "button": "Xulosa",
+        "pending": "Xulosa tayyorlanmoqda. Bir neça soniyadan sõng sahifani yangilang.",
+        "failed": "Xulosa çiqmadi. Yana urinib kõring.",
+        "unverified": "AI, tekşirilmagan",
+        "hint": "Yozişma bilan soliştiring: mijoz xulosani kõrmaydi.",
+        "asks": "Mijoz nimani sõrayapti",
+        "done": "Nima qilingan",
+        "open": "Nima oçiq qolgan",
+        "none": "Heç narsa"
+      },
+      "replyTranslation": {
+        "button": "{language} tiliga tarjima",
+        "busy": "Tarjima qilinmoqda...",
+        "field": "Mijoz uçun tarjima",
+        "hint": "Maşina tarjimasi. Mijoz uni tarjima belgisi bilan oladi, sizning matningiz tarixda faqat xodimlar uçun qoladi. Agar tarjimada ismlar õrnida «Mijoz», «Xodim» yoki «Taşkilot» sõzlari tursa, ismlarni õzingiz yozing.",
+        "reviewed": "Tarjimani tekşirdim",
+        "stale": "Matn tarjimadan keyin õzgardi: qayta tarjima qiling yoki tarjimani olib taşlang.",
+        "remove": "Tarjimani olib taşlaş",
+        "limited": "Bugungi tarjimalar çegarasi tugadi. Õz tilingizda javob bering yoki õzingiz tarjima qiling.",
+        "unavailable": "Tarjima çiqmadi. Yana urinib kõring yoki õzingiz javob bering.",
+        "mark": "Avtomatik tarjima qilingan, tarjimani qõllab-quvvatlaş xodimi tekşirgan.",
+        "original": "Tarjimadan oldingi xodim matni",
+        "languages": {
+          "ru": "rus",
+          "uz": "õzbek",
+          "en": "ingliz"
+        }
+      }
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",

@@ -9,7 +9,7 @@ test.use({ storageState: storageStateOf('care') });
 const HEADER_COLOR = 'rgb(7, 32, 48)';
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Разделы', exact: true });
 
-test('1280: тёмная панель 52 px, четыре группы ссылками, справа поиск и шестерёнка настроек (решения 0299, 0352)', async ({ page }) => {
+test('1280: тёмная панель 52 px, четыре группы ссылками, справа поиск и шестерёнка настроек (решения 0299, 0382)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/ru/agent');
   const bar = page.getByRole('banner');

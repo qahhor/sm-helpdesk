@@ -3,7 +3,7 @@ import { groupHref, labelKeyOf, matchPathsOf, menuGroups, type NavRights } from 
 import type { StaffNavGroup } from './StaffNav';
 
 /**
- * Группы и пункты меню рабочего места с подписями для шапки и меню группы (план U2, шаг U2-3; решение 0352): только
+ * Группы и пункты меню рабочего места с подписями для шапки и меню группы (план U2, шаг U2-3; решение 0382): только
  * доступные роли, из того же описания nav-config.ts, что палитра команд и кнопка "Разделы".
  */
 export function staffNavGroups(t: (key: string) => string, role: StaffRole | null, rights: NavRights): StaffNavGroup[] {

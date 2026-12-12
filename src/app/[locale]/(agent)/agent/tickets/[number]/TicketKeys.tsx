@@ -54,7 +54,7 @@ export function TicketKeys({ number, me, canWrite, canTake, transitions, templat
         group: labels.group,
         label: labels.status.replace('{status}', t.label),
         // "Решено" требует итога: палитра раскрывает форму итога в шапке (кнопка "Решено" или меню "Статус"), остальное
-        // меняется через 8 с с "Отменить", как из меню (решение 0354).
+        // меняется через 8 с с "Отменить", как из меню (решение 0384).
         run: () => {
           if (t.to !== 'resolved') return deferStatus(() => void statusAction(form({ number: String(number), to: t.to })), t.to);
           revealElement(document.querySelector<HTMLElement>('#ctl-resolution'))?.focus();

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-4а (docs/plans/U2.md; решение 0354): правила UX листа UX холста. Обязательное поле со звёздочкой,
+// Веха U2, шаг U2-4а (docs/plans/U2.md; решение 0384): правила UX листа UX холста. Обязательное поле со звёздочкой,
 // полоса несохранённых изменений с "Отменить" и подсказкой клавиши сохранения, подсказка клавиши мелко и серым.
 
 const { SaveBar } = await import('@/ui/components/SaveBar');

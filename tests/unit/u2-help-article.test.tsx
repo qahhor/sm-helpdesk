@@ -5,7 +5,7 @@ import { parseSolutionDoc } from '@/modules/hdk/doc-schema';
 import { DocView } from '@/ui/doc/DocView';
 import everyBlock from '../fixtures/doc/every-block.json';
 
-// Веха U2, шаг U2-5в (docs/plans/U2.md; решение 0355): статья справки по холсту "Smartup Hub" (экран article,
+// Веха U2, шаг U2-5в (docs/plans/U2.md; решение 0385): статья справки по холсту "Smartup Hub" (экран article,
 // метки С1-С9).
 
 const { ArticleHeader } = await import('@/ui/reader/ArticleHeader');

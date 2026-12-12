@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-5а (docs/plans/U2.md; решение 0355): главная справки и шапка справки по холсту "Smartup Hub"
+// Веха U2, шаг U2-5а (docs/plans/U2.md; решение 0385): главная справки и шапка справки по холсту "Smartup Hub"
 // (страница "База знаний", метки Ш, Г, Ф).
 
 const { SectionGrid } = await import('@/ui/reader/SectionGrid');

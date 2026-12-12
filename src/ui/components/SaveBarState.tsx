@@ -7,7 +7,7 @@ import { Button } from './button';
 export type SaveBarLabels = { unsaved: string; undo: string; key: string };
 
 /**
- * Состояние формы полосы сохранения (план U2, шаг U2-4а; решение 0354): после первой правки "Есть несохранённые
+ * Состояние формы полосы сохранения (план U2, шаг U2-4а; решение 0384): после первой правки "Есть несохранённые
  * изменения" и "Отменить", которое возвращает поля к сохранённым значениям. Alt+S сохраняет форму (UX-S-14).
  */
 export function SaveBarState({ labels }: { labels: SaveBarLabels }) {

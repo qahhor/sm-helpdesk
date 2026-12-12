@@ -14,7 +14,7 @@ import { noticeCookieValue, type TicketActionNotice, TICKET_NOTICE_COOKIE } from
 // показывает тот же итог сама (FocusNotice, напоминание об отметке знаний, сводка изменений), и ранний итог с той же
 // отметкой показа скрывается. При отказе ("обращение уже взял другой") ранний итог - сразу сообщение об ошибке.
 // До загрузки скриптов форма остаётся обычной формой действия сервера: итог через cookie и перечитывание, как раньше.
-// Смена статуса уходит на сервер через 8 с с "Отменить" (веха U2, шаг U2-4в; решение 0354, выбор владельца 12.12):
+// Смена статуса уходит на сервер через 8 с с "Отменить" (веха U2, шаг U2-4в; решение 0384, выбор владельца 12.12):
 // клиент не получает уведомление о статусе, который сотрудник тут же отменил. Уход со страницы отправляет сразу.
 
 export type EarlyNoticeLabels = {
@@ -122,7 +122,7 @@ function noticeText(notice: TicketActionNotice, labels: EarlyNoticeLabels): stri
   return (labels.errors[code] ?? labels.errors.other ?? '').replace('{holder}', notice.holder ?? labels.someone);
 }
 
-/** Отложить смену статуса на 8 с с "Отменить": для формы шапки и команды палитры (решение 0354). */
+/** Отложить смену статуса на 8 с с "Отменить": для формы шапки и команды палитры (решение 0384). */
 export function useDeferredStatus(): (run: () => void, to: string) => void {
   const { labels, defer } = useContext(NoticeContext);
   return useCallback(
@@ -185,7 +185,7 @@ export function TicketActionForm({
   ...rest
 }: {
   action: (form: FormData) => Promise<TicketActionNotice | null>;
-  /** Смена статуса: отправка через 8 с с "Отменить" (решение 0354). */
+  /** Смена статуса: отправка через 8 с с "Отменить" (решение 0384). */
   deferred?: boolean;
   children: ReactNode;
   className?: string;

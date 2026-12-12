@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-5г (docs/plans/U2.md; решение 0355): поиск справки и ответ Теза по холсту "Smartup Hub" (экран search,
+// Веха U2, шаг U2-5г (docs/plans/U2.md; решение 0385): поиск справки и ответ Теза по холсту "Smartup Hub" (экран search,
 // метки П1-П4). Место ответа фиксированной высоты остаётся (план KB1, решение 5).
 
 const { ANSWER_CARD_CLASS, AnswerHead } = await import('@/ui/kb/AnswerCard');

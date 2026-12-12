@@ -6,6 +6,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { signInTicketPath } from '@/ui/kb/search-client';
+import { TezTip } from '@/ui/components/TezTip';
 import { PopularList, WhatsNew } from '@/ui/reader/HomeBlocks';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
@@ -52,11 +53,13 @@ export default async function KbHomePage() {
         nodes={homeGraph({ base, homeUrl: absoluteUrl(base, publicHomePath(locale)), siteName: t('meta.title'), locale, searchUrl: absoluteUrl(base, publicSearchPath(locale)) })}
       />
       <section className="flex flex-col gap-3" data-testid="reader-hero" data-home-search="">
-        <PageTitle className="wrap-anywhere">{t('home.title')}</PageTitle>
+        <PageTitle size="hero" className="wrap-anywhere">
+          {t('home.title')}
+        </PageTitle>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
         <SearchSlot>
           {/* Ориентир "поиск" на странице один: строка в шапке на главной скрыта (находка U-M2, план KB1). */}
-          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />
+          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} hero />
         </SearchSlot>
       </section>
       {spaces.length === 0 ? (
@@ -70,7 +73,7 @@ export default async function KbHomePage() {
         ))
       )}
       {(popular.length > 0 || latest.length > 0) && (
-        <div className="grid grid-cols-1 gap-6 tablet:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 tablet:grid-cols-2">
           <PopularList
             title={t('home.popular')}
             items={popular.map((card) => ({
@@ -82,21 +85,21 @@ export default async function KbHomePage() {
           />
           <WhatsNew
             title={releases('title')}
+            versionLabel={t('home.version')}
             all={{ href: publicReleasesPath(locale), label: releases('back') }}
             items={latest.map((item) => ({
               href: publicReleasePath(locale, item.version),
-              label: t('home.release', { version: item.version, date: formatDate(new Date(item.releasedAt), locale) }),
+              version: item.version,
+              date: formatDate(new Date(item.releasedAt), locale),
               title: item.title,
               ...(item.locale !== locale ? { lang: item.locale } : {}),
             }))}
           />
         </div>
       )}
-      <section aria-labelledby="reader-home-ask" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="reader-home-ask" data-own-ask="">
-        <p id="reader-home-ask" className="font-semibold">
-          {t('ask.title')}
-        </p>
-        <VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} note={t('ask.note')} />
+      {/* "Не нашли ответ?" полосой Теза (план U2, шаг U2-5а; холст, метка Г5). */}
+      <section aria-label={t('ask.title')} data-testid="reader-home-ask" data-own-ask="">
+        <TezTip lead={t('ask.title')} text={t('home.askText')} action={<VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} variant="primary" />} />
       </section>
     </>
   );

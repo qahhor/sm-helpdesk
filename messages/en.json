@@ -8785,7 +8785,8 @@
         "text": "We are preparing the first articles. Need help now? Create a request."
       },
       "popular": "Popular",
-      "release": "Version {version} of {date}"
+      "version": "Version",
+      "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal."
     },
     "count": "{count, plural, one {# article} other {# articles}}",
     "section": {
@@ -8867,7 +8868,9 @@
     "headingLink": {
       "copy": "Copy link",
       "copied": "Link to section copied"
-    }
+    },
+    "toHome": "Smartup Help: home",
+    "nav": "Help sections"
   },
   "kbFeedback": {
     "question": "Was this article helpful?",

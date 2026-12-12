@@ -9,8 +9,9 @@ import { cn } from '@/ui/cn';
 type Heading = 'h1' | 'h2' | 'h3' | 'h4';
 
 /** Заголовок страницы. Один на странице, обычно h1; в предпросмотре и вложенном окне можно h2. */
-export function PageTitle({ as: Tag = 'h1', className, ...props }: ComponentProps<'h1'> & { as?: Heading }) {
-  return <Tag className={cn('text-page-title font-semibold tracking-title break-words', className)} {...props} />;
+/** size="hero": заголовок главной справки, 32 px от ноутбука (план U2, шаг U2-5а). */
+export function PageTitle({ as: Tag = 'h1', size, className, ...props }: ComponentProps<'h1'> & { as?: Heading; size?: 'hero' }) {
+  return <Tag className={cn('text-page-title font-semibold tracking-title break-words', size === 'hero' && 'laptop:text-hero-title', className)} {...props} />;
 }
 
 /**

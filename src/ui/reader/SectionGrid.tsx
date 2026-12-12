@@ -1,22 +1,30 @@
+import { BookOpen } from 'lucide-react';
 import { ReaderLink } from './ReaderLink';
 
 export type ReaderSectionItem = { href: string; name: string; count: string };
 
 /**
- * Разделы справки карточками: одна колонка на телефоне, две от планшета. Счётчик приходит готовой строкой и считает
- * только статьи, видимые читателю (ядро чтения): число закрытых статей он не выдаёт.
+ * Разделы справки карточками: одна колонка на телефоне, две от планшета, четыре от ноутбука (план U2, шаг U2-5а; холст,
+ * метка Г2). Значок в плитке цвета выбранного: у раздела в базе нет своего значка, поэтому значок общий (решение 0355).
+ * Счётчик приходит готовой строкой и считает только статьи, видимые читателю (ядро чтения): число закрытых статей он не
+ * выдаёт.
  */
 export function SectionGrid({ items, testId = 'reader-sections' }: { items: ReaderSectionItem[]; testId?: string }) {
   return (
-    <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2" data-testid={testId}>
+    <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2 laptop:grid-cols-4" data-testid={testId}>
       {items.map((item) => (
         <li key={item.href} className="min-w-0">
           <ReaderLink
             href={item.href}
-            className="flex min-h-14 flex-col justify-center gap-0.5 rounded-card border border-border bg-card px-4 py-3 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-16 items-center gap-3 rounded-card bg-card px-4 py-3 shadow-hairline outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="font-semibold text-link wrap-anywhere">{item.name}</span>
-            <span className="text-sm text-secondary-foreground">{item.count}</span>
+            <span data-section-icon="" aria-hidden="true" className="inline-flex size-section-icon shrink-0 items-center justify-center rounded-control bg-selected text-primary">
+              <BookOpen className="size-5" />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-semibold text-foreground wrap-anywhere">{item.name}</span>
+              <span className="text-sm text-muted-foreground">{item.count}</span>
+            </span>
           </ReaderLink>
         </li>
       ))}

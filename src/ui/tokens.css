@@ -202,6 +202,9 @@
   --shadow-card: 0 8px 24px var(--sm-shadow);
   /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */
   --shadow-hairline: inset 0 0 0 1px var(--sm-line);
+  /* Строка поиска главной справки и контур карточки раздела под указателем (план U2, шаг U2-5а; холст, метки Г1, Г2) */
+  --shadow-search-hero: inset 0 0 0 1px var(--sm-line2), 0 8px 24px var(--sm-shadow);
+  --shadow-primary-ring: inset 0 0 0 1px var(--sm-pri);
 
   /* Черта текущего пункта на тёмной шапке и точка непрочитанного (Smartup Web 11.11.2026) */
   --color-nav-active: var(--sm-smart-green);
@@ -235,6 +238,12 @@
   /* Крупное число показателя (счётчики главной, показатели): не заголовок, но тоже вне классов text-xl и крупнее */
   --text-figure: 24px;
   --text-figure--line-height: 1.2;
+  /* Заголовок главной справки (план U2, шаг U2-5а): 32 px от ноутбука, только компонент PageTitle size="hero" */
+  --text-hero-title: 32px;
+  --text-hero-title--line-height: 1.2;
+  /* Строка поиска главной справки и плитка значка раздела (холст, метки Г1, Г2) */
+  --spacing-search-hero: 60px;
+  --spacing-section-icon: 36px;
   /* Подпись раздела прописными ("Популярное", "Статьи"): 11 px, 700, разрядка 0,07em, как ws-sec Smartup Web 11.11.2026
      (план U2, шаг U2-1). В зоне клиента 12 px ради контраста и чтения на телефоне (ниже). */
   --text-label: 11px;
@@ -374,6 +383,13 @@
   --text-subsection-title: 16px;
   --text-caption: 13px;
   --text-label: 12px;
+}
+
+/* Открытая справка от ноутбука: заголовок раздела и статьи 28 px, как на холсте (план U2, шаг U2-5а). */
+[data-reader] {
+  @variant laptop {
+    --text-page-title: 28px;
+  }
 }
 
 /* Меню и нижний лист открываются не внутри оболочки, а прямо в body (так работает Radix).

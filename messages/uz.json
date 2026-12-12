@@ -8785,7 +8785,8 @@
         "text": "Birinçi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
       },
       "popular": "Ommabop",
-      "release": "{version} versiyasi, {date}"
+      "version": "Versiya",
+      "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak."
     },
     "count": "{count, plural, other {# ta maqola}}",
     "section": {
@@ -8867,7 +8868,9 @@
     "headingLink": {
       "copy": "Havolani nusxalaş",
       "copied": "Bõlim havolasi nusxalandi"
-    }
+    },
+    "toHome": "Smartup yordami: boş sahifa",
+    "nav": "Yordam bõlimlari"
   },
   "kbFeedback": {
     "question": "Maqola foydali bõldimi?",

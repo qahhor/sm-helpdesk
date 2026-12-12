@@ -14,9 +14,9 @@ export type ReaderArticleItem = {
  * длинный заголовок и длинное слово переносятся. Вид строки списка Smartup Web 11.11.2026 (план U2, шаг U2-1): значок
  * 32 px в плитке, две строки, стрелка справа, подсветка строки под указателем внутри карточки с полями.
  */
-export function ArticleList({ items, testId = 'reader-articles' }: { items: ReaderArticleItem[]; testId?: string }) {
+export function ArticleList({ items, testId = 'reader-articles', bare = false }: { items: ReaderArticleItem[]; testId?: string; /** Внутри карточки с подписью: без своей рамки. */ bare?: boolean }) {
   return (
-    <ul className="flex flex-col rounded-card bg-card p-2 shadow-hairline" data-testid={testId}>
+    <ul className={bare ? 'flex flex-col' : 'flex flex-col rounded-card bg-card p-2 shadow-hairline'} data-testid={testId}>
       {items.map((item) => (
         <li key={item.href} className="min-w-0">
           <ReaderLink

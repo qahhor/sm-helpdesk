@@ -34,6 +34,7 @@ import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
 import { PortalChatBar } from '@/ui/chat/PortalChatBar';
+import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { MessageBubble, TimelineEvent } from './MessageBubble';
 import { StatusLine } from './StatusLine';
@@ -329,6 +330,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             staffDue: tc.raw('staffDue') as string,
             async: tc('async'),
             typing: tc('typing'),
+            // Мини-игра при ожидании ответа (план GAME1): строки без форматирования, подстановки заполняет браузер.
+            game: waitGameLabels((key) => tc.raw(`game.${key}`)),
           }}
         />
       )}

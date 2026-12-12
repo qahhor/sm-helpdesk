@@ -35,6 +35,7 @@ import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
 import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
+import { MessageBubble, TimelineEvent } from './MessageBubble';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -152,13 +153,17 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       at: ticket.createdOn,
       key: 'description',
       node: (
-        <article className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">{ticket.isMine ? t('page.you') : (ticket.author.name ?? t('page.colleague'))}</span>, {when(ticket.createdOn)}
-          </p>
+        <MessageBubble
+          own={ticket.isMine}
+          meta={
+            <>
+              <span className="font-semibold text-foreground">{ticket.isMine ? t('page.you') : (ticket.author.name ?? t('page.colleague'))}</span>, {when(ticket.createdOn)}
+            </>
+          }
+        >
           <Markdown text={ticket.description} />
           {files(ticket.attachments)}
-        </article>
+        </MessageBubble>
       ),
     },
     ...ticket.messages.map((m) => ({
@@ -177,26 +182,30 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           canResolve={ticket.isMine || client.actor.orgRole === 'client_admin'}
         />
       ) : (
-        <article className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">{authorOf(m)}</span>, {when(m.createdOn)}
-            {/* Ответ правила автоматизации помечен как автоматический (FR-AUTO-11). */}
-            {m.isAuto && (
-              <>
-                {' '}
-                <StatusLabel tone="gray">{t('page.autoReply')}</StatusLabel>
-              </>
-            )}
-            {m.isProblemUpdate && (
-              <>
-                {' '}
-                <StatusLabel tone="orange">{t('page.problemUpdate')}</StatusLabel>
-              </>
-            )}
-          </p>
+        <MessageBubble
+          own={m.isMine}
+          meta={
+            <>
+              <span className="font-semibold text-foreground">{authorOf(m)}</span>, {when(m.createdOn)}
+              {/* Ответ правила автоматизации помечен как автоматический (FR-AUTO-11). */}
+              {m.isAuto && (
+                <>
+                  {' '}
+                  <StatusLabel tone="gray">{t('page.autoReply')}</StatusLabel>
+                </>
+              )}
+              {m.isProblemUpdate && (
+                <>
+                  {' '}
+                  <StatusLabel tone="orange">{t('page.problemUpdate')}</StatusLabel>
+                </>
+              )}
+            </>
+          }
+        >
           <Markdown text={m.body} />
           {files(m.attachments)}
-        </article>
+        </MessageBubble>
       ),
     })),
     ...ticket.events
@@ -217,9 +226,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           at: e.createdOn,
           key: `event-${index}`,
           node: text && (
-            <p className="border-s-2 border-border ps-3 text-sm text-muted-foreground">
+            <TimelineEvent>
               {text}, {when(e.createdOn)}
-            </p>
+            </TimelineEvent>
           ),
         };
       }),
@@ -334,7 +343,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           )}
           {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('page.earlierLimit', { count: ticket.shown })}</p>}
           {entries.map((entry) => (
-            <div key={entry.key}>{entry.node}</div>
+            <div key={entry.key} className="flex flex-col">
+              {entry.node}
+            </div>
           ))}
           {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
           {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}

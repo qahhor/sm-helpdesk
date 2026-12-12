@@ -287,6 +287,8 @@
   --radius-card: 14px;
   --radius-control: 10px;
   --radius-chip: 999px;
+  /* Угол пузыря переписки у отправителя (холст, метка Т3; план U2, шаг U2-5к) */
+  --radius-bubble-tail: 4px;
 
   /* Наибольшая ширина содержимого рабочего места, как у панели показателей Smartup Web */
   --container-dashboard: 1680px;

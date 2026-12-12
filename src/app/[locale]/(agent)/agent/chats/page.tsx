@@ -31,7 +31,7 @@ type Group = Exclude<View, 'all'>;
 const GROUP_TONE: Record<Group, StatusTone> = { waiting: 'orange', mine: 'blue', ai: 'purple' };
 
 export default async function ChatsPage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const t = await getTranslations('agent.chats');
   const a = await getTranslations('agent');
   const board = await chatsBoard(staff);

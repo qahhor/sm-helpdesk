@@ -116,7 +116,7 @@ export function splitMinutes(total: number): { hours: number; minutes: number } 
 // --- Линии (FR-LINE-08) ---
 
 /** Линии (FR-LINE-08): AI-помощник (веха M5b, задача 10), первая, вторая, разработка. */
-export const LINES = ['assistant', 'first', 'second', 'development'] as const;
+export const LINES = ['assistant', 'first', 'second', 'development', 'sales'] as const;
 
 /**
  * Каналы обращений (FR-MET-10; план M6, задача 8): портал, виджет (Smartup Web и мобильное приложение вместе), почта.
@@ -206,11 +206,12 @@ export type Line = (typeof LINES)[number];
 
 /**
  * Линия обращения (ТЗ 10.5): ai_state = 'active' это AI-помощник, статус "В разработке" разработка, очередь l1
- * первая линия, очереди l2 и care вторая.
+ * первая линия, очереди l2 и care вторая, очередь sales линия продаж (EXT1-5, решение 0348).
  */
 export function lineOf(queue: Queue | string, status: TicketStatus | string, ai: string | null = null): Line {
   if (ai === 'active') return 'assistant';
   if (status === 'in_development') return 'development';
+  if (queue === 'sales') return 'sales';
   return queue === 'l1' ? 'first' : 'second';
 }
 

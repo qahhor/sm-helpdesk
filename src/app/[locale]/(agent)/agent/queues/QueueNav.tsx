@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { QUEUE_KEYS, queueHref, savedQueueHref, type QueueKey, type QueueLocation, type SavedFilter } from '@/modules/hdt/api';
+import { queueHref, savedQueueHref, type QueueKey, type QueueLocation, type SavedFilter } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Input } from '@/ui/components/input';
@@ -16,12 +16,14 @@ import { deleteFilterAction, renameFilterAction } from './actions';
 type Props = {
   /** Где сотрудник сейчас: по этому считаются адреса ссылок. */
   location: QueueLocation;
+  /** Очереди роли сотрудника (queueKeysFor, решение 0348). */
+  keys: readonly QueueKey[];
   counts: Record<QueueKey, number | null>;
   filters: SavedFilter[];
   unidentified: number;
 };
 
-export async function QueueNav({ location, counts, filters, unidentified }: Props) {
+export async function QueueNav({ location, keys, counts, filters, unidentified }: Props) {
   const t = await getTranslations('agent');
   const c = await getTranslations('common');
   const { queue } = location;
@@ -30,7 +32,7 @@ export async function QueueNav({ location, counts, filters, unidentified }: Prop
   return (
     <nav aria-label={t('queues.listLabel')} className="flex flex-col gap-4 laptop:w-60 laptop:shrink-0">
       <ul className="flex flex-wrap gap-1 laptop:flex-col">
-        {QUEUE_KEYS.map((key) => (
+        {keys.map((key) => (
           <li key={key}>
             <Link
               href={href({ queue: key, q: undefined, tag: undefined, page: 1 })}

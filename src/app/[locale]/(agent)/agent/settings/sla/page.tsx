@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import { loadSlaConfig, type Priority } from '@/modules/hdr/api';
-import { readPickup, readTimings } from '@/modules/hdt/api';
+import { readPickup, readSalesSla, readTimings, SALES_SLA_DEFAULT_MIN } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
@@ -13,7 +13,7 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAction } from './actions';
+import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAction, saveSalesSlaAction } from './actions';
 import { priorityText } from '@/ui/ticket-status';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
@@ -27,7 +27,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 const PRIORITIES: readonly Priority[] = ['p1', 'p2', 'p3', 'p4'];
 /** Дни в привычном порядке: с понедельника. 0 воскресенье. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-const DONE = new Set(['calendar', 'holidays', 'pickup', 'timings']);
+const DONE = new Set(['calendar', 'holidays', 'pickup', 'sales', 'timings']);
 /** День недели пятница: предпросмотр по умолчанию показывает обращение пятницы 15:00, где сроки переходят выходные. */
 const FRIDAY = 5;
 
@@ -76,7 +76,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
   const locale = await getLocale();
   const { done, error, line: lineParam } = await searchParams;
   const config = await loadSlaConfig(staff.actor);
-  const [pickup, timings] = await Promise.all([readPickup(staff), readTimings(staff)]);
+  const [pickup, timings, salesMinutes] = await Promise.all([readPickup(staff), readTimings(staff), readSalesSla(staff)]);
   const nav = await settingsNav('sla');
   const { year, month } = localYearMonth(config.calendar.timeZone);
   const years = [year, year + 1];
@@ -156,6 +156,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             <a href="#sla-calendar">{t('settings.sla.calendarTitle')}</a>
             <a href="#sla-holidays">{t('settings.sla.holidaysTitle')}</a>
             <a href="#sla-pickup">{t('settings.sla.pickup.title')}</a>
+            <a href="#sla-sales">{t('settings.sla.sales.title')}</a>
             <a href="#sla-timings">{t('settings.sla.timings.title')}</a>
           </div>
           <SlaPoliciesForm
@@ -312,6 +313,26 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                 <SubmitButton className="self-start">
                   {t('settings.sla.savePickup')}
                 </SubmitButton>
+              </form>
+            </CardContent>
+          </Card>
+        </section>
+        <section aria-labelledby="sla-sales" className="flex flex-col gap-3">
+          <h2 id="sla-sales" className="text-lg font-semibold">
+            {t('settings.sla.sales.title')}
+          </h2>
+          <p className="text-secondary-foreground">{t('settings.sla.sales.intro')}</p>
+          <Card>
+            <CardContent className="pt-6">
+              <form action={saveSalesSlaAction} className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="sla-sales-minutes">{t('settings.sla.sales.field')}</Label>
+                  <Input id="sla-sales-minutes" name="minutes" type="number" min={1} max={480} required defaultValue={salesMinutes} className="max-w-32" aria-describedby="sla-sales-hint" />
+                  <p id="sla-sales-hint" className="text-sm text-secondary-foreground">
+                    {t('settings.sla.sales.hint', { minutes: SALES_SLA_DEFAULT_MIN })}
+                  </p>
+                </div>
+                <SubmitButton className="self-start">{t('settings.sla.sales.save')}</SubmitButton>
               </form>
             </CardContent>
           </Card>

@@ -32,13 +32,16 @@ export async function ProfileForm({ accountId, profile, back, sites, locale }: {
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Label htmlFor={id('queue')}>{c('queue')}</Label>
-          <Select id={id('queue')} name="queue" defaultValue={profile.queue}>
+          <Select id={id('queue')} name="queue" defaultValue={profile.queue} aria-describedby={id('queue-hint')}>
             {PROFILE_QUEUES.map((queue) => (
               <option key={queue} value={queue}>
                 {lines(queue)}
               </option>
             ))}
           </Select>
+          <span id={id('queue-hint')} className="text-sm text-muted-foreground">
+            {c('queueHint')}
+          </span>
         </div>
       </div>
       {sites && (

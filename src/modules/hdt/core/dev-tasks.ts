@@ -24,7 +24,7 @@ export function assertCanDevelop(actor: StaffActor): void {
 /** Обращение по номеру с блокировкой строки для передачи в разработку. Нет такого: not_found. */
 export async function devLockTicketTx(tx: Tx, actor: StaffActor, number: number): Promise<LockedTicket> {
   assertCanDevelop(actor);
-  return lockAgentTicket(tx, number);
+  return lockAgentTicket(tx, number, actor);
 }
 
 /**

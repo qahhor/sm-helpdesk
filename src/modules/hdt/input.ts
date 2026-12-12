@@ -270,6 +270,9 @@ export const transferInput = z.object({
 /** Возврат на первую линию (FR-LINE-04): пояснение обязательно. */
 export const returnInput = z.object({ number: numberInput, explanation: z.string().overwrite(cleanUserText).trim().min(1).max(2000) });
 
+/** Передать в продажи или вернуть поддержке (EXT1-5, решение 0348): с пояснением, как возврат на первую линию. */
+export const salesTransferInput = z.object({ number: numberInput, to: z.enum(['sales', 'l1']), explanation: z.string().overwrite(cleanUserText).trim().min(1).max(2000) });
+
 /** Объединить дубль с основным (FR-AG-07). */
 export const mergeInput = z.object({ number: numberInput, intoNumber: numberInput });
 

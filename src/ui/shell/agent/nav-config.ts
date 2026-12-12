@@ -33,7 +33,8 @@ export type AgentNavGroupKey = 'work' | 'knowledge' | 'clients' | 'analytics';
 export type AgentNavGroup = { key: AgentNavGroupKey; items: readonly AgentNavItem[] };
 export type NavRights = { kbManager?: boolean; kbCandidates?: boolean };
 
-const LINE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
+// sales: линия продаж (EXT1-5, решение 0348): своя очередь, чат, звонки и обращение за клиента.
+const LINE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as const;
 
 export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
   {

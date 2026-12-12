@@ -24,7 +24,7 @@ const ERRORS = new Set(['transcription_off', 'recording_off', 'transcriber_off',
 const duration = (s: number | null) => (s === null ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
 export default async function CallMediaPage({ params, searchParams }: { params: Promise<{ callId: string }>; searchParams: Promise<{ show?: string; done?: string; error?: string }> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const { callId } = await params;
   const query = await searchParams;
   const call = await callForMedia(staff, callId);

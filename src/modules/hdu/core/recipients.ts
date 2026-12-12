@@ -62,10 +62,10 @@ export async function mailAddressesTx(userIds: string[]): Promise<Map<string, st
 
 /**
  * Руководители линии (FR-SLA-06, решение 7 вехи M4): признак is_lead у действующего сотрудника линии.
- * Первая линия: agent_l1. Вторая линия: agent_l2 и care (раздел 7.19).
+ * Первая линия: agent_l1. Вторая линия: agent_l2 и care (раздел 7.19). Линия продаж: sales (EXT1-5, решение 0348).
  */
-export async function lineLeadsTx(line: 'l1' | 'l2'): Promise<string[]> {
-  const roles = line === 'l1' ? (['agent_l1'] as const) : (['agent_l2', 'care'] as const);
+export async function lineLeadsTx(line: 'l1' | 'l2' | 'sales'): Promise<string[]> {
+  const roles = line === 'l1' ? (['agent_l1'] as const) : line === 'sales' ? (['sales'] as const) : (['agent_l2', 'care'] as const);
   const rows = await withIdentity(SYSTEM, (tx) =>
     tx
       .select({ userId: staff.userId })

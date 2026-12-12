@@ -19,7 +19,7 @@ import { ConnectPbx } from './ConnectPbx';
 // "Телефония" (решение 0305): настройки АТС одной формой с полосой "Сохранить", внутренние номера отдельной карточкой,
 // каждый номер сохраняется в своей строке. Запись и расшифровка на своей вкладке (RecordingSection).
 
-const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
+const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin', 'sales']);
 
 export async function TelephonySection({ staff, selected, done, error }: { staff: StaffContext; selected: string | null; done: string | null; error: string | null }) {
   const c = await getTranslations('agent.settings.channels.telephony');

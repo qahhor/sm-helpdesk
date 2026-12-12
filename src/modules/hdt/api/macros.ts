@@ -63,7 +63,7 @@ export async function recordMacroRun(ctx: StaffContext, input: unknown): Promise
   assertCanWrite(ctx.actor);
   const data = parseInput(runInput, input);
   await withActor(ctx.actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, data.number);
+    const ticket = await lockAgentTicket(tx, data.number, ctx.actor);
     await tx.insert(ticketEvents).values({
       orgId: ticket.orgId,
       ticketId: ticket.ticketId,

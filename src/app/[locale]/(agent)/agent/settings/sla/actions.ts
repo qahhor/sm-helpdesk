@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdrError, parseHolidays, saveCalendar, saveHolidays } from '@/modules/hdr/api';
-import { isHdtError, previewSla, savePickup, saveSlaSettings, saveTimings, type SlaPreview } from '@/modules/hdt/api';
+import { isHdtError, previewSla, savePickup, saveSalesSla, saveSlaSettings, saveTimings, type SlaPreview } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
 // Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12; план UX3, решение 0316). Права и значения проверяют
@@ -123,6 +123,11 @@ export async function saveHolidaysAction(form: FormData): Promise<void> {
 /** Срок "взять в работу" после передачи на вторую линию, рабочих минут по приоритетам (FR-LINE-06). */
 export async function savePickupAction(form: FormData): Promise<void> {
   await run((staff) => savePickup(staff, { p1: text(form, 'p1'), p2: text(form, 'p2'), p3: text(form, 'p3'), p4: text(form, 'p4') }), 'pickup');
+}
+
+/** Срок первого ответа линии продаж (EXT1-5, решение 0348). */
+export async function saveSalesSlaAction(form: FormData): Promise<void> {
+  await run((staff) => saveSalesSla(staff, { minutes: text(form, 'minutes') }), 'sales');
 }
 
 /** Сроки напоминаний и автозакрытия (решение 24 вехи M4; с UX3 на этом экране, аудит удобства Н3). */

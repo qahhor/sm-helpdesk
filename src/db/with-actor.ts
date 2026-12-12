@@ -25,7 +25,7 @@ export type ClientActor = {
 export type StaffActor = {
   type: 'staff';
   userId: string;
-  staffRole: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin';
+  staffRole: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' | 'sales';
   /** Проверенный адрес посетителя: база ставит его в журнал аудита (миграция 0009). */
   ip?: string | null;
 };

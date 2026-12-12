@@ -114,11 +114,11 @@ test('профиль: только администратор, журнал "б�
   expect(await audit('channel.profile_saved', sales.accountId)).toHaveLength(1);
 
   await expect(saveChannelProfile(admin(), { accountId: sales.accountId, purpose: 'marketing', queue: 'l1', aiEnabled: true })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(saveChannelProfile(admin(), { accountId: sales.accountId, purpose: 'sales', queue: 'sales', aiEnabled: true })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(saveChannelProfile(admin(), { accountId: sales.accountId, purpose: 'sales', queue: 'marketing', aiEnabled: true })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(saveChannelProfile(admin(), { accountId: randomUUID(), purpose: 'sales', queue: 'l1', aiEnabled: true })).rejects.toMatchObject({ code: 'not_found' });
   await expect(saveChannelProfile(staffCtx(f.care), { accountId: sales.accountId, purpose: 'support', queue: 'l1', aiEnabled: true })).rejects.toMatchObject({ code: 'forbidden' });
   // База сама не пускает очередь вне списка.
-  await expect(pools.root.query(`update hdh_account_profiles set queue = 'sales' where account_id = $1`, [sales.accountId])).rejects.toThrow(/hdh_account_profiles_c2/);
+  await expect(pools.root.query(`update hdh_account_profiles set queue = 'marketing' where account_id = $1`, [sales.accountId])).rejects.toThrow(/hdh_account_profiles_c2/);
 });
 
 test('справка в профиле чата сайта (EXT1-4d): только существующая справка, чат без AI ищет статьи только в ней', async () => {

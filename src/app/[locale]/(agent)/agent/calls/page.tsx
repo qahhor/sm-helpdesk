@@ -33,7 +33,7 @@ const duration = (s: number | null) => (s === null ? '' : `${Math.floor(s / 60)}
 const RESULTS = new Set(['already_bound', 'not_found', 'invalid_input', 'call_in_progress', 'forbidden']);
 
 export default async function CallsPage({ searchParams }: { searchParams: Promise<{ filter?: string; page?: string; done?: string; error?: string }> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const t = await getTranslations('agent.calls');
   const a = await getTranslations('agent');
   const c = await getTranslations('common');

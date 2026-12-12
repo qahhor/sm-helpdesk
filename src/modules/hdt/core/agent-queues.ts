@@ -68,8 +68,21 @@ const AI_SILENT_AFTER_CLIENT = sql`(${tickets.aiState} = 'active' and ${tickets.
 /** Отложенное до своего времени (решение 13 плана M3). */
 const notSnoozed = or(isNull(tickets.snoozedUntil), lt(tickets.snoozedUntil, sql`now()`)) as SQL;
 
+/**
+ * Условие очереди с линией сотрудника (EXT1-5, решение 0348): у роли продаж каждая очередь только из обращений продаж
+ * ("Продажи" не видят очередей поддержки), у первой и второй линии без них (обращения продаж они не ведут). Care и
+ * администратор видят обе линии; "Мои" у всех по исполнителю.
+ */
+function queueWhere(queue: QueueKey, me: string, role: StaffActor['staffRole']): SQL | undefined {
+  const base = queueBaseWhere(queue, me);
+  if (queue === 'mine') return base;
+  if (role === 'sales') return and(base, eq(tickets.queue, 'sales'));
+  if (role === 'agent_l1' || role === 'agent_l2') return and(base, ne(tickets.queue, 'sales'));
+  return base;
+}
+
 /** Условие очереди: что в неё входит (FR-AG-01). */
-function queueWhere(queue: QueueKey, me: string): SQL | undefined {
+function queueBaseWhere(queue: QueueKey, me: string): SQL | undefined {
   switch (queue) {
     // Новые первой линии: переданное на вторую ждёт её в своей очереди (решение 0031, пункт 15). Письма с неизвестных
     // адресов ждут привязки в "Неопознанных" (решение 12 вехи M4) и в "Новые" не попадают.
@@ -91,6 +104,9 @@ function queueWhere(queue: QueueKey, me: string): SQL | undefined {
       return and(eq(tickets.aiState, 'active'), eq(tickets.status, 'waiting_customer'), notSnoozed);
     case 'l2':
       return and(eq(tickets.queue, 'l2'), OPEN, notSnoozed);
+    // Линия продаж (EXT1-5): открытые обращения продаж, и из "Неопознанных" тоже: лид с сайта часто без организации.
+    case 'sales':
+      return and(eq(tickets.queue, 'sales'), OPEN, notSnoozed);
     case 'waiting':
       return and(eq(tickets.status, 'waiting_customer'), notSnoozed);
     case 'development':
@@ -193,7 +209,7 @@ export async function queueRowsWithCountsTx(actor: StaffActor, input: QueueRowsI
     const counts = await tx
       .select({ status: tickets.status, n: sql<number>`count(*)::int` })
       .from(tickets)
-      .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter, false)))
+      .where(and(queueWhere(input.queue, actor.userId, actor.staffRole), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter, false)))
       .groupBy(tickets.status);
     return { rows, statusCounts: Object.fromEntries(counts.map((row) => [row.status, row.n])) };
   });
@@ -228,7 +244,7 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         callbackSlaOn: tickets.callbackSlaOn,
       })
       .from(tickets)
-      .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))
+      .where(and(queueWhere(input.queue, actor.userId, actor.staffRole), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))
       .orderBy(...orderOf(input.sort))
       .limit(input.limit)
       // Листание по ключу смещения не несёт: далёкая страница стоит столько же, сколько первая.
@@ -239,7 +255,7 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
   }
 }
 
-const OPEN_QUEUES = ['new', 'after_ai', 'l2', 'waiting', 'development', 'breached'] as const;
+const OPEN_QUEUES = ['new', 'after_ai', 'l2', 'sales', 'waiting', 'development', 'breached'] as const;
 
 /**
  * Счётчики очередей (аудит 23.11.2026, находка P2). Считаются только открытые обращения (по частичному индексу) и
@@ -254,7 +270,7 @@ async function queueCountsIn(tx: Tx, actor: StaffActor): Promise<Record<QueueKey
   {
     const [open] = await tx
       .select(
-        Object.fromEntries(OPEN_QUEUES.map((key) => [key, sql<number>`count(*) filter (where ${queueWhere(key, actor.userId)})::int`])) as Record<
+        Object.fromEntries(OPEN_QUEUES.map((key) => [key, sql<number>`count(*) filter (where ${queueWhere(key, actor.userId, actor.staffRole)})::int`])) as Record<
           (typeof OPEN_QUEUES)[number],
           SQL<number>
         >,
@@ -265,9 +281,9 @@ async function queueCountsIn(tx: Tx, actor: StaffActor): Promise<Record<QueueKey
     const [mine] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(tickets)
-      .where(queueWhere('mine', actor.userId));
+      .where(queueWhere('mine', actor.userId, actor.staffRole));
     // "AI ответил, клиент молчит" без счётчика (решение 19): это не работа сотрудника.
-    return { new: open?.new ?? 0, after_ai: open?.after_ai ?? 0, ai_waiting: null, l2: open?.l2 ?? 0, waiting: open?.waiting ?? 0, development: open?.development ?? 0, breached: open?.breached ?? 0, mine: mine?.n ?? 0, all: null };
+    return { new: open?.new ?? 0, after_ai: open?.after_ai ?? 0, ai_waiting: null, l2: open?.l2 ?? 0, sales: open?.sales ?? 0, waiting: open?.waiting ?? 0, development: open?.development ?? 0, breached: open?.breached ?? 0, mine: mine?.n ?? 0, all: null };
   }
 }
 

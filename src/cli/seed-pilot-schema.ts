@@ -13,7 +13,7 @@ import { moduleStructureProblems } from '@/modules/hdr/api/import';
 export const SEED_TICKET_TYPES = ['bug', 'question', 'service_request'] as const;
 export const SEED_TAG_COLORS = ['gray', 'green', 'orange', 'purple', 'blue', 'teal', 'red', 'accent'] as const;
 export const SEED_VOTE_MODES = ['per_user', 'per_org'] as const;
-export const SEED_STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
+export const SEED_STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'sales'] as const;
 export const SEED_LOCALES = ['ru', 'uz', 'en'] as const;
 export const SEED_AUDIENCES = ['internal', 'clients'] as const;
 export const SEED_PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;

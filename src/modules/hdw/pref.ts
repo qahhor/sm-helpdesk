@@ -44,7 +44,7 @@ export const RULE_STATUS_TARGETS = ['in_progress', 'waiting_customer', 'in_devel
 export type RuleStatusTarget = (typeof RULE_STATUS_TARGETS)[number];
 
 /** Сотрудники линии для распределения по кругу: очередь обращения и роли её линии. */
-export const LINE_ROLES = { l1: ['agent_l1'], l2: ['agent_l2'], care: ['care'] } as const;
+export const LINE_ROLES = { l1: ['agent_l1'], l2: ['agent_l2'], care: ['care'], sales: ['sales'] } as const;
 
 export const RULE_NAME_MAX = 120;
 export const RULE_NOTE_MAX = 2000;

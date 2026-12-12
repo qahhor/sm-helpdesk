@@ -15,7 +15,7 @@ export async function mailRecipient(userId: string): Promise<MailRecipient | nul
   return id.success ? mailRecipientTx(id.data) : null;
 }
 
-export function lineLeads(line: 'l1' | 'l2'): Promise<string[]> {
+export function lineLeads(line: 'l1' | 'l2' | 'sales'): Promise<string[]> {
   return lineLeadsTx(line);
 }
 

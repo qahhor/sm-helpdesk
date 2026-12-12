@@ -92,6 +92,9 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
       case 'assignee':
         return p.toName ? t('ticket.events.assignee', { actor, to: String(p.toName) }) : t('ticket.events.unassigned', { actor });
       case 'queue':
+        // Передача в продажи и из продаж (EXT1-5, решение 0348): с пояснением.
+        if (p.from !== undefined && p.to === 'sales') return t('ticket.events.toSales', { actor, explanation: String(p.explanation ?? '') });
+        if (p.from === 'sales') return t('ticket.events.fromSales', { actor, explanation: String(p.explanation ?? '') });
         if (p.from !== undefined && p.to === 'l1') return t('ticket.events.returned', { actor, explanation: String(p.explanation ?? '') });
         if (p.from !== undefined)
           return t('ticket.events.transferred', {

@@ -4,12 +4,12 @@
 export const CLIENT_ROLES = ['client_user', 'client_admin'] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
 
-/** Роли сотрудников Smartup. */
-export const STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'agent_bot'] as const;
+/** Роли сотрудников Smartup. sales: отдел продаж, линия "Продажи" (EXT1-5, решение 0348). */
+export const STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'agent_bot', 'sales'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 /** Роли людей: AI-сотрудник (agent_bot) в рабочее место не входит и приглашением не заводится. */
-export const HUMAN_STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
+export const HUMAN_STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'sales'] as const;
 export type HumanStaffRole = (typeof HUMAN_STAFF_ROLES)[number];
 
 /** Кто ведёт организации клиентов, их участников и приглашения (FR-ID-13, FR-ADM-02). */

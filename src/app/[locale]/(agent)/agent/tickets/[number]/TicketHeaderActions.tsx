@@ -39,7 +39,7 @@ const fieldLabel = 'text-xs font-medium text-secondary-foreground';
 
 export async function TicketHeaderActions({ data, role, canTake, canCall, transitions, statusName, when }: Props) {
   const t = await getTranslations('agent');
-  const { ticket, canWrite, canTransfer, canReturn, playbook, modules } = data;
+  const { ticket, canWrite, canTransfer, canReturn, salesMove, playbook, modules } = data;
   const primary = primaryTicketAction({ canTake, transitions });
   const menu = statusMenuTransitions(transitions, primary);
   const open = ticket.status !== 'closed' && ticket.mergedInto === null;
@@ -149,6 +149,23 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
           explanation: t('ticket.return.explanation'),
           cancel: t('ticket.transfer.cancel'),
           submit: t('ticket.return.submit'),
+          close: t('ticket.transfer.close'),
+        }}
+      />,
+    );
+  if (salesMove)
+    lineActions.push(
+      <ReturnDialog
+        key="sales"
+        number={ticket.number}
+        salesTo={salesMove}
+        triggerClassName="w-full justify-start"
+        labels={{
+          open: t(`ticket.salesMove.${salesMove}.open`),
+          title: t(`ticket.salesMove.${salesMove}.title`),
+          explanation: t(`ticket.salesMove.${salesMove}.explanation`),
+          cancel: t('ticket.transfer.cancel'),
+          submit: t(`ticket.salesMove.${salesMove}.submit`),
           close: t('ticket.transfer.close'),
         }}
       />,

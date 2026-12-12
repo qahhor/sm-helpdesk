@@ -35,8 +35,14 @@ async function inWindow(page: Page, target: Locator, where: string): Promise<voi
 }
 
 const sections: KbSection[] = [];
+const chatMarks: string[] = [];
 test.afterAll(async () => {
   await dropKbSections(sections);
+  for (const mark of chatMarks)
+    await dbRows(
+      `update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now() where source = 'chat' and status <> 'closed' and position($1 in title) > 0`,
+      [`на телефоне ${mark}`],
+    );
 });
 
 test('чат на сайте на телефоне: начало, ответ бота со ссылкой, поле вопроса и "Нужен сотрудник" в окне', async ({ page }) => {
@@ -70,7 +76,11 @@ test.describe('клиент', () => {
   test.use({ storageState: CLIENT_STATE });
 
   test('живой чат в кабинете на телефоне: сообщение в ленте, поле ответа в окне', async ({ page }) => {
-    const text = `Не добавляется товар в заказ на телефоне ${runMark()}`;
+    const mark = runMark();
+    const text = `Не добавляется товар в заказ на телефоне ${mark}`;
+    // Открытый чат общего клиента перенаправляет /ru/chat на обращение и ломает соседние наборы (csp-all-pages):
+    // свой чат закрываем и при падении, как tickets.spec.
+    chatMarks.push(mark);
     await page.goto('/ru/chat');
     // Открытый чат клиента (от прошлого прогона или соседнего теста) сразу открывает его обращение: тогда проверяется
     // только страница чата.

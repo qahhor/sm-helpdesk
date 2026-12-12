@@ -5,7 +5,7 @@ import { logEvent } from '@/lib/log';
 import { getStorage, writeAudit } from '@/modules/hdc/api';
 import { voiceAttachmentFor } from '@/modules/hdt/api/voice';
 import { getPbx } from '../pbx';
-import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, type TranscriptFailure, type TranscriptState } from '../pref';
+import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, type TranscriptFailure, type TranscriptQuality, type TranscriptState } from '../pref';
 import { calls, callTranscripts, channelMessageRefs, channelThreads, channelUsage, ticketChannelLinks } from '../schema';
 import { getTranscriber, type TranscribeOutcome, type TranscribeSource } from '../transcriber';
 import { recordingConfig, transcriptionUrl } from './recordings';
@@ -38,6 +38,15 @@ export async function transcriptStatesOf(actor: StaffActor, callIds: string[]): 
   if (callIds.length === 0) return new Map();
   const rows = await withActor(actor, (tx) => tx.select({ callId: callTranscripts.callId, state: callTranscripts.state }).from(callTranscripts).where(inArray(callTranscripts.callId, callIds)));
   return new Map(rows.flatMap((row) => (row.callId ? [[row.callId, row.state] as const] : [])));
+}
+
+/** Состояния расшифровок голосовых вложений одной выборкой (лента обращения, VC1-1). */
+export async function voiceTranscriptStatesOf(actor: StaffActor, attachmentIds: string[]): Promise<Map<string, TranscriptState>> {
+  if (attachmentIds.length === 0) return new Map();
+  const rows = await withActor(actor, (tx) =>
+    tx.select({ attachmentId: callTranscripts.attachmentId, state: callTranscripts.state }).from(callTranscripts).where(inArray(callTranscripts.attachmentId, attachmentIds)),
+  );
+  return new Map(rows.flatMap((row) => (row.attachmentId ? [[row.attachmentId, row.state] as const] : [])));
 }
 
 /**
@@ -99,6 +108,33 @@ export async function readTranscriptTx(actor: StaffActor, source: TranscriptSour
         ...(orgId ? { orgId } : {}),
       });
     return row;
+  });
+}
+
+/**
+ * Отметка качества готовой расшифровки (VC1-2, решение 0442): "Верно" или "Есть ошибки" от имени сотрудника, запись
+ * call.transcript_rated в той же транзакции. Расшифровка не готова или её нет: false. Та же отметка повторно: true без
+ * записи в журнал.
+ */
+export async function rateTranscriptTx(actor: StaffActor, source: TranscriptSource, quality: TranscriptQuality, orgId: string | null, now: Date = new Date()): Promise<boolean> {
+  return withActor(actor, async (tx) => {
+    const [row] = await tx.select({ transcriptId: callTranscripts.transcriptId, state: callTranscripts.state, quality: callTranscripts.quality }).from(callTranscripts).where(whereSource(source)).limit(1);
+    if (!row || row.state !== 'done') return false;
+    if (row.quality === quality) return true;
+    const updated = await tx
+      .update(callTranscripts)
+      .set({ quality, qualityBy: actor.userId, qualityOn: now })
+      .where(and(eq(callTranscripts.transcriptId, row.transcriptId), eq(callTranscripts.state, 'done')))
+      .returning({ transcriptId: callTranscripts.transcriptId });
+    if (updated.length === 0) return false;
+    await writeAudit(tx, {
+      action: 'call.transcript_rated',
+      objectType: 'callId' in source ? 'call' : 'attachment',
+      objectId: 'callId' in source ? source.callId : source.attachmentId,
+      diff: { from: row.quality, to: quality },
+      ...(orgId ? { orgId } : {}),
+    });
+    return true;
   });
 }
 

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Queue } from '@/modules/hdt/pref';
-import type { AccountKind, AccountPurpose, AccountSecretName, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptState, VisitorTurn } from './pref';
+import type { AccountKind, AccountPurpose, AccountSecretName, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptQuality, TranscriptState, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
 // drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql, шаблоны WhatsApp
@@ -246,5 +246,9 @@ export const callTranscripts = pgTable('hdh_call_transcripts', {
   failure: text('failure').$type<TranscriptFailure>(),
   requestedBy: uuid('requested_by'),
   deleteAfter: moment('delete_after').notNull(),
+  /** Отметка качества сотрудником (VC1-2, миграция 0390): good - верно, poor - есть ошибки. */
+  quality: text('quality').$type<TranscriptQuality>(),
+  qualityBy: uuid('quality_by'),
+  qualityOn: moment('quality_on'),
   ...stampColumns,
 });

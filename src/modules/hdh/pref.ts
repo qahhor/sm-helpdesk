@@ -229,6 +229,9 @@ export type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
  */
 export const TRANSCRIPT_FAILURES = ['not_connected', 'disabled', 'unavailable', 'failed', 'too_large'] as const;
 export type TranscriptFailure = (typeof TRANSCRIPT_FAILURES)[number];
+/** Отметка качества расшифровки сотрудником (hdh_call_transcripts_c13; VC1-2, решение 0442): верно или есть ошибки. */
+export const TRANSCRIPT_QUALITIES = ['good', 'poor'] as const;
+export type TranscriptQuality = (typeof TRANSCRIPT_QUALITIES)[number];
 /** Текст и итог расшифровки, знаков (hdh_call_transcripts_c5, c6). */
 export const TRANSCRIPT_TEXT_MAX = 100_000;
 export const TRANSCRIPT_SUMMARY_MAX = 4000;

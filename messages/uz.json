@@ -2101,7 +2101,8 @@
             "originated": "Murojaatdan mijozga qõnğiroq",
             "recording_listened": "Qõnğiroq yozuvi tinglandi",
             "transcript_requested": "Matnga aylantiriş sõraldi",
-            "transcript_read": "Ovoz matni oçildi"
+            "transcript_read": "Ovoz matni oçildi",
+            "transcript_rated": "Matn sifati belgilandi"
           }
         },
         "words": {
@@ -3653,7 +3654,7 @@
             "recording": "Suhbat yozuvlariga havolalarni saqlaş",
             "transcription": "Tugma bilan maşina matnga aylantirişi",
             "transcriptionHint": "Qõnğiroq faqat yozuv ham yoqilgan bõlsa matnga aylantiriladi. Telegram va WhatsApp ovozli xabarlari matnga aylantiriş yoqilganda aylantiriladi.",
-            "transcriberOff": "KotibAI matnga aylantiriş xizmati hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
+            "transcriberOff": "Matnga aylantiriş xizmati (Gemini) hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
             "reason": "Asos",
             "reasonHint": "Yurist xulosasining raqami va sanasi. Yoqişda majburiy, jurnalga yoziladi.",
             "keepDays": "Saqlaş muddati, kun",
@@ -4568,6 +4569,13 @@
       },
       "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan",
       "voiceTranscript": "Matn",
+      "voicePlayer": "Ovozli xabar {name}",
+      "voiceStates": {
+        "none": "Matn",
+        "pending": "Matn tayyorlanmoqda",
+        "done": "Matn tayyor",
+        "failed": "Matnga aylantirib bõlmadi"
+      },
       "channelIcon": {
         "label": "Kanal: {channel}",
         "portal": "portal",
@@ -4859,6 +4867,11 @@
         "free": "bepul",
         "costHint": "Xarajatlarni faqat administrator kõradi. Ular oylar bõyiça yuritiladi: davr qamragan barça oylar summaga tõliq kiradi. Bu WhatsApp sozlamalaridagi narxlar bõyiça baholaş.",
         "transcription": "Şu oylardagi matnga aylantiriş, soniya: {seconds}",
+        "transcriptQuality": {
+          "title": "Maşina matnining sifati",
+          "row": "{provider}, til {language}: tõğri {good}, xatolar bilan {poor} ({percent})",
+          "noLanguage": "aniqlanmagan"
+        },
         "names": {
           "portal": "Portal",
           "widget": "Vidjet",
@@ -7979,6 +7992,13 @@
           "voiceNotFound": "Ovozli xabar topilmadi."
         },
         "openFile": "Ovozli xabarni oçiş",
+        "player": "Ovozli xabarni tinglaş",
+        "quality": {
+          "question": "Matn tõğrimi?",
+          "good": "Tõğri",
+          "poor": "Xatolar bor"
+        },
+        "rated": "Belgi saqlandi. Rahmat: belgilar bõyiça matnga aylantiriş xizmatini tanlaymiz.",
         "rowContext": ", {time} qõnğiroği",
         "off": "Suhbatlarni yozib oliş va matnga aylantiriş sozlamalarda õçirilgan."
       }

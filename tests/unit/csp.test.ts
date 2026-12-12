@@ -16,6 +16,7 @@ test('политика из раздела 14.4 ТЗ', () => {
     "script-src 'self' 'nonce-abc' https://challenges.cloudflare.com",
     "style-src 'self' 'nonce-abc'",
     "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     "connect-src 'self'",
     'frame-src https://challenges.cloudflare.com',
     "frame-ancestors 'none'",
@@ -34,9 +35,11 @@ test('в разработке разрешён eval, которого требу
   expect(buildCsp({ nonce: 'abc', dev: true })).toContain("script-src 'self' 'nonce-abc' 'unsafe-eval'");
 });
 
-test('хранилище файлов добавляется в img-src и connect-src', () => {
+test('хранилище файлов добавляется в img-src, media-src и connect-src', () => {
   const csp = buildCsp({ nonce: 'abc', dev: false, storageOrigin: 'https://files.example.test' });
   expect(csp).toContain("img-src 'self' data: blob: https://files.example.test");
+  // Плеер голосового сообщения (VC1-1, решение 0441): файл по ссылке хранилища на 60 секунд.
+  expect(csp).toContain("media-src 'self' blob: https://files.example.test");
   expect(csp).toContain("connect-src 'self' https://files.example.test");
 });
 

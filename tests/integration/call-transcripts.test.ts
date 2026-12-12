@@ -154,7 +154,7 @@ test('C7-I4: настройки выключены или сервис не по
   pbx.known.add('tr-plain');
   const plain = await endedCallWithRecording(account, 'tr-plain', null, '998901119999');
   await expect(requestTranscription(l1, { callId: plain.call_id })).rejects.toMatchObject({ code: 'no_recording' });
-  // Настоящая реализация KotibAI: "не подключён", кнопки нет.
+  // Сервис не задан окружением (TRANSCRIBER): "не подключён", кнопки нет.
   setTranscriberForTests(null);
   await expect(requestTranscription(l1, { callId: call.call_id })).rejects.toMatchObject({ code: 'transcriber_off' });
   expect(await rows()).toHaveLength(0);

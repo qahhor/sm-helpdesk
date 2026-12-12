@@ -237,6 +237,12 @@ export const TICKET_PAGE_SIZE = 20;
 /** Растровые картинки: только их можно показать миниатюрой (раздел 14.3: SVG и HTML всегда на скачивание). */
 export const INLINE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
+/**
+ * Типы голосовых сообщений (CH-30; VC1, решения 0441 и 0444): Telegram и WhatsApp присылают Ogg Opus, запись в чате
+ * сайта даёт Opus в WebM (Chrome) или Ogg (Firefox) и AAC в MP4 (Safari). Сотрудник слушает их в плеере.
+ */
+export const VOICE_TYPES: readonly string[] = ['audio/ogg', 'audio/webm', 'audio/mp4'];
+
 /** Сколько строк берёт один проход обхода загрузок: остальное возьмёт следующий через минуту. */
 export const SWEEP_BATCH = 200;
 

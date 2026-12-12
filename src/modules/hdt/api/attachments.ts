@@ -5,7 +5,7 @@ import { embedRequestActor, hasBearer } from '@/modules/hdu/api/embed';
 import { findDownloadable } from '../core/attachments';
 import { findStaffDownloadableTx } from '../core/agent-ticket';
 import { attachmentIdInput } from '../input';
-import { INLINE_IMAGE_TYPES } from '../pref';
+import { INLINE_IMAGE_TYPES, VOICE_TYPES } from '../pref';
 
 // Выдача вложений (FR-TK-13, раздел 14.3): портал файл не отдаёт сам, а перенаправляет на ссылку хранилища
 // на 60 секунд. Показ на странице (inline) только у растровых картинок, всё остальное скачивается.
@@ -33,8 +33,11 @@ export async function attachmentResponse(ctx: ClientContext | null, id: unknown,
   return new Response(null, { status: 303, headers: { Location: url, 'Cache-Control': 'private, no-store' } });
 }
 
-/** Типы, которые сотрудник открывает в окне просмотра (UX-A-14, решение 16 плана M3): картинки и PDF. */
-const STAFF_INLINE_TYPES: readonly string[] = [...INLINE_IMAGE_TYPES, 'application/pdf'];
+/**
+ * Типы, которые сотрудник открывает на странице (UX-A-14, решение 16 плана M3): картинки и PDF в окне просмотра,
+ * голосовые сообщения в плеере ленты обращения (VC1-1, решение 0441).
+ */
+const STAFF_INLINE_TYPES: readonly string[] = [...INLINE_IMAGE_TYPES, 'application/pdf', ...VOICE_TYPES];
 
 /** Ссылка на файл для сотрудника: чистый файл любого обращения, в том числе заметки. Иначе null. */
 export async function staffAttachmentRedirect(ctx: StaffContext, id: unknown, opts: { inline: boolean }): Promise<string | null> {

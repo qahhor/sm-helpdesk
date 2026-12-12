@@ -5,7 +5,7 @@ import { consumeRateLimit, rateKey, type StaffContext, writeAudit } from '@/modu
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { canSeeBreakdown, type ChannelStatRow, type ChannelTicketStats, channelTicketStats, type CsvValue, decimal, metricsPeriod } from '@/modules/hdt/api/metrics';
 import { noProtoKeys } from '@/lib/no-proto';
-import { type CallCounters, callCountersTx, groupTicketSql, usageTotalsTx } from '../core/channel-metrics';
+import { type CallCounters, callCountersTx, groupTicketSql, type TranscriptQualityRow, transcriptQualityTx, usageTotalsTx } from '../core/channel-metrics';
 import { HdhError } from '../error';
 
 // Модуль hdh, слой api: отчёт "Каналы" раздела показателей (веха C7, CH-19; план C7, решение 14; решение 0275).
@@ -36,6 +36,8 @@ export type ChannelReport = Omit<ChannelTicketStats, 'callback'> & {
   empty: boolean;
   /** Только у администратора. У остальных сотрудников поля нет. */
   costs?: ChannelCosts;
+  /** Отметки качества машинной расшифровки за период по сервису и языку (VC1-2). */
+  transcriptQuality: TranscriptQualityRow[];
 };
 
 /** Расходы каналов видит только администратор портала (ТЗ 19.13; решение 0272). */
@@ -67,8 +69,9 @@ export async function getChannelReport(ctx: StaffContext, input: unknown, now: D
   const fromMonth = stats.period.fromDay.slice(0, 7);
   const toMonth = stats.period.toDay.slice(0, 7);
   const admin = canSeeChannelCosts(ctx);
-  const { calls, usage } = await withActor(ctx.actor, async (tx) => ({
+  const { calls, usage, transcriptQuality } = await withActor(ctx.actor, async (tx) => ({
     calls: await callCountersTx(tx, range),
+    transcriptQuality: await transcriptQualityTx(tx, range),
     // Не администратору расходы не запрашиваются вовсе (и политика таблицы строк ему не отдаёт).
     usage: admin ? await usageTotalsTx(tx, fromMonth, toMonth) : null,
   }));
@@ -77,6 +80,7 @@ export async function getChannelReport(ctx: StaffContext, input: unknown, now: D
     ...stats,
     calls: { ...calls, callback },
     empty,
+    transcriptQuality,
     ...(usage
       ? { costs: { fromMonth, toMonth, whatsapp: { messages: usage.messages, amountUsd: usage.amountUsd, amountShort: usage.amountShort }, transcriptionSeconds: usage.transcriptionSeconds } }
       : {}),

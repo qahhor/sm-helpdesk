@@ -105,6 +105,7 @@ export const AUDIT_ACTIONS = [
   'call.recording_listened',
   'call.transcript_requested',
   'call.transcript_read',
+  'call.transcript_rated',
   'user.signed_in_telegram',
   // Вход клиента любым способом (волна 1, задача 8). Способ в описании: smartup, email_link, invitation, telegram.
   'user.signed_in',

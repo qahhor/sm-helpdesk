@@ -2101,7 +2101,8 @@
             "originated": "Call to the client from a request",
             "recording_listened": "Call recording listened to",
             "transcript_requested": "Transcript requested",
-            "transcript_read": "Transcript text opened"
+            "transcript_read": "Transcript text opened",
+            "transcript_rated": "Transcript quality marked"
           }
         },
         "words": {
@@ -3653,7 +3654,7 @@
             "recording": "Keep links to call recordings",
             "transcription": "Machine transcription on request",
             "transcriptionHint": "A call is transcribed only if recording is also on. Telegram and WhatsApp voice messages are transcribed when transcription is on.",
-            "transcriberOff": "The KotibAI transcription service is not connected yet: there is no \"Transcribe\" button until it is connected.",
+            "transcriberOff": "The transcription service (Gemini) is not connected yet: there is no \"Transcribe\" button until it is connected.",
             "reason": "Legal basis",
             "reasonHint": "Number and date of the lawyer's opinion. Required to turn on, logged.",
             "keepDays": "Retention, days",
@@ -4568,6 +4569,13 @@
       },
       "phoneMatched": "Number matched, identity not confirmed",
       "voiceTranscript": "Transcript",
+      "voicePlayer": "Voice message {name}",
+      "voiceStates": {
+        "none": "Transcript",
+        "pending": "Transcript in progress",
+        "done": "Transcript ready",
+        "failed": "Transcript failed"
+      },
       "channelIcon": {
         "label": "Channel: {channel}",
         "portal": "portal",
@@ -4859,6 +4867,11 @@
         "free": "free",
         "costHint": "Only the administrator sees costs. They are kept by month: the total includes every month the period touches, in full. This is an estimate based on the prices in the WhatsApp settings.",
         "transcription": "Transcription in the same months, seconds: {seconds}",
+        "transcriptQuality": {
+          "title": "Machine transcript quality",
+          "row": "{provider}, language {language}: correct {good}, with errors {poor} ({percent})",
+          "noLanguage": "unknown"
+        },
         "names": {
           "portal": "Portal",
           "widget": "Widget",
@@ -7979,6 +7992,13 @@
           "voiceNotFound": "Voice message not found."
         },
         "openFile": "Open voice message",
+        "player": "Play the voice message",
+        "quality": {
+          "question": "Is the transcript correct?",
+          "good": "Correct",
+          "poor": "Has errors"
+        },
+        "rated": "Mark saved. Thank you: marks help us choose the transcription service.",
         "rowContext": ", call at {time}",
         "off": "Call recording and transcription are turned off in the settings."
       }

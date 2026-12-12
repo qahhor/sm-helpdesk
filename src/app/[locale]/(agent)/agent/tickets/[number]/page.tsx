@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { callbackNumberOf, canCallFromTicket } from '@/modules/hdh/api/calls';
-import { mediaAccess } from '@/modules/hdh/api/recordings';
+import { mediaAccess, voiceTranscriptStates } from '@/modules/hdh/api/recordings';
 import { CallMediaBlock } from './CallMediaBlock';
 import { Fragment, type ReactNode, Suspense } from 'react';
 import { cookies } from 'next/headers';
@@ -95,12 +95,17 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   // Независимые чтения страницы одним Promise.all (план IMP2, решение 5): звонок из обращения (веха C6), номер для
   // перезвона по звонку обращения (CH-48, SC7: целиком, только сотруднику линии), записи и расшифровка (веха C7:
   // ссылка "Расшифровка" у голосовых вложений и блок звонков с записью; настройки под кешем запроса, их читает и макет).
-  const [d, uiLocale, canCall, callback, media] = await Promise.all([
+  // Состояния расшифровок голосовых для плеера в ленте (VC1-1, решение 0441).
+  const [d, uiLocale, canCall, callback, media, voiceStates] = await Promise.all([
     getDates(),
     getLocale(),
     canWrite ? canCallFromTicket(staff) : false,
     callbackNumberOf(staff, ticket.number),
     mediaAccess(staff),
+    voiceTranscriptStates(
+      staff,
+      ticket.attachments.filter((a) => a.mime.startsWith('audio/') && a.canOpen).map((a) => a.attachmentId),
+    ),
   ]);
   const translations = {
     canTranslate: translated.aiAllowed && canWrite,
@@ -475,7 +480,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               тот же, что у поля ответа: при двух одинаковых ключах в одной колонке React после каждого перечитывания
               создавал обновление заново, оно снова спрашивало "изменилось ли" и снова перечитывало страницу (U1-3). */}
           <LiveRefresh key={`live-${ticket.version}`} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
-          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} originals={originals} />
+          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} voiceStates={voiceStates} originals={originals} />
           {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
           {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
           {canWrite && macros.length > 0 && (

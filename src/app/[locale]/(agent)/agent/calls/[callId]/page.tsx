@@ -51,6 +51,7 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
       notices={
         <>
           {query.done === 'requested' && <Alert tone="success">{t('media.requested')}</Alert>}
+          {query.done === 'rated' && <Alert tone="success">{t('media.rated')}</Alert>}
           {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(`media.errors.${query.error}`)}</Alert>}
         </>
       }

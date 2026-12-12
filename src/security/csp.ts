@@ -102,6 +102,9 @@ export function buildCsp(opts: {
     `style-src 'self' ${nonce}`,
     // blob: миниатюры выбранных файлов до отправки (URL.createObjectURL), только из памяти страницы.
     `img-src 'self' data: blob:${storage}`,
+    // Плеер голосового сообщения (VC1-1, решение 0441): файл по ссылке хранилища на 60 секунд; blob: прослушивание
+    // своей записи в чате сайта до отправки (VC1-4).
+    `media-src 'self' blob:${storage}`,
     `connect-src 'self'${storage}`,
     `frame-src ${TURNSTILE}${opts.videoFrames ? ` ${VIDEO_FRAME_SRC.join(' ')}` : ''}`,
     `frame-ancestors ${ancestors}`,

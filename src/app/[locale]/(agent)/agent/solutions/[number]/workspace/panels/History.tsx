@@ -15,7 +15,6 @@ import { compareVersionsAction, rollbackVersionAction } from '../../actions/vers
 import type { VersionLabels } from '../version-labels';
 import { ComparisonView } from './LazyComparisonView';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 // История версий (веха K1, задача 2; KB-02): таблица версий языка, сравнение любых двух версий и откат к прежней
 // версии у публикующего (уровень 4 проверяет сервер). "Вернуть" этапа 1 остаётся у автора: текст прежней версии
@@ -113,33 +112,33 @@ export function History({
       </h2>
       {/* На узком экране таблица прокручивается вбок: область получает фокус с клавиатуры (проверка K0, F17). */}
       <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-versions">
-        <Table aria-label={labels.title} data-testid="solution-versions">
-          <THead>
-            <tr>
+        <table className="w-full text-sm" aria-label={labels.title} data-testid="solution-versions">
+          <thead>
+            <tr className="border-b border-border text-muted-foreground">
               {(['number', 'state', 'title', 'modified', 'note', 'actions'] as const).map((column) => (
-                <Th key={column}>
+                <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
                   {labels.columns[column]}
-                </Th>
+                </th>
               ))}
             </tr>
-          </THead>
+          </thead>
           <tbody>
             {versions.map((version) => (
-              <Tr key={version.versionId} data-version={version.number}>
-                <Td className="tabular-nums">{version.number}</Td>
-                <Td>
+              <tr key={version.versionId} data-version={version.number} className="border-b border-border align-top last:border-b-0">
+                <td className="px-3 py-3 tabular-nums">{version.number}</td>
+                <td className="px-3 py-3">
                   <span className="flex flex-wrap gap-1">
                     <StatusLabel tone={version.state === 'published' ? 'green' : version.state === 'draft' ? 'blue' : 'gray'}>{labels.states[version.state]}</StatusLabel>
                     {version.isMachine && <StatusLabel tone="purple">{labels.machine}</StatusLabel>}
                   </span>
-                </Td>
-                <Td className="break-words">{version.title || labels.untitled}</Td>
-                <Td className="whitespace-nowrap">{version.modified}</Td>
-                <Td className="break-words">
+                </td>
+                <td className="px-3 py-3 break-words">{version.title || labels.untitled}</td>
+                <td className="px-3 py-3 whitespace-nowrap">{version.modified}</td>
+                <td className="px-3 py-3 break-words">
                   {version.changeNote}
                   {version.productVersion && <span className="block text-xs text-secondary-foreground">{version.productVersion}</span>}
-                </Td>
-                <Td>
+                </td>
+                <td className="px-3 py-3">
                   <div className="flex flex-wrap gap-2">
                     {canWrite && version.state !== 'draft' && (
                       <form action={restoreVersionAction}>
@@ -165,11 +164,11 @@ export function History({
                       </Button>
                     )}
                   </div>
-                </Td>
-              </Tr>
+                </td>
+              </tr>
             ))}
           </tbody>
-        </Table>
+        </table>
       </Card>
       <p className="text-sm text-secondary-foreground">{labels.hint}</p>
 

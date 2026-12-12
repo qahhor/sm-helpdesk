@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { type AuditEntry, writeAudit } from '@/modules/hdc/api';
@@ -23,11 +23,16 @@ import { ticketEvents, ticketMessages, tickets } from '../schema';
 // Решение: обращение решено, либо отметка стоит, либо срок прошёл и не стоит на паузе. Объединённые дубли в расчёт
 // сроков и в "решено" не входят: их закрывает объединение, а не работа над ними.
 
-/** withoutProblems: только обращения без известной проблемы (FR-KP-13; план M5c, решение 12). */
-export type Range = { from: Date; to: Date; withoutProblems?: boolean };
+/**
+ * withoutProblems: только обращения без известной проблемы (FR-KP-13; план M5c, решение 12).
+ * line: срез линии продаж (EXT1-5, решение 0348): support без обращений продаж, sales только они, нет: все обращения.
+ * Линия текущая, как у среза по линиям (решение 0317).
+ */
+export type Range = { from: Date; to: Date; withoutProblems?: boolean; line?: 'support' | 'sales' };
 
 const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
-const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range)) as SQL;
+const ofLine = (range: Range): SQL | undefined => (range.line === 'sales' ? eq(tickets.queue, 'sales') : range.line === 'support' ? ne(tickets.queue, 'sales') : undefined);
+const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range), ofLine(range)) as SQL;
 
 /** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
 const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;

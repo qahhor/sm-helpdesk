@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { READER_TYPES } from '../pref';
@@ -8,12 +8,31 @@ import { publicArticlePath, publicReleasePath, publicSectionPath } from '../urls
 
 export type DiscoveryPage = { key: string; locale: Locale; path: string; title: string; modified?: Date };
 
-export async function articleLocationsTx(tx: Tx, number?: number): Promise<DiscoveryPage[]> {
+/**
+ * Пространства в карте сайта и llms.txt (EXT1-4d, решение 0347): only, только справка партнёров; except, общая справка без
+ * отдельных справок. Не задано: все открытые копии, как раньше.
+ */
+export type SpaceScope = { only?: readonly string[]; except?: readonly string[] };
+
+function copyScope(scope: SpaceScope | undefined) {
+  return and(
+    scope?.only ? inArray(kbPublished.spaceId, [...scope.only]) : undefined,
+    scope?.except && scope.except.length > 0 ? notInArray(kbPublished.spaceId, [...scope.except]) : undefined,
+  );
+}
+
+function sqlScope(scope: SpaceScope | undefined) {
+  const only = scope?.only ? sql` and p.space_id = any(${sql.param([...scope.only])}::uuid[])` : sql``;
+  const except = scope?.except && scope.except.length > 0 ? sql` and not (p.space_id = any(${sql.param([...scope.except])}::uuid[]))` : sql``;
+  return sql`${only}${except}`;
+}
+
+export async function articleLocationsTx(tx: Tx, number?: number, scope?: SpaceScope): Promise<DiscoveryPage[]> {
   const rows = await tx.select({
     number: kbPublished.articleNumber, locale: kbPublished.locale, slug: kbPublished.slug,
     title: kbPublished.title, modified: kbPublished.publishedOn,
   }).from(kbPublished).where(and(eq(kbPublished.audience, 'public'), eq(kbPublished.isMachine, false),
-    inArray(kbPublished.type, [...READER_TYPES]), number === undefined ? undefined : eq(kbPublished.articleNumber, number)))
+    inArray(kbPublished.type, [...READER_TYPES]), number === undefined ? undefined : eq(kbPublished.articleNumber, number), copyScope(scope)))
     .orderBy(asc(kbPublished.articleNumber), asc(kbPublished.locale));
   return rows.map(row => ({ key: 'article-' + row.number, locale: row.locale, path: publicArticlePath(row.locale, row.number, row.slug), title: row.title, modified: row.modified }));
 }
@@ -22,21 +41,21 @@ export async function articleLocationsTx(tx: Tx, number?: number): Promise<Disco
  * Открытые статьи для llms.txt и llms-full.txt (план IMP2, решение 9): те же копии, что в карте сайта (для всех, без
  * машинного перевода, виды для чтения), с "Коротко" и документом. Видимость задают политики hdk_published посетителя.
  */
-export async function llmsCopiesTx(tx: Tx) {
+export async function llmsCopiesTx(tx: Tx, scope?: SpaceScope) {
   return tx.select({
     number: kbPublished.articleNumber, locale: kbPublished.locale, slug: kbPublished.slug, title: kbPublished.title,
     summary: kbPublished.summary, doc: kbPublished.doc, productVersion: kbPublished.productVersion, publishedOn: kbPublished.publishedOn,
-  }).from(kbPublished).where(and(eq(kbPublished.audience, 'public'), eq(kbPublished.isMachine, false), inArray(kbPublished.type, [...READER_TYPES])))
+  }).from(kbPublished).where(and(eq(kbPublished.audience, 'public'), eq(kbPublished.isMachine, false), inArray(kbPublished.type, [...READER_TYPES]), copyScope(scope)))
     .orderBy(asc(kbPublished.articleNumber), asc(kbPublished.locale));
 }
 
 /** Only named sections with a confirmed public article in this language in their subtree. */
-export async function sectionLocationsTx(tx: Tx, number?: number): Promise<DiscoveryPage[]> {
+export async function sectionLocationsTx(tx: Tx, number?: number, scope?: SpaceScope): Promise<DiscoveryPage[]> {
   const { rows } = await tx.execute<{ number: number; locale: Locale; slug: string; title: string }>(sql`
     with recursive visible(section_id, locale) as (
       select distinct s.section_id, p.locale from hdk_published p
       join hdk_sections s on s.section_id = p.section_key and s.space_id = p.space_id
-      where p.audience = 'public' and not p.is_machine and p.type = any(${sql.param([...READER_TYPES])}::text[])
+      where p.audience = 'public' and not p.is_machine and p.type = any(${sql.param([...READER_TYPES])}::text[])${sqlScope(scope)}
       union
       select s.parent_id, v.locale from visible v join hdk_sections s using (section_id) where s.parent_id is not null
     )

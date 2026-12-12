@@ -5,6 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { consumeRateLimit, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { AnswerDeps, AskResult } from '@/modules/hdk/api/answer';
+import { helpSiteCodeById } from '@/modules/hdk/api/help-sites';
 import { publicAskFromChat, publicRateFromChat, publicReadAnswer, publicSearchKb } from '@/modules/hdk/api/public';
 import { type ChatView, chatTyping, chatView, startVisitorChat, visitorChatMessage } from '@/modules/hdt/api/chat';
 import { newVisitorChat, ticketBriefs } from '@/modules/hdt/api/channel-intake';
@@ -182,9 +183,12 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
   if (!(await siteChatActiveTx(SYSTEM, session.accountId))) throw new HdhError('site_chat_off');
   if (session.turns.length + 2 > VISITOR_TURNS_MAX) throw new HdhError('turns_full');
   // Ответ AI выключен в профиле чата сайта (план EXT1-3): чат-бот только находит статьи, ответ модели не просится.
-  const reply = (await sessionProfile(session)).aiEnabled
-    ? await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps)
-    : await articlesOnly(data.text, session.locale);
+  // Справка чата сайта (EXT1-4d, решение 0347): поиск и ответ только в ней; справку убрали, значит общая справка.
+  const profile = await sessionProfile(session);
+  const site = profile.helpSiteId ? ((await helpSiteCodeById(profile.helpSiteId)) ?? undefined) : undefined;
+  const reply = profile.aiEnabled
+    ? await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps, site)
+    : await articlesOnly(data.text, session.locale, site);
   const at = now.toISOString();
   const bot: VisitorBotTurn =
     reply.status === 'pending'
@@ -195,8 +199,8 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
 }
 
 /** Статьи справки по вопросу без ответа модели: профиль чата сайта с выключенным AI. */
-async function articlesOnly(question: string, locale: Locale): Promise<AskResult> {
-  const found = await publicSearchKb({ text: question.slice(0, 200), locale }).catch(() => null);
+async function articlesOnly(question: string, locale: Locale, site?: string): Promise<AskResult> {
+  const found = await publicSearchKb({ text: question.slice(0, 200), locale, ...(site ? { site } : {}) }).catch(() => null);
   return { status: 'no_answer', articles: (found?.articles ?? []).slice(0, VISITOR_PICKS_MAX) };
 }
 

@@ -8,7 +8,7 @@ type TextTree = { type: string; text?: string; content?: readonly TextTree[] };
 function visibleText(node: TextTree): string {
   if (node.type === 'text') return node.text ?? '';
   if (node.type === 'hardBreak') return '\n';
-  const separator = ['paragraph', 'heading', 'detailsSummary'].includes(node.type) ? '' : '\n';
+  const separator = ['paragraph', 'heading', 'detailsSummary', 'tabTitle'].includes(node.type) ? '' : '\n';
   return (node.content ?? []).map(visibleText).filter(Boolean).join(separator).trimEnd();
 }
 

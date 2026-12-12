@@ -8,7 +8,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 // Телефония в рабочем месте (веха C6; ТЗ 19.14 "Карточка входящего звонка", CH-46, CH-47, CH-51; решение 0271).
 // Карточка читается от имени сотрудника по сигналу потока событий; разбор и звонок из обращения проверяет модуль hdh.
 
-const LINE = { roles: ['agent_l1', 'agent_l2', 'care', 'admin'] as ('agent_l1' | 'agent_l2' | 'care' | 'admin')[] };
+const LINE = { roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as ('agent_l1' | 'agent_l2' | 'care' | 'admin' | 'sales')[] };
 
 // Карточка звонка читается обычным запросом GET /api/agent/call-card, а не действием сервера (план IMP2, решение 3).
 export type { CallCardView } from '@/modules/hdh/api/call-card-http';

@@ -12,7 +12,7 @@ import { endpointsByIdTx } from './webhooks';
 // при выполнении даёт отказ действия с кодом, а не сбой.
 
 /** Сотрудники, которые ведут обращения: исполнителем становится только такой (ТЗ 5.2: не product). */
-export const WRITER_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin'];
+export const WRITER_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'];
 
 /**
  * Действия со ссылками, которых нет в справочниках. Путь отказа: actions.<номер>.<поле>. Адрес вебхука должен быть

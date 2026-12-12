@@ -1,6 +1,6 @@
 import { stripInvisible } from '@/modules/hdc/pref';
 import { findInText } from './checks';
-import { CAPTION_MAX, type SolutionDoc, VIDEO_TITLE_MAX } from './doc-schema';
+import { CAPTION_MAX, type SolutionDoc, TAB_TITLE_MAX, VIDEO_TITLE_MAX } from './doc-schema';
 
 // Перевод решения (ТЗ FR-SOL-06, 18, UX-W-06, поправка 101; план M5, задача 6, решение 9). Чистые функции без базы.
 //
@@ -61,6 +61,14 @@ function textSlots(doc: SolutionDoc): Slot[] {
         const [summary, ...rest] = (node.content ?? []) as Node[];
         const inline = summary?.content?.[0] as Inline | undefined;
         if (id && inline?.type === 'text' && inline.text && inline.text.trim() !== '') out.push({ id: `${id}.summary`, text: inline.text, set: (text) => (inline.text = text) });
+        rest.forEach((child) => child && typeof child === 'object' && walk(child));
+        return;
+      }
+      // EXT1-4b (решение 0345): название вкладки отдельным куском.
+      case 'tab': {
+        const [title, ...rest] = (node.content ?? []) as Node[];
+        const inline = title?.content?.[0] as Inline | undefined;
+        if (id && inline?.type === 'text' && inline.text && inline.text.trim() !== '') out.push({ id: `${id}.title`, text: inline.text, set: (text) => (inline.text = text.slice(0, TAB_TITLE_MAX)) });
         rest.forEach((child) => child && typeof child === 'object' && walk(child));
         return;
       }
@@ -158,7 +166,7 @@ function collect(content: { title: string; doc: SolutionDoc }) {
       texts.push(extra);
       if (step >= 0) stepNumbers[step]!.push(...numbersOf(extra));
     }
-    if (node.type === 'detailsSummary') {
+    if (node.type === 'detailsSummary' || node.type === 'tabTitle') {
       texts.push((node.content ?? []).map((child) => (child as Inline).text ?? '').join(''));
       return;
     }

@@ -42,7 +42,7 @@ export async function acceptTriage(ctx: StaffContext, input: unknown): Promise<{
   const moduleOk = moduleValue ? await isActiveModule(ctx.actor, moduleValue) : false;
 
   return withActor(ctx.actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, ctx.actor);
     const pending = await pendingTriageTx(tx, ticket.ticketId, fields);
     if (pending.length === 0) return { accepted: 0 };
     const [current] = await tx.select({ title: tickets.title }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1);

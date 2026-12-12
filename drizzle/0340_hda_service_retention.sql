@@ -48,7 +48,7 @@ GRANT DELETE ON hda_code_analysis_requests TO hub_app;
 CREATE POLICY hda_code_module_notes_owner_select ON hda_code_module_notes FOR SELECT TO hub_owner USING (true);
 COMMENT ON POLICY hda_code_module_notes_owner_select ON hda_code_module_notes IS 'Владелец читает строки для функции app.hda_code_scan_in_use (решение 0360)';
 
-CREATE FUNCTION app.hda_code_scan_in_use(p_scan uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS
+CREATE FUNCTION app.hda_code_scan_in_use(p_scan uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS
 $$
   SELECT EXISTS (SELECT 1 FROM public.hda_code_error_entries e WHERE e.scan_id = p_scan)
       OR EXISTS (SELECT 1 FROM public.hda_code_module_notes n WHERE n.scan_id = p_scan)

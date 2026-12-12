@@ -8,7 +8,7 @@
 
 SET LOCAL lock_timeout = '5s';
 
-CREATE FUNCTION app.hda_code_entry_terms_in(p_entry uuid, p_text text) RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS
+CREATE FUNCTION app.hda_code_entry_terms_in(p_entry uuid, p_text text) RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS
 $$
   WITH e AS (
     SELECT key, raised_in FROM public.hda_code_error_entries WHERE entry_id = p_entry AND app.kb_can_write()

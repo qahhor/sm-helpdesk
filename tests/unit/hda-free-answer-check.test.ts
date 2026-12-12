@@ -148,3 +148,35 @@ describe('обещания, эхо подсказки, язык, длина, р�
     expect(result.issues.filter((issue) => issue.kind === 'number')).toHaveLength(1);
   });
 });
+
+describe('миграция и вход модели (HG1-3)', () => {
+  test('миграция 0400 перечисляет все цели AI_PURPOSES в hda_runs_c1 без проверки, 0401 проверяет прежние строки', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { AI_PURPOSES } = await import('@/modules/hda/pref');
+    const sqlOf = (n: string) => readFileSync(`drizzle/${readdirSync('drizzle').find((file) => file.startsWith(`${n}_`))!}`, 'utf8');
+    const sql = sqlOf('0400');
+    expect(AI_PURPOSES.filter((purpose) => !sql.includes(`'${purpose}'`))).toEqual([]);
+    expect(sql).toMatch(/\)\) NOT VALID;/);
+    expect(sqlOf('0401')).toMatch(/VALIDATE CONSTRAINT hda_runs_c1/);
+  });
+
+  test('вход свободного ответа: источники с номерами, обращение без имён, почты и телефонов', async () => {
+    const { assembleFreeAnswerData } = await import('@/modules/hda/assemble');
+    const out = assembleFreeAnswerData({
+      title: 'Не сохраняется заказ',
+      description: 'Пишет Алишер Каримов, alisher@mail.uz, +998 90 123 45 67. Ромашка ООО',
+      clientMessages: [],
+      sources: [{ ref: 1, title: 'Остаток <склада>', text: 'Откройте «Склад».' }],
+      language: 'русский',
+      redaction: { clientNames: ['Алишер Каримов'], staffNames: [], orgTerms: ['Ромашка'] },
+    });
+    expect(out.data).toContain('Язык ответа: русский');
+    expect(out.data).toContain('<source ref="1">');
+    expect(out.data).not.toContain('<склада>');
+    for (const forbidden of ['Алишер', 'alisher@mail.uz', '123 45 67', 'Ромашка']) {
+      expect(out.data, forbidden).not.toContain(forbidden);
+      expect(out.ticketText, forbidden).not.toContain(forbidden);
+    }
+    expect(out.sources).toEqual([{ ref: 1, title: 'Остаток <склада>', text: 'Откройте «Склад».' }]);
+  });
+});

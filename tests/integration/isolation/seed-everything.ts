@@ -299,6 +299,8 @@ export async function seedEverything() {
   // Машинный перевод сообщения клиента для сотрудника (веха M5b, задача 9).
   await pools.root.query(`insert into hda_message_translations (org_id, ticket_id, message_id, locale, status, text, requested_by) values ($1, $2, $3, 'ru', 'ready', 'Отчёт не открывается', $4)`, [f.orgA.orgId, f.tickets.aOrg.ticketId, seedMessage, f.l1.userId]);
   await pools.root.query(`insert into hda_ticket_summaries (org_id, ticket_id, message_count, locale, status, summary, requested_by) values ($1, $2, 6, 'ru', 'ready', '{"asks": "Отчёт", "done": "", "open": []}', $3)`, [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId]);
+  // Свободный ответ режима "тень" (решение 0450, HG1-3): только сотрудникам.
+  await pools.root.query(`insert into hda_free_answers (org_id, ticket_id, run_id, mode, locale, status, answer_text, sources) values ($1, $2, $3, 'shadow', 'ru', 'passed', 'Откройте «Склад» [1].', '[{"ref": 1, "kind": "solution", "id": "00000000-0000-0000-0000-000000000000", "number": 1, "title": "Склад"}]')`, [f.orgA.orgId, f.tickets.aOrg.ticketId, triageRun]);
   await pools.root.query(`insert into hda_reply_translations (org_id, ticket_id, requested_by, from_locale, to_locale, source_text, status, result_text) values ($1, $2, $3, 'ru', 'uz', 'Перезапустите кассу.', 'ready', 'Kassani qayta işga tuşiring.')`, [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId]);
   await pools.root.query(
     `insert into hdt_message_originals (message_id, org_id, ticket_id, body, translated_to, reviewed_by) select message_id, org_id, ticket_id, 'Оригинал ответа', 'uz', $3 from hdt_ticket_messages where org_id = $1 and ticket_id = $2 limit 1`,

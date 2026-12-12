@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/locales';
 import { TezMark } from '@/ui/brand/TezMark';
-import { buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button-variants';
 import './globals.css';
 
 // Ошибка в корневой раскладке (проверка интерфейса, U6): Next.js заменяет ею весь документ, раскладки и её строк

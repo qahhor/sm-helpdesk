@@ -45,6 +45,8 @@ test('слой 2 не содержит своих цветов: только с�
   expect(theme).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
 });
 
-test('шрифт семейства Montserrat с запасными системными', () => {
-  expect(css).toMatch(/--font-sans:\s*"Montserrat", system-ui, sans-serif/);
+test('шрифт семейства Montserrat, на время загрузки запасной с его метриками, затем системные', () => {
+  // План TQ1, задача А (решение 0390): запасное начертание сразу за Montserrat, иначе текст при загрузке шрифта меняет
+  // ширину и страница сдвигается.
+  expect(css).toMatch(/--font-sans:\s*"Montserrat", "Montserrat Fallback", system-ui, sans-serif/);
 });

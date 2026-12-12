@@ -104,3 +104,44 @@ test('подпись меню группы в трёх языках', () => {
     expect(messages.agent.nav.sideMenu, locale).toBeTruthy();
   }
 });
+
+// --- U2-3б: подразделы страницы рядом с меню группы (вариант "колонкой рядом с меню") ---
+
+const { SectionNav } = await import('@/ui/components/SectionNav');
+const SUB = [
+  { key: 'work', title: 'Работа', items: [{ key: 'articles', href: '/agent/kb', label: 'Статьи' }, { key: 'tasks', href: '/agent/kb/tasks', label: 'Мои задачи' }] },
+  { key: 'manage', title: 'Управление', items: [{ key: 'spaces', href: '/agent/kb/spaces', label: 'Пространства' }] },
+];
+
+test('подразделы в оболочке: от 1024 до 1280 px строкой кнопок над содержимым, шире колонкой подпунктов', () => {
+  const out = html(
+    <SectionNav label="Разделы базы знаний" menuLabel="Раздел: Мои задачи" groups={SUB} current="tasks" chips>
+      <p>содержимое</p>
+    </SectionNav>,
+  );
+  // Три области с одной подписью: список ниже 1024, кнопки 1024-1279, колонка от 1280. Видна всегда одна.
+  expect((out.match(/<nav aria-label="Разделы базы знаний"/g) ?? []).length).toBe(3);
+  expect(out).toMatch(/<nav aria-label="Разделы базы знаний" data-sub-chips="" class="[^"]*hidden[^"]*laptop:flex[^"]*desktop:hidden/);
+  expect(out).toMatch(/<nav aria-label="Разделы базы знаний" class="[^"]*hidden[^"]*desktop:block/);
+  expect(out).toContain('desktop:flex-row');
+  // Кнопка текущего подраздела тёмная, как Segmented; в колонке текущий с чертой в начале строки.
+  expect(out).toMatch(/<a href="\/agent\/kb\/tasks" aria-current="page" class="[^"]*bg-foreground[^"]*text-card/);
+  expect(out).toMatch(/<a href="\/agent\/kb\/tasks" aria-current="page" class="[^"]*border-primary/);
+});
+
+test('подразделы вне оболочки (настройки): колонка от 1024 px, без строки кнопок', () => {
+  const out = html(
+    <SectionNav label="Разделы настроек" menuLabel="Раздел: Теги" groups={SUB} current="tasks">
+      <p>форма</p>
+    </SectionNav>,
+  );
+  expect(out).not.toContain('data-sub-chips');
+  expect(out).toMatch(/<nav aria-label="Разделы настроек" class="[^"]*hidden[^"]*laptop:block/);
+  expect(out).toContain('laptop:flex-row');
+});
+
+test('база знаний и показатели передают chips, настройки нет', () => {
+  expect(readFileSync('src/app/[locale]/(agent)/agent/kb/section-nav.ts', 'utf8')).toContain('chips: true');
+  expect(readFileSync('src/app/[locale]/(agent)/agent/metrics/_view/MetricsShell.tsx', 'utf8')).toMatch(/<SectionNav[^>]*chips/);
+  expect(readFileSync('src/ui/components/SettingsLayout.tsx', 'utf8')).not.toContain('chips');
+});

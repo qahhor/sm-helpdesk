@@ -16,5 +16,6 @@ export async function kbSectionNav(staff: StaffContext, current: KbNavKey, space
     title: t(`groups.${group.key}`),
     items: group.items.map((item) => ({ ...item, label: t(`items.${item.key}`) })),
   }));
-  return { groups, current, label: t('label'), menuLabel: t('menu', { name: t(`items.${current}`) }) };
+  // chips: страницы базы знаний в оболочке с меню группы (план U2, шаг U2-3б; решение 0353).
+  return { groups, current, label: t('label'), menuLabel: t('menu', { name: t(`items.${current}`) }), chips: true };
 }

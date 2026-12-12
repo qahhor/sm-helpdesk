@@ -23,7 +23,7 @@ import { orgTabHref, orgTabItems, orgTabOf, orgTabsFor } from './tabs';
 export const generateMetadata = localizedTitle('agent.orgs.title');
 
 const ERRORS = new Set(['stale_session', 'forbidden', 'not_found', 'invalid_input', 'already_member', 'rate_limited', 'phone_taken', 'phone_invalid']);
-const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'chatEnabled', 'chatDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared']);
+const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'chatEnabled', 'chatDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared', 'smartupSaved']);
 /** Итог действий с доменами почты: свои тексты в orgs.domains. */
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;

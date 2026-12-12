@@ -92,6 +92,8 @@ export const SEMANTIC_STRONG_DISTANCE = 0.25;
 export const TRIGRAM_MIN_SIMILARITY = 0.5;
 /** Прибавка за совпадение модуля: множитель к оценке (решение 17). */
 export const MODULE_BOOST = 1.1;
+/** Множитель статей модулей Smartup организации клиента в выдаче справки (план EXT1-4, KX-1, решение 0344). */
+export const ORG_MODULE_BOOST = 1.1;
 /** Не больше трёх решений в подсказке (FR-SOL-08). */
 export const SUGGEST_MAX = 3;
 /** Сколько показанных решений помнит строка исходов сессии формы (ограничение hdk_deflection_events_c5, миграция 0077). */

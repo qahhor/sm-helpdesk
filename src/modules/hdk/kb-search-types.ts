@@ -53,6 +53,9 @@ export type KbArticleHit = {
   section?: string | null;
   /** Когда опубликована копия, которую видит читатель ("обновлено" в строке выдачи, макет 18.9). Выдача поиска. */
   updatedOn?: Date;
+  /** Версия Smartup копии (product_version) и пометка для клиента (план EXT1-4, KX-1, решение 0344). Выдача поиска. */
+  productVersion?: string | null;
+  versionFit?: 'yours' | 'newer' | null;
 };
 
 /**

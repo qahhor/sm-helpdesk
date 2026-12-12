@@ -78,6 +78,9 @@ export type OrgRow = {
   contractEndsOn: string | null;
   /** Чат с поддержкой включён организации (решение 0304). */
   isChatEnabled: boolean;
+  /** Модули и версия Smartup организации (решение 0344): справка под клиента. */
+  smartupModuleIds: string[];
+  smartupVersion: string | null;
   state: 'active' | 'passive';
   /** Вид: client или служебная service (миграция 0035). */
   kind: 'client' | 'service';
@@ -97,6 +100,8 @@ const orgColumns = {
   contractEndsOn: organizations.contractEndsOn,
   aiConsentRef: organizations.aiConsentRef,
   isChatEnabled: organizations.isChatEnabled,
+  smartupModuleIds: organizations.smartupModuleIds,
+  smartupVersion: organizations.smartupVersion,
   state: organizations.state,
   memberCount: sql<number>`(select count(*)::int from hdu_memberships m where m.org_id = ${organizations.orgId} and m.state = 'active')`,
 };
@@ -280,6 +285,69 @@ export async function chatEnabledOrgIdsOf(actor: SystemActor, orgIds: readonly s
       .where(and(inArray(organizations.orgId, [...orgIds]), eq(organizations.isChatEnabled, true))),
   );
   return new Set(rows.map((row) => row.orgId));
+}
+
+export type OrgSmartupInput = { orgId: string; moduleIds: string[]; version: string | null };
+/** Модули и версия Smartup организации (решение 0344). */
+export type OrgSmartup = { moduleIds: string[]; version: string | null };
+
+/**
+ * Модули и версия Smartup организации (решение 0344) в транзакции вызывающего под ролью hub_auth: изменение и журнал
+ * org.smartup_saved вместе. Строку меняют только care и admin (политика RLS миграции 0007). Прежнее значение: ни записи,
+ * ни журнала. Нет организации или она служебная: false. Модули уже проверены по справочнику вызывающим.
+ */
+export async function setOrgSmartupTx(tx: Tx, actor: StaffActor, input: OrgSmartupInput): Promise<boolean> {
+  void actor;
+  const current = (
+    await tx
+      .select({ moduleIds: organizations.smartupModuleIds, version: organizations.smartupVersion, kind: organizations.kind })
+      .from(organizations)
+      .where(eq(organizations.orgId, input.orgId))
+      .limit(1)
+      .for('update')
+  )[0];
+  if (!current || current.kind !== 'client') return false;
+  const before = [...current.moduleIds].sort();
+  const after = [...new Set(input.moduleIds)].sort();
+  if (before.join() === after.join() && current.version === input.version) return true;
+  const changed = await tx
+    .update(organizations)
+    .set({ smartupModuleIds: after, smartupVersion: input.version })
+    .where(eq(organizations.orgId, input.orgId))
+    .returning({ orgId: organizations.orgId });
+  if (changed.length === 0) return false;
+  await writeAudit(tx, {
+    action: 'org.smartup_saved',
+    objectType: 'organization',
+    objectId: input.orgId,
+    orgId: input.orgId,
+    diff: {
+      added: after.filter((id) => !before.includes(id)),
+      removed: before.filter((id) => !after.includes(id)),
+      version: { from: current.version, to: input.version },
+    },
+  });
+  return true;
+}
+
+/** То же своей транзакцией от имени сотрудника. */
+export async function setOrgSmartupOf(actor: StaffActor, input: OrgSmartupInput, check: (tx: Tx, ids: string[]) => Promise<boolean>): Promise<'saved' | 'not_found' | 'bad_module'> {
+  return withIdentity(actor, async (tx) => {
+    if (!(await check(tx, input.moduleIds))) return 'bad_module';
+    return (await setOrgSmartupTx(tx, actor, input)) ? 'saved' : 'not_found';
+  });
+}
+
+/** Модули и версия Smartup своей организации клиента. Организация только из актора; строку отдаёт политика RLS. */
+export async function orgSmartupOf(actor: ClientActor): Promise<OrgSmartup> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ moduleIds: organizations.smartupModuleIds, version: organizations.smartupVersion })
+      .from(organizations)
+      .where(eq(organizations.orgId, actor.orgId))
+      .limit(1),
+  );
+  return rows[0] ?? { moduleIds: [], version: null };
 }
 
 /** memberNames: имена всех участников организации, и тех, кто в переписке не писал (0057, I3s). */

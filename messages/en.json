@@ -1173,7 +1173,8 @@
         "phoneSaved": "The phone number is saved.",
         "phoneCleared": "The phone number is removed.",
         "chatEnabled": "Chat with support is on.",
-        "chatDisabled": "Chat with support is off."
+        "chatDisabled": "Chat with support is off.",
+        "smartupSaved": "Smartup modules and version saved."
       },
       "settingsTitle": "Organization settings",
       "categoryLabel": "Client category",
@@ -1260,7 +1261,20 @@
       },
       "info": "Details",
       "ticketsCaption": "Tickets of the organization, newest first",
-      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here."
+      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here.",
+      "smartup": {
+        "title": "Client's Smartup",
+        "text": "Smartup modules and version the organization uses. Help in the cabinet and widget shows articles for these modules first and marks whether an article fits the client's version.",
+        "modules": "Modules",
+        "noModules": "The module list is empty.",
+        "hint": "From tickets of the last {days} days: {list}.",
+        "hintItem": "{name} ({count})",
+        "hintNone": "No module was set in the organization's tickets in the last {days} days.",
+        "version": "Smartup version",
+        "versionPlaceholder": "5.12",
+        "versionHint": "As in help articles: 5.12 or 5.12.3. Leave empty if the version is unknown.",
+        "save": "Save"
+      }
     },
     "settings": {
       "title": "Settings",
@@ -1735,7 +1749,8 @@
             "ai_consent_recorded": "AI processing consent recorded",
             "ai_disabled": "AI processing turned off for the organization",
             "contract_end_set": "Contract end date changed",
-            "chat_changed": "Chat with support turned on or off"
+            "chat_changed": "Chat with support turned on or off",
+            "smartup_saved": "Organization's Smartup modules and version changed"
           },
           "member": {
             "joined": "Member added",
@@ -8741,7 +8756,11 @@
             "other": "Found {n} articles."
           }
         },
-        "updated": "updated {date}"
+        "updated": "updated {date}",
+        "version": {
+          "yours": "For your version",
+          "newer": "For version {version}"
+        }
       }
     },
     "answer": {

@@ -45,6 +45,8 @@ export type SearchResultsLabels = {
   articles: string;
   /** Шаблон "обновлено {date}" строки выдачи. */
   updated: string;
+  /** Пометка версии Smartup для клиента (решение 0344): "Для вашей версии" и шаблон "Для версии {version}". */
+  version?: { yours: string; newer: string };
   empty: { title: string; text: string };
   /** note: "Нужен вход в кабинет Smartup" под кнопкой посетителя открытой справки. */
   ask: { title: string; button: string; note: string };
@@ -99,7 +101,7 @@ export function updatedLabel(iso: string, locale: Locale, template: string, time
 }
 
 /** Строка выдачи (макет 18.9): заголовок, "коротко", раздел и дата обновления копии. */
-export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedded }: { card: KbCard; href: string; locale: Locale; timeZone?: string; labels: Pick<SearchResultsLabels, 'updated'>; onOpen?: () => void; embedded?: boolean }) {
+export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedded }: { card: KbCard; href: string; locale: Locale; timeZone?: string; labels: Pick<SearchResultsLabels, 'updated' | 'version'>; onOpen?: () => void; embedded?: boolean }) {
   const lang = card.locale !== locale ? card.locale : undefined;
   return (
     <ReaderLink
@@ -117,8 +119,13 @@ export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedd
           {card.summary}
         </span>
       )}
-      {(card.section || card.updatedOn) && (
+      {(card.section || card.updatedOn || (card.versionFit && labels.version)) && (
         <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground" data-testid="kb-search-row-meta">
+          {card.versionFit && labels.version && (
+            <span data-testid="kb-search-row-version" data-fit={card.versionFit}>
+              {card.versionFit === 'yours' ? labels.version.yours : labels.version.newer.replace('{version}', card.productVersion ?? '')}
+            </span>
+          )}
           {card.section && (
             <span className="wrap-anywhere" lang={lang}>
               {card.section}

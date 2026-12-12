@@ -7132,7 +7132,9 @@
           "codeBlock": "код ошибка текст ошибки code",
           "details": "сворачиваемый подробнее спойлер details",
           "articleLink": "ссылка статья link article",
-          "reusableBlock": "повторно используемый блок фрагмент reusable"
+          "reusableBlock": "повторно используемый блок фрагмент reusable",
+          "tabs": "вкладки табы tabs windows android вариант",
+          "columns": "колонки столбцы columns рядом сравнение"
         },
         "view": {
           "articleUnavailable": "Статья недоступна",
@@ -7151,7 +7153,12 @@
           "published": "Опубликован: {languages}",
           "notPublished": "Ещё не опубликован",
           "emptyHint": "Блок можно вставить, если он действует и его аудитория не уже аудитории статьи."
-        }
+        },
+        "tabs": "Вкладки",
+        "columns": "Колонки",
+        "addTab": "Добавить вкладку",
+        "removeTab": "Убрать вкладку",
+        "tabTitle": "Название вкладки"
       },
       "paste": {
         "dropped": "Изображений не вставлено: {count}. Загрузите их файлом.",

@@ -14,7 +14,7 @@ import Text from '@tiptap/extension-text';
 import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { CALLOUT_TONES, CAPTION_MAX, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
+import { CALLOUT_TONES, CAPTION_MAX, COLUMNS_MAX, COLUMNS_MIN, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId, TABS_MAX, TABS_MIN } from '@/modules/hdk/api/doc-rules';
 import { type GlossaryConfig, GlossaryHighlight } from './glossary-highlight';
 import { InternalCopy } from './internal-copy';
 import { PendingSelection } from './pending-selection';
@@ -44,6 +44,14 @@ declare module '@tiptap/core' {
       toggleCodeBlock: () => ReturnType;
       /** Веха K1: сворачиваемый блок с заголовком и пустым абзацем после текущего блока. */
       insertDetails: () => ReturnType;
+      /** EXT1-4b: блок из двух вкладок с пустыми названиями после текущего блока. */
+      insertTabs: () => ReturnType;
+      /** EXT1-4b: ещё одна вкладка после текущей (не больше TABS_MAX). */
+      addTab: () => ReturnType;
+      /** EXT1-4b: убрать текущую вкладку (не меньше TABS_MIN). */
+      removeTab: () => ReturnType;
+      /** EXT1-4b: две или три колонки после текущего блока. */
+      insertColumns: (count: number) => ReturnType;
     };
   }
 }
@@ -337,12 +345,148 @@ const Details = Node.create({
   },
 });
 
+// EXT1-4b (решение 0345): вкладки и колонки. В редакторе вкладки идут одна под другой с названием над содержимым,
+// колонки рядом (на узком экране одна под другой); переключение вкладок только у читателя. Содержимое: обычные блоки
+// без заголовков и вложенных контейнеров, как в схеме документа (paneBody).
+const PANE_BODY = '(paragraph | bulletList | orderedList | step | callout | image | table | codeBlock)+';
+
+function createTabTitle(labels: NodeLabels | undefined) {
+  return Node.create({
+    name: 'tabTitle',
+    content: 'text*',
+    marks: '',
+    defining: true,
+    isolating: true,
+    parseHTML() {
+      return [{ tag: 'div[data-tab-title]' }];
+    },
+    renderHTML({ HTMLAttributes }) {
+      // Подсказка пустого названия рисуется стилем (editor.css) из атрибута, в документ не попадает.
+      return ['div', mergeAttributes({ 'data-tab-title': '', 'data-placeholder': labels?.tabTitle ?? '', class: 'doc-tab-title' }, HTMLAttributes), 0];
+    },
+  });
+}
+
+const Tab = Node.create({
+  name: 'tab',
+  content: `tabTitle ${PANE_BODY}`,
+  defining: true,
+  isolating: true,
+  parseHTML() {
+    return [{ tag: 'div[data-tab]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-tab': '', class: 'doc-tab' }, HTMLAttributes), 0];
+  },
+});
+
+const emptyTab = () => ({ type: 'tab', content: [{ type: 'tabTitle' }, { type: 'paragraph' }] });
+
+/** Позиция и узел ближайшего предка вида name вокруг выделения. */
+function ancestor(state: EditorState, name: string): { pos: number; depth: number } | null {
+  const { $from } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) if ($from.node(depth).type.name === name) return { pos: $from.before(depth), depth };
+  return null;
+}
+
+const Tabs = Node.create({
+  name: 'tabs',
+  group: 'block',
+  content: `tab{${TABS_MIN},${TABS_MAX}}`,
+  defining: true,
+  parseHTML() {
+    // Только разметка самого редактора: вкладки чужой страницы при вставке остаются текстом.
+    return [{ tag: 'div[data-tabs]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-tabs': '', class: 'doc-tabs' }, HTMLAttributes), 0];
+  },
+  addCommands() {
+    return {
+      insertTabs:
+        () =>
+        ({ commands }) =>
+          commands.insertContent({ type: 'tabs', content: [emptyTab(), emptyTab()] }),
+      addTab:
+        () =>
+        ({ state, tr, dispatch }) => {
+          const tabs = ancestor(state, 'tabs');
+          const tab = ancestor(state, 'tab');
+          if (!tabs || !tab) return false;
+          const node = state.doc.nodeAt(tabs.pos);
+          if (!node || node.childCount >= TABS_MAX) return false;
+          if (dispatch) {
+            const after = tab.pos + state.doc.nodeAt(tab.pos)!.nodeSize;
+            tr.insert(after, state.schema.nodeFromJSON(emptyTab()));
+            tr.setSelection(TextSelection.near(tr.doc.resolve(after + 2)));
+          }
+          return true;
+        },
+      removeTab:
+        () =>
+        ({ state, tr, dispatch }) => {
+          const tabs = ancestor(state, 'tabs');
+          const tab = ancestor(state, 'tab');
+          if (!tabs || !tab) return false;
+          const node = state.doc.nodeAt(tabs.pos);
+          if (!node || node.childCount <= TABS_MIN) return false;
+          if (dispatch) {
+            const size = state.doc.nodeAt(tab.pos)!.nodeSize;
+            tr.delete(tab.pos, tab.pos + size);
+            // Курсор в конец соседней вкладки слева (у первой вкладки в начало следующей), а не за блок вкладок.
+            const first = tab.pos === tabs.pos + 1;
+            tr.setSelection(first ? TextSelection.near(tr.doc.resolve(tab.pos + 1), 1) : TextSelection.near(tr.doc.resolve(tab.pos - 1), -1));
+          }
+          return true;
+        },
+    };
+  },
+});
+
+const Column = Node.create({
+  name: 'column',
+  content: PANE_BODY,
+  defining: true,
+  isolating: true,
+  parseHTML() {
+    return [{ tag: 'div[data-column]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-column': '', class: 'doc-column' }, HTMLAttributes), 0];
+  },
+});
+
+const Columns = Node.create({
+  name: 'columns',
+  group: 'block',
+  content: `column{${COLUMNS_MIN},${COLUMNS_MAX}}`,
+  defining: true,
+  parseHTML() {
+    return [{ tag: 'div[data-columns]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-columns': '', class: 'doc-columns' }, HTMLAttributes), 0];
+  },
+  addCommands() {
+    return {
+      insertColumns:
+        (count) =>
+        ({ commands }) => {
+          const n = Math.min(COLUMNS_MAX, Math.max(COLUMNS_MIN, Math.trunc(count)));
+          return commands.insertContent({ type: 'columns', content: Array.from({ length: n }, () => ({ type: 'column', content: [{ type: 'paragraph' }] })) });
+        },
+    };
+  },
+});
+
 /** Подписи узлов без текста в документе (видео, ссылка на статью, повторно используемый блок) для показа в редакторе. */
 export type NodeLabels = {
   video: string;
   articleLink: (articleNumber: number) => string;
   reusable: string;
   reusableOpen: string;
+  /** EXT1-4b: подсказка пустого названия вкладки. */
+  tabTitle?: string;
   /** Название блока и адрес его страницы; блок не виден: null. */
   reusableBlock: (blockId: string) => { name: string; href: string } | null;
 };
@@ -478,6 +622,12 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     CodeBlock,
     Details,
     DetailsSummary,
+    // EXT1-4b: вкладки и колонки.
+    Tabs,
+    Tab,
+    createTabTitle(options.nodeLabels),
+    Columns,
+    Column,
     createVideo(options.nodeLabels),
     createArticleLink(options.nodeLabels),
     ...(options.extra ?? []),

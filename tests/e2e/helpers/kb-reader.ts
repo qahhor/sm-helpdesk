@@ -33,7 +33,8 @@ async function inTx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   }
 }
 
-export type KbSpace = 'help' | 'clients' | 'internal';
+/** Пространства по умолчанию и открытые пространства отдельных справок (EXT1-4d), созданные kbHelpSite. */
+export type KbSpace = 'help' | 'clients' | 'internal' | (string & {});
 export type KbSection = { sectionId: string; number: number; slug: string; ref: string };
 export type KbArticle = { articleId: string; number: number; slug: string; ref: string; title: string };
 
@@ -121,7 +122,7 @@ export type KbArticleOptions = {
 /** Статья с опубликованными копиями (или архивная, без копий). */
 export async function kbArticle(options: KbArticleOptions): Promise<KbArticle> {
   const space = options.space ?? 'help';
-  const audience = options.audience ?? (space === 'internal' ? 'internal' : space === 'help' ? 'public' : 'clients');
+  const audience = options.audience ?? (space === 'internal' ? 'internal' : space === 'clients' ? 'clients' : 'public');
   const type = options.type ?? 'solution';
   const copies = options.copies ?? { ru: options.title };
   const doc = JSON.stringify({ version: 1, blocks: options.blocks ?? [paragraph(`Текст статьи ${options.title}`)] });
@@ -169,6 +170,27 @@ export async function kbArticle(options: KbArticleOptions): Promise<KbArticle> {
     }
     return { articleId: a.article_id, number: Number(a.number), slug, ref: `${a.number}-${slug}`, title: options.title };
   });
+}
+
+/**
+ * Открытое пространство с отдельной справкой (EXT1-4d, решение 0347): уровни ролей как у Справки, адрес справки равен
+ * адресу пространства через дефис. Строки под суперпользователем, как статьи выше: проверяются страницы, а не экран.
+ */
+export async function kbHelpSite(name: string, accent = 'teal'): Promise<{ space: string; code: string; name: string }> {
+  const mark = runMark();
+  const space = `e2e_site_${mark}`;
+  const code = `site-${mark}`;
+  await inTx(async (db) => {
+    const { rows } = await db.query<{ space_id: string }>(
+      `insert into hdk_spaces (code, max_audience, approval_policy, position) values ($1, 'public', '{"steps": 1, "self_publish": true}', 90) returning space_id`,
+      [space],
+    );
+    const spaceId = rows[0]!.space_id;
+    await db.query(`insert into hdk_space_translations (space_id, locale, name) values ($1, 'ru', $2), ($1, 'en', $2), ($1, 'uz', $2)`, [spaceId, name]);
+    await db.query(`insert into hdk_space_members (space_id, role, level) select $1, role, level from hdk_space_members where user_id is null and space_id = (select space_id from hdk_spaces where code = 'help')`, [spaceId]);
+    await db.query(`insert into hdk_help_sites (space_id, code, accent) values ($1, $2, $3)`, [spaceId, code, accent]);
+  });
+  return { space, code, name };
 }
 
 /** Комментарий клиента организации ACME Trade к статье в нужном состоянии (опубликованный ставится без модератора). */

@@ -259,6 +259,8 @@ export async function seedEverything() {
   // Запрос подсказки без результата (план W6, решение 17): без пользователя и организации.
   // Отметка распределения по разделам модулей (решение 0199): её видит только система.
   await pools.root.query(`insert into hdk_space_distributions (space_id) select space_id from hdk_spaces where code = 'clients'`);
+  // Отдельные справки (EXT1-4d): у открытого, клиентского и внутреннего пространства, чтобы проверка видела все три.
+  await pools.root.query(`insert into hdk_help_sites (space_id, code) select space_id, 'iso-' || code from hdk_spaces where code in ('help', 'clients', 'internal')`);
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
   // Прежний адрес справки (веха K3, миграция 0182): строку видит только система.
   await pools.root.query(`insert into hdk_redirects (from_path, to_path) values ('/kb/old/page', '/kb')`);

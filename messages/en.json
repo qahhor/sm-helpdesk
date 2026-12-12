@@ -2083,7 +2083,8 @@
             "import_finished": "Knowledge base import finished",
             "import_interrupted": "Knowledge base import interrupted",
             "import_item_processed": "Import material processed",
-            "media_imported": "Image quarantine entry created"
+            "media_imported": "Image quarantine entry created",
+            "help_site_changed": "Space help site changed"
           },
           "channel": {
             "account_created": "Channel connected",
@@ -3714,7 +3715,10 @@
           "edit": "Profile",
           "editOf": "Profile of channel {name}",
           "summary": "{purpose}, {queue}",
-          "aiOff": "AI off"
+          "aiOff": "AI off",
+          "helpSite": "Help site",
+          "helpSiteMain": "Main help",
+          "helpSiteHint": "The chat bot searches and answers only from this help site."
         }
       },
       "groups": {
@@ -6476,6 +6480,38 @@
             "conflict_space": "The space has already changed: refresh the page."
           },
           "reauth": "Sign in again"
+        },
+        "helpSite": {
+          "title": "Separate help site",
+          "intro": "A space can be shown as a separate help site, for example for partners: its own home page, search and AI answer over its articles only, its own sitemap and llms.txt. Article addresses do not change.",
+          "needPublic": "A separate help site is available when the space is visible to everyone, including visitors who are not signed in. Change the audience above.",
+          "code": "Help site address",
+          "codeHint": "Latin letters, starting with a letter: 2 to 30 characters, letters, digits and hyphen. The home page will be at an address like {example}.",
+          "accent": "Band colour",
+          "accents": {
+            "brand": "Brand",
+            "blue": "Blue",
+            "green": "Green",
+            "orange": "Orange",
+            "purple": "Purple",
+            "teal": "Teal"
+          },
+          "address": "Help site home:",
+          "create": "Make a separate help site",
+          "save": "Save help site",
+          "remove": "Remove help site",
+          "reauth": "Sign in again",
+          "done": {
+            "saved": "The separate help site is saved and recorded in the audit log.",
+            "removed": "The separate help site is removed: the space articles are back in the main help."
+          },
+          "errors": {
+            "taken": "This address is already used by another help site: nothing was saved.",
+            "forbidden": "Only the space manager can change this.",
+            "stale_session": "Sign in again to make this change.",
+            "invalid_input": "Check the address and colour: nothing was saved. The space must be visible to everyone.",
+            "not_found": "Not found: the page may have changed. Refresh it."
+          }
         }
       },
       "tasks": {
@@ -9014,7 +9050,10 @@
       "copied": "Link to section copied"
     },
     "toHome": "Smartup Help: home",
-    "nav": "Help sections"
+    "nav": "Help sections",
+    "site": {
+      "lead": "Guides and answers for {name}."
+    }
   },
   "kbFeedback": {
     "question": "Was this article helpful?",

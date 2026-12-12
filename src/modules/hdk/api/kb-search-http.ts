@@ -6,7 +6,7 @@ import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { hasBearer, withEmbedRequest } from '@/modules/hdu/api/embed';
 import { HdkError } from '../error';
 import type { KbArticleHit } from '../kb-search-types';
-import { KB_SEARCH_ZONES } from '../pref';
+import { HELP_SITE_CODE_PATTERN, KB_SEARCH_ZONES } from '../pref';
 import { KB_SEARCH_QUERY_MAX, KB_SEARCH_QUERY_MIN, KB_SEARCH_RATE, KB_SUGGEST_RATE, type KbSearchResult, type KbTitleSuggestion, searchKb, suggestTitles } from './kb-search';
 import { publicSearchKb, publicSuggestTitles } from './public';
 import { logSearch } from './search-log';
@@ -34,6 +34,8 @@ const query = z.strictObject({
   locale: z.enum(LOCALES),
   zone: z.enum(KB_SEARCH_ZONES),
   mode: z.enum(MODES).optional(),
+  // Отдельная справка (EXT1-4d, решение 0347): только с zone=site, поиск внутри её пространства.
+  site: z.string().regex(HELP_SITE_CODE_PATTERN).optional(),
 });
 type Query = z.infer<typeof query>;
 
@@ -42,7 +44,7 @@ function readQuery(request: Request): Query | null {
   const raw: Record<string, string | string[]> = {};
   for (const [key, value] of new URL(request.url).searchParams) raw[key] = key in raw ? [raw[key]!, value].flat() : value;
   const parsed = query.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  return parsed.success && (!parsed.data.site || parsed.data.zone === 'site') ? parsed.data : null;
 }
 
 /**
@@ -104,8 +106,9 @@ export async function handleKbSearchRequest(request: Request, deps: KbSearchDeps
       // Только адрес посетителя для счётчика (в ключе его хеш; IPv6 по сети /64) и функции public.ts. Сессия не читается.
       const over = await limited(ipRateKey(`kb-${mode}:ip`, request.headers), mode);
       if (over) return over;
-      if (mode === 'suggest') return suggested(await publicSuggestTitles({ prefix: input.q, locale: input.locale }));
-      return searched(await publicSearchKb({ text: input.q, locale: input.locale }), input);
+      const site = input.site ? { site: input.site } : {};
+      if (mode === 'suggest') return suggested(await publicSuggestTitles({ prefix: input.q, locale: input.locale, ...site }));
+      return searched(await publicSearchKb({ text: input.q, locale: input.locale, ...site }), input);
     }
     if (input.zone === 'widget') return await withEmbedRequest(request, (ctx) => forClient(ctx, input, mode));
     // Кабинет: запрос с токеном виджета сюда не принимается, как у остальных обработчиков по сессии.

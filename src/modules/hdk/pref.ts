@@ -473,3 +473,9 @@ export const ATTENTION_AFTER_READING_PERCENT = 20;
 export const ATTENTION_NO_VIEWS_DAYS = 180;
 /** Строк в списке не больше этого. */
 export const ATTENTION_LIST_MAX = 200;
+
+/** Адрес отдельной справки (EXT1-4d, миграция 0327, ограничение hdk_help_sites_c1): от двух знаков, без занятых слов. */
+export const HELP_SITE_CODE_PATTERN = /^(?!(?:search|releases|feed)$)[a-z][a-z0-9-]{1,29}$/;
+/** Цвет полосы отдельной справки: только из списка цветов токенов (раздел 8.11 ТЗ; ограничение hdk_help_sites_c2). */
+export const HELP_SITE_ACCENTS = ['brand', 'blue', 'green', 'orange', 'purple', 'teal'] as const;
+export type HelpSiteAccent = (typeof HELP_SITE_ACCENTS)[number];

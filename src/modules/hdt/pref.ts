@@ -121,6 +121,25 @@ export type ScanStatus = (typeof SCAN_STATUSES)[number];
 export const CSAT_REASONS = ['slow', 'not_solved', 'unclear', 'other'] as const;
 export type CsatReason = (typeof CSAT_REASONS)[number];
 
+/**
+ * Опрос NPS (план SQ1, шаг SQ1-1; решение 0421). Окно опроса: участника спрашивают не чаще раза в NPS_WINDOW_DAYS
+ * дней и не раньше NPS_FIRST_AFTER_DAYS дней после вступления в организацию. "Спросить позже" откладывает опрос на
+ * NPS_POSTPONE_DAYS дней; откладывание номер NPS_POSTPONE_MAX закрывает окно без ответа (skipped).
+ */
+export const NPS_STATES = ['postponed', 'skipped', 'answered'] as const;
+export type NpsState = (typeof NPS_STATES)[number];
+export const NPS_CHANNELS = ['portal', 'email'] as const;
+export type NpsChannel = (typeof NPS_CHANNELS)[number];
+export const NPS_WINDOW_DAYS = 90;
+export const NPS_FIRST_AFTER_DAYS = 30;
+export const NPS_POSTPONE_DAYS = 14;
+export const NPS_POSTPONE_MAX = 2;
+export const NPS_COMMENT_MAX = 2000;
+export const NPS_REVIEW_MAX = 2000;
+/** Группы NPS по оценке: 9-10 сторонники, 7-8 нейтральные, 0-6 критики. */
+export const NPS_GROUPS = ['promoter', 'passive', 'detractor'] as const;
+export type NpsGroup = (typeof NPS_GROUPS)[number];
+
 /** Какие загрузки можно прикрепить к сообщению: отклонённые и заражённые нельзя (решение 0027). */
 export const ATTACHABLE_SCAN_STATUSES: readonly ScanStatus[] = ['pending', 'clean'];
 

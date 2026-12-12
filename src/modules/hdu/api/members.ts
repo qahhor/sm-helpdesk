@@ -1,9 +1,12 @@
 import 'server-only';
+import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
+import type { Tx } from '@/db/client';
 import { changeMemberRoleTx, changeMemberState, findOrgMember, findVerifiedEmails, type MemberKey, pageOrgMembers } from '../core/members';
 import { HduError } from '../error';
 import { parseInput, uuidInput } from '../input';
-import { CLIENT_ROLES, type ClientRole, ORG_MANAGER_ROLES, type MembershipSource, RECORD_STATES, type RecordState } from '../pref';
+import { CLIENT_ROLES, type ClientRole, ORG_MANAGER_ROLES, type MembershipSource, RECORD_STATES, type RecordState, SERVICE_ORG_ID } from '../pref';
+import { memberships, organizations } from '../schema';
 import { manageScope, type OrgScope, requireHumanStaff } from './scope';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
 
@@ -127,4 +130,18 @@ export async function changeMemberRole(ctx: StaffContext, input: unknown, now: D
   const parsed = roleInput.safeParse(input);
   if (!parsed.success) throw new HduError('invalid_input');
   await changeMemberRoleTx(ctx.actor, parsed.data.orgId, parsed.data.userId, parsed.data.role);
+}
+
+/**
+ * С какого момента участник состоит в организации-клиенте (опрос NPS, план SQ1, решение 0421). В транзакции клиента:
+ * политика отдаёт ему участников своей организации. Отключённое членство, служебная организация и не клиент: null.
+ */
+export async function memberSinceTx(tx: Tx, orgId: string, userId: string): Promise<Date | null> {
+  const [row] = await tx
+    .select({ since: memberships.createdOn })
+    .from(memberships)
+    .innerJoin(organizations, eq(organizations.orgId, memberships.orgId))
+    .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId), eq(memberships.state, 'active'), eq(organizations.kind, 'client'), ne(organizations.orgId, SERVICE_ORG_ID)))
+    .limit(1);
+  return row?.since ?? null;
 }

@@ -398,6 +398,9 @@ export async function seedEverything() {
     [forAll, foreign, later],
   );
   await pools.root.query(`insert into hdp_announcement_dismissals (user_id, announcement_id) values ($1, $2)`, [f.aUser.userId, forAll]);
+  // Опрос NPS (план SQ1, решение 0421): ответ клиента А и отложенный опрос клиента Б.
+  await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, score, channel, answered_on) values ($1, $2, 'answered', 9, 'portal', now())`, [f.orgA.orgId, f.aUser.userId]);
+  await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, postpone_count, postponed_until) values ($1, $2, 'postponed', 1, now() + interval '14 days')`, [f.orgB.orgId, f.bUser.userId]);
   // Рассылка по показанной проблеме (веха M5c, задача 5).
   await pools.root.query(`insert into hdp_broadcasts (problem_id, author_id, kind, source_locale, body) values ($1, $2, 'update', 'ru', '{"ru": "Исправляем"}')`, [shownProblem, f.adminStaff.userId]);
   // AI-сотрудник (веха M8b, задача 1): учётная запись agent_bot, основной токен, строка журнала вызовов и сводка.

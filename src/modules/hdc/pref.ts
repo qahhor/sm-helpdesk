@@ -201,6 +201,8 @@ export const AUDIT_ACTIONS = [
   // Показатели (веха M8): выгрузка CSV и заметка руководителя о разборе низкой оценки.
   'metrics.exported',
   'ticket.csat_reviewed',
+  // Опрос NPS (план SQ1, решение 0421): заметка о разборе ответа критика.
+  'nps.reviewed',
   // AI-помощник (веха M5b): передача сотруднику, кнопки клиента под ответом помощника.
   'ticket.ai_handoff',
   'ticket.ai_feedback',
@@ -446,6 +448,7 @@ export const AUDIT_OBJECT_TYPES = [
   'kb_reusable_block', 'kb_media', 'kb_gap', 'kb_glossary_term', 'kb_export', 'kb_import', 'kb_import_item', 'kb_release',
   'idea', 'idea_attachment', 'idea_comment', 'idea_cycle',
   'problem', 'known_problem', 'announcement',
+  'nps_response',
 ] as const;
 
 export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];

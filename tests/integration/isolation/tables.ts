@@ -452,6 +452,9 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdt_ticket_messages: { client: 'own-org', app: ['insert'] },
   hdt_ticket_events: { client: 'own-org', app: ['insert'] },
   hdt_ticket_watchers: { client: 'own-user', app: ['insert', 'delete'] },
+  // Опрос NPS (план SQ1, решение 0421, миграция 0370): клиент видит и пишет только свои окна опроса, сотрудники читают
+  // все, заметку о разборе пишут Customer Care и администратор; строки не удаляются.
+  hdt_nps_responses: { client: 'own-user', app: IU },
   // Теги на обращении (веха M8): ставит и снимает сотрудник с правом записи и система, клиент не видит.
   hdt_ticket_tags: { client: 'none', app: ['insert', 'delete'] },
   hdt_attachments: { client: 'own-org', app: IUD },

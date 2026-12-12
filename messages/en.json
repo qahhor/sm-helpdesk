@@ -2066,7 +2066,9 @@
             "connect_refused": "Telegram bot connection refused: privacy mode is off",
             "group_refused": "Telegram group link refused: the bot has admin rights",
             "secrets_saved": "Channel secrets saved (values are not logged)",
-            "primary_set": "Primary channel account chosen"
+            "primary_set": "Primary channel account chosen",
+            "profile_saved": "Channel profile changed (purpose, queue, AI answer)",
+            "origins_saved": "Website chat site addresses changed"
           },
           "audit": {
             "exported": "Audit log exported to CSV"

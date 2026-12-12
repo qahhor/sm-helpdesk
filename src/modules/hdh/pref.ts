@@ -16,6 +16,12 @@ export type MessagingKind = (typeof MESSAGING_KINDS)[number];
 export const ACCOUNT_SECRET_NAMES = ['token', 'webhook_secret', 'app_secret', 'verify_token', 'api_key'] as const;
 export type AccountSecretName = (typeof ACCOUNT_SECRET_NAMES)[number];
 
+/** Назначение аккаунта канала (план EXT1-3, решение 0341): выбирает приветствие и подпись для сотрудника. */
+export const ACCOUNT_PURPOSES = ['support', 'sales', 'partners'] as const;
+export type AccountPurpose = (typeof ACCOUNT_PURPOSES)[number];
+/** Адресов сайтов у одного виджета не больше. */
+export const WIDGET_ORIGINS_MAX = 20;
+
 export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 

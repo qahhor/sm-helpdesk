@@ -6,6 +6,7 @@ import {
   type ClientPrefs,
   listNotificationsTx,
   markReadTx,
+  markTicketNoticesReadTx,
   notifyTx,
   type NotificationRow,
   openNotificationTx,
@@ -42,6 +43,11 @@ export async function listNotifications(actor: PersonActor, input: { before?: st
 
 export async function markRead(actor: PersonActor, input: string[] | 'all'): Promise<void> {
   await markReadTx(actor, input === 'all' ? 'all' : ids.parse(input));
+}
+
+/** Свои уведомления об обращении прочитаны: обращение открыто в приложении Smartup (план MOB1, задача 2). */
+export async function markTicketNoticesRead(actor: PersonActor, ticketNumber: number): Promise<void> {
+  await markTicketNoticesReadTx(actor, z.number().int().positive().parse(ticketNumber));
 }
 
 export async function openNotification(actor: PersonActor, id: unknown): Promise<NotificationRow | null> {

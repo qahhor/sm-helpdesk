@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/ui/components/button';
@@ -8,7 +8,8 @@ import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { FormError, revealError } from '@/ui/components/FormError';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft, useTypedBeforeHydration } from '@/ui/drafts';
+import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft } from '@/ui/drafts';
+import { useTypedBeforeHydration } from '@/ui/typed-early';
 import { replyAction, type ReplyState } from './actions';
 import { useChatTyping } from '@/ui/chat/ChatBar';
 import { portalRequest } from '@/ui/chat/PortalChatBar';
@@ -51,7 +52,7 @@ export function ReplyForm(props: ReplyProps) {
   // Поля пересоздаются только ради черновика и только если клиент ещё не начал печатать (план TQ1, задача В; решение
   // 0390, как форма нового обращения в решении 0228): набранное до загрузки скриптов не стирается.
   const [typedEarly, setTypedEarly] = useState(false);
-  const onEarlyInput = useCallback(() => setTypedEarly(true), []);
+  const onEarlyInput = () => setTypedEarly(true);
   const restored = hydrated && !typedEarly && draft !== null;
   return (
     <Fields
@@ -82,17 +83,10 @@ function Fields({
   const [state, action, pending] = useActionState(replyAction, INITIAL);
   const [body, setBody] = useState(draft?.body ?? '');
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  useTypedBeforeHydration(
-    fieldRef,
-    !hydrated,
-    useCallback(
-      (typed: string) => {
-        setBody(typed);
-        onEarlyInput();
-      },
-      [onEarlyInput],
-    ),
-  );
+  useTypedBeforeHydration(fieldRef, !hydrated, (typed) => {
+    setBody(typed);
+    onEarlyInput();
+  });
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
   // Файлы сообщения живого чата: только в памяти страницы, на устройство уходит один текст (решение 0277).

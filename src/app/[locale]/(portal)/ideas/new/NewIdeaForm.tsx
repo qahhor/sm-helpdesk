@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { submitKept } from '@/ui/submit-kept';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -10,7 +10,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
-import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft, useTypedBeforeHydration } from '@/ui/drafts';
+import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft } from '@/ui/drafts';
+import { useTypedBeforeHydration } from '@/ui/typed-early';
 import { type NewIdeaState, submitIdeaAction } from './actions';
 import { type SimilarLabels, SimilarIdeas } from './SimilarIdeas';
 
@@ -60,7 +61,7 @@ export function NewIdeaForm(props: Props) {
   // После гидратации поля пересоздаются уже с черновиком, но только если он есть и клиент ещё не начал печатать
   // (план TQ1, задача В; решение 0390): набранное до загрузки скриптов не стирается.
   const [typedEarly, setTypedEarly] = useState(false);
-  const onEarlyInput = useCallback(() => setTypedEarly(true), []);
+  const onEarlyInput = () => setTypedEarly(true);
   const restored = hydrated && !typedEarly && draft !== null;
   return <Fields key={restored ? 'client' : 'server'} {...props} draftKey={key} hydrated={hydrated} draft={restored ? draft : null} onEarlyInput={onEarlyInput} />;
 }
@@ -83,22 +84,14 @@ function Fields({
   const [body, setBody] = useState(draft?.body ?? '');
   const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const keepTitle = useCallback(
-    (typed: string) => {
-      setTitle(typed);
-      onEarlyInput();
-    },
-    [onEarlyInput],
-  );
-  const keepBody = useCallback(
-    (typed: string) => {
-      setBody(typed);
-      onEarlyInput();
-    },
-    [onEarlyInput],
-  );
-  useTypedBeforeHydration(titleRef, !hydrated, keepTitle);
-  useTypedBeforeHydration(bodyRef, !hydrated, keepBody);
+  useTypedBeforeHydration(titleRef, !hydrated, (typed) => {
+    setTitle(typed);
+    onEarlyInput();
+  });
+  useTypedBeforeHydration(bodyRef, !hydrated, (typed) => {
+    setBody(typed);
+    onEarlyInput();
+  });
   const [moduleId, setModuleId] = useState(draft?.moduleId ?? '');
   const [uploading, setUploading] = useState(false);
   // Предупреждение относится к отправленному тексту: правка текста его снимает.

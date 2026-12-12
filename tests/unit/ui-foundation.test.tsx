@@ -129,11 +129,11 @@ test('PageHeader: путь "Группа / Раздел / Объект", пос�
 });
 
 test('PageHeader: кнопки не зависят от длины заголовка (план TQ1, задача Б; решение 0390)', () => {
-  // Заголовок растёт и переносится сам (основа 20rem), блок кнопок не сжимается: при любой длине темы и до загрузки
+  // Заголовок растёт и переносится сам (основа 8rem), блок кнопок не сжимается: при любой длине темы и до загрузки
   // шрифта кнопки стоят справа от заголовка на ноутбуке и под ним на телефоне, а не перескакивают между строками.
   const out = html(<PageHeader title="SUP-1042 Длинная тема обращения" action={<button type="button">Взять себе</button>} />);
   const title = /<h1 class="([^"]*)"/.exec(out)?.[1] ?? '';
-  expect(title.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'basis-80', 'min-w-0']));
+  expect(title.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'basis-32', 'min-w-0']));
   expect(out).toMatch(/<div class="[^"]*\bshrink-0\b[^"]*"><button type="button">Взять себе/);
 });
 

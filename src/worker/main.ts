@@ -36,6 +36,7 @@ import { collectGaps } from '@/modules/hdk/api/gaps';
 import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
+import { cleanupAiRuns } from '@/modules/hda/api/runs';
 import { cleanupAnswers } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
@@ -618,6 +619,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('host_marks', 'отметки ресурсов серверов старше 7 суток', () => cleanupHostMarks(system)),
       // Журнал аудита хранится 3 года (ТЗ 14.6, решение владельца 24.11.2026).
       step('audit', 'записи журнала аудита старше 3 лет', () => cleanupAudit(system)),
+      // Журнал вызовов AI хранится 13 месяцев, неразобранная отметка "неверно" до разбора (план DB1; решение 0334).
+      step('ai_runs', 'вызовы AI старше 13 месяцев', () => cleanupAiRuns(system)),
     ]);
   }));
   if (opts.schedules !== false) for (const s of SCHEDULES) await boss.schedule(s.name, s.cron, null, { tz: s.tz });

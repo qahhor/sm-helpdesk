@@ -268,7 +268,9 @@ export async function saveChannelProfileAction(form: FormData): Promise<void> {
   const locale = await getLocale();
   let outcome = 'done=profile';
   try {
-    await saveChannelProfile(staff, { accountId: text(form, 'accountId'), purpose: text(form, 'purpose'), queue: text(form, 'queue'), aiEnabled: form.get('aiEnabled') === 'on' });
+    // Справка чата сайта (EXT1-4d): поле есть только у чата на сайте; пусто, общая справка.
+    const site = form.has('helpSiteId') ? text(form, 'helpSiteId') : '';
+    await saveChannelProfile(staff, { accountId: text(form, 'accountId'), purpose: text(form, 'purpose'), queue: text(form, 'queue'), aiEnabled: form.get('aiEnabled') === 'on', helpSiteId: site || null });
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }

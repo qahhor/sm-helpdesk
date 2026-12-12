@@ -227,6 +227,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '(public)/sitemap-ru.xml', path: '/sitemap-ru.xml', who: 'guest' },
   { route: '(public)/sitemap-uz.xml', path: '/sitemap-uz.xml', who: 'guest' },
   { route: '(public)/sitemap-en.xml', path: '/sitemap-en.xml', who: 'guest' },
+  { route: '(public)/sites/[code]/sitemap.xml', path: '/sites/no-such-site/sitemap.xml', who: 'guest' },
+  { route: '(public)/sites/[code]/llms.txt', path: '/sites/no-such-site/llms.txt', who: 'guest' },
   { route: '[locale]/(public)/kb/a/[ref]/markdown', path: '/ru/kb/a/{publicRef}.md', who: 'guest' },
   { route: `${A}/ideas/[number]/files/[id]`, path: `/ru/agent/ideas/{idea}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/metrics/export`, path: '/ru/agent/metrics/export', who: 'admin' },

@@ -8,6 +8,7 @@ const SCOPE = [/^src\/env\.ts$/, /^src\/db\/[^/]+\.ts$/, /^src\/modules\/[^/]+\/
 
 /** Файлы папок api/ и core/ без `import 'server-only'`: путь и причина. */
 export const SERVER_ONLY_EXCEPTIONS = new Map([
+  ['src/modules/hdk/api/coedit-merge.ts', 'чистое слияние черновика по блокам и хеши блоков (решение 0346); импортирует клиентский компонент SolutionWorkspace'],
   ['src/modules/hdk/api/constants.ts', 'чистые константы и правила длины полей базы знаний; импортирует клиентский компонент SectionEditPanel'],
   ['src/modules/hdk/api/doc-rules.ts', 'чистые правила документа и разбор адреса видео; импортирует клиентский компонент VideoPlayer'],
   ['src/modules/hdk/api/glossary-rules.ts', 'чистые правила глоссария и поиск терминов в тексте; импортирует подсветка редактора SolutionEditor'],

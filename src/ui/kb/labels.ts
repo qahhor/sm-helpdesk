@@ -29,6 +29,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     sections: { label: t('sections'), all: t('allSections') },
     // Шаблоны с {date} и {n}: значения подставляет браузер (число и дата известны только там).
     updated: t.raw('updated') as string,
+    version: { yours: t('version.yours'), newer: t.raw('version.newer') as string },
     empty: { title: t('empty.title'), text: t('empty.text') },
     ask: { title: t('ask.title'), button: t('ask.button'), note: t('ask.note') },
     thinking: { title: a('thinking.title'), hint: a('thinking.hint') },

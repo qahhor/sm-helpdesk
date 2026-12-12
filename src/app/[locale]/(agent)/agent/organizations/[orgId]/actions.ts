@@ -7,6 +7,7 @@ import { forgetPersonCallTraces } from '@/modules/hdh/api/recordings';
 import { anonymizeIdeaAuthor } from '@/modules/hdi/api/anonymize';
 import { anonymizeCommentAuthor } from '@/modules/hdk/api/comments';
 import { setMemberPhone } from '@/modules/hdu/api/phones';
+import { listActiveModules } from '@/modules/hdr/api';
 import { isHdtError, setPilotOrg } from '@/modules/hdt/api';
 import {
   addOrgDomain,
@@ -21,6 +22,7 @@ import {
   setOrgAiProcessing,
   setOrgChat,
   setOrgContractEnd,
+  setOrgSmartup,
   type StaffContext,
   updateOrganization,
 } from '@/modules/hdu/api';
@@ -105,6 +107,21 @@ export async function setOrgAiAction(formData: FormData): Promise<void> {
 export async function setOrgChatAction(formData: FormData): Promise<void> {
   const enabled = formData.get('enabled') === 'true';
   await run(formData, (staff, orgId) => setOrgChat(staff, { orgId, enabled }), enabled ? 'chatEnabled' : 'chatDisabled', SETTINGS);
+}
+
+/** Модули и версия Smartup организации (план EXT1-4, KX-1, решение 0344): care и admin со свежим входом. */
+export async function setOrgSmartupAction(formData: FormData): Promise<void> {
+  const moduleIds = formData.getAll('moduleIds').filter((v): v is string => typeof v === 'string');
+  const version = formData.get('version');
+  await run(
+    formData,
+    async (staff, orgId) => {
+      const active = (await listActiveModules(staff.actor, 'ru')).map((m) => m.moduleId);
+      await setOrgSmartup(staff, { orgId, moduleIds, version: typeof version === 'string' ? version.trim() : '' }, active);
+    },
+    'smartupSaved',
+    SETTINGS,
+  );
 }
 
 /** Дата окончания договора (ТЗ 14.6; волна 7, T2): администратор со свежим входом. Пустое поле снимает дату. */

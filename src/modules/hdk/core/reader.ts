@@ -269,8 +269,9 @@ function pathTo(tree: Tree, sectionId: string): SectionNode[] {
 }
 
 /** Главная: пространства и разделы верхнего уровня со счётчиками видимых актору копий на языке и по цепочке языков. */
-export async function homeTx(tx: Tx, locale: Locale): Promise<ReaderHome> {
-  const tree = await treeTx(tx, locale);
+export async function homeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<ReaderHome> {
+  // onlySpaceId: главная отдельной справки (EXT1-4d, решение 0347), разделы только её пространства.
+  const tree = await treeTx(tx, locale, onlySpaceId);
   return {
     spaces: tree.spaces.map((space) => ({ code: space.code, name: space.name, description: space.description, sections: sectionCards(tree.childrenOf(space.spaceId, null)), articleCount: space.total })),
   };

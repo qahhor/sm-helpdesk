@@ -5,7 +5,7 @@ import { clientCtx, staffCtx } from './helpers/auth';
 import { enableChat, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
-// Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0440): полоса чата получает время ожидания и
+// Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0460): полоса чата получает время ожидания и
 // порог настройки; настройку меняет только администратор, с записью в журнал.
 
 let f: Fixture;

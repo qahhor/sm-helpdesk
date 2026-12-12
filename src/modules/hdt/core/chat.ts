@@ -133,7 +133,7 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date, opts: { wit
 
 export type ChatMessageRow = { messageId: string; authorType: 'client' | 'staff' | 'ai' | 'system'; mine: boolean; body: string; aiPayload: unknown; createdOn: Date; files: number };
 /**
- * awaitingSince (план GAME1, решение 0440): время последнего сообщения клиента, если после него нет ответа сотрудника
+ * awaitingSince (план GAME1, решение 0460): время последнего сообщения клиента, если после него нет ответа сотрудника
  * или Теза; первое сообщение чата - описание обращения. Автоответы и системные строки ответом не считаются.
  */
 export type ChatTicketRow = { ticketId: string; number: number; mode: 'async' | 'live'; status: string; aiState: string; assigned: boolean; queue: string; priority: string; firstResponseDueOn: Date | null; firstRespondedOn: Date | null; awaitingSince: Date | null };

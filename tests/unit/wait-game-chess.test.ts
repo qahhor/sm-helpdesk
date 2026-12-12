@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { attacked, bestDefence, botMove, forcesMate, inCheck, legalMoves, makeMove, mateKeys, parseFen, type Position, START_FEN, statusOf, toFen } from '@/ui/chat/wait-game/chess';
 import { CHESS_PUZZLES } from '@/ui/chat/wait-game/chess-puzzles';
 
-// Правила шахмат мини-игры (план GAME1, раздел 8; решение 0441). Число позиций по глубине (perft) сверяется с
+// Правила шахмат мини-игры (план GAME1, раздел 8; решение 0461). Число позиций по глубине (perft) сверяется с
 // известными значениями: так проверяются все правила разом, включая рокировку, взятие на проходе и превращение.
 
 const at = (fen: string): Position => {

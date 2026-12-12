@@ -6,7 +6,7 @@ import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { saveWaitGameAction } from './actions';
 
-// Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0440): включение и порог в секундах. По
+// Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0460): включение и порог в секундах. По
 // умолчанию выключено. Изменение пишется в журнал (settings.changed), нужен свежий вход администратора.
 
 export async function WaitGameForm({ value }: { value: WaitGame }) {

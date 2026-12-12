@@ -90,7 +90,7 @@
   --hub-on-primary: #FFFFFF;
   /* Кнопка под указателем темнеет: с осветлением белый текст не проходит контраст */
   --hub-primary-hover: #036486;
-  /* Шахматы мини-игры в чате (решение 0441): доска в голубых тонах Smartup, фигуры белые и тёмно-синие (цвет шапки).
+  /* Шахматы мини-игры в чате (решение 0461): доска в голубых тонах Smartup, фигуры белые и тёмно-синие (цвет шапки).
      Белая фигура видна по тёмному контуру, поэтому цвет фигуры одинаков в обеих темах. */
   --hub-board-light: var(--sm-tint);
   --hub-board-dark: var(--sm-logo-sky);
@@ -217,7 +217,7 @@
   --color-label-teal-fg: var(--hub-label-teal-fg);
   --color-label-teal-bg: var(--hub-label-teal-bg);
 
-  /* Шахматная доска мини-игры (решение 0441) */
+  /* Шахматная доска мини-игры (решение 0461) */
   --color-board-light: var(--hub-board-light);
   --color-board-dark: var(--hub-board-dark);
   --color-board-last-light: var(--hub-board-last-light);

@@ -139,7 +139,7 @@ export async function saveTimingsAction(form: FormData): Promise<void> {
   );
 }
 
-/** Мини-игра при ожидании ответа в чате (план GAME1, решение 0440): включение и порог в секундах. */
+/** Мини-игра при ожидании ответа в чате (план GAME1, решение 0460): включение и порог в секундах. */
 export async function saveWaitGameAction(form: FormData): Promise<void> {
   await run((staff) => saveWaitGame(staff, { enabled: form.get('enabled') === 'on', seconds: text(form, 'seconds') }), 'waitGame');
 }

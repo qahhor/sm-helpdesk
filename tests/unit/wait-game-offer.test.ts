@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { offerDueAt, type WaitState } from '@/ui/chat/wait-game/offer';
 import { CAPACITY, parseShelves } from '@/ui/chat/wait-game/order-sort';
 
-// Когда предлагать игру (план GAME1, раздел 4; решение 0440): живой чат, последнее сообщение от клиента, Тез не
+// Когда предлагать игру (план GAME1, раздел 4; решение 0460): живой чат, последнее сообщение от клиента, Тез не
 // готовит ответ, игра включена в настройках портала. Срок отсчитывается от сообщения клиента.
 
 const base: NonNullable<WaitState> = {

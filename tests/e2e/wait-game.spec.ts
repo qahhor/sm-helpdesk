@@ -3,7 +3,7 @@ import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { blockThirdPartyCookies, enableChatForCompany, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
-// План GAME1 (решение 0440): мини-игра, пока клиент ждёт ответа в живом чате. Клиент пишет во вкладку "Чат" виджета
+// План GAME1 (решение 0460): мини-игра, пока клиент ждёт ответа в живом чате. Клиент пишет во вкладку "Чат" виджета
 // Smartup; через порог настройки в переписке приглашение, код игры до нажатия "Поиграть" не загружен, ход
 // переносит товар, ответ сотрудника ставит игру на паузу с кнопками "К ответу" и "Доиграть". Тест включает игру
 // для всего портала, поэтому идёт отдельным проектом после остальных (playwright.config.ts) и выключает её в конце.
@@ -59,7 +59,7 @@ test('GAME1: приглашение через порог, игра грузит
   await expect(game.locator('[data-wait-game-moves]')).toHaveAttribute('data-wait-game-moves', '1');
   await expect(shelves.nth(4)).not.toHaveAttribute('aria-label', /пусто/);
 
-  // Шахматы (решение 0441): свой кусок грузится только при выборе вкладки. Первая задача - мат в 1 ход (Лb5-b8).
+  // Шахматы (решение 0461): свой кусок грузится только при выборе вкладки. Первая задача - мат в 1 ход (Лb5-b8).
   const beforeChess = chunks.length;
   await game.getByRole('button', { name: 'Шахматы' }).click();
   const board = game.getByRole('group', { name: 'Шахматная доска, белые внизу' });

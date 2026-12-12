@@ -244,7 +244,7 @@ export type ChatView = {
     working: boolean;
     dueOn: string | null;
     responded: boolean;
-    /** Последнее сообщение клиента без ответа после него (план GAME1, решение 0440). */
+    /** Последнее сообщение клиента без ответа после него (план GAME1, решение 0460). */
     awaitingSince: string | null;
     /** Через сколько секунд ожидания предложить мини-игру; null: выключено или сейчас не к месту. */
     waitGameAfter: number | null;

@@ -14,7 +14,7 @@ import { WaitGame } from './wait-game/WaitGame';
 // Общая для портала и виджета: запрос и заголовки потока задаёт страница (у виджета токен только в заголовке).
 // Состояние приходит лёгким запросом без сообщений (?state=1); сбой сети прежнее состояние не стирает.
 
-// Мини-игра при ожидании ответа (план GAME1, решение 0440): тексты передаёт страница; без них игра не предлагается.
+// Мини-игра при ожидании ответа (план GAME1, решение 0460): тексты передаёт страница; без них игра не предлагается.
 export type ChatBarLabels = { aiWithStaff: string; aiDue: string; waitingStaff: string; staffInChat: string; staffDue: string; async: string; typing: string; game?: WaitGameLabels };
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 

@@ -100,7 +100,7 @@ export async function savePickup(ctx: StaffContext, input: unknown): Promise<voi
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, PICKUP_SETTING, value));
 }
 
-// --- Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0440) ---
+// --- Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0460) ---
 
 export type WaitGame = { enabled: boolean; seconds: number };
 

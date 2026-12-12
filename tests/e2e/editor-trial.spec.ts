@@ -312,7 +312,18 @@ test('панель инструментов: подписи, клавиатур�
   for (const label of await buttons.evaluateAll((list) => list.map((b) => b.getAttribute('aria-label')))) expect(label).toBeTruthy();
   // Одна остановка Tab, дальше стрелки.
   await expect(toolbar.locator('button[tabindex="0"]')).toHaveCount(1);
-  await page.locator('.doc-editor p').first().dblclick();
+  // Двойной щелчок по самому слову "появляется", а не по середине абзаца: с оболочкой U2 (меню группы слева, решение
+  // 0382) колонка редактора шире, и середина абзаца приходится на пустое место после текста.
+  const word = await page.locator('.doc-editor p').first().evaluate((p) => {
+    const text = p.firstChild as Text;
+    const start = (text.textContent ?? '').indexOf('появляется');
+    const range = document.createRange();
+    range.setStart(text, start + 2);
+    range.setEnd(text, start + 3);
+    const box = range.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+  await page.mouse.dblclick(word.x, word.y);
   // Выделение слова двойным щелчком ProseMirror забирает из события selectionchange, а оно приходит отдельной
   // задачей после щелчка. Если фокус ушёл на панель раньше, редактор без фокуса это событие пропускает и
   // остаётся со старым курсором: "Жирный" ставит отметку для будущего ввода, кнопка нажата, а в документе

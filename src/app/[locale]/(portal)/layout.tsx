@@ -68,6 +68,7 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
           links={menuLinks.map(({ key, href }) => ({ href, label: menuLabels[key] }))}
           signOutLabel={t('common.userMenu.signOut')}
           signOut={signOutAction}
+          nameFrom="desktop"
         />
       }
     >

@@ -24,6 +24,7 @@ const policies = (table: string) =>
     )
     .then((r) => r.rows);
 const TABLES = ['hdk_error_signatures', 'hda_solution_candidates', 'hda_candidate_sources'] as const;
+const LATER_POLICIES = new Set(['hda_solution_candidates_system_delete_decided', 'hda_candidate_sources_system_delete']);
 
 test('migration 0170 moves signature and candidate policies from the role to the space level and writes an audit row', async () => {
   await dropMigratedObjects();
@@ -40,7 +41,8 @@ test('migration 0170 moves signature and candidate policies from the role to the
   // Имена, действия, роли базы и вид (разрешающая или ограничивающая) политик прежние: меняются только условия шести
   // политик сотрудника, и в них больше нет голой проверки роли.
   for (const table of TABLES) {
-    const after = await policies(table);
+    // Политики, добавленные позже 0170 своими миграциями: удаление системой по сроку (миграция 0340, решение 0360).
+    const after = (await policies(table)).filter((p) => !LATER_POLICIES.has(p.polname));
     const shape = (list: Awaited<ReturnType<typeof policies>>) => list.map((p) => [p.polname, p.polcmd, p.polpermissive, p.polroles]);
     expect(shape(after), table).toEqual(shape(before[table]!));
     const changed = after.filter((p, i) => p.q !== before[table]![i].q || p.c !== before[table]![i].c).map((p) => p.polname);

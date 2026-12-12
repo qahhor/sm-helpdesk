@@ -17,6 +17,8 @@ const serious = async (page: Page) =>
   (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
 
 test('администратор отправляет приглашение заново и отзывает его; таблица прав ролей', async ({ page, browser }) => {
+  // Сценарий длинный: вход, два письма, вторая вкладка и две проверки axe на странице сотрудников с меню раздела (U2-3).
+  test.setTimeout(60_000);
   const email = uniqueEmail('e2e-ux5');
   // Первое приглашение командой консоли: она печатает ссылку, письма нет.
   const firstLink = `/ru/staff/setup?token=${createStaffInvitation({ email, name: 'Приглашённый', role: 'agent_l1' })}`;

@@ -376,6 +376,7 @@ test('фильтры списка: на телефоне переключате�
   // Список под границей загрузки (решение 0306): содержимое сменяет заготовку чуть позже события load.
   await expect(page.locator('#filter-q')).toBeVisible();
   const searchBox = (await page.locator('#filter-q').boundingBox())!;
-  const scopeBox = (await page.locator('#filter-scope').boundingBox())!;
-  expect(searchBox.x).toBeLessThan(scopeBox.x);
+  // "Чьи обращения" с шага U2-5з переключатель над формой (план U2): следом за поиском идёт статус.
+  const statusBox = (await page.locator('#filter-status').boundingBox())!;
+  expect(searchBox.x).toBeLessThan(statusBox.x);
 });

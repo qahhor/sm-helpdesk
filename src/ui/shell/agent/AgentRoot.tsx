@@ -12,7 +12,8 @@ function subscribe(onChange: () => void) {
   return () => media.removeEventListener('change', onChange);
 }
 
-export function AgentRoot({ children }: { children: ReactNode }) {
+/** keyHints: подсказки клавиш видны (выключатель в профиле, план U2, шаг U2-4б). */
+export function AgentRoot({ children, keyHints = true }: { children: ReactNode; keyHints?: boolean }) {
   const compact = useSyncExternalStore(
     subscribe,
     () => window.matchMedia(COMPACT).matches,
@@ -22,6 +23,7 @@ export function AgentRoot({ children }: { children: ReactNode }) {
     <div
       data-zone="agent"
       data-layout={compact ? 'compact' : undefined}
+      data-key-hints={keyHints ? 'on' : 'off'}
       className="flex min-h-dvh flex-col bg-background text-base text-foreground"
     >
       {children}

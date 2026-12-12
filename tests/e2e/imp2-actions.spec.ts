@@ -2,6 +2,7 @@ import { type Browser, expect, type Page, type Request, test } from '@playwright
 import { dbRows } from './helpers/db';
 import { staffAccount, storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
+import { applyStatusNow } from './helpers/ticket-page';
 
 // Быстрые действия на странице обращения (план IMP2, решения 3 и 4). Служебные запросы страницы и оболочки рабочего
 // места (присутствие, отметка просмотра, активность, непрочитанные, карточка звонка) идут обычными запросами к
@@ -65,10 +66,36 @@ test('смена статуса: итог по ответу действия, з
   const menu = main(page).locator('[data-menu="status"]');
   await menu.locator('summary').click();
   await menu.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
+  // Смена статуса уходит через 8 с с "Отменить" (решение 0384): "Применить сейчас" отправляет сразу.
+  await expect(main(page).locator('[data-pending-action]')).toContainText('Статус изменится на «Ждём клиента» через 8 с.');
+  await applyStatusNow(page);
   await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible();
   await expect.poll(async () => (await dbRows<{ status: string }>(`select status from hdt_tickets where number = $1`, [number]))[0]?.status).toBe('waiting_customer');
   await expect(main(page).locator('[data-early-notice]')).toHaveCount(0);
   await expect(page.locator('[data-focus-notice]')).toBeFocused();
+});
+
+test('смена статуса: "Отменить" в течение 8 с, действие не уходит на сервер и статус прежний', async ({ page, browser }) => {
+  const number = await openTicket(browser, page, 'U2: отмена смены статуса');
+  await main(page).getByRole('button', { name: 'Взять себе' }).click();
+  await expect(main(page).locator('[data-assignee]')).toContainText(staffAccount('l1').name);
+  await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
+  const actions: string[] = [];
+  page.on('request', (request) => {
+    if (isAction(request)) actions.push(request.url());
+  });
+  const menu = main(page).locator('[data-menu="status"]');
+  await menu.locator('summary').click();
+  await menu.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
+  const pending = main(page).locator('[data-pending-action]');
+  await expect(pending).toContainText('Клиент получит уведомление после этого.');
+  await expect(pending.getByRole('button', { name: 'Отменить' })).toBeFocused();
+  await pending.getByRole('button', { name: 'Отменить' }).click();
+  await expect(main(page).locator('[data-pending-undone]')).toContainText('Смена статуса отменена.');
+  // Срок прошёл: запроса не было, статус прежний.
+  await page.waitForTimeout(9_000);
+  expect(actions).toHaveLength(0);
+  expect((await dbRows<{ status: string }>(`select status from hdt_tickets where number = $1`, [number]))[0]?.status).toBe('in_progress');
 });
 
 test('обращение уже взял другой: вместо итога сообщение об ошибке с именем коллеги', async ({ page, browser }) => {

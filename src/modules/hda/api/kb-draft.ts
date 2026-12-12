@@ -1,10 +1,11 @@
 import 'server-only';
 import * as z from 'zod';
-import type { StaffActor, SystemActor } from '@/db/with-actor';
+import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { stripQuote } from '@/modules/hdn/api/inbound';
 import { ticketSolutionSource } from '@/modules/hdt/api/solution-source';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleArticleDraftData, type DraftSourceBlock, type DraftTicket } from '../assemble-kb-draft';
+import { activeCutoffTx } from '../core/runs';
 import { type RunOutcome, runAi } from './run';
 
 export type { DraftSourceBlock } from '../assemble-kb-draft';
@@ -54,7 +55,8 @@ export type DraftSourceRef =
   | { kind: 'article' | 'release_note' | 'release'; title: string; summary: string; blocks: readonly DraftSourceBlock[] }
   | { kind: 'tickets'; ticketIds: readonly string[] };
 
-export type DraftRefusal = 'not_found' | 'not_resolved' | 'ai_disabled' | 'too_few' | 'too_many';
+// cutoff: у всех организаций-источников помощник отключён в этом месяце (план MR3, задача К); только у задачи системы.
+export type DraftRefusal = 'not_found' | 'not_resolved' | 'ai_disabled' | 'too_few' | 'too_many' | 'cutoff';
 export type DraftOutcome = RunOutcome<ArticleDraft> | { status: 'refused'; reason: DraftRefusal; numbers: number[] };
 
 /** Обращений в источнике (решение 17 плана K5; 14.3 ТЗ, решение 0245). */
@@ -123,11 +125,21 @@ export async function requestArticleDraft(
   system: SystemActor,
   input: { articleId: string; type: string; locale: string; source: DraftSourceRef },
 ): Promise<DraftOutcome> {
+  if (system.type !== 'system') throw new Error('hda: задача только для системы');
   let data: string;
   if (input.source.kind === 'tickets') {
     const checked = await checkDraftTickets(system, input.source.ticketIds.map((ticketId) => ({ ticketId })));
     if (!checked.ok) return { status: 'refused', reason: checked.reason, numbers: checked.numbers };
-    data = assembleArticleDraftData({ type: input.type, locale: input.locale, source: { kind: 'tickets', tickets: checked.tickets.map((t) => t.data) } });
+    // Вызов идёт без организации (orgId null), поэтому отключение организации по доле бюджета проверяется здесь: её
+    // обращения не идут во вход модели (план MR3, задача К). Если не осталось ни одного, черновик не пишется.
+    const cutOff = await withActor(system, async (tx) => {
+      const orgs = new Set<string>();
+      for (const orgId of new Set(checked.tickets.map((t) => t.orgId))) if (await activeCutoffTx(tx, orgId)) orgs.add(orgId);
+      return orgs;
+    });
+    const tickets = checked.tickets.filter((t) => !cutOff.has(t.orgId));
+    if (tickets.length === 0) return { status: 'refused', reason: 'cutoff', numbers: checked.tickets.map((t) => t.number) };
+    data = assembleArticleDraftData({ type: input.type, locale: input.locale, source: { kind: 'tickets', tickets: tickets.map((t) => t.data) } });
   } else {
     const { kind, title, summary, blocks } = input.source;
     data = assembleArticleDraftData({ type: input.type, locale: input.locale, source: { kind, title, summary, blocks } });

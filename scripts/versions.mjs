@@ -31,6 +31,23 @@ process.on('uncaughtException', (error) => {
   process.exit(1);
 });
 
+// Модели AI и версия API (разбор модуля hda, план MR3, задача Н): из кода, чтобы список не отставал.
+function aiModels() {
+  const pref = read('src/modules/hda/pref.ts');
+  const client = read('src/modules/hda/client/anthropic.ts');
+  const models = /export const AI_MODELS = \[([^\]]+)\]/.exec(pref)?.[1].match(/'[^']+'/g)?.map((m) => m.slice(1, -1)) ?? [];
+  const beta = /SERVER_FALLBACK_BETA = '([^']+)'/.exec(pref)?.[1];
+  const version = /ANTHROPIC_VERSION = '([^']+)'/.exec(client)?.[1];
+  if (models.length === 0 || !beta || !version) throw new Error('Модели AI: не найдены AI_MODELS, SERVER_FALLBACK_BETA или ANTHROPIC_VERSION');
+  return [
+    '| Что | Значение | Где задано |',
+    '|---|---|---|',
+    `| Модели (закрытый список) | ${models.map((m) => `\`${m}\``).join(', ')} | \`AI_MODELS\` в \`src/modules/hda/pref.ts\` |`,
+    `| Версия Messages API | \`${version}\` | \`ANTHROPIC_VERSION\` в \`src/modules/hda/client/anthropic.ts\` |`,
+    `| Бета запасного пути сервера | \`${beta}\` | \`SERVER_FALLBACK_BETA\` в \`src/modules/hda/pref.ts\` |`,
+  ].join('\n');
+}
+
 const table = (deps) => ['| Пакет | Версия | Лицензия |', '|---|---|---|', ...rows(deps)].join('\n');
 
 const text = `# Версии
@@ -45,6 +62,12 @@ const text = `# Версии
 | pnpm | ${pkg.packageManager.replace('pnpm@', '')} | \`packageManager\` в \`package.json\` |
 | PostgreSQL | 18 с расширениями pgvector и pg_trgm, образ \`pgvector/pgvector:pg18\` | \`compose.yaml\` |
 | Typesense | 30.2, образ \`typesense/typesense:30.2\` по digest (план W6) | \`compose.prod.yaml\`, \`tests/integration/setup/global-setup.ts\` |
+
+## Модели AI
+
+${aiModels()}
+
+Модели окружения \`AI_MODEL_FAST\` и \`AI_MODEL_QUALITY\` фоновый процесс сверяет с этим списком при запуске.
 
 ## Зависимости приложения
 

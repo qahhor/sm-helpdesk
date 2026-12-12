@@ -64,6 +64,51 @@ test('ошибочные часы, прямое удаление системо�
   expect(await remaining()).toEqual(['ret-half-year', 'ret-minute']);
 });
 
+/** Предложение разбора к вызову (план MR3, задача А): под суперпользователем без проверки ссылок на обращение. */
+async function suggestionFor(model: string, field: string): Promise<void> {
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    await client.query(
+      `insert into hda_triage_suggestions (org_id, ticket_id, run_id, field, value, created_on)
+       select gen_random_uuid(), gen_random_uuid(), run_id, $2, 'Заголовок', created_on from hda_runs where model = $1`,
+      [model, field],
+    );
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+const suggestions = () =>
+  pools.root
+    .query(`select r.model from hda_triage_suggestions s join hda_runs r using (run_id) where r.model like 'ret-%' order by r.model`)
+    .then((r) => r.rows.map((x) => x.model as string));
+
+test('MR3 А: предложения разбора старого вызова удаляются вместе с ним, очистка не падает на внешнем ключе', async () => {
+  const now = new Date();
+  const border = new Date(now);
+  border.setUTCMonth(border.getUTCMonth() - 13);
+  await runAt(new Date(border.getTime() - 10 * DAY_MS), 'ret-triage-old');
+  await runAt(new Date(border.getTime() + 10 * DAY_MS), 'ret-triage-young');
+  await runAt(new Date(border.getTime() - 10 * DAY_MS), 'ret-triage-flagged', true, false);
+  await suggestionFor('ret-triage-old', 'title');
+  await suggestionFor('ret-triage-old', 'summary');
+  await suggestionFor('ret-triage-young', 'title');
+  await suggestionFor('ret-triage-flagged', 'title');
+
+  expect(await cleanupAiRuns(SYSTEM, now)).toBe(1);
+  expect(await remaining()).toEqual(['ret-triage-flagged', 'ret-triage-young']);
+  expect(await suggestions()).toEqual(['ret-triage-flagged', 'ret-triage-young']);
+  // Сотрудник предложения не удаляет, система свежие тоже не удаляет.
+  expect((await asActor(pools.app, agentL1, (c) => c.query(`delete from hda_triage_suggestions`))).rowCount).toBe(0);
+  const young = `delete from hda_triage_suggestions where run_id in (select run_id from hda_runs where model = 'ret-triage-young')`;
+  expect((await asActor(pools.app, SYSTEM, (c) => c.query(young))).rowCount).toBe(0);
+});
+
 test('отклоняет вызов не от системы', async () => {
   await expect(cleanupAiRuns(agentL1 as unknown as SystemActor)).rejects.toThrow();
 });

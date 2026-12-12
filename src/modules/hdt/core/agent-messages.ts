@@ -6,7 +6,7 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, replyChannels } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import { ATTACHABLE_SCAN_STATUSES, DEVELOPMENT_ROLES, type PresenceMode, PRESENCE_TTL_SEC, type TicketStatus } from '../pref';
-import { attachments, mentions, replyDrafts, ticketMessages, ticketPresence, tickets } from '../schema';
+import { attachments, mentions, messageOriginals, replyDrafts, ticketMessages, ticketPresence, tickets } from '../schema';
 import { findMentions } from '../util';
 import { assertCanWrite, changeAssigneeTx, changeStatusTx, flushTicketTx, lockAgentTicket, markPickedUpTx, stageTicket } from './agent-actions';
 import { type ChangeSummary, changesSinceTx, hasChanges } from './changes';
@@ -28,6 +28,8 @@ export type StaffMessage = {
   seenVersion: Date;
   /** Канал ответа (веха C0, CH-11): диалог канала или null, "только портал". */
   channelThreadId?: string | null;
+  /** Проверенный сотрудником машинный перевод (CMP1-1, часть В): body это перевод, original текст до перевода. */
+  translation?: { original: string; locale: 'ru' | 'uz' | 'en'; mark: string } | null;
 };
 
 /** Отказ несёт версию: последнюю запись переписки и истории. С ней агент может отправить, уже зная, что изменилось. */
@@ -62,11 +64,22 @@ export async function postStaffMessageTx(
     if (ticket.mergedIntoId && !input.internal) throw new HdtError('merged');
     const changed = await changesSinceTx(tx, ticket.ticketId, input.seenVersion, actor.userId);
     if (hasChanges(changed)) return { ok: false, changed, version: await latestEntryTx(tx, ticket.ticketId) };
+    // Перевод ответа (CMP1-1, часть В; решение 0350): только на язык обращения; клиент получает перевод с пометкой о
+    // машинном переводе на своём языке, оригинал сотрудника ложится в hdt_message_originals и клиенту не виден.
+    const translation = input.internal ? null : (input.translation ?? null);
+    if (translation) {
+      const [own] = await tx.select({ locale: tickets.locale }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1);
+      if (own?.locale !== translation.locale) throw new HdtError('invalid_input');
+    }
+    const body = translation ? `${input.body}\n\n${translation.mark}` : input.body;
+    if (body.length > 20_000) throw new HdtError('invalid_input');
     const [message] = await tx
       .insert(ticketMessages)
-      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'staff', body: input.body, isInternal: input.internal })
+      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'staff', body, isInternal: input.internal })
       .returning({ messageId: ticketMessages.messageId });
     if (!message) throw new Error('hdt: сообщение не сохранено');
+    if (translation)
+      await tx.insert(messageOriginals).values({ messageId: message.messageId, orgId: ticket.orgId, ticketId: ticket.ticketId, body: translation.original, translatedTo: translation.locale, reviewedBy: actor.userId });
     if (input.attachmentIds.length > 0) {
       const attached = await tx
         .update(attachments)

@@ -7,6 +7,7 @@ import { alertsRunbookCheck } from './alerts-runbook.mjs';
 import { findMissingAudit, staleAuditExemptTables } from './audit-required.mjs';
 import { frCoverageCheck } from './fr-coverage.mjs';
 import { importCycleViolations, isCycleChecked } from './import-cycles.mjs';
+import { isModuleFile, modulePairViolations, PAIRS_FILE } from './module-pairs.mjs';
 import { guidesCheck } from './guides.mjs';
 import { securityDocsCheck } from './security-docs.mjs';
 import { definedBreakpoints, findArbitraryBreakpoints, findDeadBreakpoints } from './breakpoints.mjs';
@@ -58,11 +59,15 @@ const auditExemptUsed = new Set();
 // Файлы модулей для проверки циклов импорта: граф строится после обхода (план MR2, пункт Л; решение 0330).
 /** @type {{ path: string; text: string }[]} */
 const cycleFiles = [];
+// Файлы модулей для списка пар зависимостей (план MR3, решение 0360).
+/** @type {{ path: string; text: string }[]} */
+const moduleFiles = [];
 
 for (const path of listFiles()) {
   const text = readText(path);
   if (text === null) continue;
   if (isCycleChecked(path)) cycleFiles.push({ path, text });
+  if (isModuleFile(path)) moduleFiles.push({ path, text });
   if (isDashCheckedFile(path))
     for (const v of findDashes(text)) violations.push({ path, line: v.line, rule: `dash ${v.char}` });
   if (path.startsWith('src/')) {
@@ -85,6 +90,7 @@ for (const path of listFiles()) {
 }
 
 for (const v of importCycleViolations(cycleFiles, root)) violations.push(v);
+for (const v of modulePairViolations(moduleFiles, JSON.parse(readFileSync(resolve(root, PAIRS_FILE), 'utf8')))) violations.push(v);
 
 // Отдельные проверки: каждая возвращает строки с описанием нарушений.
 /** @type {{ name: string; run: () => string[] | Promise<string[]> }[]} */

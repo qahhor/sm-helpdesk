@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { callOk, e2eMcpClient, seedAgentForE2e } from './helpers/agent';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Раздел "Сводки" (веха M8b, задача 10; 8.12 "Сводки"; FR-AGT-04, 07): AI-сотрудник пишет сводку через сервер MCP,
 // сотрудник видит её в меню "Аналитика" с пометкой "не проверено", открывает карточку (текст обычным текстом) и
@@ -27,9 +28,7 @@ test('сводка AI-сотрудника: в списке с пометкой,
 
   await signInStaff(page, staffAccount('l1'));
   await page.goto('/ru/agent');
-  const nav = page.getByRole('navigation', { name: 'Разделы' });
-  await nav.getByRole('button', { name: 'Аналитика' }).click();
-  await page.getByRole('menuitem', { name: 'Сводки' }).click();
+  await openStaffSection(page, 'Аналитика', 'Сводки');
   await expect(page).toHaveURL(/\/ru\/agent\/digests$/);
   const row = main(page).locator(`tr[data-digest-row="${id}"]`);
   await expect(row).toContainText(title);

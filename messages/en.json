@@ -108,6 +108,11 @@
     "failed": "Couldn't save placements. Try again."
   },
   "common": {
+    "saveBar": {
+      "unsaved": "You have unsaved changes. They will be recorded in the audit log.",
+      "undo": "Discard",
+      "key": "save"
+    },
     "appName": "Smartup Hub",
     "language": {
       "self": "English",
@@ -379,7 +384,17 @@
         "limited": "Too many searches in a row. Wait a minute and try again. Search by request number is not limited.",
         "private": "Private",
         "filters": "Filters",
-        "reset": "Reset filters"
+        "reset": "Reset filters",
+        "columns": {
+          "number": "No.",
+          "title": "Subject",
+          "turn": "Whose turn",
+          "when": "Updated"
+        },
+        "turn": {
+          "client": "Your turn",
+          "support": "Support"
+        }
       },
       "page": {
         "copy": "Copy number {number}",
@@ -1035,6 +1050,9 @@
   "agent": {
     "nav": {
       "sections": "Sections",
+      "sideMenu": "Section menu",
+      "expand": "Expand menu",
+      "collapse": "Collapse menu",
       "settings": "Settings",
       "search": "Search and commands",
       "searchTitle": "Search and commands: Ctrl+K or F2",
@@ -2040,7 +2058,6 @@
             "policy_changed": "Space approval rule changed",
             "ai_visibility_changed": "AI staff access to a space changed",
             "review_period_changed": "Space article review period changed",
-            "help_site_changed": "Space help site changed",
             "role_levels_migrated": "Role levels moved to the stage 2 rights",
             "source_rights_migrated": "Rights to error signatures and candidates moved to the space level",
             "lock_handed_over": "Article draft handed over to another author",
@@ -2067,7 +2084,8 @@
             "import_finished": "Knowledge base import finished",
             "import_interrupted": "Knowledge base import interrupted",
             "import_item_processed": "Import material processed",
-            "media_imported": "Image quarantine entry created"
+            "media_imported": "Image quarantine entry created",
+            "help_site_changed": "Space help site changed"
           },
           "channel": {
             "account_created": "Channel connected",
@@ -3090,7 +3108,12 @@
           "cutOrg": "Cut off until the end of the month: {name}",
           "cutAll": "Assistant off for everyone until the end of the month",
           "cutPublic": "Help answers to visitors are off until the end of the month",
-          "lift": "Lift"
+          "lift": "Lift",
+          "liftTitle": "Lift the cutoff?",
+          "liftText": "The assistant will answer again and spend this month's budget. If spending reaches the limit again, the cutoff returns.",
+          "liftConfirm": "Lift the cutoff",
+          "liftCancel": "Cancel",
+          "liftClose": "Close"
         },
         "general": {
           "title": "Assistant",
@@ -3127,6 +3150,7 @@
           "solution_draft": "Solution draft",
           "translation": "Solution translation",
           "idea_translation": "Idea translation",
+          "idea_explanation": "Idea choice explanation",
           "message_translation": "Message translation",
           "thanks": "Thanks check",
           "problem_translation": "Known problem translation",
@@ -3136,7 +3160,9 @@
           "kb_answer_public": "Help answer for a visitor",
           "kb_quality": "Article quality check",
           "kb_article_draft": "Article draft",
-          "kb_release_draft": "Release item draft"
+          "kb_release_draft": "Release item draft",
+          "ticket_summary": "Conversation summary for staff",
+          "reply_translation": "Translation of a staff reply into the client language"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3165,7 +3191,12 @@
         "autoOff": {
           "title": "Turned off by the nightly check",
           "row": "{field}: {share} of {count} suggestions accepted this month",
-          "lift": "Turn on again"
+          "lift": "Turn on again",
+          "liftTitle": "Turn the field back on?",
+          "liftText": "Triage will suggest this field again. The nightly check turns it off again if the acceptance share stays low.",
+          "liftConfirm": "Turn on",
+          "liftCancel": "Cancel",
+          "liftClose": "Close"
         },
         "candidates": {
           "title": "Solution candidates",
@@ -3251,7 +3282,9 @@
           "forbidden": "Only a portal administrator can do this.",
           "stale_session": "Sign in again for this action: your sign-in is older than 15 minutes.",
           "invalid_input": "Check the fields: tools, addresses, date and limit.",
-          "not_found": "The token is not found, revoked or expired."
+          "not_found": "The token is not found, revoked or expired.",
+          "open_network": "The portal-wide address list is empty, so a \"/0\" network would open the token to any address. Enter the agent's addresses.",
+          "needs_confirmation": "The token gets both the code catalog and ticket tools. If it leaks, both customer conversations and code findings leak. Two tokens are safer. To continue with one, tick the confirmation and save again."
         },
         "form": {
           "newTitle": "New token",
@@ -3268,7 +3301,8 @@
           "dailyLimit": "Calls per day",
           "dailyLimitHint": "From 1 to 10,000. Calls above the limit are rejected until the next day.",
           "issue": "Issue token",
-          "save": "Save"
+          "save": "Save",
+          "confirmMixed": "I understand the risk, use this tool list"
         },
         "issued": {
           "title": "Token issued",
@@ -3688,14 +3722,14 @@
           "queueHint": "Choosing the \"Sales\" purpose sends new requests to the Sales queue and turns AI off. You can change both afterwards.",
           "ai": "AI answers",
           "aiHint": "When off, a messenger request waits for an agent right away, and the website chat bot only suggests help articles.",
-          "helpSite": "Help site",
-          "helpSiteMain": "Main help",
-          "helpSiteHint": "The chat bot searches and answers only from this help site.",
           "save": "Save profile",
           "edit": "Profile",
           "editOf": "Profile of channel {name}",
           "summary": "{purpose}, {queue}",
-          "aiOff": "AI off"
+          "aiOff": "AI off",
+          "helpSite": "Help site",
+          "helpSiteMain": "Main help",
+          "helpSiteHint": "The chat bot searches and answers only from this help site."
         }
       },
       "groups": {
@@ -4147,6 +4181,7 @@
           "triaged": "Triage suggestion accepted.",
           "flagged": "The answer is marked as wrong.",
           "translating": "The translation is being prepared.",
+          "summarizing": "The summary is being prepared.",
           "problem_linked": "The request is linked to the known problem",
           "problem_unlinked": "The request is unlinked from the known problem",
           "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
@@ -4185,7 +4220,13 @@
         },
         "publishSolution": "Publish as a solution",
         "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it.",
-        "reasonHint": "Required when changing the priority. You can confirm the current one without it."
+        "reasonHint": "Required when changing the priority. You can confirm the current one without it.",
+        "pending": {
+          "status": "The status changes to \"{status}\" in {seconds} s. The client is notified after that.",
+          "undo": "Undo",
+          "now": "Apply now",
+          "undone": "Status change undone. The client got nothing."
+        }
       },
       "header": {
         "transfer": "Transfer",
@@ -4217,7 +4258,8 @@
           "file_unavailable": "One of the files can no longer be attached. Remove it and send again.",
           "other": "Could not send. The text is saved, try again.",
           "merged": "The ticket is merged into the main one: reply to the client there. You can still leave a note here.",
-          "channel_unavailable": "This channel is not available right now. Choose another channel or send the reply to the portal only."
+          "channel_unavailable": "This channel is not available right now. Choose another channel or send the reply to the portal only.",
+          "translation_unreviewed": "Tick \"I checked the translation\" or remove the translation."
         },
         "changed": {
           "title": "The ticket changed while you were writing. The reply was not sent.",
@@ -4251,6 +4293,16 @@
         "window": {
           "left": "WhatsApp 24-hour window: {hours} h {minutes} min left",
           "closed": "WhatsApp 24-hour window closed: the reply goes when the client writes. The client gets an email and, if the template is approved, a \"reply available\" message"
+        },
+        "keySend": "send",
+        "keyNote": "save note",
+        "confirm": {
+          "title": "Send the reply to {name}?",
+          "titleNoName": "Send the reply to the client?",
+          "text": "A sent reply cannot be recalled.",
+          "send": "Send",
+          "cancel": "Cancel",
+          "close": "Close"
         }
       },
       "transfer": {
@@ -4374,7 +4426,9 @@
         "exact": "Exact match for the error",
         "internal": "Staff only: explain it to the client in your own words",
         "insert": "Insert link into reply",
-        "aiFragment": "Fragment for the AI assistant: no link for the client"
+        "aiFragment": "Fragment for the AI assistant: no link for the client",
+        "fromSolution": "Reply from solution",
+        "fromSolutionError": "Could not build the draft: the solution is not available to the client. Insert the link or reply in your own words."
       },
       "ai": {
         "title": "AI assistant",
@@ -4606,6 +4660,43 @@
           "explanation": "Note for the first line",
           "submit": "Transfer"
         }
+      },
+      "replyDraft": {
+        "intro": "Hello! This solution will likely help.",
+        "otherLanguage": "The solution is not available in your language yet, another language is shown.",
+        "open": "Full solution",
+        "closing": "Please let us know if this helped."
+      },
+      "chatSummary": {
+        "title": "Conversation summary",
+        "button": "Summary",
+        "pending": "The summary is being prepared. Refresh the page in a few seconds.",
+        "failed": "The summary failed. Try again.",
+        "unverified": "AI, not reviewed",
+        "hint": "Check it against the conversation: the client does not see the summary.",
+        "asks": "What the client asks",
+        "done": "What has been done",
+        "open": "What is still open",
+        "none": "Nothing"
+      },
+      "replyTranslation": {
+        "button": "Translate into {language}",
+        "busy": "Translating...",
+        "field": "Translation for the client",
+        "hint": "Machine translation. The client gets it with a translation note, your text stays in the history for staff only. If the translation has the words \"Client\", \"Staff\" or \"Organization\" instead of names, type the names yourself.",
+        "reviewed": "I checked the translation",
+        "stale": "The text changed after translation: translate again or remove the translation.",
+        "remove": "Remove translation",
+        "limited": "The translation limit for today is used up. Reply in your language or translate yourself.",
+        "unavailable": "The translation failed. Try again or reply yourself.",
+        "mark": "Translated automatically and checked by a support agent.",
+        "original": "Staff text before translation",
+        "languages": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "timeout": "The translation is taking longer than usual. Try again or reply yourself."
       }
     },
     "playbooks": {
@@ -7798,7 +7889,12 @@
         "hint": "The bot opens in Telegram. Press \"Start\", then come back here."
       },
       "title": "My profile",
-      "intro": "Telegram for forwarding messages, notifications, password and the devices you are signed in on."
+      "intro": "Telegram for forwarding messages, notifications, password and the devices you are signed in on.",
+      "keyHints": {
+        "title": "Keyboard hints",
+        "label": "Show keyboard hints",
+        "hint": "Small grey hints next to buttons, such as Ctrl+Enter by the reply. Press ? for the full list of keys."
+      }
     },
     "chats": {
       "title": "Chats",
@@ -8905,6 +9001,7 @@
         "text": "We are preparing the first articles. Need help now? Create a request."
       },
       "popular": "Popular",
+      "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal.",
       "release": "Version {version} of {date}"
     },
     "count": "{count, plural, one {# article} other {# articles}}",
@@ -8926,7 +9023,9 @@
       "original": "Original: {language}",
       "related": "More in this section",
       "fallback": "Shown in: {language}",
-      "similar": "Similar articles"
+      "similar": "Similar articles",
+      "forVersion": "Valid for version",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "Russian",
@@ -8988,6 +9087,8 @@
       "copy": "Copy link",
       "copied": "Link to section copied"
     },
+    "toHome": "Smartup Help: home",
+    "nav": "Help sections",
     "site": {
       "lead": "Guides and answers for {name}."
     }

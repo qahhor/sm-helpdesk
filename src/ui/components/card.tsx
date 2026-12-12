@@ -1,8 +1,9 @@
 import type { ComponentProps } from 'react';
 import { cn } from '@/ui/cn';
 
+/** Карточка: контур внутренней тенью цвета линии, как ws-card Smartup Web 11.11.2026 (план U2, шаг U2-1): размеры как без рамки. */
 export function Card({ className, ...props }: ComponentProps<'div'>) {
-  return <div className={cn('rounded-card border border-border bg-card text-card-foreground', className)} {...props} />;
+  return <div className={cn('rounded-card bg-card text-card-foreground shadow-hairline', className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: ComponentProps<'div'>) {

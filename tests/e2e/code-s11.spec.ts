@@ -7,6 +7,7 @@ import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
 import { chooseImpact } from './helpers/tickets';
+import { confirmReply } from './helpers/ticket-page';
 
 // Сценарий S11 раздела 6 и сценарий 20 раздела 15.3 на отчёте-примере (веха M8c, задача 9; строка приёмки M8c
 // раздела 16.2). AI-сотрудник передаёт отчёт о сканировании через сервер MCP, вторая линия утверждает запись;
@@ -130,6 +131,7 @@ test('сценарий S11: отчёт о сканировании, утверж
   await composer.getByRole('radio', { name: 'Ответ клиенту' }).check();
   await composer.getByLabel('Текст ответа').fill('Проверьте остаток товара на складе Основной на дату заказа.');
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Проверьте остаток товара');
 
   // Клиент видит ответ сотрудника и не видит заметки агента.

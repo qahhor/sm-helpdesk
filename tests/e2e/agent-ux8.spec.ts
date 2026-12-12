@@ -150,4 +150,28 @@ test.describe('вставка решения', () => {
     expect(await reply.inputValue()).not.toContain(step);
     expect((await new AxeBuilder({ page }).include('[data-testid="related-solutions"]').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   });
+
+  // Веха CMP1-1, часть А (решение 0350): черновик ответа из решения без модели. Шаги дословно из опубликованной копии.
+  test('"Ответ из решения" вставляет черновик: приветствие, заголовок, шаги решения по номерам, ссылку и вопрос', async ({ page, browser }) => {
+    test.setTimeout(150_000);
+    const title = `Остаток ${word()} не сходится`;
+    const step = 'Откройте Склад и пересчитайте остаток';
+    const solution = await publishSolution(browser, title, step);
+    const ticket = await ticketWithTitle(title);
+
+    await page.goto(`/ru/agent/tickets/SUP-${ticket}`);
+    const composer = main(page).getByRole('form', { name: 'Ответ по обращению' });
+    await expect(composer).toHaveAttribute('data-ready', '');
+    const item = page.getByTestId('related-solutions').locator(`[data-related="${solution}"]`);
+    await item.getByRole('button', { name: 'Ответ из решения' }).click();
+    const reply = composer.getByLabel('Текст ответа');
+    await expect(reply).toHaveValue(/^Здравствуйте! Похоже, вам поможет это решение\./);
+    const value = await reply.inputValue();
+    expect(value).toContain(title);
+    expect(value).toMatch(new RegExp(`\\d+\\. ${step}`));
+    expect(value).toMatch(new RegExp(`Решение целиком: https?://\\S+/ru/help/a/${solution}`));
+    expect(value.endsWith('Напишите, пожалуйста, помогло ли это.')).toBe(true);
+    // Черновик только в поле: сообщение клиенту не ушло.
+    expect((await dbRows<{ n: number }>(`select count(*)::int as n from hdt_ticket_messages m join hdt_tickets t on t.ticket_id = m.ticket_id where t.number = $1 and m.author_type = 'staff'`, [ticket]))[0]?.n).toBe(0);
+  });
 });

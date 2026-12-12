@@ -288,7 +288,10 @@ export async function seedEverything() {
   // Глоссарий статей (веха K5, поток Б, миграция 0226): термин с вариантами; клиенту, посетителю и агенту ни одной строки.
   await pools.root.query(`insert into hdk_glossary_terms (terms, forbidden, note) values ('{"ru": "заказ", "uz": "buyurtma", "en": "order"}', '{"ru": ["заявка"]}', 'Термин бренда')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
-  await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
+  // Со стоимостью: триггер ведёт счётчик расхода месяца (план MR3, задача Д): строка итога и строка организации A.
+  await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome, cost_usd) values ($1, 'solution_draft', 'stub-model', 'ok', 0.01)`, [f.orgA.orgId]);
+  // Резерв оценки вызова организации A (план MR3, задача Д): клиент не видит, сотрудник тоже.
+  await pools.root.query(`insert into hda_spend_reservations (month, scope, org_id, usd) values (date_trunc('month', now() at time zone 'Asia/Tashkent')::date, 'assistant', $1, 0.01)`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).
   await pools.root.query(`insert into hda_org_cutoffs (org_id, month, reason) values ($1, date_trunc('month', now())::date, 'budget_share')`, [f.orgA.orgId]);
   // Отметка посетителей (миграция 0217): клиент её не видит.
@@ -299,6 +302,12 @@ export async function seedEverything() {
   const seedMessage = (await pools.root.query(`select message_id from hdt_ticket_messages where ticket_id = $1 order by created_on limit 1`, [f.tickets.aOrg.ticketId])).rows[0].message_id;
   // Машинный перевод сообщения клиента для сотрудника (веха M5b, задача 9).
   await pools.root.query(`insert into hda_message_translations (org_id, ticket_id, message_id, locale, status, text, requested_by) values ($1, $2, $3, 'ru', 'ready', 'Отчёт не открывается', $4)`, [f.orgA.orgId, f.tickets.aOrg.ticketId, seedMessage, f.l1.userId]);
+  await pools.root.query(`insert into hda_ticket_summaries (org_id, ticket_id, message_count, locale, status, summary, requested_by) values ($1, $2, 6, 'ru', 'ready', '{"asks": "Отчёт", "done": "", "open": []}', $3)`, [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId]);
+  await pools.root.query(`insert into hda_reply_translations (org_id, ticket_id, requested_by, from_locale, to_locale, source_text, status, result_text) values ($1, $2, $3, 'ru', 'uz', 'Перезапустите кассу.', 'ready', 'Kassani qayta işga tuşiring.')`, [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId]);
+  await pools.root.query(
+    `insert into hdt_message_originals (message_id, org_id, ticket_id, body, translated_to, reviewed_by) select message_id, org_id, ticket_id, 'Оригинал ответа', 'uz', $3 from hdt_ticket_messages where org_id = $1 and ticket_id = $2 limit 1`,
+    [f.orgA.orgId, f.tickets.aOrg.ticketId, f.l1.userId],
+  );
   await pools.root.query(`insert into hda_triage_field_offs (field, month, share, decisions) values ('module', date_trunc('month', now())::date, 0.5, 40)`);
   // Кандидат в решение и его источник (веха M5c, задача 9): только сотрудникам, клиенту ни одной строки.
   const candidate = (await pools.root.query(`insert into hda_solution_candidates (locale, title, problem, source_count, org_count) values ('ru', 'Кандидат: накладная', 'Текст', 1, 1) returning candidate_id`)).rows[0].candidate_id;

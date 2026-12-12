@@ -1,5 +1,6 @@
 import 'server-only';
-import { parseAiEnv } from '@/env';
+import { type AiEnv, EnvError, parseAiEnv } from '@/env';
+import { AI_MODELS } from '../pref';
 import { createAnthropicClient } from './anthropic';
 import { StubAiClient } from './stub';
 import type { AiClient } from './types';
@@ -27,6 +28,20 @@ export function aiEnvModels(): Partial<Record<'fast' | 'quality', string>> {
   if (override) return {};
   const env = parseAiEnv(process.env);
   return env.mode === 'anthropic' ? env.models : {};
+}
+
+/**
+ * Модели уровней из окружения только из закрытого списка AI_MODELS (план MR3, задача Н): фоновый процесс с опечаткой
+ * в модели не запускается. Иначе каждый вызов получал бы http_404, а все обращения уходили бы людям.
+ */
+export function checkAiEnvModels(env: AiEnv): void {
+  if (env.mode !== 'anthropic') return;
+  const known: readonly string[] = AI_MODELS;
+  const names = { fast: 'AI_MODEL_FAST', quality: 'AI_MODEL_QUALITY' } as const;
+  const problems = (Object.keys(names) as (keyof typeof names)[])
+    .filter((tier) => env.models[tier] !== undefined && !known.includes(env.models[tier]!))
+    .map((tier) => ({ name: names[tier], reason: `модели нет в списке ${AI_MODELS.join(', ')}` }));
+  if (problems.length > 0) throw new EnvError(problems);
 }
 
 /** Тесты подменяют клиента (null: модели нет). Вызов без аргумента возвращает выбор по окружению. */

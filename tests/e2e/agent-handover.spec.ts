@@ -150,7 +150,8 @@ test('объединение дублей: дубль закрыт со ссыл
 test('обращение за клиента: организация, участник, клиент видит "создал сотрудник поддержки"', async ({ page, browser }) => {
   const description = `Звонок клиента ${Date.now()}: не печатаются накладные`;
   await page.goto('/ru/agent/queues');
-  await page.getByRole('link', { name: 'Обращение за клиента' }).click();
+  // Ссылка есть и в меню группы слева (план U2, шаг U2-3): берём кнопку страницы очереди.
+  await main(page).getByRole('link', { name: 'Обращение за клиента' }).click();
   await main(page).getByLabel('Организация или участник').fill('ACME Trade');
   await main(page).getByRole('button', { name: 'Найти' }).click();
   await main(page).getByRole('link', { name: 'ACME Trade' }).click();

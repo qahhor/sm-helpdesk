@@ -9,10 +9,12 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
 import { Card, CardContent } from '@/ui/components/card';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SaveBar } from '@/ui/components/SaveBar';
+import { saveBarLabels } from '@/ui/components/save-bar-labels';
 import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -28,14 +30,15 @@ export const generateMetadata = localizedTitle('agent.settings.ai.title');
 // уверенности, пределы и расход за месяц, отключённые организации, ответы AI в справке (веха K4), модели по целям,
 // отключённые поля разбора. Меняет только администратор со свежим входом; каждое изменение пишется в журнал аудита.
 // Вкладки с одной формой и одной полосой "Сохранить" внизу (план U1, решение 8; решение 0305): вкладка в адресе (tab),
-// после сохранения открывается та же вкладка по коду итога.
+// после сохранения открывается та же вкладка по коду итога. Действия "Снять" отключение и "Включить снова" поле разбора
+// идут через окно подтверждения (план MR3, задача П; решение 0360).
 
 const DONE = new Set(['saved', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes', 'kb_answer', 'replyLimits']);
 const LANGS = ['ru', 'uz', 'en'] as const;
 const ERRORS = new Set(['forbidden', 'invalid_input']);
 
 /** Форма вкладки: поля в карточке, ниже закреплённая полоса с единственной кнопкой сохранения. */
-function TabForm({ action, testId, title, intro, save, children }: { action: (form: FormData) => Promise<void>; testId?: string; title: string; intro?: string; save: string; children: ReactNode }) {
+async function TabForm({ action, testId, title, intro, save, children }: { action: (form: FormData) => Promise<void>; testId?: string; title: string; intro?: string; save: string; children: ReactNode }) {
   return (
     <form action={action} className="flex flex-col gap-4" {...(testId ? { 'data-testid': testId } : {})}>
       <Card>
@@ -45,7 +48,7 @@ function TabForm({ action, testId, title, intro, save, children }: { action: (fo
           {children}
         </CardContent>
       </Card>
-      <SaveBar>
+      <SaveBar labels={await saveBarLabels()}>
         <SubmitButton>{save}</SubmitButton>
       </SaveBar>
     </form>
@@ -107,12 +110,13 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                     {view.cutoffs.map((cutoff) => (
                       <li key={cutoff.cutoffId} className="flex flex-wrap items-center justify-between gap-2">
                         <span className="break-words">{cutoff.orgId ? a('spend.cutOrg', { name: cutoff.orgName ?? '' }) : cutoff.reason === 'kb_public' ? a('spend.cutPublic') : a('spend.cutAll')}</span>
-                        <form action={liftAiCutoffAction}>
-                          <input type="hidden" name="cutoffId" value={cutoff.cutoffId} />
-                          <SubmitButton variant="secondary" size="small">
-                            {a('spend.lift')}
-                          </SubmitButton>
-                        </form>
+                        <ConfirmDialog
+                          action={liftAiCutoffAction}
+                          fields={{ cutoffId: cutoff.cutoffId }}
+                          tone="primary"
+                          size="small"
+                          labels={{ open: a('spend.lift'), title: a('spend.liftTitle'), text: a('spend.liftText'), confirm: a('spend.liftConfirm'), cancel: a('spend.liftCancel'), close: a('spend.liftClose') }}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -126,12 +130,13 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                       {offs.map((off) => (
                         <li key={off.offId} className="flex flex-wrap items-center justify-between gap-2">
                           <span className="break-words">{a('autoOff.row', { field: a(`fields.${off.field}`), share: format.number(off.share, { style: 'percent' }), count: off.decisions })}</span>
-                          <form action={liftTriageFieldOffAction}>
-                            <input type="hidden" name="offId" value={off.offId} />
-                            <SubmitButton variant="secondary" size="small">
-                              {a('autoOff.lift')}
-                            </SubmitButton>
-                          </form>
+                          <ConfirmDialog
+                            action={liftTriageFieldOffAction}
+                            fields={{ offId: off.offId }}
+                            tone="primary"
+                            size="small"
+                            labels={{ open: a('autoOff.lift'), title: a('autoOff.liftTitle'), text: a('autoOff.liftText'), confirm: a('autoOff.liftConfirm'), cancel: a('autoOff.liftCancel'), close: a('autoOff.liftClose') }}
+                          />
                         </li>
                       ))}
                     </ul>

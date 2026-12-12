@@ -10,7 +10,7 @@ import { absoluteUrl, publicArticlePath, publicHomePath, publicSection, publicSe
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SiteBand } from '@/ui/reader/SiteBand';
-import { ArticleList } from '@/ui/reader/ArticleList';
+import { ArticleCard, SectionHead } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
@@ -71,13 +71,14 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
           { label: found.name },
         ]}
       />
-      <PageTitle className="wrap-anywhere">{found.name}</PageTitle>
-      {/* Описание раздела под заголовком (план IMP2, решение 10; находка P2-15): вводный текст вместо тонкой страницы. */}
-      {found.description && (
-        <p className="-mt-3 text-secondary-foreground wrap-anywhere" lang={found.titleLocale} data-testid="reader-section-description">
-          {found.description}
-        </p>
-      )}
+      {/* Описание раздела под заголовком (план IMP2, решение 10; находка P2-15): вводный текст вместо тонкой страницы.
+          Вид по холсту (план U2, шаг U2-5б; метка Р1): значок в плитке, описание и число статей. */}
+      <SectionHead
+        title={<PageTitle className="wrap-anywhere">{found.name}</PageTitle>}
+        description={found.description}
+        count={t('count', { count: found.articles.length })}
+        lang={found.titleLocale}
+      />
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
           <SectionLabel id="section-children">{t('section.children')}</SectionLabel>
@@ -85,18 +86,16 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
         </section>
       )}
       {found.articles.length > 0 && (
-        <section aria-labelledby="section-articles" className="flex flex-col gap-3">
-          <SectionLabel id="section-articles">{t('section.articles')}</SectionLabel>
-          <ArticleList
-            layout="cards"
-            items={found.articles.map((card) => ({
-              href: publicArticlePath(locale, card.number, card.slug),
-              title: card.title,
-              summary: card.summary,
-              ...(card.locale !== locale ? { lang: card.locale, note: t('article.fallback', { language: t(`languages.${card.locale}`) }) } : {}),
-            }))}
-          />
-        </section>
+        <ArticleCard
+          id="section-articles"
+          title={t('section.articles')}
+          items={found.articles.map((card) => ({
+            href: publicArticlePath(locale, card.number, card.slug),
+            title: card.title,
+            summary: card.summary,
+            ...(card.locale !== locale ? { lang: card.locale, note: t('article.fallback', { language: t(`languages.${card.locale}`) }) } : {}),
+          }))}
+        />
       )}
     </>
   );

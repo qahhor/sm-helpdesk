@@ -49,14 +49,8 @@ export function NotificationBell({
   return (
     <Link href={href} aria-label={label} title={label} data-unread={count} className={`${ICON_TRIGGER} relative`}>
       <Bell className="size-5" aria-hidden />
-      {badge && (
-        <span
-          aria-hidden
-          className="absolute end-1 top-1 inline-flex min-w-5 items-center justify-center rounded-chip bg-primary px-1 text-xs font-bold text-primary-foreground"
-        >
-          {badge}
-        </span>
-      )}
+      {/* Smartup Web 11.11.2026 (план U2, шаг U2-1): точка вместо числа; число в подписи и в самом списке уведомлений */}
+      {badge && <span aria-hidden data-dot="" className="absolute end-2 top-2 size-badge-dot rounded-chip bg-badge ring-2 ring-header" />}
     </Link>
   );
 }

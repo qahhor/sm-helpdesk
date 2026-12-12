@@ -52,7 +52,7 @@ test('приоритет пишется P1-P4, тон только у P1 и P2',
   const p1 = html(<PriorityBadge priority="p1" />);
   expect(p1).toContain('>P1<');
   expect(p1).toContain('data-priority="p1"');
-  expect(p1).toContain('bg-destructive-bg');
+  expect(p1).toContain('text-destructive-on-bg');
   // Неизвестное значение не роняет страницу: серая метка с текстом как есть.
   expect(html(<PriorityBadge priority="urgent" />)).toContain('>URGENT<');
 });

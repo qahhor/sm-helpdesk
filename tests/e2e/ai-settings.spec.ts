@@ -53,3 +53,30 @@ test('администратор задаёт пределы и модели; с
     expect(await main(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `ширина ${width}`).toBe(true);
   }
 });
+
+test('MR3 П: "Снять" отключение организации спрашивает подтверждение; отмена ничего не меняет', async ({ page }) => {
+  const [org] = await dbRows<{ org_id: string; name: string }>(`select org_id, name from hdu_organizations order by name limit 1`);
+  if (!org) throw new Error('нет организации');
+  const [{ cutoff_id: cutoffId }] = await dbRows<{ cutoff_id: string }>(
+    `insert into hda_org_cutoffs (org_id, month, reason) values ($1, date_trunc('month', now() at time zone 'Asia/Tashkent')::date, 'budget_share') returning cutoff_id`,
+    [org.org_id],
+  );
+  try {
+    await signInStaff(page, staffAccount('admin'));
+    await page.goto('/ru/agent/settings/ai');
+    const row = main(page).getByRole('listitem').filter({ hasText: org.name });
+    await row.getByRole('button', { name: 'Снять' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Снять отключение?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Отмена' }).click();
+    await expect(dialog).toBeHidden();
+    expect((await dbRows(`select lifted_on from hda_org_cutoffs where cutoff_id = $1`, [cutoffId]))[0]?.lifted_on).toBeNull();
+
+    await row.getByRole('button', { name: 'Снять' }).click();
+    await page.getByRole('dialog', { name: 'Снять отключение?' }).getByRole('button', { name: 'Снять отключение' }).click();
+    await expect(main(page).getByText('Отключение снято.')).toBeVisible();
+    expect((await dbRows(`select lifted_on from hda_org_cutoffs where cutoff_id = $1`, [cutoffId]))[0]?.lifted_on).not.toBeNull();
+  } finally {
+    await dbRows(`delete from hda_org_cutoffs where cutoff_id = $1`, [cutoffId]);
+  }
+});

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05, 10): создание из меню, три блока формы, автосохранение раз в
 // 5 секунд, черновик переживает перезагрузку и потерю сети, вторая вкладка получает конфликт, снимок экрана с
@@ -40,8 +41,7 @@ async function typeWhatUserSees(page: Page, text: string) {
 test('вкладка "Решения" базы знаний открывает список', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'группы меню видны на ширине от 1200');
   await page.goto('/ru/agent');
-  await page.getByRole('button', { name: 'Знания' }).click();
-  await page.getByRole('menuitem', { name: 'База знаний' }).click();
+  await openStaffSection(page, 'Знания', 'База знаний');
   await page.getByRole('navigation', { name: 'Статьи и решения' }).getByRole('link', { name: 'Решения' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Решения');

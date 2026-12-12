@@ -29,6 +29,8 @@ export type TokenFormLabels = {
   dailyLimitHint: string;
   submit: string;
   reauth: string;
+  /** Отметка подтверждения каталога кода вместе с инструментами обращений (план MR3, задача О). */
+  confirmMixed: string;
   issued: IssuedTokenLabels;
 };
 
@@ -83,7 +85,7 @@ export function TokenForm({
     <form action={action} className="flex flex-col gap-5">
       {tokenId && <input type="hidden" name="tokenId" value={tokenId} />}
       {state.error && (
-        <Alert tone="danger">
+        <Alert tone={state.confirm ? 'info' : 'danger'}>
           {state.error}
           {state.reauth && (
             <>
@@ -92,6 +94,12 @@ export function TokenForm({
                 {labels.reauth}
               </a>
             </>
+          )}
+          {state.confirm && (
+            <label className="mt-2 flex min-h-control items-start gap-3 text-sm">
+              <input type="checkbox" name="confirmMixed" required className="mt-0.5 size-5 shrink-0 accent-primary" />
+              <span>{labels.confirmMixed}</span>
+            </label>
           )}
         </Alert>
       )}

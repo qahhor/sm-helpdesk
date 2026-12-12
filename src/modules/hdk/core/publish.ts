@@ -54,12 +54,13 @@ export async function reviewTx(
   allowedDomains: readonly string[],
   original: OriginalText | null = null,
 ): Promise<Review> {
-  const internalTerms = article.codeEntryId ? await codeEntryTermsTx(tx, article.codeEntryId) : [];
   const fileIds = collectImageFileIds(content.doc);
   const media = await mediaFactsTx(tx, fileIds);
   // Описание медиатеки попадает в копию для читателей (media-alt.ts): у статьи для клиентов и публичной оно проходит
   // тот же поиск персональных данных, что текст (решение 0218, находка B5).
   const checked = article.audience === 'internal' ? content : { ...content, doc: withMediaAlts(content.doc, media) };
+  // Имена записи каталога, найденные в тексте (план MR3, задача И): функция базы ищет их в заголовке и документе.
+  const internalTerms = article.codeEntryId ? await codeEntryTermsTx(tx, article.codeEntryId, `${checked.title}\n${JSON.stringify(checked.doc)}`) : [];
   const findings = checkSolution(checked, { allowedDomains, internalTerms });
   const translationsCurrent = original
     ? Boolean(content.sourceVersionId) && (await changedSinceTx(tx, article.articleId, content.sourceVersionId ?? null, original.doc)).length === 0

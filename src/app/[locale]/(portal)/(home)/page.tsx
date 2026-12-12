@@ -21,6 +21,7 @@ import { DescribeBox } from '../DescribeBox';
 import { offHoursText } from '../expect-view';
 import { HintsSeen } from '../HintsSeen';
 import { TicketList } from '../tickets/TicketList';
+import { HomeTiles, IdeaOfMonthCard } from './home-blocks';
 import { TAP_LINK } from '@/ui/tap';
 import { cn } from '@/ui/cn';
 import { PageTitle, SectionTitle } from '@/ui/components/typography';
@@ -33,7 +34,8 @@ export const generateMetadata = localizedTitle('client.home.title');
 // строка "чего ждать" вне рабочего времени (UX-C-04). На компьютере две колонки: слева действия, справочные блоки и
 // подсказки, справа "Мои обращения" и "Идея месяца". На телефоне одна колонка в порядке разметки: действие, "Мои
 // обращения", блоки. Подсказки первого входа (UX-C-14) раскрыты при первом показе на устройстве, потом одной строкой.
-// Блок "Идея месяца" (план M7, задача 5) без скриптов.
+// Блок "Идея месяца" (план M7, задача 5) без скриптов. С шага U2-5ж плана U2 вид по холсту: действие и "Идея месяца"
+// карточками, блоки со значком в плитке, правая колонка 380 px.
 export default async function ClientHomePage() {
   const client = await requireClientActor();
   const t = await getTranslations('client');
@@ -58,8 +60,8 @@ export default async function ClientHomePage() {
     { href: '/ideas/new', title: t('home.idea'), text: t('home.blocks.idea'), icon: Lightbulb },
   ];
   return (
-    <div data-wide className="grid grid-cols-1 items-start gap-6 laptop:grid-cols-2 laptop:grid-rows-[auto_1fr] laptop:gap-x-8">
-      <section aria-labelledby="home-title" className="flex min-w-0 flex-col gap-4 laptop:col-start-1 laptop:row-start-1">
+    <div data-wide className="grid grid-cols-1 items-start gap-6 laptop:grid-cols-[minmax(0,1fr)_var(--spacing-home-side)] laptop:grid-rows-[auto_1fr] laptop:gap-x-8">
+      <section aria-labelledby="home-title" className="flex min-w-0 flex-col gap-4 rounded-card bg-card p-4 shadow-hairline laptop:col-start-1 laptop:row-start-1">
         <PageTitle id="home-title">{t('home.title')}</PageTitle>
         <DescribeBox
           sessionId={randomUUID()}
@@ -101,52 +103,22 @@ export default async function ClientHomePage() {
           )}
         </Card>
         {month && (
-          <section aria-labelledby="idea-of-month" className="flex flex-col gap-2" data-testid="idea-of-month">
-            <SectionTitle id="idea-of-month">{ti('month.title')}</SectionTitle>
-            <Link href={`/ideas/${month.card.number}`} className="flex gap-3 rounded-card border border-border bg-card p-3 hover:bg-card-soft">
-              <span className="flex min-w-control flex-col items-center font-semibold tabular-nums" aria-label={ti('board.votes', { count: month.card.score })}>
-                <span aria-hidden="true">^</span>
-                <span aria-hidden="true">{month.card.score}</span>
-              </span>
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="break-words font-semibold text-link">{month.card.title}</span>
-                <span className="text-sm text-secondary-foreground">
-                  {ideaRef(month.card.number)}
-                  {month.card.isMachine ? ` · ${ti('machine')}` : ''}
-                </span>
-                <StatusLabel tone={IDEA_STATUS_TONE[month.card.status]} className="self-start">
-                  {ti(`statuses.${month.card.status}`)}
-                </StatusLabel>
-              </span>
-            </Link>
-          </section>
+          <IdeaOfMonthCard
+            title={ti('month.title')}
+            href={`/ideas/${month.card.number}`}
+            cardTitle={month.card.title}
+            votes={ti('board.votes', { count: month.card.score })}
+            meta={`${ideaRef(month.card.number)}${month.card.isMachine ? ` · ${ti('machine')}` : ''}`}
+            status={<StatusLabel tone={IDEA_STATUS_TONE[month.card.status]}>{ti(`statuses.${month.card.status}`)}</StatusLabel>}
+            propose={{ href: '/ideas/new', label: t('home.idea') }}
+          />
         )}
       </div>
 
       <div className="flex min-w-0 flex-col gap-6 laptop:col-start-1 laptop:row-start-2">
         {/* Объявления модуля на главной видят все клиенты (решение 24): портал не знает, какими модулями пользуется клиент. */}
         <AnnouncementBanners client={client} only="module" />
-        {/* Справка, известные проблемы, объявления и идея блоками, а не строкой мелких ссылок (план U1, решение 4). */}
-        <section aria-labelledby="home-blocks" className="flex flex-col gap-3" data-testid="home-blocks">
-          <SectionTitle id="home-blocks">{t('home.blocks.title')}</SectionTitle>
-          <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2">
-            {blocks.map(({ href, title, text, icon: Icon }) => (
-              <li key={href} className="flex">
-                <Link
-                  href={href}
-                  className="flex min-h-control w-full items-center gap-3 rounded-card border border-border bg-card p-3 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Icon className="size-6 shrink-0 text-link" strokeWidth={2} aria-hidden />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-semibold wrap-anywhere">{title}</span>
-                    <span className="text-sm text-secondary-foreground">{text}</span>
-                  </span>
-                  <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <HomeTiles title={t('home.blocks.title')} items={blocks} />
         {hints !== 'hidden' && (
           <details
             open={hints === 'open'}

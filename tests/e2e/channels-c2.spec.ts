@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { dbRows, settleTicket } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { ensureTelegramAccount, MOCK_TELEGRAM, postTelegramUpdate, uniqueTelegramId } from './helpers/telegram';
+import { confirmReply } from './helpers/ticket-page';
 
 // Веха C2, сценарий SC2 (ТЗ 19.12, 19.19): бот в группе проекта, сотрудник поддержки привязывает группу к организации
 // на экране "Каналы", менеджер отвечает на сообщение клиента командой /ticket, бот отвечает номером в цепочке,
@@ -84,6 +85,7 @@ test('SC2: привязка группы, /ticket в ответ на сообщ�
   const reply = `Проверьте версию драйвера принтера ${Date.now()}`;
   await form.getByLabel('Текст ответа', { exact: true }).fill(reply);
   await form.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   await expect.poll(async () => (await sentTo(chat)).some((m) => m.text.startsWith(reply)), { timeout: 20_000 }).toBe(true);
 });

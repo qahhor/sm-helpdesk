@@ -20,9 +20,12 @@ const SIZES = [
   { width: 1920, height: 1080 },
 ] as const;
 
-/** Точки перелома из src/ui/tokens.css: нижняя панель клиента до tablet, кнопка "Разделы" у сотрудника до burger. */
+/**
+ * Точки перелома из src/ui/tokens.css (вид прототипа U2): у клиента нижняя панель до tablet, строка меню под шапкой до
+ * laptop, меню в шапке от laptop; у сотрудника кнопка "Разделы" до laptop, вкладки групп в шапке от laptop.
+ */
 const TABLET = 600;
-const BURGER = 1200;
+const LAPTOP = 1024;
 
 type Who = 'visitor' | 'client' | 'staff' | 'admin';
 type Nav = 'reader' | 'client' | 'staff' | 'none';
@@ -67,10 +70,13 @@ async function overflow(page: Page, width: number): Promise<string[]> {
 async function navReachable(page: Page, nav: Nav, width: number): Promise<void> {
   if (nav === 'client') {
     if (width < TABLET) await expect(page.locator('[data-nav="bottom"]')).toBeVisible();
-    else await expect(page.locator('[data-nav="top"]')).toBeVisible();
+    else if (width < LAPTOP) await expect(page.locator('[data-nav="top"]')).toBeVisible();
+    else await expect(page.locator('[data-nav="header"]')).toBeVisible();
   } else if (nav === 'staff') {
     await expect(page.getByRole('banner')).toBeVisible();
-    if (width <= BURGER) await expect(page.getByRole('banner').getByRole('button', { name: /^(Разделы|Bõlimlar|Sections)$/ })).toBeVisible();
+    const sections = page.getByRole('banner').getByRole('navigation', { name: /^(Разделы|Bõlimlar|Sections)$/ });
+    if (width < LAPTOP) await expect(sections.getByRole('button', { name: /^(Разделы|Bõlimlar|Sections)$/ })).toBeVisible();
+    else await expect(sections.getByRole('link').first()).toBeVisible();
   } else if (nav === 'reader') {
     await expect(page.getByRole('banner')).toBeVisible();
   }
@@ -130,8 +136,8 @@ test.beforeAll(async ({ browser }) => {
   articleRef = article.ref;
   ticket = await createClientTicket(browser, `Не проходит возврат от торговой точки ${mark}`);
   // Чат на сайте включён: страница показывает форму начала, а не заглушку "чат выключен".
-  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true) on conflict do nothing`);
-  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
+  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex')) on conflict do nothing`);
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
 });
 
 test.afterAll(async () => {

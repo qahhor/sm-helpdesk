@@ -6,7 +6,7 @@ import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { enqueue, type StaffContext } from '@/modules/hdc/api';
 import { stripQuote } from '@/modules/hdn/api/inbound';
-import { clientMessageForAi, type ClientMessageForAi, reopenAfterAiThanks } from '@/modules/hdt/api/ai-messages';
+import { clientMessageForAi, type ClientMessageForAi, reopenAfterAiThanks, ticketOrgForAi } from '@/modules/hdt/api/ai-messages';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleMessageData } from '../assemble';
 import { HdaError } from '../error';
@@ -42,6 +42,9 @@ async function redactionFor(actor: SystemActor | StaffContext['actor'], message:
   };
 }
 
+/** Перевод "готовится" дольше этого срока считается потерянным (план MR3, задача Е). */
+const PENDING_LOST_MS = 3 * 60_000;
+
 const requestInput = z.strictObject({ messageId: z.uuid(), locale: z.enum(['ru', 'uz', 'en']) });
 
 /** "Перевести" у сообщения клиента: строка "готовится" и задание ai.message_translation. Повторная просьба возвращает ту же строку. */
@@ -62,14 +65,16 @@ export async function requestMessageTranslation(ctx: StaffContext, input: unknow
       .returning({ id: aiMessageTranslations.translationId });
     if (inserted[0]) return { id: inserted[0].id, fresh: true };
     const [row] = await tx
-      .select({ id: aiMessageTranslations.translationId, status: aiMessageTranslations.status })
+      .select({ id: aiMessageTranslations.translationId, status: aiMessageTranslations.status, modifiedOn: aiMessageTranslations.modifiedOn })
       .from(aiMessageTranslations)
       .where(and(eq(aiMessageTranslations.messageId, message.messageId), eq(aiMessageTranslations.locale, parsed.data.locale)))
       .limit(1);
     if (!row) throw new HdaError('invalid_input');
     // Неудачный перевод повторное нажатие ставит снова (долг M5b M1): задание перепишет строку. Предел пользователя
-    // на перевод сообщений держит повторы.
-    return { id: row.id, fresh: row.status === 'failed' };
+    // на перевод сообщений держит повторы. "Готовится" дольше 3 минут значит, что задание потеряно (срок задания
+    // 2 минуты, повторов нет): ставится снова (план MR3, задача Е). Дубли отсекает очередь (stately, ключ перевода).
+    const lost = row.status === 'pending' && Date.now() - row.modifiedOn.getTime() > PENDING_LOST_MS;
+    return { id: row.id, fresh: row.status === 'failed' || lost };
   });
   if (translationId.fresh) await enqueue('ai.message_translation', { translationId: translationId.id });
   return { translationId: translationId.id };
@@ -77,20 +82,30 @@ export async function requestMessageTranslation(ctx: StaffContext, input: unknow
 
 export type MessageTranslationView = { messageId: string; locale: 'ru' | 'uz' | 'en'; status: 'pending' | 'ready' | 'failed'; text: string | null };
 
-/** Переводы сообщений обращения для страницы сотрудника и признак, можно ли переводить (AI-обработка организации). */
+/**
+ * Переводы сообщений обращения для страницы сотрудника и признак, можно ли переводить (AI-обработка организации).
+ * Организация берётся из обращения, а не из запроса (план MR3, задача Л): чужое обращение даёт пустой ответ.
+ */
 export async function messageTranslations(ctx: StaffContext, input: unknown): Promise<{ aiAllowed: boolean; items: MessageTranslationView[] }> {
   requireStaff(ctx);
-  const parsed = z.strictObject({ ticketId: z.uuid(), orgId: z.uuid() }).safeParse(input);
+  const parsed = z.strictObject({ ticketId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
+  const orgId = await ticketOrgForAi(ctx.actor, parsed.data.ticketId);
+  if (!orgId) return { aiAllowed: false, items: [] };
   const items = await withActor(ctx.actor, (tx) =>
     tx
-      .select({ messageId: aiMessageTranslations.messageId, locale: aiMessageTranslations.locale, status: aiMessageTranslations.status, text: aiMessageTranslations.text, orgId: aiMessageTranslations.orgId })
+      .select({ messageId: aiMessageTranslations.messageId, locale: aiMessageTranslations.locale, status: aiMessageTranslations.status, text: aiMessageTranslations.text })
       .from(aiMessageTranslations)
-      .where(and(eq(aiMessageTranslations.ticketId, parsed.data.ticketId), sql`${aiMessageTranslations.createdOn} > now() - make_interval(hours => ${TTL_HOURS})`)),
+      .where(
+        and(
+          eq(aiMessageTranslations.ticketId, parsed.data.ticketId),
+          eq(aiMessageTranslations.orgId, orgId),
+          sql`${aiMessageTranslations.createdOn} > now() - make_interval(hours => ${TTL_HOURS})`,
+        ),
+      ),
   );
-  const profile = await orgAiProfile(ctx.actor, { orgId: parsed.data.orgId, userIds: [] });
-  // Чужая организация в запросе не даёт чужих строк: строки отбираются ещё и по ней.
-  return { aiAllowed: profile?.isAiEnabled === true, items: items.filter((i) => i.orgId === parsed.data.orgId).map((i) => ({ messageId: i.messageId, locale: i.locale, status: i.status, text: i.text })) };
+  const profile = await orgAiProfile(ctx.actor, { orgId, userIds: [] });
+  return { aiAllowed: profile?.isAiEnabled === true, items };
 }
 
 const TRANSLATE_SYSTEM = `Ты переводишь сообщение клиента службы поддержки Smartup для сотрудника.

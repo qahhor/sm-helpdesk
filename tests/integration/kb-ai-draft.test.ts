@@ -282,3 +282,28 @@ test('не больше 10 запросов в час на сотрудника;
   expect(await aiAuthoringSetting(admin)).toBe(false);
   expect((await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'kb.ai_authoring_enabled'`)).rows).toEqual([{ diff: { code: 'kb.ai_authoring_enabled', to: false } }]);
 });
+
+test('MR3 К: обращения организаций с отключённым помощником не идут во вход модели; без источников черновик не пишется', async () => {
+  const a = await resolved(f.tickets.aOrg, f.orgA.orgId);
+  const b = await resolved(f.tickets.bOrg, f.orgB.orgId, 'closed');
+  const cutoff = (orgId: string) =>
+    pools.root.query(`insert into hda_org_cutoffs (org_id, month, reason) values ($1, date_trunc('month', now() at time zone 'Asia/Tashkent')::date, 'budget_share')`, [orgId]);
+  try {
+    const first = await draft({ source: { kind: 'tickets', numbers: [a, b] }, spaceCode: 'clients', type: 'instruction', locale: 'ru' });
+    if (first.status !== 'created') throw new Error(`не создан: ${JSON.stringify(first)}`);
+    await cutoff(f.orgB.orgId);
+    await runArticleDraftJob(SYSTEM, jobs.sent[0]!.data);
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0]!.data.match(/<ticket>/g)).toHaveLength(1);
+    expect(stub.calls[0]!.data).not.toContain(f.tickets.bOrg.title);
+
+    const second = await draft({ source: { kind: 'tickets', numbers: [a, b] }, spaceCode: 'clients', type: 'instruction', locale: 'ru' });
+    if (second.status !== 'created') throw new Error(`не создан: ${JSON.stringify(second)}`);
+    await cutoff(f.orgA.orgId);
+    await runArticleDraftJob(SYSTEM, jobs.sent[1]!.data);
+    expect(stub.calls).toHaveLength(1);
+    expect(await aiStatus((await articleOf(second.number)).article_id)).toBe('disabled');
+  } finally {
+    await pools.root.query(`delete from hda_org_cutoffs`);
+  }
+});

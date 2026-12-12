@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { House } from 'lucide-react';
 import { cn } from '@/ui/cn';
 import { ReaderLink } from './ReaderLink';
 
@@ -9,6 +9,9 @@ const LINK = 'inline-flex min-h-11 min-w-0 items-center rounded-control text-lin
 /**
  * Хлебные крошки справки: от главной к разделу. Звено без адреса это текст (пространство, текущая страница).
  * Ссылка не ниже 44 px: путь нажимают пальцем (ТЗ 8.1). Длинное название переносится, строка не выходит за экран.
+ *
+ * Вид по холсту (план U2, шаг U2-5б): главная значком дома (название для программы экранного доступа), разделитель "/",
+ * текущее звено жирным цветом текста.
  *
  * На телефоне путь длиннее двух звеньев сворачивается (план IMP2, решение 13; находка P3-22): видны "..." ссылкой на
  * главную (с её названием для экранного доступа) и два последних звена. С планшета путь виден целиком.
@@ -33,13 +36,27 @@ export function Breadcrumbs({ label, items }: { label: string; items: ReaderCrum
         )}
         {items.map((item, index) => (
           <li key={`${index}-${item.label}`} className={cn('inline-flex min-w-0 items-center gap-1', collapse && index < items.length - 2 && 'max-tablet:hidden')}>
-            {index > 0 && <ChevronRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden />}
-            {item.href ? (
+            {index > 0 && (
+              <span aria-hidden="true" className="px-1 text-muted-foreground">
+                /
+              </span>
+            )}
+            {index === 0 && item.href ? (
+              <ReaderLink href={item.href} className={cn(LINK, 'min-w-11 justify-center text-secondary-foreground hover:text-link')} data-crumb-home="">
+                <House className="size-5" aria-hidden />
+                <span className="sr-only">{item.label}</span>
+              </ReaderLink>
+            ) : item.href ? (
               <ReaderLink href={item.href} className={LINK}>
                 {item.label}
               </ReaderLink>
             ) : (
-              <span className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere">{item.label}</span>
+              <span
+                aria-current={index === items.length - 1 ? 'page' : undefined}
+                className={cn('inline-flex min-h-11 min-w-0 items-center wrap-anywhere', index === items.length - 1 && 'font-semibold text-foreground')}
+              >
+                {item.label}
+              </span>
             )}
           </li>
         ))}

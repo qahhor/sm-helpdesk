@@ -35,14 +35,8 @@ async function inWindow(page: Page, target: Locator, where: string): Promise<voi
 }
 
 const sections: KbSection[] = [];
-const chatMarks: string[] = [];
 test.afterAll(async () => {
   await dropKbSections(sections);
-  for (const mark of chatMarks)
-    await dbRows(
-      `update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now() where source = 'chat' and status <> 'closed' and position($1 in title) > 0`,
-      [`на телефоне ${mark}`],
-    );
 });
 
 test('чат на сайте на телефоне: начало, ответ бота со ссылкой, поле вопроса и "Нужен сотрудник" в окне', async ({ page }) => {
@@ -53,8 +47,8 @@ test('чат на сайте на телефоне: начало, ответ б�
   const article = await kbArticle({ title: `Памятка для телефона ${topic}`, section, blocks: [paragraph(`Выберите склад ${topic} и проведите документ.`)] });
   await indexed(article);
   await dbRows("insert into hdc_settings(code,value) values ('kb.answer_enabled','true'::jsonb) on conflict(code) do update set value=excluded.value");
-  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true) on conflict do nothing`);
-  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
+  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex')) on conflict do nothing`);
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
 
   await page.goto('/ru/embed/site-chat');
   await noSideScroll(page, 'форма начала');
@@ -76,11 +70,7 @@ test.describe('клиент', () => {
   test.use({ storageState: CLIENT_STATE });
 
   test('живой чат в кабинете на телефоне: сообщение в ленте, поле ответа в окне', async ({ page }) => {
-    const mark = runMark();
-    const text = `Не добавляется товар в заказ на телефоне ${mark}`;
-    // Открытый чат общего клиента перенаправляет /ru/chat на обращение и ломает соседние наборы (csp-all-pages):
-    // свой чат закрываем и при падении, как tickets.spec.
-    chatMarks.push(mark);
+    const text = `Не добавляется товар в заказ на телефоне ${runMark()}`;
     await page.goto('/ru/chat');
     // Открытый чат клиента (от прошлого прогона или соседнего теста) сразу открывает его обращение: тогда проверяется
     // только страница чата.

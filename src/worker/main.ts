@@ -13,10 +13,13 @@ import { cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recordi
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
-import { runAiBudget } from '@/modules/hda/api/budget';
+import { reconcileAiSpend, runAiBudget } from '@/modules/hda/api/budget';
+import { checkAiEnvModels } from '@/modules/hda/api/config';
 import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
+import { cleanupReplyTranslations, runReplyTranslationJob } from '@/modules/hda/api/reply-translate';
+import { cleanupTicketSummaries, runTicketSummaryJob } from '@/modules/hda/api/summary';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
@@ -37,6 +40,7 @@ import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { cleanupAiRuns } from '@/modules/hda/api/runs';
+import { cleanupAiService } from '@/modules/hda/api/service-cleanup';
 import { cleanupAnswers } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
@@ -408,6 +412,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Машинные переводы сообщений живут 24 часа (план M5b, решение 24): удаляются тем же заданием раз в 10 минут.
     const removed = await cleanupMessageTranslations(actor('ai.budget'));
     if (removed > 0) console.info(`AI: удалено переводов сообщений старше суток ${removed}`);
+    const summaries = await cleanupTicketSummaries(actor('ai.budget'));
+    if (summaries > 0) console.info(`AI: удалено сводок обращений старше суток ${summaries}`);
+    // Тексты ответов для перевода живут час (решение 0361).
+    const replies = await cleanupReplyTranslations(actor('ai.budget'));
+    if (replies > 0) console.info(`AI: удалено переводов ответов старше часа ${replies}`);
     if (result.orgsCut > 0 || result.allCut) console.info(`AI: расход ${result.spentUsd} из ${result.budgetUsd} долларов, отключено организаций ${result.orgsCut}${result.allCut ? ', помощник отключён для всех' : ''}`);
     if (result.publicCut) console.info('AI: исчерпан месячный предел ответов справки посетителям, ответы выключены до конца месяца');
   }));
@@ -418,6 +427,14 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('ai.message_translation', polling, ([job]) => timedJob('ai.message_translation', async () => {
     // Перевод сообщения клиента для сотрудника (план M5b, задача 9): в задании только идентификатор строки перевода.
     await runMessageTranslationJob(actor('ai.message_translation'), job?.data);
+  }));
+  await boss.work('ai.ticket_summary', polling, ([job]) => timedJob('ai.ticket_summary', async () => {
+    // Сводка переписки для сотрудника (CMP1-1, часть Б; решение 0350): в задании только идентификатор строки сводки.
+    await runTicketSummaryJob(actor('ai.ticket_summary'), job?.data);
+  }));
+  await boss.work('ai.reply_translation', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ai.reply_translation', async () => {
+    // Перевод ответа сотрудника на язык клиента (решение 0361): в задании только идентификатор строки перевода.
+    await runReplyTranslationJob(actor('ai.reply_translation'), job?.data);
   }));
   await boss.work('ai.thanks', polling, ([job]) => timedJob('ai.thanks', async () => {
     // Уточнение благодарности (FR-TK-14, решение 24): модель может только открыть обращение заново.
@@ -621,6 +638,14 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('audit', 'записи журнала аудита старше 3 лет', () => cleanupAudit(system)),
       // Журнал вызовов AI хранится 13 месяцев, неразобранная отметка "неверно" до разбора (план DB1; решение 0334).
       step('ai_runs', 'вызовы AI старше 13 месяцев', () => cleanupAiRuns(system)),
+      // Служебные данные AI (план MR3, решение 0360): сводки агента, всплески, решённые кандидаты и закрытые запросы
+      // анализа 13 месяцев, сканирования кода без ссылок каталога 90 дней.
+      // Сверка счётчика расхода AI с журналом вызовов (план MR3, задача Д): исправленные строки.
+      step('ai_spend', 'строки счётчика расхода AI, исправленные сверкой с журналом', () => reconcileAiSpend(system)),
+      step('ai_service', 'служебные данные AI по срокам решения 0360', async () => {
+        const done = await cleanupAiService(system);
+        return Object.values(done).reduce((sum, n) => sum + n, 0);
+      }),
     ]);
   }));
   if (opts.schedules !== false) for (const s of SCHEDULES) await boss.schedule(s.name, s.cron, null, { tz: s.tz });
@@ -640,6 +665,8 @@ if (import.meta.main) {
     const env = getEnv();
     // Ключ Claude есть только у фонового процесса (план M5, решение 3): неверный набор останавливает процесс сразу.
     const ai = parseAiEnv(process.env);
+    // Модели уровней только из закрытого списка (план MR3, задача Н).
+    checkAiEnvModels(ai);
     configureLog({ level: env.LOG_LEVEL, json: (env.LOG_FORMAT ?? (process.env.NODE_ENV === 'production' ? 'json' : 'text')) === 'json' });
     const worker = await startWorker();
     console.info(`Фоновый процесс запущен, модель: ${ai.mode === 'anthropic' ? 'Claude API' : ai.mode === 'stub' ? 'заглушка' : 'без AI'}`);

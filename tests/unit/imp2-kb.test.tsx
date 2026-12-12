@@ -259,7 +259,7 @@ test('телефон: язык в меню шапки, отдельной пол
   expect(shell).toMatch(/SearchSlot className="[^"]*tablet:max-w-client-text/);
   expect(readFileSync('src/ui/reader/ReaderFooter.tsx', 'utf8')).not.toContain('max-w-3xl');
   // Тело статьи на телефоне без рамки и отступов карточки (только открытая справка).
-  expect(readFileSync('src/app/[locale]/(public)/kb/a/[ref]/page.tsx', 'utf8')).toMatch(/max-tablet:border-0[\s\S]*max-tablet:p-0/);
+  expect(readFileSync('src/app/[locale]/(public)/kb/a/[ref]/page.tsx', 'utf8')).toMatch(/max-tablet:shadow-none[\s\S]*max-tablet:p-0/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

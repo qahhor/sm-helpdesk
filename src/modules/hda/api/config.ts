@@ -57,3 +57,6 @@ export async function aiConfig(): Promise<AiConfig> {
   const values = await readSettings(keys.map((key) => AI_SETTINGS[key]));
   return Object.fromEntries(keys.map((key) => [key, parse(key, values.get(AI_SETTINGS[key]))] as const)) as AiConfig;
 }
+
+/** Проверка моделей окружения при запуске фонового процесса (план MR3, задача Н). */
+export { checkAiEnvModels } from '../client';

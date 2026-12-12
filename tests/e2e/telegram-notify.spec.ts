@@ -4,6 +4,7 @@ import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { lastBotMessage, MOCK_TELEGRAM, postTelegramUpdate, sendTelegramUpdate, uniqueTelegramId } from './helpers/telegram';
+import { confirmReply } from './helpers/ticket-page';
 
 // Приёмка вехи M4b (раздел 16.2 ТЗ): пользователь без email привязывает Telegram, получает уведомление об ответе
 // и входит по ссылке из бота, когда вход через Smartup недоступен. Повторная доставка события не создаёт второе
@@ -81,6 +82,7 @@ test('сценарий M4b: клиент без email привязывает Tel
   await composer.getByRole('radio', { name: 'Ответ клиенту' }).check();
   await composer.getByLabel('Текст ответа').fill(`Секретный ответ ${sub}: перезапустите службу печати`);
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('перезапустите службу печати');
 
   // Ровно одно сообщение с номером и кнопкой, без текста ответа.

@@ -38,6 +38,10 @@ export const QUEUES = {
   // Перевод сообщения клиента и уточнение благодарности (план M5b, решение 24): одна задача на объект, без
   // повторов: перевод сотрудник попросит снова, благодарность остаётся решением простых признаков.
   'ai.message_translation': { policy: 'stately', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // Сводка переписки для сотрудника (CMP1-1, решение 0350): как перевод сообщения, без повторов, сотрудник нажмёт снова.
+  'ai.ticket_summary': { policy: 'stately', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // Перевод ответа сотрудника (решение 0361): каждая просьба своя, без повторов, поле ждёт до 40 с.
+  'ai.reply_translation': { policy: 'standard', retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 3_600 },
   'ai.thanks': { policy: 'stately', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   // Разбор без ответа (план M5b, решение 6): одна задача на обращение, без повторов: разбор необязателен.
   'ai.triage': { policy: 'stately', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },

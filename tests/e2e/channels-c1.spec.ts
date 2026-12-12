@@ -3,6 +3,7 @@ import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows, settleTicket } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { E2E_TELEGRAM_KEY, ensureTelegramAccount, MOCK_TELEGRAM, TELEGRAM_WEBHOOK_SECRET, uniqueTelegramId } from './helpers/telegram';
+import { confirmReply } from './helpers/ticket-page';
 
 // Веха C1, сценарий SC1 (ТЗ 19.12, 19.19): клиент привязывает Telegram кодом из портала, пишет боту текст и фото,
 // получает подсказку или сразу вопрос о влиянии, выбирает влияние кнопкой и получает номер обращения; сотрудник
@@ -110,6 +111,7 @@ test('SC1: привязка кодом, текст и фото, влияние �
   const reply = `Перезапустите службу печати ${Date.now()}`;
   await form.getByLabel('Текст ответа', { exact: true }).fill(reply);
   await form.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   await expect.poll(async () => (await botTexts(telegramId)).some((t) => t.startsWith(reply)), { timeout: 20_000 }).toBe(true);
 

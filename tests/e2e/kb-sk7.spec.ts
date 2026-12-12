@@ -3,6 +3,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary, queueJob } from './helpers/kb';
 import { staffAccount, storageStateOf } from './helpers/staff';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Сценарий SK7 "Проверка актуальности" (ТЗ 18.6, строки 4303-4307; KB-21, KB-09; веха K2, задачи 5 и 9; решение 0213;
 // волна W15, B2.1). Шаг 1: у статьи истёк срок "проверена до". Шаг 2: владелец получает задачу, в списке статья
@@ -102,8 +103,7 @@ test('SK7: expired article is in the owner\'s tasks and marked in the list, read
     await owner.goto('/ru/agent/notifications');
     await expect(owner.getByRole('button', { name: `Статья ${number}: подтвердите, что она актуальна` }).first()).toBeVisible();
     await owner.goto('/ru/agent');
-    await owner.getByRole('button', { name: 'Знания' }).click();
-    await owner.getByRole('menuitem', { name: 'Мои задачи' }).click();
+    await openStaffSection(owner, 'Знания', 'Мои задачи');
     await expect(owner).toHaveURL(/\/ru\/agent\/kb\/tasks$/);
     const group = owner.locator('section[data-group="verification"]');
     const task = group.locator(`[data-task="${number}"]`);

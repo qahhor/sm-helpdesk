@@ -10,9 +10,9 @@ test('SlaBadge: спокойно, скоро при остатке меньше 
   const soon = renderToStaticMarkup(<SlaBadge phase="soon" label="9 мин" />);
   const breached = renderToStaticMarkup(<SlaBadge phase="breached" label="нарушен" />);
   expect(calm).toContain('data-sla="calm"');
-  expect(calm).toContain('bg-label-gray-bg');
-  expect(soon).toContain('bg-label-orange-bg');
-  expect(breached).toContain('bg-destructive-bg');
+  expect(calm).toContain('text-label-gray-fg');
+  expect(soon).toContain('text-label-orange-fg');
+  expect(breached).toContain('text-destructive-on-bg');
   for (const [html, text] of [
     [calm, '3 ч'],
     [soon, '9 мин'],
@@ -46,7 +46,7 @@ test('срок был нарушен (аудит 06.12.2026, С3): красна�
   const html = renderToStaticMarkup(<SlaBadge phase="calm" label="3 ч" wasBreached="срок был нарушен" />);
   expect(html).toContain('data-sla="calm"');
   expect(html).toContain('data-sla-was-breached=""');
-  expect(html).toContain('bg-destructive-bg');
+  expect(html).toContain('text-destructive-on-bg');
   expect(html).toContain('срок был нарушен');
   expect(html).toContain('3 ч');
   // Без признака подписи нарушения нет.

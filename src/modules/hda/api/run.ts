@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Tx } from '@/db/client';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { env } from '@/env';
@@ -7,15 +8,16 @@ import { readSetting } from '@/modules/hdc/api';
 import { aiEnvModels, getAiClient } from '../client';
 import { STUB_MODEL } from '../client/stub';
 import { type AiRequest, AiResponseError, AiUnavailableError } from '../client/types';
-import { activeCutoffTx, callsTodayTx, firstLineCallsTodayTx, insertRunTx, monthSpendTx, type PriorRun, priorRunTx, publicAnswerSpendTx } from '../core/runs';
-import { AI_DAILY_LIMIT_DEFAULT, AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_DEFAULT_USD, AI_KB_PUBLIC_BUDGET_SETTING, AI_USER_HOURLY_LIMIT, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_SETTINGS, type AiPurpose, modelForPurpose } from '../pref';
+import { activeCutoffTx, callsTodayTx, firstLineCallsTodayTx, insertRunTx, type PriorRun, priorRunTx, releaseReservationTx, reserveSpendTx } from '../core/runs';
+import { AI_DAILY_LIMIT_DEFAULT, AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_DEFAULT_USD, AI_KB_PUBLIC_BUDGET_SETTING, AI_BUDGET_WARN_SHARE, AI_USER_HOURLY_LIMIT, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_SETTINGS, type AiPurpose, modelForPurpose } from '../pref';
 import { costUsd, echoesSystemPrompt, inputHash } from '../util';
 import { aiConfig } from './config';
 
 // Модуль hda, слой api: один вызов модели с учётом (план M5, задача 5, решения 2, 3, 13; план M5b, задача 1, решения 1,
 // 2, 11, 12). Порядок:
 //   1. нет клиента (нет ключа): unavailable, модель не вызывается, строки журнала нет;
-//   2. пределы: месячный предел расходов на все цели (или отключение всех задачей ai.budget); у первой линии и разбора
+//   2. пределы: месячный предел расходов на все цели (или отключение всех задачей ai.budget) с резервом оценки вызова
+//      под блокировкой (план MR3, задача Д: параллельные вызовы не проходят проверку вместе); у первой линии и разбора
 //      отключение организации, предел 20 в час на пользователя (ТЗ 14.5) и суточные пределы на пользователя и организацию, у остальных целей суточный предел 300.
 //      Исчерпан: limited, строка журнала без модели и токенов;
 //   3. повтор того же входа в организации за 24 часа: repeated, модель не вызывается, вызывающий повторяет прошлый выбор;
@@ -74,38 +76,58 @@ export async function kbPublicBudgetUsd(): Promise<number> {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100_000 ? value : AI_KB_PUBLIC_BUDGET_DEFAULT_USD;
 }
 
-/** Какой предел исчерпан для этого вызова; null: можно вызывать (решение 11). */
-async function exhausted(system: SystemActor, input: { purpose: AiPurpose; orgId: string | null; userId: string | null }): Promise<LimitKind | null> {
+/**
+ * Оценка стоимости вызова для резерва (план MR3, задача Д): вход по длине текста (знак на три, с запасом против
+ * настоящего счёта токенов), выход по пределу токенов цели. Цена модели из pref.ts.
+ */
+export function estimateCallUsd(model: string, input: { system: string; data: string; maxTokens: number }): number {
+  return costUsd(model, { inputTokens: Math.ceil((input.system.length + input.data.length) / 3), outputTokens: input.maxTokens });
+}
+
+/**
+ * Какой предел исчерпан для этого вызова (решение 11); иначе резерв оценки вызова в счётчике месяца (план MR3,
+ * задача Д): проверка расхода и резерв одной транзакцией под блокировкой.
+ */
+async function exhausted(
+  system: SystemActor,
+  input: { purpose: AiPurpose; orgId: string | null; userId: string | null; estimateUsd: number },
+): Promise<{ limit: LimitKind } | { reservationId: string }> {
   // Ответ посетителю (веха K4, решение 14 плана K4): только свой месячный предел, общий предел и отключения помощника
   // его не касаются. Частоту держит точка входа.
   if (input.purpose === 'kb_answer_public') {
     const budget = await kbPublicBudgetUsd();
-    return withActor(system, async (tx) => ((await publicAnswerSpendTx(tx)) >= budget ? 'budget' : null));
+    return withActor(system, (tx) => reserveSpendTx(tx, { scope: 'public', orgId: null, estimateUsd: input.estimateUsd, budgetUsd: budget, orgShare: null }));
   }
   const config = await aiConfig();
+  // Доля организации проверяется сразу у целей, которые отключение организации останавливает (первая линия, разбор,
+  // ответ по справке), и только от 80% общего предела, как у задачи ai.budget.
+  const orgShare = { limitUsd: config.monthlyBudgetUsd * config.cutoffShare, fromTotalUsd: config.monthlyBudgetUsd * AI_BUDGET_WARN_SHARE };
+  const reserve = (tx: Tx, share: boolean) =>
+    reserveSpendTx(tx, { scope: 'assistant', orgId: input.orgId, estimateUsd: input.estimateUsd, budgetUsd: config.monthlyBudgetUsd, orgShare: share ? orgShare : null });
   // Ответ клиенту по справке: общий месячный предел и отключения, без суточных пределов (частоту 20 в час держит
   // точка входа).
   if (input.purpose === 'kb_answer')
     return withActor(system, async (tx) => {
       const cutoff = await activeCutoffTx(tx, input.orgId);
-      if (cutoff === 'all' || (await monthSpendTx(tx)).total >= config.monthlyBudgetUsd) return 'budget';
-      return cutoff === 'org' ? 'cutoff' : null;
+      if (cutoff === 'all') return { limit: 'budget' as const };
+      if (cutoff === 'org') return { limit: 'cutoff' as const };
+      return reserve(tx, true);
     });
   const firstLine = AI_USER_LIMIT_PURPOSES.includes(input.purpose);
   // Суточный предел читается до транзакции (проверка качества, Q11): чтение настройки открывает свою транзакцию.
   const dailyLimit = firstLine ? 0 : await aiDailyLimit();
   return withActor(system, async (tx) => {
     const cutoff = await activeCutoffTx(tx, input.orgId);
-    if (cutoff === 'all' || (await monthSpendTx(tx)).total >= config.monthlyBudgetUsd) return 'budget';
-    if (!firstLine) return (await callsTodayTx(tx)) >= dailyLimit ? 'daily' : null;
-    if (cutoff === 'org') return 'cutoff';
+    if (cutoff === 'all') return { limit: 'budget' as const };
+    if (!firstLine) return (await callsTodayTx(tx)) >= dailyLimit ? { limit: 'daily' as const } : reserve(tx, false);
+    if (cutoff === 'org') return { limit: 'cutoff' as const };
     const used = await firstLineCallsTodayTx(tx, input);
     // 20 в час на пользователя (ТЗ 14.5) и дополнительный суточный предел из настройки (решение 11 плана M5b).
     // Перевод сообщения в часовой предел не входит: его запускает сотрудник (решение 0168).
     const hourly = AI_USER_HOURLY_PURPOSES.includes(input.purpose) && used.userHour >= AI_USER_HOURLY_LIMIT;
-    if (input.userId && (hourly || used.user >= config.userDailyLimit)) return 'user';
-    if (input.orgId && used.org >= config.orgDailyLimit) return 'org';
-    return null;
+    if (input.userId && (hourly || used.user >= config.userDailyLimit)) return { limit: 'user' as const };
+    if (input.orgId && used.org >= config.orgDailyLimit) return { limit: 'org' as const };
+    return reserve(tx, true);
   });
 }
 
@@ -126,22 +148,32 @@ export async function callAi<T>(system: SystemActor, input: RunInput<T>): Promis
   if (!client) return { status: 'unavailable' };
   const base = { orgId: input.orgId, refId: input.refId, purpose: input.purpose, ticketId: input.ticketId ?? null, userId: input.userId ?? null };
   const none = { model: null, inputTokens: 0, outputTokens: 0, costUsd: 0, latencyMs: 0, errorCode: null };
-  const limit = await exhausted(system, { purpose: input.purpose, orgId: input.orgId, userId: input.userId ?? null });
-  if (limit) {
+  const model = await aiModelFor(input.purpose);
+  const checked = await exhausted(system, { purpose: input.purpose, orgId: input.orgId, userId: input.userId ?? null, estimateUsd: estimateCallUsd(model, input) });
+  if ('limit' in checked) {
+    const limit = checked.limit;
     await withActor(system, (tx) => insertRunTx(tx, { ...base, ...none, outcome: 'limited' }));
     logEvent('warn', 'ai.limited', { purpose: input.purpose, limit });
     return { status: 'limited', limit };
   }
+  const { reservationId } = checked;
+  // Строка журнала и снятие резерва одной транзакцией: стоимость в счётчик добавляет триггер на hda_runs.
+  const settle = (row: Parameters<typeof insertRunTx>[1]) =>
+    withActor(system, async (tx) => {
+      await releaseReservationTx(tx, reservationId);
+      return insertRunTx(tx, row);
+    });
   const hash = input.detectRepeat && input.orgId ? inputHash(input.repeatKey ? `${input.repeatKey}\n${input.data}` : input.data, env.ENCRYPTION_KEY) : null;
   if (hash && input.orgId) {
     const orgId = input.orgId;
     const repeated = await withActor(system, async (tx) => {
       const prior = await priorRunTx(tx, { orgId, purpose: input.purpose, inputHash: hash });
-      return prior ? { prior, runId: await insertRunTx(tx, { ...base, ...none, outcome: 'repeated', inputHash: hash }) } : null;
+      if (!prior) return null;
+      await releaseReservationTx(tx, reservationId);
+      return { prior, runId: await insertRunTx(tx, { ...base, ...none, outcome: 'repeated', inputHash: hash }) };
     });
     if (repeated) return { status: 'repeated', ...repeated };
   }
-  const model = await aiModelFor(input.purpose);
   // Заглушка считается по цене выбранной модели: учёт расходов проверяется и без ключа.
   const priced = (answered: string, usage: { inputTokens: number; outputTokens: number }) => costUsd(answered === STUB_MODEL ? model : answered, usage);
   const started = Date.now();
@@ -159,29 +191,22 @@ export async function callAi<T>(system: SystemActor, input: RunInput<T>): Promis
     // Ответ, повторяющий системную подсказку, не принимается (волна 7, S-T): токены потрачены и записаны, как у
     // ответа не по схеме.
     if (echoesSystemPrompt(result.value, input.system)) throw new AiResponseError('prompt_echo', result.model, result.usage);
-    const runId = await withActor(system, (tx) =>
-      insertRunTx(tx, {
-        ...base,
-        model: result.model,
-        ...result.usage,
-        costUsd: priced(result.model, result.usage),
-        latencyMs: Date.now() - started,
-        outcome: 'ok',
-        errorCode: null,
-        inputHash: hash,
-      }),
-    );
+    const runId = await settle({
+      ...base,
+      model: result.model,
+      ...result.usage,
+      costUsd: priced(result.model, result.usage),
+      latencyMs: Date.now() - started,
+      outcome: 'ok',
+      errorCode: null,
+      inputHash: hash,
+    });
     return { status: 'ok', value: result.value, runId, model: result.model };
   } catch (error) {
     const latencyMs = Date.now() - started;
     if (error instanceof AiResponseError)
-      await withActor(system, (tx) =>
-        insertRunTx(tx, { ...base, model: error.model, ...error.usage, costUsd: priced(error.model, error.usage), latencyMs, outcome: 'invalid_response', errorCode: error.code }),
-      );
-    else
-      await withActor(system, (tx) =>
-        insertRunTx(tx, { ...base, ...none, latencyMs, outcome: 'failed', errorCode: error instanceof AiUnavailableError ? error.code : 'unexpected' }),
-      );
+      await settle({ ...base, model: error.model, ...error.usage, costUsd: priced(error.model, error.usage), latencyMs, outcome: 'invalid_response', errorCode: error.code });
+    else await settle({ ...base, ...none, latencyMs, outcome: 'failed', errorCode: error instanceof AiUnavailableError ? error.code : 'unexpected' });
     logEvent('warn', 'ai.failed', { purpose: input.purpose, code: error instanceof AiResponseError || error instanceof AiUnavailableError ? error.code : 'unexpected' });
     throw error;
   }

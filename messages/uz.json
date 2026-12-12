@@ -108,6 +108,11 @@
     "failed": "Boğlanişlarni saqlab bõlmadi. Qayta urinib kõring."
   },
   "common": {
+    "saveBar": {
+      "unsaved": "Saqlanmagan õzgarişlar bor. Ular audit jurnaliga yoziladi.",
+      "undo": "Bekor qiliş",
+      "key": "saqlaş"
+    },
     "appName": "Smartup Hub",
     "language": {
       "self": "Õzbekça",
@@ -379,7 +384,17 @@
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
         "private": "Şaxsiy",
         "filters": "Filtrlar",
-        "reset": "Filtrlarni tozalaş"
+        "reset": "Filtrlarni tozalaş",
+        "columns": {
+          "number": "№",
+          "title": "Mavzu",
+          "turn": "Kimning navbati",
+          "when": "Yangilangan"
+        },
+        "turn": {
+          "client": "Navbat sizda",
+          "support": "Qõllab-quvvatlaş"
+        }
       },
       "page": {
         "copy": "{number} raqamini nusxalaş",
@@ -1035,6 +1050,9 @@
   "agent": {
     "nav": {
       "sections": "Bõlimlar",
+      "sideMenu": "Bõlim menyusi",
+      "expand": "Menyuni oçiş",
+      "collapse": "Menyuni yiğiş",
       "settings": "Sozlamalar",
       "search": "Qidiruv va buyruqlar",
       "searchTitle": "Qidiruv va buyruqlar: Ctrl+K yoki F2",
@@ -2040,7 +2058,6 @@
             "policy_changed": "Makonning kelişiş qoidasi õzgartirildi",
             "ai_visibility_changed": "AI-xodimning makonga kirişi õzgartirildi",
             "review_period_changed": "Makon maqolalarining dolzarblik muddati õzgartirildi",
-            "help_site_changed": "Makonning alohida yordam sayti õzgartirildi",
             "role_levels_migrated": "Rollar darajalari 2-bosqiç huquqlariga õtkazildi",
             "source_rights_migrated": "Xato signaturalari va nomzodlarga huquqlar makon darajasiga õtkazildi",
             "lock_handed_over": "Maqola qoralamasi boşqa muallifga berildi",
@@ -2067,7 +2084,8 @@
             "import_finished": "Yordam importi yakunlandi",
             "import_interrupted": "Yordam importi tõxtab qoldi",
             "import_item_processed": "Import materiali qayta işlandi",
-            "media_imported": "Rasm uçun karantin yozuvi yaratildi"
+            "media_imported": "Rasm uçun karantin yozuvi yaratildi",
+            "help_site_changed": "Makonning alohida yordam sayti õzgartirildi"
           },
           "channel": {
             "account_created": "Kanal ulandi",
@@ -3090,7 +3108,12 @@
           "cutOrg": "Oy oxirigaça õçirib qõyilgan: {name}",
           "cutAll": "Yordamçi oy oxirigaça hammaga õçirib qõyilgan",
           "cutPublic": "Mehmonlarga yordam javoblari oy oxirigaça õçirib qõyilgan",
-          "lift": "Bekor qiliş"
+          "lift": "Bekor qiliş",
+          "liftTitle": "Öçirişni bekor qilasizmi?",
+          "liftText": "Yordamçi yana javob beradi va şu oy byudjetini sarflaydi. Sarf yana çegaraga yetsa, öçiriş qaytadi.",
+          "liftConfirm": "Öçirişni bekor qiliş",
+          "liftCancel": "Bekor qiliş",
+          "liftClose": "Yopiş"
         },
         "general": {
           "title": "Yordamçi işi",
@@ -3127,6 +3150,7 @@
           "solution_draft": "Yeçim qoralamasi",
           "translation": "Yeçim tarjimasi",
           "idea_translation": "Ğoya tarjimasi",
+          "idea_explanation": "Ğoya tanlovi izohi",
           "message_translation": "Xabar tarjimasi",
           "thanks": "Minnatdorçilikni tekşiriş",
           "problem_translation": "Ma'lum muammo tarjimasi",
@@ -3136,7 +3160,9 @@
           "kb_answer_public": "Yordam bõyiça mehmonga javob",
           "kb_quality": "Maqola sifatini tekşiriş",
           "kb_article_draft": "Maqola qoralamasi",
-          "kb_release_draft": "Reliz bandlari qoralamasi"
+          "kb_release_draft": "Reliz bandlari qoralamasi",
+          "ticket_summary": "Xodim uçun yozişmalar xulosasi",
+          "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3165,7 +3191,12 @@
         "autoOff": {
           "title": "Tungi tekşiruvda õçirib qõyildi",
           "row": "{field}: oy davomida {count} ta taklifdan {share} qabul qilindi",
-          "lift": "Qayta yoqiş"
+          "lift": "Qayta yoqiş",
+          "liftTitle": "Maydonni yana yoqasizmi?",
+          "liftText": "Tahlil bu maydon qiymatini yana taklif qiladi. Qabul qilinganlar uluşi past qolsa, tungi tekşiruv uni yana öçiradi.",
+          "liftConfirm": "Yoqiş",
+          "liftCancel": "Bekor qiliş",
+          "liftClose": "Yopiş"
         },
         "candidates": {
           "title": "Yeçim nomzodlari",
@@ -3251,7 +3282,9 @@
           "forbidden": "Buni faqat portal administratori qila oladi.",
           "stale_session": "Bu amal uçun qayta kiring: kiriş 15 daqiqadan eski.",
           "invalid_input": "Maydonlarni tekşiring: vositalar, manzillar, muddat va limit.",
-          "not_found": "Token topilmadi, bekor qilingan yoki muddati tugagan."
+          "not_found": "Token topilmadi, bekor qilingan yoki muddati tugagan.",
+          "open_network": "Portalning umumiy manzillar rõyxati bõş, şuning uçun «/0» tarmoği tokenni istalgan manzildan oçib qõyadi. Agent manzillarini kiriting.",
+          "needs_confirmation": "Token ham kod katalogini, ham murojaat vositalarini oladi. Bunday token yõqolsa, mijozlar yozişmalari ham, koddan xulosalar ham sizib çiqadi. Ikki token çiqargan ma'qul. Bitta bilan davom etiş uçun tasdiqni belgilang va yana saqlang."
         },
         "form": {
           "newTitle": "Yangi token",
@@ -3268,7 +3301,8 @@
           "dailyLimit": "Sutkadagi çaqiruvlar",
           "dailyLimitHint": "1 dan 10 000 gaça. Limitdan ortiq çaqiruvlar keyingi sutkagaça rad etiladi.",
           "issue": "Token çiqariş",
-          "save": "Saqlaş"
+          "save": "Saqlaş",
+          "confirmMixed": "Xavfni tuşunaman, şu rõyxat bilan çiqariş"
         },
         "issued": {
           "title": "Token çiqarildi",
@@ -3688,14 +3722,14 @@
           "queueHint": "\"Sotuv\" maqsadi tanlansa, yangi murojaatlar \"Sotuv\" navbatiga tuşadi, AI esa õçadi. Keyin ikkalasini ham õzgartiriş mumkin.",
           "ai": "AI javob beradi",
           "aiHint": "Õçirilsa, messenjerda murojaat darhol xodimni kutadi, saytdagi çatda esa çat-bot faqat yordam maqolalarini taklif qiladi.",
-          "helpSite": "Yordam",
-          "helpSiteMain": "Umumiy yordam",
-          "helpSiteHint": "Çat-bot maqolalarni faqat şu yordamdan qidiradi va javob beradi.",
           "save": "Profilni saqlaş",
           "edit": "Profil",
           "editOf": "{name} kanali profili",
           "summary": "{purpose}, {queue}",
-          "aiOff": "AI õçirilgan"
+          "aiOff": "AI õçirilgan",
+          "helpSite": "Yordam",
+          "helpSiteMain": "Umumiy yordam",
+          "helpSiteHint": "Çat-bot maqolalarni faqat şu yordamdan qidiradi va javob beradi."
         }
       },
       "groups": {
@@ -4147,6 +4181,7 @@
           "triaged": "Saralaş taklifi qabul qilindi.",
           "flagged": "Javob notõğri deb belgilandi.",
           "translating": "Tarjima tayyorlanmoqda.",
+          "summarizing": "Xulosa tayyorlanmoqda.",
           "problem_linked": "Murojaat ma'lum muammoga boğlandi",
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
           "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
@@ -4185,7 +4220,13 @@
         },
         "publishSolution": "Yeçim sifatida e'lon qiliş",
         "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yeçim qoralamasi oçiladi: AI uni yozişma bõyiça tayyorlaydi, xodim e'lon qiladi.",
-        "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin."
+        "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin.",
+        "pending": {
+          "status": "Holat {seconds} soniyadan keyin «{status}» ga õzgaradi. Mijozga xabar şundan keyin boradi.",
+          "undo": "Bekor qiliş",
+          "now": "Hozir qõllaş",
+          "undone": "Holat õzgarişi bekor qilindi. Mijozga heç narsa bormadi."
+        }
       },
       "header": {
         "transfer": "Õtkaziş",
@@ -4217,7 +4258,8 @@
           "file_unavailable": "Fayllardan birini endi qõşib bõlmaydi. Uni olib taşlab, qayta yuboring.",
           "other": "Yuborilmadi. Matn saqlandi, yana urinib kõring.",
           "merged": "Murojaat asosiysi bilan birlaştirilgan: mijozga õşa yerda javob bering. Bu yerda eslatma qoldiriş mumkin.",
-          "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring."
+          "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring.",
+          "translation_unreviewed": "«Tarjimani tekşirdim» deb belgilang yoki tarjimani olib taşlang."
         },
         "changed": {
           "title": "Siz yozayotganingizda murojaat õzgardi. Javob yuborilmadi.",
@@ -4251,6 +4293,16 @@
         "window": {
           "left": "WhatsApp sutkalik oynasi: {hours} soat {minutes} daqiqa qoldi",
           "closed": "WhatsApp sutkalik oynasi yopiq: javob mijoz yozganda ketadi. Mijozga xat va, şablon tasdiqlangan bõlsa, \"javob bor\" xabari keladi"
+        },
+        "keySend": "yuboriş",
+        "keyNote": "qaydni saqlaş",
+        "confirm": {
+          "title": "{name} ga javob yuborilsinmi?",
+          "titleNoName": "Mijozga javob yuborilsinmi?",
+          "text": "Yuborilgan javobni qaytarib bõlmaydi.",
+          "send": "Yuboriş",
+          "cancel": "Bekor qiliş",
+          "close": "Yopiş"
         }
       },
       "transfer": {
@@ -4374,7 +4426,9 @@
         "exact": "Xato bõyiça aniq moslik",
         "internal": "Faqat xodim orqali: mijozga õz sõzlaringiz bilan tuşuntiring",
         "insert": "Havolani javobga qõyiş",
-        "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi"
+        "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi",
+        "fromSolution": "Yeçimdan javob",
+        "fromSolutionError": "Qoralamani yiğib bõlmadi: yeçim mijozga oçiq emas. Havolani qõying yoki õz sõzlaringiz bilan javob bering."
       },
       "ai": {
         "title": "AI-yordamçi",
@@ -4606,6 +4660,43 @@
           "explanation": "Birinçi liniya uçun izoh",
           "submit": "Õtkaziş"
         }
+      },
+      "replyDraft": {
+        "intro": "Assalomu alaykum! Sizga bu yeçim yordam beradi şekilli.",
+        "otherLanguage": "Yeçim hali sizning tilingizda yõq, boşqa til kõrsatildi.",
+        "open": "Yeçim tõliq",
+        "closing": "Iltimos, yordam berdimi, yozib yuboring."
+      },
+      "chatSummary": {
+        "title": "Yozişma xulosasi",
+        "button": "Xulosa",
+        "pending": "Xulosa tayyorlanmoqda. Bir neça soniyadan sõng sahifani yangilang.",
+        "failed": "Xulosa çiqmadi. Yana urinib kõring.",
+        "unverified": "AI, tekşirilmagan",
+        "hint": "Yozişma bilan soliştiring: mijoz xulosani kõrmaydi.",
+        "asks": "Mijoz nimani sõrayapti",
+        "done": "Nima qilingan",
+        "open": "Nima oçiq qolgan",
+        "none": "Heç narsa"
+      },
+      "replyTranslation": {
+        "button": "{language} tiliga tarjima",
+        "busy": "Tarjima qilinmoqda...",
+        "field": "Mijoz uçun tarjima",
+        "hint": "Maşina tarjimasi. Mijoz uni tarjima belgisi bilan oladi, sizning matningiz tarixda faqat xodimlar uçun qoladi. Agar tarjimada ismlar õrnida «Mijoz», «Xodim» yoki «Taşkilot» sõzlari tursa, ismlarni õzingiz yozing.",
+        "reviewed": "Tarjimani tekşirdim",
+        "stale": "Matn tarjimadan keyin õzgardi: qayta tarjima qiling yoki tarjimani olib taşlang.",
+        "remove": "Tarjimani olib taşlaş",
+        "limited": "Bugungi tarjimalar çegarasi tugadi. Õz tilingizda javob bering yoki õzingiz tarjima qiling.",
+        "unavailable": "Tarjima çiqmadi. Yana urinib kõring yoki õzingiz javob bering.",
+        "mark": "Avtomatik tarjima qilingan, tarjimani qõllab-quvvatlaş xodimi tekşirgan.",
+        "original": "Tarjimadan oldingi xodim matni",
+        "languages": {
+          "ru": "rus",
+          "uz": "õzbek",
+          "en": "ingliz"
+        },
+        "timeout": "Tarjima odatdagidan uzoq tayyorlanmoqda. Yana urinib kõring yoki õzingiz javob bering."
       }
     },
     "playbooks": {
@@ -7798,7 +7889,12 @@
         "hint": "Telegramda bot oçiladi. «Boşlaş» tugmasini bosing, sõng bu yerga qayting."
       },
       "title": "Mening profilim",
-      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar."
+      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar.",
+      "keyHints": {
+        "title": "Tugmalar boyiça maslahatlar",
+        "label": "Tugmalar boyiça maslahatlarni kõrsatiş",
+        "hint": "Tugmalar yonida kiçik kulrang maslahatlar, masalan javob yonida Ctrl+Enter. Barça tugmalar rõyxati ? tugmasi bilan oçiladi."
+      }
     },
     "chats": {
       "title": "Çatlar",
@@ -8905,6 +9001,7 @@
         "text": "Birinçi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
       },
       "popular": "Ommabop",
+      "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak.",
       "release": "{version} versiyasi, {date}"
     },
     "count": "{count, plural, other {# ta maqola}}",
@@ -8926,7 +9023,9 @@
       "original": "Asl nusxa: {language}",
       "related": "Şu bõlimda yana",
       "fallback": "Şu tilda kõrsatilgan: {language}",
-      "similar": "Õxşaş maqolalar"
+      "similar": "Õxşaş maqolalar",
+      "forVersion": "Versiya uçun dolzarb",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "rus tili",
@@ -8988,6 +9087,8 @@
       "copy": "Havolani nusxalaş",
       "copied": "Bõlim havolasi nusxalandi"
     },
+    "toHome": "Smartup yordami: boş sahifa",
+    "nav": "Yordam bõlimlari",
     "site": {
       "lead": "{name} uçun yõriqnomalar va javoblar."
     }

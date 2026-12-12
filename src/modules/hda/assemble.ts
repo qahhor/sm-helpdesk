@@ -57,16 +57,33 @@ const attribute = (text: string) => escapeData(sanitizeForAi(text)).replace(/"/g
  * владельца 0245): после текста <glossary> с парами <term from to/> только найденных в кусках терминов и <avoid> с
  * запрещёнными вариантами языка перевода; пояснений глоссария в типе нет. Нет пар: тега нет.
  */
+/** Тег <glossary> с парами терминов; пар нет: пустая строка. */
+function glossaryTag(pairs: readonly GlossaryPair[]): string {
+  return pairs.length === 0
+    ? ''
+    : `\n<glossary>\n${pairs
+        .map((pair) => [`<term from="${attribute(pair.from)}" to="${attribute(pair.to)}"/>`, ...pair.avoid.map((word) => `<avoid>${escapeData(sanitizeForAi(word))}</avoid>`)].join('\n'))
+        .join('\n')}\n</glossary>`;
+}
+
 export function assembleTranslationData(input: { from: string; to: string; segments: readonly TranslationSegment[]; glossary?: readonly GlossaryPair[] }): string {
   const body = input.segments.map((s) => `<segment id="${s.id}">${escapeData(sanitizeForAi(s.text))}</segment>`).join('\n');
-  const pairs = input.glossary ?? [];
-  const glossary =
-    pairs.length === 0
-      ? ''
-      : `\n<glossary>\n${pairs
-          .map((pair) => [`<term from="${attribute(pair.from)}" to="${attribute(pair.to)}"/>`, ...pair.avoid.map((word) => `<avoid>${escapeData(sanitizeForAi(word))}</avoid>`)].join('\n'))
-          .join('\n')}\n</glossary>`;
-  return `Перевод с ${input.from} на ${input.to}\n<solution>\n${clip(body, 40_000)}\n</solution>${glossary}`;
+  return `Перевод с ${input.from} на ${input.to}\n<solution>\n${clip(body, 40_000)}\n</solution>${glossaryTag(input.glossary ?? [])}`;
+}
+
+/** Предел текста ответа сотрудника для перевода (CMP1-1, часть В): знаков. */
+export const REPLY_TRANSLATION_MAX_CHARS = 3000;
+
+/**
+ * Ответ сотрудника для перевода на язык клиента (веха CMP1-1, часть В; решение 0350, поправка 14.3 ТЗ): только текст
+ * этого ответа после очистки (имена, название и ИНН организации, почта и телефоны вырезаны, невидимые знаки убраны),
+ * до 3000 знаков, внутри <agent_reply>, и пары глоссария, найденные в тексте. Переписки, заметок и вложений в типе нет.
+ */
+export function assembleReplyTranslationData(input: { from: string; to: string; text: string; glossary?: readonly GlossaryPair[]; redaction: Redaction }): string {
+  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
+  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
+  const body = clip(cleanText(input.text, redaction), REPLY_TRANSLATION_MAX_CHARS);
+  return `Перевод с ${input.from} на ${input.to}\n<agent_reply>\n${body}\n</agent_reply>${glossaryTag(input.glossary ?? [])}`;
 }
 
 /**
@@ -138,4 +155,32 @@ export function assembleMessageData(input: { tag: 'message' | 'reply'; to?: stri
   const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
   const body = clip(cleanText(input.text, redaction), 3000);
   return `${input.to ? `Язык перевода: ${input.to}\n` : ''}<${input.tag}>\n${body}\n</${input.tag}>`;
+}
+
+/** Предел входа сводки (CMP1-1, часть Б): знаков текста, последние. */
+export const SUMMARY_INPUT_MAX_CHARS = 8000;
+
+/**
+ * Вход сводки переписки для сотрудника (веха CMP1-1, часть Б; решение 0350, поправка 14.3 ТЗ). В типе только
+ * разрешённое: тема, описание и публичные сообщения клиента и сотрудников открытого обращения. Внутренних заметок,
+ * вложений, сообщений системы, имён и названий в типе нет; имена, название и ИНН организации приходят только затем,
+ * чтобы их вырезать, почта и телефоны вырезаются очисткой. Каждое сообщение в своём теге <msg role="...">, как у
+ * черновика (S-I2). Предел 8000 знаков текста: тема и описание до 1500, дальше последние сообщения; у самого старого из
+ * вошедших остаётся конец. Длинная переписка теряет начало, а не последнее сообщение клиента.
+ */
+export function assembleSummaryData(input: { locale: string; title: string; description: string; messages: readonly DraftMessage[]; redaction: Redaction }): string {
+  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
+  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
+  const title = clip(cleanText(input.title, redaction), 300);
+  const description = clip(cleanText(input.description, redaction), 1500 - title.length);
+  let left = SUMMARY_INPUT_MAX_CHARS - title.length - description.length;
+  const messages: string[] = [];
+  for (const m of [...input.messages].reverse()) {
+    if (left <= 0) break;
+    const text = tail(cleanText(m.body, redaction), left);
+    left -= text.length + 1;
+    messages.unshift(messageTag(m.role, text));
+  }
+  const lines = [messageTag('client', title, 'title'), messageTag('client', description, 'description'), ...messages];
+  return `Язык сводки: ${input.locale}\n<conversation>\n${lines.join('\n')}\n</conversation>`;
 }

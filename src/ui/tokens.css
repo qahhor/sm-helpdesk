@@ -35,6 +35,13 @@
   --sm-amb: #8A5A00;
   --sm-ambbg: #FFF1D6;
   --sm-shadow: rgba(11, 17, 20, .16);
+  /* Smartup Web 11.11.2026: зелёный бренда (черта текущего пункта меню) и красная точка непрочитанного. В обеих темах одни */
+  --sm-smart-green: #2FC77E;
+  --sm-danger: #E5484D;
+  /* Живой логотип "Феникс" (Smartup Web 11.11.2026, shell.css): вспышка, искры и перелив букв */
+  --sm-logo-green: #3ECF8E;
+  --sm-logo-teal: #1FB5C9;
+  --sm-logo-sky: #79CBE9;
 
   /* Метки статуса: цвет текста и фон */
   --sm-pill-gy-fg: #5B6366;
@@ -193,6 +200,20 @@
   --color-label-teal-bg: var(--hub-label-teal-bg);
 
   --shadow-card: 0 8px 24px var(--sm-shadow);
+  /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */
+  --shadow-hairline: inset 0 0 0 1px var(--sm-line);
+  /* Строка поиска главной справки и контур карточки раздела под указателем (план U2, шаг U2-5а; холст, метки Г1, Г2) */
+  --shadow-search-hero: inset 0 0 0 1px var(--sm-line2), 0 8px 24px var(--sm-shadow);
+  --shadow-primary-ring: inset 0 0 0 1px var(--sm-pri);
+  /* Карточка входа на тёмном фоне (план U2, шаг U2-5д) */
+  --shadow-auth: 0 24px 60px var(--sm-shadow);
+
+  /* Черта текущего пункта на тёмной шапке и точка непрочитанного (Smartup Web 11.11.2026) */
+  --color-nav-active: var(--sm-smart-green);
+  --color-badge: var(--sm-danger);
+  --color-logo-green: var(--sm-logo-green);
+  --color-logo-teal: var(--sm-logo-teal);
+  --color-logo-sky: var(--sm-logo-sky);
 }
 
 /* ---------------------------------------------------------------------------
@@ -219,8 +240,36 @@
   /* Крупное число показателя (счётчики главной, показатели): не заголовок, но тоже вне классов text-xl и крупнее */
   --text-figure: 24px;
   --text-figure--line-height: 1.2;
+  /* Заголовок главной справки (план U2, шаг U2-5а): 32 px от ноутбука, только компонент PageTitle size="hero" */
+  --text-hero-title: 32px;
+  --text-hero-title--line-height: 1.2;
+  /* Строка поиска главной справки и плитка значка раздела (холст, метки Г1, Г2) */
+  --spacing-search-hero: 60px;
+  --spacing-section-icon: 36px;
+  --spacing-section-head-icon: 48px;
+  /* Номер шага в статье (холст, экран article) */
+  --spacing-step: 28px;
+  /* Пункт нижней панели кабинета на телефоне (план U2, шаг U2-5е): 60 px, как на холсте "2 · Кабинет и обращения". */
+  --spacing-nav-tab: 60px;
+  /* Правая колонка главной кабинета ("Мои обращения", "Идея месяца") на компьютере, холст, метка К4 */
+  --spacing-home-side: 380px;
+  /* Строка списка обращений клиента таблицей от 1024 px: №, тема, статус, чей ход, обновлено (холст, метка О3) */
+  --grid-template-columns-ticket-row: 96px minmax(0, 1fr) 170px 120px 120px;
+  /* Логотип над карточкой входа (холст, страница "Вход") */
+  --spacing-logo-lg: 34px;
+  /* Подпись раздела прописными ("Популярное", "Статьи"): 11 px, 700, разрядка 0,07em, как ws-sec Smartup Web 11.11.2026
+     (план U2, шаг U2-1). В зоне клиента 12 px ради контраста и чтения на телефоне (ниже). */
+  --text-label: 11px;
+  --text-label--line-height: 1.4;
+  --tracking-label: 0.07em;
+  /* Заголовок страницы: 600 с разрядкой -0,02em, как в Smartup Web 11.11.2026 */
+  --tracking-title: -0.02em;
 
   --spacing-header: 52px;
+  /* Высота окна под шапкой: меню группы рабочего места прокручивается в ней (план U2, шаг U2-3). */
+  --spacing-below-header: calc(100dvh - var(--spacing-header));
+  /* Ширина меню группы рабочего места шире 1280 px, по прототипу Smartup Web (план U2, шаг U2-3). */
+  --spacing-side-nav: 236px;
   --spacing-row: 48px;
   --spacing-control: 40px;
   --spacing-control-small: 36px;
@@ -228,10 +277,18 @@
   --spacing-action-bar: 64px;
   /* Наибольшая высота нижнего листа */
   --spacing-sheet: 85dvh;
+  /* Высота логотипа в шапке: 26 px, как в Smartup Web 11.11.2026 (план U2, шаг U2-2) */
+  --spacing-logo: 26px;
+  /* Точка непрочитанного на колокольчике */
+  --spacing-badge-dot: 9px;
+  /* Плитка значка в строке списка */
+  --spacing-row-icon: 32px;
 
   --radius-card: 14px;
   --radius-control: 10px;
   --radius-chip: 999px;
+  /* Угол пузыря переписки у отправителя (холст, метка Т3; план U2, шаг U2-5к) */
+  --radius-bubble-tail: 4px;
 
   /* Наибольшая ширина содержимого рабочего места, как у панели показателей Smartup Web */
   --container-dashboard: 1680px;
@@ -261,6 +318,10 @@
      поворачивается и не отражается (гид бренда): только сдвиг вверх и обратно. */
   --animate-tez-think: tez-flap 1.6s ease-in-out infinite;
   --animate-tez-wave: tez-flap 0.8s ease-out 1;
+  /* "Думает" из слоёв (план U2, шаг U2-1): крылья машут около плеча, тело и голова неподвижны. Курс 32° задаёт сборка
+     слоёв, сам Тез не поворачивается и не отражается. */
+  --animate-tez-wing-left: tez-wing-left 1.3s linear infinite;
+  --animate-tez-wing-right: tez-wing-right 1.3s linear infinite;
   --animate-tez-dot: tez-dot 1.2s ease-in-out infinite;
   --animate-tez-dot-2: tez-dot 1.2s ease-in-out 0.2s infinite;
   --animate-tez-dot-3: tez-dot 1.2s ease-in-out 0.4s infinite;
@@ -275,6 +336,37 @@
     }
   }
 
+  /* Взмах как в полосе подсказки Smartup Web 11.11.2026 (wsWl, wsWr): крыло опускается и сжимается, затем раскрывается */
+  @keyframes tez-wing-left {
+    0%,
+    30% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+    }
+    52% {
+      transform: rotate(-14deg) scaleX(0.74);
+      animation-timing-function: cubic-bezier(0.2, 0.5, 0.3, 1);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes tez-wing-right {
+    0%,
+    30% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+    }
+    52% {
+      transform: rotate(14deg) scaleX(0.74);
+      animation-timing-function: cubic-bezier(0.2, 0.5, 0.3, 1);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
   @keyframes tez-dot {
     0%,
     100% {
@@ -284,6 +376,15 @@
       opacity: 1;
     }
   }
+}
+
+/* Плечо крыла в слоях Теза (точка поворота при взмахе): корень крыла в рисунке 400 x 400 */
+@utility origin-tez-wing-left {
+  transform-origin: 44.75% 39.5%;
+}
+
+@utility origin-tez-wing-right {
+  transform-origin: 55.25% 39.5%;
 }
 
 /* Кабинет клиента: сначала телефон. Крупнее текст и цель нажатия не меньше 44 px у кнопок всех размеров
@@ -296,6 +397,14 @@
   --text-section-title: 18px;
   --text-subsection-title: 16px;
   --text-caption: 13px;
+  --text-label: 12px;
+}
+
+/* Открытая справка от ноутбука: заголовок раздела и статьи 28 px, как на холсте (план U2, шаг U2-5а). */
+[data-reader] {
+  @variant laptop {
+    --text-page-title: 28px;
+  }
 }
 
 /* Меню и нижний лист открываются не внутри оболочки, а прямо в body (так работает Radix).
@@ -309,4 +418,5 @@ body:has(> [data-zone="client"]) > [role="dialog"] {
   --text-section-title: 18px;
   --text-subsection-title: 16px;
   --text-caption: 13px;
+  --text-label: 12px;
 }

@@ -228,6 +228,20 @@ export const ticketReads = pgTable('hdt_ticket_reads', {
   viewLoggedOn: moment('view_logged_on'),
 });
 
+/**
+ * Ответ сотрудника до машинного перевода на язык клиента (веха CMP1-1, часть В; решение 0350). Миграция 0332. Клиент
+ * получает проверенный сотрудником перевод с пометкой, оригинал видят только сотрудники.
+ */
+export const messageOriginals = pgTable('hdt_message_originals', {
+  messageId: uuid('message_id').primaryKey(),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  body: text('body').notNull(),
+  translatedTo: text('translated_to').$type<'ru' | 'uz' | 'en'>().notNull(),
+  reviewedBy: uuid('reviewed_by').notNull(),
+  ...stampColumns,
+});
+
 export const replyDrafts = pgTable('hdt_reply_drafts', {
   ticketId: uuid('ticket_id').notNull(),
   userId: uuid('user_id').notNull(),

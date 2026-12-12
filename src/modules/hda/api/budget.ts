@@ -5,13 +5,13 @@ import { logEvent } from '@/lib/log';
 import { writeAudit } from '@/modules/hdc/api';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { staffRoster } from '@/modules/hdu/api/automation';
-import { insertCutoffTx, monthSpendTx, publicAnswerSpendTx } from '../core/runs';
+import { insertCutoffTx, monthSpendTx, publicAnswerSpendTx, reconcileSpendTx, releaseStaleReservationsTx } from '../core/runs';
 import { AI_BUDGET_WARN_SHARE } from '../pref';
 import { aiConfig } from './config';
 import { kbPublicBudgetUsd } from './run';
 
 // Модуль hda, слой api: задача ai.budget раз в 10 минут (FR-AI-17; проверка на AI-инъекции, пункт 5; план M5b,
-// решение 11). Расход считается по журналу вызовов за месяц по Ташкенту, все цели вместе:
+// решение 11). Расход читается из счётчика месяца по Ташкенту (план MR3, задача Д), все цели вместе:
 //   - от 80% месячного предела организации, израсходовавшие больше доли предела (ai.cutoff_share, 25%), отключаются от
 //     помощника до конца месяца: один клиент не выключает помощника всем;
 //   - от 100% помощник отключается для всех до конца месяца.
@@ -37,6 +37,10 @@ export async function runAiBudget(system: SystemActor): Promise<BudgetResult> {
   const publicBudget = await kbPublicBudgetUsd();
   const admins = (await staffRoster()).filter((member) => member.role === 'admin');
   return withActor(system, async (tx) => {
+    // Резерв вызова, который так и не записал строку журнала (процесс упал во время запроса к модели), снимается
+    // через 10 минут: дольше срока ответа модели вызов не живёт (план MR3, задача Д).
+    const stale = await releaseStaleReservationsTx(tx, AI_RESERVATION_STALE_MINUTES);
+    if (stale > 0) logEvent('warn', 'ai.stale_reservations', { count: stale });
     const spend = await monthSpendTx(tx);
     const result: BudgetResult = { spentUsd: Math.round(spend.total * 100) / 100, budgetUsd: budget, orgsCut: 0, allCut: false, publicCut: false };
     // Предел посетителей: своя строка, свой журнал и своё уведомление, общий счёт не трогает.
@@ -67,4 +71,18 @@ export async function runAiBudget(system: SystemActor): Promise<BudgetResult> {
     }
     return result;
   });
+}
+
+/** Резерв вызова старше этого срока считается зависшим (план MR3, задача Д). */
+export const AI_RESERVATION_STALE_MINUTES = 10;
+
+/**
+ * Ночная сверка счётчика расхода месяца с журналом вызовов (план MR3, задача Д): расхождение пишется в журнал работы
+ * и исправляется. Возвращает число исправленных строк.
+ */
+export async function reconcileAiSpend(system: SystemActor): Promise<number> {
+  if (system?.type !== 'system') throw new Error('hda: сверку расхода делает только система');
+  const fixed = await withActor(system, (tx) => reconcileSpendTx(tx));
+  if (fixed > 0) logEvent('warn', 'ai.spend_reconciled', { rows: fixed });
+  return fixed;
 }

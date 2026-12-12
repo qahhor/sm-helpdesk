@@ -225,6 +225,8 @@ test('машинный черновик объяснения: заглушка �
   expect(draft).toEqual({ uz: 'Эта идея полезна всем складам', en: 'Эта идея полезна всем складам', machine: true });
   expect(stub.calls).toHaveLength(2);
   expect(stub.calls[0]?.data).toContain('Эта идея полезна всем складам');
+  // Своя цель вызова (план MR3, задача З): в журнале и расходах объяснение не смешивается с переводом идей.
+  expect((await pools.root.query(`select purpose from hda_runs order by created_on`)).rows.map((r) => r.purpose)).toEqual(['idea_explanation', 'idea_explanation']);
   await expect(draftCycleExplanation(staffCtx(f.l1), { text: 'Текст' })).rejects.toMatchObject({ code: 'forbidden' });
   expect(await cycles()).toEqual([]);
   // Без ключа модели черновика нет: сотрудник пишет сам.

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
+import { setAgentServerSettingsForTests } from '@/modules/hda/api/agent';
 import {
   agentToolCalls,
   issueAgentToken,
@@ -46,6 +47,12 @@ const input = (over: Record<string, unknown> = {}) => ({
 });
 const audit = async (action: string) =>
   (await pools.root.query(`select object_id, diff, actor_id, created_on from hdc_audit_log where action = $1 order by created_on`, [action])).rows;
+/** Вход правки: поля выпуска без имени. */
+const edit = (tokenId: string, over: Record<string, unknown> = {}) => {
+  const rest: Record<string, unknown> = input(over);
+  delete rest.name;
+  return { tokenId, ...rest };
+};
 const tokenRow = async (tokenId: string) => (await pools.root.query(`select * from hda_agent_tokens where token_id = $1`, [tokenId])).rows[0];
 
 test('выпуск: значение возвращается один раз, в базе только хеш и последние 4 знака, нет в журналах', async () => {
@@ -230,4 +237,33 @@ test('"вызовов за сутки" считает только вызовы 
   const list = await listAgentTokens(admin);
   expect(list.find((t) => t.tokenId === one.tokenId)).toMatchObject({ callsToday: 3 });
   expect(list.find((t) => t.tokenId === two.tokenId)).toMatchObject({ callsToday: 0 });
+});
+
+test('MR3 О: сеть /0 при пустом общем списке отклоняется; при общем списке допустима', async () => {
+  setAgentServerSettingsForTests({ allowedIps: null });
+  try {
+    for (const ips of [['0.0.0.0/0'], ['10.0.3.12', '::/0']]) await expect(issueAgentToken(admin, input({ allowedIps: ips })), ips.join()).rejects.toMatchObject({ code: 'open_network' });
+    const issued = await issueAgentToken(admin, input());
+    await expect(updateAgentToken(admin, edit(issued.tokenId, { allowedIps: ['0.0.0.0/0'] }))).rejects.toMatchObject({ code: 'open_network' });
+    setAgentServerSettingsForTests({ allowedIps: ['10.0.0.0/8'] });
+    await expect(issueAgentToken(admin, input({ name: 'Hermes: сеть', allowedIps: ['0.0.0.0/0'] }))).resolves.toMatchObject({ tokenId: expect.any(String) });
+  } finally {
+    setAgentServerSettingsForTests(null);
+  }
+});
+
+test('MR3 О: каталог кода вместе с инструментами обращений требует подтверждения и пишет предупреждение в журнал', async () => {
+  const mixed = ['get_ticket', 'code_catalog_upsert'];
+  await expect(issueAgentToken(admin, input({ tools: mixed }))).rejects.toMatchObject({ code: 'needs_confirmation' });
+  const issued = await issueAgentToken(admin, input({ tools: mixed, confirmMixed: true }));
+  expect((await audit('agent.token_issued')).map((row) => row.diff.warning)).toEqual(['catalog_with_tickets']);
+  // Только каталог: без подтверждения и без предупреждения.
+  await issueAgentToken(admin, input({ name: 'Hermes: код', tools: ['code_catalog_upsert', 'search_code_catalog'] }));
+  expect((await audit('agent.token_issued')).map((row) => row.diff.warning ?? null)).toEqual(['catalog_with_tickets', null]);
+  // Правка без смены перечня подтверждения не просит; новый смешанный перечень просит.
+  await updateAgentToken(admin, edit(issued.tokenId, { tools: mixed, dailyLimit: 100 }));
+  const other = await issueAgentToken(admin, input({ name: 'Hermes: третий' }));
+  await expect(updateAgentToken(admin, edit(other.tokenId, { tools: [...mixed, 'add_internal_note'] }))).rejects.toMatchObject({ code: 'needs_confirmation' });
+  await updateAgentToken(admin, edit(other.tokenId, { tools: [...mixed, 'add_internal_note'], confirmMixed: true }));
+  expect((await audit('agent.token_changed')).at(-1)!.diff.warning).toBe('catalog_with_tickets');
 });

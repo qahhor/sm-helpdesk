@@ -6,6 +6,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
+import { confirmReply } from './helpers/ticket-page';
 
 // Веха C0 "Основа каналов" (ТЗ 19.19: заглушка канала проходит путь "сообщение -> обращение -> ответ -> доставка";
 // CH-11, CH-17, CH-53; поток событий 19.9). Сообщение приходит вебхуком заглушки, его разбирает фоновый процесс,
@@ -65,6 +66,7 @@ test('C0: сообщение из канала становится обраще
   const reply = `Перезапустите службу печати ${Date.now()}`;
   await form.getByLabel('Текст ответа', { exact: true }).fill(reply);
   await form.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   const delivery = main(page).locator('[data-delivery]').last();
   await expect(delivery).toBeVisible();

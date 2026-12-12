@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub, withOwnAddress } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Организации в рабочем месте и роль участника (FR-ID-13, FR-ADM-02, ТЗ 14.3).
 // Рабочее место проверяется на ноутбуке. Сотрудник l1 входит из сохранённой сессии:
@@ -30,8 +31,7 @@ test('care находит организацию и назначает адми�
   expect((await client.goto('/ru/org'))!.status()).toBe(404);
 
   await signInStaff(page, staffAccount('care'));
-  await page.getByRole('button', { name: 'Клиенты' }).click();
-  await page.getByRole('menuitem', { name: 'Организации' }).click();
+  await openStaffSection(page, 'Клиенты', 'Организации');
   await expect(page).toHaveURL(/\/ru\/agent\/organizations$/);
   await page.getByRole('main').getByLabel('Поиск').fill(company);
   await page.getByRole('button', { name: 'Найти' }).click();

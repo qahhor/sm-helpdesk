@@ -44,7 +44,19 @@ export type AnthropicConfig = {
   timeoutMs?: number;
   /** Подмена запроса в тестах: проверяет точный вид запроса без сети. */
   post?: GuardedPost;
+  /** Пауза перед повтором при перегрузке API, мс (тесты задают короткую). */
+  retryPauseMs?: number;
 };
+
+/**
+ * Перегрузка API (план MR3, задача Н): 429 rate_limit_error и 529 overloaded_error повторяются один раз после паузы,
+ * если после неё остаётся не меньше RETRY_MIN_LEFT_MS срока ответа. Заголовок retry-after защищённый сетевой слой не
+ * отдаёт, поэтому пауза постоянная. Остальные коды не повторяются: 4xx значит ошибку запроса, 5xx у первой линии
+ * быстрее передать сотруднику.
+ */
+const RETRY_STATUSES = new Set([429, 529]);
+const RETRY_PAUSE_MS = 1_000;
+const RETRY_MIN_LEFT_MS = 5_000;
 
 const failureCode = (error: unknown): string =>
   error instanceof OutboundTimeoutError ? 'timeout' : error instanceof BlockedAddressError ? 'blocked_address' : 'unreachable';
@@ -67,22 +79,32 @@ export function createAnthropicClient(config: AnthropicConfig): AiClient {
         ...(Object.keys(outputConfig).length > 0 ? { output_config: outputConfig } : {}),
         ...(fallback ? { fallbacks: 'default' } : {}),
       });
-      let response: { status: number; body?: string };
-      try {
-        response = await post({ allowLoopback: false }, ANTHROPIC_URL, {
-          body,
-          headers: {
-            'x-api-key': config.apiKey,
-            'anthropic-version': ANTHROPIC_VERSION,
-            accept: 'application/json',
-            ...(fallback ? { 'anthropic-beta': SERVER_FALLBACK_BETA } : {}),
-          },
-          timeoutMs: request.timeoutMs ?? config.timeoutMs ?? AI_TIMEOUT_MS,
-          maxResponseBytes: AI_RESPONSE_MAX_BYTES,
-          readBody: true,
-        });
-      } catch (error) {
-        throw new AiUnavailableError(failureCode(error));
+      const timeoutMs = request.timeoutMs ?? config.timeoutMs ?? AI_TIMEOUT_MS;
+      const started = Date.now();
+      const pause = config.retryPauseMs ?? RETRY_PAUSE_MS;
+      const send = async (left: number) => {
+        try {
+          return await post({ allowLoopback: false }, ANTHROPIC_URL, {
+            body,
+            headers: {
+              'x-api-key': config.apiKey,
+              'anthropic-version': ANTHROPIC_VERSION,
+              accept: 'application/json',
+              ...(fallback ? { 'anthropic-beta': SERVER_FALLBACK_BETA } : {}),
+            },
+            timeoutMs: left,
+            maxResponseBytes: AI_RESPONSE_MAX_BYTES,
+            readBody: true,
+          });
+        } catch (error) {
+          throw new AiUnavailableError(failureCode(error));
+        }
+      };
+      let response = await send(timeoutMs);
+      const left = timeoutMs - (Date.now() - started) - pause;
+      if (RETRY_STATUSES.has(response.status) && left >= RETRY_MIN_LEFT_MS) {
+        await new Promise((resolve) => setTimeout(resolve, pause));
+        response = await send(left);
       }
       if (response.status < 200 || response.status >= 300) throw new AiUnavailableError(`http_${response.status}`);
       let parsed: z.infer<typeof responseSchema>;

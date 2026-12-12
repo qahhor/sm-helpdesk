@@ -3,11 +3,12 @@ import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
-import { deleteGlossaryTermTx, glossaryForLocaleTx, glossaryTermsTx, glossaryTermTakenTx, type GlossaryValue, insertGlossaryTermTx, updateGlossaryTermTx } from '../core/glossary';
+import { deleteGlossaryTermTx, glossaryForLocaleTx, glossaryPairTx, glossaryTermsTx, glossaryTermTakenTx, type GlossaryValue, insertGlossaryTermTx, updateGlossaryTermTx } from '../core/glossary';
 import { hasLevelAnywhereTx } from '../core/tags';
 import { stripInvisible } from '../doc-rules';
 import { HdkError } from '../error';
 import { parseGlossaryCsv } from '../glossary-csv';
+import { type GlossaryPair, glossaryForSegments } from '../translation-glossary';
 import type { GlossaryTerm } from '../glossary-match';
 import { KB_LEVELS } from '../pref';
 import type { GlossaryTerms, GlossaryVariants } from '../schema';
@@ -264,4 +265,20 @@ export async function importGlossary(
   } catch (error) {
     mapDbError(error);
   }
+}
+
+const pairsInput = z.strictObject({ from: z.enum(LOCALES), to: z.enum(LOCALES), text: z.string().max(20_000) });
+
+/**
+ * Пары глоссария для перевода ответа сотрудника на язык клиента (веха CMP1-1, часть В; решение 0350): термины,
+ * найденные в тексте, у которых есть термин языка перевода, как у перевода статьи (KB-40). Только система.
+ */
+export async function glossaryPairsForText(system: SystemActor, input: unknown): Promise<GlossaryPair[]> {
+  if (system?.type !== 'system') throw new HdkError('forbidden');
+  const parsed = pairsInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { from, to, text } = parsed.data;
+  if (from === to || text.trim() === '') return [];
+  const terms = await withActor(system, (tx) => glossaryPairTx(tx, from, to));
+  return glossaryForSegments([{ id: 'reply', text }], from, to, terms);
 }

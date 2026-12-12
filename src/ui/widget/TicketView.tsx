@@ -225,6 +225,11 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       {l['tickets.back']}
     </Button>
   );
+  // Чат: новое сообщение видно над закреплённым полем ответа (план U2, шаг U2-8; находка Н1 решения 0402).
+  const lines = ticket && ticket !== 'missing' ? ticket.messages.length : 0;
+  useEffect(() => {
+    if (chat && lines > 0) window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [chat, lines]);
   if (ticket === null) return <p role="status" className="text-secondary-foreground">{l['panel.waiting']}</p>;
   if (ticket === 'missing')
     return (
@@ -313,7 +318,9 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       )}
       {ticket.can.reply && (
         <form
-          className="flex flex-col gap-2"
+          // В чате поле ответа закреплено внизу панели, переписка прокручивается над ним (план U2, шаг U2-8).
+          className={chat ? 'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}
+          data-chat-composer={chat ? '' : undefined}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -327,7 +334,9 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             queue.submit(body);
           }}
         >
-          <Label htmlFor="widget-reply">{l['page.reply']}</Label>
+          <Label htmlFor="widget-reply" className={chat ? 'sr-only' : undefined}>
+            {l['page.reply']}
+          </Label>
           <Textarea
             id="widget-reply"
             value={body}

@@ -7,6 +7,7 @@ import type { VisitorTurn } from '@/modules/hdh/pref';
 import { publicArticlePath } from '@/modules/hdk/api/search-paths';
 import { ChatBar, type ChatBarLabels, useChatTyping } from '@/ui/chat/ChatBar';
 import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
+import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -113,6 +114,27 @@ function tokenPrint(token: string): string {
 async function errorCode(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
   return typeof body?.code === 'string' ? body.code : 'other';
+}
+
+// Окно чата по холсту "3 · Чат сайта" (метки Ч1-Ч4; план U2, шаг U2-8): тёмная шапка с Тезом сверху, переписка
+// пузырями на фоне страницы, поле ввода закреплено внизу.
+const SHELL = 'flex min-h-dvh flex-col';
+const BODY = 'flex flex-1 flex-col gap-3 p-4';
+const OWN = 'self-end rounded-card rounded-ee-bubble-tail bg-selected px-4 py-3 text-sm';
+const OTHER = 'whitespace-pre-wrap break-words rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
+const BOT = 'flex flex-col gap-2 rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
+
+function ChatHeader({ title }: { title: string }) {
+  return (
+    <header className="sticky top-0 z-10 flex items-center gap-3 bg-header px-4 py-3 text-header-foreground">
+      <span className="flex shrink-0 rounded-chip bg-card">
+        <TezMark size={32} onDark={false} />
+      </span>
+      <h1 id="site-chat-title" className="text-lg font-semibold">
+        {title}
+      </h1>
+    </header>
+  );
 }
 
 export function SiteChat({
@@ -314,6 +336,12 @@ export function SiteChat({
     await request('/api/chat/visitor-rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerId, helped }) }).catch(() => null);
   }
 
+  // Новая реплика видна над закреплённым полем ввода: окно прокручивается к концу переписки (план U2, шаг U2-8).
+  const lines = (view?.turns.length ?? 0) + (view?.chat?.messages.length ?? 0) + Object.keys(answers).length;
+  useEffect(() => {
+    if (lines > 0) window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [lines]);
+
   const { view: viewLabels, ...cardRest } = answerLabels;
   const cardLabels: AnswerCardLabels = { ...cardRest, view: { warning: viewLabels.warning, info: viewLabels.info, step: (n) => viewLabels.step.replace('{n}', String(n)) } };
   const errorText = error ? labels.errors[(ERROR_CODES as readonly string[]).includes(error) ? (error as (typeof ERROR_CODES)[number]) : 'other'] : null;
@@ -321,24 +349,23 @@ export function SiteChat({
 
   if (off) {
     return (
-      <section className="flex flex-col gap-3" aria-labelledby="site-chat-title">
-        <h1 id="site-chat-title" className="text-lg font-semibold">
-          {labels.title}
-        </h1>
-        <p className="text-secondary-foreground">{labels.off}</p>
-        <a href={helpHref} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
-          {labels.helpLink}
-        </a>
+      <section className={SHELL} aria-labelledby="site-chat-title">
+        <ChatHeader title={labels.title} />
+        <div className={BODY}>
+          <p className="text-secondary-foreground">{labels.off}</p>
+          <a href={helpHref} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+            {labels.helpLink}
+          </a>
+        </div>
       </section>
     );
   }
 
   if (!token) {
     return (
-      <section className="flex flex-col gap-3" aria-labelledby="site-chat-title">
-        <h1 id="site-chat-title" className="text-lg font-semibold">
-          {labels.title}
-        </h1>
+      <section className={SHELL} aria-labelledby="site-chat-title">
+        <ChatHeader title={labels.title} />
+        <div className={BODY}>
         <p className="text-secondary-foreground">{purpose === 'sales' ? labels.introSales : purpose === 'partners' ? labels.introPartners : labels.intro}</p>
         <form onSubmit={start} className="flex flex-col gap-3" data-testid="site-chat-start">
           <div className="flex flex-col gap-1">
@@ -363,6 +390,7 @@ export function SiteChat({
             {busy ? labels.starting : labels.start}
           </Button>
         </form>
+        </div>
       </section>
     );
   }
@@ -370,13 +398,13 @@ export function SiteChat({
   if (!view) {
     // Токен есть, состояние ещё не прочитано (или нет связи): без формы и кнопок, которые могли бы не совпасть с ним.
     return (
-      <section className="flex flex-col gap-3" aria-labelledby="site-chat-title" aria-busy="true">
-        <h1 id="site-chat-title" className="text-lg font-semibold">
-          {labels.title}
-        </h1>
-        <p role="status" className="text-secondary-foreground">
-          {labels.loading}
-        </p>
+      <section className={SHELL} aria-labelledby="site-chat-title" aria-busy="true">
+        <ChatHeader title={labels.title} />
+        <div className={BODY}>
+          <p role="status" className="text-secondary-foreground">
+            {labels.loading}
+          </p>
+        </div>
       </section>
     );
   }
@@ -385,16 +413,15 @@ export function SiteChat({
   const ratedIds = new Set([...Object.keys(rated), ...view.turns.flatMap((t) => (t.kind === 'rating' ? [t.answerId] : []))]);
   const lastBot = [...(view?.turns ?? [])].reverse().find((t): t is BotTurn => t.kind === 'bot');
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="site-chat-title" data-site-chat-state={state}>
-      <h1 id="site-chat-title" className="text-lg font-semibold">
-        {labels.title}
-      </h1>
+    <section className={SHELL} aria-labelledby="site-chat-title" data-site-chat-state={state}>
+      <ChatHeader title={labels.title} />
+      <div className={BODY}>
       <ol className="flex flex-col gap-3" aria-label={labels.title} role="log" aria-live="polite">
         {(view?.turns ?? []).map((turn, index) => {
           if (turn.kind === 'rating') return null;
           if (turn.kind === 'visitor')
             return (
-              <li key={index} className="self-end rounded-card bg-card-soft px-3 py-2 text-sm">
+              <li key={index} className={OWN}>
                 <span className="sr-only">{labels.you}: </span>
                 <span className="whitespace-pre-wrap break-words">{turn.text}</span>
               </li>
@@ -403,6 +430,8 @@ export function SiteChat({
           return (
             <li key={index} className="flex flex-col gap-2 text-sm" data-bot-status={turn.status}>
               <span className="text-xs text-muted-foreground">{labels.bot}</span>
+              {/* Ответ Теза пузырём слева (холст, метка Ч2; план U2, шаг U2-8). */}
+              <div className={BOT}>
               {turn.status === 'pending' && answer?.state === 'answered' && (
                 <AnswerCard
                   embedded
@@ -448,15 +477,16 @@ export function SiteChat({
                 </div>
               )}
               {turn.status === 'limited' && <p>{labels.limited}</p>}
+              </div>
             </li>
           );
         })}
         {state !== 'bot' &&
           (view?.chat?.messages ?? []).map((m) => (
-            <li key={m.messageId} className={m.authorType === 'client' ? 'self-end rounded-card bg-card-soft px-3 py-2 text-sm' : 'flex flex-col gap-1 text-sm'}>
+            <li key={m.messageId} className={m.authorType === 'client' ? OWN : 'flex flex-col gap-1 self-start text-sm'}>
               {m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.support}</span>}
               {m.authorType === 'client' && <span className="sr-only">{labels.you}: </span>}
-              <span className="whitespace-pre-wrap break-words">{m.body}</span>
+              <span className={m.authorType === 'client' ? 'whitespace-pre-wrap break-words' : OTHER}>{m.body}</span>
               {m.files > 0 && m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.files}</span>}
             </li>
           ))}
@@ -469,7 +499,7 @@ export function SiteChat({
           <ChatBar number={number} labels={barLabels} locale={locale} timeZone={timeZone} request={request} headers={streamHeaders} />
         </>
       )}
-      {state === 'closed' ? (
+      {state === 'closed' && (
         <div className="flex flex-col gap-2">
           <p className="text-secondary-foreground">{labels.closed}</p>
           <Button
@@ -483,8 +513,17 @@ export function SiteChat({
             {labels.restart}
           </Button>
         </div>
-      ) : (
-        <>
+      )}
+      {state === 'bot' && lastBot === undefined && (
+        <a href={helpHref} target="_blank" rel="noopener" className="text-sm text-link underline underline-offset-2">
+          {labels.helpLink}
+        </a>
+      )}
+      </div>
+      {state !== 'closed' && (
+        // Поле ввода закреплено внизу окна (холст, метка Ч4; план U2, шаг U2-8; находка Н1 решения 0402): переписка
+        // прокручивается, поле и "Нужен сотрудник" всегда на экране.
+        <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t border-border bg-card p-3" data-site-chat-composer="">
           {errorText && (
             <p role="alert" className="text-sm text-destructive-on-bg">
               {errorText}
@@ -500,7 +539,7 @@ export function SiteChat({
               name="text"
               required
               maxLength={2000}
-              rows={3}
+              rows={2}
               value={text}
               onChange={(event) => {
                 setText(event.target.value);
@@ -524,12 +563,7 @@ export function SiteChat({
               )}
             </div>
           </form>
-          {state === 'bot' && lastBot === undefined && (
-            <a href={helpHref} target="_blank" rel="noopener" className="text-sm text-link underline underline-offset-2">
-              {labels.helpLink}
-            </a>
-          )}
-        </>
+        </div>
       )}
     </section>
   );

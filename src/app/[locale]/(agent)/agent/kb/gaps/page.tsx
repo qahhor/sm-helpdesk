@@ -16,6 +16,7 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { draftFromGapAction, setGapStatusAction } from './actions';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.gaps.title');
 
@@ -127,30 +128,30 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
           <EmptyState size="compact" text={g('empty')} />
         ) : (
           <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={g('tableLabel')}>
-            <table className="w-full text-sm" aria-label={g('tableLabel')}>
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
-                  <th scope="col" className="px-3 py-2 text-start font-medium">
+            <Table aria-label={g('tableLabel')}>
+              <THead>
+                <tr>
+                  <Th>
                     {g('columns.topic')}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-start font-medium">
+                  </Th>
+                  <Th>
                     {g('columns.source')}
-                  </th>
+                  </Th>
                   <th scope="col" className="px-3 py-2 text-end font-medium">
                     {g('columns.count')}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-start font-medium">
+                  <Th>
                     {g('columns.lastSeen')}
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-start font-medium">
+                  </Th>
+                  <Th>
                     {g('columns.action')}
-                  </th>
+                  </Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.gapId} data-gap={row.gapId} className="border-b border-border align-top last:border-b-0">
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
+                  <Tr key={row.gapId} data-gap={row.gapId}>
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                       <span className="flex flex-col gap-1">
                         <span className="break-words font-semibold" lang={row.locale} data-topic>
                           {row.topic}
@@ -158,14 +159,14 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
                         {row.moduleId && moduleName.has(row.moduleId) && <span className="text-xs text-secondary-foreground">{moduleName.get(row.moduleId)}</span>}
                       </span>
                     </th>
-                    <td className="px-3 py-3">{g(`sources.${row.source}`)}</td>
-                    <td className="px-3 py-3 text-end tabular-nums">{row.count}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">
+                    <Td>{g(`sources.${row.source}`)}</Td>
+                    <Td className="text-end tabular-nums">{row.count}</Td>
+                    <Td className="whitespace-nowrap">
                       <time dateTime={row.lastSeenOn.toISOString()} title={d.dateTime(row.lastSeenOn)}>
                         {d.relative(row.lastSeenOn)}
                       </time>
-                    </td>
-                    <td className="px-3 py-3">
+                    </Td>
+                    <Td>
                       <div className="flex flex-wrap items-center gap-2">
                         {row.status === 'planned' &&
                           (row.articleNumber ? (
@@ -205,11 +206,11 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
                           </form>
                         )}
                       </div>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
         {rows.length >= GAPS_LIST_MAX && <p className="text-sm text-secondary-foreground">{g('limit', { count: GAPS_LIST_MAX })}</p>}

@@ -14,6 +14,7 @@ import { approveModuleAction, rejectModuleAction } from '../actions';
 import { CodeTabs } from '../CodeTabs';
 import { CODE_STATUS_TONE } from '../status-tone';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.modules');
 
@@ -50,26 +51,26 @@ export default async function CodeModulesPage({ searchParams }: { searchParams: 
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={s('tabs.modules')} data-testid="code-modules">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-label={s('tabs.modules')} data-testid="code-modules">
+              <THead>
+                <tr>
                   {(['module', 'screens', 'directory', 'status'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {s(`modules.columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {notes.map((note) => (
-                  <tr key={note.moduleCode} className="border-b border-border align-top last:border-b-0" data-code-module={note.moduleCode}>
-                    <td className="px-3 py-3">
+                  <Tr key={note.moduleCode} data-code-module={note.moduleCode}>
+                    <Td>
                       <span className="font-semibold">{nameOf(note.name)}</span> <span className="break-all text-secondary-foreground">{note.moduleCode}</span>
                       {note.summary && <p className="break-words text-secondary-foreground">{note.summary}</p>}
-                    </td>
+                    </Td>
                     <td className="break-words px-3 py-3">{note.screens.map((screen) => nameOf(screen.name) || screen.code).join(', ')}</td>
-                    <td className="px-3 py-3">{s(`modules.directory.${note.directory}`)}</td>
-                    <td className="px-3 py-3">
+                    <Td>{s(`modules.directory.${note.directory}`)}</Td>
+                    <Td>
                       <div className="flex flex-col items-start gap-2">
                         <StatusLabel tone={CODE_STATUS_TONE[note.status]}>{s(`statuses.${note.status}`)}</StatusLabel>
                         {isAdmin && note.directory !== 'same' && (
@@ -89,11 +90,11 @@ export default async function CodeModulesPage({ searchParams }: { searchParams: 
                           </form>
                         )}
                       </div>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
       </div>

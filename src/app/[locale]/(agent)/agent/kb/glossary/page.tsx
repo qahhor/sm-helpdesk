@@ -21,6 +21,7 @@ import { kbSectionNav } from '../section-nav';
 import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.glossary.title');
 
@@ -123,20 +124,20 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
               <h2 id="kb-glossary-title" className="sr-only">
                 {g('listLabel')}
               </h2>
-              <table className="w-full text-sm" aria-label={g('listLabel')} data-testid="kb-glossary">
-                <thead>
-                  <tr className="border-b border-border text-muted-foreground">
+              <Table aria-label={g('listLabel')} data-testid="kb-glossary">
+                <THead>
+                  <tr>
                     {(['term', 'forbidden', 'allowed', 'note', ...(manager ? (['actions'] as const) : [])] as const).map((column) => (
-                      <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                      <Th key={column}>
                         {g(`columns.${column}`)}
-                      </th>
+                      </Th>
                     ))}
                   </tr>
-                </thead>
+                </THead>
                 <tbody>
                   {terms.map((term) => (
-                    <tr key={term.termId} data-term={term.termId} className="border-b border-border align-top last:border-b-0">
-                      <th scope="row" className="px-3 py-3 text-start font-normal">
+                    <Tr key={term.termId} data-term={term.termId}>
+                      <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                         <ul className="flex flex-col gap-1">
                           {LOCALES.filter((locale) => term.terms[locale]).map((locale) => (
                             <li key={locale}>
@@ -148,24 +149,24 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
                           ))}
                         </ul>
                       </th>
-                      <td className="px-3 py-3">
+                      <Td>
                         <Variants variants={term.forbidden} locales={locales} />
-                      </td>
-                      <td className="px-3 py-3">
+                      </Td>
+                      <Td>
                         <Variants variants={term.allowed} locales={locales} />
-                      </td>
+                      </Td>
                       <td className="max-w-prose px-3 py-3 break-words">{term.note}</td>
                       {manager && (
-                        <td className="px-3 py-3">
+                        <Td>
                           <Link href={`/agent/kb/glossary?edit=${term.termId}#glossary-form`} className="text-link underline-offset-2 hover:underline" aria-label={g('editOf', { term: term.terms.ru ?? '' })}>
                             {g('edit')}
                           </Link>
-                        </td>
+                        </Td>
                       )}
-                    </tr>
+                    </Tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </Card>
           )}
 

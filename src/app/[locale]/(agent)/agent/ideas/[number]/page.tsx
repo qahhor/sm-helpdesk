@@ -25,6 +25,7 @@ import { IDEA_STATUS_TONE } from '../../../../idea-status';
 import { StaffComments } from './StaffComments';
 import { declineIdeaAction, editIdeaAction, mergeIdeaAction, publishIdeaAction, releaseIdeaAction, reviewTranslationAction, sendIdeaToDevelopmentAction } from '../actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.ideas.title');
 
@@ -234,32 +235,32 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
               {(['A', 'B', 'C', 'D'] as const).map((c) => `${c}: ${card.breakdown?.categories[c] ?? 0}`).join(' · ')} · {s('breakdown.none')}: {card.breakdown.categories.none}
             </p>
             {card.breakdown.orgs.length > 0 && (
-              <table className="w-full text-sm" data-testid="breakdown-orgs">
-                <thead>
-                  <tr className="border-b border-border text-muted-foreground">
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+              <Table data-testid="breakdown-orgs">
+                <THead>
+                  <tr>
+                    <Th>
                       {s('breakdown.org')}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                    </Th>
+                    <Th>
                       {s('breakdown.category')}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                    </Th>
+                    <Th>
                       {s('breakdown.votes')}
-                    </th>
+                    </Th>
                   </tr>
-                </thead>
+                </THead>
                 <tbody>
                   {card.breakdown.orgs.map((row) => (
-                    <tr key={row.orgId} className="border-b border-border last:border-b-0">
-                      <th scope="row" className="px-3 py-2 text-start font-normal">
+                    <Tr key={row.orgId}>
+                      <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                         {row.name}
                       </th>
-                      <td className="px-3 py-2">{row.category ?? s('breakdown.none')}</td>
-                      <td className="px-3 py-2 tabular-nums">{row.votes}</td>
-                    </tr>
+                      <Td>{row.category ?? s('breakdown.none')}</Td>
+                      <Td className="tabular-nums">{row.votes}</Td>
+                    </Tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             )}
           </CardContent>
         </Card>

@@ -8,8 +8,9 @@ import { Card } from '@/ui/components/card';
 import { AiStaffBlock } from '../AiStaffBlock';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
-import { cell, Explain, head, numeric, Stat } from '../_view/parts';
+import { cell, Explain, numeric, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.nav.ai');
 
@@ -63,14 +64,14 @@ async function AiContent({ staff, query }: { staff: StaffContext; query: Metrics
             <Stat id="ai-spend" label={t('metrics.assistant.spend')} value={format.number(runs.spentMonthUsd, { style: 'currency', currency: 'USD' })} />
           </dl>
           <Card className="overflow-x-auto" data-block="handoffs">
-            <table className="w-full text-sm">
+            <Table>
               <caption className="sr-only">{t('metrics.assistant.handoffs')}</caption>
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.assistant.handoffs')}</th>
-                  <th scope="col" className={head}>{t('metrics.assistant.count')}</th>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.assistant.handoffs')}</Th>
+                  <Th>{t('metrics.assistant.count')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {assistant.handoffs.length === 0 ? (
                   <tr>
@@ -80,16 +81,16 @@ async function AiContent({ staff, query }: { staff: StaffContext; query: Metrics
                   </tr>
                 ) : (
                   assistant.handoffs.map((row) => (
-                    <tr key={row.reason} className="border-b border-border last:border-b-0" data-handoff={row.reason}>
+                    <Tr key={row.reason} data-handoff={row.reason}>
                       <th scope="row" className={`${cell} text-start font-medium`}>
                         {t.has(`ticket.aiReasons.${row.reason}`) ? t(`ticket.aiReasons.${row.reason}`) : row.reason}
                       </th>
                       <td className={numeric}>{format.number(row.count)}</td>
-                    </tr>
+                    </Tr>
                   ))
                 )}
               </tbody>
-            </table>
+            </Table>
           </Card>
           <Explain label={t('metrics.explain')}>{t('metrics.assistant.hint')}</Explain>
         </section>

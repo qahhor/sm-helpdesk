@@ -65,6 +65,7 @@ import { plainQualityReport } from './workspace/panels/quality-report';
 import { MetricsCard } from './MetricsCard';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -809,23 +810,23 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               <p className="text-sm text-secondary-foreground">{s('signatures.empty')}</p>
             ) : (
               <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-signatures-title">
-                <table className="w-full text-sm" aria-label={s('signatures.title')}>
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
-                      <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.code')}</th>
-                      <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.sample')}</th>
-                      <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.seen')}</th>
+                <Table aria-label={s('signatures.title')}>
+                  <THead>
+                    <tr>
+                      <Th>{s('signatures.code')}</Th>
+                      <Th>{s('signatures.sample')}</Th>
+                      <Th>{s('signatures.seen')}</Th>
                       {canBind && <th scope="col" className="px-3 py-2" />}
                     </tr>
-                  </thead>
+                  </THead>
                   <tbody>
                     {signatures.map((row) => (
-                      <tr key={row.signatureId} data-signature={row.signatureId} className="border-b border-border align-top last:border-b-0">
-                        <td className="px-3 py-3 font-mono whitespace-nowrap">{row.sampleCode ?? s('signatures.noCode')}</td>
-                        <td className="px-3 py-3 break-words">{row.sampleMessage ?? s('signatures.noSample')}</td>
-                        <td className="px-3 py-3">{s('signatures.seenValue', { orgs: row.orgCount, times: row.occurrences })}</td>
+                      <Tr key={row.signatureId} data-signature={row.signatureId}>
+                        <Td className="font-mono whitespace-nowrap">{row.sampleCode ?? s('signatures.noCode')}</Td>
+                        <Td className="break-words">{row.sampleMessage ?? s('signatures.noSample')}</Td>
+                        <Td>{s('signatures.seenValue', { orgs: row.orgCount, times: row.occurrences })}</Td>
                         {canBind && (
-                          <td className="px-3 py-3">
+                          <Td>
                             <form action={unbindSignatureAction}>
                               <input type="hidden" name="number" value={state.number} />
                               <input type="hidden" name="signatureId" value={row.signatureId} />
@@ -833,12 +834,12 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                                 {s('signatures.unbind')}
                               </SubmitButton>
                             </form>
-                          </td>
+                          </Td>
                         )}
-                      </tr>
+                      </Tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </Card>
             )}
             {canBind && !state.archived && (

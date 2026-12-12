@@ -18,6 +18,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.attention.title');
 
@@ -98,20 +99,20 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                 <Alert tone="info">{at('empty')}</Alert>
               ) : (
                 <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={at('tableLabel')}>
-                  <table className="w-full text-sm" aria-label={at('tableLabel')}>
-                    <thead>
-                      <tr className="border-b border-border text-muted-foreground">
+                  <Table aria-label={at('tableLabel')}>
+                    <THead>
+                      <tr>
                         {(['article', 'space', 'reasons', 'updated'] as const).map((column) => (
-                          <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                          <Th key={column}>
                             {at(`columns.${column}`)}
-                          </th>
+                          </Th>
                         ))}
                       </tr>
-                    </thead>
+                    </THead>
                     <tbody>
                       {rows.map((row) => (
-                        <tr key={row.articleId} className="border-b border-border align-top last:border-b-0" data-article={row.number} data-reasons={row.reasons.join(' ')}>
-                          <th scope="row" className="px-3 py-3 text-start font-normal">
+                        <Tr key={row.articleId} data-article={row.number} data-reasons={row.reasons.join(' ')}>
+                          <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                             <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="text-link underline-offset-2 hover:underline">
                               {at('articleRef', { number: row.number })}
                             </Link>
@@ -119,8 +120,8 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                               {row.title || at('untitled')}
                             </span>
                           </th>
-                          <td className="px-3 py-3">{spaceNameOf.get(row.spaceId) ?? ''}</td>
-                          <td className="px-3 py-3">
+                          <Td>{spaceNameOf.get(row.spaceId) ?? ''}</Td>
+                          <Td>
                             <span className="flex flex-wrap gap-1">
                               {row.reasons.map((value) => (
                                 <StatusLabel key={value} tone={TONE[value]}>
@@ -128,14 +129,14 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                                 </StatusLabel>
                               ))}
                             </span>
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
+                          </Td>
+                          <Td className="whitespace-nowrap">
                             <time dateTime={row.modifiedOn.toISOString()}>{d.dateTime(row.modifiedOn)}</time>
-                          </td>
-                        </tr>
+                          </Td>
+                        </Tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Table>
                 </Card>
               )}
             </>

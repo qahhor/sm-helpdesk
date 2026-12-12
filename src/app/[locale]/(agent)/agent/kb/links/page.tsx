@@ -18,6 +18,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.links.title');
 
@@ -66,29 +67,29 @@ export default async function KbLinksPage({ searchParams }: { searchParams: Prom
             <Alert tone="info">{lk('empty')}</Alert>
           ) : (
             <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={lk('tableLabel')}>
-              <table className="w-full text-sm" aria-label={lk('tableLabel')}>
-                <thead>
-                  <tr className="border-b border-border text-muted-foreground">
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+              <Table aria-label={lk('tableLabel')}>
+                <THead>
+                  <tr>
+                    <Th>
                       {lk('columns.article')}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                    </Th>
+                    <Th>
                       {lk('columns.url')}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                    </Th>
+                    <Th>
                       {lk('columns.state')}
-                    </th>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                    </Th>
+                    <Th>
                       {lk('columns.checked')}
-                    </th>
+                    </Th>
                   </tr>
-                </thead>
+                </THead>
                 <tbody>
                   {rows.map((row) => {
                     const article = /^article:([0-9]+)$/.exec(row.url)?.[1];
                     return (
                       <tr key={`${row.number} ${row.locale} ${row.blockId} ${row.url}`} className="border-b border-border align-top last:border-b-0" data-link-state={row.state}>
-                        <th scope="row" className="px-3 py-3 text-start font-normal">
+                        <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                           <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="text-link underline-offset-2 hover:underline">
                             {lk('articleRef', { number: row.number })}
                           </Link>
@@ -96,22 +97,22 @@ export default async function KbLinksPage({ searchParams }: { searchParams: Prom
                             {row.title}
                           </span>
                         </th>
-                        <td className="px-3 py-3 break-all">{article ? lk('articleLink', { number: article }) : row.url}</td>
-                        <td className="px-3 py-3">
+                        <Td className="break-all">{article ? lk('articleLink', { number: article }) : row.url}</Td>
+                        <Td>
                           <span className="flex flex-col gap-1">
                             <StatusLabel tone={TONE[row.state]}>{lk(`states.${row.state}`)}</StatusLabel>
                             {row.state === 'redirect' && row.locationHost && <span className="text-secondary-foreground">{lk('redirectTo', { host: row.locationHost })}</span>}
                             {row.httpStatus !== null && <span className="text-secondary-foreground">{lk('httpStatus', { status: row.httpStatus })}</span>}
                           </span>
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap">
+                        </Td>
+                        <Td className="whitespace-nowrap">
                           <time dateTime={row.checkedOn.toISOString()}>{d.dateTime(row.checkedOn)}</time>
-                        </td>
+                        </Td>
                       </tr>
                     );
                   })}
                 </tbody>
-              </table>
+              </Table>
             </Card>
           )}
         </div>

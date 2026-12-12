@@ -13,6 +13,7 @@ import { SectionCard } from '@/ui/components/SectionCard';
 import { SectionTitle } from '@/ui/components/typography';
 import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setMemberPhoneAction, setMemberStateStaffAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th } from '@/ui/components/DataTable';
 
 // Вкладка "Люди" карточки организации (FR-ID-13, FR-ADM-02; решение 0306): приглашение над списком (проверка
 // интерфейса, U8), участники страницами по ключу с поиском по имени (Q20), приглашения. Участники видны всем
@@ -20,7 +21,6 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 // Смена роли, отключение и обезличивание подтверждаются окном у кнопки строки (ConfirmDialog, без скриптов раскрывающийся
 // блок), а не карточкой вверху страницы по параметру адреса (аудит 08.12.2026, Н-14).
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3';
 const link = 'text-sm font-medium text-link underline-offset-2 hover:underline';
 
@@ -96,22 +96,22 @@ export async function OrgPeople({
             <p className="text-sm text-secondary-foreground">{t(memberQuery ? 'orgs.membersEmpty' : 'orgs.membersNone')}</p>
           </CardContent>
         )}
-        <table className="w-full text-sm" hidden={members.length === 0}>
-          <thead>
-            <tr className="border-b border-border">
-              <th scope="col" className={head}>{t('orgs.memberName')}</th>
-              <th scope="col" className={head}>{t('orgs.email')}</th>
-              <th scope="col" className={head}>{t('orgs.phone')}</th>
-              <th scope="col" className={head}>{t('orgs.role')}</th>
-              <th scope="col" className={head}>{t('orgs.source')}</th>
-              <th scope="col" className={head}>{t('orgs.memberState')}</th>
+        <Table hidden={members.length === 0}>
+          <THead>
+            <tr>
+              <Th>{t('orgs.memberName')}</Th>
+              <Th>{t('orgs.email')}</Th>
+              <Th>{t('orgs.phone')}</Th>
+              <Th>{t('orgs.role')}</Th>
+              <Th>{t('orgs.source')}</Th>
+              <Th>{t('orgs.memberState')}</Th>
               {canManage && (
-                <th scope="col" className={head}>
+                <Th>
                   <span className="sr-only">{t('orgs.actions')}</span>
-                </th>
+                </Th>
               )}
             </tr>
-          </thead>
+          </THead>
           <tbody>
             {members.map((member) => {
               const toUser = member.role === 'client_admin';
@@ -217,7 +217,7 @@ export async function OrgPeople({
               );
             })}
           </tbody>
-        </table>
+        </Table>
         {(membersNext || memberAfter) && (
           <CardContent className="flex flex-wrap gap-4 pt-3">
             {memberAfter && (
@@ -244,18 +244,18 @@ export async function OrgPeople({
               <p className="text-sm text-secondary-foreground">{t('orgs.invitationsEmpty')}</p>
             </CardContent>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('orgs.email')}</th>
-                  <th scope="col" className={head}>{t('orgs.role')}</th>
-                  <th scope="col" className={head}>{t('orgs.expires')}</th>
-                  <th scope="col" className={head}>{t('orgs.memberState')}</th>
-                  <th scope="col" className={head}>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('orgs.email')}</Th>
+                  <Th>{t('orgs.role')}</Th>
+                  <Th>{t('orgs.expires')}</Th>
+                  <Th>{t('orgs.memberState')}</Th>
+                  <Th>
                     <span className="sr-only">{t('orgs.actions')}</span>
-                  </th>
+                  </Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {invitations.map((invitation) => (
                   <tr key={invitation.invitationId} className="h-row border-b border-border last:border-b-0">
@@ -277,7 +277,7 @@ export async function OrgPeople({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
         </Card>
       )}

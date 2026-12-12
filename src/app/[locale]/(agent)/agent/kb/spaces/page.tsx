@@ -18,6 +18,7 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createSpaceAction } from './actions';
 import { spaceName } from './names';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
@@ -61,31 +62,31 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
             </FocusNotice>
           )}
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={k('listLabel')} data-testid="kb-spaces">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-label={k('listLabel')} data-testid="kb-spaces">
+              <THead>
+                <tr>
                   {(['name', 'code', 'audience', 'level'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {k(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {spaces.map((space) => (
-                  <tr key={space.spaceId} data-space={space.code} className="border-b border-border align-top last:border-b-0">
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
+                  <Tr key={space.spaceId} data-space={space.code}>
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                       <Link href={`/agent/kb/spaces/${space.code}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                         {spaceName(space.names, locale, space.code)}
                       </Link>
                     </th>
-                    <td className="px-3 py-3 font-mono">{space.code}</td>
-                    <td className="px-3 py-3">{k(`audiences.${space.maxAudience}`)}</td>
-                    <td className="px-3 py-3">{k(`levels.${space.level}`)}</td>
-                  </tr>
+                    <Td className="font-mono">{space.code}</Td>
+                    <Td>{k(`audiences.${space.maxAudience}`)}</Td>
+                    <Td>{k(`levels.${space.level}`)}</Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
 
           {isAdmin && (

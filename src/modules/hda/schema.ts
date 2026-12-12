@@ -200,6 +200,22 @@ export const aiTicketSummaries = pgTable('hda_ticket_summaries', {
   ...stampColumns,
 });
 
+/** Перевод ответа сотрудника фоновым процессом (решение 0361). Миграция 0345. Видит только тот, кто попросил. */
+export const aiReplyTranslations = pgTable('hda_reply_translations', {
+  translationId: uuid('translation_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  requestedBy: uuid('requested_by').notNull(),
+  fromLocale: text('from_locale').$type<'ru' | 'uz' | 'en'>().notNull(),
+  toLocale: text('to_locale').$type<'ru' | 'uz' | 'en'>().notNull(),
+  sourceText: text('source_text').notNull(),
+  status: text('status').$type<'pending' | 'ready' | 'limited' | 'failed'>().notNull().default('pending'),
+  resultText: text('result_text'),
+  ...stampColumns,
+});
+
 /** Находка проверки текста кандидата для подсветки (FR-CAND-09): вид и найденный кусок. */
 export type CandidateFinding = { kind: string; text: string };
 

@@ -4,12 +4,17 @@ import { useEffect, useId, useState, useTransition } from 'react';
 import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { translateReplyAction } from './actions';
+import { replyTranslationResultAction, translateReplyAction } from './actions';
 
 // Перевод ответа на язык клиента в поле ответа (веха CMP1-1, часть В; решение 0350, поправка 14.3 ТЗ). Кнопка
 // переводит текст сотрудника моделью и показывает перевод рядом с оригиналом; сотрудник правит перевод и отмечает
 // "Проверил перевод". Пока отметки нет, текст изменён после перевода или перевод пуст, ответ не уходит. Клиент
 // получает перевод с пометкой о машинном переводе, текст сотрудника остаётся в истории только для сотрудников.
+// Модель вызывает фоновый процесс (решение 0361): кнопка ставит перевод, поле спрашивает итог раз в секунду до 40 с.
+
+const POLL_MS = 1000;
+const POLL_TRIES = 40;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export type ReplyTranslationLabels = {
   button: string;
@@ -19,6 +24,8 @@ export type ReplyTranslationLabels = {
   reviewed: string;
   stale: string;
   remove: string;
+  /** Фоновый процесс не ответил за 40 с. */
+  timeout: string;
 };
 
 type Translation = { text: string; original: string; locale: string };
@@ -37,7 +44,20 @@ export function ReplyTranslationField({ number, body, labels, onBlockedChange }:
   const translate = () =>
     start(async () => {
       const original = body;
-      const result = await translateReplyAction(number, original);
+      const requested = await translateReplyAction(number, original);
+      if ('error' in requested) {
+        setError(requested.error);
+        return;
+      }
+      let result: Awaited<ReturnType<typeof replyTranslationResultAction>> = { pending: true };
+      for (let i = 0; i < POLL_TRIES && 'pending' in result; i++) {
+        await wait(POLL_MS);
+        result = await replyTranslationResultAction(requested.translationId);
+      }
+      if ('pending' in result) {
+        setError(labels.timeout);
+        return;
+      }
       if ('error' in result) {
         setError(result.error);
         return;

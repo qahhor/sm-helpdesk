@@ -4646,7 +4646,8 @@
           "ru": "Russian",
           "uz": "Uzbek",
           "en": "English"
-        }
+        },
+        "timeout": "The translation is taking longer than usual. Try again or reply yourself."
       }
     },
     "playbooks": {

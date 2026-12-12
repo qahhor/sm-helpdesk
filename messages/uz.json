@@ -4646,7 +4646,8 @@
           "ru": "rus",
           "uz": "õzbek",
           "en": "ingliz"
-        }
+        },
+        "timeout": "Tarjima odatdagidan uzoq tayyorlanmoqda. Yana urinib kõring yoki õzingiz javob bering."
       }
     },
     "playbooks": {

@@ -20,6 +20,7 @@ export const JOB_NAMES = [
   'ai.candidates_sweep',
   'ai.first_line',
   'ai.message_translation',
+  'ai.reply_translation',
   'ai.thanks',
   'ai.ticket_summary',
   'ai.triage',

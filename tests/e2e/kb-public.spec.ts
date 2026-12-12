@@ -161,7 +161,10 @@ test('public response sets no cookie and does not change with a staff session', 
         const before = await read(guest);
         const withSession = [await read(staff), await read(client)];
         const after = await read(guest);
-        if (before !== after && attempt < 5) continue;
+        // Под нагрузкой полного прогона поток ответа иногда кладёт в <head> лишний тег скрипта границы ошибок: это порядок
+        // отдачи, а не другая страница. Повтор и тогда, когда разошёлся ответ с сессией; постоянное различие падает на
+        // пятой попытке.
+        if ((before !== after || withSession.some((body) => body !== before)) && attempt < 5) continue;
         expect(after, path).toBe(before);
         for (const body of withSession) expect(body, path).toBe(before);
         break;

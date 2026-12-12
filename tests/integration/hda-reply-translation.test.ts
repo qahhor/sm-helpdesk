@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { translateAgentReply } from '@/modules/hda/api/reply-translate';
+import type { SystemActor } from '@/db/with-actor';
+import { cleanupReplyTranslations, replyTranslationResult, requestReplyTranslation, runReplyTranslationJob } from '@/modules/hda/api/reply-translate';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { getAgentTicket, getTicket, messageOriginals, postStaffMessage } from '@/modules/hdt/api';
@@ -9,14 +10,20 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Перевод ответа сотрудника на язык клиента (веха CMP1-1, часть В; решение 0350, поправка 14.3 ТЗ). В модель уходит
 // только текст ответа после очистки; перевод возвращается сотруднику, клиенту уходит только проверенный перевод с
-// пометкой о машинном переводе, оригинал виден только сотрудникам.
+// пометкой о машинном переводе, оригинал виден только сотрудникам. Модель вызывает только фоновый процесс (ТЗ 13.5:
+// ключ Claude только у него; решение 0361): кнопка ставит строку "готовится" и задание ai.reply_translation, поле
+// спрашивает итог, пока он не придёт.
+
+const SYSTEM: SystemActor = { type: 'system', job: 'ai.reply_translation' };
 
 let f: Fixture;
 let stub: StubAiClient;
+let jobs: MemoryJobQueue;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
-  setJobQueueForTests(new MemoryJobQueue());
+  jobs = new MemoryJobQueue();
+  setJobQueueForTests(jobs);
   stub = new StubAiClient();
   setAiClientForTests(stub);
   await pools.root.query(`delete from hda_runs`);
@@ -33,6 +40,13 @@ const ticket = () => f.tickets.aOrg;
 const versionOf = async () => (await getAgentTicket(staffCtx(f.l1), ticket().number))?.version ?? '';
 const MARK = 'Avtomatik tarjima, xodim tekşirgan.';
 
+/** Кнопка "Перевести": запрос, задание фонового процесса, итог для того же сотрудника. */
+async function translateAgentReply(ctx: ReturnType<typeof staffCtx>, input: unknown) {
+  const { translationId } = await requestReplyTranslation(ctx, input);
+  await runReplyTranslationJob(SYSTEM, jobs.sent.at(-1)!.data);
+  return replyTranslationResult(ctx, { translationId });
+}
+
 test('перевод: в модель уходит только текст ответа после очистки, перевод возвращается сотруднику', async () => {
   const author = (await pools.root.query(`select email, name from auth."user" where id = $1`, [f.aUser.userId])).rows[0];
   const result = await translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: `${author.name}, перезапустите кассу. Пишите на ${author.email}.` });
@@ -48,14 +62,15 @@ test('перевод: в модель уходит только текст от�
 });
 
 test('перевод: язык обращения совпал, product, клиент, выключенная AI-обработка и длинный текст отклоняются', async () => {
-  await expect(translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'uz', text: 'Salom' })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'х'.repeat(3001) })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(translateAgentReply(staffCtx(f.l1), { number: 999_999_999, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'not_found' });
-  await expect(translateAgentReply(staffCtx(await staffWithRole('product')), { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(translateAgentReply({ actor: f.aUser.actor } as never, { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(requestReplyTranslation(staffCtx(f.l1), { number: ticket().number, from: 'uz', text: 'Salom' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(requestReplyTranslation(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'х'.repeat(3001) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(requestReplyTranslation(staffCtx(f.l1), { number: 999_999_999, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(requestReplyTranslation(staffCtx(await staffWithRole('product')), { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(requestReplyTranslation({ actor: f.aUser.actor } as never, { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'forbidden' });
   await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
-  await expect(translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'ai_disabled' });
+  await expect(requestReplyTranslation(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'ai_disabled' });
   expect(stub.calls).toHaveLength(0);
+  expect(jobs.sent).toHaveLength(0);
 });
 
 test('ответ с переводом: клиент получает перевод с пометкой, оригинал видят только сотрудники', async () => {
@@ -95,4 +110,30 @@ test('ответ с переводом: без отметки "Проверил"
     await expect(
       asActor(pools.app, f.l1.actor, (c) => c.query(`insert into hdt_message_originals (message_id, org_id, ticket_id, body, translated_to, reviewed_by) values ($1, $2, $3, 'x', 'uz', $4)`, [client.message_id, f.orgA.orgId, ticket().ticketId, f.l1.userId])),
     ).rejects.toThrow(/row-level security/);
+});
+
+test('решение 0361: портал модель не вызывает; итог видит только тот, кто просил; сбой и выключенная AI-обработка дают "нет перевода"', async () => {
+  const { translationId } = await requestReplyTranslation(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'Перезапустите кассу.' });
+  // До задания фонового процесса модель не вызывалась, поле ждёт.
+  expect(stub.calls).toHaveLength(0);
+  expect(jobs.sent).toEqual([{ name: 'ai.reply_translation', data: { translationId }, opts: undefined }]);
+  expect(await replyTranslationResult(staffCtx(f.l1), { translationId })).toEqual({ status: 'pending' });
+  // Чужой сотрудник и клиент итога не видят: строки для них нет.
+  const other = await staffWithRole('agent_l2');
+  await expect(replyTranslationResult(staffCtx(other), { translationId })).rejects.toMatchObject({ code: 'not_found' });
+  expect((await asActor(pools.app, f.aUser.actor, (c) => c.query(`select * from hda_reply_translations`))).rowCount).toBe(0);
+  await expect(replyTranslationResult(staffCtx(f.l1), { translationId: 'nope' })).rejects.toMatchObject({ code: 'invalid_input' });
+
+  // AI-обработку выключили, пока задание ждало: модель не вызывается, итог "нет перевода".
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  expect(await runReplyTranslationJob(SYSTEM, { translationId })).toBe('failed');
+  expect(stub.calls).toHaveLength(0);
+  expect(await replyTranslationResult(staffCtx(f.l1), { translationId })).toEqual({ status: 'unavailable' });
+  // Готовая строка повторно не переводится.
+  expect(await runReplyTranslationJob(SYSTEM, { translationId })).toBe('skipped');
+
+  // Строки старше часа удаляет фоновый процесс.
+  // Метку времени ставит триггер, поэтому старая дата пишется в обход него.
+  await pools.root.query(`begin; set local session_replication_role = replica; update hda_reply_translations set created_on = now() - interval '2 hours'; commit;`);
+  expect(await cleanupReplyTranslations(SYSTEM)).toBe(1);
 });

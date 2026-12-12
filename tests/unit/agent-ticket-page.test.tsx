@@ -101,7 +101,7 @@ test('у обновления по потоку и поля ответа раз�
 test('правая колонка по макету 8.4 (UX8, Р-2): "Сведения", "Подсказки", "Связи", "Разработка", все открыты, каждый блок один раз', () => {
   expect(SIDE_SECTIONS.map((s: { id: string }) => s.id)).toEqual(['details', 'hints', 'links', 'development']);
   // Клиент, сроки и контекст первыми: первая линия смотрит на них до остального (макет 8.4).
-  expect(SIDE_SECTIONS[0].blocks).toEqual(['client', 'sla', 'context', 'work']);
+  expect(SIDE_SECTIONS[0].blocks).toEqual(['client', 'sla', 'context', 'work', 'summary']);
   // Похожие и связанные решения первыми, затем подсказка Теза и известная проблема.
   expect(SIDE_SECTIONS[1].blocks).toEqual(['similar', 'relatedSolutions', 'ai', 'knownProblem']);
   expect(SIDE_SECTIONS[2].blocks).toEqual(['tags', 'solution', 'knowledgeMark']);
@@ -110,9 +110,9 @@ test('правая колонка по макету 8.4 (UX8, Р-2): "Сведе
   // Раскрытие по умолчанию не меняется (решение 0300): все разделы открыты.
   expect(SIDE_SECTIONS.every((s: { defaultOpen: boolean }) => s.defaultOpen)).toBe(true);
   const all = SIDE_SECTIONS.flatMap((s: { blocks: readonly string[] }) => s.blocks);
-  // 12 прежних блоков и новый "Контекст": ни один не потерян и не повторён.
+  // 12 прежних блоков, "Контекст" и "Сводка переписки" (CMP1-1): ни один не потерян и не повторён.
   expect([...all].sort()).toEqual([...SIDE_BLOCKS].sort());
-  expect(new Set(all).size).toBe(13);
+  expect(new Set(all).size).toBe(14);
   expect(sideSectionKey('development')).toBe('hub:ticket-side:development');
 });
 

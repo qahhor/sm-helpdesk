@@ -17,6 +17,7 @@ import { runAiBudget } from '@/modules/hda/api/budget';
 import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
+import { cleanupTicketSummaries, runTicketSummaryJob } from '@/modules/hda/api/summary';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
@@ -408,6 +409,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Машинные переводы сообщений живут 24 часа (план M5b, решение 24): удаляются тем же заданием раз в 10 минут.
     const removed = await cleanupMessageTranslations(actor('ai.budget'));
     if (removed > 0) console.info(`AI: удалено переводов сообщений старше суток ${removed}`);
+    const summaries = await cleanupTicketSummaries(actor('ai.budget'));
+    if (summaries > 0) console.info(`AI: удалено сводок обращений старше суток ${summaries}`);
     if (result.orgsCut > 0 || result.allCut) console.info(`AI: расход ${result.spentUsd} из ${result.budgetUsd} долларов, отключено организаций ${result.orgsCut}${result.allCut ? ', помощник отключён для всех' : ''}`);
     if (result.publicCut) console.info('AI: исчерпан месячный предел ответов справки посетителям, ответы выключены до конца месяца');
   }));
@@ -418,6 +421,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('ai.message_translation', polling, ([job]) => timedJob('ai.message_translation', async () => {
     // Перевод сообщения клиента для сотрудника (план M5b, задача 9): в задании только идентификатор строки перевода.
     await runMessageTranslationJob(actor('ai.message_translation'), job?.data);
+  }));
+  await boss.work('ai.ticket_summary', polling, ([job]) => timedJob('ai.ticket_summary', async () => {
+    // Сводка переписки для сотрудника (CMP1-1, часть Б; решение 0350): в задании только идентификатор строки сводки.
+    await runTicketSummaryJob(actor('ai.ticket_summary'), job?.data);
   }));
   await boss.work('ai.thanks', polling, ([job]) => timedJob('ai.thanks', async () => {
     // Уточнение благодарности (FR-TK-14, решение 24): модель может только открыть обращение заново.

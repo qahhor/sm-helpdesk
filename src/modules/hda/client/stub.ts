@@ -87,6 +87,8 @@ export function defaultStubResponse(call: StubCall): unknown {
   }
   if (call.data.includes('<solutions>')) return firstLineStub(call);
   if (call.data.includes('<parts>')) return kbAnswerStub(call);
+  // Сводка переписки для сотрудника (CMP1-1, часть Б): короткие поля по схеме, без текста из входа.
+  if (call.data.includes('<conversation>')) return { asks: 'Клиент просит провести накладную.', done: 'Сотрудник предложил пересчитать остаток.', open: ['Проверить остаток после пересчёта.'] };
   // Перевод сообщения клиента (план M5b, задача 9): текст без изменений с пометкой языка; благодарность: да.
   const message = /<message>\n([\s\S]*?)\n<\/message>/.exec(call.data);
   if (message) return { text: `[${/Язык перевода: (\S+)/.exec(call.data)?.[1] ?? ''}] ${message[1]}` };

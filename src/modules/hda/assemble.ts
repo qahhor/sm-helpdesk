@@ -139,3 +139,31 @@ export function assembleMessageData(input: { tag: 'message' | 'reply'; to?: stri
   const body = clip(cleanText(input.text, redaction), 3000);
   return `${input.to ? `Язык перевода: ${input.to}\n` : ''}<${input.tag}>\n${body}\n</${input.tag}>`;
 }
+
+/** Предел входа сводки (CMP1-1, часть Б): знаков текста, последние. */
+export const SUMMARY_INPUT_MAX_CHARS = 8000;
+
+/**
+ * Вход сводки переписки для сотрудника (веха CMP1-1, часть Б; решение 0350, поправка 14.3 ТЗ). В типе только
+ * разрешённое: тема, описание и публичные сообщения клиента и сотрудников открытого обращения. Внутренних заметок,
+ * вложений, сообщений системы, имён и названий в типе нет; имена, название и ИНН организации приходят только затем,
+ * чтобы их вырезать, почта и телефоны вырезаются очисткой. Каждое сообщение в своём теге <msg role="...">, как у
+ * черновика (S-I2). Предел 8000 знаков текста: тема и описание до 1500, дальше последние сообщения; у самого старого из
+ * вошедших остаётся конец. Длинная переписка теряет начало, а не последнее сообщение клиента.
+ */
+export function assembleSummaryData(input: { locale: string; title: string; description: string; messages: readonly DraftMessage[]; redaction: Redaction }): string {
+  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
+  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
+  const title = clip(cleanText(input.title, redaction), 300);
+  const description = clip(cleanText(input.description, redaction), 1500 - title.length);
+  let left = SUMMARY_INPUT_MAX_CHARS - title.length - description.length;
+  const messages: string[] = [];
+  for (const m of [...input.messages].reverse()) {
+    if (left <= 0) break;
+    const text = tail(cleanText(m.body, redaction), left);
+    left -= text.length + 1;
+    messages.unshift(messageTag(m.role, text));
+  }
+  const lines = [messageTag('client', title, 'title'), messageTag('client', description, 'description'), ...messages];
+  return `Язык сводки: ${input.locale}\n<conversation>\n${lines.join('\n')}\n</conversation>`;
+}

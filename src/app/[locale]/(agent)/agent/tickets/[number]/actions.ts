@@ -36,6 +36,7 @@ import {
   zonedToDate,
 } from '@/modules/hdt/api';
 import { requestMessageTranslation } from '@/modules/hda/api/message-ai';
+import { requestTicketSummary } from '@/modules/hda/api/summary';
 import { flagAiAnswer, isHdaError } from '@/modules/hda/api/review';
 import { acceptTriage } from '@/modules/hdt/api/triage';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
@@ -179,6 +180,21 @@ export async function typeAction(form: FormData): Promise<void> {
 export async function acceptTriageAction(form: FormData): Promise<void> {
   const field = text(form, 'field');
   await run(form, async (staff, number) => void (await acceptTriage(staff, { number, fields: field === 'all' ? 'all' : [field] })), 'triaged');
+}
+
+/** "Сводка" переписки для сотрудника (веха CMP1-1, часть Б; решение 0350): на языке интерфейса сотрудника. */
+export async function summarizeAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const locale = await getLocale();
+  const number = Number(text(form, 'number'));
+  const page = `/${locale}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
+  try {
+    await requestTicketSummary(staff, { ticketId: text(form, 'ticketId'), locale });
+  } catch (error) {
+    if (!isHdaError(error)) throw error;
+    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' || error.code === 'ai_disabled' ? 'forbidden' : 'invalid_input'}`);
+  }
+  return redirectAfterTicketAction(`${page}?done=summarizing`);
 }
 
 /** "Перевести" у сообщения клиента (план M5b, задача 9; FR-AG-11): перевод на язык интерфейса сотрудника. */

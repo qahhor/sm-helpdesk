@@ -3108,7 +3108,9 @@
           "kb_answer_public": "Yordam bõyiça mehmonga javob",
           "kb_quality": "Maqola sifatini tekşiriş",
           "kb_article_draft": "Maqola qoralamasi",
-          "kb_release_draft": "Reliz bandlari qoralamasi"
+          "kb_release_draft": "Reliz bandlari qoralamasi",
+          "ticket_summary": "Xodim uçun yozişmalar xulosasi",
+          "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -4078,6 +4080,7 @@
           "triaged": "Saralaş taklifi qabul qilindi.",
           "flagged": "Javob notõğri deb belgilandi.",
           "translating": "Tarjima tayyorlanmoqda.",
+          "summarizing": "Xulosa tayyorlanmoqda.",
           "problem_linked": "Murojaat ma'lum muammoga boğlandi",
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
           "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
@@ -4529,6 +4532,18 @@
         "otherLanguage": "Yeçim hali sizning tilingizda yõq, boşqa til kõrsatildi.",
         "open": "Yeçim tõliq",
         "closing": "Iltimos, yordam berdimi, yozib yuboring."
+      },
+      "chatSummary": {
+        "title": "Yozişma xulosasi",
+        "button": "Xulosa",
+        "pending": "Xulosa tayyorlanmoqda. Bir neça soniyadan sõng sahifani yangilang.",
+        "failed": "Xulosa çiqmadi. Yana urinib kõring.",
+        "unverified": "AI, tekşirilmagan",
+        "hint": "Yozişma bilan soliştiring: mijoz xulosani kõrmaydi.",
+        "asks": "Mijoz nimani sõrayapti",
+        "done": "Nima qilingan",
+        "open": "Nima oçiq qolgan",
+        "none": "Heç narsa"
       }
     },
     "playbooks": {

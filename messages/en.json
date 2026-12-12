@@ -3108,7 +3108,9 @@
           "kb_answer_public": "Help answer for a visitor",
           "kb_quality": "Article quality check",
           "kb_article_draft": "Article draft",
-          "kb_release_draft": "Release item draft"
+          "kb_release_draft": "Release item draft",
+          "ticket_summary": "Conversation summary for staff",
+          "reply_translation": "Translation of a staff reply into the client language"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -4078,6 +4080,7 @@
           "triaged": "Triage suggestion accepted.",
           "flagged": "The answer is marked as wrong.",
           "translating": "The translation is being prepared.",
+          "summarizing": "The summary is being prepared.",
           "problem_linked": "The request is linked to the known problem",
           "problem_unlinked": "The request is unlinked from the known problem",
           "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
@@ -4529,6 +4532,18 @@
         "otherLanguage": "The solution is not available in your language yet, another language is shown.",
         "open": "Full solution",
         "closing": "Please let us know if this helped."
+      },
+      "chatSummary": {
+        "title": "Conversation summary",
+        "button": "Summary",
+        "pending": "The summary is being prepared. Refresh the page in a few seconds.",
+        "failed": "The summary failed. Try again.",
+        "unverified": "AI, not reviewed",
+        "hint": "Check it against the conversation: the client does not see the summary.",
+        "asks": "What the client asks",
+        "done": "What has been done",
+        "open": "What is still open",
+        "none": "Nothing"
       }
     },
     "playbooks": {

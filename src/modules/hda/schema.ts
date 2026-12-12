@@ -150,6 +150,24 @@ export const aiMessageTranslations = pgTable('hda_message_translations', {
   ...stampColumns,
 });
 
+/** Сводка переписки для сотрудника (веха CMP1-1, часть Б; решение 0350). Миграция 0330. Клиент не видит. */
+export type TicketSummaryValue = { asks: string; done: string; open: string[] };
+
+/** Сводка обращения по кнопке "Сводка" (логическое имя ticket_summaries). Строки живут 24 часа. */
+export const aiTicketSummaries = pgTable('hda_ticket_summaries', {
+  summaryId: uuid('summary_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  messageCount: integer('message_count').notNull(),
+  locale: text('locale').$type<'ru' | 'uz' | 'en'>().notNull(),
+  status: text('status').$type<'pending' | 'ready' | 'failed'>().notNull().default('pending'),
+  summary: jsonb('summary').$type<TicketSummaryValue>(),
+  requestedBy: uuid('requested_by').notNull(),
+  ...stampColumns,
+});
+
 /** Находка проверки текста кандидата для подсветки (FR-CAND-09): вид и найденный кусок. */
 export type CandidateFinding = { kind: string; text: string };
 

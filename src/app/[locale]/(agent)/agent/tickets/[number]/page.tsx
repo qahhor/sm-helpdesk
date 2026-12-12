@@ -41,6 +41,7 @@ import { KnowledgeMark, KnowledgeMarkReminder } from './KnowledgeMark';
 import { CodeKnowledgeBlock } from './CodeKnowledgeBlock';
 import { SolutionBlock } from './SolutionBlock';
 import { RelatedSolutions } from './RelatedSolutions';
+import { SummaryBlock } from './SummaryBlock';
 import { SimilarTickets } from './SimilarTickets';
 import { loadTicketPage, readAgentTicket, type TicketPageSearch } from './loader';
 import { TicketHeaderActions } from './TicketHeaderActions';
@@ -307,6 +308,12 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         <AiBlock staff={staff} facts={ticket.facts} modules={canWrite ? modules : null} canWrite={canWrite} />
       </Suspense>
     ),
+    // Сводка переписки (веха CMP1-1, часть Б; решение 0350): только тому, кто ведёт обращения.
+    summary: canWrite ? (
+      <Suspense fallback={pending}>
+        <SummaryBlock staff={staff} ticketId={ticket.facts.ticketId} number={ticket.facts.number} />
+      </Suspense>
+    ) : null,
     relatedSolutions: (
       <Suspense fallback={pending}>
         <RelatedSolutions staff={staff} facts={ticket.facts} canWrite={canWrite} />
@@ -547,7 +554,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}
         {/*
           Четыре раздела со сворачиванием (план U1, решение 5; решение 0300) по макету 8.4 (UX8, Р-2): "Сведения"
-          (клиент, сроки, контекст, работа), "Подсказки" (похожие, связанные решения, Тез, известная проблема), "Связи"
+          (клиент, сроки, контекст, работа, сводка переписки), "Подсказки" (похожие, связанные решения, Тез, известная проблема), "Связи"
           (теги, решение, отметка знаний), "Разработка" (задача разработки, знания из кода). Свёрнутое запоминается
           на устройстве.
         */}

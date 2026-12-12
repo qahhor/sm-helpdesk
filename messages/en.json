@@ -2066,7 +2066,9 @@
             "connect_refused": "Telegram bot connection refused: privacy mode is off",
             "group_refused": "Telegram group link refused: the bot has admin rights",
             "secrets_saved": "Channel secrets saved (values are not logged)",
-            "primary_set": "Primary channel account chosen"
+            "primary_set": "Primary channel account chosen",
+            "profile_saved": "Channel profile changed (purpose, queue, AI answer)",
+            "origins_saved": "Website chat site addresses changed"
           },
           "audit": {
             "exported": "Audit log exported to CSV"
@@ -3365,7 +3367,8 @@
           "state": "State",
           "month": "Last 30 days",
           "last": "Last message",
-          "actions": "Action"
+          "actions": "Action",
+          "profile": "Profile"
         },
         "kinds": {
           "telegram_bot": "Telegram: bot",
@@ -3393,7 +3396,9 @@
           "pbx": "PBX settings are saved.",
           "extension": "Extension is saved.",
           "recording": "Recording and transcription settings saved.",
-          "primary": "Primary account chosen. Notifications, sign-in and calls from tickets go through it."
+          "primary": "Primary account chosen. Notifications, sign-in and calls from tickets go through it.",
+          "profile": "Channel profile saved.",
+          "origins": "Site addresses saved."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3409,7 +3414,8 @@
           "reason_required": "Enter the basis: number and date of the lawyer's opinion.",
           "warning_required": "Confirm that the recording notice is set up in the PBX: recording is not turned on without it.",
           "telegram_privacy_off": "The bot is not connected: its group privacy mode is off, so it would read every group message. Open @BotFather, send /setprivacy, choose the bot and press Enable. Then connect the bot again.",
-          "telegram_duplicate": "This bot is already connected. To change its webhook address, press “Reconnect” on the bot."
+          "telegram_duplicate": "This bot is already connected. To change its webhook address, press “Reconnect” on the bot.",
+          "origin_taken": "This site address is already linked to another chat. One site can belong to only one chat."
         },
         "test": {
           "title": "Channel stub",
@@ -3520,11 +3526,22 @@
         "cancel": "Cancel",
         "site": {
           "title": "Website chat",
-          "text": "Smartup website visitors ask the chat bot about the open help without signing in and call a support agent when needed. Their requests go to \"Unidentified\".",
+          "text": "Chat and help for company websites, without signing in. For each chat, set the site addresses and add the one-line code to the site. Visitor requests go to \"Unidentified\" and to the queue from the chat profile.",
           "connect": "Connect website chat",
           "connected": "Website chat is connected. Turn it on or off in the channel list below.",
           "defaultName": "Smartup site",
-          "addAnother": "Add another chat"
+          "addAnother": "Add another chat",
+          "widgets": {
+            "origins": "Site addresses",
+            "originsHint": "One address per line, for example https://smartup.uz. Only the start of the address, without a path. Other sites will not show this chat.",
+            "saveOrigins": "Save addresses",
+            "noOrigins": "No addresses yet: the code does not work on any site.",
+            "code": "Embed code",
+            "codeHint": "Add this line at the end of every page of the site, before the closing body tag.",
+            "copy": "Copy embed code",
+            "copied": "Copied",
+            "disabled": "The chat is off. You can turn it on in the \"All channels\" tab."
+          }
         },
         "whatsapp": {
           "title": "WhatsApp",
@@ -3645,7 +3662,25 @@
         "mailMoved": "Support addresses and mail intake are set in:",
         "primary": "Primary",
         "makePrimary": "Make primary",
-        "makePrimaryOf": "Make primary: {name}"
+        "makePrimaryOf": "Make primary: {name}",
+        "profile": {
+          "title": "Channel profile: {name}",
+          "text": "The profile sets which queue new requests from the channel go to, whether AI answers, and which greeting the customer sees. Deadlines and rights are the same for all channels.",
+          "purpose": "Purpose",
+          "purposes": {
+            "support": "Support",
+            "sales": "Sales",
+            "partners": "Partners"
+          },
+          "queue": "Queue for new requests",
+          "ai": "AI answers",
+          "aiHint": "When off, a messenger request waits for an agent right away, and the website chat bot only suggests help articles.",
+          "save": "Save profile",
+          "edit": "Profile",
+          "editOf": "Profile of channel {name}",
+          "summary": "{purpose}, {queue}",
+          "aiOff": "AI off"
+        }
       },
       "groups": {
         "team": "Team",
@@ -8674,6 +8709,13 @@
       "created": "Request {number} created. We will let you know as soon as it is fixed.",
       "already": "You have already reported this problem: {number}",
       "failed": "Could not send. Please try again."
+    },
+    "siteLoader": {
+      "button": "Help and chat",
+      "panelTitle": "Smartup: help and chat",
+      "tabHelp": "Help",
+      "tabChat": "Chat",
+      "close": "Close"
     }
   },
   "kb": {
@@ -9017,7 +9059,13 @@
         "helped": "The visitor marked: helped",
         "notHelped": "The visitor marked: did not help",
         "reason": "The visitor asked for a support agent",
-        "ticketTitle": "Website chat: {name}"
+        "ticketTitle": "Website chat: {name}",
+        "widget": "Widget: {name}, purpose: {purpose}",
+        "purpose": {
+          "support": "support",
+          "sales": "sales",
+          "partners": "partners"
+        }
       },
       "chat": {
         "title": "Chat with Smartup support",
@@ -9074,7 +9122,9 @@
           "offer": "There has been no connection for 5 minutes. Copy the text and send it by email to Smartup support.",
           "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
           "send": "Send"
-        }
+        },
+        "introSales": "Ask about buying or connecting Smartup. I will look for the answer in the help. If it does not help, call an agent.",
+        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent."
       }
     },
     "calls": {

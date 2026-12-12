@@ -379,6 +379,9 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdh_accounts: { client: 'none', app: IUD },
   // Секреты аккаунтов (миграция 0320, план EXT1-2): только система.
   hdh_account_secrets: { client: 'none', app: IUD },
+  // Профиль аккаунта и адреса сайтов виджета (миграция 0321, план EXT1-3): система читает, правит администратор.
+  hdh_account_profiles: { client: 'none', app: IUD },
+  hdh_account_origins: { client: 'none', app: IUD },
   hdh_threads: { client: 'none', app: IUD },
   hdh_ticket_links: { client: 'none', app: IUD },
   hdh_message_refs: { client: 'none', app: IUD },

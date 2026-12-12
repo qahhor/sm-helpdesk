@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
-import { ALLOWED_FILES, CHANNEL_ONLY_FILES, IMPACTS, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, TICKET_SOURCES } from '../pref';
+import { ALLOWED_FILES, CHANNEL_ONLY_FILES, IMPACTS, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, QUEUES, TICKET_SOURCES } from '../pref';
 import { fileTypeOf, maxBytesFor } from '../util';
 import {
   appendChannelMessage as appendTx,
@@ -41,6 +41,8 @@ const newInput = z.object({
   files,
   impact: z.enum(IMPACTS).optional(),
   unconfirmed: z.boolean().optional(),
+  queue: z.enum(QUEUES).optional(),
+  assistant: z.boolean().optional(),
 });
 const replyInput = z.object({ ticketId: uuid, orgId: uuid, authorId: uuid, body, source, files, clientKey: uuid.optional() });
 
@@ -54,6 +56,7 @@ const visitorInput = z.object({
   title: z.string().trim().min(1).max(200),
   body,
   note: body,
+  queue: z.enum(QUEUES).optional(),
 });
 
 /** Обращение посетителя сайта при передаче сотруднику (веха C4): гость, "Неопознанные", живой режим, резюме. */

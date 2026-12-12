@@ -3,7 +3,7 @@ import { env } from '@/env';
 import { clientIp, ipBucket, ipRateKey, isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/api';
 import { visitorIpHash } from '../core/visitor';
 import { isHdhError } from '../error';
-import { visitorHandoff, visitorMessage, visitorRate, visitorStreamActor, visitorTyping, visitorView, startVisitorSession } from './visitor';
+import { visitorHandoff, visitorMessage, visitorRate, visitorStreamActor, visitorTyping, visitorView, visitorWidget, startVisitorSession } from './visitor';
 
 // Модуль hdh, слой api: точки входа чата на сайте (веха C4; ТЗ 19.16: POST /api/chat/visitor-session, сообщения,
 // "печатает" и поток по токену посетителя; план C4, решение 2). Токен посетителя только в заголовке
@@ -58,6 +58,15 @@ export async function handleVisitorSession(request: Request): Promise<Response> 
   try {
     const { token } = await startVisitorSession(json.body, { ip, ipHash: ip ? visitorIpHash(ipBucket(ip)) : null, rateKey: ipRateKey('visitor-session:ip', request.headers) });
     return Response.json({ token }, { status: 201, headers: NO_STORE });
+  } catch (error) {
+    return problem(error);
+  }
+}
+
+/** GET /api/chat/visitor-widget?key=...: назначение чата сайта для приветствия (план EXT1-3). Ответ: { purpose }. */
+export async function handleVisitorWidget(request: Request): Promise<Response> {
+  try {
+    return Response.json(await visitorWidget({ key: new URL(request.url).searchParams.get('key') }), { headers: NO_STORE });
   } catch (error) {
     return problem(error);
   }

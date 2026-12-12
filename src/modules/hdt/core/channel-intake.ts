@@ -5,7 +5,7 @@ import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { enqueue, getStorage, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import type { Impact, TicketSource, TicketStatus, Visibility } from '../pref';
+import type { Impact, Queue, TicketSource, TicketStatus, Visibility } from '../pref';
 import { attachments, ticketMessages, tickets } from '../schema';
 import { startAssistant } from '../api/ai';
 import { thanksOnClientReply } from '../api/ai-messages';
@@ -155,6 +155,10 @@ export type NewChannelTicket = {
   impact?: Impact;
   /** Автор из группы опознан только по номеру (веха C2): пометка "отправитель не подтверждён". */
   unconfirmed?: boolean;
+  /** Очередь из профиля аккаунта канала (план EXT1-3). Нет: первая линия. */
+  queue?: Queue;
+  /** false: в профиле аккаунта ответ AI выключен, помощник первой линии не запускается (план EXT1-3). */
+  assistant?: boolean;
 };
 
 /**
@@ -180,6 +184,7 @@ export async function newChannelTicket(actor: SystemActor, input: NewChannelTick
       senderUnconfirmed: input.sender === 'phone_match' || input.unconfirmed === true,
       source: input.source,
       ...(input.impact ? { impact: input.impact } : {}),
+      ...(input.queue ? { queue: input.queue } : {}),
     });
     queued.push(...(await attachStagedTx(tx, { ticketId: ticket.ticketId, messageId: null }, staged)));
     const due = (await tx.select({ due: tickets.firstResponseDueOn }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1))[0]?.due ?? null;
@@ -190,7 +195,7 @@ export async function newChannelTicket(actor: SystemActor, input: NewChannelTick
   if (fresh && !guest)
     await recordTicketSignature({ ticketId: fresh.ticketId, orgId: input.orgId, authorId: input.authorId, description: input.body, context: null, moduleId: null, countOrg: input.sender === 'linked' });
   // Помощник первой линии у опознанного отправителя; гость его не получает (CH-14). Ответ помощника в канал идёт с C1.
-  if (fresh && !guest) await startAssistant({ ticketId: fresh.ticketId, orgId: input.orgId });
+  if (fresh && !guest && input.assistant !== false) await startAssistant({ ticketId: fresh.ticketId, orgId: input.orgId });
   await afterCommit(fresh ? queued : []);
   return fresh;
 }
@@ -203,12 +208,12 @@ export async function newChannelTicket(actor: SystemActor, input: NewChannelTick
  */
 export async function newVisitorChatTicket(
   actor: SystemActor,
-  input: { authorId: string; locale: 'ru' | 'uz' | 'en'; title: string; body: string; note: string },
+  input: { authorId: string; locale: 'ru' | 'uz' | 'en'; title: string; body: string; note: string; queue?: Queue },
   hooks: ChannelIntakeHooks,
 ): Promise<{ ticketId: string; number: number } | null> {
   return newChannelTicket(
     actor,
-    { orgId: SERVICE_ORG_ID, authorId: input.authorId, sender: 'guest', locale: input.locale, title: input.title, body: input.body, source: 'chat', files: [] },
+    { orgId: SERVICE_ORG_ID, authorId: input.authorId, sender: 'guest', locale: input.locale, title: input.title, body: input.body, source: 'chat', files: [], ...(input.queue ? { queue: input.queue } : {}) },
     {
       claim: hooks.claim,
       record: async (tx, out) => {

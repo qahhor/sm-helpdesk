@@ -96,6 +96,14 @@ export async function seedEverything() {
   await pools.root.query(`insert into hdh_staff_extensions (user_id, extension, account_id) select $1, '101', account_id from hdh_accounts where kind = 'pbx'`, [f.care.userId]);
   // Секрет аккаунта (миграция 0320, план EXT1-2): ключ API АТС только зашифрованным.
   await pools.root.query(`insert into hdh_account_secrets (account_id, name, sealed) select account_id, 'api_key', 'v1.aaaa.bbbb.cccc' from hdh_accounts where kind = 'pbx'`);
+  // Профиль АТС и чат сайта с адресом сайта (миграция 0321, план EXT1-3).
+  await pools.root.query(`insert into hdh_account_profiles (account_id, purpose, queue, ai_enabled) select account_id, 'sales', 'care', false from hdh_accounts where kind = 'pbx'`);
+  await pools.root.query(
+    `with site as (
+       insert into hdh_accounts (kind, name, webhook_key_hash, embed_key) values ('webchat_site', 'Сайт', encode(sha256('site'::bytea), 'hex'), repeat('c', 32)) returning account_id
+     )
+     insert into hdh_account_origins (account_id, origin) select account_id, 'https://seed.smartup.example' from site`,
+  );
   // Ссылка на запись и машинная расшифровка этого звонка (веха C7): ссылка только зашифрованной.
   await pools.root.query(
     `insert into hdh_call_recordings (call_id, sealed_url, delete_after) select call_id, 'v1.aaaa.bbbb.cccc', now() + interval '365 days' from hdh_calls where external_call_id = 'call-1'`,

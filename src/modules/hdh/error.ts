@@ -49,6 +49,8 @@ export const HDH_ERROR_CODES = [
   'group_bot_admin',
   // Несколько ботов (решение 0340): бот с этим именем уже подключён.
   'telegram_duplicate',
+  // Виджеты сайтов (план EXT1-3): origin_taken адрес сайта уже у другого виджета.
+  'origin_taken',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

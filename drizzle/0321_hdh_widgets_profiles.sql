@@ -93,10 +93,11 @@ ALTER TABLE hdh_accounts ADD CONSTRAINT hdh_accounts_c7 CHECK (embed_key IS NULL
 CREATE UNIQUE INDEX hdh_accounts_u3 ON hdh_accounts (embed_key) WHERE embed_key IS NOT NULL;
 COMMENT ON COLUMN hdh_accounts.embed_key IS 'Открытый ключ встраивания чата сайта (план EXT1-3): выбирает виджет и его адреса сайтов. Только у вида webchat_site';
 COMMENT ON INDEX hdh_accounts_u3 IS 'Ключ встраивания однозначно находит виджет';
--- Ключи прежним чатам сайта. RLS для владельца на время записи снимается (решение 0343), иначе UPDATE не видит строк.
-ALTER TABLE hdh_accounts NO FORCE ROW LEVEL SECURITY;
+-- Ключи прежним чатам сайта. Временная политика для hub_owner только внутри этой транзакции (решение 0343, как 0141),
+-- иначе UPDATE под FORCE ROW LEVEL SECURITY не видит строк.
+CREATE POLICY hdh_accounts_owner_migrate ON hdh_accounts FOR ALL TO hub_owner USING (true) WITH CHECK (true);
 UPDATE hdh_accounts SET embed_key = replace(gen_random_uuid()::text, '-', '') WHERE kind = 'webchat_site';
-ALTER TABLE hdh_accounts FORCE ROW LEVEL SECURITY;
+DROP POLICY hdh_accounts_owner_migrate ON hdh_accounts;
 
 -- 4. Виджет сессии посетителя. Пусто: сессия открыта без ключа (основной чат сайта).
 ALTER TABLE hdh_visitor_sessions ADD COLUMN account_id uuid;

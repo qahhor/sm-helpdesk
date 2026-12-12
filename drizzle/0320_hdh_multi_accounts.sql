@@ -11,10 +11,10 @@
 SET LOCAL lock_timeout = '5s';
 
 -- Миграции выполняет hub_owner, а у таблиц каналов FORCE ROW LEVEL SECURITY без политик для него: UPDATE и DELETE
--- ниже видели бы 0 строк (решение 0343). На время переноса данных RLS для владельца снимается и в конце этой же
--- транзакции возвращается, как в миграции 0067.
-ALTER TABLE hdh_accounts NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE hdh_staff_extensions NO FORCE ROW LEVEL SECURITY;
+-- ниже видели бы 0 строк (решение 0343). Как в 0141 (решение 0188): временные политики для hub_owner живут только
+-- внутри транзакции этой миграции и удаляются в конце файла; FORCE не снимается, набор политик после миграции прежний.
+CREATE POLICY hdh_accounts_owner_migrate ON hdh_accounts FOR ALL TO hub_owner USING (true) WITH CHECK (true);
+CREATE POLICY hdh_staff_extensions_owner_migrate ON hdh_staff_extensions FOR ALL TO hub_owner USING (true) WITH CHECK (true);
 
 -- 1. Основной аккаунт вида.
 DROP INDEX hdh_accounts_u2;
@@ -87,5 +87,5 @@ ALTER TABLE hdh_staff_extensions ADD CONSTRAINT hdh_staff_extensions_f2 FOREIGN 
 COMMENT ON CONSTRAINT hdh_staff_extensions_pk ON hdh_staff_extensions IS 'Один внутренний номер сотрудника на каждой АТС';
 COMMENT ON CONSTRAINT hdh_staff_extensions_u1 ON hdh_staff_extensions IS 'Один сотрудник на внутренний номер в пределах своей АТС';
 
-ALTER TABLE hdh_accounts FORCE ROW LEVEL SECURITY;
-ALTER TABLE hdh_staff_extensions FORCE ROW LEVEL SECURITY;
+DROP POLICY hdh_accounts_owner_migrate ON hdh_accounts;
+DROP POLICY hdh_staff_extensions_owner_migrate ON hdh_staff_extensions;

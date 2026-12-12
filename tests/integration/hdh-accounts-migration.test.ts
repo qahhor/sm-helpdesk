@@ -7,7 +7,8 @@ import { dropMigratedObjects, pools } from './helpers/db';
 
 // Решение 0343: миграции 0320 и 0321 переносили данные каналов под FORCE ROW LEVEL SECURITY без политик для hub_owner.
 // UPDATE и DELETE видели 0 строк: прежние аккаунты не становились основными, а база со строками внутренних номеров
-// падала на NOT NULL. Исправленная 0320 снимает RLS для владельца на время переноса; там, где прежняя 0320 прошла,
+// падала на NOT NULL. Исправленная 0320 переносит данные под временными политиками владельца внутри своей транзакции
+// (как 0141), FORCE не снимается; там, где прежняя 0320 прошла,
 // журнал получает новую сумму, а 0322 досылает основной аккаунт.
 
 const OLD_0320 = '66cba8c325cb706fb3fa7c8cefea8e4c17f38ec5f37005ac20cc1fb9186939c3';
@@ -48,6 +49,7 @@ test('0320 moves channel data under FORCE RLS: accounts become primary, extensio
   expect(ext.rows).toEqual([{ extension: '101', kind: 'pbx' }]);
   expect(await forced('hdh_accounts')).toBe(true);
   expect(await forced('hdh_staff_extensions')).toBe(true);
+  expect((await pools.root.query(`select polname from pg_policy where polname like '%owner_migrate'`)).rows).toEqual([]);
 });
 
 test('where the first 0320 already ran, the journal takes the new checksum and 0322 repairs primaries', async () => {

@@ -13,18 +13,19 @@ import { accountOrigins, accountProfiles, channelAccounts } from '../schema';
 // Адреса сайтов виджета и профиль меняет администратор под своим актором (политика базы пускает только его), запись
 // в журнал аудита в той же транзакции.
 
-export type AccountProfile = { purpose: AccountPurpose; queue: Queue; aiEnabled: boolean };
+/** helpSiteId: справка чата сайта (EXT1-4d, решение 0347): поиск и ответ справки только в ней; null: общая справка. */
+export type AccountProfile = { purpose: AccountPurpose; queue: Queue; aiEnabled: boolean; helpSiteId: string | null };
 
-export const DEFAULT_PROFILE: AccountProfile = { purpose: 'support', queue: 'l1', aiEnabled: true };
+export const DEFAULT_PROFILE: AccountProfile = { purpose: 'support', queue: 'l1', aiEnabled: true, helpSiteId: null };
 
-const PROFILE = { accountId: accountProfiles.accountId, purpose: accountProfiles.purpose, queue: accountProfiles.queue, aiEnabled: accountProfiles.aiEnabled };
+const PROFILE = { accountId: accountProfiles.accountId, purpose: accountProfiles.purpose, queue: accountProfiles.queue, aiEnabled: accountProfiles.aiEnabled, helpSiteId: accountProfiles.helpSiteId };
 
 /** Профиль аккаунта. Нет аккаунта или строки профиля: значения по умолчанию. */
 export async function profileOf(actor: SystemActor | StaffActor, accountId: string | null): Promise<AccountProfile> {
   if (!accountId) return { ...DEFAULT_PROFILE };
   const rows = await withActor(actor, (tx) => tx.select(PROFILE).from(accountProfiles).where(eq(accountProfiles.accountId, accountId)).limit(1));
   const row = rows[0];
-  return row ? { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled } : { ...DEFAULT_PROFILE };
+  return row ? { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled, helpSiteId: row.helpSiteId } : { ...DEFAULT_PROFILE };
 }
 
 /** Профили нескольких аккаунтов для экрана "Каналы". Аккаунт без строки получает значения по умолчанию. */
@@ -32,7 +33,7 @@ export async function profilesOf(actor: StaffActor, accountIds: string[]): Promi
   const out = new Map(accountIds.map((id) => [id, { ...DEFAULT_PROFILE }]));
   if (accountIds.length === 0) return out;
   const rows = await withActor(actor, (tx) => tx.select(PROFILE).from(accountProfiles).where(inArray(accountProfiles.accountId, accountIds)));
-  for (const row of rows) out.set(row.accountId, { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled });
+  for (const row of rows) out.set(row.accountId, { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled, helpSiteId: row.helpSiteId });
   return out;
 }
 
@@ -42,12 +43,12 @@ export async function saveProfileTx(actor: StaffActor, accountId: string, next: 
     const [account] = await tx.select({ kind: channelAccounts.kind }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1);
     if (!account || account.kind === 'test') return false;
     const [row] = await tx.select(PROFILE).from(accountProfiles).where(eq(accountProfiles.accountId, accountId)).limit(1).for('update');
-    const before: AccountProfile = row ? { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled } : { ...DEFAULT_PROFILE };
-    if (before.purpose === next.purpose && before.queue === next.queue && before.aiEnabled === next.aiEnabled) return true;
+    const before: AccountProfile = row ? { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled, helpSiteId: row.helpSiteId } : { ...DEFAULT_PROFILE };
+    if (before.purpose === next.purpose && before.queue === next.queue && before.aiEnabled === next.aiEnabled && before.helpSiteId === next.helpSiteId) return true;
     await tx
       .insert(accountProfiles)
       .values({ accountId, ...next })
-      .onConflictDoUpdate({ target: accountProfiles.accountId, set: { purpose: next.purpose, queue: next.queue, aiEnabled: next.aiEnabled } });
+      .onConflictDoUpdate({ target: accountProfiles.accountId, set: { purpose: next.purpose, queue: next.queue, aiEnabled: next.aiEnabled, helpSiteId: next.helpSiteId } });
     await writeAudit(tx, { action: 'channel.profile_saved', objectType: 'channel_account', objectId: accountId, diff: { kind: account.kind, before, after: next } });
     return true;
   });

@@ -5,7 +5,7 @@ import { getLocale } from 'next-intl/server';
 import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { isLocale } from '@/i18n/locales';
-import { deleteSection, listSpaces, moveArticle, moveSection, saveSection, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
+import { deleteSection, listSpaces, moveArticle, moveSection, saveHelpSite, saveSection, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия экрана пространств базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11; решения 0191 и 0193). Права, свежий
@@ -187,4 +187,26 @@ export async function savePolicyAction(form: FormData): Promise<void> {
     result = error.code === 'conflict' ? 'conflict_space' : error.code;
   }
   redirect(`/${page}/agent/kb/spaces/${code}?policy=${result}`);
+}
+
+/**
+ * Отдельная справка пространства (EXT1-4d, KX-2; решение 0347): адрес и цвет полосы; кнопка "Убрать" передаёт remove.
+ * Управляющий, со свежим входом, только открытое пространство; журнал kb.help_site_changed. Адрес занят: conflict.
+ * Итог в своём параметре site: форма справки показывает его рядом с собой.
+ */
+export async function saveHelpSiteAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = await getLocale();
+  const code = safeCode(text(form, 'code'));
+  if (!code) redirect(`/${page}/agent/kb/spaces`);
+  const remove = form.get('remove') !== null;
+  let result: string;
+  try {
+    await saveHelpSite(staff, { code, site: remove ? null : { code: text(form, 'siteCode'), accent: text(form, 'accent') } });
+    result = remove ? 'removed' : 'saved';
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    result = error.code === 'conflict' ? 'taken' : error.code;
+  }
+  redirect(`/${page}/agent/kb/spaces/${code}?site=${result}`);
 }

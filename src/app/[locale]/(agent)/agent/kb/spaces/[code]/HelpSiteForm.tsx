@@ -1,0 +1,105 @@
+import { randomUUID } from 'node:crypto';
+import { getTranslations } from 'next-intl/server';
+import { HELP_SITE_ACCENTS } from '@/modules/hdk/api/constants';
+import type { HelpSiteSettings } from '@/modules/hdk/api/spaces';
+import { Alert } from '@/ui/components/alert';
+import { Card, CardContent } from '@/ui/components/card';
+import { FocusNotice } from '@/ui/components/FocusNotice';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { saveHelpSiteAction } from '../actions';
+
+// Отдельная справка пространства (EXT1-4d, KX-2; решение 0347): адрес главной /{язык}/kb/{адрес} и цвет полосы из
+// списка токенов. Только у открытого пространства, кроме общей Справки; у закрытого форма заменена подсказкой.
+// Меняет управляющий со свежим входом; итог стоит у формы и получает фокус, как у правила согласования.
+
+const RESULTS = new Set(['saved', 'removed', 'taken', 'forbidden', 'stale_session', 'invalid_input', 'not_found']);
+
+export async function HelpSiteForm({ code, isPublic, site, result, reauth, locale }: { code: string; isPublic: boolean; site: HelpSiteSettings | null; result?: string; reauth: string; locale: string }) {
+  const h = await getTranslations('agent.kb.spaces.helpSite');
+  const shown = result && RESULTS.has(result) ? result : null;
+  return (
+    <section aria-labelledby="space-help-site" className="flex scroll-mt-header flex-col gap-3" data-testid="space-help-site">
+      <h2 id="space-help-site" className="text-lg font-semibold">
+        {h('title')}
+      </h2>
+      <p className="max-w-prose text-sm text-secondary-foreground">{h('intro')}</p>
+      {shown && (
+        <FocusNotice key={randomUUID()} className="scroll-mt-header">
+          {shown === 'saved' || shown === 'removed' ? (
+            <Alert tone="success">{h(`done.${shown}`)}</Alert>
+          ) : (
+            <Alert tone="danger">
+              {h(`errors.${shown as 'taken'}`)}{' '}
+              {shown === 'stale_session' && (
+                <a href={reauth} className="font-semibold underline">
+                  {h('reauth')}
+                </a>
+              )}
+            </Alert>
+          )}
+        </FocusNotice>
+      )}
+      {!isPublic ? (
+        <p className="max-w-prose" data-testid="space-help-site-closed">
+          {h('needPublic')}
+        </p>
+      ) : (
+        <Card className="max-w-prose">
+          <CardContent className="pt-6">
+            <form action={saveHelpSiteAction} className="flex flex-col gap-4" aria-labelledby="space-help-site">
+              <input type="hidden" name="code" value={code} />
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="help-site-code">{h('code')}</Label>
+                <Input
+                  id="help-site-code"
+                  name="siteCode"
+                  defaultValue={site?.code ?? ''}
+                  required
+                  minLength={2}
+                  maxLength={30}
+                  pattern="[a-z][a-z0-9\-]{1,29}"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-describedby="help-site-code-hint"
+                  className="tablet:max-w-xs"
+                />
+                <p id="help-site-code-hint" className="text-sm text-secondary-foreground">
+                  {h('codeHint', { example: `/${locale}/kb/partners` })}
+                </p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="help-site-accent">{h('accent')}</Label>
+                <Select id="help-site-accent" name="accent" defaultValue={site?.accent ?? 'brand'} className="tablet:max-w-xs">
+                  {HELP_SITE_ACCENTS.map((accent) => (
+                    <option key={accent} value={accent}>
+                      {h(`accents.${accent}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {site && (
+                <p className="text-sm">
+                  {h('address')}{' '}
+                  <a href={`/${locale}/kb/${site.code}`} className="font-semibold underline" data-testid="space-help-site-link">
+                    {`/${locale}/kb/${site.code}`}
+                  </a>
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <SubmitButton>{site ? h('save') : h('create')}</SubmitButton>
+                {site && (
+                  <SubmitButton variant="secondary" name="remove" value="1" formNoValidate>
+                    {h('remove')}
+                  </SubmitButton>
+                )}
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+    </section>
+  );
+}

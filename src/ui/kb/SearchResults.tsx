@@ -278,7 +278,10 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
 }
 
 export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embedded }: { zone: KbZone; locale: Locale; timeZone?: string; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean }) {
-  const q = (useSearchParams().get('q') ?? '').trim();
+  const params = useSearchParams();
+  const q = (params.get('q') ?? '').trim();
+  // Отдельная справка (EXT1-4d): ?site= на странице поиска открытой справки.
+  const site = zone === 'site' ? (params.get('site') ?? undefined) : undefined;
   const [run, setRun] = useState<Run>({ q: '', results: { state: 'idle' }, answer: { state: 'none' } });
   const [rating, setRating] = useState<{ answerId: string; state: RatingState; helpful: boolean } | null>(null);
   const credentials: RequestCredentials = zone === 'site' ? 'omit' : 'same-origin';
@@ -299,11 +302,11 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
     if (q.length < KB_QUERY_MIN) return;
     // Уход со страницы и новый запрос отменяют ход: запросы обрываются, опрос останавливается (находка U-I3).
     const controller = new AbortController();
-    void searchFlow({ q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null }, { fetch: window.fetch.bind(window), signal: controller.signal }, (results, answer) =>
+    void searchFlow({ q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null, ...(site ? { site } : {}) }, { fetch: window.fetch.bind(window), signal: controller.signal }, (results, answer) =>
       setRun({ q, results, answer }),
     );
     return () => controller.abort();
-  }, [q, locale, zone, credentials, botSiteKey, botToken]);
+  }, [q, locale, zone, credentials, botSiteKey, botToken, site]);
 
   /** "Ответ помог?": одна оценка на ответ по токену опроса, ветка answer маршрута POST /api/kb/feedback. */
   const rate = async (helpful: boolean) => {

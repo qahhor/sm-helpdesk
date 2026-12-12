@@ -33,8 +33,11 @@ import {
   publicReleaseFeed,
   publicReleases,
   publicRedirect,
+  publicHelpSite,
   publicSearchKb,
   publicSection,
+  publicSiteLlms,
+  publicSiteSitemap,
   publicSuggestTitles,
 } from '@/modules/hdk/api/public';
 import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
@@ -273,4 +276,16 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'requestKbExport section markdown', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'section', 'markdown') },
   { name: 'requestKbExport section docx', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'section', 'docx') },
   { name: 'requestKbExport section pdf', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'section', 'pdf') },
+  // --- EXT1-4d (решение 0347): отдельная справка. Тест кладёт на время вызова справку LEAK_SITE поверх пространства
+  // открытой статьи (строки из LEAK_SITE_PATHS): справка отдаёт открытую статью и не отдаёт закрытые. ---
+  { name: 'publicHelpSite', zone: 'public', fetch: (_actor, locale) => answer(() => publicHelpSite({ code: LEAK_SITE, locale })) },
+  { name: 'publicSiteSitemap', zone: 'public', fetch: () => answer(() => publicSiteSitemap(LEAK_SITE)) },
+  { name: 'publicSiteLlms', zone: 'public', fetch: () => answer(() => publicSiteLlms(LEAK_SITE)) },
+  { name: 'publicSearchKb справка', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSearchKb({ text: probe.phrase, locale, site: LEAK_SITE })) },
+  { name: 'publicSuggestTitles справка', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale, site: LEAK_SITE })) },
+  { name: 'publicPopular справка', zone: 'public', fetch: (_actor, locale) => answer(() => publicPopular({ locale, site: LEAK_SITE })) },
 ];
+
+/** Адрес отдельной справки в пробах утечки (EXT1-4d) и строки реестра, которым она нужна на время вызова. */
+export const LEAK_SITE = 'leak-site';
+export const LEAK_SITE_PATHS = new Set(['publicHelpSite', 'publicSiteSitemap', 'publicSiteLlms', 'publicSearchKb справка', 'publicSuggestTitles справка', 'publicPopular справка']);

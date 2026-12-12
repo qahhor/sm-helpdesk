@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale, type Locale } from '@/i18n/locales';
-import { KB_LEVEL_MAX, SPACE_CODE_PATTERN, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
-import { spaceDetail } from '@/modules/hdk/api/spaces';
+import { KB_LEVEL_MAX, SPACE_CODE_PATTERN, SPACE_CODES, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
+import { helpSiteOfSpace, spaceDetail } from '@/modules/hdk/api/spaces';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { FocusNotice } from '@/ui/components/FocusNotice';
@@ -16,6 +16,7 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { saveSpaceAction } from '../actions';
 import { spaceName } from '../names';
+import { HelpSiteForm } from './HelpSiteForm';
 import { LevelsTable } from './LevelsTable';
 import { PolicyForm } from './PolicyForm';
 import { SectionsTree } from './SectionsTree';
@@ -24,7 +25,8 @@ export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
 // Настройки пространства базы знаний (веха K0, задача 5; ТЗ 18.5, KB-25, KB-33; решение 0193): названия на трёх
 // языках, аудитория, уровни ролей, личные уровни и дерево разделов. Только управляющий (уровень 5), остальным
-// "не найдено". Аудитория public не предлагается (решение 0188, пункт 5): у Справки она показана текстом.
+// "не найдено". У пространств по умолчанию аудитория public не предлагается (решение 0188, пункт 5): у Справки она
+// показана текстом. Новое пространство можно открыть всем и сделать отдельной справкой (EXT1-4d, решение 0347).
 
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_section', 'not_found', 'conflict_space', 'conflict_section', 'duplicate_section']);
 /** Части страницы, где стоит итог действия (at в адресе, проверка K0, F1); без at итог вверху страницы. */
@@ -32,8 +34,9 @@ const AREAS = ['levels', 'members', 'sections'] as const;
 type Area = (typeof AREAS)[number] | 'top';
 const DONE = new Set(['spaceCreated', 'spaceSaved', 'levelSaved', 'memberSaved', 'sectionSaved', 'sectionMoved', 'sectionDeleted']);
 const STAFF_AUDIENCES = ['internal', 'clients'] as const;
+const OPEN_AUDIENCES = ['internal', 'clients', 'public'] as const;
 
-export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string; policy?: string }> }) {
+export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string; policy?: string; site?: string }> }) {
   const staff = await requireStaffActor();
   const { code } = await params;
   if (!SPACE_CODE_PATTERN.test(code)) notFound();
@@ -43,12 +46,16 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   const k = await getTranslations('agent.kb.spaces');
   const page = await getLocale();
   const locale: Locale = isLocale(page) ? page : 'ru';
-  const { done, error, at: atParam, policy } = await searchParams;
+  const { done, error, at: atParam, policy, site: siteResult } = await searchParams;
   const at: Area = (AREAS as readonly string[]).includes(atParam ?? '') ? (atParam as Area) : 'top';
   const directory = await listStaffDirectory(staff);
   const name = spaceName(detail.names, locale, detail.code);
   const reauth = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/kb/spaces/${detail.code}`)}`;
-  const audienceFixed = detail.maxAudience === 'public';
+  // Пространства по умолчанию (решение 0188): Справка всегда открыта, клиентская и внутренняя не открываются.
+  const isDefault = (SPACE_CODES as readonly string[]).includes(detail.code);
+  const audienceFixed = isDefault && detail.maxAudience === 'public';
+  const audiences = isDefault ? STAFF_AUDIENCES : OPEN_AUDIENCES;
+  const helpSite = isDefault ? null : await helpSiteOfSpace(staff, { code: detail.code });
   // Итог действия рядом с его формой: при длинной странице он в окне, с фокусом и ссылкой "Войти заново" (F1).
   const notice =
     done && DONE.has(done) ? (
@@ -118,7 +125,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
                     <>
                       <Label htmlFor="space-audience">{k('settings.audience')}</Label>
                       <Select id="space-audience" name="maxAudience" defaultValue={detail.maxAudience}>
-                        {STAFF_AUDIENCES.map((audience) => (
+                        {audiences.map((audience) => (
                           <option key={audience} value={audience}>
                             {k(`audiences.${audience}`)}
                           </option>
@@ -134,6 +141,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
         </section>
 
         <PolicyForm detail={detail} result={policy} reauth={reauth} />
+        {!isDefault && <HelpSiteForm code={detail.code} isPublic={detail.maxAudience === 'public'} site={helpSite} result={siteResult} reauth={reauth} locale={locale} />}
         <LevelsTable code={detail.code} roleLevels={detail.roleLevels} members={detail.members} staff={directory} levelsNotice={noticeAt('levels')} membersNotice={noticeAt('members')} />
         <SectionsTree code={detail.code} sections={detail.sections} locale={locale} notice={noticeAt('sections')} />
       </div>

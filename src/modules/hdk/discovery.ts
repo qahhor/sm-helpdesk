@@ -56,10 +56,12 @@ const llmsText = (value: string) => value.replace(/\s+/g, ' ').trim().replace(/[
  * llms.txt (план IMP2, решение 9; находка P2-11 оценки 11.12.2026): по языкам главная справки, разделы и строка на
  * каждую открытую статью "- [Заголовок](адрес .md): Коротко". Markdown статьи отдаёт маршрут {адрес}.md.
  */
-export function llmsIndex(base: string, input: { sections: DiscoveryPage[]; articles: LlmsArticle[] }) {
-  const lines = ['# Smartup Help', '', '> ' + LLMS_FULL_NOTE + absoluteUrl(base, '/llms-full.txt')];
+export function llmsIndex(base: string, input: { sections: DiscoveryPage[]; articles: LlmsArticle[] }, site?: { title: string; homePath: (locale: Locale) => string }) {
+  // Отдельная справка (EXT1-4d, решение 0347): своё название и главная, без указателя на llms-full.txt общей справки.
+  const title = site ? llmsText(site.title) : 'Smartup Help';
+  const lines = site ? ['# ' + title] : ['# Smartup Help', '', '> ' + LLMS_FULL_NOTE + absoluteUrl(base, '/llms-full.txt')];
   for (const locale of LOCALES) {
-    lines.push('', '## ' + locale.toUpperCase(), '', '- [Smartup Help (' + locale + ')](' + absoluteUrl(base, publicHomePath(locale)) + ')');
+    lines.push('', '## ' + locale.toUpperCase(), '', '- [' + title + ' (' + locale + ')](' + absoluteUrl(base, (site?.homePath ?? publicHomePath)(locale)) + ')');
     for (const section of input.sections.filter(section => section.locale === locale))
       lines.push('- [' + llmsText(section.title) + '](' + absoluteUrl(base, section.path) + ')');
     for (const article of input.articles.filter(article => article.locale === locale)) {
@@ -78,6 +80,12 @@ export function llmsFull(articles: string[]) {
 export function sitemapIndex(base: string, paths: string[]) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
     paths.map(path => '<sitemap><loc>' + xmlText(absoluteUrl(base, path)) + '</loc></sitemap>').join('\n') + '</sitemapindex>';
+}
+
+/** Карта отдельной справки (EXT1-4d): все языки одним файлом, у каждой страницы её языковые версии. */
+export function siteSitemap(base: string, pages: DiscoveryPage[]) {
+  const parts = LOCALES.map((locale) => languageSitemap(base, pages, locale)).map((doc) => doc.slice(doc.indexOf('>', doc.indexOf('<urlset')) + 1, doc.lastIndexOf('</urlset>')));
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + parts.filter(Boolean).join('\n') + '</urlset>';
 }
 
 export function languageSitemap(base: string, pages: DiscoveryPage[], locale: Locale, offset = 0) {

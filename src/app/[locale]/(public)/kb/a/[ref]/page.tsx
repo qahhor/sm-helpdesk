@@ -9,7 +9,10 @@ import { docOutline, TOC_MIN_HEADINGS } from '@/ui/doc/outline';
 import { ArticleToc } from '@/ui/reader/ArticleToc';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSearchKb, publicSectionPath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSearchKb, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
+import { searchBoxLabels } from '@/ui/kb/labels';
+import { SearchBox } from '@/ui/kb/SearchBox';
+import { SiteBand } from '@/ui/reader/SiteBand';
 import { SIMILAR_MAX, similarTo } from '@/ui/reader/similar';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -62,7 +65,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   if (!found) notFound();
   if (found.kind === 'moved') permanentRedirect(found.to);
   const article = found;
-  const similar = await similarTo(publicSearchKb({ text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length }), [article.number, ...article.more.map((card) => card.number)]);
+  const similar = await similarTo(publicSearchKb({ text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length, ...(article.site ? { site: article.site.code } : {}) }), [article.number, ...article.more.map((card) => card.number)]);
   const t = await getTranslations('kbReader');
   // Ссылки на статьи (K-T3): заголовок и адрес только у статей, копия которых видна посетителю.
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
@@ -71,7 +74,9 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   const original = publicArticlePath(article.originalLocale, article.number, '');
   const base = getEnv().HUB_URL;
   const url = absoluteUrl(base, address);
-  const crumbs = [{ name: t('breadcrumbs.home'), url: absoluteUrl(base, publicHomePath(locale)) },
+  // Статья отдельной справки (EXT1-4d, решение 0347): полоса справки с поиском в ней, крошки и "похожие" из неё.
+  const home = article.site ? { name: article.site.name, path: publicSitePath(locale, article.site.code) } : { name: t('breadcrumbs.home'), path: publicHomePath(locale) };
+  const crumbs = [{ name: home.name, url: absoluteUrl(base, home.path) },
     ...article.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })),
     { name: article.title, url }];
   const languageName = (code: Locale) => t(`languages.${code}`);
@@ -91,6 +96,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
       {!article.isMachine && !article.isFallback && <StructuredData nodes={[...articleGraph(article, url, site), breadcrumbGraph(crumbs)]} />}
       {/* Просмотр считает сервер по сигналу из браузера: страница отдаётся из кеша (веха K8, KB-53). */}
       <ViewBeacon number={article.number} locale={article.locale} />
+      {article.site && <SiteBand name={article.site.name} href={home.path} accent={article.site.accent} search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} site={article.site.code} />} />}
       {/* С оглавлением тело и колонка оглавления стоят сеткой; оболочка от ширины ноутбука расширяется (data-reader-wide). */}
       <div
         data-reader-wide={withToc ? '' : undefined}
@@ -99,7 +105,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
       <article className="flex min-w-0 flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
         <Breadcrumbs
           label={t('breadcrumbs.label')}
-          items={[{ label: t('breadcrumbs.home'), href: publicHomePath(locale) }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) }))]}
+          items={[{ label: home.name, href: home.path }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) }))]}
         />
         <ArticleHeader
           title={article.title}

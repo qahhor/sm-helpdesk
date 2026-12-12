@@ -10,7 +10,7 @@ import type { SolutionReview } from '@/modules/hdk/api/editor';
 import type { LockHolder, LockReleasedBy } from '@/modules/hdk/api/locks';
 import { type ArticleType, AUTOSAVE_INTERVAL_MS, EDITOR_PRESENCE_MS } from '@/modules/hdk/api/constants';
 import type { DraftEditor } from '@/modules/hdk/api/coedit';
-import { baseHashes, changedKeys, type MergeSide, mergeDraft } from '@/modules/hdk/api/coedit-merge';
+import type { MergeSide } from '@/modules/hdk/api/coedit-merge';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { loadImageFile } from '@/ui/doc/markup';
@@ -126,6 +126,13 @@ export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' 
 type Version = { versionId: string; revision: string };
 type Backup = Version & { title: string; doc: SolutionDoc; fields?: VersionFieldValues };
 type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error' | 'locked';
+
+/**
+ * Слияние по блокам грузится отдельным файлом при первом сохранении или чужой правке (EXT1-4c, решение 0346): первый экран
+ * редактора остаётся в бюджете скриптов (budget-agent.spec.ts).
+ */
+const loadMerge = () => import('@/modules/hdk/api/coedit-merge');
+type Merge = Awaited<ReturnType<typeof loadMerge>>;
 
 /** Подписи правки вдвоём (EXT1-4c, решение 0346). */
 export type CoeditLabels = { join: string; joined: string; inArticle: string; busy: string; failed: string };
@@ -405,7 +412,7 @@ function WorkspaceBody({
   // EXT1-4c: чужой текст next (с сервера) в редактор поверх своей основы from: свои несохранённые правки остаются.
   // Совпали с чужими в одном блоке: редактор не трогается, основа и версия строки остаются прежними, и следующее
   // сохранение назовёт конфликт (false). Слито: true.
-  const rebaseOnto = (next: MergeSide, from: MergeSide): boolean => {
+  const rebaseOnto = ({ mergeDraft, baseHashes, changedKeys }: Merge, next: MergeSide, from: MergeSide): boolean => {
     const mineNow = sideOf(latest.current.title, latest.current.doc, latest.current.fields);
     const result = mergeDraft(next, mineNow, baseHashes(from), new Set());
     if (result.status !== 'merged') {
@@ -431,6 +438,7 @@ function WorkspaceBody({
     const snapshot = latest.current;
     setStatus('saving');
     try {
+      const merge = coEdit ? await loadMerge() : null;
       const response = await saveDraftAction({
         number,
         locale,
@@ -442,7 +450,7 @@ function WorkspaceBody({
         changeNote: snapshot.fields.changeNote,
         // Версия Smartup неверного вида не уходит: поле подсвечено, сохраняется прежнее значение.
         ...(productVersionValid(snapshot.fields.productVersion.trim()) ? { productVersion: snapshot.fields.productVersion.trim() } : {}),
-        ...(coEdit ? { baseHashes: baseHashes(base.current) } : {}),
+        ...(merge ? { baseHashes: merge.baseHashes(base.current) } : {}),
       });
       if (!response.ok) {
         setErrorCode(response.code);
@@ -486,7 +494,7 @@ function WorkspaceBody({
         const merged: MergeSide = { title: response.result.merged.title, doc: response.result.merged.doc, fields: response.result.merged.fields };
         // Набранное после снимка задело блок соавтора: основа остаётся отправленным текстом, а версия строки прежней,
         // чтобы следующее сохранение снова шло через слияние и не затёрло блок соавтора.
-        if (!rebaseOnto(merged, sent)) version.current = { ...previous, versionId: response.result.versionId };
+        if (!merge || !rebaseOnto(merge, merged, sent)) version.current = { ...previous, versionId: response.result.versionId };
       } else base.current = sent;
       setSavedAt(new Date());
       setReview(response.result.review);
@@ -552,11 +560,14 @@ function WorkspaceBody({
     const { editors, draft } = response.result;
     setOthers(editors.filter((editor) => !editor.mine));
     // Черновик изменил другой автор, а своё сохранение не идёт: его текст встаёт в редактор.
-    if (draft && !saving.current && !stopped.current && draft.revision !== version.current.revision) {
+    const changed = () => draft && !saving.current && !stopped.current && draft.revision !== version.current.revision;
+    if (!changed()) return;
+    const merge = await loadMerge();
+    if (draft && changed()) {
       // Версия строки сдвигается только вместе с основой: иначе сохранение с новой версией затёрло бы чужой блок.
       const previous = version.current;
       version.current = { versionId: draft.versionId, revision: draft.revision };
-      if (rebaseOnto({ title: draft.title, doc: draft.doc, fields: draft.fields }, base.current)) {
+      if (rebaseOnto(merge, { title: draft.title, doc: draft.doc, fields: draft.fields }, base.current)) {
         setSavedRevision(draft.revision);
         if (!dirty.current) setStatus('saved');
       } else version.current = previous;

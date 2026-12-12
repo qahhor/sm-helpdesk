@@ -349,6 +349,13 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         done: { taken: t('ticket.controls.done.taken'), status: t('ticket.controls.done.status') },
         errors: t.raw('ticket.controls.errors') as Record<string, string>,
         someone: t('ticket.controls.someone'),
+        pending: {
+          status: t.raw('ticket.controls.pending.status') as string,
+          undo: t('ticket.controls.pending.undo'),
+          now: t('ticket.controls.pending.now'),
+          undone: t('ticket.controls.pending.undone'),
+        },
+        statuses: Object.fromEntries(transitions.map((to) => [to, statusName(to)])),
       }}
     >
       <PageHeader

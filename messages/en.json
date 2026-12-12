@@ -4095,7 +4095,13 @@
         },
         "publishSolution": "Publish as a solution",
         "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it.",
-        "reasonHint": "Required when changing the priority. You can confirm the current one without it."
+        "reasonHint": "Required when changing the priority. You can confirm the current one without it.",
+        "pending": {
+          "status": "The status changes to \"{status}\" in {seconds} s. The client is notified after that.",
+          "undo": "Undo",
+          "now": "Apply now",
+          "undone": "Status change undone. The client got nothing."
+        }
       },
       "header": {
         "transfer": "Transfer",

@@ -3,7 +3,7 @@ import { clientTicket, keysReady, main, noSideScroll, resetLimits, seriousViolat
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs, confirmReply } from './helpers/ticket-page';
+import { applyStatusNow, NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs, confirmReply } from './helpers/ticket-page';
 
 // Рабочее место агента, клавиатура и раскладка (FR-AG-15, 16, UX-A-01; приёмка M3, сценарий S3): палитра, "Отправить
 // и к следующему", цикл без мыши, широкий экран.
@@ -29,7 +29,10 @@ test('палитра открывает обращение по номеру и 
   await page.keyboard.press('Control+k');
   await palette.getByRole('combobox').fill('Ждём');
   await expect(palette.getByRole('option', { name: /Статус: Ждём клиента/ })).toBeVisible();
-  await ticketAction(page, number, () => page.keyboard.press('Enter'));
+  await ticketAction(page, number, async () => {
+    await page.keyboard.press('Enter');
+    await applyStatusNow(page);
+  });
   await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
 });
@@ -78,7 +81,13 @@ test('цикл S3 с клавиатуры без мыши', async ({ page, brows
   await page.keyboard.press('Control+k');
   await page.getByRole('dialog', { name: 'Палитра команд' }).getByRole('combobox').fill('Ждём');
   await page.keyboard.press('Enter');
-  await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
+  // Смена статуса через 8 с с "Отменить" в фокусе (решение 0354): Tab к "Применить сейчас", Enter отправляет сразу.
+  const pending = main(page).locator('[data-pending-action]');
+  await expect(pending.getByRole('button', { name: 'Отменить' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(pending.getByRole('button', { name: 'Применить сейчас' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await keysReady(page);
   await page.keyboard.press('Shift+?');
   await expect(page.getByRole('dialog', { name: 'Клавиши рабочего места' })).toBeVisible();

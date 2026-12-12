@@ -4095,7 +4095,13 @@
         },
         "publishSolution": "Yeçim sifatida e'lon qiliş",
         "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yeçim qoralamasi oçiladi: AI uni yozişma bõyiça tayyorlaydi, xodim e'lon qiladi.",
-        "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin."
+        "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin.",
+        "pending": {
+          "status": "Holat {seconds} soniyadan keyin «{status}» ga õzgaradi. Mijozga xabar şundan keyin boradi.",
+          "undo": "Bekor qiliş",
+          "now": "Hozir qõllaş",
+          "undone": "Holat õzgarişi bekor qilindi. Mijozga heç narsa bormadi."
+        }
       },
       "header": {
         "transfer": "Õtkaziş",

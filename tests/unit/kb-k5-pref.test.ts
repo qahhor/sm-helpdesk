@@ -127,7 +127,8 @@ test('пространства сообщений вехи есть на каж�
 });
 
 test.runIf(sqlOf('0220'))('миграция 0220 перечисляет все цели AI_PURPOSES в hda_runs_c1, 0221 проверяет прежние строки', () => {
-  expect(missing(sqlOf('0220'), AI_PURPOSES.filter((purpose) => purpose !== 'kb_release_draft'))).toEqual([]);
+  // Позже добавлены kb_release_draft и idea_explanation (миграция 0342, план MR3, задача З).
+  expect(missing(sqlOf('0220'), AI_PURPOSES.filter((purpose) => purpose !== 'kb_release_draft' && purpose !== 'idea_explanation'))).toEqual([]);
   expect(sqlOf('0220')).toMatch(/^SET LOCAL lock_timeout = '5s';$/m);
   expect(sqlOf('0220')).toMatch(/NOT VALID;/);
   expect(sqlOf('0221')).toMatch(/SET LOCAL lock_timeout = '5s';\s*ALTER TABLE hda_runs VALIDATE CONSTRAINT hda_runs_c1;/);

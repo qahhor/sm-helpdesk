@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, boolean, integer, jsonb, pgTable, pgView, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
-import type { AnnouncementAudience, AnnouncementKind, BroadcastKind, BroadcastStatus, ProblemDraftOutcome, ProblemStatus } from './pref';
+import type { AnnouncementAudience, AnnouncementKind, BroadcastKind, BroadcastStatus, OutageSeverity, ProblemDraftOutcome, ProblemKind, ProblemStatus } from './pref';
 
 // Модуль hdp: известные проблемы, рассылки, объявления. Таблицы, ограничения, триггеры и политики RLS создаёт миграция
 // drizzle/0098_hdp_problems.sql. Здесь только описание колонок для запросов под ролью hub_app (withActor).
@@ -35,6 +35,15 @@ export const problems = pgTable('hdp_problems', {
   isAgentDraft: boolean('is_agent_draft').notNull().default(false),
   /** Итог черновика: accepted или rejected; пусто, пока черновик ждёт решения. Миграция 0135. */
   draftOutcome: text('draft_outcome').$type<ProblemDraftOutcome>(),
+  /** Вид: ошибка или сбой сервиса (план SQ1, решение 0423). Миграция 0372, как и поля сбоя ниже. */
+  kind: text('kind').$type<ProblemKind>().notNull().default('bug'),
+  severity: text('severity').$type<OutageSeverity>(),
+  serverIds: uuid('server_ids').array().notNull().default(sql`'{}'`),
+  startedOn: timestamp('started_on', { withTimezone: true }),
+  detectedOn: timestamp('detected_on', { withTimezone: true }),
+  restoredOn: timestamp('restored_on', { withTimezone: true }),
+  /** Разбор после сбоя: внутренний текст. */
+  postmortem: text('postmortem'),
 });
 
 /** Обращения, которые черновик проблемы предлагает привязать (веха M8b, решение 20). Миграция 0113. */
@@ -124,6 +133,8 @@ export const announcements = pgTable('hdp_announcements', {
   startsOn: timestamp('starts_on', { withTimezone: true }).notNull(),
   endsOn: timestamp('ends_on', { withTimezone: true }).notNull(),
   ...stampColumns,
+  /** Сбой, о котором объявление (план SQ1, решение 0423). Миграция 0372. */
+  problemId: uuid('problem_id'),
 });
 
 /** Заголовок и текст объявления по языкам. Машинный перевод клиенту не виден до принятия. */

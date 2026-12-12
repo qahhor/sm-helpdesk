@@ -5,6 +5,7 @@ import { type CandidateMetrics, candidateMetrics, canSeeCandidateMetrics } from 
 import { getKnowledgeMetrics, type KnowledgeMetrics } from '@/modules/hdk/api/metrics';
 import { canSeeSuggestMisses, type MissSummary, suggestMisses } from '@/modules/hdk/api/misses';
 import { type ProblemMetrics, problemMetrics } from '@/modules/hdp/api/metrics';
+import { type OutageMetrics, outageMetrics } from '@/modules/hdp/api/outages';
 import { listActiveModules } from '@/modules/hdr/api';
 import type { StaffContext } from '@/modules/hdc/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -40,12 +41,15 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
   const knowledge: KnowledgeMetrics = await getKnowledgeMetrics(staff, range);
   // Известные проблемы и кандидаты в решения (план M5c, задача 11; FR-MET-08, 09, FR-CAND-08).
   const problemsBlock: ProblemMetrics = await problemMetrics(staff, range);
+  // Сбои сервиса, начавшиеся в периоде (план SQ1, решение 0423).
+  const outages: OutageMetrics = await outageMetrics(staff, range);
   const candidatesBlock: CandidateMetrics | null = (await canSeeCandidateMetrics(staff)) ? await candidateMetrics(staff, range) : null;
   // Что клиенты ищут и не находят (план W6, решение 17): администратор и роли публикации решений.
   const misses: MissSummary | null = canSeeSuggestMisses(staff) ? await suggestMisses(staff) : null;
   const { t, format, d, locale, none, number, share } = await metricsText();
   const moduleNames = misses ? new Map((await listActiveModules(staff.actor, locale)).map((m) => [m.moduleId, m.name])) : new Map<string, string>();
   const hours = (value: number | null) => (value === null ? none : t('metrics.hours', { hours: number(value) }));
+  const minutes = (value: number | null) => (value === null ? none : t('metrics.outages.minutes', { minutes: value }));
 
   return (
     <>
@@ -233,6 +237,54 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
                   </tr>
                 ))}
               </RowsLimit>
+            </table>
+          </Card>
+        )}
+      </section>
+
+      {/* Сбои сервиса (план SQ1, решение 0423): начавшиеся в периоде, простой и время до обнаружения и восстановления. */}
+      <section aria-labelledby="metrics-outages" className="flex flex-col gap-3" data-block="outages">
+        <h2 id="metrics-outages" className="text-base font-semibold">
+          {t('metrics.outages.title')}
+        </h2>
+        <dl className="grid gap-3 tablet:grid-cols-3">
+          <Stat id="outages-count" label={t('metrics.outages.count')} value={format.number(outages.count)}>
+            {outages.count > 0 ? t('metrics.outages.bySeverity', outages.bySeverity) : null}
+          </Stat>
+          <Stat id="outages-open" label={t('metrics.outages.open')} value={format.number(outages.open)} />
+          <Stat id="outages-downtime" label={t('metrics.outages.downtime')} value={minutes(outages.downtimeMinutes)} quiet={outages.count === 0}>
+            {outages.count > 0 ? t('metrics.outages.affected', { tickets: outages.ticketCount, orgs: outages.orgCount }) : null}
+          </Stat>
+          <Stat id="outages-detect" label={t('metrics.outages.toDetect')} value={minutes(outages.averageMinutesToDetect)} quiet={outages.averageMinutesToDetect === null} />
+          <Stat id="outages-restore" label={t('metrics.outages.toRestore')} value={minutes(outages.averageMinutesToRestore)} quiet={outages.averageMinutesToRestore === null} />
+        </dl>
+        {outages.rows.length > 0 && (
+          <Card className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th scope="col" className={head}>{t('metrics.outages.problem')}</th>
+                  <th scope="col" className={head}>{t('metrics.outages.severity')}</th>
+                  <th scope="col" className={head}>{t('metrics.outages.started')}</th>
+                  <th scope="col" className={head}>{t('metrics.outages.duration')}</th>
+                  <th scope="col" className={head}>{t('metrics.outages.tickets')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {outages.rows.map((row) => (
+                  <tr key={row.number} className="border-b border-border last:border-b-0">
+                    <th scope="row" className={`${cell} text-start font-medium wrap-anywhere`}>
+                      <Link href={`/agent/problems/${row.number}?tab=outage`} className="text-link underline-offset-2 hover:underline">
+                        KP-{row.number} {row.internalTitle}
+                      </Link>
+                    </th>
+                    <td className={cell}>{row.severity ? row.severity.toUpperCase() : none}</td>
+                    <td className={`${cell} tabular-nums`}>{d.dateTime(row.startedOn)}</td>
+                    <td className={`${cell} tabular-nums`}>{row.minutes === null ? t('metrics.outages.going') : minutes(row.minutes)}</td>
+                    <td className={`${cell} tabular-nums`}>{row.ticketCount}</td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </Card>
         )}

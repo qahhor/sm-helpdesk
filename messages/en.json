@@ -1984,7 +1984,8 @@
             "draft_rejected": "Known problem draft rejected",
             "broadcast_confirmed": "Known problem broadcast confirmed",
             "broadcast_partial": "Known problem broadcast partially delivered",
-            "translations_outdated": "Accepted problem translations hidden: the original text changed"
+            "translations_outdated": "Accepted problem translations hidden: the original text changed",
+            "outage_saved": "Service outage details changed"
           },
           "announcement": {
             "saved": "Announcement saved",
@@ -5261,6 +5262,24 @@
           "passive": "passive",
           "detractor": "detractor"
         }
+      },
+      "outages": {
+        "title": "Service outages",
+        "count": "Outages",
+        "open": "Not restored",
+        "downtime": "Downtime",
+        "toDetect": "Average time to detect",
+        "toRestore": "Average time to restore",
+        "affected": "Tickets {tickets}, organizations {orgs}",
+        "minutes": "{minutes, number} min",
+        "problem": "Outage",
+        "severity": "Severity",
+        "started": "Started",
+        "duration": "Downtime",
+        "tickets": "Tickets",
+        "empty": "No outages in the period",
+        "going": "ongoing",
+        "bySeverity": "SEV1: {sev1}, SEV2: {sev2}, SEV3: {sev3}"
       }
     },
     "solutions": {
@@ -5866,7 +5885,8 @@
         "label": "Problem sections",
         "description": "Description",
         "tickets": "Requests {count}",
-        "updates": "Updates {count}"
+        "updates": "Updates {count}",
+        "outage": "Service outage"
       },
       "info": {
         "title": "Details",
@@ -5977,7 +5997,11 @@
         "dev_status": "Task status saved",
         "draft_accepted": "Draft accepted",
         "proposals_linked": "Proposed requests processed",
-        "draft_rejected": "Draft rejected"
+        "draft_rejected": "Draft rejected",
+        "outage_saved": "Outage details saved",
+        "outage_ended": "Restoration marked, outage announcements ended",
+        "outage_active": "Restoration marked. Outage announcements are still showing: end them in \"Announcements\"",
+        "outage_announced": "Outage announcement published"
       },
       "broadcast": {
         "title": "Write an update to everyone",
@@ -6046,6 +6070,48 @@
         "create": "Create known problem",
         "titleLabel": "Internal title",
         "defaultTitle": "Error spike {signature}"
+      },
+      "outage": {
+        "label": "Outage",
+        "labelSeverity": "Outage {severity}",
+        "hint": "A service outage is handled as a known problem: tickets are linked and receive broadcasts the same way. Here are the kind, severity, servers, outage times and the post-outage review. Clients do not see these fields. Times are in Tashkent time.",
+        "kind": "Kind",
+        "kinds": {
+          "bug": "Product bug",
+          "outage": "Service outage"
+        },
+        "severity": "Outage severity",
+        "severityNone": "Not set",
+        "severities": {
+          "sev1": "SEV1: Smartup unavailable",
+          "sev2": "SEV2: an important part does not work",
+          "sev3": "SEV3: partial outage"
+        },
+        "servers": "Affected servers",
+        "serversHint": "Nothing checked: all servers or not known yet.",
+        "allServers": "All servers",
+        "startedOn": "Outage started",
+        "detectedOn": "Detected by support",
+        "restoredOn": "Service restored",
+        "restoredHint": "When restoration is marked, outage announcements end. Tell clients the outcome with a broadcast on the \"Updates\" tab.",
+        "postmortem": "Post-outage review",
+        "postmortemHint": "Cause, what was done, what will change. Internal text.",
+        "save": "Save",
+        "none": "none",
+        "announcements": {
+          "title": "Outage announcements",
+          "none": "No outage announcements yet.",
+          "active": "Showing",
+          "inactive": "Not showing",
+          "manage": "All announcements",
+          "audience": "Show to",
+          "titleField": "Title for clients",
+          "body": "Text for clients",
+          "endsOn": "Show until",
+          "create": "Publish announcement",
+          "defaultTitle": "Smartup service disruption",
+          "defaultBody": "We know about the disruption and are already restoring the service. We will let you know when everything works again."
+        }
       }
     },
     "announcements": {

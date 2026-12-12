@@ -255,6 +255,7 @@ export const AUDIT_ACTIONS = [
   'problem.created',
   'problem.updated',
   'problem.status_changed',
+  'problem.outage_saved',
   'problem.shown_changed',
   'problem.signature_added',
   'problem.signature_removed',

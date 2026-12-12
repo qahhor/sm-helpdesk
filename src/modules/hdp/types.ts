@@ -1,5 +1,5 @@
 import type { Locale } from '@/i18n/locales';
-import type { ProblemStatus } from './pref';
+import type { ProblemKind, ProblemStatus } from './pref';
 
 // Модуль hdp: типы для страниц и других модулей.
 
@@ -15,6 +15,8 @@ export type ProblemRow = {
   orgCount: number;
   firstSeenOn: Date | null;
   lastSeenOn: Date | null;
+  /** Ошибка или сбой сервиса (план SQ1, решение 0423). */
+  kind: ProblemKind;
 };
 
 /** Что видит клиент (решение 2): без внутреннего названия, владельца, счётчиков, сигнатур и организаций. */

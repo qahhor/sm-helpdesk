@@ -20,8 +20,9 @@ import {
   ANNOUNCEMENT_WRITER_ROLES,
   type AnnouncementAudience,
   type AnnouncementKind,
+  PROBLEM_NUMBER_MAX,
 } from '../pref';
-import { announcementDismissals, announcements, announcementTranslations } from '../schema';
+import { announcementDismissals, announcements, announcementTranslations, problems } from '../schema';
 import { checkPublicText, pgErrorCode } from '../util';
 
 // Модуль hdp, слой api: объявления (ТЗ 7.18, FR-ANN-01, 02, 04, FR-ADM-12; план M5c, задача 6, решение 24). Пишут care и
@@ -49,6 +50,8 @@ const saveInput = z
     locale: z.enum(LOCALES),
     title: z.string().trim().min(1).max(ANNOUNCEMENT_TITLE_MAX),
     body: z.string().trim().max(ANNOUNCEMENT_BODY_MAX),
+    // Объявление о сбое со страницы сбоя (план SQ1, решение 0423): ставится только при создании.
+    problemNumber: z.number().int().positive().max(PROBLEM_NUMBER_MAX).optional(),
   })
   .refine((v) => (v.audience === 'server') === Boolean(v.serverId) && (v.audience === 'module') === Boolean(v.moduleId))
   .refine((v) => {
@@ -84,7 +87,14 @@ export async function saveAnnouncement(ctx: StaffContext, input: unknown): Promi
         const updated = await tx.update(announcements).set(values).where(eq(announcements.announcementId, announcementId)).returning({ id: announcements.announcementId });
         if (updated.length === 0) throw new HdpError('not_found');
       } else {
-        const [row] = await tx.insert(announcements).values({ ...values, authorId: ctx.actor.userId }).returning({ id: announcements.announcementId });
+        // Сбой: проблема вида outage, не закрытая.
+        let problemId: string | null = null;
+        if (data.problemNumber !== undefined) {
+          const [problem] = await tx.select({ id: problems.problemId, kind: problems.kind, status: problems.status }).from(problems).where(eq(problems.number, data.problemNumber)).limit(1);
+          if (!problem || problem.kind !== 'outage' || problem.status === 'closed') throw new HdpError('invalid_input');
+          problemId = problem.id;
+        }
+        const [row] = await tx.insert(announcements).values({ ...values, problemId, authorId: ctx.actor.userId }).returning({ id: announcements.announcementId });
         announcementId = row!.id;
       }
       const [current] = await tx
@@ -99,7 +109,7 @@ export async function saveAnnouncement(ctx: StaffContext, input: unknown): Promi
         .onConflictDoUpdate({ target: [announcementTranslations.announcementId, announcementTranslations.locale], set: text });
       // Текст оригинала изменился (или оригиналом стал другой язык): принятые переводы устарели (решение 0109).
       if (data.announcementId && (!current || current.isMachine || current.title !== data.title || current.body !== data.body)) await outdateTranslationsTx(tx, announcementId, data.locale);
-      await writeAudit(tx, { action: 'announcement.saved', objectType: 'announcement', objectId: announcementId, diff: { kind: data.kind, audience: data.audience, startsOn: data.startsOn, endsOn: data.endsOn, locale: data.locale } });
+      await writeAudit(tx, { action: 'announcement.saved', objectType: 'announcement', objectId: announcementId, diff: { kind: data.kind, audience: data.audience, startsOn: data.startsOn, endsOn: data.endsOn, locale: data.locale, ...(data.problemNumber ? { problemNumber: data.problemNumber } : {}) } });
       return { announcementId };
     });
   } catch (error) {

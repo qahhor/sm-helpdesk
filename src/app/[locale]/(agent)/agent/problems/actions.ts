@@ -18,6 +18,8 @@ import {
   setProblemStatus,
 } from '@/modules/hdp/api/problems';
 import { confirmBroadcast, prepareBroadcast } from '@/modules/hdp/api/broadcasts';
+import { saveAnnouncement } from '@/modules/hdp/api/announcements';
+import { saveOutage } from '@/modules/hdp/api/outages';
 import { linkTicketToProblem, unlinkTicket } from '@/modules/hdp/api/links';
 import { listProblems } from '@/modules/hdp/api/problems';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -32,7 +34,7 @@ import { redirectAfterTicketAction } from '../tickets/[number]/action-location';
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
-async function run(form: FormData, action: (number: number) => Promise<unknown>, done: string, tab = ''): Promise<never> {
+async function run(form: FormData, action: (number: number) => Promise<unknown>, done: string, tab = '', doneOf?: () => string): Promise<never> {
   const locale = await getLocale();
   const number = parseProblemRef(text(form, 'number'));
   if (!number) redirect(`/${locale}/agent/problems`);
@@ -40,6 +42,7 @@ async function run(form: FormData, action: (number: number) => Promise<unknown>,
   let kinds = '';
   try {
     await action(number);
+    if (doneOf) status = doneOf();
   } catch (error) {
     if (!isHdpError(error)) throw error;
     status = `error-${error.code}`;
@@ -286,4 +289,57 @@ export async function createFromSpikeAction(form: FormData): Promise<void> {
     else throw error;
   }
   redirect(target);
+}
+
+/** Поле datetime-local без пояса: время поддержки (Ташкент, UTC+5), как на странице объявлений. Пусто: null. */
+const tashkent = (value: string): string | null => (value === '' ? null : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00+05:00` : value);
+
+/** Вид и поля сбоя (план SQ1, решение 0423). Итог восстановления: объявления закончены или ещё показываются. */
+export async function saveOutageAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  let done = 'outage_saved';
+  await run(
+    form,
+    async (number) => {
+      const result = await saveOutage(staff, {
+        number,
+        kind: text(form, 'kind'),
+        severity: text(form, 'severity') || null,
+        serverIds: form.getAll('serverIds').map(String),
+        startedOn: tashkent(text(form, 'startedOn')),
+        detectedOn: tashkent(text(form, 'detectedOn')),
+        restoredOn: tashkent(text(form, 'restoredOn')),
+        postmortem: text(form, 'postmortem'),
+      });
+      if (result.endedAnnouncements > 0) done = 'outage_ended';
+      else if (text(form, 'restoredOn') && result.activeAnnouncements > 0) done = 'outage_active';
+    },
+    'outage_saved',
+    'outage',
+    () => done,
+  );
+}
+
+/** Объявление о сбое со страницы сбоя: обычное объявление вида "сбой" со ссылкой на проблему (care и admin). */
+export async function announceOutageAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const serverId = text(form, 'serverId');
+  await run(
+    form,
+    (number) =>
+      saveAnnouncement(staff, {
+        kind: 'outage',
+        audience: serverId ? 'server' : 'all',
+        serverId: serverId || null,
+        moduleId: null,
+        startsOn: tashkent(text(form, 'startsOn')),
+        endsOn: tashkent(text(form, 'endsOn')),
+        locale: text(form, 'locale'),
+        title: text(form, 'title'),
+        body: text(form, 'body'),
+        problemNumber: number,
+      }),
+    'outage_announced',
+    'outage',
+  );
 }

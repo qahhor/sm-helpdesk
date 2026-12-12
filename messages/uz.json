@@ -1984,7 +1984,8 @@
             "draft_rejected": "Ma'lum muammo qoralamasi rad etildi",
             "broadcast_confirmed": "Ma'lum muammo bõyiça tarqatma tasdiqlandi",
             "broadcast_partial": "Ma'lum muammo bõyiça tarqatma qisman yetkazildi",
-            "translations_outdated": "Muammoning qabul qilingan tarjimalari kõrsatilmaydi: asl matn õzgardi"
+            "translations_outdated": "Muammoning qabul qilingan tarjimalari kõrsatilmaydi: asl matn õzgardi",
+            "outage_saved": "Xizmatdagi uziliş ma'lumotlari õzgartirildi"
           },
           "announcement": {
             "saved": "E'lon saqlandi",
@@ -5261,6 +5262,24 @@
           "passive": "betaraf",
           "detractor": "tanqidçi"
         }
+      },
+      "outages": {
+        "title": "Xizmatdagi uzilişlar",
+        "count": "Uzilişlar",
+        "open": "Tiklanmagan",
+        "downtime": "Turib qoliş",
+        "toDetect": "Aniqlaşgaça, õrtaça",
+        "toRestore": "Tiklaşgaça, õrtaça",
+        "affected": "Murojaatlar {tickets}, taşkilotlar {orgs}",
+        "minutes": "{minutes, number} daq",
+        "problem": "Uziliş",
+        "severity": "Muhimlik",
+        "started": "Boşlanişi",
+        "duration": "Turib qoliş",
+        "tickets": "Murojaatlar",
+        "empty": "Davrda uzilişlar yõq",
+        "going": "davom etmoqda",
+        "bySeverity": "SEV1: {sev1}, SEV2: {sev2}, SEV3: {sev3}"
       }
     },
     "solutions": {
@@ -5866,7 +5885,8 @@
         "label": "Muammo bõlimlari",
         "description": "Tavsif",
         "tickets": "Murojaatlar {count}",
-        "updates": "Yangilanişlar {count}"
+        "updates": "Yangilanişlar {count}",
+        "outage": "Xizmatdagi uziliş"
       },
       "info": {
         "title": "Ma'lumotlar",
@@ -5977,7 +5997,11 @@
         "dev_status": "Vazifa holati saqlandi",
         "draft_accepted": "Qoralama qabul qilindi",
         "proposals_linked": "Taklif qilingan murojaatlar kõrib çiqildi",
-        "draft_rejected": "Qoralama rad etildi"
+        "draft_rejected": "Qoralama rad etildi",
+        "outage_saved": "Uziliş haqidagi ma'lumotlar saqlandi",
+        "outage_ended": "Tiklaş belgilandi, uziliş haqidagi e'lonlar tugatildi",
+        "outage_active": "Tiklaş belgilandi. Uziliş haqidagi e'lonlar hali kõrsatilmoqda: ularni \"E'lonlar\" bõlimida tugating",
+        "outage_announced": "Uziliş haqidagi e'lon saqlandi"
       },
       "broadcast": {
         "title": "Hammaga yangilaniş yoziş",
@@ -6046,6 +6070,48 @@
         "create": "Ma'lum muammo yaratiş",
         "titleLabel": "Içki nom",
         "defaultTitle": "{signature} xatosining keskin oşişi"
+      },
+      "outage": {
+        "label": "Uziliş",
+        "labelSeverity": "Uziliş {severity}",
+        "hint": "Xizmatdagi uziliş ma'lum muammo sifatida yuritiladi: murojaatlar xuddi şunday boğlanadi va xabarnoma oladi. Bu yerda tur, muhimlik, serverlar, uziliş vaqtlari va uzilişdan keyingi tahlil. Mijoz bu maydonlarni kõrmaydi. Vaqt Toşkent bõyiça.",
+        "kind": "Tur",
+        "kinds": {
+          "bug": "Mahsulot xatosi",
+          "outage": "Xizmatdagi uziliş"
+        },
+        "severity": "Uziliş muhimligi",
+        "severityNone": "Kõrsatilmagan",
+        "severities": {
+          "sev1": "SEV1: Smartup işlamayapti",
+          "sev2": "SEV2: muhim qism işlamayapti",
+          "sev3": "SEV3: qisman uziliş"
+        },
+        "servers": "Ta'sirlangan serverlar",
+        "serversHint": "Heç narsa belgilanmagan: barça serverlar yoki hozirça noma'lum.",
+        "allServers": "Barça serverlar",
+        "startedOn": "Uziliş boşlandi",
+        "detectedOn": "Qõllab-quvvatlaş aniqladi",
+        "restoredOn": "Xizmat tiklandi",
+        "restoredHint": "Tiklaş belgilanganda uziliş haqidagi e'lonlar tugaydi. Natijani mijozlarga \"Yangilanişlar\" yorliğidagi xabarnoma bilan yetkazing.",
+        "postmortem": "Uzilişdan keyingi tahlil",
+        "postmortemHint": "Sabab, nima qilindi, nima õzgaradi. Içki matn.",
+        "save": "Saqlaş",
+        "none": "yõq",
+        "announcements": {
+          "title": "Uziliş haqidagi e'lonlar",
+          "none": "Uziliş haqida hozirça e'lon yõq.",
+          "active": "Kõrsatilmoqda",
+          "inactive": "Kõrsatilmayapti",
+          "manage": "Barça e'lonlar",
+          "audience": "Kimga kõrsatiş",
+          "titleField": "Mijozlar uçun sarlavha",
+          "body": "Mijozlar uçun matn",
+          "endsOn": "Qaçongaça kõrsatiş",
+          "create": "E'lonni saqlaş",
+          "defaultTitle": "Smartup işida uziliş",
+          "defaultBody": "Uziliş haqida bilamiz va tiklaş ustida işlayapmiz. Hammasi işlaganda xabar beramiz."
+        }
       }
     },
     "announcements": {

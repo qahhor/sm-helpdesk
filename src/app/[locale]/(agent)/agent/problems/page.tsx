@@ -189,6 +189,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
                   <span className="flex flex-wrap gap-1">
                     <StatusLabel tone={PROBLEM_STATUS_TONE[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>
                     {row.showToClients && <StatusLabel tone="teal">{s('shown')}</StatusLabel>}
+                    {row.kind === 'outage' && <StatusLabel tone="danger">{s('outage.label')}</StatusLabel>}
                   </span>
                 </Td>
                 <Td>{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</Td>

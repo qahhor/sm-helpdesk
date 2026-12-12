@@ -7,7 +7,7 @@ import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import * as publicApi from '@/modules/hdk/api/public';
 import * as readerApi from '@/modules/hdk/api/reader';
-import { KB_LEAK_PATHS, type LeakProbe, leakRedirectPaths } from '../helpers/kb-leak-paths';
+import { KB_LEAK_PATHS, LEAK_SITE, LEAK_SITE_PATHS, type LeakPath, type LeakProbe, type LeakReader, leakRedirectPaths } from '../helpers/kb-leak-paths';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs, type Fixture } from './isolation/fixture';
@@ -88,6 +88,21 @@ afterEach(() => {
 
 const has = (text: string, kind: Kind) => text.toLowerCase().includes(PHRASE[kind]);
 
+/**
+ * Вызов строки реестра. Путям отдельной справки (EXT1-4d, решение 0347) на время вызова справка LEAK_SITE поверх
+ * Справки, где лежит открытая статья: справка отдаёт её и не отдаёт статьи клиентского и внутреннего пространств.
+ * Справка у Справки бывает только здесь (экран её не даёт), чтобы проба открытой статьи была той же.
+ */
+async function fetchPath(path: LeakPath, reader: LeakReader, locale: Locale, probe: LeakProbe): Promise<string> {
+  if (!LEAK_SITE_PATHS.has(path.name)) return path.fetch(reader, locale, probe);
+  await pools.root.query(`insert into hdk_help_sites (space_id, code) select space_id, $1 from hdk_spaces where code = 'help'`, [LEAK_SITE]);
+  try {
+    return await path.fetch(reader, locale, probe);
+  } finally {
+    await pools.root.query(`delete from hdk_help_sites where code = $1`, [LEAK_SITE]);
+  }
+}
+
 test('closed article phrase never reaches a visitor, internal phrase never reaches a client', async () => {
   // Фраза действительно лежит в копии во всех пяти местах: иначе тест проверял бы пустоту.
   const copy = (await pools.root.query(`select title, slug, summary, body_text, doc::text as doc, tag_ids from hdk_published where article_number = $1`, [probes.internal.articleNumber])).rows[0];
@@ -100,7 +115,7 @@ test('closed article phrase never reaches a visitor, internal phrase never reach
     for (const path of KB_LEAK_PATHS) {
       const reader = path.zone === 'public' ? VISITOR : client;
       for (const kind of ['internal', 'clients'] as const) {
-        const out = await path.fetch(reader, locale, probes[kind]);
+        const out = await fetchPath(path, reader, locale, probes[kind]);
         const label = `${path.name}, ${locale}, проба ${kind}`;
         expect(has(out, 'internal'), `${label}: фраза внутренней статьи`).toBe(false);
         if (path.zone === 'public') expect(has(out, 'clients'), `${label}: фраза клиентской статьи`).toBe(false);
@@ -110,7 +125,7 @@ test('closed article phrase never reaches a visitor, internal phrase never reach
 });
 
 // Пути, которые текста статьи не отдают и при открытой статье: у них контроль свой.
-const HOME = new Set(['publicHome', 'clientHelpHome', 'publicSectionLocations', 'publicLocations section']);
+const HOME = new Set(['publicHome', 'clientHelpHome', 'publicSectionLocations', 'publicLocations section', 'publicHelpSite']);
 const FILE = new Set(['publicArticleFileResponse', 'clientSolutionFileResponse']);
 // Адрес без slug отвечает перенаправлением на действующий адрес раздела: в нём только адрес раздела.
 const MOVED = new Set(['publicSection по номеру']);
@@ -120,7 +135,7 @@ test('every path returns the phrase of an article open to the reader', async () 
     const reader = path.zone === 'public' ? VISITOR : client;
     // Открытая читателю статья: публичная для обеих зон, клиентская ещё и для кабинета.
     for (const kind of path.zone === 'public' ? (['public'] as const) : (['public', 'clients'] as const)) {
-      const out = await path.fetch(reader, 'ru', probes[kind]);
+      const out = await fetchPath(path, reader, 'ru', probes[kind]);
       const label = `${path.name}, проба ${kind}`;
       if (HOME.has(path.name)) expect(out, label).toContain('Склад');
       else if (FILE.has(path.name)) expect(out.startsWith('200\n'), label).toBe(true);
@@ -141,6 +156,8 @@ test('every read function of the public and help api has a row in the registry',
   // Просмотр открытой справки (веха K8, KB-53): отдаёт только идентификатор статьи с публичной копией, текста нет;
   // что клиентская и внутренняя статья дают null, проверяет kb-article-views.test.ts.
   NOT_A_READ_PATH.add('publicViewArticleId');
+  // Отдельные справки (EXT1-4d): построители адресов; publicSiteCodes отдаёт только адреса справок, текста статей нет.
+  for (const pure of ['publicSitePath', 'publicSiteLlmsPath', 'publicSiteSitemapPath', 'publicSiteCodes']) NOT_A_READ_PATH.add(pure);
   const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
   const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
   expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);

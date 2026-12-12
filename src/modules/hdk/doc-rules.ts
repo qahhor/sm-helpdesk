@@ -19,6 +19,9 @@ export const BLOCK_TYPES = [
   'codeBlock',
   'details',
   'articleLink',
+  // EXT1-4b (решение 0345): вкладки и колонки.
+  'tabs',
+  'columns',
 ] as const;
 /** Отметки текста. Подчёркивание, зачёркивание, цвет и размер шрифта не входят: оформление задаёт портал. */
 export const MARK_TYPES = ['bold', 'italic', 'code', 'link'] as const;
@@ -40,10 +43,22 @@ export const ID_NODE_TYPES = [
   'codeBlock',
   'details',
   'articleLink',
+  'tabs',
+  'tab',
+  'columns',
 ] as const;
 /** Предел блоков верхнего уровня (ТЗ 18.10; план M5, решение 13). */
 export const MAX_BLOCKS = 400;
 export const BLOCK_ID = /^[A-Za-z0-9_-]{8,40}$/;
+
+// EXT1-4b (решение 0345): вкладки (2-4, у каждой название) и колонки (2-3). Внутри обычные блоки, без вложенных
+// вкладок, колонок, заголовков и сворачиваемых блоков: оглавление и якоря статьи остаются плоскими.
+export const TABS_MIN = 2;
+export const TABS_MAX = 4;
+export const COLUMNS_MIN = 2;
+export const COLUMNS_MAX = 3;
+/** Знаков в названии вкладки. */
+export const TAB_TITLE_MAX = 60;
 
 // Пределы KB-59 (ТЗ, строка 4169: "статья до 200 КБ текста и 60 изображений"; план K1, решение 3). Считает схема
 // документа, поэтому их держат и редактор, и сервер. Изображения считаются по всему документу, вместе с шагами и

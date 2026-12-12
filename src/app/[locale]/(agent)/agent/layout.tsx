@@ -16,7 +16,7 @@ import { CallCard } from './calls/CallCard';
 // Все страницы рабочего места идут в общей оболочке и только для сотрудников (FR-ID-09).
 // Раскладка при переходе между страницами не перерисовывается, поэтому каждая страница
 // тоже вызывает requireStaffActor: проверка на каждом запросе (ТЗ 9.4, правило 7).
-const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
+const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin', 'sales']);
 
 async function callCardLabels() {
   const t = await getTranslations('agent.calls.card');

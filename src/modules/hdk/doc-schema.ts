@@ -5,6 +5,8 @@ import {
   CALLOUT_TONES,
   CAPTION_MAX,
   CODE_TEXT_MAX,
+  COLUMNS_MAX,
+  COLUMNS_MIN,
   DOC_IMAGES_MAX,
   DOC_TEXT_MAX_BYTES,
   docMeasures,
@@ -16,6 +18,9 @@ import {
   MARK_TYPES,
   MAX_BLOCKS,
   stripInvisible,
+  TAB_TITLE_MAX,
+  TABS_MAX,
+  TABS_MIN,
   TEXT_NODE_MAX,
   VIDEO_ID,
   VIDEO_PROVIDERS,
@@ -44,6 +49,8 @@ export * from './doc-rules';
 // Веха K1, задача 1 (KB-36, KB-37, KB-59; план K1, решения 1-3): видео без адреса (поставщик из перечня и его
 // идентификатор), код без отметок, сворачиваемый блок с заголовком, ссылка на статью только номером, подпись
 // изображения; пределы текста и изображений считает superRefine. Формат документа прежний ({ version: 1 }).
+//
+// EXT1-4b (решение 0345): вкладки (tabs > tab > tabTitle и блоки) и колонки (columns > column > блоки).
 
 const MAX_TEXT = TEXT_NODE_MAX;
 const MAX_TABLE_ROWS = 200;
@@ -195,11 +202,38 @@ const details = z.strictObject({
   content: z.tuple([detailsSummary, detailsBody], detailsBody).check(z.maxLength(100)),
 });
 
+// EXT1-4b (решение 0345): содержимое вкладки и колонки. Заголовков нет (оглавление и якоря статьи плоские),
+// вложенных вкладок, колонок и сворачиваемых блоков тоже.
+const paneBody = z.union([paragraph, list, step, callout, image, table, codeBlock]);
+const tabTitle = z.strictObject({ type: z.literal('tabTitle'), content: z.array(plainText(TAB_TITLE_MAX)).max(1).optional() });
+const tab = z.strictObject({
+  type: z.literal('tab'),
+  attrs: z.strictObject({ id: blockId }),
+  content: z.tuple([tabTitle, paneBody], paneBody).check(z.maxLength(100)),
+});
+const tabs = z.strictObject({
+  type: z.literal('tabs'),
+  attrs: z.strictObject({ id: blockId }),
+  content: z.array(tab).min(TABS_MIN).max(TABS_MAX),
+});
+const column = z.strictObject({ type: z.literal('column'), content: z.array(paneBody).min(1).max(100) });
+const columns = z.strictObject({
+  type: z.literal('columns'),
+  attrs: z.strictObject({ id: blockId }),
+  content: z.array(column).min(COLUMNS_MIN).max(COLUMNS_MAX),
+});
+
 export type StepNode = z.infer<typeof step>;
 export type DetailsSummaryNode = z.infer<typeof detailsSummary>;
 export type DetailsNode = { type: 'details'; attrs: { id: string }; content: [DetailsSummaryNode, ...(ParagraphNode | ListNode | StepNode | ImageNode)[]] };
 export type CalloutNode = { type: 'callout'; attrs: { id: string; tone: (typeof CALLOUT_TONES)[number] }; content: (ParagraphNode | ListNode)[] };
 export type TableNode = z.infer<typeof table>;
+export type PaneBlock = ParagraphNode | ListNode | StepNode | CalloutNode | ImageNode | TableNode | CodeBlockNode;
+export type TabTitleNode = z.infer<typeof tabTitle>;
+export type TabNode = { type: 'tab'; attrs: { id: string }; content: [TabTitleNode, ...PaneBlock[]] };
+export type TabsNode = { type: 'tabs'; attrs: { id: string }; content: TabNode[] };
+export type ColumnNode = { type: 'column'; content: PaneBlock[] };
+export type ColumnsNode = { type: 'columns'; attrs: { id: string }; content: ColumnNode[] };
 export type TableCellNode = z.infer<typeof cell>;
 // Веха K1, задача 6: повторно используемый блок (узел задан в reusable-node.ts, поток Г).
 // Веха K1, задача 1: видео, код, сворачиваемый блок и ссылка на статью (KB-37).
@@ -215,10 +249,12 @@ export type Block =
   | VideoNode
   | CodeBlockNode
   | DetailsNode
-  | ArticleLinkNode;
+  | ArticleLinkNode
+  | TabsNode
+  | ColumnsNode;
 export type SolutionDoc = { version: 1; blocks: Block[] };
 
-const block = z.union([heading, paragraph, list, step, callout, table, image, reusableBlockNode, video, codeBlock, details, articleLink]);
+const block = z.union([heading, paragraph, list, step, callout, table, image, reusableBlockNode, video, codeBlock, details, articleLink, tabs, columns]);
 
 /** Все идентификаторы блоков документа в порядке обхода. */
 export function collectBlockIds(value: unknown): string[] {

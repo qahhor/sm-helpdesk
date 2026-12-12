@@ -88,6 +88,8 @@ export async function ruleSetQueueTx(tx: Tx, ticket: LockedTicket, queue: Queue)
   await unassign(tx, ticket);
   await tx.update(tickets).set({ queue, assigneeId: null }).where(eq(tickets.ticketId, ticket.ticketId));
   await record(tx, ticket, { kind: 'queue', payload: { was: from, to: queue }, audit: queue === 'l1' ? 'ticket.line_returned' : 'ticket.line_transferred' });
+  // Линия продаж со своим сроком первого ответа (EXT1-5, решение 0348): срок пересчитывается при входе и выходе.
+  if (from === 'sales' || queue === 'sales') await refreshSla(tx, ticket.ticketId, new Date(), { queue });
   // Передача на вторую линию правилом: то же событие для AI-сотрудника, что у сотрудника (находка M6 независимой
   // проверки M8b), без причины. Помечено byRule: правила администратора на него не срабатывают.
   if (queue === 'l2')
@@ -249,7 +251,7 @@ export async function ruleNotifyBreachTx(
 ): Promise<RuleActionResult> {
   // У линии нет руководителя: уведомление получают администраторы портала (аудит 06.12.2026, С5; решение 0282). Их
   // список даёт модуль правил из справочника сотрудников прогона.
-  let leads: string[] = await lineLeads(ticket.queue === 'l1' ? 'l1' : 'l2');
+  let leads: string[] = await lineLeads(ticket.queue === 'l1' || ticket.queue === 'sales' ? ticket.queue : 'l2');
   if (leads.length === 0) leads = [...(await admins())];
   if (leads.length === 0) return refused('no_recipients');
   await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'sla_breach', actorUserId: null, breach: deadline, leads });

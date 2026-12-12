@@ -28,7 +28,7 @@ test('закрытый список блоков этапа 1 совпадает
   // Веха K1, задача 6: повторно используемый блок (решение 0206).
   // Веха K1, задача 1: полный набор KB-37 (решения 1 и 2 плана K1).
   expect([...BLOCK_TYPES].sort()).toEqual(
-    ['bulletList', 'callout', 'heading', 'image', 'orderedList', 'paragraph', 'step', 'table', 'reusableBlock', 'video', 'codeBlock', 'details', 'articleLink'].sort(),
+    ['bulletList', 'callout', 'heading', 'image', 'orderedList', 'paragraph', 'step', 'table', 'reusableBlock', 'video', 'codeBlock', 'details', 'articleLink', 'tabs', 'columns'].sort(),
   );
 });
 
@@ -171,6 +171,35 @@ describe('новые блоки K1', () => {
     rejected(doc(details(summary, details(summary, p('pdetail0002', 'x')))));
     rejected(doc(details({ ...summary, content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: 'https://smartup.uz' } }] }] }, p('pdetail0001', 'x'))));
     rejected(doc(details({ ...summary, attrs: { open: true } }, p('pdetail0001', 'x'))));
+  });
+
+  // EXT1-4b (решение 0345): вкладки 2-4 с названием и колонки 2-3, внутри обычные блоки без вложенных контейнеров.
+  test('tabs need 2-4 tabs, each with a title first and a body', () => {
+    const title = (text: string) => ({ type: 'tabTitle', content: [{ type: 'text', text }] });
+    const tab = (n: number, ...content: unknown[]) => ({ type: 'tab', attrs: { id: `tab0000000${n}` }, content });
+    const tabs = (...content: unknown[]) => ({ type: 'tabs', attrs: { id: 'tabs0000001' }, content });
+    const two = [tab(1, title('Windows'), p('ptab0000001', 'a')), tab(2, title('Android'), p('ptab0000002', 'b'), img('img00000001'))];
+    expect(safeParseSolutionDoc(doc(tabs(...two))).success).toBe(true);
+    expect(safeParseSolutionDoc(doc(tabs(tab(1, { type: 'tabTitle' }, p('ptab0000001', 'a')), tab(2, title('B'), { type: 'step', attrs: { id: 'step0000001' }, content: [p('pstep000001', 'x')] })))).success).toBe(true);
+    rejected(doc(tabs(two[0])));
+    rejected(doc(tabs(...two, tab(3, title('C'), p('ptab0000003', 'c')), tab(4, title('D'), p('ptab0000004', 'd')), tab(5, title('E'), p('ptab0000005', 'e')))));
+    rejected(doc(tabs(tab(1, p('ptab0000001', 'a')), two[1])));
+    rejected(doc(tabs(tab(1, title('A')), two[1])));
+    rejected(doc(tabs(tab(1, title('x'.repeat(61)), p('ptab0000001', 'a')), two[1])));
+    rejected(doc(tabs(tab(1, title('A'), { type: 'heading', attrs: { id: 'htab0000001', level: 2 }, content: [{ type: 'text', text: 'x' }] }), two[1])));
+    rejected(doc(tabs(tab(1, title('A'), tabs(...two)), tab(9, title('B'), p('ptab0000009', 'z')))));
+    rejected(doc(tabs(two[0], { type: 'tab', content: [title('B'), p('ptab0000002', 'b')] })));
+  });
+
+  test('columns need 2-3 columns with blocks and refuse nesting', () => {
+    const column = (...content: unknown[]) => ({ type: 'column', content });
+    const columns = (...content: unknown[]) => ({ type: 'columns', attrs: { id: 'cols0000001' }, content });
+    expect(safeParseSolutionDoc(doc(columns(column(p('pcol0000001', 'a')), column(img('img00000001'), p('pcol0000002', 'b'))))).success).toBe(true);
+    rejected(doc(columns(column(p('pcol0000001', 'a')))));
+    rejected(doc(columns(column(p('pcol0000001', 'a')), column(p('pcol0000002', 'b')), column(p('pcol0000003', 'c')), column(p('pcol0000004', 'd')))));
+    rejected(doc(columns(column(), column(p('pcol0000002', 'b')))));
+    rejected(doc(columns(column(columns(column(p('pcol0000005', 'x')), column(p('pcol0000006', 'y')))), column(p('pcol0000002', 'b')))));
+    rejected(doc({ type: 'columns', content: [column(p('pcol0000001', 'a')), column(p('pcol0000002', 'b'))] }));
   });
 
   test('articleLink accepts a number only', () => {

@@ -24,7 +24,8 @@ const BODY_LIMIT = 4096;
 
 const zoneQuery = z.strictObject({ zone: z.enum(KB_SEARCH_ZONES) });
 const readQuery = z.strictObject({ zone: z.enum(KB_SEARCH_ZONES), answerId: z.string().max(100), pollToken: z.string().max(100) });
-const askBody = z.strictObject({ question: z.string().max(2000), locale: z.string().max(5), logId: z.string().max(100).optional(), botToken: z.string().max(4096).nullable().optional() });
+// site: отдельная справка (EXT1-4d, решение 0347), только zone=site; адрес проверяет схема функции ответа.
+const askBody = z.strictObject({ question: z.string().max(2000), locale: z.string().max(5), logId: z.string().max(100).optional(), botToken: z.string().max(4096).nullable().optional(), site: z.string().max(40).optional() });
 
 /** Параметры адреса объектом; повтор параметра схему не проходит. */
 function params(request: Request): Record<string, string | string[]> {
@@ -83,7 +84,7 @@ export async function handleKbAnswerRequest(request: Request, deps: KbAnswerDeps
     if (zone.data.zone === 'widget')
       return await withEmbedRequest(request, async (ctx, raw) => {
         const body = askBody.safeParse(raw);
-        if (!body.success) return problemResponse(400, 'invalid_input', NO_CACHE);
+        if (!body.success || body.data.site !== undefined) return problemResponse(400, 'invalid_input', NO_CACHE);
         return asked(await askQuestion(ctx.actor, question(body.data), deps));
       });
     // Кабинет: запрос только со страницы портала (Origin и Sec-Fetch-Site, как у остальных обработчиков с сессией; ТЗ
@@ -100,11 +101,11 @@ export async function handleKbAnswerRequest(request: Request, deps: KbAnswerDeps
       return problemResponse(400, 'invalid_json', NO_CACHE);
     }
     const body = askBody.safeParse(raw);
-    if (!body.success) return problemResponse(400, 'invalid_input', NO_CACHE);
+    if (!body.success || (body.data.site !== undefined && zone.data.zone !== 'site')) return problemResponse(400, 'invalid_input', NO_CACHE);
     if (zone.data.zone === 'site') {
       // Только адрес посетителя (в ключе его хеш) и функции public.ts. Сессия не читается.
       const guard = { rateKey: ipRateKey('kb-answer:ip', request.headers), botToken: body.data.botToken ?? null, ip: clientIp(request.headers) };
-      return asked(await publicAskQuestion(question(body.data), guard, deps));
+      return asked(await publicAskQuestion(question(body.data), guard, deps, body.data.site));
     }
     if (hasBearer(request) || request.headers.has('authorization')) return problemResponse(403, 'forbidden', NO_CACHE);
     const client = await deps.currentClient();

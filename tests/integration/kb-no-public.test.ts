@@ -55,10 +55,14 @@ test('the seeded public article bypasses the invariant only as superuser without
   await expect(run(SYSTEM, `update hdk_articles set audience = 'public' where article_id = $1`, [pub.articleId])).rejects.toThrow(/Публичная копия/);
 });
 
-test('saveSpace still refuses public for any space but Help; a public space shows nothing without an approved version', async () => {
+test('saveSpace refuses public for the default client and internal spaces; a public space shows nothing without an approved version', async () => {
   const ctx = staffCtx(await staffWithRole('admin'));
-  await expect(saveSpace(ctx, { code: 'open', names: { ru: 'Открытое' }, maxAudience: 'public' })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Отдельная справка (EXT1-4d, решение 0347): новое пространство может быть открытым, пространства по умолчанию для
+  // клиентов и сотрудников нет.
   await expect(saveSpace(ctx, { code: 'internal', names: { ru: 'Внутреннее' }, maxAudience: 'public' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(saveSpace(ctx, { code: 'clients', names: { ru: 'Клиенты' }, maxAudience: 'public' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await saveSpace(ctx, { code: 'partners', names: { ru: 'Партнёры' }, maxAudience: 'public' });
+  expect((await pools.root.query(`select max_audience from hdk_spaces where code = 'partners'`)).rows[0].max_audience).toBe('public');
   // Экран Справки передаёт её аудиторию без изменения (решение 0193, пункт 3).
   await saveSpace(ctx, { code: 'help', names: { ru: 'Справка' }, maxAudience: 'public' });
   expect((await pools.root.query(`select max_audience from hdk_spaces where code = 'help'`)).rows[0].max_audience).toBe('public');

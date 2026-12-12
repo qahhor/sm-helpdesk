@@ -38,6 +38,7 @@ const CARRY: Record<string, RegExp> = {
   from: /^\d{4}-\d{2}-\d{2}$/,
   to: /^\d{4}-\d{2}-\d{2}$/,
   noProblems: /^on$/,
+  line: /^(?:sales|support)$/,
 };
 
 /**

@@ -46,7 +46,7 @@ export { createTicketForClient } from './api/staff-create';
 // Объединение дублей и массовые действия (план M3, задача 11).
 export { bulkAction, type BulkResult, mergeTicket } from './api/bulk';
 // Передача между линиями (план M3, задача 9).
-export { returnToL1, transferToL2 } from './api/lines';
+export { returnToL1, transferSales, transferToL2 } from './api/lines';
 export { csatLinkNumber, rateByLink, type RateByLinkResult, rateByTelegram, type RateByTelegramResult } from './api/csat-link';
 export { answerNps, canReviewNps, exportNps, getNpsMetrics, NPS_DETRACTORS_LIMIT, NPS_REPORT, NPS_REVIEW_MAX, NPS_ROW_CAP, type NpsAnswerView, type NpsExport, type NpsMetrics, npsPrompt, npsSurveyEnabled, orgNps, postponeNps, saveNpsReview, saveNpsSurvey } from './api/nps';
 export { canReviewQa, getQaForm, getQaMetrics, QA_COMMENT_MAX, QA_CRITERIA, QA_REPLIES_MAX, type QaForm, type QaMetrics, type QaReviewView, saveQaReview } from './api/qa';
@@ -63,7 +63,7 @@ export { attachmentRedirect, attachmentResponse, DOWNLOAD_LINK_TTL_SEC, handleAt
 export { applyGuestMerges, type MinuteResult, needsSlaRefresh, refreshTicketSla, scanAttachment, sweepAttachments, ticketsMinute } from './api/jobs';
 // Теги на обращении (план M8, задача 1).
 export { addTicketTag, removeTicketTag, tagUsage } from './api/tags';
-export { type OrgTicketSummary, orgTicketSummary } from './api/org-summary';
+export { ORG_MODULES_HINT_DAYS, type OrgTicketSummary, orgTicketModules, orgTicketSummary } from './api/org-summary';
 export {
   BREAKDOWN_PAGE,
   type Breakdown,
@@ -106,7 +106,7 @@ export {
   TICKET_CHANNELS,
   type TicketChannel,
 } from './api/metrics';
-export { type PickupMinutes, readPickup, readTimings, savePickup, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
+export { type PickupMinutes, readPickup, readSalesSla, readTimings, savePickup, saveSalesSla, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,
@@ -133,6 +133,7 @@ export {
   listQueue,
   markTicketRead,
   QUEUE_KEYS,
+  queueKeysFor,
   QUEUE_PAGE_SIZE,
   QUEUE_SORTS,
   defaultQueueSort,
@@ -178,6 +179,7 @@ export { clientScanLabel, earlierLink, formatNumber, parseNumber } from './util'
 // Значения для форм и фильтров кабинета: страницы берут модуль только через api.
 export {
   allowedStaffTransitions,
+  canHandleLine,
   CHANNEL_SOURCES,
   CSAT_REASONS,
   DEVELOPMENT_ROLES,
@@ -187,6 +189,7 @@ export {
   PILOT_METRICS,
   PRIORITIES,
   RESOLUTION_TYPES,
+  SALES_SLA_DEFAULT_MIN,
   STAFF_RESOLUTION_TYPES,
   TICKET_SOURCES,
   TICKET_STATUSES,

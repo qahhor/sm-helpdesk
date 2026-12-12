@@ -13,6 +13,8 @@ vi.mock('@/env', async (actual) => ({ ...(await actual<typeof import('@/env')>()
 vi.mock('@/modules/hdk/api/public', () => ({
   absoluteUrl: (base: string, path: string) => base + path,
   discoveryResponse: (body: string, mime: string) => new Response(body, { headers: { 'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store' } }),
+  publicSiteCodes: async () => ['partners'],
+  publicSiteSitemapPath: (code: string) => `/sites/${code}/sitemap.xml`,
 }));
 
 const { proxy } = await import('@/proxy');
@@ -46,18 +48,19 @@ test('PUBLIC_INDEXING: true by default, "true" and "false" from the string, anyt
   expect(publicIndexingOf({ PUBLIC_INDEXING: 'yes' })).toBe(false);
 });
 
-test('robots.txt with indexing on: rules and sitemap as before', async () => {
-  const response = robots.GET();
+test('robots.txt with indexing on: rules and sitemap as before, plus one sitemap per help site (EXT1-4d)', async () => {
+  const response = await robots.GET();
   const body = await response.text();
   expect(body).toContain('Allow: /ru/kb');
   expect(body).toContain('Disallow: /api/');
   expect(body).toContain('Sitemap: https://hub.example.test/sitemap.xml');
+  expect(body).toContain('Sitemap: https://hub.example.test/sites/partners/sitemap.xml');
   expect(response.headers.get('X-Robots-Tag')).toBeNull();
 });
 
 test('robots.txt with indexing off: everything closed, no sitemap', async () => {
   env.PUBLIC_INDEXING = false;
-  const response = robots.GET();
+  const response = await robots.GET();
   expect(await response.text()).toBe('User-agent: *\nDisallow: /\n');
   expect(response.headers.get('Content-Type')).toMatch(/^text\/plain/);
   expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');

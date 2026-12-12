@@ -13,7 +13,8 @@ import { cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recordi
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
-import { runAiBudget } from '@/modules/hda/api/budget';
+import { reconcileAiSpend, runAiBudget } from '@/modules/hda/api/budget';
+import { checkAiEnvModels } from '@/modules/hda/api/config';
 import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
@@ -624,6 +625,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('ai_runs', 'вызовы AI старше 13 месяцев', () => cleanupAiRuns(system)),
       // Служебные данные AI (план MR3, решение 0360): сводки агента, всплески, решённые кандидаты и закрытые запросы
       // анализа 13 месяцев, сканирования кода без ссылок каталога 90 дней.
+      // Сверка счётчика расхода AI с журналом вызовов (план MR3, задача Д): исправленные строки.
+      step('ai_spend', 'строки счётчика расхода AI, исправленные сверкой с журналом', () => reconcileAiSpend(system)),
       step('ai_service', 'служебные данные AI по срокам решения 0360', async () => {
         const done = await cleanupAiService(system);
         return Object.values(done).reduce((sum, n) => sum + n, 0);
@@ -647,6 +650,8 @@ if (import.meta.main) {
     const env = getEnv();
     // Ключ Claude есть только у фонового процесса (план M5, решение 3): неверный набор останавливает процесс сразу.
     const ai = parseAiEnv(process.env);
+    // Модели уровней только из закрытого списка (план MR3, задача Н).
+    checkAiEnvModels(ai);
     configureLog({ level: env.LOG_LEVEL, json: (env.LOG_FORMAT ?? (process.env.NODE_ENV === 'production' ? 'json' : 'text')) === 'json' });
     const worker = await startWorker();
     console.info(`Фоновый процесс запущен, модель: ${ai.mode === 'anthropic' ? 'Claude API' : ai.mode === 'stub' ? 'заглушка' : 'без AI'}`);

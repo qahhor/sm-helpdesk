@@ -66,7 +66,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
       ? replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel, visibility: ticket.visibility, ...(ticket.org ? { orgId: ticket.org.orgId } : {}) })
       : { options: [], defaultThreadId: null },
     // Машинные переводы сообщений клиента (FR-AG-11): только сотруднику, только при включённой AI-обработке организации.
-    ticket.org ? messageTranslations(staff, { ticketId: ticket.ticketId, orgId: ticket.org.orgId }) : { aiAllowed: false, items: [] },
+    ticket.org ? messageTranslations(staff, { ticketId: ticket.ticketId }) : { aiAllowed: false, items: [] },
   ]);
   // Кнопка "Передать в разработку" есть, когда переход разрешён (из "В работе") или обращение уже "В разработке", но
   // ещё без задачи.

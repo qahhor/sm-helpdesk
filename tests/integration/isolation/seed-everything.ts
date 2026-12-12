@@ -276,7 +276,10 @@ export async function seedEverything() {
   // Глоссарий статей (веха K5, поток Б, миграция 0226): термин с вариантами; клиенту, посетителю и агенту ни одной строки.
   await pools.root.query(`insert into hdk_glossary_terms (terms, forbidden, note) values ('{"ru": "заказ", "uz": "buyurtma", "en": "order"}', '{"ru": ["заявка"]}', 'Термин бренда')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
-  await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
+  // Со стоимостью: триггер ведёт счётчик расхода месяца (план MR3, задача Д): строка итога и строка организации A.
+  await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome, cost_usd) values ($1, 'solution_draft', 'stub-model', 'ok', 0.01)`, [f.orgA.orgId]);
+  // Резерв оценки вызова организации A (план MR3, задача Д): клиент не видит, сотрудник тоже.
+  await pools.root.query(`insert into hda_spend_reservations (month, scope, org_id, usd) values (date_trunc('month', now() at time zone 'Asia/Tashkent')::date, 'assistant', $1, 0.01)`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).
   await pools.root.query(`insert into hda_org_cutoffs (org_id, month, reason) values ($1, date_trunc('month', now())::date, 'budget_share')`, [f.orgA.orgId]);
   // Отметка посетителей (миграция 0217): клиент её не видит.

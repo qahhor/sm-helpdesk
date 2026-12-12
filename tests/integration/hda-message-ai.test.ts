@@ -54,14 +54,14 @@ test('перевод: только сотруднику, в модель ухо�
   const messageId = await clientMessage(`Hisobot ochilmayapti. ${author.name}, ${author.email}, +998 90 123 45 67`);
   const { translationId } = await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
   expect(jobs.sent.filter((j) => j.name === 'ai.message_translation').map((j) => j.data)).toEqual([{ translationId }]);
-  expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId, orgId: f.orgA.orgId })).items).toEqual([{ messageId, locale: 'ru', status: 'pending', text: null }]);
+  expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId })).items).toEqual([{ messageId, locale: 'ru', status: 'pending', text: null }]);
 
   await runMessageTranslationJob(SYSTEM, { translationId });
   const sent = stub.calls[0]!;
   expect(sent.data).toContain('Hisobot ochilmayapti');
   for (const forbidden of ['ДРУГОЕ-СООБЩЕНИЕ-КЛИЕНТА', 'ЗАМЕТКА-СЕКРЕТ', ticket().title, author.email, author.name, '123 45 67', f.orgA.name]) expect(sent.data, forbidden).not.toContain(forbidden);
   expect(sent.model).toBe('claude-haiku-5-5');
-  const [item] = (await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId, orgId: f.orgA.orgId })).items;
+  const [item] = (await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId })).items;
   expect(item).toMatchObject({ messageId, locale: 'ru', status: 'ready' });
   expect(item!.text).toContain('Hisobot ochilmayapti');
 
@@ -70,7 +70,7 @@ test('перевод: только сотруднику, в модель ухо�
   const messages = (await pools.root.query(`select count(*)::int as n from hdt_ticket_messages where ticket_id = $1 and body like '%Hisobot%'`, [ticket().ticketId])).rows[0].n;
   expect(messages).toBe(1);
   expect(JSON.stringify(await getTicket(await clientCtx(f.aUser), ticket().number))).not.toContain('машинный');
-  await expect(messageTranslations({ actor: f.aUser.actor } as never, { ticketId: ticket().ticketId, orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(messageTranslations({ actor: f.aUser.actor } as never, { ticketId: ticket().ticketId })).rejects.toMatchObject({ code: 'forbidden' });
 });
 
 test('перевод: выключенная AI-обработка, заметка, сообщение сотрудника и product отклоняются', async () => {
@@ -80,7 +80,7 @@ test('перевод: выключенная AI-обработка, заметк
   await expect(requestMessageTranslation(staffCtx(f.l1), { messageId: note, locale: 'ru' })).rejects.toMatchObject({ code: 'invalid_input' });
   await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
   await expect(requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
-  expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId, orgId: f.orgA.orgId })).aiAllowed).toBe(false);
+  expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId })).aiAllowed).toBe(false);
   expect(jobs.sent.filter((j) => j.name === 'ai.message_translation')).toHaveLength(0);
 });
 
@@ -212,4 +212,33 @@ test('долг M5b M1: повторное "Перевести" после неу
   jobs.sent.length = 0;
   await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
   expect(jobs.sent).toEqual([]);
+});
+
+test('MR3 Е: перевод, который ждёт дольше 3 минут (задание потеряно), повторное нажатие ставит снова; свежий не переставляется', async () => {
+  const messageId = await clientMessage('Hisobot ochilmayapti');
+  const { translationId } = await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
+  jobs.sent.length = 0;
+  // Свежий "готовится": задание ещё в очереди, второе не нужно.
+  await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
+  expect(jobs.sent).toEqual([]);
+  // Задание потеряно: строка ждёт 4 минуты.
+  await pools.root.query(
+    `begin; set local session_replication_role = replica; update hda_message_translations set modified_on = now() - interval '4 minutes' where translation_id = '${translationId}'; commit;`,
+  );
+  expect(await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' })).toEqual({ translationId });
+  // Дубли заданий отсекает сама очередь: у ai.message_translation политика stately и ключ translationId.
+  expect(jobs.sent.filter((j) => j.name === 'ai.message_translation').map((j) => j.data)).toEqual([{ translationId }]);
+});
+
+test('MR3 Л: организация переводов берётся из обращения, а не из запроса; параметр orgId больше не принимается', async () => {
+  const messageId = await clientMessage('Hisobot ochilmayapti');
+  await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
+  const view = await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId });
+  expect(view).toMatchObject({ aiAllowed: true, items: [{ messageId, status: 'pending' }] });
+  await expect(messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId, orgId: f.orgB.orgId })).rejects.toMatchObject({ code: 'invalid_input' });
+  // AI-обработка выключена у организации обращения: признак по ней, а не по чему-то из запроса.
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId })).aiAllowed).toBe(false);
+  // Чужое или несуществующее обращение: пусто.
+  expect(await messageTranslations(staffCtx(f.l1), { ticketId: '00000000-0000-7000-8000-000000000000' })).toEqual({ aiAllowed: false, items: [] });
 });

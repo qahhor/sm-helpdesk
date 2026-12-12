@@ -2,7 +2,7 @@ import 'server-only';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { AI_DAY_TIME_ZONE, AI_KB_PURPOSES, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
-import { aiOrgCutoffs, aiPublicCutoffs, aiRuns } from '../schema';
+import { type AiSpendScope, aiMonthSpend, aiOrgCutoffs, aiPublicCutoffs, aiRuns, aiSpendReservations } from '../schema';
 
 // Модуль hda, слой core: журнал вызовов модели (план M5, задача 5, решения 2 и 13; план M5b, задача 1, решения 11, 12).
 // Работает под системным актором: пишет только фоновый процесс. Текста запроса и ответа здесь нет (поправка 101).
@@ -80,28 +80,116 @@ export async function thanksCallsTodayTx(tx: Tx, ticketId: string): Promise<numb
 
 /**
  * Расход за текущий месяц по Ташкенту: всего и по организациям (все цели вместе, решение 11), кроме ответов справки
- * посетителям: у них свой предел (веха K4, решение 14 плана K4).
+ * посетителям: у них свой предел (веха K4, решение 14 плана K4). Читается из счётчика месяца (план MR3, задача Д).
  */
 export async function monthSpendTx(tx: Tx): Promise<{ total: number; byOrg: { orgId: string; usd: number }[] }> {
   const rows = await tx
-    .select({ orgId: aiRuns.orgId, usd: sql<string>`sum(${aiRuns.costUsd})` })
-    .from(aiRuns)
-    .where(and(gte(aiRuns.createdOn, monthStart), ne(aiRuns.purpose, 'kb_answer_public')))
-    .groupBy(aiRuns.orgId);
+    .select({ orgId: aiMonthSpend.orgId, usd: aiMonthSpend.spentUsd })
+    .from(aiMonthSpend)
+    .where(and(eq(aiMonthSpend.month, currentMonth), eq(aiMonthSpend.scope, 'assistant')));
   const byOrg = rows.flatMap((r) => (r.orgId ? [{ orgId: r.orgId, usd: Number(r.usd) }] : []));
-  return { total: rows.reduce((sum, r) => sum + Number(r.usd), 0), byOrg };
+  return { total: Number(rows.find((r) => r.orgId === null)?.usd ?? 0), byOrg };
+}
+
+/** Расход ответов справки посетителям за текущий месяц по Ташкенту (цель kb_answer_public, веха K4) из счётчика. */
+export async function publicAnswerSpendTx(tx: Tx): Promise<number> {
+  const [row] = await tx
+    .select({ usd: aiMonthSpend.spentUsd })
+    .from(aiMonthSpend)
+    .where(and(eq(aiMonthSpend.month, currentMonth), eq(aiMonthSpend.scope, 'public'), isNull(aiMonthSpend.orgId)));
+  return Number(row?.usd ?? 0);
+}
+
+export type SpendCheck = {
+  scope: AiSpendScope;
+  orgId: string | null;
+  /** Оценка стоимости вызова: вход по длине текста, выход по пределу токенов. */
+  estimateUsd: number;
+  budgetUsd: number;
+  /** Доля организации: проверяется от этого общего расхода (80% предела), если у организации нет отключения этого месяца. */
+  orgShare: { limitUsd: number; fromTotalUsd: number } | null;
+};
+
+/**
+ * Проверка месячного предела с резервом оценки вызова (план MR3, задача Д). Под рекомендательной блокировкой
+ * транзакции: расход + резервы + оценка не больше предела (общего раздела и доли организации); иначе отказ без резерва.
+ * Блокировка держится до конца транзакции проверки, вызов модели идёт после неё.
+ */
+export async function reserveSpendTx(tx: Tx, check: SpendCheck): Promise<{ reservationId: string } | { limit: 'budget' | 'cutoff' }> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hda.month_spend'))`);
+  const reserved = async (orgId: string | null) => {
+    const [row] = await tx
+      .select({ usd: sql<string>`coalesce(sum(${aiSpendReservations.usd}), 0)` })
+      .from(aiSpendReservations)
+      .where(and(eq(aiSpendReservations.month, currentMonth), eq(aiSpendReservations.scope, check.scope), orgId ? eq(aiSpendReservations.orgId, orgId) : undefined));
+    return Number(row?.usd ?? 0);
+  };
+  const spent = async (orgId: string | null) => {
+    const [row] = await tx
+      .select({ usd: aiMonthSpend.spentUsd })
+      .from(aiMonthSpend)
+      .where(and(eq(aiMonthSpend.month, currentMonth), eq(aiMonthSpend.scope, check.scope), orgId ? eq(aiMonthSpend.orgId, orgId) : isNull(aiMonthSpend.orgId)));
+    return Number(row?.usd ?? 0);
+  };
+  const total = (await spent(null)) + (await reserved(null)) + check.estimateUsd;
+  if (total > check.budgetUsd) return { limit: 'budget' };
+  if (check.orgShare && check.orgId && total >= check.orgShare.fromTotalUsd) {
+    const [cut] = await tx
+      .select({ id: aiOrgCutoffs.cutoffId })
+      .from(aiOrgCutoffs)
+      .where(and(eq(aiOrgCutoffs.month, currentMonth), eq(aiOrgCutoffs.orgId, check.orgId)))
+      .limit(1);
+    // Отключение этого месяца уже есть: действующее проверено раньше, снятое администратором пускает до конца месяца.
+    if (!cut && (await spent(check.orgId)) + (await reserved(check.orgId)) + check.estimateUsd > check.orgShare.limitUsd) return { limit: 'cutoff' };
+  }
+  const [row] = await tx
+    .insert(aiSpendReservations)
+    .values({ month: currentMonth, scope: check.scope, orgId: check.orgId, usd: check.estimateUsd.toFixed(6) })
+    .returning({ id: aiSpendReservations.reservationId });
+  return { reservationId: row!.id };
+}
+
+/** Снять резерв вызова: в той же транзакции, где пишется строка журнала (стоимость добавит триггер). */
+export async function releaseReservationTx(tx: Tx, reservationId: string | null): Promise<void> {
+  if (reservationId) await tx.delete(aiSpendReservations).where(eq(aiSpendReservations.reservationId, reservationId));
+}
+
+/** Снять резервы старше срока: процесс упал между резервом и записью строки журнала. Возвращает число снятых. */
+export async function releaseStaleReservationsTx(tx: Tx, minutes: number): Promise<number> {
+  const removed = await tx.execute(sql`delete from hda_spend_reservations where created_on < now() - make_interval(mins => ${minutes})`);
+  return removed.rowCount ?? 0;
 }
 
 /**
- * Расход ответов справки посетителям за текущий месяц по Ташкенту (цель kb_answer_public, веха K4). Стоимость в
- * visitor_cost_usd; строки, записанные до миграции 0217, хранят её в cost_usd, поэтому складываются оба столбца.
+ * Сверка счётчика текущего месяца с журналом вызовов (план MR3, задача Д). Расходящиеся строки (больше миллионной
+ * доли доллара) приводятся к журналу. Возвращает число исправленных строк.
  */
-export async function publicAnswerSpendTx(tx: Tx): Promise<number> {
-  const [row] = await tx
-    .select({ usd: sql<string>`coalesce(sum(${aiRuns.costUsd} + ${aiRuns.visitorCostUsd}), 0)` })
-    .from(aiRuns)
-    .where(and(gte(aiRuns.createdOn, monthStart), eq(aiRuns.purpose, 'kb_answer_public')));
-  return Number(row?.usd ?? 0);
+export async function reconcileSpendTx(tx: Tx): Promise<number> {
+  const result = await tx.execute(sql`
+    with actual as (
+      select 'assistant'::text as scope, null::uuid as org_id, coalesce(sum(cost_usd), 0) as usd from hda_runs
+       where purpose <> 'kb_answer_public' and created_on >= ${monthStart}
+      union all
+      select 'assistant', org_id, sum(cost_usd) from hda_runs
+       where purpose <> 'kb_answer_public' and org_id is not null and created_on >= ${monthStart} group by org_id
+      union all
+      select 'public', null, coalesce(sum(cost_usd + visitor_cost_usd), 0) from hda_runs
+       where purpose = 'kb_answer_public' and created_on >= ${monthStart}
+    ),
+    counted as (select scope, org_id from hda_month_spend where month = ${currentMonth}),
+    wanted as (
+      select coalesce(a.scope, c.scope) as scope, coalesce(a.org_id, c.org_id) as org_id, coalesce(a.usd, 0) as usd, c.scope is not null as known
+        from actual a full join counted c on c.scope = a.scope and c.org_id is not distinct from a.org_id
+    ),
+    fixed as (
+      insert into hda_month_spend (month, scope, org_id, spent_usd)
+      select ${currentMonth}, w.scope, w.org_id, w.usd from wanted w where w.usd > 0 or w.known
+      on conflict (month, scope, org_id) do update set spent_usd = excluded.spent_usd
+       where abs(hda_month_spend.spent_usd - excluded.spent_usd) > 0.000001
+      returning 1
+    )
+    select count(*)::int as n from fixed`);
+  return Number((result.rows[0] as { n: number } | undefined)?.n ?? 0);
 }
 
 /**

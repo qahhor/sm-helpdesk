@@ -110,7 +110,8 @@ test('обращение на 360 px: поле ответа у нижнего к
 
 test('приложение: манифест на языке страницы, сервис-воркер только в рабочем месте, в кеше нет данных', async ({ browser }) => {
   const number = await clientTicket(browser, `Выгрузка в 1С на телефоне ${Date.now()}`);
-  const context = await browser.newContext({ storageState: storageStateOf('l1'), viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  // Остальные наборы идут без сервис-воркера (playwright.config.ts): здесь он включён.
+  const context = await browser.newContext({ storageState: storageStateOf('l1'), viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, serviceWorkers: 'allow' });
   const page = await context.newPage();
   await page.goto('/ru/agent/queues?queue=mine');
   // Манифест: ссылка в странице, область и старт внутри /ru/agent/.
@@ -139,7 +140,7 @@ test('приложение: манифест на языке страницы, �
   await context.close();
 
   // У клиента сервис-воркера нет.
-  const client = await browser.newContext({ storageState: CLIENT_STATE, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const client = await browser.newContext({ storageState: CLIENT_STATE, viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, serviceWorkers: 'allow' });
   const clientPage = await client.newPage();
   await clientPage.goto('/ru/tickets');
   await expect(clientPage.locator('link[rel="manifest"]')).toHaveCount(0);

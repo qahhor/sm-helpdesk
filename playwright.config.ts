@@ -109,6 +109,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
+    // Сервис-воркер рабочего места (план CMP1-2, решение 0351) отдаёт файлы сборки из своего кеша, мимо page.route и
+    // подсчёта байтов скриптов. Наборы, которые не про приложение, идут без него; tests/e2e/staff-phone.spec.ts
+    // включает его в своём контексте.
+    serviceWorkers: 'block',
     locale: 'ru-RU',
     timezoneId: 'Asia/Tashkent',
     // Отрисовка букв не должна зависеть от системных настроек шрифтов машины: без хинтинга и без

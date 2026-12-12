@@ -45,12 +45,6 @@ export function NotificationBell({
       window.clearTimeout(timer);
     };
   }, [pathname, refresh]);
-  // Число непрочитанных на значке установленного приложения, пока оно открыто (план CMP1-2, решение 0351; Badging API,
-  // без Web Push).
-  useEffect(() => {
-    if (!('setAppBadge' in navigator)) return;
-    (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => undefined);
-  }, [count]);
   const { label, badge } = bellText(count, labels);
   return (
     <Link href={href} aria-label={label} title={label} data-unread={count} className={`${ICON_TRIGGER} relative`}>

@@ -10,6 +10,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
   if (!isLocale(locale)) notFound();
   const t = await getTranslations({ locale, namespace: 'common' });
   return new Response(JSON.stringify(staffAppManifest(locale, t('appName'))), {
-    headers: { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'public, max-age=3600' },
+    headers: { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-store' },
   });
 }

@@ -92,7 +92,8 @@ test('страница не нарушает собственную полити
   for (const path of ['/ru/agent', '/en/dev/ui', '/ru/agent/queues', '/ru/agent/organizations', '/ru/agent/account', '/ru/agent/notifications']) await page.goto(path);
   // Обращение в рабочем месте: редактор ответа, шаблоны, история.
   await page.goto('/ru/agent/queues?queue=all');
-  const any = page.locator('main a[href*="/agent/tickets/SUP-"]').first();
+  // :visible: ниже 1024 px строки очереди карточками, таблица скрыта (план CMP1-2).
+  const any = page.locator('main a[href*="/agent/tickets/SUP-"]:visible').first();
   await any.click();
   await page.waitForURL(/\/agent\/tickets\/SUP-\d+/);
   await expect(page.getByRole('form', { name: 'Ответ по обращению' })).toHaveAttribute('data-ready', '');

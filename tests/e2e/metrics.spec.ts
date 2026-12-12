@@ -5,6 +5,7 @@ import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 import { waitTicketJobs } from './helpers/ticket-page';
 import { chooseImpact } from './helpers/tickets';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Показатели (FR-MET-01, 03, 04, 07, 10; план M8, задача 9, решения 14-16): сотрудник открывает страницу и меняет
 // период, Customer Care скачивает срез по организациям и пишет заметку о разборе низкой оценки, первая линия
@@ -45,8 +46,7 @@ test.describe('первая линия', () => {
   test('сотрудник открывает показатели из меню, видит числа и меняет период', async ({ page, browser }) => {
     await clientTicket(browser, `Обращение для показателей ${Date.now()}`);
     await page.goto('/ru/agent');
-    await page.getByRole('button', { name: 'Аналитика' }).click();
-    await page.getByRole('menuitem', { name: 'Показатели' }).click();
+    await openStaffSection(page, 'Аналитика', 'Показатели');
     await expect(page).toHaveURL(/\/ru\/agent\/metrics$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Показатели');
     // Без выбора показаны 30 дней: в них есть только что созданное обращение.

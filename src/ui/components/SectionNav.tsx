@@ -19,19 +19,29 @@ export function currentNavItem(groups: SectionNavGroup[], current: string | null
   return null;
 }
 
-function NavList({ groups, current, idPrefix }: { groups: SectionNavGroup[]; current: string | null; idPrefix: string }) {
+// Подпункт колонки по прототипу Smartup Web (план U2, шаг U2-3б; решение 0383): строка 32 px, текущий полужирный
+// с чертой в начале строки, а не только цветом.
+const COLUMN_ITEM =
+  'flex min-h-8 items-center rounded-e-control border-s-2 px-3 text-sm outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
+
+function NavList({ groups, current, idPrefix, column = false }: { groups: SectionNavGroup[]; current: string | null; idPrefix: string; column?: boolean }) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className={column ? 'flex flex-col gap-3' : 'flex flex-col gap-4'}>
       {groups.map((group) => {
         const headingId = group.title ? `${idPrefix}-${group.key}` : undefined;
         return (
           <div key={group.key} className="flex flex-col gap-1">
-            {group.title && (
-              <Eyebrow id={headingId} className="px-3">
-                {group.title}
-              </Eyebrow>
-            )}
-            <ul className="flex flex-col gap-1" aria-labelledby={headingId}>
+            {group.title &&
+              (column ? (
+                <p id={headingId} className="px-3 pt-1 text-label font-bold uppercase tracking-label text-muted-foreground">
+                  {group.title}
+                </p>
+              ) : (
+                <Eyebrow id={headingId} className="px-3">
+                  {group.title}
+                </Eyebrow>
+              ))}
+            <ul className={column ? 'flex flex-col gap-0.5' : 'flex flex-col gap-1'} aria-labelledby={headingId}>
               {group.items.map((item) => {
                 const active = item.key === current;
                 return (
@@ -39,10 +49,14 @@ function NavList({ groups, current, idPrefix }: { groups: SectionNavGroup[]; cur
                     <Link
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
-                      className={cn(
-                        'flex min-h-control items-center rounded-control px-3 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
-                        active ? 'bg-selected text-selected-foreground' : 'text-foreground',
-                      )}
+                      className={
+                        column
+                          ? cn(COLUMN_ITEM, active ? 'border-primary font-semibold text-foreground' : 'border-transparent text-secondary-foreground')
+                          : cn(
+                              'flex min-h-control items-center rounded-control px-3 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                              active ? 'bg-selected text-selected-foreground' : 'text-foreground',
+                            )
+                      }
                     >
                       {item.label}
                     </Link>
@@ -57,11 +71,43 @@ function NavList({ groups, current, idPrefix }: { groups: SectionNavGroup[]; cur
   );
 }
 
+/** Подразделы строкой кнопок над содержимым (1024-1279 px в рабочем месте): вид Segmented, текущий тёмный. */
+function ChipRow({ groups, current, label }: { groups: SectionNavGroup[]; current: string | null; label: string }) {
+  return (
+    <nav aria-label={label} data-sub-chips="" className="hidden overflow-x-auto laptop:flex desktop:hidden">
+      <ul className="flex gap-1.5">
+        {groups
+          .flatMap((group) => group.items)
+          .map((item) => (
+            <li key={item.key} className="shrink-0">
+              <Link
+                href={item.href}
+                aria-current={item.key === current ? 'page' : undefined}
+                className={cn(
+                  'inline-flex min-h-control-small items-center rounded-control px-3 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  item.key === current ? 'bg-foreground font-semibold text-card' : 'bg-card text-secondary-foreground ring-1 ring-input ring-inset hover:bg-card-soft',
+                )}
+              >
+                {item.label}
+              </Link>
+            </li>
+          ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * Раздел с подразделами. chips: страница внутри оболочки рабочего места с меню группы слева (план U2, шаг U2-3б;
+ * решение 0383). Тогда от 1024 до 1279 px, где меню группы свёрнуто до значков, подразделы строкой кнопок над
+ * содержимым, а колонка только от 1280 px. Без chips (настройки, где меню группы нет) колонка от 1024 px.
+ */
 export function SectionNav({
   groups,
   current,
   label,
   menuLabel,
+  chips = false,
   children,
 }: {
   groups: SectionNavGroup[];
@@ -71,12 +117,14 @@ export function SectionNav({
   label: string;
   /** Текст кнопки выпадающего списка на узком экране: какой подраздел открыт. */
   menuLabel: string;
+  /** Страница в оболочке рабочего места: строка кнопок на 1024-1279 px, колонка от 1280 px. */
+  chips?: boolean;
   children: ReactNode;
 }) {
   // Заголовки групп есть в обоих списках (узкий и широкий экран): у каждого свои идентификаторы.
   const id = useId();
   return (
-    <div className="flex flex-col gap-4 laptop:flex-row laptop:items-start laptop:gap-6">
+    <div className={cn('flex flex-col gap-4', chips ? 'desktop:flex-row desktop:items-start desktop:gap-6' : 'laptop:flex-row laptop:items-start laptop:gap-6')}>
       <nav aria-label={label} className="laptop:hidden">
         <details className="group rounded-control border border-border bg-card">
           <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -88,8 +136,9 @@ export function SectionNav({
           </div>
         </details>
       </nav>
-      <nav aria-label={label} className="hidden w-section-nav shrink-0 laptop:block">
-        <NavList groups={groups} current={current} idPrefix={`${id}-column`} />
+      {chips && <ChipRow groups={groups} current={current} label={label} />}
+      <nav aria-label={label} className={cn('hidden w-section-nav shrink-0', chips ? 'desktop:block' : 'laptop:block')}>
+        <NavList groups={groups} current={current} idPrefix={`${id}-column`} column />
       </nav>
       <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
     </div>

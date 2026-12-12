@@ -5,7 +5,8 @@ import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { cn } from '@/ui/cn';
+import { QUEUE_LIST, QUEUE_NAV, queueLink } from '@/ui/agent/queue-nav-style';
+import { SectionLabel } from '@/ui/components/typography';
 import { deleteFilterAction, renameFilterAction } from './actions';
 
 // Боковая панель страницы очередей (FR-AG-01, FR-AG-11): очереди со счётчиками, "Неопознанные", благодарности
@@ -28,37 +29,38 @@ export async function QueueNav({ location, counts, filters, unidentified }: Prop
   const href = (next: Parameters<typeof queueHref>[1]) => queueHref(location, next);
 
   return (
-    <nav aria-label={t('queues.listLabel')} className="flex flex-col gap-4 laptop:w-60 laptop:shrink-0">
-      <ul className="flex flex-wrap gap-1 laptop:flex-col">
+    <nav aria-label={t('queues.listLabel')} className={QUEUE_NAV}>
+      {/* Подпись колонки видна от 1024 px; ниже очереди строкой чипов над списком, подпись читает программа экранного доступа. */}
+      <SectionLabel className="px-3 max-laptop:sr-only">
+        {t('queues.listLabel')}
+      </SectionLabel>
+      <ul className={QUEUE_LIST}>
         {QUEUE_KEYS.map((key) => (
           <li key={key}>
             <Link
               href={href({ queue: key, q: undefined, tag: undefined, page: 1 })}
               aria-current={key === queue ? 'page' : undefined}
-              className={cn(
-                'flex items-center justify-between gap-3 rounded-control px-3 py-2 text-sm',
-                key === queue ? 'bg-card-soft font-semibold text-foreground' : 'text-secondary-foreground hover:bg-card-soft',
-              )}
+              className={queueLink(key === queue)}
             >
               <span>{t(`queues.names.${key}`)}</span>
-              {counts[key] !== null && <span className="tabular-nums">{counts[key]}</span>}
+              {counts[key] !== null && <span className="font-bold tabular-nums">{counts[key]}</span>}
             </Link>
           </li>
         ))}
         <li>
           {/* Счётчик в том же виде, что у очередей выше: число справа, без скобок (проверка интерфейса, U28). */}
-          <Link href="/agent/queues/unidentified" className="flex items-center justify-between gap-3 rounded-control px-3 py-2 text-sm text-secondary-foreground hover:bg-card-soft">
+          <Link href="/agent/queues/unidentified" className={queueLink(false)}>
             <span>{t('queues.unidentified.title')}</span>
-            <span className="tabular-nums" data-testid="unidentified-count">
+            <span className="font-bold tabular-nums" data-testid="unidentified-count">
               {unidentified}
             </span>
           </Link>
         </li>
         <li className="flex flex-col">
-          <Link href="/agent/queues/thanks" aria-describedby="queue-thanks-hint" className="flex rounded-control px-3 pt-2 text-sm text-secondary-foreground hover:bg-card-soft">
+          <Link href="/agent/queues/thanks" aria-describedby="queue-thanks-hint" className={queueLink(false)}>
             {t('queues.thanks.link')}
           </Link>
-          <p id="queue-thanks-hint" className="px-3 pb-2 text-xs text-muted-foreground">
+          <p id="queue-thanks-hint" className="px-3 pb-2 text-xs text-muted-foreground max-laptop:sr-only">
             {t('queues.thanks.hint')}
           </p>
         </li>

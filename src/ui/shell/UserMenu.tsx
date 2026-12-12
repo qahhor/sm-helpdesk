@@ -2,6 +2,7 @@
 
 import { CircleUserRound } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
+import { cn } from '@/ui/cn';
 import { LABELLED_TRIGGER } from '@/ui/menu-trigger';
 
 export type UserMenuLink = { href: string; label: string };
@@ -22,6 +23,7 @@ export function UserMenu({
   links,
   signOutLabel,
   signOut,
+  nameFrom = 'tablet',
 }: {
   name: string;
   /** Организация клиента: на телефоне показывается в меню под именем. */
@@ -30,13 +32,18 @@ export function UserMenu({
   links: UserMenuLink[];
   signOutLabel: string;
   signOut: () => Promise<void>;
+  /**
+   * С какой ширины имя видно рядом со значком. Кабинету клиента с 1024 px шапку делит меню разделов (план U2, шаг
+   * U2-5е), поэтому имя у него с 1280 px; без этого при крупном системном шрифте шапка уезжала вбок (UX-C-12).
+   */
+  nameFrom?: 'tablet' | 'desktop';
 }) {
   const [opened, setOpened] = useState(false);
   const content = (
     <>
       <CircleUserRound className="size-5" aria-hidden />
       {/* На телефоне в шапке остаётся значок, имя читает программа экранного доступа. */}
-      <span className="max-w-40 truncate max-tablet:sr-only">{name}</span>
+      <span className={cn('max-w-40 truncate', nameFrom === 'desktop' ? 'max-desktop:sr-only' : 'max-tablet:sr-only')}>{name}</span>
     </>
   );
   const button = (

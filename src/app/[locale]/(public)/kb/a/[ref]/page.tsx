@@ -15,7 +15,7 @@ import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
 import { ArticleHeader } from '@/ui/reader/ArticleHeader';
-import { ArticleList } from '@/ui/reader/ArticleList';
+import { ArticleList, ArticleTiles } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { FeedbackForm } from '@/ui/reader/FeedbackForm';
 import { LiveStatus } from '@/ui/reader/LiveStatus';
@@ -109,8 +109,8 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             <time key="updated" dateTime={article.publishedOn.toISOString()}>
               {t('article.updated', { date: formatDate(article.publishedOn, locale) })}
             </time>,
-            ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : []),
           ]}
+          version={article.productVersion ? { label: t('article.forVersion'), text: t('article.versionShort', { version: article.productVersion }) } : null}
           summary={article.summary}
           summaryLabel={t('article.summary')}
           notices={
@@ -134,7 +134,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           }
         />
         {/* Тело статьи (план IMP2, решение 11): ширина по токену текста; на телефоне без рамки и отступов карточки. */}
-        <Card className="max-tablet:border-0 max-tablet:bg-transparent">
+        <Card className="max-tablet:bg-transparent max-tablet:shadow-none">
           <CardContent className="pt-6 max-tablet:p-0" lang={article.locale}>
             <DocView
               doc={article.doc}
@@ -181,7 +181,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
       {similar.length > 0 && (
         <section aria-labelledby="reader-similar" className="flex flex-col gap-3 print:hidden" data-testid="reader-similar">
           <SectionLabel id="reader-similar">{t('article.similar')}</SectionLabel>
-          <ArticleList
+          <ArticleTiles
             testId="reader-similar-list"
             items={similar.map((card) => ({
               href: publicArticlePath(locale, card.number, card.slug),
@@ -208,7 +208,9 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           </section>
         )}
       </article>
-      {withToc && <ArticleToc label={t('toc.label')} items={outline} />}
+      {withToc && (
+        <ArticleToc label={t('toc.label')} items={outline} after={<VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} variant="primary" />} />
+      )}
       </div>
     </LiveStatus>
   );

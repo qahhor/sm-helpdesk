@@ -4,6 +4,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
 import { staffAccount, storageStateOf } from './helpers/staff';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Сценарий SK1 "Новая статья: от черновика до публикации" (ТЗ 18.6, строки 4257-4265; вехи K1 и K2, задача 9 плана K2;
 // волна W15, B2.1) одним проходом в публичном пространстве "Справка": правило два шага, последний утверждает и
@@ -54,8 +55,7 @@ async function createReviewedArticle(browser: Browser) {
   // Шаг 1: "Новая статья" из списка базы знаний: пространство, вид и шаблон.
   const author = await staffPage(browser, 'l1');
   await author.goto('/ru/agent');
-  await author.getByRole('button', { name: 'Знания' }).click();
-  await author.getByRole('menuitem', { name: 'База знаний' }).click();
+  await openStaffSection(author, 'Знания', 'База знаний');
   await author.getByRole('link', { name: 'Новая статья' }).click();
   await expect(author).toHaveURL(/\/ru\/agent\/kb\/new$/);
   const form = author.getByTestId('kb-new');
@@ -124,8 +124,7 @@ async function createReviewedArticle(browser: Browser) {
   await reviewer.goto('/ru/agent/notifications');
   await expect(reviewer.getByRole('button', { name: `Статья ${number} ждёт вашей проверки` }).first()).toBeVisible();
   await reviewer.goto('/ru/agent');
-  await reviewer.getByRole('button', { name: 'Знания' }).click();
-  await reviewer.getByRole('menuitem', { name: 'Мои задачи' }).click();
+  await openStaffSection(reviewer, 'Знания', 'Мои задачи');
   const waiting = reviewer.locator('section[data-group="waitingReview"]');
   await expect(waiting.locator(`[data-task="${number}"]`)).toContainText('Шаг 1 из 2');
   await waiting.getByRole('link', { name: title }).click();

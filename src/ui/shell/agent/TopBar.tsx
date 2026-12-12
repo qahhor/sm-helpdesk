@@ -8,12 +8,14 @@ import { Logo } from '@/ui/brand/Logo';
 import { LanguageSwitcher } from '@/ui/LanguageSwitcher';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 import { PaletteButton, SettingsLink } from './HeaderTools';
-import { AGENT_SETTINGS, labelKeyOf, matchPathsOf, menuColumns, menuGroups, settingsHref } from './nav-config';
+import { AGENT_SETTINGS, settingsHref } from './nav-config';
+import { staffNavGroups } from './nav-view';
 import { type NavExtras, type NavGroupView, SectionsMenu } from './SectionsMenu';
+import { GroupTabs } from './StaffNav';
 
 /**
  * Верхняя панель рабочего места по образцу Smartup Web: тёмная в обеих темах, высота 52 px, логотип для тёмного фона,
- * группы разделов с мегаменю, справа поиск (палитра команд), язык, тема, шестерёнка настроек (admin и care),
+ * от 1024 px группы разделов ссылками (пункты группы в меню слева, план U2, шаг U2-3; решение 0382), справа поиск (палитра команд), язык, тема, шестерёнка настроек (admin и care),
  * уведомления и меню пользователя (план U1, решения 1-3; решение 0299). Группы и пункты из nav-config.ts: только
  * доступные роли, пустых групп нет; без роли (витрина компонентов) только общие пункты, без поиска и настроек.
  * На телефоне (уже 600 px) промежутки между частями панели меньше, название "Hub" и подпись кнопки "Разделы" читает
@@ -34,15 +36,9 @@ export async function TopBar({
   kbCandidates?: boolean;
 }) {
   const t = await getTranslations();
-  const groups: NavGroupView[] = menuGroups(role, { kbManager, kbCandidates }).map((group) => ({
-    key: group.key,
-    label: t(`agent.nav.groups.${group.key}`),
-    columns: menuColumns(group.items).map((column) => ({
-      key: column.key,
-      ...(column.key === 'main' ? {} : { title: t(`agent.nav.columns.${column.key}`) }),
-      items: column.items.map((item) => ({ key: item.key, href: item.href, label: t(labelKeyOf(item)), match: matchPathsOf(item) })),
-    })),
-  }));
+  const tabs = staffNavGroups(t, role, { kbManager, kbCandidates });
+  // Кнопка "Разделы" ниже 1024 px: все группы одним списком.
+  const groups: NavGroupView[] = tabs.map((group) => ({ key: group.key, label: group.label, columns: [{ key: 'main', items: group.items }] }));
   const settings = settingsHref(role);
   const extras: NavExtras = {
     ...(role ? { search: t('agent.nav.search') } : {}),
@@ -52,10 +48,13 @@ export async function TopBar({
   return (
     <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-4 bg-header px-4 max-laptop:gap-2 text-header-foreground">
       <Link href="/agent" className="inline-flex shrink-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Logo onDark withProductName className="max-tablet:[&>span]:sr-only" />
+        <Logo onDark live withProductName hideProductNameOnPhone />
       </Link>
       <nav aria-label={t('agent.nav.sections')} className="flex items-center">
-        <SectionsMenu groups={groups} sectionsLabel={t('agent.nav.sections')} extras={extras} loadingLabel={t('agent.nav.menuLoading')} failedLabel={t('agent.nav.menuFailed')} />
+        <GroupTabs groups={tabs} />
+        <div className="laptop:hidden">
+          <SectionsMenu groups={groups} sectionsLabel={t('agent.nav.sections')} extras={extras} loadingLabel={t('agent.nav.menuLoading')} failedLabel={t('agent.nav.menuFailed')} />
+        </div>
       </nav>
       <div className="ms-auto flex items-center">
         {role && <PaletteButton label={t('agent.nav.search')} title={t('agent.nav.searchTitle')} />}

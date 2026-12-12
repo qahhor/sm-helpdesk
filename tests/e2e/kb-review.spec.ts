@@ -5,6 +5,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Согласование (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-10, UX-W-14, KB-20, KB-43; решение 0214):
 // автор отправляет решение на проверку со страницы рецензии, рецензент находит его в "Моих задачах", пишет замечание к
@@ -78,8 +79,7 @@ test('reviewer adds a comment to a paragraph with the keyboard and returns the a
   const reviewerContext = await browser.newContext({ storageState: storageStateOf('l2') });
   const reviewer = await reviewerContext.newPage();
   await reviewer.goto('/ru/agent');
-  await reviewer.getByRole('button', { name: 'Знания' }).click();
-  await reviewer.getByRole('menuitem', { name: 'Мои задачи' }).click();
+  await openStaffSection(reviewer, 'Знания', 'Мои задачи');
   await expect(reviewer).toHaveURL(/\/ru\/agent\/kb\/tasks$/);
   const waiting = reviewer.locator('section[data-group="waitingReview"]');
   await expect(waiting.locator(`[data-task="${number}"]`)).toContainText('Шаг 1 из 1');

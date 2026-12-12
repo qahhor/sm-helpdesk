@@ -11,7 +11,9 @@ import { Button, buttonVariants } from '@/ui/components/button';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { VisitorAsk } from '@/ui/reader/VisitorAsk';
-import { ANSWER_BODY_CLASS, ANSWER_CARD_CLASS, AnswerCard, type AnswerCardLabels, AnswerHead } from './AnswerCard';
+import { cn } from '@/ui/cn';
+import { TezTip } from '@/ui/components/TezTip';
+import { ANSWER_BODY_CLASS, ANSWER_CARD_CLASS, ANSWER_PAD, AnswerCard, type AnswerCardLabels, AnswerHead } from './AnswerCard';
 import { useBotToken } from './bot-token';
 import { KB_QUERY_MIN, type KbCard, type KbZone, newTicketPath, signInTicketPath } from './search-client';
 import { type FlowAnswer, type FlowResults, searchFlow } from './search-flow';
@@ -107,7 +109,7 @@ export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedd
       target={embedded ? '_blank' : undefined}
       rel={embedded ? 'noopener noreferrer' : undefined}
       onClick={onOpen}
-      className="flex min-h-11 flex-col justify-center gap-0.5 px-4 py-3 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <span className="font-semibold text-link wrap-anywhere" lang={lang}>
         {card.title}
@@ -192,7 +194,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
           {slot === 'waiting' && (
             <section aria-labelledby="kb-answer-title" className={ANSWER_CARD_CLASS}>
               <AnswerHead labels={cardLabels} pending />
-              <div className={ANSWER_BODY_CLASS} data-testid="kb-answer-body">
+              <div className={cn(ANSWER_BODY_CLASS, ANSWER_PAD)} data-testid="kb-answer-body">
                 <div className="flex flex-col gap-3" data-testid="kb-answer-waiting">
                   <TezThinking labels={labels.thinking} />
                   {botSlot}
@@ -204,7 +206,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             </section>
           )}
           {slot === 'missing' && (
-            <p className="flex min-h-11 items-center rounded-card border border-border bg-card px-4 py-2 text-sm text-secondary-foreground" data-testid="kb-answer-none">
+            <p className="flex min-h-11 items-center rounded-card bg-card px-4 py-2 text-sm text-secondary-foreground shadow-hairline" data-testid="kb-answer-none">
               {labels.status.noAnswer}
             </p>
           )}
@@ -235,11 +237,12 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
       )}
       {results.state === 'done' &&
         (results.articles.length > 0 ? (
-          <section aria-labelledby="kb-search-articles" className="flex flex-col gap-3">
-            <SectionLabel id="kb-search-articles">
+          // Статьи карточкой с подписью внутри, как "Популярное" (план U2, шаг U2-5г; холст, метка П3).
+          <section aria-labelledby="kb-search-articles" className="flex flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline">
+            <SectionLabel id="kb-search-articles" className="px-2">
               {labels.articles} ({results.articles.length})
             </SectionLabel>
-            <ul className="flex flex-col divide-y divide-border rounded-card border border-border bg-card" data-testid="kb-search-articles">
+            <ul className="flex flex-col" data-testid="kb-search-articles">
               {results.articles.map((card) => (
                 <li key={card.number} className="min-w-0">
                   <ResultRow card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />
@@ -255,15 +258,22 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
         ))}
 
       {q.length >= KB_QUERY_MIN && results.state !== 'loading' && (
-        <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="kb-search-ask" data-own-ask="">
-          <p className="font-semibold">{labels.ask.title}</p>
-          {zone === 'site' ? (
-            <VisitorAsk href={signInTicketPath(locale, q)} label={labels.ask.button} note={labels.ask.note} variant="primary" newTab={embedded} />
-          ) : (
-            <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: 'primary' })}>
-              {labels.ask.button}
-            </a>
-          )}
+        // "Не нашли ответ?" полосой Теза (холст, метка П4). Тез полосы неподвижен; пока ответ готовится, Тез ожидания один
+        // в движении (ТЗ 8.13, UX-B-04).
+        <section aria-label={labels.ask.title} data-testid="kb-search-ask" data-own-ask="">
+          <TezTip
+            lead={labels.ask.title}
+            text={zone === 'site' ? labels.ask.note : undefined}
+            action={
+              zone === 'site' ? (
+                <VisitorAsk href={signInTicketPath(locale, q)} label={labels.ask.button} variant="primary" newTab={embedded} />
+              ) : (
+                <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: 'primary' })}>
+                  {labels.ask.button}
+                </a>
+              )
+            }
+          />
         </section>
       )}
     </div>

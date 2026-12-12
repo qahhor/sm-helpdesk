@@ -142,6 +142,11 @@ export function menuColumns(items: readonly AgentNavItem[]): { key: string; item
   return [...columns].map(([key, list]) => ({ key, items: list }));
 }
 
+/** Адрес группы в шапке (план U2, шаг U2-3; решение 0382): первый доступный пункт группы. null: пунктов нет. */
+export function groupHref(items: readonly AgentNavItem[]): string | null {
+  return items[0]?.href ?? null;
+}
+
 /** Адрес шестерёнки "Настройки" для роли или null, если раздел роли закрыт. */
 export function settingsHref(role: StaffRole | null, enabled: ReadonlySet<string> = ENABLED_MILESTONES): string | null {
   if (role === null || !enabled.has(AGENT_SETTINGS.availableFrom)) return null;

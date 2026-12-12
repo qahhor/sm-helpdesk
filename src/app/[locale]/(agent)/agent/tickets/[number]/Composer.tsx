@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/components/dialog';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
 import { RadioGroup } from '@/ui/components/radio-group';
@@ -18,6 +19,7 @@ import { ReplyTranslationField, type ReplyTranslationLabels } from './ReplyTrans
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
 import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
+import { KeyHint } from '@/ui/components/KeyHint';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Поле ответа агента (FR-AG-03, 8.4): ответ клиенту или внутренняя заметка. Режимы различаются цветом токена,
@@ -40,6 +42,12 @@ export type ComposerLabels = {
   saveNoteNext: string;
   busy: string;
   draftSaved: string;
+  /** Подпись подсказки Ctrl+Enter у ответа и у заметки (план U2, шаг U2-4б). */
+  keySend: string;
+  keyNote: string;
+  /** Подтверждение ответа клиенту (план U2, шаг U2-4г; лист UX, решение владельца 12.12.2026). */
+  /** null: без подтверждения (живой чат сайта, где ответы идут репликами разговора). */
+  confirm: { title: string; text: string; send: string; cancel: string; close: string } | null;
   errors: Record<string, string>;
   changed: ChangedLabels;
   files: FilePickerLabels;
@@ -94,6 +102,10 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const field = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  // Ответ клиенту отозвать нельзя: сначала подтверждение (план U2, шаг U2-4г; решение 0384). Заметка без него.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const confirmed = useRef(false);
+  const submitter = useRef<HTMLElement | null>(null);
   // "/" в начале слова открывает шаблоны (UX-A-05): откуда начинается код и что набрано.
   const [slash, setSlash] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
@@ -229,7 +241,16 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       ref={formRef}
       action={action}
       // Отправка отменяет отложенное сохранение черновика: иначе оно вернуло бы уже отправленный текст (FR-AG-21).
-      onSubmit={() => {
+      onSubmit={(event) => {
+        // "Отправить всё равно" после предупреждения об изменениях: сотрудник уже подтвердил ответ, второго окна нет.
+        const by = (event.nativeEvent as SubmitEvent).submitter;
+        if (!internal && labels.confirm && !confirmed.current && by?.getAttribute('name') !== 'acceptVersion') {
+          event.preventDefault();
+          submitter.current = by;
+          setConfirmOpen(true);
+          return;
+        }
+        confirmed.current = false;
         window.clearTimeout(timer.current);
         saving.current = null;
       }}
@@ -348,6 +369,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {labels.draftSaved}
           </span>
         )}
+        {/* Подсказка клавиши (план U2, шаг U2-4б): видна всегда, выключается в профиле. */}
+        <KeyHint keys="Ctrl+Enter" label={internal ? labels.keyNote : labels.keySend} className="me-auto" />
         <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" disabled={pending || uploading || blocked}>
           {internal ? labels.saveNoteNext : labels.sendNext}
         </SubmitButton>
@@ -355,6 +378,30 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           {internal ? labels.saveNote : labels.send}
         </SubmitButton>
       </div>
+      {labels.confirm && (
+        <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <DialogContent closeLabel={labels.confirm.close} data-reply-confirm="">
+            <DialogTitle>{labels.confirm.title}</DialogTitle>
+            <DialogDescription>{labels.confirm.text}</DialogDescription>
+            <div className="mt-4 flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="secondary" onClick={() => setConfirmOpen(false)}>
+                {labels.confirm.cancel}
+              </Button>
+              <Button
+                type="button"
+                autoFocus
+                onClick={() => {
+                  confirmed.current = true;
+                  setConfirmOpen(false);
+                  formRef.current?.requestSubmit(submitter.current ?? undefined);
+                }}
+              >
+                {labels.confirm.send}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </form>
   );
 }

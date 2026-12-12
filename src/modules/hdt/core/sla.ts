@@ -2,8 +2,9 @@ import 'server-only';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
-import type { SlaConfig } from '@/modules/hdr/api';
-import { readSlaConfig } from '@/modules/hdr/api';
+import type { ClientCategory, SlaConfig } from '@/modules/hdr/api';
+import { readSlaConfig, slaPolicyFor } from '@/modules/hdr/api';
+import { orgFactsTx } from '@/modules/hdu/api/automation';
 import { CALLBACK_SLA_DEFAULT_MIN, CALLBACK_SLA_SETTING, LIVE_SLA_DEFAULT_MIN, LIVE_SLA_SETTING, type Priority, type TicketStatus } from '../pref';
 import { readSettingTx } from '@/modules/hdc/api';
 import { addWorkingMinutes, type Calendar, policyDue, workingMinutesBetween } from '../sla';
@@ -32,11 +33,20 @@ export async function callbackSlaMinutes(tx: Tx): Promise<number> {
 export const calendarFor = (config: SlaConfig, priority: Priority): Calendar =>
   config.policies[priority].clock === '24x7' ? '24x7' : config.calendar;
 
-/** Сроки от момента создания с учётом рабочих минут паузы. */
-export function dueDates(createdOn: Date, priority: Priority, pausedMinutes: number, config: SlaConfig): { firstResponseDueOn: Date; resolutionDueOn: Date } {
+/**
+ * Сроки от момента создания с учётом рабочих минут паузы. category: категория организации-клиента, её срок заменяет
+ * общий срок приоритета (план SQ1, решение 0424); режим отсчёта и календарь общие.
+ */
+export function dueDates(
+  createdOn: Date,
+  priority: Priority,
+  pausedMinutes: number,
+  config: SlaConfig,
+  category: ClientCategory | null = null,
+): { firstResponseDueOn: Date; resolutionDueOn: Date } {
   const cal = calendarFor(config, priority);
   // Одна формула с предпросмотром на экране сроков (policyDue, решение 0316).
-  const due = policyDue(createdOn, config.policies[priority], config.calendar);
+  const due = policyDue(createdOn, slaPolicyFor(config, priority, category), config.calendar);
   return {
     firstResponseDueOn: due.firstResponse,
     resolutionDueOn: pausedMinutes > 0 ? addWorkingMinutes(due.resolution, pausedMinutes, cal) : due.resolution,
@@ -136,6 +146,7 @@ export type TicketPatch = PgUpdateSetSource<typeof tickets>;
 export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: TicketPatch = {}): Promise<SlaState | null> {
   const [t] = await tx
     .select({
+      orgId: tickets.orgId,
       createdOn: tickets.createdOn,
       priority: tickets.priority,
       status: tickets.status,
@@ -187,8 +198,11 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
     callbackSlaOn: set.callbackSlaOn !== undefined ? (set.callbackSlaOn as Date | null) : t.callbackSlaOn,
   });
   const { base, handoffOn, liveSla, callbackOn } = starts;
-  const due = dueDates(base, priority, pausedMinutes, config);
-  if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config).firstResponseDueOn;
+  // Категория организации на момент пересчёта (решение 0424): смена категории, как и смена сроков в настройках,
+  // действует на новые расчёты (FR-SLA-01). Справочник категорий без строки категории ничего не меняет.
+  const category = config.categories && Object.keys(config.categories).length > 0 ? ((await orgFactsTx(tx, [t.orgId])).get(t.orgId)?.category ?? null) : null;
+  const due = dueDates(base, priority, pausedMinutes, config, category);
+  if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config, category).firstResponseDueOn;
   if (liveSla) due.firstResponseDueOn = addWorkingMinutes(liveSla, await liveSlaMinutes(tx), cal);
   if (callbackOn && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), config.calendar);
   const next = {

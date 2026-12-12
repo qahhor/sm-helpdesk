@@ -1,6 +1,6 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
-import { loadSlaConfig, type Priority } from '@/modules/hdr/api';
+import { CLIENT_CATEGORIES, loadSlaConfig, type Priority } from '@/modules/hdr/api';
 import { readPickup, readTimings } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -13,7 +13,7 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAction } from './actions';
+import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAction, saveSlaCategoryAction } from './actions';
 import { priorityText } from '@/ui/ticket-status';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
@@ -27,7 +27,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 const PRIORITIES: readonly Priority[] = ['p1', 'p2', 'p3', 'p4'];
 /** Дни в привычном порядке: с понедельника. 0 воскресенье. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-const DONE = new Set(['calendar', 'holidays', 'pickup', 'timings']);
+const DONE = new Set(['calendar', 'holidays', 'pickup', 'timings', 'category']);
 /** День недели пятница: предпросмотр по умолчанию показывает обращение пятницы 15:00, где сроки переходят выходные. */
 const FRIDAY = 5;
 
@@ -153,6 +153,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             })}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium underline">
+            <a href="#sla-categories">{t('settings.sla.categories.title')}</a>
             <a href="#sla-calendar">{t('settings.sla.calendarTitle')}</a>
             <a href="#sla-holidays">{t('settings.sla.holidaysTitle')}</a>
             <a href="#sla-pickup">{t('settings.sla.pickup.title')}</a>
@@ -194,6 +195,69 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             }}
           />
           <p className="text-sm text-secondary-foreground">{t('settings.sla.firstResponseHint')}</p>
+        </section>
+
+        {/* Сроки по категории клиента (план SQ1, решение 0424): пустые поля приоритета значат общий срок. */}
+        <section aria-labelledby="sla-categories" className="flex flex-col gap-3" data-block="sla-categories">
+          <h2 id="sla-categories" className="text-lg font-semibold">
+            {t('settings.sla.categories.title')}
+          </h2>
+          <p className="text-sm text-secondary-foreground">{t('settings.sla.categories.hint')}</p>
+          {CLIENT_CATEGORIES.map((category) => {
+            const targets = config.categories?.[category] ?? {};
+            return (
+              <Card key={category} data-sla-category={category}>
+                <CardContent className="pt-4">
+                  <form action={saveSlaCategoryAction} className="flex flex-col gap-3" aria-labelledby={`sla-category-${category}`}>
+                    <input type="hidden" name="category" value={category} />
+                    <h3 id={`sla-category-${category}`} className="font-semibold">
+                      {t('settings.sla.categories.category', { category })}
+                    </h3>
+                    <div className="grid gap-3 desktop:grid-cols-2">
+                      {PRIORITIES.map((priority) => {
+                        const target = targets[priority];
+                        const base = config.policies[priority];
+                        const id = `sla-${category}-${priority}`;
+                        return (
+                          <fieldset key={priority} className="flex flex-col gap-2 rounded-card border border-border p-3">
+                            <legend className="px-1 text-sm font-semibold">{priorityText(priority)}</legend>
+                            <div className="flex flex-wrap items-end gap-2">
+                              <div className="flex flex-col gap-1">
+                                <Label htmlFor={`${id}-first`}>{t('settings.sla.categories.first')}</Label>
+                                <Input id={`${id}-first`} name={`${priority}.first`} inputMode="numeric" className="w-28" defaultValue={target ? String(target.firstResponseMinutes) : ''} placeholder={String(base.firstResponseMinutes)} />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <Label htmlFor={`${id}-resolution`}>{t('settings.sla.resolution')}</Label>
+                                <Input
+                                  id={`${id}-resolution`}
+                                  name={`${priority}.resolution`}
+                                  inputMode="numeric"
+                                  className="w-28"
+                                  defaultValue={target ? String(target.resolutionDays ?? target.resolutionMinutes ?? '') : ''}
+                                  placeholder={String(base.resolutionDays ?? base.resolutionMinutes ?? '')}
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <Label htmlFor={`${id}-kind`}>{t('settings.sla.categories.unit')}</Label>
+                                <Select id={`${id}-kind`} name={`${priority}.kind`} defaultValue={(target ? target.resolutionDays !== null : base.resolutionDays !== null) ? 'days' : 'minutes'}>
+                                  <option value="minutes">{t('settings.sla.minutes')}</option>
+                                  <option value="days">{t('settings.sla.days')}</option>
+                                </Select>
+                              </div>
+                            </div>
+                            <p className="text-xs text-secondary-foreground">{target ? t('settings.sla.categories.own') : t('settings.sla.categories.inherits')}</p>
+                          </fieldset>
+                        );
+                      })}
+                    </div>
+                    <SubmitButton className="self-start" variant="secondary">
+                      {t('settings.sla.categories.save', { category })}
+                    </SubmitButton>
+                  </form>
+                </CardContent>
+              </Card>
+            );
+          })}
         </section>
 
         <section aria-labelledby="sla-calendar" className="flex flex-col gap-3">

@@ -23,11 +23,15 @@ import { ticketEvents, ticketMessages, tickets } from '../schema';
 // Решение: обращение решено, либо отметка стоит, либо срок прошёл и не стоит на паузе. Объединённые дубли в расчёт
 // сроков и в "решено" не входят: их закрывает объединение, а не работа над ними.
 
-/** withoutProblems: только обращения без известной проблемы (FR-KP-13; план M5c, решение 12). */
-export type Range = { from: Date; to: Date; withoutProblems?: boolean };
+/**
+ * withoutProblems: только обращения без известной проблемы (FR-KP-13; план M5c, решение 12). orgId: только обращения
+ * одной организации (отчёт организации, план SQ1, решение 0424).
+ */
+export type Range = { from: Date; to: Date; withoutProblems?: boolean; orgId?: string };
 
 const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
-const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range)) as SQL;
+const ofOrg = (range: Range): SQL | undefined => (range.orgId ? eq(tickets.orgId, range.orgId) : undefined);
+const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range), ofOrg(range)) as SQL;
 
 /** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
 const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;
@@ -89,7 +93,7 @@ export async function finishedTx(tx: Tx, range: Range): Promise<number> {
   const [row] = await tx
     .select({ n: count() })
     .from(tickets)
-    .where(and(sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`, sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`, inArray(tickets.status, ['resolved', 'closed']), isNull(tickets.mergedIntoId), noProblem(range)));
+    .where(and(sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`, sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`, inArray(tickets.status, ['resolved', 'closed']), isNull(tickets.mergedIntoId), noProblem(range), ofOrg(range)));
   return row?.n ?? 0;
 }
 

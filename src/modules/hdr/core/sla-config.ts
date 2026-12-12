@@ -1,10 +1,10 @@
 import 'server-only';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type Actor, type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { DEFAULT_CALENDAR_CODE, DEFAULT_SLA_POLICIES, DEFAULT_TIMEZONE, DEFAULT_WEEK } from '../pref';
-import { businessCalendars, type DayNames, slaPolicies, type SpecialDays, type WeekHours } from '../schema';
+import { businessCalendars, type DayNames, slaCategoryPolicies, slaPolicies, type SpecialDays, type WeekHours } from '../schema';
 
 // Модуль hdr, слой core: сроки SLA и рабочий календарь (ТЗ, раздел 7.4, FR-SLA-01, FR-SLA-12; план M3, задача 2).
 // Значения по умолчанию в pref.ts, строка таблицы действует вместо них (решение 0032). Читает любой актор. Меняет
@@ -23,7 +23,21 @@ export type SlaCalendar = {
   specialDays: SpecialDays;
   dayNames: DayNames;
 };
-export type SlaConfig = { policies: Record<Priority, SlaPolicy>; calendar: SlaCalendar };
+/** Категория организации-клиента (hdu_organizations.category). */
+export type ClientCategory = 'A' | 'B' | 'C' | 'D';
+export const CLIENT_CATEGORIES: readonly ClientCategory[] = ['A', 'B', 'C', 'D'];
+/** Сроки категории вместо общих (план SQ1, решение 0424): режим отсчёта и календарь остаются от общего срока приоритета. */
+export type SlaTarget = Pick<SlaPolicy, 'firstResponseMinutes' | 'resolutionMinutes' | 'resolutionDays'>;
+export type SlaCategoryTargets = Partial<Record<ClientCategory, Partial<Record<Priority, SlaTarget>>>>;
+/** categories: сроки по категории клиента; нет категории или приоритета: общий срок (решение 0424). */
+export type SlaConfig = { policies: Record<Priority, SlaPolicy>; calendar: SlaCalendar; categories?: SlaCategoryTargets };
+
+/** Срок приоритета для организации категории: срок категории, если задан, с режимом отсчёта общего срока. */
+export function slaPolicyFor(config: SlaConfig, priority: Priority, category: ClientCategory | null | undefined): SlaPolicy {
+  const base = config.policies[priority];
+  const target = category ? config.categories?.[category]?.[priority] : undefined;
+  return target ? { ...base, firstResponseMinutes: target.firstResponseMinutes, resolutionMinutes: target.resolutionMinutes, resolutionDays: target.resolutionDays } : base;
+}
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 const PRIORITIES: readonly Priority[] = ['p1', 'p2', 'p3', 'p4'];
@@ -55,6 +69,10 @@ function splitYear<T>(value: Record<string, T>, prefix: string): { year: Record<
 export async function readSlaConfig(tx: Tx): Promise<SlaConfig> {
   const [calendar] = await tx.select().from(businessCalendars).where(eq(businessCalendars.code, DEFAULT_CALENDAR_CODE)).limit(1);
   const rows = await tx.select().from(slaPolicies).orderBy(asc(slaPolicies.priority));
+  const categoryRows = await tx.select().from(slaCategoryPolicies).orderBy(asc(slaCategoryPolicies.category), asc(slaCategoryPolicies.priority));
+  const categories: SlaCategoryTargets = {};
+  for (const row of categoryRows)
+    categories[row.category] = { ...categories[row.category], [row.priority]: { firstResponseMinutes: row.firstResponseMinutes, resolutionMinutes: row.resolutionMinutes, resolutionDays: row.resolutionDays } };
   const policies = Object.fromEntries(
     PRIORITIES.map((priority) => {
       const row = rows.find((r) => r.priority === priority);
@@ -68,6 +86,7 @@ export async function readSlaConfig(tx: Tx): Promise<SlaConfig> {
   ) as Record<Priority, SlaPolicy>;
   return {
     policies,
+    categories,
     calendar: calendar
       ? { timeZone: calendar.timezone, week: toWeek(calendar.weekHours), holidays: [...calendar.holidays].sort(), specialDays: sortedKeys(calendar.specialDays), dayNames: sortedKeys(calendar.dayNames) }
       : { timeZone: DEFAULT_TIMEZONE, week: defaultWeek(), holidays: [], specialDays: {}, dayNames: {} },
@@ -170,5 +189,29 @@ export async function saveHolidaysTx(staff: StaffActor, year: number, dates: str
         names: { from: oldNames.year, to: sortedKeys(names) },
       },
     });
+  });
+}
+
+/**
+ * Сроки одной категории клиента (план SQ1, решение 0424): null у приоритета снимает срок категории, действует общий.
+ * Журнал по каждому изменённому приоритету в той же транзакции.
+ */
+export async function saveSlaCategoryTx(staff: StaffActor, category: ClientCategory, targets: Record<Priority, SlaTarget | null>): Promise<void> {
+  await withActor(staff, async (tx) => {
+    await lockCalendar(tx);
+    const before = (await readSlaConfig(tx)).categories?.[category] ?? {};
+    for (const priority of PRIORITIES) {
+      const next = targets[priority];
+      const prev = before[priority] ?? null;
+      if (JSON.stringify(prev) === JSON.stringify(next)) continue;
+      if (next === null)
+        await tx.delete(slaCategoryPolicies).where(and(eq(slaCategoryPolicies.category, category), eq(slaCategoryPolicies.priority, priority)));
+      else
+        await tx
+          .insert(slaCategoryPolicies)
+          .values({ category, priority, ...next })
+          .onConflictDoUpdate({ target: [slaCategoryPolicies.category, slaCategoryPolicies.priority], set: { ...next } });
+      await writeAudit(tx, { action: 'sla.category_policy_changed', objectType: 'sla_policy', objectId: `${category}:${priority}`, diff: { category, priority, from: prev, to: next } });
+    }
   });
 }

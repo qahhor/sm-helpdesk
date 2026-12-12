@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
     const report = query.get('report');
     // Ответы NPS (план SQ1, решение 0421): те же права, предел и журнал, что у отчёта низких оценок.
     const out =
-      report === CHANNELS_REPORT ? await exportChannelReport(staff, period) : report === NPS_REPORT ? await exportNps(staff, period) : await exportMetrics(staff, { report: report ?? undefined, ...period, locale });
+      report === CHANNELS_REPORT ? await exportChannelReport(staff, period) : report === NPS_REPORT ? await exportNps(staff, period) : await exportMetrics(staff, { report: report ?? undefined, ...period, locale, org: query.get('org') ?? undefined });
     const t = await getTranslations({ locale, namespace: 'agent.metrics' });
     // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёт "Каналы": название канала.
     const rows =

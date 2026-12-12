@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { isHdrError, parseHolidays, saveCalendar, saveHolidays } from '@/modules/hdr/api';
+import { isHdrError, parseHolidays, saveCalendar, saveHolidays, saveSlaCategory } from '@/modules/hdr/api';
 import { isHdtError, previewSla, savePickup, saveSlaSettings, saveTimings, type SlaPreview } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
@@ -137,4 +137,18 @@ export async function saveTimingsAction(form: FormData): Promise<void> {
       }),
     'timings',
   );
+}
+
+/**
+ * Сроки одной категории клиента (план SQ1, решение 0424). Пустые первый ответ и решение у приоритета: общий срок.
+ * Заполнено только одно из двух: схема модуля отклонит строку, итог кодом в адресе.
+ */
+export async function saveSlaCategoryAction(form: FormData): Promise<void> {
+  const target = (p: PriorityKey): Record<string, unknown> | null => {
+    const first = text(form, `${p}.first`);
+    const resolution = text(form, `${p}.resolution`);
+    if (first === '' && resolution === '') return null;
+    return { firstResponseMinutes: first === '' ? 'x' : first, ...(text(form, `${p}.kind`) === 'days' ? { resolutionDays: resolution } : { resolutionMinutes: resolution }) };
+  };
+  await run((staff) => saveSlaCategory(staff, { category: text(form, 'category'), p1: target('p1'), p2: target('p2'), p3: target('p3'), p4: target('p4') }), 'category');
 }

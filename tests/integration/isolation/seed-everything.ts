@@ -42,6 +42,9 @@ export async function seedEverything() {
     `insert into hdr_sla_policies (priority, first_response_minutes, resolution_minutes, calendar_id) select 'p1', 15, 180, calendar_id from hdr_business_calendars`,
   );
   await pools.root.query(
+    `insert into hdr_sla_category_policies (category, priority, first_response_minutes, resolution_minutes) values ('A', 'p1', 10, 120)`,
+  );
+  await pools.root.query(
     `insert into hdc_audit_log (org_id, actor_type, action, object_type) values ($1, 'system', 'org.provisioned', 'organization')`,
     [f.orgA.orgId],
   );

@@ -7,9 +7,9 @@ import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
 import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
 import { listAllTemplatesTx, listTemplatesTx, type ReplyTemplate, saveTemplateTx } from './core/templates';
-import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy } from './core/sla-config';
+import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
 import { HdrError } from './error';
-import { calendarInput, holidaysInput, playbookInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateInput, templateQueryInput } from './input';
+import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateInput, templateQueryInput } from './input';
 import { productModules } from './schema';
 
 // Модуль hdr (справочники), слой api: то, что могут вызывать страницы и другие модули.
@@ -111,7 +111,7 @@ export async function applyModuleProposalTx(tx: Tx, proposal: ModuleProposal): P
 
 // --- Сроки SLA и рабочий календарь (план M3, задача 2) ---
 
-export { readSlaConfig, type Priority, type SlaCalendar, type SlaConfig, type SlaPolicy } from './core/sla-config';
+export { CLIENT_CATEGORIES, type ClientCategory, readSlaConfig, type Priority, type SlaCalendar, type SlaCategoryTargets, type SlaConfig, type SlaPolicy, slaPolicyFor, type SlaTarget } from './core/sla-config';
 export { HdrError, isHdrError } from './error';
 
 /** Сроки и календарь. Читает любой актор (раздел 10.5). */
@@ -168,6 +168,18 @@ export function parseSlaPolicies(input: unknown): Record<'p1' | 'p2' | 'p3' | 'p
 export async function saveSlaPolicies(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   await saveSlaPoliciesTx(ctx.actor, parseSlaPolicies(input));
+}
+
+/**
+ * Сроки одной категории клиента (план SQ1, решение 0424): у приоритета срок или null (общий срок). Администратор со
+ * свежим входом, журнал по каждому изменённому приоритету.
+ */
+export async function saveSlaCategory(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const data = parse(slaCategoryInput, input);
+  const target = (value: (typeof data)['p1']): SlaTarget | null =>
+    value === null ? null : { firstResponseMinutes: value.firstResponseMinutes, resolutionMinutes: value.resolutionMinutes ?? null, resolutionDays: value.resolutionDays ?? null };
+  await saveSlaCategoryTx(ctx.actor, data.category, { p1: target(data.p1), p2: target(data.p2), p3: target(data.p3), p4: target(data.p4) });
 }
 
 /** Часовой пояс и график недели. */

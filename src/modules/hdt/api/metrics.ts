@@ -349,6 +349,42 @@ export async function getSlaBreakdown(ctx: StaffContext, input: unknown, now: Da
   return { period, items };
 }
 
+/** Отчёт организации считается за последние 90 дней, как NPS на карточке (план SQ1, решение 0424). */
+export const ORG_SLA_DAYS = 90;
+
+export type OrgSlaSummary = {
+  period: Period;
+  created: number;
+  resolved: number;
+  firstResponse: SlaShare;
+  resolution: SlaShare;
+  csatCount: number;
+  csatAverage: number | null;
+};
+
+/**
+ * Качество обслуживания одной организации за последние 90 дней (план SQ1, шаг SQ1-4): соблюдение сроков первого
+ * ответа и решения, число нарушений и оценки обращений. Счёт тот же, что у обзора показателей; видят те, кому открыт
+ * срез по организациям. Обращения с нарушениями выгружаются отчётом "Обращения" с фильтром организации.
+ */
+export async function orgSlaSummary(ctx: StaffContext, orgId: string, now: Date = new Date()): Promise<OrgSlaSummary | null> {
+  if (!canSeeBreakdown(ctx)) return null;
+  const id = z.uuid().safeParse(orgId);
+  if (!id.success) throw new HdtError('invalid_input');
+  const { period } = await resolvePeriod(ctx, { period: String(ORG_SLA_DAYS) }, now);
+  const [row] = await withActor(ctx.actor, (tx) => breakdownTx(tx, { from: period.from, to: period.to, orgId: id.data }, 'org', now, { limit: 1, offset: 0 }));
+  const share = (total: number, ok: number): SlaShare => ({ total, breached: total - ok, percent: percent(ok, total) });
+  return {
+    period,
+    created: row?.created ?? 0,
+    resolved: row?.resolved ?? 0,
+    firstResponse: share(row?.firstResponseTotal ?? 0, row?.firstResponseOk ?? 0),
+    resolution: share(row?.resolutionTotal ?? 0, row?.resolutionOk ?? 0),
+    csatCount: row?.rated ?? 0,
+    csatAverage: row?.csatAverage ?? null,
+  };
+}
+
 const reviewInput = z.object({ number: numberInput, note: z.string().overwrite(cleanUserText).trim().min(1).max(CSAT_REVIEW_MAX) });
 
 /** Заметка о разборе низкой оценки (FR-MET-07): Customer Care и администратор, только к оценке от 1 до 3. */
@@ -358,7 +394,8 @@ export async function saveCsatReview(ctx: StaffContext, input: unknown): Promise
   await saveCsatReviewTx(ctx.actor, data.number, data.note);
 }
 
-const exportInput = periodInput.extend({ report: z.enum(METRICS_REPORTS), locale: z.string().max(10).optional() });
+// org: выгрузка по одной организации (отчёт организации, план SQ1, решение 0424); у сводки пилота не действует.
+const exportInput = periodInput.extend({ report: z.enum(METRICS_REPORTS), locale: z.string().max(10).optional(), org: z.uuid().optional() });
 
 export type MetricsExport = {
   report: MetricsReport;
@@ -394,7 +431,7 @@ export async function exportMetrics(ctx: StaffContext, input: unknown, now: Date
   const { period, config } = await resolvePeriod(ctx, data, now);
   const limit = await consumeRateLimit(rateKey('metrics-export:user', ctx.actor.userId), RATE_RULES.metricsExportPerUser, now);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
-  const range: Range = { from: period.from, to: period.to };
+  const range: Range = { from: period.from, to: period.to, orgId: data.org };
   const zone = config.calendar.timeZone;
   let rows: CsvValue[][];
   let truncated = false;
@@ -451,7 +488,7 @@ export async function exportMetrics(ctx: StaffContext, input: unknown, now: Date
       row.score,
     ]);
   }
-  await auditAsStaff(ctx.actor, { action: 'metrics.exported', objectType: 'metrics', diff: { report: data.report, from: period.fromDay, to: period.toDay, rows: rows.length, truncated } });
+  await auditAsStaff(ctx.actor, { action: 'metrics.exported', objectType: 'metrics', diff: { report: data.report, from: period.fromDay, to: period.toDay, rows: rows.length, truncated, ...(data.org ? { org: data.org } : {}) } });
   return { report: data.report, period, columns: EXPORT_COLUMNS[data.report], rows, truncated };
 }
 

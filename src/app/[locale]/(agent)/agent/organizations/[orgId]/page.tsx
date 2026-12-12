@@ -5,7 +5,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { orgChannels } from '@/modules/hdh/api/history';
-import { canSeePilot, isPilotOrg, orgNps } from '@/modules/hdt/api';
+import { canSeePilot, isPilotOrg, ORG_SLA_DAYS, orgNps, orgSlaSummary, type SlaShare } from '@/modules/hdt/api';
 import { getOrganization, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -55,6 +55,9 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   const channels = tab === 'channels' ? await orgChannels(staff, org.orgId) : null;
   // NPS организации за последние 90 дней (план SQ1, решение 0421): только у клиента и только в сведениях справа.
   const nps = org.kind === 'client' && tab !== 'people' ? await orgNps(staff, org.orgId) : null;
+  // Сроки и оценки организации за 90 дней (план SQ1, решение 0424): тем, кому открыт срез по организациям.
+  const sla = org.kind === 'client' && tab !== 'people' ? await orgSlaSummary(staff, org.orgId) : null;
+  const slaText = (value: SlaShare) => (value.percent === null ? t('orgs.sla.none') : t('orgs.sla.share', { percent: value.percent, breached: value.breached }));
   const error = firstParam(query.error);
   const done = firstParam(query.done);
   // Свежий вход возвращает на ту же вкладку.
@@ -127,11 +130,27 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 { label: t('orgs.chat.title'), value: org.kind === 'client' ? <span data-testid="org-chat">{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</span> : null },
                 { label: t('orgs.contract.label'), value: canManage && org.contractEndsOn ? date(org.contractEndsOn) : null },
                 { label: t('orgs.nps'), value: org.kind === 'client' ? <span data-testid="org-nps">{nps && nps.index !== null ? t('orgs.npsValue', { index: nps.index, count: nps.count }) : t('orgs.npsNone')}</span> : null },
+                { label: t('orgs.sla.firstResponse', { days: ORG_SLA_DAYS }), value: sla ? <span data-testid="org-sla-first">{slaText(sla.firstResponse)}</span> : null },
+                { label: t('orgs.sla.resolution', { days: ORG_SLA_DAYS }), value: sla ? <span data-testid="org-sla-resolution">{slaText(sla.resolution)}</span> : null },
+                {
+                  label: t('orgs.sla.csat', { days: ORG_SLA_DAYS }),
+                  value: sla ? <span data-testid="org-csat">{sla.csatAverage === null ? t('orgs.sla.none') : t('orgs.sla.csatValue', { average: Math.round(sla.csatAverage * 10) / 10, count: sla.csatCount })}</span> : null,
+                },
               ]}
             />
             <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
               {org.aiConsentOn && org.aiConsentRef ? t('orgs.aiConsent', { date: date(org.aiConsentOn), ref: org.aiConsentRef }) : t('orgs.aiConsentNone')}
             </p>
+            {sla && (
+              // Выгрузка обращений организации за 90 дней с отметками нарушений: обычный переход, файл отдаёт обработчик.
+              <a
+                href={`/${locale}/agent/metrics/export?report=requests&period=${ORG_SLA_DAYS}&org=${org.orgId}`}
+                className="self-start text-sm font-medium text-link underline-offset-2 hover:underline"
+                data-testid="org-sla-export"
+              >
+                {t('orgs.sla.export')}
+              </a>
+            )}
             {isAdmin && (
               <Link href={`/agent/settings/audit?org=${org.orgId}`} className="self-start text-sm font-medium text-link underline-offset-2 hover:underline">
                 {t('orgs.auditLink')}

@@ -161,6 +161,8 @@ export const AUDIT_ACTIONS = [
   'template.saved',
   // Сроки SLA и рабочий календарь (веха M3).
   'sla.policy_changed',
+  // Сроки по категории клиента (план SQ1, решение 0424).
+  'sla.category_policy_changed',
   'sla.calendar_changed',
   'sla.holidays_changed',
   // Теги обращений (веха M8): справочник и постановка на обращение.

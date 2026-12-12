@@ -1296,7 +1296,16 @@
       "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here.",
       "nps": "NPS, last 90 days",
       "npsValue": "{index, number, ::sign-except-zero} ({count, plural, one {# answer} other {# answers}})",
-      "npsNone": "No answers"
+      "npsNone": "No answers",
+      "sla": {
+        "firstResponse": "First response on time, {days} days",
+        "resolution": "Resolution on time, {days} days",
+        "csat": "Ticket rating, {days} days",
+        "share": "{percent, number}%, breaches: {breached}",
+        "csatValue": "{average, number} of 5, ratings: {count}",
+        "none": "No data yet",
+        "export": "Export tickets for 90 days with due times (CSV)"
+      }
     },
     "settings": {
       "title": "Settings",
@@ -1848,7 +1857,8 @@
           "sla": {
             "policy_changed": "SLA targets changed",
             "calendar_changed": "Support working hours changed",
-            "holidays_changed": "Holidays changed"
+            "holidays_changed": "Holidays changed",
+            "category_policy_changed": "Client category SLA targets changed"
           },
           "playbook": {
             "saved": "First-line playbook saved"
@@ -2249,7 +2259,8 @@
           "calendar": "Working hours saved",
           "holidays": "Holidays and special days saved",
           "pickup": "The pick up time is saved",
-          "timings": "Reminder deadlines saved"
+          "timings": "Reminder deadlines saved",
+          "category": "Category targets saved"
         },
         "errors": {
           "forbidden": "Only an administrator can change targets",
@@ -2297,7 +2308,17 @@
           "default": "Default {days}",
           "save": "Save reminder deadlines"
         },
-        "pastYears": "Past years"
+        "pastYears": "Past years",
+        "categories": {
+          "title": "Targets by client category",
+          "hint": "Organizations of category A-D can have their own first response and resolution targets instead of the common ones. Empty fields of a priority mean the common target (shown in grey). The clock mode and working hours are common. New values apply to new calculations: an open ticket's due times change at its next event.",
+          "category": "Category {category}",
+          "first": "First response, minutes",
+          "unit": "Resolution in",
+          "own": "Own category target",
+          "inherits": "Common target",
+          "save": "Save category {category}"
+        }
       },
       "templates": {
         "title": "Reply templates",

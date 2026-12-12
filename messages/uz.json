@@ -1296,7 +1296,16 @@
       "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi.",
       "nps": "NPS, 90 kun",
       "npsValue": "{index, number, ::sign-except-zero} ({count, plural, other {# ta javob}})",
-      "npsNone": "Javoblar yõq"
+      "npsNone": "Javoblar yõq",
+      "sla": {
+        "firstResponse": "Birinçi javob õz vaqtida, {days} kun",
+        "resolution": "Hal qiliş õz vaqtida, {days} kun",
+        "csat": "Murojaatlar bahosi, {days} kun",
+        "share": "{percent, number}%, buzilişlar: {breached}",
+        "csatValue": "5 dan {average, number}, baholar: {count}",
+        "none": "Hozirça ma'lumot yõq",
+        "export": "90 kunlik murojaatlarni muddatlari bilan yuklab oliş (CSV)"
+      }
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1848,7 +1857,8 @@
           "sla": {
             "policy_changed": "SLA muddatlari õzgartirildi",
             "calendar_changed": "Qõllab-quvvatlaş iş jadvali õzgartirildi",
-            "holidays_changed": "Bayram kunlari õzgartirildi"
+            "holidays_changed": "Bayram kunlari õzgartirildi",
+            "category_policy_changed": "Mijoz toifasi SLA muddatlari õzgartirildi"
           },
           "playbook": {
             "saved": "Birinçi liniya yõriqnomasi saqlandi"
@@ -2249,7 +2259,8 @@
           "calendar": "Iş vaqti saqlandi",
           "holidays": "Bayramlar va alohida kunlar saqlandi",
           "pickup": "\"Işga oliş\" muddati saqlandi",
-          "timings": "Eslatma muddatlari saqlandi"
+          "timings": "Eslatma muddatlari saqlandi",
+          "category": "Toifa muddatlari saqlandi"
         },
         "errors": {
           "forbidden": "Muddatlarni faqat administrator õzgartira oladi",
@@ -2297,7 +2308,17 @@
           "default": "Standart bõyiça {days}",
           "save": "Eslatma muddatlarini saqlaş"
         },
-        "pastYears": "Õtgan yillar"
+        "pastYears": "Õtgan yillar",
+        "categories": {
+          "title": "Mijoz toifasi bõyiça muddatlar",
+          "hint": "A-D toifadagi taşkilotlar uçun umumiy muddatlar õrniga birinçi javob va hal qiliş muddatlarini alohida belgilaş mumkin. Ustuvorlikning bõş maydonlari umumiy muddatni bildiradi (u kulrang kõrsatilgan). Hisoblaş rejimi va iş vaqti umumiy. Yangi qiymatlar yangi hisoblarga ta'sir qiladi: oçiq murojaat muddatlari uning keyingi hodisasida õzgaradi.",
+          "category": "{category} toifa",
+          "first": "Birinçi javob, daqiqa",
+          "unit": "Hal qiliş",
+          "own": "Toifaning õz muddati",
+          "inherits": "Umumiy muddat",
+          "save": "{category} toifani saqlaş"
+        }
       },
       "templates": {
         "title": "Javob şablonlari",

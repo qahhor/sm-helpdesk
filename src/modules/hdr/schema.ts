@@ -100,3 +100,13 @@ export const tags = pgTable('hdr_tags', {
   color: text('color').$type<TagColor>().notNull().default('gray'),
   ...stampColumns,
 });
+
+/** Сроки SLA по категории клиента вместо общих сроков приоритета (план SQ1, решение 0424; миграция 0371). */
+export const slaCategoryPolicies = pgTable('hdr_sla_category_policies', {
+  category: text('category', { enum: ['A', 'B', 'C', 'D'] }).notNull(),
+  priority: text('priority', { enum: ['p1', 'p2', 'p3', 'p4'] }).notNull(),
+  firstResponseMinutes: integer('first_response_minutes').notNull(),
+  resolutionMinutes: integer('resolution_minutes'),
+  resolutionDays: integer('resolution_days'),
+  ...stampColumns,
+});

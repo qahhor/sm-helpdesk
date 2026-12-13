@@ -4157,7 +4157,8 @@
         "sla": "Due",
         "assignee": "Assignee",
         "status": "Status",
-        "priorityShort": "P"
+        "priorityShort": "P",
+        "titleClient": "Subject and client"
       },
       "statuses": {
         "new": "New",

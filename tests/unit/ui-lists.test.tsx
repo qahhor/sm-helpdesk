@@ -90,9 +90,10 @@ test('TicketRef в строке очереди: свой адрес и атри�
 // --- Колонки, итоги, сортировка очереди ---
 
 test('колонки очереди: без пустой колонки предпросмотра; рядом с предпросмотром компактный набор; выбор только у пишущих', () => {
-  expect(queueColumns({ canWrite: true, compact: false })).toEqual(['select', 'number', 'title', 'client', 'priority', 'status', 'sla', 'assignee']);
-  expect(queueColumns({ canWrite: false, compact: false })).toEqual(['number', 'title', 'client', 'priority', 'status', 'sla', 'assignee']);
-  expect(queueColumns({ canWrite: true, compact: true })).toEqual(['select', 'number', 'title', 'priority', 'status', 'sla']);
+  // План U2, шаг U2-11а (холст, метка М3): приоритет первым, клиент второй строкой под темой, а не колонкой.
+  expect(queueColumns({ canWrite: true, compact: false })).toEqual(['select', 'priority', 'number', 'title', 'status', 'sla', 'assignee']);
+  expect(queueColumns({ canWrite: false, compact: false })).toEqual(['priority', 'number', 'title', 'status', 'sla', 'assignee']);
+  expect(queueColumns({ canWrite: true, compact: true })).toEqual(['select', 'priority', 'number', 'title', 'status', 'sla']);
 });
 
 test('строка итогов: показано, P1, срок нарушен, без исполнителя', () => {

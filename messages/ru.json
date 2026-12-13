@@ -4157,7 +4157,8 @@
         "sla": "Срок",
         "assignee": "Исполнитель",
         "status": "Статус",
-        "priorityShort": "P"
+        "priorityShort": "P",
+        "titleClient": "Тема и клиент"
       },
       "statuses": {
         "new": "Новое",

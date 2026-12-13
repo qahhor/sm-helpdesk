@@ -2,7 +2,7 @@ import 'server-only';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
-import { writeAudit } from './audit';
+import { isSecretKey, writeAudit } from './audit';
 import { appSettings } from './schema';
 
 // Модуль hdc: настройки портала, которые администратор меняет без выкладки (hdc_settings, раздел 10.5).
@@ -50,9 +50,11 @@ export async function lockSettingTx(tx: Tx, code: string): Promise<unknown> {
 
 /**
  * Запись настройки в транзакции администратора (политика базы пускает только его) с записью журнала: код и новое
- * значение. Секретов в настройках нет (раздел 11.11): значение в журнале безопасно.
+ * значение. Секретов в настройках нет (раздел 11.11): значение в журнале безопасно. Код со словом секрета (ключ,
+ * токен, пароль) запись отклоняет: такое место хранения секретов, а не настроек (MR11, решение 0506).
  */
 export async function writeSettingTx(tx: Tx, code: string, value: unknown, opts: { audit?: boolean } = {}): Promise<void> {
+  if (code.split('.').some(isSecretKey)) throw new Error(`Настройка ${code}: секрет в настройках не хранится (раздел 11.11)`);
   // Пустое значение хранится как JSON null: колонка обязательная, а null без приведения стал бы пустой ячейкой и
   // ошибкой базы (дежурные без чата Telegram, проверка волны 0).
   const stored = value === null ? sql`'null'::jsonb` : value;

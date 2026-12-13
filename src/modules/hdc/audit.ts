@@ -45,7 +45,7 @@ const wordsOf = (key: string) =>
 // Слово code само по себе не секрет (код сервера, код компании), а вместе с этими словами это одноразовый код.
 const SECRET_CODE_WORDS = new Set(['link', 'login', 'recovery', 'verification', 'verify', 'auth', 'magic', 'reset', 'confirm', 'invite', 'invitation']);
 
-function isSecretKey(key: string): boolean {
+export function isSecretKey(key: string): boolean {
   const words = wordsOf(key);
   return words.some((word) => SECRET_WORDS.has(word)) || (words.includes('code') && words.some((word) => SECRET_CODE_WORDS.has(word)));
 }

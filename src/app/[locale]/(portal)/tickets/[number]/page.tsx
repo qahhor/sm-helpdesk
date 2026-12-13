@@ -316,6 +316,10 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         }}
       />
 
+      {/* Границы Suspense вокруг чата и живого обновления (решение 0470, п. 8): у них нет серверных действий и своих
+          запросов, сервер рисует их сразу в первом ответе, а браузер оживляет каждую отдельной задачей. Действия и форма
+          ответа вне границ: их серверные действия с параметрами сервер шифрует асинхронно, и в границе они пришли бы
+          отдельной частью ответа после подвала (CLS 0,106 в замере треда RD1). */}
       {/* Онлайн-чат (веха C3, CH-39, CH-41): кто отвечает или срок ответа, "Поддержка Smartup печатает". */}
       {ticket.chat && ticket.status !== 'closed' && (
         <Suspense>
@@ -362,81 +366,75 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
 
       {ticket.csat && <p className="text-sm">{t('page.rate.done', { score: ticket.csat.score })}</p>}
 
-      {/* Границы Suspense вокруг клиентских частей (решение 0470, п. 8): данные у них уже есть, сервер рисует их сразу и без
-          заглушки, а браузер оживляет каждую часть отдельной задачей, а не всю страницу одной длинной. */}
-      <Suspense>
-        <TicketActions
-          number={ticket.number}
-          status={ticket.status}
-          visibility={ticket.visibility}
-          watching={ticket.watching}
-          closeRequested={ticket.closeRequested}
-          can={ticket.can}
-          labels={{
-            confirm: t('page.confirm'),
-            reopen: t('page.reopen'),
-            reopenHint: t('page.reopenHint'),
-            reopenClosed: t('page.reopenClosed'),
-            createNew: t('page.createNew'),
-            toOrg: t('page.toOrg'),
-            toPrivate: t('page.toPrivate'),
-            watch: t('page.watch'),
-            unwatch: t('page.unwatch'),
-            rateTitle: t('page.rate.title'),
-            rateScore: t('page.rate.score'),
-            rateReason: t('page.rate.reason'),
-            rateReasonHint: t('page.rate.reasonHint'),
-            rateComment: t('page.rate.comment'),
-            rateSubmit: t('page.rate.submit'),
-            scores: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: t(`page.rate.scores.${value}`) })),
-            reasons: CSAT_REASONS.map((value) => ({ value, label: t(`page.rate.reasons.${value}`) })),
-            rateErrors: Object.fromEntries(['score', 'reason', 'invalid_input', 'already_rated', 'rate_limited', 'transition_refused', 'forbidden'].map((code) => [code, t(`errors.${code}`)])),
-            closeRequest: {
-              open: t('page.closeRequest.open'),
-              title: t('page.closeRequest.title'),
-              text: t('page.closeRequest.text'),
-              reason: t('page.closeRequest.reason'),
-              submit: t('page.closeRequest.submit'),
-              cancel: t('page.closeRequest.cancel'),
-              close: t('page.closeRequest.close'),
-            },
-            closeRequested: t('page.closeRequest.pending'),
-          }}
-        />
-      </Suspense>
+      <TicketActions
+        number={ticket.number}
+        status={ticket.status}
+        visibility={ticket.visibility}
+        watching={ticket.watching}
+        closeRequested={ticket.closeRequested}
+        can={ticket.can}
+        labels={{
+          confirm: t('page.confirm'),
+          reopen: t('page.reopen'),
+          reopenHint: t('page.reopenHint'),
+          reopenClosed: t('page.reopenClosed'),
+          createNew: t('page.createNew'),
+          toOrg: t('page.toOrg'),
+          toPrivate: t('page.toPrivate'),
+          watch: t('page.watch'),
+          unwatch: t('page.unwatch'),
+          rateTitle: t('page.rate.title'),
+          rateScore: t('page.rate.score'),
+          rateReason: t('page.rate.reason'),
+          rateReasonHint: t('page.rate.reasonHint'),
+          rateComment: t('page.rate.comment'),
+          rateSubmit: t('page.rate.submit'),
+          scores: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: t(`page.rate.scores.${value}`) })),
+          reasons: CSAT_REASONS.map((value) => ({ value, label: t(`page.rate.reasons.${value}`) })),
+          rateErrors: Object.fromEntries(['score', 'reason', 'invalid_input', 'already_rated', 'rate_limited', 'transition_refused', 'forbidden'].map((code) => [code, t(`errors.${code}`)])),
+          closeRequest: {
+            open: t('page.closeRequest.open'),
+            title: t('page.closeRequest.title'),
+            text: t('page.closeRequest.text'),
+            reason: t('page.closeRequest.reason'),
+            submit: t('page.closeRequest.submit'),
+            cancel: t('page.closeRequest.cancel'),
+            close: t('page.closeRequest.close'),
+          },
+          closeRequested: t('page.closeRequest.pending'),
+        }}
+      />
 
       {ticket.can.reply && (
-        <Suspense>
-          <ReplyForm
-            userId={client.actor.userId}
-            number={ticket.number}
-            chat={ticket.chat && ticket.mode === 'live'}
-            sent={done === 'replied'}
-            accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
-            maxFiles={MAX_FILES_PER_MESSAGE}
-            labels={{
-              reply: t('page.reply'),
-              placeholder: t('page.replyPlaceholder'),
-              send: t('page.send'),
-              sending: t('page.sending'),
-              busy: t('files.busy'),
-              errors: Object.fromEntries(
-                ['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload', 'forbidden', 'not_found', 'too_large', 'unauthenticated'].map((code) => [code, t(`errors.${code}`)]),
-              ),
-              // Пометка "не отправлено" живого чата (веха C7, поток Д).
-              unsent: unsentLabels(tc),
-              files: {
-                add: t('files.add'),
-                hint: t('files.hint'),
-                remove: t.raw('files.remove') as string,
-                uploading: t.raw('files.uploading') as string,
-                ready: t('files.ready'),
-                failed: t('files.failed'),
-                errors: fileErrors,
-              },
-            }}
-          />
-        </Suspense>
+        <ReplyForm
+          userId={client.actor.userId}
+          number={ticket.number}
+          chat={ticket.chat && ticket.mode === 'live'}
+          sent={done === 'replied'}
+          accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
+          maxFiles={MAX_FILES_PER_MESSAGE}
+          labels={{
+            reply: t('page.reply'),
+            placeholder: t('page.replyPlaceholder'),
+            send: t('page.send'),
+            sending: t('page.sending'),
+            busy: t('files.busy'),
+            errors: Object.fromEntries(
+              ['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload', 'forbidden', 'not_found', 'too_large', 'unauthenticated'].map((code) => [code, t(`errors.${code}`)]),
+            ),
+            // Пометка "не отправлено" живого чата (веха C7, поток Д).
+            unsent: unsentLabels(tc),
+            files: {
+              add: t('files.add'),
+              hint: t('files.hint'),
+              remove: t.raw('files.remove') as string,
+              uploading: t.raw('files.uploading') as string,
+              ready: t('files.ready'),
+              failed: t('files.failed'),
+              errors: fileErrors,
+            },
+          }}
+        />
       )}
     </>
   );

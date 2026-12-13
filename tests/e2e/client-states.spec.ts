@@ -68,24 +68,37 @@ test('подвал на телефоне над нижним меню, не по
   expect(footerBox && navBox && footerBox.y + footerBox.height).toBeLessThanOrEqual((navBox?.y ?? 0) + 2);
 });
 
-for (const [name, link, pattern, heading] of [
-  ['список обращений', 'Обращения', /\/ru\/tickets\?_rsc=/, 'Обращения'],
-  ['справка', 'Справка', /\/ru\/help\?_rsc=/, null],
-] as const)
-  test(`скелетон загрузки: ${name}`, async ({ page }) => {
-    await page.goto('/ru');
-    await page.waitForLoadState('networkidle');
-    let done = () => {};
-    await slowNavigation(page, pattern, new Promise<void>((resolve) => (done = resolve)));
-    await page.getByRole('navigation', { name: 'Основное меню' }).first().getByRole('link', { name: link }).click();
-    const loading = page.locator('main [data-loading]');
-    await expect(loading).toBeVisible();
-    await expect(loading).toHaveAttribute('role', 'status');
-    await expect(loading).toContainText('Загружаем страницу');
-    done();
-    await expect(loading).toHaveCount(0);
-    if (heading) await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
-  });
+test('скелетон загрузки: справка', async ({ page }) => {
+  await page.goto('/ru');
+  await page.waitForLoadState('networkidle');
+  let done = () => {};
+  await slowNavigation(page, /\/ru\/help\?_rsc=/, new Promise<void>((resolve) => (done = resolve)));
+  await page.getByRole('navigation', { name: 'Основное меню' }).first().getByRole('link', { name: 'Справка' }).click();
+  const loading = page.locator('main [data-loading]');
+  await expect(loading).toBeVisible();
+  await expect(loading).toHaveAttribute('role', 'status');
+  await expect(loading).toContainText('Загружаем страницу');
+  done();
+  await expect(loading).toHaveCount(0);
+});
+
+// Решение 0470, п. 9: у главной и списка обращений скелетона нет (при первой загрузке он задерживал главное содержимое
+// и сдвигал подвал). Пока раздел открывается переходом, нажатый пункт меню показывает полосу ожидания.
+test('список обращений без скелетона: пункт меню отвечает на нажатие, пока раздел открывается', async ({ page }) => {
+  await page.goto('/ru');
+  await page.waitForLoadState('networkidle');
+  let done = () => {};
+  await slowNavigation(page, /\/ru\/tickets\?_rsc=/, new Promise<void>((resolve) => (done = resolve)));
+  const link = page.getByRole('navigation', { name: 'Основное меню' }).first().getByRole('link', { name: 'Обращения' });
+  const hint = link.locator('[data-link-pending]');
+  await expect(hint).toHaveAttribute('data-link-pending', 'idle');
+  await link.click();
+  await expect(hint).toHaveAttribute('data-link-pending', 'pending');
+  await expect(page.locator('main [data-loading]')).toHaveCount(0);
+  done();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Обращения');
+  await expect(hint).toHaveAttribute('data-link-pending', 'idle');
+});
 
 // Решение 0470: у страницы обращения скелетона нет (он задерживал главное содержимое первой загрузки до конца скриптов).
 // Пока обращение открывается переходом, нажатая строка списка показывает полосу ожидания.
@@ -104,4 +117,15 @@ test('обращение без скелетона: строка списка о
   done();
   await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${number}$`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Не проводится накладная');
+});
+
+// Решение 0470, п. 8 и 9: страницы кабинета из замера Lighthouse приходят целиком в первом ответе. Отложенная часть
+// (граница Suspense, которая дошла позже оболочки) рисовалась после подвала и сдвигала его (CLS 0,106 у обращения).
+test('страницы кабинета приходят без отложенных частей', async ({ page, browser }) => {
+  const number = await createClientTicket(browser);
+  for (const path of ['/ru', '/ru/tickets', '/ru/tickets/new', `/ru/tickets/SUP-${number}`, '/ru/ideas']) {
+    const html = await (await page.request.get(path)).text();
+    expect(html, path).toContain('data-testid="client-footer"');
+    expect(html.match(/<!--\$\?-->/g) ?? [], path).toEqual([]);
+  }
 });

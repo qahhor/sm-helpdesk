@@ -2,6 +2,7 @@
 
 import { Link, usePathname } from '@/i18n/navigation';
 import { clsx as cn } from 'clsx';
+import { LinkPending } from '@/ui/components/LinkPending';
 import { GROUP_TAB } from '@/ui/menu-trigger';
 import { type ClientNavItem, isActive } from './nav-config';
 import { NAV_ICONS } from './nav-icons';
@@ -12,6 +13,7 @@ import { NAV_ICONS } from './nav-icons';
  * края шапки, как группы рабочего места (план U2, шаг U2-5е; холст "2 · Кабинет и обращения").
  * При крупном системном шрифте подписи не помещаются: меню прокручивается вбок внутри шапки, страница не уезжает (UX-C-12).
  * placement="row": от 600 до 1023 px строка со значками под шапкой: в шапке этой ширины меню не помещается.
+ * Пока раздел открывается, у пункта полоса ожидания (LinkPending): скелетонов у главной и обращений нет (решение 0470).
  */
 export function TopNav({ items, label, placement = 'row' }: { items: ClientNavItem[]; label: string; placement?: 'header' | 'row' }) {
   const pathname = usePathname();
@@ -21,6 +23,7 @@ export function TopNav({ items, label, placement = 'row' }: { items: ClientNavIt
         {items.map((item) => (
           <Link key={item.key} href={item.href} aria-current={isActive(pathname, item.href) ? 'page' : undefined} className={`${GROUP_TAB} shrink-0`}>
             {item.label}
+            <LinkPending />
           </Link>
         ))}
       </nav>
@@ -38,7 +41,7 @@ export function TopNav({ items, label, placement = 'row' }: { items: ClientNavIt
               href={item.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'inline-flex h-row items-center gap-2 border-b-2 px-3 text-sm outline-none',
+                'relative inline-flex h-row items-center gap-2 border-b-2 px-3 text-sm outline-none',
                 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                 active
                   ? 'border-primary font-bold text-link'
@@ -47,6 +50,7 @@ export function TopNav({ items, label, placement = 'row' }: { items: ClientNavIt
             >
               <Icon className="size-5" aria-hidden />
               {item.label}
+              <LinkPending />
             </Link>
           );
         })}

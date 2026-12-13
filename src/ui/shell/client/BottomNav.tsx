@@ -2,6 +2,7 @@
 
 import { Link, usePathname } from '@/i18n/navigation';
 import { clsx as cn } from 'clsx';
+import { LinkPending } from '@/ui/components/LinkPending';
 import { type ClientNavItem, isActive } from './nav-config';
 import { NAV_ICONS } from './nav-icons';
 
@@ -35,6 +36,8 @@ export function BottomNav({ items, label }: { items: ClientNavItem[]; label: str
             {active && <span aria-hidden className="absolute inset-x-6 top-0 h-0.75 rounded-b-chip bg-primary" />}
             <Icon className="size-6" aria-hidden />
             {item.label}
+            {/* Пока раздел открывается, полоса ожидания (решение 0470): скелетонов у главной и обращений нет. */}
+            <LinkPending />
           </Link>
         );
       })}

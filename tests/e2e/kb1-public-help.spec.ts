@@ -48,6 +48,9 @@ test('home by layout 18.9: one search field, sections, popular, what is new, ask
   const article = await kbArticle({ title: `Как создать заказ с телефона ${mark}`, section });
   // Популярное: просмотров за 30 полных дней у статьи теста больше, чем у любой другой статьи базы тестов. Вчера:
   // сегодняшние просмотры не считаются (решение 0327).
+  // Такие же просмотры статей прошлых прогонов ещё в окне 30 дней: равные числа делили бы первое место, и после
+  // полуночи статья теста выпадала из списка (сигнал треда VC1, 13.12.2026). Убираются до вставки своих.
+  await dbRows(`delete from hdk_article_views where count = 2000000000 and article_id <> $1`, [article.articleId]);
   await dbRows(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', current_date - 1, 2000000000)`, [article.articleId]);
   // Что нового: два выпуска позже любых других в базе тестов.
   const versions = [`97.${randomInt(100, 1000)}.${randomInt(1000, 10000)}`, `97.${randomInt(100, 1000)}.${randomInt(1000, 10000)}`];

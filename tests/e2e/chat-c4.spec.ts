@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dbRows, resetVisitorSessionLimit } from './helpers/db';
+import { dbRows, resetKbAnswerLimit, resetVisitorSessionLimit } from './helpers/db';
 import { indexed, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { storageStateOf } from './helpers/staff';
 
@@ -30,6 +30,7 @@ test('SC4: чат на сайте, ответ по публичной стать
   await page.getByLabel('Как к вам обращаться').fill(visitor);
   await page.getByLabel('Телефон').fill('+998 90 765 43 21');
   await resetVisitorSessionLimit();
+  await resetKbAnswerLimit();
   await page.getByRole('button', { name: 'Начать чат' }).click();
   await page.getByLabel('Ваш вопрос').fill(topic);
   await page.getByRole('button', { name: 'Отправить' }).click();

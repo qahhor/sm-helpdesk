@@ -21,7 +21,8 @@ export type Finding = { kind: FindingKind; blockId: string | null; text: string;
 type Hit = { kind: Exclude<FindingKind, 'link' | 'ai_phrase'>; text: string; start: number };
 
 /** Адрес почты; пробел по краям "@" не спасает адрес. */
-const EMAIL = /[\p{L}\p{N}._%+-]+ ?@ ?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+// Части адреса ограничены длиной по RFC 5321 (решение 0480, R1): без предела 20 000 букв подряд разбирались секунды.
+const EMAIL = /[\p{L}\p{N}._%+-]{1,64} ?@ ?[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
 const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/gi;
 /** Узел с портом (db.client.local:5432) и адрес IPv4 с портом или без. */
 const HOST_WITH_PORT = /(?<![\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,}:\d{2,5}(?!\d)/gi;

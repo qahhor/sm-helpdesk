@@ -26,7 +26,7 @@ export const TELEGRAM_TEMPLATES: ReadonlySet<MailTemplate> = new Set(['ticket_cr
  * Дробь "5/7" и номер "№3" не трогаются: команда начинается с косой черты не после буквы или цифры, за ней буква.
  */
 function unlinked(text: string): string {
-  const dotted = /[\p{L}\p{N}-]+\.\p{L}{2,}/u.test(text) ? text.replaceAll('.', '․') : text;
+  const dotted = /[\p{L}\p{N}-]{1,63}\.\p{L}{2,}/u.test(text) ? text.replaceAll('.', '․') : text;
   return dotted
     // Команда не распознаётся после буквы, цифры и знаков "/", "<", ">": закрывающий тег "</b>" остаётся как был.
     .replace(/(^|[^\p{L}\p{N}_/<>])\/(?=[A-Za-z])/gu, '$1∕')

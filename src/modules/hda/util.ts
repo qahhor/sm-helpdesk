@@ -17,8 +17,13 @@ import { AI_INPUT_MAX_CHARS, AI_MODELS, AI_PRICE_PER_MTOK, type AiModel } from '
 /** Метки на месте вырезанного. Модель видит, что здесь что-то было, но не видит что. */
 export const REDACTED = { email: '[email]', phone: '[phone]', contact: '[contact]', client: 'Клиент', staff: 'Сотрудник', org: 'Организация' } as const;
 
-/** Адрес почты; пробел по краям "@" не спасает адрес ("ivan @ mail.ru"). */
-const EMAIL = /[\p{L}\p{N}._%+-]+ ?@ ?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+/**
+ * Адрес почты; пробел по краям "@" не спасает адрес ("ivan @ mail.ru"). Части ограничены длиной по RFC 5321 (64 знака
+ * до "@", 63 в части домена, не больше 127 частей): без предела шаблон проверял каждую позицию до конца строки, и
+ * 20 000 букв подряд держали процесс секунды (решение 0480, R1). Более длинная часть до "@" вырезается вместе с
+ * доменом, на экране остаётся только её начало.
+ */
+const EMAIL = /[\p{L}\p{N}._%+-]{1,64} ?@ ?[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
 /**
  * Телефон: цифры группами через пробел, дефис, скобки, точку или косую черту, с плюсом или без, от 7 цифр. С точкой
  * или косой чертой только от 9 цифр и с одним и тем же разделителем: так даты (25.11.2026, 25.11.2026 10:30) и версии
@@ -36,7 +41,7 @@ const DIGIT_RUN = /(?<!\p{Nd})\p{Nd}{7,}(?!\p{Nd})/gu;
  */
 const AT_WORD = String.raw`(?:\s?@\s?|\s*[(\[{]\s*(?:at|эт|собака|sobaka|kuchukcha)\s*[)\]}]\s*|\s+(?:собака|sobaka|kuchukcha)\s+)`;
 const DOT_WORD = String.raw`(?:\.|\s*[(\[{]\s*(?:dot|точка|nuqta)\s*[)\]}]\s*|\s+(?:dot|точка|nuqta)\s+)`;
-const SPELLED_EMAIL = new RegExp(String.raw`[\p{L}\p{N}._%+-]+${AT_WORD}[\p{L}\p{N}-]+(?:${DOT_WORD}[\p{L}\p{N}-]+)*${DOT_WORD}\p{L}{2,}`, 'giu');
+const SPELLED_EMAIL = new RegExp(String.raw`[\p{L}\p{N}._%+-]{1,64}${AT_WORD}[\p{L}\p{N}-]{1,63}(?:${DOT_WORD}[\p{L}\p{N}-]{1,63}){0,126}${DOT_WORD}\p{L}{2,63}`, 'giu');
 const MESSENGER_LINK = /(?:https?:\/\/)?(?:t\.me|telegram\.me|wa\.me)\/[^\s<>"')]+/gi;
 const HANDLE = /(?<![\p{L}\p{N}@._/-])@[A-Za-z][A-Za-z0-9_]{3,31}(?![\p{L}\p{N}@])/gu;
 const SPACED_DIGITS = /(?<![\p{L}\p{N}])\+?\p{Nd}{1,4}(?:[ \u00A0\t]{1,2}\p{Nd}{1,4}){2,}(?![\p{L}\p{N}])/gu;

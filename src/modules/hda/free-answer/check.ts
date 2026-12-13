@@ -44,7 +44,8 @@ export type FreeAnswerCheck = { issues: FreeAnswerIssue[]; cited: number[] };
 const CITATION = /\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g;
 const LIST_MARKER = /^[ \t]*(?:\d{1,2}[.)]|[-*•])[ \t]+/gm;
 const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"'«»()]+/gi;
-const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+// Части адресов ограничены длиной (решение 0480, R1): без предела длинный текст разбирался за квадратичное время.
+const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
 const DOMAIN_IN_TEXT = /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\p{L}\p{N}_-])/giu;
 const NUMBER = /\d{1,3}(?:[   ,.]\d{3})+(?!\d)|\d+/g;
 const QUOTED = /«([^«»]+)»|"([^"]+)"|“([^“”]+)”|„([^„“”]+)[“”]/g;
@@ -53,7 +54,7 @@ const HTML_TAG = /<\/?[a-z][^>]*>/i;
 const IMAGE = /!\[[^\]]*\]\(/;
 const TRAILING = /[.,;:!?)\]]+$/;
 /** Адрес словами: "узел точка com", "uzel nuqta uz" (как в сверке перевода текста клиента, решение 0150). */
-const SPELLED_ADDRESS = /[\p{L}\p{N}_-]{2,}[\s([{]+(?:точка|тчк|dot|nuqta)[\s)\]}]+(?:com|net|org|ru|uz|io|info|biz|xyz|kz|su|рф|ком|ру|уз|орг)(?![\p{L}\p{N}])/giu;
+const SPELLED_ADDRESS = /[\p{L}\p{N}_-]{2,63}[\s([{]{1,8}(?:точка|тчк|dot|nuqta)[\s)\]}]{1,8}(?:com|net|org|ru|uz|io|info|biz|xyz|kz|su|рф|ком|ру|уз|орг)(?![\p{L}\p{N}])/giu;
 const MESSENGER = /(?<![\p{L}\p{N}])(?:telegram\p{L}*|телеграм\p{L}*|whatsapp\p{L}*|ватсап\p{L}*|viber\p{L}*|вайбер\p{L}*|signal|сигнал)(?![\p{L}\p{N}])/giu;
 
 /**

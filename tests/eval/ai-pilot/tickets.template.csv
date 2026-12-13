@@ -1,0 +1,6 @@
+id,locale,type,impact,text,expected
+p-ru-001,ru,bug,minor,"При сохранении заказа выходит ошибка: не хватает остатка товара на складе",order-stock
+p-ru-002,ru,question,,"Соедините меня с сотрудником, пожалуйста",handoff:customer_request
+p-uz-001,uz,bug,major,"Hisobot ochilmayapti, xato chiqyapti",handoff
+p-uz-002,uz,question,,"Шартномани бекор қилмоқчимиз",handoff:restricted_topic
+p-en-001,en,service_request,,"Please add a new warehouse to our account",handoff

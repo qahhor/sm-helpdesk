@@ -66,6 +66,13 @@ async function dropLeftoversOfPastRuns(): Promise<void> {
   await dbRows(`delete from hdt_ticket_tags where tag_id in (select tag_id from hdr_tags where name like 'E2E-%')`);
   await dbRows(`delete from hdr_tags where name like 'E2E-%'`);
   await dbRows(`delete from hdc_settings where code like 'ai.%'`);
+  // Вызовы AI прошлых прогонов за сегодня: суточные пределы организации и пользователя (ai.org_daily_limit, 150)
+  // считаются по hda_runs, и после нескольких прогонов за день общий клиент упирался в предел, а тесты помощника
+  // получали ai.limited (сигнал треда VC1, 13.12.2026). Строки сдвигаются на двое суток назад, история остаётся.
+  await dbTransaction(async (query) => {
+    await query('set local session_replication_role = replica');
+    await query(`update hda_runs set created_on = created_on - interval '2 days' where created_on > now() - interval '2 days'`);
+  });
 }
 
 /**

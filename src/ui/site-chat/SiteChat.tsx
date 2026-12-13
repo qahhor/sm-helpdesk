@@ -350,9 +350,13 @@ export function SiteChat({
   }
 
   // Новая реплика видна над закреплённым полем ввода: окно прокручивается к концу переписки (план U2, шаг U2-8).
-  const lines = (view?.turns.length ?? 0) + (view?.chat?.messages.length ?? 0) + Object.keys(answers).length;
+  // Ответ справки приходит в ту же реплику после "Тез думает" (waiting, затем answered): смена состояния ответа тоже
+  // прокручивает, иначе на телефоне ответ оставался под полем ввода (финальная проверка RD1 13.12.2026, решение 0402).
+  const lines = `${(view?.turns.length ?? 0) + (view?.chat?.messages.length ?? 0)}:${Object.values(answers)
+    .map((answer) => answer.state)
+    .join(',')}`;
   useEffect(() => {
-    if (lines > 0) window.scrollTo({ top: document.documentElement.scrollHeight });
+    if (lines !== '0:') window.scrollTo({ top: document.documentElement.scrollHeight });
   }, [lines]);
 
   const { view: viewLabels, ...cardRest } = answerLabels;

@@ -5,7 +5,7 @@ import { closeAuthPool } from '@/db/auth-client';
 import { closeAppPool } from '@/db/client';
 import { pools } from '../helpers/db';
 import { nestedSite, setBaseNestedHook } from '../helpers/tx';
-import { cleanTables, cleanupCounts } from './cleanup';
+import { cleanTables, cleanupCounts, keepAutovacuumOff } from './cleanup';
 import { NESTED_TX_ALLOWED } from './nested-tx-allowed';
 
 // Перед каждым тестом таблицы предметной области и библиотеки входа пусты, счётчики номеров идут с начала. Перед первым
@@ -14,6 +14,7 @@ import { NESTED_TX_ALLOWED } from './nested-tx-allowed';
 beforeEach(async () => {
   // Таблиц нет (тест миграций удалил схему): возвращать нечего и некуда.
   if ((await cleanTables(pools.owner, pools.root)) === 'none') return;
+  await keepAutovacuumOff(pools.root);
   // Три пространства знаний по умолчанию и уровни ролей пишет миграция 0144 (веха K0): без них статья не получает
   // пространство. После очистки их возвращает та же функция базы, что вызывает миграция.
   await pools.root.query(`select app.hdk_default_spaces()`);

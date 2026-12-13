@@ -85,7 +85,8 @@ async function TrendContent({ staff, query }: { staff: StaffContext; query: Metr
               {t('metrics.trend.columns.resolved')}
             </li>
           </ul>
-          <div className="overflow-x-auto">
+          {/* Прокручиваемая область получает фокус, чтобы её листали клавишами (WCAG 2.1.1, правило axe scrollable-region-focusable). */}
+          <div role="region" aria-label={t('metrics.trend.tableCaption')} tabIndex={0} className="relative overflow-x-auto rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <table className="w-full text-sm" data-trend-table>
               <caption className="sr-only">{t('metrics.trend.tableCaption')}</caption>
               <thead>
@@ -127,10 +128,12 @@ async function TrendContent({ staff, query }: { staff: StaffContext; query: Metr
           </h2>
           <Explain label={t('metrics.explain')}>{t('metrics.trend.heatmapHint', { timeZone: trend.timeZone })}</Explain>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+        <CardContent>
           {total === 0 ? (
             <p className="text-sm text-secondary-foreground">{t('metrics.trend.empty')}</p>
           ) : (
+            // Карта на 24 часа шире узкого окна: область прокрутки с фокусом и подписью, как у таблицы выше.
+            <div role="region" aria-label={t('metrics.trend.heatmapTitle')} tabIndex={0} className="relative overflow-x-auto rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <table className="text-xs tabular-nums" data-heatmap>
               <caption className="sr-only">{t('metrics.trend.heatmapTitle')}</caption>
               <thead>
@@ -156,6 +159,7 @@ async function TrendContent({ staff, query }: { staff: StaffContext; query: Metr
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </CardContent>
       </Card>

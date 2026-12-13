@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { HANDOFF_TTL_MS, handoffDescription, parseWidgetFragment, stashWidgetHandoff, takeWidgetHandoff } from '@/ui/widget/handoff';
+import { mayHaveHandoff } from '@/ui/widget/handoff-hint';
 
 // Режим B виджета (план M6, задача 8; решения 11 и 12): загрузчик открывает /{язык}/tickets/new#widget=1&hints=...
 // Подсказки живут только во фрагменте и в sessionStorage вкладки портала, на сервер в адресе не уходят.
@@ -77,4 +78,28 @@ test('описание из ошибки: код и текст, без кода 
   expect(handoffDescription({ errorText: 'Нет доступа' })).toBe('Нет доступа');
   expect(handoffDescription({ errorCode: 'E1' })).toBe('E1');
   expect(handoffDescription({ module: 'orders' })).toBe('');
+});
+
+// Форма нового обращения грузит код режима B отдельным чанком, только когда он может понадобиться (решение 0390, раздел Д):
+// быстрая проверка не должна пропустить ни фрагмент, ни запись, которую оставили вход или выбор организации.
+describe('mayHaveHandoff: нужен ли код режима B', () => {
+  test('фрагмент режима B в адресе', () => {
+    expect(mayHaveHandoff(fragment(hints), null)).toBe(true);
+    expect(mayHaveHandoff('#widget=1', memory())).toBe(true);
+    expect(mayHaveHandoff('#a=b&widget=1', memory())).toBe(true);
+  });
+
+  test('запись, сохранённая на странице входа', () => {
+    const storage = memory();
+    expect(stashWidgetHandoff(storage, fragment(hints), new Date())).toBe(true);
+    expect(mayHaveHandoff('', storage)).toBe(true);
+  });
+
+  test('без фрагмента и записи код не нужен, недоступное хранилище не ломает проверку', () => {
+    expect(mayHaveHandoff('', memory())).toBe(false);
+    expect(mayHaveHandoff('#widget=0', memory())).toBe(false);
+    expect(mayHaveHandoff('#section', null)).toBe(false);
+    const broken = { getItem: () => { throw new Error('denied'); } };
+    expect(mayHaveHandoff('', broken)).toBe(false);
+  });
 });

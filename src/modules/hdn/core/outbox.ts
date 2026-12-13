@@ -11,8 +11,10 @@ import { type MailData, type MailPayload, type MailTemplate, renderMail } from '
 import { type DeliveryEvent, type EmailProvider, getEmailProvider } from '../provider';
 import { MailError } from '../resend';
 import { outbox } from '../schema';
+import { getAppPushSender } from '../app-push';
 import { getTelegramBot, TelegramError } from '../telegram';
 import { recordThreadTx } from './inbound';
+import { unreadCountOfTx } from './notifications';
 import { oncallEmails, shownSupportAddress } from './mail-settings';
 import { isTelegramPayload, telegramNoticeText } from './telegram-text';
 
@@ -32,7 +34,8 @@ const MINUTE = 60_000;
 const CLIENT_REPLY_TEMPLATES = new Set(['ticket_created', 'ticket_reply', 'ticket_status', 'ticket_resolved', 'waiting_reminder', 'unidentified_ack', 'problem_update']);
 
 export type OutboxItem = {
-  channel: 'email' | 'telegram';
+  /** app: событие push в приложении Smartup через сервер Smartup (план MOB1). */
+  channel: 'email' | 'telegram' | 'app';
   recipient: { kind: 'user'; userId: string } | { kind: 'oncall' };
   template: MailTemplate;
   /** Данные шаблона. Ссылка, начинающаяся с "/", получает адрес портала и язык получателя при отправке. */
@@ -48,6 +51,8 @@ export type OutboxItem = {
    * и уходит, только если строка Telegram не отправлена.
    */
   fallbackFor?: string;
+  /** Организация обращения у строки app: по ней в момент отправки находится сервер Smartup (план MOB1). */
+  orgId?: string;
 };
 
 /** Сколько минут запасное письмо ждёт сообщения в Telegram. */
@@ -60,8 +65,12 @@ export async function enqueueTx(tx: Tx, item: OutboxItem): Promise<string> {
   if (item.payload.template !== item.template) throw new Error('очередь: шаблон не совпадает с данными');
   // Идентификатор задаёт приложение: под клиентом строка очереди не читается, RETURNING ей недоступен.
   const outboxId = randomUUID();
-  // В строке Telegram текст ответа сотрудника не хранится: в сообщение он не идёт (FR-NT-15, решение 2 вехи M4b).
-  const payload = item.channel === 'telegram' && 'body' in item.payload ? { ...item.payload, body: '' } : item.payload;
+  if (item.channel === 'app' && (item.recipient.kind !== 'user' || !item.orgId || !item.ticketId)) throw new Error('очередь: событие приложения без человека, организации или обращения');
+  // В строке Telegram и приложения текст ответа сотрудника не хранится: в сообщение он не идёт (FR-NT-15, решение 2
+  // вехи M4b; план MOB1). Строке приложения нужна организация обращения: по ней находится сервер Smartup.
+  const short = item.channel === 'telegram' || item.channel === 'app';
+  const stripped = short && 'body' in item.payload ? { ...item.payload, body: '' } : item.payload;
+  const payload = item.channel === 'app' ? { ...stripped, orgId: item.orgId } : stripped;
   await tx.insert(outbox).values({
     outboxId,
     channel: item.channel,
@@ -218,6 +227,48 @@ async function deliverTelegram(row: Row, run: RunMemo): Promise<Outcome> {
   return { kind: 'sent', externalId: `telegram-${row.outboxId}`, recipient: 'telegram' };
 }
 
+/**
+ * Событие push в приложении Smartup (план MOB1, решение 0410): на адрес сервера Smartup организации, человек назван
+ * своей учётной записью там. Сервер, адрес и секрет берутся в момент отправки: убрали адрес или учётную запись,
+ * строка пропускается. 404 и 410: у человека нет устройства, пропуск. Сбой связи, 429 и 5xx: обычные повторы.
+ */
+const OUTBOX_ACTOR = { type: 'system', job: 'outbox.dispatch' } as const;
+
+async function deliverApp(row: Row, run: RunMemo): Promise<Outcome> {
+  const payload = row.payload as unknown as MailPayload & { orgId?: unknown };
+  if (!row.recipientUserId || typeof payload.orgId !== 'string' || !isTelegramPayload(payload)) return { kind: 'skipped' };
+  const target = await contacts().appPushTarget(row.recipientUserId, payload.orgId);
+  if (!target) return { kind: 'skipped' };
+  const locale = (row.locale ?? 'ru') as Locale;
+  const hubUrl = getEnv().HUB_URL;
+  const notice = telegramNoticeText(payload, locale, hubUrl);
+  const [title = '', body = ''] = notice.text.split('\n');
+  const now = new Date();
+  const result = await getAppPushSender().send({
+    url: target.pushUrl,
+    secret: target.secret,
+    now,
+    event: {
+      id: row.outboxId,
+      event: 'ticket.notice',
+      server: target.serverCode,
+      subject: target.subject,
+      kind: payload.template,
+      ticket: { number: payload.number, title: title.replace(/^SUP-\d+ · /, '') },
+      text: { title, body },
+      locale,
+      unread: await run.unread(row.recipientUserId),
+      // Страница обращения в приложении: токен контекста приложение добавляет само (#ctx=...).
+      url: `${hubUrl}/${locale}/m/report?mode=ticket&n=${payload.number}`,
+      sentAt: now.toISOString(),
+    },
+  });
+  if (result.kind === 'sent') return { kind: 'sent', externalId: `app-${row.outboxId}`, recipient: 'app' };
+  if (result.kind === 'no_device') return { kind: 'skipped' };
+  if (result.kind === 'retry') return { kind: 'error', error: result.status === null ? 'нет ответа' : `код ${result.status}` };
+  return { kind: 'blocked', reason: `код ${result.status}` };
+}
+
 /** Строка диалога канала: отправляет модуль каналов через интерфейс hdc (веха C0). */
 async function deliverThread(row: Row): Promise<Outcome> {
   if (!row.threadId) return { kind: 'skipped' };
@@ -276,6 +327,8 @@ type RunMemo = {
   supportAddress: () => Promise<string | null>;
   oncallEmails: () => Promise<string[]>;
   oncall: () => Promise<OncallSender | null>;
+  /** Число непрочитанных уведомлений портала для значка приложения (план MOB1): после отметок этого запуска. */
+  unread: (userId: string) => Promise<number>;
 };
 
 function runMemo(oncall: OncallSender | null | undefined): RunMemo {
@@ -286,6 +339,8 @@ function runMemo(oncall: OncallSender | null | undefined): RunMemo {
     oncallEmails: once(oncallEmails),
     // Бот и чат дежурных берутся из настроек в момент отправки (решение 8), только если такие строки есть.
     oncall: once(async () => (oncall !== undefined ? oncall : (await import('./oncall')).oncallSender())),
+    // Не запоминается: несколько событий одному человеку в запуске несут растущее число.
+    unread: (userId) => unreadCountOfTx(OUTBOX_ACTOR, userId),
   };
 }
 
@@ -296,6 +351,7 @@ async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise
   if (row.recipientKind === 'thread') return deliverThread(row);
   if (row.recipientKind === 'user' && row.recipientUserId && !(await mailAccessAllowed({ template: row.template, userId: row.recipientUserId, payload: row.payload }))) return { kind: 'skipped' };
   if (row.channel === 'telegram' && row.recipientKind === 'user') return deliverTelegram(row, run);
+  if (row.channel === 'app') return deliverApp(row, run);
   if (row.channel === 'telegram') {
     const oncall = await run.oncall();
     if (!oncall) return { kind: 'skipped' };

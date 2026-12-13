@@ -275,8 +275,8 @@ test('страница обращения: клиентские части в с
   expect(page).not.toMatch(/<Suspense>\s*<KnownProblemBlock/);
 });
 
-test('скелетоны главной, списка обращений и справки: без скриптов и только над своей страницей', () => {
-  const files = [`${PORTAL}/(home)/loading.tsx`, `${PORTAL}/tickets/(list)/loading.tsx`, `${PORTAL}/help/(home)/loading.tsx`];
+test('скелетон справки: без скриптов и только над своей страницей; у главной и обращений скелетонов нет', () => {
+  const files = [`${PORTAL}/help/(home)/loading.tsx`];
   for (const file of files) {
     expect(existsSync(file), file).toBe(true);
     // Заготовка рисуется сервером: новых клиентских скриптов в кабинете нет (бюджет 170 КБ на телефоне).
@@ -285,11 +285,12 @@ test('скелетоны главной, списка обращений и сп
   }
   const views = read(`${PORTAL}/loading-views.tsx`);
   expect(views).not.toMatch(/['"]use client['"]/);
-  expect(views.match(/<LoadingRegion /g)).toHaveLength(3);
-  // У страницы обращения скелетона нет (решение 0470): при первой загрузке он уходил в оболочке, а содержимое
-  // открывалось только после скриптов страницы, и Lighthouse считал главное содержимое на 4 секунде.
-  expect(existsSync(`${PORTAL}/tickets/[number]/loading.tsx`)).toBe(false);
-  expect(views).not.toMatch(/TicketSkeleton/);
+  expect(views.match(/<LoadingRegion /g)).toHaveLength(1);
+  // У главной, списка обращений и обращения скелетонов нет (решение 0470, п. 3 и 9): при первой загрузке скелетон уходил
+  // в оболочке, содержимое открывалось только после скриптов страницы (Lighthouse считал главное содержимое на 4 секунде),
+  // а заготовка другой высоты сдвигала подвал.
+  for (const file of [`${PORTAL}/(home)/loading.tsx`, `${PORTAL}/tickets/(list)/loading.tsx`, `${PORTAL}/tickets/[number]/loading.tsx`]) expect(existsSync(file), file).toBe(false);
+  expect(views).not.toMatch(/HomeSkeleton|TicketsSkeleton|TicketSkeleton/);
   // Граница загрузки выше страницы с кодом 404 сделала бы её ответ 200: на уровне кабинета, списка обращений и справки
   // скелетонов нет, страницы под ними стоят в своих группах маршрутов.
   for (const dir of [PORTAL, `${PORTAL}/tickets`, `${PORTAL}/help`]) expect(existsSync(`${dir}/loading.tsx`), dir).toBe(false);
@@ -300,6 +301,14 @@ test('скелетоны главной, списка обращений и сп
   const layout = read(`${PORTAL}/tickets/[number]/layout.tsx`);
   expect(layout).toMatch(/ticketPageExists\(client, /);
   expect(layout).toMatch(/notFound\(\)/);
+});
+
+test('пункты меню кабинета показывают полосу ожидания перехода вместо скелетона (решение 0470, п. 9)', () => {
+  for (const file of ['src/ui/shell/client/TopNav.tsx', 'src/ui/shell/client/BottomNav.tsx']) {
+    const nav = read(file);
+    // Полоса стоит внутри каждой ссылки меню (useLinkStatus читает ближайшую ссылку): в шапке, строке и нижнем меню.
+    expect(nav.match(/<LinkPending \/>\s*<\/Link>/g)?.length, file).toBe(file.endsWith('TopNav.tsx') ? 2 : 1);
+  }
 });
 
 // --- Подвал кабинета ---

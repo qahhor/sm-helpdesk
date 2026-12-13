@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
-import { dbRows } from './helpers/db';
+import { dbRows, resetVisitorSessionLimit } from './helpers/db';
 import { dropKbSections, indexed, kbArticle, type KbSection, kbSection, paragraph, runMark, table } from './helpers/kb-reader';
 
 // Сценарии, которые раньше шли только на ноутбуке, на телефоне 360 px (план EXT1-1, задача 2; EXT1 раздел 4, A-2):
@@ -55,6 +55,7 @@ test('чат на сайте на телефоне: начало, ответ б�
   await inWindow(page, page.getByRole('button', { name: 'Начать чат' }), 'кнопка "Начать чат"');
   await page.getByLabel('Как к вам обращаться').fill(`Посетитель ${topic}`);
   await page.getByLabel('Телефон').fill('+998 90 765 43 21');
+  await resetVisitorSessionLimit();
   await page.getByRole('button', { name: 'Начать чат' }).click();
   await page.getByLabel('Ваш вопрос').fill(topic);
   await page.getByRole('button', { name: 'Отправить' }).click();

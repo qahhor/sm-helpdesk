@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
-import { dbRows } from './helpers/db';
+import { dbRows, resetVisitorSessionLimit } from './helpers/db';
 import { blockThirdPartyCookies, enableChatForCompany, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // Веха C7, поток Д (план C7, пункт 1; решение 0277): сообщение чата во время сбоя портала не теряется и не
@@ -131,6 +131,7 @@ test('C7: чат на сайте во время сбоя - "Не отправл
   await page.goto('/ru/embed/site-chat');
   await page.getByLabel('Как к вам обращаться').fill(`Посетитель ${stamp}`);
   await page.getByLabel('Телефон').fill('+998 90 765 43 21');
+  await resetVisitorSessionLimit();
   await page.getByRole('button', { name: 'Начать чат' }).click();
   // Сразу к сотруднику: сообщение после передачи пишется в обращение посетителя.
   await page.getByTestId('site-chat-need-staff').click();

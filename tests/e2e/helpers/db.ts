@@ -59,3 +59,10 @@ export async function settleTicket(number: number): Promise<void> {
     last = now;
   }
 }
+
+/**
+ * Предел начала чата на сайте: 3 разговора в час с одного адреса (RATE_RULES.visitorSessionPerIp), а все тесты идут с
+ * одного адреса. Тестов, которые начинают такой чат, в прогоне больше трёх (chat-c4, chat-outage-c7, phone-flows,
+ * chat-phone), поэтому каждый снимает счётчик перед "Начать чат" (RD1 А5, решение 0402).
+ */
+export const resetVisitorSessionLimit = () => dbRows(`delete from hdc_rate_limits where code like 'visitor-session:ip:%'`);

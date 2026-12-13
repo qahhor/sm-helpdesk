@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, type Frame, type Page, test } from '@playwright/test';
-import { dbRows } from './helpers/db';
+import { dbRows, resetVisitorSessionLimit } from './helpers/db';
 import { indexed, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { storageStateOf } from './helpers/staff';
 import { blockThirdPartyCookies, enableChatForCompany, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
@@ -107,6 +107,7 @@ test('чат на сайте с телефона: имя и телефон, от
 
     await chat.getByLabel('Как к вам обращаться').fill(visitor);
     await chat.getByLabel('Телефон').fill('+998 90 111 22 33');
+    await resetVisitorSessionLimit();
     await chat.getByRole('button', { name: 'Начать чат' }).tap();
     await chat.getByLabel('Ваш вопрос').fill(topic);
     await chat.getByRole('button', { name: 'Отправить' }).tap();

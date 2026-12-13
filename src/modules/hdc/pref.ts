@@ -38,6 +38,13 @@ export const AUDIT_ACTIONS = [
   'org.contract_end_set',
   // Чат с поддержкой включён или выключен организации (решение 0304): было и стало.
   'org.chat_changed',
+  // Привязка организации к установке биллинга Smartup поставлена или снята (план INT1, решение 0433). Денег нет.
+  'org.billing_linked',
+  'org.billing_unlinked',
+  // Сотрудник привязан к HRM Verifix или отвязан; показатели месяца отправлены в Verifix (план INT1, решение 0436).
+  'hrm.linked',
+  'hrm.unlinked',
+  'hrm.kpi_exported',
   'org.smartup_saved',
   'member.joined',
   'member.role_changed',
@@ -534,6 +541,8 @@ export const RATE_RULES = {
   trackerWebhookPerIp: { limit: 600, windowSec: 60 },
   /** Выгрузка показателей в CSV (веха M8, решение 16): 20 в час на сотрудника. Каждая выгрузка читает до 50 тысяч обращений. */
   metricsExportPerUser: { limit: 20, windowSec: 3600 },
+  /** Поиск установки и обновление снимка биллинга Smartup (план INT1, решение 0433): каждый вызов идёт в Smartup. */
+  billingLookupPerUser: { limit: 60, windowSec: 600 },
   /** Выгрузка журнала аудита: 10 в час на администратора (аудит удобства 06.12.2026, А6). */
   auditExportPerUser: { limit: 10, windowSec: 3600 },
   /** Выгрузка статьи или раздела базы знаний (K7, решение 0253): 30 в час на пользователя, каждая занимает очередь export. */

@@ -7,9 +7,10 @@ import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
-type Source = 'notion' | 'markdown' | 'docx' | 'site';
-const sources: Source[] = ['notion', 'markdown', 'docx', 'site'];
-const accept = { notion: '.zip', markdown: '.md,.markdown', docx: '.docx' };
+type Source = 'notion' | 'markdown' | 'docx' | 'openapi' | 'site';
+const sources: Source[] = ['notion', 'markdown', 'docx', 'openapi', 'site'];
+// DOC1-3 (решение 0490): спецификация OpenAPI в черновики API-справочника.
+const accept = { notion: '.zip', markdown: '.md,.markdown', docx: '.docx', openapi: '.json,.yaml,.yml' };
 
 export function ImportForm({ labels, locale, children }: {
   labels: { source: string; sources: Record<Source, string>; upload: string; urlLabel: string; urlHint: string; start: string; starting: string };

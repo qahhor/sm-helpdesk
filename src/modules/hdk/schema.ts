@@ -994,7 +994,7 @@ export const kbExports = pgTable('hdk_exports', {
 export const kbImportRuns = pgTable('hdk_import_runs', {
   runId: uuid('run_id').primaryKey().default(sql`uuidv7()`),
   spaceId: uuid('space_id').notNull(),
-  source: text('source').$type<'notion' | 'markdown' | 'docx' | 'site'>().notNull(),
+  source: text('source').$type<'notion' | 'markdown' | 'docx' | 'openapi' | 'site'>().notNull(),
   locale: text('locale').$type<Locale>().notNull(),
   startedBy: text('started_by').notNull().default(sql`app.user_id()`),
   status: text('status').$type<'queued' | 'running' | 'completed' | 'partial' | 'failed'>().notNull().default('queued'),

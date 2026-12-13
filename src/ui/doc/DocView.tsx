@@ -1,6 +1,6 @@
 import { Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { headingAnchors, legacyHeadingAnchor, videoPageUrl } from '@/modules/hdk/api/doc-rules';
+import { type CodeLanguage, headingAnchors, legacyHeadingAnchor, videoPageUrl } from '@/modules/hdk/api/doc-rules';
 import type {
   ArticleLinkNode,
   Block,
@@ -22,6 +22,7 @@ import type {
 } from '@/modules/hdk/doc-schema';
 import type { ReusableBlockNode } from '@/modules/hdk/reusable-node';
 import { cn } from '@/ui/cn';
+import { CodeCopy } from './CodeCopy';
 import { DocTabs } from './DocTabs';
 import { HeadingLink } from './HeadingLink';
 import { PAGE_IDS, visibleBlocks } from './outline';
@@ -62,7 +63,12 @@ export type DocViewLabels = {
   /** Веха K1: заставка повторно используемого блока в предпросмотре сотрудника. */
   reusable?: string;
   reusableOpen?: string;
+  /** DOC1-1 (решение 0490): кнопка "Скопировать" и названия языков кода. Без них код рисуется без шапки. */
+  code?: DocCodeLabels;
 };
+
+/** Подписи блока кода (DOC1-1): из messages, пространство docCode. */
+export type DocCodeLabels = { copy: string; copied: string; languages: Record<CodeLanguage, string> };
 
 /** Видимая читателю статья по номеру из ссылки; не видна: null. */
 export type DocArticleLinks = (articleNumber: number) => { title: string; href: string } | null;
@@ -258,11 +264,31 @@ function Table({ node, ctx }: { node: TableNode; ctx: Ctx }) {
   );
 }
 
-function CodeBlock({ node }: { node: CodeBlockNode }) {
+function CodeBlock({ node, ctx }: { node: CodeBlockNode; ctx: Ctx }) {
+  const text = node.content?.[0]?.text ?? '';
+  const { language, title } = node.attrs;
+  const labels = ctx.labels.code;
+  // Без подписей кнопки (печать, ответ AI, предпросмотр без них) код рисуется как до DOC1.
+  if (!labels) {
+    return (
+      <pre data-block={node.attrs.id} data-language={language} className="overflow-x-auto rounded-control border border-border bg-card-soft p-3 text-sm">
+        <code>{text}</code>
+      </pre>
+    );
+  }
+  // DOC1-1 (решение 0490): шапка с подписью (имя файла, путь метода), названием языка и кнопкой "Скопировать".
   return (
-    <pre data-block={node.attrs.id} className="overflow-x-auto rounded-control border border-border bg-card-soft p-3 text-sm">
-      <code>{node.content?.[0]?.text ?? ''}</code>
-    </pre>
+    <div data-block={node.attrs.id} data-language={language} className="flex min-w-0 flex-col overflow-hidden rounded-control border border-border bg-card-soft">
+      <div className="flex min-h-control-small items-center gap-2 border-b border-border ps-3 text-xs text-muted-foreground">
+        {title && <span className="min-w-0 truncate font-semibold text-foreground">{title}</span>}
+        {language && <span className="shrink-0">{labels.languages[language]}</span>}
+        <span className="ms-auto" />
+        <CodeCopy text={text} label={labels.copy} copied={labels.copied} />
+      </div>
+      <pre className="overflow-x-auto p-3 text-sm">
+        <code>{text}</code>
+      </pre>
+    </div>
   );
 }
 
@@ -406,7 +432,7 @@ function BlockView({ block, ctx }: { block: Exclude<Block, StepNode>; ctx: Ctx }
     case 'image':
       return <ImageBlock node={block} ctx={ctx} />;
     case 'codeBlock':
-      return <CodeBlock node={block} />;
+      return <CodeBlock node={block} ctx={ctx} />;
     case 'details':
       return <Details node={block} ctx={ctx} />;
     case 'tabs':

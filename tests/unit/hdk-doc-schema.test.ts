@@ -156,7 +156,15 @@ describe('новые блоки K1', () => {
     expect(parseSolutionDoc(doc(code)).blocks[0]).toEqual(code);
     expect(parseSolutionDoc(doc({ type: 'codeBlock', attrs: { id: 'code0000001' } })).blocks).toHaveLength(1);
     rejected(doc({ ...code, content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }] }] }));
-    rejected(doc({ ...code, attrs: { id: 'code0000001', language: 'sql' } }));
+    // DOC1-1 (решение 0490): язык из закрытого списка и подпись; чужой язык и длинная подпись отклоняются.
+    const titled = { ...code, attrs: { id: 'code0000001', language: 'sql', title: 'report.sql' } };
+    expect(parseSolutionDoc(doc(titled)).blocks[0]).toEqual(titled);
+    expect(parseSolutionDoc(doc({ ...code, attrs: { id: 'code0000001', language: 'bsl' } })).blocks[0]).toMatchObject({ attrs: { language: 'bsl' } });
+    rejected(doc({ ...code, attrs: { id: 'code0000001', language: 'cobol' } }));
+    rejected(doc({ ...code, attrs: { id: 'code0000001', title: 'x'.repeat(121) } }));
+    rejected(doc({ ...code, attrs: { id: 'code0000001', title: 'a\u202eb' } }));
+    rejected(doc({ ...code, attrs: { id: 'code0000001', language: null } }));
+    rejected(doc({ ...code, attrs: { id: 'code0000001', theme: 'dark' } }));
     rejected(doc({ ...code, content: [{ type: 'hardBreak' }] }));
     rejected(doc({ ...code, content: [{ type: 'text', text: 'x'.repeat(20_001) }] }));
   });

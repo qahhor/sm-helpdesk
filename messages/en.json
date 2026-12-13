@@ -7914,7 +7914,11 @@
         "columns": "Columns",
         "addTab": "Add tab",
         "removeTab": "Remove tab",
-        "tabTitle": "Tab title"
+        "tabTitle": "Tab title",
+        "codeSettings": "Code language and caption",
+        "codeLanguagePrompt": "Code language, one of: {languages}. An empty value removes the language.",
+        "codeTitlePrompt": "Code caption, up to 120 characters: a file name or a method path, for example order.json or POST /api/orders. The caption is not translated. An empty caption removes it.",
+        "codeLanguageInvalid": "This language is not in the list, the language and caption are unchanged"
       },
       "paste": {
         "dropped": "Images not inserted: {count}. Upload them as files.",
@@ -8356,7 +8360,8 @@
           "notion": "Notion export (ZIP)",
           "markdown": "Markdown",
           "docx": "DOCX",
-          "site": "Website pages"
+          "site": "Website pages",
+          "openapi": "OpenAPI specification (JSON or YAML)"
         },
         "languages": {
           "ru": "Russian",
@@ -8420,7 +8425,37 @@
           "image_import_failed": "Could not queue the image for scanning. Retry processing.",
           "link_unresolved": "A link could not be matched.",
           "redirect_path_unavailable": "Redirecting this address requires configuration on the old site.",
-          "other": "Some content was simplified or skipped."
+          "other": "Some content was simplified or skipped.",
+          "openapi_invalid": "The file does not look like an OpenAPI 3.0 or 3.1 specification.",
+          "openapi_operation_limit": "More than 200 methods, the first 200 were imported.",
+          "openapi_secret_masked": "Key and password values in examples were replaced with ***.",
+          "openapi_example_truncated": "A long example was shortened to 4000 characters.",
+          "openapi_external_ref": "Links to external specification files are not loaded."
+        },
+        "openapi": {
+          "overview": "overview",
+          "version": "API version",
+          "servers": "Server addresses",
+          "auth": "API sign-in",
+          "other": "Other methods",
+          "deprecated": "deprecated",
+          "parameters": "Parameters",
+          "request": "Request",
+          "responses": "Responses",
+          "name": "Name",
+          "place": "Passed in",
+          "type": "Type",
+          "required": "Required",
+          "description": "Description",
+          "code": "Code",
+          "yes": "yes",
+          "no": "no",
+          "places": {
+            "path": "path",
+            "query": "query string",
+            "header": "header",
+            "cookie": "cookie"
+          }
         }
       },
       "links": {
@@ -9790,6 +9825,11 @@
     "nav": "Help sections",
     "site": {
       "lead": "Guides and answers for {name}."
+    },
+    "pager": {
+      "nav": "Section articles in order",
+      "prev": "Previous",
+      "next": "Next"
     }
   },
   "kbFeedback": {
@@ -10027,6 +10067,26 @@
     "calls": {
       "missedTitle": "Missed call",
       "missedBody": "You called Smartup support at {time}, but we could not answer in time. We will call you back during working hours."
+    }
+  },
+  "docCode": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "languages": {
+      "text": "Text",
+      "bash": "Bash",
+      "http": "HTTP",
+      "json": "JSON",
+      "xml": "XML",
+      "yaml": "YAML",
+      "sql": "SQL",
+      "javascript": "JavaScript",
+      "typescript": "TypeScript",
+      "python": "Python",
+      "php": "PHP",
+      "csharp": "C#",
+      "java": "Java",
+      "bsl": "1C"
     }
   }
 }

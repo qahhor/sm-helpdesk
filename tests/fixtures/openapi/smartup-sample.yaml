@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: Smartup API (образец)
+  version: "1.4"
+  description: |
+    Образец спецификации для проверки импорта API-справочника.
+
+    Методы и поля вымышлены.
+servers:
+  - url: https://api.example.test/v1
+tags:
+  - name: Заказы
+    description: Создание и чтение заказов торговых представителей.
+  - name: Клиенты
+paths:
+  /orders:
+    post:
+      tags: [Заказы]
+      summary: Создать заказ
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderInput'
+      responses:
+        '201':
+          description: Заказ создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Неверные данные
+  /orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        description: Номер заказа
+        schema: { type: integer }
+    get:
+      tags: [Заказы]
+      summary: Заказ по номеру
+      parameters:
+        - name: expand
+          in: query
+          schema: { type: array, items: { type: string } }
+      responses:
+        '200':
+          description: Заказ
+          content:
+            application/json:
+              example: { id: 42, status: shipped, api_key: "sk-live-123" }
+    delete:
+      tags: [Заказы]
+      deprecated: true
+      summary: Удалить заказ
+      responses:
+        '204': { description: Удалён }
+  /clients:
+    get:
+      tags: [Клиенты]
+      summary: Список клиентов
+      responses:
+        '200':
+          description: Клиенты
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Client' }
+  /ping:
+    get:
+      summary: Проверка связи
+      responses:
+        '200': { description: OK }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, description: Токен доступа }
+  schemas:
+    OrderInput:
+      type: object
+      properties:
+        client_id: { type: integer }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/Line' }
+    Line:
+      type: object
+      properties:
+        product_id: { type: integer }
+        quantity: { type: number }
+    Order:
+      allOf:
+        - $ref: '#/components/schemas/OrderInput'
+        - type: object
+          properties:
+            id: { type: integer }
+            created_on: { type: string, format: date-time }
+    Client:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        parent: { $ref: '#/components/schemas/Client' }

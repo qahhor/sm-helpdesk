@@ -9,6 +9,7 @@ import { Card } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
 import { DocView } from '@/ui/doc/DocView';
+import { docCodeLabels } from '@/ui/doc/code-labels';
 import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.solutions.preview.title');
@@ -74,6 +75,8 @@ export default async function SolutionPreviewPage({ params, searchParams }: { pa
               step: (n) => s('view.step', { n }),
               video: kbBlocks('view.video'),
               videoPlay: kbBlocks('view.videoPlay'),
+              // Предпросмотр как у читателя: шапка кода с языком и кнопкой "Скопировать" (DOC1-1).
+              code: await docCodeLabels(),
             }}
             imageSrc={(fileId) => `${filePath}/${fileId}`}
             // Страница статьи: политика пускает кадр видео, он загружается по нажатию (решение 0209).

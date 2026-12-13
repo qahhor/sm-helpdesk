@@ -264,15 +264,15 @@ test('область загрузки: объявляется словами, з
   expect(html(<LoadingRegion label="x">y</LoadingRegion>)).not.toContain('data-wide');
 });
 
-test('страница обращения: клиентские части в своих границах Suspense, оживают отдельными задачами (решение 0470, п. 8)', () => {
+test('страница обращения: чат и живое обновление в своих границах Suspense, действия и форма ответа вне их (решение 0470, п. 8)', () => {
   const page = read(`${PORTAL}/tickets/[number]/page.tsx`);
-  for (const part of ['PortalChatBar', 'LiveRefresh', 'TicketActions', 'ReplyForm']) {
-    expect(page, part).toMatch(new RegExp(`<Suspense>\\s*<${part}[\\s>]`));
-  }
+  for (const part of ['PortalChatBar', 'LiveRefresh']) expect(page, part).toMatch(new RegExp(`<Suspense>\\s*<${part}[\\s>]`));
   // Заглушек нет: у частей нет своих запросов, сервер рисует их сразу, и вёрстка не сдвигается.
   expect(page).not.toMatch(/<Suspense fallback/);
-  // Блок известной проблемы читает базу: в границе он пришёл бы позже и сдвинул страницу, поэтому он вне границ.
-  expect(page).not.toMatch(/<Suspense>\s*<KnownProblemBlock/);
+  // Серверные действия с параметрами сервер шифрует асинхронно: в границе действия и форма ответа пришли бы отдельной
+  // частью ответа после подвала (CLS 0,106). Блок известной проблемы читает базу: в границе он тоже пришёл бы позже.
+  for (const part of ['TicketActions', 'ReplyForm', 'KnownProblemBlock']) expect(page, part).not.toMatch(new RegExp(`<Suspense>\\s*<${part}[\\s>]`));
+  expect(page.match(/<Suspense>/g)).toHaveLength(2);
 });
 
 test('скелетон справки: без скриптов и только над своей страницей; у главной и обращений скелетонов нет', () => {

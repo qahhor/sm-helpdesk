@@ -118,3 +118,14 @@ test('обращение без скелетона: строка списка о
   await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${number}$`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Не проводится накладная');
 });
+
+// Решение 0470, п. 8 и 9: страницы кабинета из замера Lighthouse приходят целиком в первом ответе. Отложенная часть
+// (граница Suspense, которая дошла позже оболочки) рисовалась после подвала и сдвигала его (CLS 0,106 у обращения).
+test('страницы кабинета приходят без отложенных частей', async ({ page, browser }) => {
+  const number = await createClientTicket(browser);
+  for (const path of ['/ru', '/ru/tickets', '/ru/tickets/new', `/ru/tickets/SUP-${number}`, '/ru/ideas']) {
+    const html = await (await page.request.get(path)).text();
+    expect(html, path).toContain('data-testid="client-footer"');
+    expect(html.match(/<!--\$\?-->/g) ?? [], path).toEqual([]);
+  }
+});

@@ -62,7 +62,9 @@ test('обезличивание учётной записи: только ад�
   expect(JSON.stringify(rows[0])).not.toContain(before.email);
   expect(JSON.stringify(rows[0])).not.toContain(before.name);
   // Снимок имени автора в идеях получает то же обезличенное имя.
-  await pools.root.query(`insert into hdi_ideas (org_id, author_id, author_name, original_locale, status) values ($1, $2, $3, 'ru', 'pending_review')`, [f.orgA.orgId, f.aUser.userId, before.name]);
+  const idea = (await pools.root.query(`insert into hdi_ideas (org_id, author_id, author_name, original_locale, status) values ($1, $2, $3, 'ru', 'pending_review') returning idea_id`, [f.orgA.orgId, f.aUser.userId, before.name])).rows[0].idea_id;
+  // И снимок имени в его комментариях к идеям (MR10, решение 0505, миграция 0502).
+  await pools.root.query(`insert into hdi_comments (idea_id, org_id, author_id, author_name, body, status, is_official) values ($1, $2, $3, $4, 'Нужна выгрузка', 'published', false)`, [idea, f.orgA.orgId, f.aUser.userId, before.name]);
   await expect(anonymizeIdeaAuthor(staffCtx(f.care), { userId: f.aUser.userId, name: after.name })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(anonymizeIdeaAuthor(admin, { userId: f.aUser.userId, name: 'Настоящее Имя' })).rejects.toMatchObject({ code: 'invalid_input' });
   // Имя правильного вида, но не имя этой учётной записи: снимок не меняется.
@@ -80,12 +82,22 @@ test('обезличивание учётной записи: только ад�
     await pools.root.query(`alter table hdc_audit_log drop constraint w7_block`);
   }
   expect((await pools.root.query(`select author_name from hdi_ideas where author_id = $1`, [f.aUser.userId])).rows.map((r) => r.author_name)).toEqual([before.name]);
-  expect(await anonymizeIdeaAuthor(admin, { userId: f.aUser.userId, name: after.name })).toEqual({ ideas: 1 });
+  expect(await anonymizeIdeaAuthor(admin, { userId: f.aUser.userId, name: after.name })).toEqual({ ideas: 1, comments: 1 });
   expect((await pools.root.query(`select author_name from hdi_ideas where author_id = $1`, [f.aUser.userId])).rows.map((r) => r.author_name)).toEqual([after.name]);
+  expect((await pools.root.query(`select author_name from hdi_comments where author_id = $1`, [f.aUser.userId])).rows.map((r) => r.author_name)).toEqual([after.name]);
   // Запись журнала: от имени системы, с числом идей, без имён. Повтор ничего не меняет и не пишет.
-  expect(await anonymizeIdeaAuthor(admin, { userId: f.aUser.userId, name: after.name })).toEqual({ ideas: 0 });
+  expect(await anonymizeIdeaAuthor(admin, { userId: f.aUser.userId, name: after.name })).toEqual({ ideas: 0, comments: 0 });
   const ideaRows = await audit('user.ideas_anonymized');
-  expect(ideaRows).toEqual([expect.objectContaining({ actor_id: null, object_id: f.aUser.userId, diff: { ideas: 1 } })]);
+  expect(ideaRows).toEqual([expect.objectContaining({ actor_id: null, object_id: f.aUser.userId, diff: { ideas: 1, comments: 1 } })]);
+  // База меняет снимок имени в комментарии только системе и только на нынешнее имя учётной записи.
+  const c = await pools.root.connect();
+  try {
+    await c.query(`begin; select set_config('app.actor_type', 'system', true)`);
+    await expect(c.query(`update hdi_comments set author_name = 'Другое имя' where author_id = $1`, [f.aUser.userId])).rejects.toThrow('имя автора');
+  } finally {
+    await c.query('rollback');
+    c.release();
+  }
   expect(JSON.stringify(ideaRows)).not.toContain(before.name);
   // Повтор ничего не меняет и второй записи не пишет.
   await anonymizeAccount(admin, { userId: f.aUser.userId });

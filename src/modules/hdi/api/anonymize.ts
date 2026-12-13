@@ -7,7 +7,7 @@ import { writeAudit } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { anonymizedAccountName } from '@/modules/hdu/api/accounts';
 import { HdiError } from '../error';
-import { ideas } from '../schema';
+import { ideaComments, ideas } from '../schema';
 
 // Модуль hdi, слой api: имя автора идей обезличенной учётной записи (ТЗ 14.6; волна 7, T2; решение 0162). Идея хранит
 // имя автора снимком при подаче (решение 7 плана M7): после обезличивания учётной записи снимок заменяется тем же
@@ -22,7 +22,7 @@ import { ideas } from '../schema';
 const SYSTEM: SystemActor = { type: 'system', job: 'identity.anonymize' };
 const input = z.strictObject({ userId: z.uuid(), name: z.string().regex(/^#[0-9a-f]{8}$/) });
 
-export async function anonymizeIdeaAuthor(ctx: StaffContext, raw: unknown): Promise<{ ideas: number }> {
+export async function anonymizeIdeaAuthor(ctx: StaffContext, raw: unknown): Promise<{ ideas: number; comments: number }> {
   if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdiError('forbidden');
   const parsed = input.safeParse(raw);
   if (!parsed.success) throw new HdiError('invalid_input');
@@ -34,8 +34,15 @@ export async function anonymizeIdeaAuthor(ctx: StaffContext, raw: unknown): Prom
       .set({ authorName: name })
       .where(and(eq(ideas.authorId, userId), ne(ideas.authorName, name)))
       .returning({ ideaId: ideas.ideaId });
-    if (changed.length > 0) await writeAudit(tx, { action: 'user.ideas_anonymized', objectType: 'user', objectId: userId, diff: { ideas: changed.length } });
-    return changed;
+    const comments = await tx
+      .update(ideaComments)
+      .set({ authorName: name })
+      .where(and(eq(ideaComments.authorId, userId), ne(ideaComments.authorName, name)))
+      .returning({ commentId: ideaComments.commentId });
+    if (changed.length + comments.length > 0) {
+      await writeAudit(tx, { action: 'user.ideas_anonymized', objectType: 'user', objectId: userId, diff: { ideas: changed.length, comments: comments.length } });
+    }
+    return { ideas: changed.length, comments: comments.length };
   });
-  return { ideas: rows.length };
+  return rows;
 }

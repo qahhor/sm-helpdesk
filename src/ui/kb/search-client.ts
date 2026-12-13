@@ -36,7 +36,8 @@ export type KbSuggestion = { number: number; slug: string; title: string };
 /** Блок статьи в ответе: номер статьи (null у фрагмента для AI, у него нет страницы) и сам блок документа. */
 export type KbAnswerBlock = { article: number | null; block: { type: string; attrs: { id: string } & Record<string, unknown> } & Record<string, unknown> };
 
-export type KbSearchPayload = { articles: KbCard[]; logId: string | null };
+/** answer: будет ли ответ AI на этот запрос вообще (решение 0470); прежний маршрут без поля считается "будет". */
+export type KbSearchPayload = { articles: KbCard[]; logId: string | null; answer: boolean };
 export type KbAskPayload = { status: 'pending'; answerId: string; pollToken: string } | { status: 'no_answer' | 'limited' | 'bot_check'; articles: KbCard[] };
 export type KbAnswerPayload =
   | { status: 'pending' }
@@ -73,7 +74,7 @@ export function readSearchPayload(json: unknown): KbSearchPayload | null {
   if (!isObject(json)) return null;
   const articles = cardsOf(json.articles);
   if (!articles || !('logId' in json)) return null;
-  return { articles, logId: isString(json.logId) ? json.logId : null };
+  return { articles, logId: isString(json.logId) ? json.logId : null, answer: json.answer !== false };
 }
 
 /** Ответ GET /api/kb/search в режиме подсказок: номер, slug и заголовок. */

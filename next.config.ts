@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
     ],
   },
   poweredByHeader: false,
+  htmlLimitedBots: /.*/,
   images: { unoptimized: true },
   // Заголовки безопасности для каждого ответа: страницы, /api, файлы. Страницы виджета /{язык}/embed получают
   // статическую политику без frame-ancestors (план M6, задача 3). Политику CSP с одноразовым кодом ставит src/proxy.ts.

@@ -1,6 +1,7 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { createClientTicket } from './helpers/tickets';
 
 // Состояния кабинета клиента (ТЗ 8.5; план U1, решение 10; решение 0306): "нет сети" без потери введённого текста и
 // скелетоны загрузки при переходе между страницами.
@@ -80,3 +81,22 @@ for (const [name, link, pattern, heading] of [
     await expect(loading).toHaveCount(0);
     if (heading) await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
   });
+
+// Решение 0470: у страницы обращения скелетона нет (он задерживал главное содержимое первой загрузки до конца скриптов).
+// Пока обращение открывается переходом, нажатая строка списка показывает полосу ожидания.
+test('обращение без скелетона: строка списка отвечает на нажатие, пока обращение открывается', async ({ page, browser }) => {
+  const number = await createClientTicket(browser);
+  await page.goto('/ru/tickets');
+  await page.waitForLoadState('networkidle');
+  let done = () => {};
+  await slowNavigation(page, new RegExp(`/ru/tickets/SUP-${number}\\?_rsc=`), new Promise<void>((resolve) => (done = resolve)));
+  const row = page.locator(`main a[href$="/tickets/SUP-${number}"]`).first();
+  const hint = row.locator('[data-link-pending]');
+  await expect(hint).toHaveAttribute('data-link-pending', 'idle');
+  await row.click();
+  await expect(hint).toHaveAttribute('data-link-pending', 'pending');
+  await expect(page.locator('main [data-loading]')).toHaveCount(0);
+  done();
+  await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${number}$`));
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Не проводится накладная');
+});

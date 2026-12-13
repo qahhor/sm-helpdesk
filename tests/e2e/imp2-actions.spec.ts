@@ -98,6 +98,25 @@ test('смена статуса: "Отменить" в течение 8 с, де
   expect((await dbRows<{ status: string }>(`select status from hdt_tickets where number = $1`, [number]))[0]?.status).toBe('in_progress');
 });
 
+test('итог "Обращение у вас" переживает живое обновление сразу после действия и уходит при возврате (RD1 А5)', async ({ page, browser }) => {
+  const number = await openTicket(browser, page, 'RD1: итог и живое обновление');
+  await main(page).getByRole('button', { name: 'Взять себе' }).click();
+  await expect(main(page).locator('[data-early-notice]')).toHaveCount(0);
+  const taken = main(page).getByRole('status').filter({ hasText: 'Обращение у вас' });
+  await expect(taken).toHaveCount(1);
+  // Обращение меняется вскоре после итога (клиент написал, фоновая задача): страница перечитывается по сигналу потока.
+  const refreshed = page.waitForResponse((r) => r.url().includes(`/agent/tickets/SUP-${number}`) && Boolean(r.request().headers()['rsc']));
+  await dbRows(`select pg_notify('hub_tickets', 't:' || ticket_id::text || ':a') from hdt_tickets where number = $1`, [number]);
+  await (await refreshed).finished();
+  await page.waitForTimeout(500);
+  await expect(taken).toHaveCount(1);
+  // Ушёл и вернулся: итог второй раз не показывается.
+  await page.goto('/ru/agent/queues');
+  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  await expect(main(page).locator('[data-assignee]')).toContainText(staffAccount('l1').name);
+  await expect(taken).toHaveCount(0);
+});
+
 test('обращение уже взял другой: вместо итога сообщение об ошибке с именем коллеги', async ({ page, browser }) => {
   const number = await openTicket(browser, page, 'IMP2: уже взял другой');
   const care = await userIdOf('care');

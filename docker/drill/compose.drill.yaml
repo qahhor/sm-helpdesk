@@ -1,0 +1,22 @@
+# Учебный стенд на машине разработчика (план RD1, шаг А6; docker/drill/drill.sh). Надстройка над compose.prod.yaml:
+# без Cloudflare перед Caddy, без ClamAV, TEI и печати PDF; файлы и письма в томе (FILE_STORAGE=local и
+# MAIL_TRANSPORT=file разрешены только для localhost). Ограничения контейнеров остаются как в production.
+services:
+  caddy:
+    environment:
+      TRUSTED_PROXIES: 0.0.0.0/0 ::/0
+  web:
+    volumes: ['files:/data']
+  worker:
+    volumes: ['files:/data']
+    depends_on: !override
+      postgres: { condition: service_healthy }
+  # Владелец каталога файлов: процессы портала работают от 1001 и пишут только в /data.
+  files-init:
+    image: ${HUB_IMAGE}
+    user: '0:0'
+    command: ['sh', '-c', 'mkdir -p /data/mail /data/attachments && chown -R 1001:1001 /data']
+    volumes: ['files:/data']
+    profiles: ['tools']
+volumes:
+  files: {}

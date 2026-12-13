@@ -48,6 +48,9 @@ test('home by layout 18.9: one search field, sections, popular, what is new, ask
   const article = await kbArticle({ title: `Как создать заказ с телефона ${mark}`, section });
   // Популярное: просмотров за 30 полных дней у статьи теста больше, чем у любой другой статьи базы тестов. Вчера:
   // сегодняшние просмотры не считаются (решение 0327).
+  // Такие же просмотры статей прошлых прогонов ещё в окне 30 дней: равные числа делили бы первое место, и после
+  // полуночи статья теста выпадала из списка (сигнал треда VC1, 13.12.2026). Убираются до вставки своих.
+  await dbRows(`delete from hdk_article_views where count = 2000000000 and article_id <> $1`, [article.articleId]);
   await dbRows(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', current_date - 1, 2000000000)`, [article.articleId]);
   // Что нового: два выпуска позже любых других в базе тестов.
   const versions = [`97.${randomInt(100, 1000)}.${randomInt(1000, 10000)}`, `97.${randomInt(100, 1000)}.${randomInt(1000, 10000)}`];
@@ -167,7 +170,9 @@ test('reduced motion: Tez does not move while thinking', async ({ page }) => {
   const mark = letters();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await withOwnAddress(page);
-  await page.route((url) => url.pathname === '/api/kb/search', async (route) => {
+  // Выдачу поиска рисует сервер (LH1, решение 0470), из браузера идёт только ответ AI: "Думает" держится, пока он ждёт.
+  // Без задержки /api/kb/answer состояние сменялось между двумя проверками ниже (RD1 А5, решение 0402).
+  await page.route((url) => url.pathname === '/api/kb/search' || url.pathname === '/api/kb/answer', async (route) => {
     await new Promise((done) => setTimeout(done, 3000));
     await route.continue();
   });

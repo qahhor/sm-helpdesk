@@ -59,3 +59,17 @@ export async function settleTicket(number: number): Promise<void> {
     last = now;
   }
 }
+
+/**
+ * Предел начала чата на сайте: 3 разговора в час с одного адреса (RATE_RULES.visitorSessionPerIp), а все тесты идут с
+ * одного адреса. Тестов, которые начинают такой чат, в прогоне больше трёх (chat-c4, chat-outage-c7, phone-flows,
+ * chat-phone), поэтому каждый снимает счётчик перед "Начать чат" (RD1 А5, решение 0402).
+ */
+export const resetVisitorSessionLimit = () => dbRows(`delete from hdc_rate_limits where code like 'visitor-session:ip:%'`);
+
+/**
+ * Предел ответов справки посетителю: 5 за 10 минут и 30 в сутки с одного адреса (KB_ANSWER_PUBLIC_RATE в hdk/api/answer.ts).
+ * Поиск справки, виджет и чаты сайта в прогоне спрашивают с 127.0.0.1 чаще, и чат-бот отвечал "Вопросов к чат-боту стало
+ * слишком много" (финальная проверка RD1 13.12.2026). Тест чата снимает счётчик перед вопросом (решение 0402).
+ */
+export const resetKbAnswerLimit = () => dbRows(`delete from hdc_rate_limits where code like 'kb-answer:ip:%'`);

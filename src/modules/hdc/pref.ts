@@ -212,6 +212,8 @@ export const AUDIT_ACTIONS = [
   // Отметка ответа помощника неверным и итог разбора (веха M5b, задача 8; FR-AI-16).
   'ticket.ai_answer_flagged',
   'ticket.ai_answer_reviewed',
+  // Отметка свободного ответа помощника в режиме "тень" (решение 0450, HG1-3).
+  'ticket.free_answer_marked',
   // Решения (веха M5): публикация, архив, аудитория, возврат версии, отметка "Текст прочитан", заражённое изображение.
   'solution.published',
   'solution.archived',

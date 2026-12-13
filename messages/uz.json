@@ -935,6 +935,24 @@
         "title": "Hozir nosozlik bor. Biz bu haqda bilamiz.",
         "after": "Murojaat xodimda. Hammasi işlaganda xabar beramiz.",
         "gone": "Nosozlik tugadi. Xato qolgan bõlsa, şu yerga yozing."
+      },
+      "lookup": {
+        "titles": {
+          "ticket_status": "Murojaat holati",
+          "open_tickets": "Oçiq murojaatlaringiz",
+          "known_problems": "Ma'lum muammolar",
+          "support_hours": "Qõllab-quvvatlaş iş vaqti"
+        },
+        "ticketStatus": "{number} murojaat «{title}». Holati: «{status}». Oxirgi õzgariş: {date}.",
+        "ticketNotFound": "{number} murojaat siz kõradigan murojaatlar orasida yõq.",
+        "openTickets": "Oçiq murojaatlaringiz:",
+        "openTicketsNone": "Bundan boşqa oçiq murojaatingiz yõq.",
+        "ticketLine": "{number} «{title}»: «{status}».",
+        "problems": "Ustida iş olib borilayotgan ma'lum muammolar:",
+        "problemsNone": "Hozir ma'lum muammolar yõq.",
+        "problemLine": "{number} «{title}»: «{status}».",
+        "workaround": "Aylanma yõl: «{title}» maqolasi.",
+        "hoursNone": "Qõllab-quvvatlaş iş vaqti belgilanmagan."
       }
     },
     "problems": {
@@ -1933,7 +1951,8 @@
             "knowledge_marked": "Belgilandi: javob bilimlarda allaqaçon bor edi",
             "knowledge_unmarked": "\"Javob bilimlarda allaqaçon bor edi\" belgisi olib taşlandi",
             "call_added": "Qõnğiroq murojaatga boğlandi",
-            "close_requested": "Mijoz murojaatni yopişni sõradi"
+            "close_requested": "Mijoz murojaatni yopişni sõradi",
+            "free_answer_marked": "AI-yordamçining erkin javobi belgilandi"
           },
           "attachment": {
             "infected": "Zararlangan fayl topildi",
@@ -3241,7 +3260,15 @@
           "fieldsOff": "Õçirib qõyilgan tahlil takliflari",
           "fieldsOffHint": "Oy davomida takliflarning 70% dan kami qabul qilinsa, maydon õzi õçirib qõyiladi.",
           "newOrgDefault": "Yangi taşkilotlarni darhol AI orqali kõrib çiqiş",
-          "newOrgDefaultHint": "Õçirib qõyilgan: Smartup orqali birinçi marta kirgan taşkilot Customer Care uning yozma roziligini belgilamagunça AI'siz işlaydi."
+          "newOrgDefaultHint": "Õçirib qõyilgan: Smartup orqali birinçi marta kirgan taşkilot Customer Care uning yozma roziligini belgilamagunça AI'siz işlaydi.",
+          "freeMode": "Õz sõzlari bilan javoblar",
+          "freeModeHint": "«Soya» rejimida Tez maqolalar bõyiça õz sõzlari bilan javob yozadi, lekin mijoz uni kõrmaydi. Javobni murojaatda xodimlar kõradi va tõğriligini belgilaydi.",
+          "freeModes": {
+            "off": "Õçirilgan",
+            "shadow": "Soya: faqat xodimlar kõradi"
+          },
+          "readActions": "Soyada õqiş amallari",
+          "readActionsHint": "Soya rejimida Tez murojaat holatini raqami bõyiça, mijozning oçiq murojaatlarini, ma'lum muammolarni va iş vaqtini õzi kõra oladi. Mijoz nomidan õqiydi, heç narsani õzgartirmaydi; mijoz natijani kõrmaydi."
         },
         "fields": {
           "module": "Modul",
@@ -3273,7 +3300,8 @@
           "kb_article_draft": "Maqola qoralamasi",
           "kb_release_draft": "Reliz bandlari qoralamasi",
           "ticket_summary": "Xodim uçun yozişmalar xulosasi",
-          "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş"
+          "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş",
+          "free_answer": "Yordamçining manbalar bõyiça erkin javobi"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -4299,6 +4327,7 @@
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
           "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
           "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi.",
+          "freeMarked": "Belgi saqlandi.",
           "toSales": "Murojaat sotuvga õtkazildi",
           "fromSales": "Murojaat qõllab-quvvatlaşga õtkazildi"
         },
@@ -4817,6 +4846,37 @@
           "en": "ingliz"
         },
         "timeout": "Tarjima odatdagidan uzoq tayyorlanmoqda. Yana urinib kõring yoki õzingiz javob bering."
+      },
+      "freeAnswer": {
+        "title": "Tez şunday javob bergan bõlardi",
+        "unverified": "AI, tekşirilmagan",
+        "hint": "Mijoz bu javobni kõrmaydi. Tõğri yoki yõqligini belgilang: şu belgilar bõyiça bunday javoblarni mijozlarga kõrsatiş mumkinligini hal qilamiz.",
+        "sources": "Manbalar",
+        "passed": "Tekşiruvlardan õtdi",
+        "rejected": "Tekşiruv õtkazmadi",
+        "declined": "Tez maqolalarda javob topmadi.",
+        "failed": "Javob çiqmadi.",
+        "correct": "Tõğri",
+        "wrong": "Notõğri",
+        "markedCorrect": "Belgilandi: tõğri",
+        "markedWrong": "Belgilandi: notõğri",
+        "issues": {
+          "empty": "bõş javob",
+          "length": "juda uzun",
+          "markup": "belgilaş yoki rasm",
+          "uncited_paragraph": "manbasiz xatboşi",
+          "unknown_source": "topilmagan manba",
+          "number": "manbalarda yõq raqam",
+          "quote": "manbalarda yõq nom",
+          "code": "manbalarda yõq kod",
+          "link": "manbalarda yõq havola",
+          "contact": "kontakt",
+          "internal": "içki nom",
+          "promise": "va'da",
+          "prompt_echo": "qoidalar matni",
+          "language": "boşqa til"
+        },
+        "action": "Portal ma'lumotlari: {title}"
       }
     },
     "playbooks": {

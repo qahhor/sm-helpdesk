@@ -135,7 +135,8 @@ export type InvariantIssue = { kind: InvariantKind; original: string[]; translat
 
 const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/gi;
 /** Адрес почты и голый домен без схемы (evil-smartup.com): тоже ссылки, модель не должна их дописывать (0057, M2s). */
-const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+// Части адреса ограничены длиной (решение 0480, R1): текст клиента до 20 000 знаков.
+const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
 const DOMAIN_IN_TEXT = /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\p{L}\p{N}_-])/giu;
 /** Число; разряды через пробел, неразрывный пробел, запятую или точку (1 000, 1,000) считаются одним числом (M4m). */
 const NUMBER = /\d{1,3}(?:[ \u00A0\u202F,.]\d{3})+(?!\d)|\d+/g;
@@ -237,7 +238,7 @@ export function comparePlainInvariants(original: { title: string; body: string }
 }
 
 /** Адрес словами: "узел точка com", "узел (dot) com", "uzel nuqta uz". Домена в тексте нет, сверка ссылок его не видит. */
-const SPELLED_ADDRESS = /[\p{L}\p{N}_-]{2,}[\s([{]+(?:точка|тчк|dot|nuqta)[\s)\]}]+(?:com|net|org|ru|uz|io|info|biz|xyz|kz|su|рф|ком|ру|уз|орг)(?![\p{L}\p{N}])/giu;
+const SPELLED_ADDRESS = /[\p{L}\p{N}_-]{2,63}[\s([{]{1,8}(?:точка|тчк|dot|nuqta)[\s)\]}]{1,8}(?:com|net|org|ru|uz|io|info|biz|xyz|kz|su|рф|ком|ру|уз|орг)(?![\p{L}\p{N}])/giu;
 /** Слова, с которых начинается адрес или контакт вне портала. */
 const ADDRESS_WORDS = /(?<![\p{L}\p{N}])(?:https?|www|ftp|telegram\p{L}*|телеграм\p{L}*|whatsapp\p{L}*|ватсап\p{L}*|viber\p{L}*|вайбер\p{L}*)(?![\p{L}\p{N}])/giu;
 const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;

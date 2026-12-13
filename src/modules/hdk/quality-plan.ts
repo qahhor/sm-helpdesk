@@ -126,7 +126,8 @@ const plainInline = (content: readonly unknown[] | undefined) => (content ?? [])
 /** Адреса в тексте: ссылка, почта, голый домен (как в сверке перевода). */
 const ADDRESS = [
   /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/iu,
-  /[\p{L}\p{N}._%+-]+ ?@ ?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/u,
+  // Части ограничены длиной (решение 0480, R1): текст блока до 20 000 знаков.
+  /[\p{L}\p{N}._%+-]{1,64} ?@ ?[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/u,
   /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\p{L}\p{N}_-])/iu,
 ];
 const hasAddress = (text: string) => ADDRESS.some((regex) => regex.test(text));

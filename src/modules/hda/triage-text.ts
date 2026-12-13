@@ -25,7 +25,7 @@ const MARKUP = /[<>]/;
 const tidy = (raw: string) => scanText(raw).replace(/\s+/gu, ' ').trim();
 
 /** Адрес словами: "узел точка com", "uzel nuqta uz", "(dot)"; слово вместо знака почты. */
-const SPELLED_ADDRESS = /[\p{L}\p{N}_-]{2,}[\s([{]+(?:точка|тчк|dot|nuqta)[\s)\]}]+(?:com|net|org|ru|uz|io|info|biz|xyz|kz|su|me|рф|ком|ру|уз|орг)(?![\p{L}\p{N}])/iu;
+const SPELLED_ADDRESS = /[\p{L}\p{N}_-]{2,63}[\s([{]{1,8}(?:точка|тчк|dot|nuqta)[\s)\]}]{1,8}(?:com|net|org|ru|uz|io|info|biz|xyz|kz|su|me|рф|ком|ру|уз|орг)(?![\p{L}\p{N}])/iu;
 const AT_WORD = /(?<![\p{L}\p{N}])(?:собака|собачка|sobaka|kuchukcha)(?![\p{L}\p{N}])|[([{]\s*(?:at|dot)\s*[)\]}]/iu;
 const MESSENGER_NAME = String.raw`(?:telegram|телеграм|whatsapp|ватсап|вотсап|viber|вайбер)\p{L}*`;
 const MESSENGER = new RegExp(String.raw`(?<![\p{L}\p{N}])${MESSENGER_NAME}`, 'iu');

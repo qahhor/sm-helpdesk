@@ -53,6 +53,9 @@ import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
 import { chatMinute } from '@/modules/hdt/api/chat';
+import { exportStaffKpiToHrm } from '@/modules/hdt/api/staff-kpi';
+import { syncOrgBilling } from '@/modules/hdu/api/billing';
+import { syncHrmWorkdays } from '@/modules/hdu/api/hrm';
 import { closeConnections } from '@/modules/hdu/api/connections';
 import { cleanupRuleRuns, handleRuleEvent, newRuleRun, type NoActivityOptions, runNoActivityRules } from '@/modules/hdw/api/engine';
 import { runCandidateJob, runCandidatesEmbed, runCandidatesSweep } from '@/modules/hda/api/candidates';
@@ -119,6 +122,11 @@ export const SCHEDULES = [
   { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
   // Пробелы в знаниях (веха K4, задача 5; KB-26): ночью после сверок индекса, в 04:50 по Ташкенту.
   { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
+  // Лицензия из биллинга Smartup (план INT1, шаг INT1-2, решение 0433): сверка снимков в 04:30 по Ташкенту.
+  { name: 'billing.sync', cron: '30 4 * * *', tz: 'Asia/Tashkent' },
+  // HRM Verifix (план INT1, шаг INT1-6, решение 0436): дни сотрудников в 05:10, KPI за прошлый месяц 1-го числа в 06:00.
+  { name: 'hrm.sync', cron: '10 5 * * *', tz: 'Asia/Tashkent' },
+  { name: 'hrm.kpi_export', cron: '0 6 1 * *', tz: 'Asia/Tashkent' },
   // Оценки статей (веха K3, задача В1; KB-62): учёт оценок и порог "требует проверки" раз в минуту.
   { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
   { name: 'kb.export', cron: '* * * * *', tz: 'UTC' },
@@ -571,6 +579,22 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (checked > 0) console.info(`Задачи разработки: сверено ${checked}, изменилось ${updated}, не прочитано ${failed}, напоминаний о закрытии ${reminded}`);
     // Письма исполнителям о закрытых задачах уже в очереди исходящих.
     if (reminded > 0) await wakeOutbox();
+  }));
+  await boss.work('billing.sync', polling, () => timedJob('billing.sync', async () => {
+    // Снимки установок из биллинга Smartup (план INT1-2): без адреса и токена Smartup ничего не делает.
+    const { synced, failed } = await syncOrgBilling();
+    if (synced + failed > 0) console.info(`Биллинг Smartup: сверено ${synced}, не прочитано ${failed}`);
+  }));
+  await boss.work('hrm.sync', polling, () => timedJob('hrm.sync', async () => {
+    // Дни сотрудников из Verifix (план INT1-6): без ключей Verifix ничего не делает.
+    const { saved, skipped } = await syncHrmWorkdays();
+    if (saved > 0) console.info(`Verifix: записано дней ${saved}`);
+    if (skipped && skipped !== 'not_connected') console.info(`Verifix: сверка пропущена (${skipped})`);
+  }));
+  await boss.work('hrm.kpi_export', polling, () => timedJob('hrm.kpi_export', async () => {
+    // Выгрузка KPI в Verifix только с включённой настройкой (по умолчанию выключена).
+    const { month, staff, result } = await exportStaffKpiToHrm();
+    if (month) console.info(`Verifix: показатели за ${month}, сотрудников ${staff}, итог ${result}`);
   }));
   await boss.work('ops.watch', polling, () => timedJob('ops.watch', async () => {
     const sent = await opsWatch(actor('ops.watch'));

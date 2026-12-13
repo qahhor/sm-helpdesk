@@ -120,6 +120,7 @@ export {
   TIMINGS_DEFAULT,
   type WaitGame,
 } from './api/timings';
+export { canExportStaffKpi, canSeeStaffKpi, exportStaffKpi, getStaffKpi, KPI_MIN_SAMPLE, type KpiScope, STAFF_KPI_COLUMNS, STAFF_KPI_REPORT, type StaffKpiItem, type StaffKpiView } from './api/staff-kpi';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,
@@ -702,3 +703,5 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
 // Похожие обращения на странице обращения сотрудника (волна 9, задача 2; FR-AG-05).
 export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/similar';
 export type { TicketFacts } from './api/ticket-facts';
+export { getMetricsTrend, type MetricsTrend, TREND_DAILY_MAX_DAYS, type TrendPoint } from './api/trend';
+export { exportStaffKpiToHrm, previousMonth } from './api/staff-kpi';

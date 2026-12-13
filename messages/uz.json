@@ -1443,6 +1443,84 @@
         "title": "{days} kun içida mijoz",
         "summary": "Murojaatlar {created}, şoşilinç {urgent}, past baholar {low}, qayta oçilgan {reopened}",
         "ok": "E'tibor kerakligi belgilari yõq"
+      },
+      "billing": {
+        "title": "Smartup litsenziyasi",
+        "hint": "Smartup billingidagi mijoz õrnatmasining surati. Portal toifasi va şartnoma sanasini õzgartirmaydi.",
+        "disabled": "Smartup billingi ulanmagan: Smartup serveri manzili va tokeni kerak.",
+        "instance": "Õrnatma",
+        "state": "Holati",
+        "licenceEnd": "Litsenziya muddati",
+        "version": "Smartup versiyasi",
+        "server": "Mijoz serveri",
+        "online": "tarmoqda",
+        "offline": "tarmoqda emas",
+        "category": "Billingdagi toifa",
+        "tin": "Billing bõyiça STIR",
+        "salesManager": "Savdo menejeri",
+        "onboardingManager": "Joriy etiş menejeri",
+        "responsibleManager": "Mas'ul menejer",
+        "synced": "Soliştirilgan",
+        "never": "hali soliştirilmagan",
+        "syncError": "Oxirgi soliştiriş muvaffaqiyatsiz: oldingi surat kõrsatilgan.",
+        "licences": "Litsenziyalar va xizmatlar",
+        "licencesEmpty": "Billingda bu õrnatmaning litsenziyalari yõq.",
+        "quantity": "{n} dona",
+        "licenceActive": "Amalda",
+        "licenceInactive": "Amalda emas",
+        "refresh": "Yangilaş",
+        "unlink": "Boğlaşni oliş",
+        "notLinked": "Taşkilot hali Smartup billingidagi õrnatmaga boğlanmagan.",
+        "searchLabel": "Õrnatma nomi yoki STIR",
+        "searchHintInn": "Portaldagi taşkilot STIRi: {inn}. STIR bõyiça qidiriş eng işonçli.",
+        "searchHint": "Portalda taşkilotning STIRi yõq: nomi bõyiça qidiring.",
+        "find": "Topiş",
+        "notFound": "Billingda heç narsa topilmadi.",
+        "results": "Topilgan õrnatmalar",
+        "tinOf": "STIR {tin}",
+        "endOf": "{date} gaça",
+        "taken": "boşqa taşkilotga boğlangan",
+        "link": "Boğlaş",
+        "errors": {
+          "billing_taken": "Bu õrnatma boşqa taşkilotga boğlangan yoki bu taşkilot allaqaçon boğlangan.",
+          "billing_unavailable": "Smartup billingi javob bermadi. Keyinroq urinib kõring.",
+          "rate_limited": "Billingga sõrovlar juda kõp. Bir neça daqiqadan keyin urinib kõring.",
+          "not_found": "Õrnatma billingda topilmadi.",
+          "forbidden": "Bu amal sizga mavjud emas.",
+          "invalid_input": "Kamida ikki belgi kiriting."
+        },
+        "done": {
+          "linked": "Taşkilot õrnatmaga boğlandi.",
+          "refreshed": "Surat yangilandi.",
+          "unlinked": "Boğlaş olindi."
+        }
+      },
+      "smartupTasks": {
+        "title": "Smartup vazifalari",
+        "caption": "Smartup vazifa menejeridagi mijoz vazifalari",
+        "states": {
+          "disabled": "Smartup vazifa menejeri ulanmagan: Smartup serveri manzili va tokeni kerak.",
+          "not_linked": "Taşkilot Smartup billingidagi õrnatmaga boğlanmagan. Uni \"Sozlamalar\" yorliğida boğlang.",
+          "no_client": "Billingda õrnatmaning mijozi kõrsatilmagan: vazifalarni boğlab bõlmaydi.",
+          "unavailable": "Smartup javob bermadi. Sahifani keyinroq yangilang.",
+          "rate_limited": "Smartupga sõrovlar juda kõp. {minutes} daqiqadan keyin urinib kõring."
+        },
+        "open": "Oçiq: {count}",
+        "overdue": "Muddati õtgan: {count}",
+        "emptyTitle": "Vazifalar yõq",
+        "emptyText": "Mijozda oçiq vazifalar va oxirgi 180 kunda yopilgan vazifalar yõq.",
+        "columns": {
+          "number": "Raqam",
+          "title": "Vazifa",
+          "status": "Holat",
+          "priority": "Muhimlik",
+          "deadline": "Muddat"
+        },
+        "closed": "Yopilgan",
+        "openOne": "Oçiq",
+        "overdueOne": "Muddati õtgan",
+        "noDeadline": "muddatsiz",
+        "capped": "Oxirgi 100 ta vazifa kõrsatilgan."
       }
     },
     "settings": {
@@ -1510,6 +1588,10 @@
         "channels": {
           "title": "Kanallar",
           "text": "Mijozlar bilan aloqa kanallari: holati, oy davomidagi xabarlar, yoqiş va õçirib qõyiş."
+        },
+        "hrm": {
+          "title": "Verifix",
+          "text": "Kompaniya HRM tizimi: kõrsatkiçlar uçun xodimlar jadvali va KPI yuboriş."
         }
       },
       "servers": {
@@ -1950,7 +2032,9 @@
             "ai_disabled": "Taşkilotni AI orqali kõrib çiqiş õçirib qõyildi",
             "contract_end_set": "Şartnoma tugaş sanasi õzgartirildi",
             "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi",
-            "smartup_saved": "Taşkilotning Smartup modullari va versiyasi õzgartirildi"
+            "smartup_saved": "Taşkilotning Smartup modullari va versiyasi õzgartirildi",
+            "billing_linked": "Taşkilot billing õrnatmasiga boğlandi",
+            "billing_unlinked": "Billing õrnatmasiga boğlaniş olib taşlandi"
           },
           "member": {
             "joined": "A'zo qõşildi",
@@ -2311,6 +2395,11 @@
           },
           "qa": {
             "reviewed": "Xodim javoblari çek-list bõyiça tekşirildi"
+          },
+          "hrm": {
+            "linked": "Xodim Verifixga boğlandi",
+            "unlinked": "Xodimning Verifix bilan boğlanişi olindi",
+            "kpi_exported": "Oylik kõrsatkiçlar Verifixga yuborildi"
           }
         },
         "words": {
@@ -3973,7 +4062,56 @@
         "recentText": "Bir haftalik audit jurnali yozuvlari: kim nimani õzgartirgan.",
         "allAudit": "Butun audit jurnali"
       },
-      "history": "Õzgarişlar tarixi"
+      "history": "Õzgarişlar tarixi",
+      "hrm": {
+        "title": "Verifix",
+        "intro": "Verifix kompaniyaning HRM tizimi. Portal undan faqat xodimlarning \"işda / işda emas\" kunlari va rejadagi soatlarini oladi; yõqlik sababini olmaydi. Murojaatlar muddatlari avvalgidek qõllab-quvvatlaş taqvimi bõyiça hisoblanadi.",
+        "connection": {
+          "title": "Ulaniş",
+          "on": "Ulangan",
+          "off": "Ulanmagan",
+          "onHint": "Verifix kalitlari serverda berilgan.",
+          "offHint": "Serverda VERIFIX_CLIENT_ID va VERIFIX_CLIENT_SECRET kerak: ularni Verifix administratori beradi.",
+          "check": "Ulanişni tekşiriş"
+        },
+        "check": {
+          "ok": "Verifix javob beradi, kalitlar tõğri.",
+          "not_connected": "Verifix ulanmagan.",
+          "not_supported": "Bu Verifix usuli portalga hali ma'lum emas.",
+          "unavailable": "Verifix javob bermadi. Keyinroq urinib kõring.",
+          "refused": "Verifix rad etdi: kalitlar va huquqlarni tekşiring.",
+          "bad_response": "Verifix kutilmagan javob berdi."
+        },
+        "export": {
+          "title": "KPI yuboriş",
+          "hint": "Oyda bir marta, 1-sanada portal boğlangan xodimlarning õtgan oydagi kõrsatkiçlarini Verifixga yuboradi: \"Kõrsatkiçlar > Xodimlar\" bõlimidagi raqamlarning õzi. Har bir yuboriş jurnalga yoziladi.",
+          "on": "Yuboriş yoqilgan.",
+          "off": "Yuboriş õçirilgan.",
+          "enable": "Yuborişni yoqiş",
+          "disable": "Yuborişni õçiriş"
+        },
+        "staff": {
+          "title": "Xodimlar",
+          "hint": "Xodimning Verifixdagi identifikatorini kiriting. Bitta Verifix xodimi bitta portal xodimiga boğlanadi.",
+          "employee": "Verifix: {id}",
+          "employeeLabel": "Verifixdagi identifikator: {name}",
+          "link": "Boğlaş",
+          "unlink": "Boğlaşni oliş"
+        },
+        "done": {
+          "linked": "Xodim Verifixga boğlandi.",
+          "unlinked": "Boğlaş olindi.",
+          "exportOn": "KPI yuboriş yoqildi.",
+          "exportOff": "KPI yuboriş õçirildi."
+        },
+        "errors": {
+          "forbidden": "Bu amal sizga mavjud emas.",
+          "not_found": "Xodim topilmadi. Sahifani yangilang.",
+          "invalid_input": "Verifix identifikatori: faqat raqamlar.",
+          "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan.",
+          "hrm_unavailable": "Verifix ulanmagan yoki javob bermadi."
+        }
+      }
     },
     "queues": {
       "title": "Navbatlar",
@@ -5325,7 +5463,16 @@
           "answered": "Javob vaqti",
           "category": "Toifa",
           "user": "Iştirokçi",
-          "group": "Guruh"
+          "group": "Guruh",
+          "staff": "Xodim",
+          "staffRole": "Rol",
+          "assigned": "Murojaatlar",
+          "firstResponseCount": "Birinçi javoblar",
+          "firstResponseMedianMinutes": "Birinçi javob, iş daqiqalari medianasi",
+          "reopened": "Qayta oçilgan",
+          "reopenedPercent": "Qayta oçilgan, %",
+          "replies": "Javoblar",
+          "notes": "Eslatmalar"
         }
       },
       "done": {
@@ -5493,7 +5640,9 @@
         "pilot": "Pilot",
         "nps": "NPS",
         "quality": "Javoblar sifati",
-        "clients": "Mijozlar"
+        "clients": "Mijozlar",
+        "staff": "Xodimlar",
+        "trend": "Dinamika"
       },
       "breaches": {
         "linesTitle": "Liniyalar bõyiça muddatlar",
@@ -5672,6 +5821,60 @@
           "reopened": "Qayta oçadi",
           "sla_breaches": "Muddat buzilişi"
         }
+      },
+      "staff": {
+        "title": {
+          "all": "Xodimlar kõrsatkiçlari",
+          "line": "Liniyangiz kõrsatkiçlari",
+          "self": "Sizning kõrsatkiçlaringiz"
+        },
+        "hint": "Davr murojaatlari yaratilgan sana bõyiça, ijroçi hozirgi. Birinçi javob mijozga birinçi javob bergan xodimga yoziladi, vaqt iş daqiqalarida. Javoblar va eslatmalar xabar sanasi bõyiça hisoblanadi. 5 tadan kam holatda uluş va mediana kõrsatilmaydi. Bu reyting emas: qatorlar ism bõyiça, tezlikni baholar va qayta oçilganlar bilan birga kõring.",
+        "empty": "Bu davrda xodimlar bõyiça ma'lumot yõq.",
+        "lowSample": "ma'lumot kam",
+        "formerStaff": "Sobiq xodim",
+        "export": "CSV yuklab oliş",
+        "columns": {
+          "staff": "Xodim",
+          "assigned": "Murojaatlar",
+          "resolved": "Hal qilingan",
+          "firstResponses": "Birinçi javoblar",
+          "firstResponseMedian": "Birinçi javob, mediana",
+          "firstResponseSla": "Birinçi javob muddatida",
+          "resolutionSla": "Hal qiliş muddatida",
+          "csatCount": "Baholar",
+          "csatAverage": "Õrtaça baho",
+          "reopened": "Qayta oçilgan",
+          "replies": "Javoblar",
+          "notes": "Eslatmalar",
+          "workdays": "Iş kunlari"
+        },
+        "workdaysHint": "Verifix jadvali bõyiça iş kunlari: xodimlar Verifixga boğlanganda ustun kõrinadi."
+      },
+      "trend": {
+        "title": {
+          "day": "Kunlar bõyiça dinamika",
+          "week": "Haftalar bõyiça dinamika"
+        },
+        "hint": "Yaratilgan, muddatlar va baholar şu kun yoki haftada yaratilgan murojaatlar bõyiça hisoblanadi. Hal qilingan: şu kun yoki haftada hal qilingan murojaatlar, qaçon yaratilganidan qat'i nazar. Oçiq: kun yoki hafta oxirida hal qilinmaganlar, hal qilingan sana bõyiça. 31 kungaça qator kunlar bõyiça, undan uzoq davrlar duşanbadan boşlanadigan haftalar bõyiça.",
+        "chartTitle": "Davrlar bõyiça yaratilgan va hal qilingan",
+        "legend": "Grafik belgilari",
+        "tableCaption": "Davrlar bõyiça murojaatlar dinamikasi",
+        "columns": {
+          "day": "Kun",
+          "week": "Hafta",
+          "created": "Yaratilgan",
+          "resolved": "Hal qilingan",
+          "open": "Oxirida oçiq",
+          "firstResponse": "Birinçi javob muddatida",
+          "resolution": "Hal qiliş muddatida",
+          "csat": "Õrtaça baho"
+        },
+        "weekOf": "{date} dan boşlangan hafta",
+        "rated": "baholar: {count}",
+        "heatmapTitle": "Hafta kunlari va soatlar bõyiça yuklama",
+        "heatmapHint": "Davr içida har bir hafta kunining har bir soatida neçta murojaat yaratilgan, vaqt {timeZone} mintaqasi bõyiça. Katak qançalik tõq bõlsa, murojaatlar şunça kõp.",
+        "weekdays": "Du,Se,Ç,Pa,Ju,Ş,Ya",
+        "empty": "Davr içida murojaatlar yõq."
       }
     },
     "solutions": {
@@ -8586,7 +8789,8 @@
         "tickets": "Murojaatlar",
         "people": "Odamlar",
         "channels": "Kanallar",
-        "settings": "Sozlamalar"
+        "settings": "Sozlamalar",
+        "smartup": "Smartup vazifalari"
       },
       "allChannelsLink": "Barça kanallar va qõnğiroqlar",
       "unidentified": "Aniqlanmaganlar",

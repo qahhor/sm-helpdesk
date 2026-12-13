@@ -1,13 +1,27 @@
-import 'server-only';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, type SQL, sql } from 'drizzle-orm';
-import type { Tx } from '@/db/client';
-import { type StaffActor, withActor } from '@/db/with-actor';
-import { type AuditEntry, writeAudit } from '@/modules/hdc/api';
-import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
-import { HdtError } from '../error';
-import type { AdditiveCounters, Counters, LineEvent } from '../metrics-util';
-import { helpLinkNumbers } from '../knowledge-share';
-import { ticketEvents, ticketMessages, tickets } from '../schema';
+import "server-only";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import type { Tx } from "@/db/client";
+import { type StaffActor, withActor } from "@/db/with-actor";
+import { type AuditEntry, writeAudit } from "@/modules/hdc/api";
+import { SERVICE_ORG_ID } from "@/modules/hdu/pref";
+import { HdtError } from "../error";
+import type { AdditiveCounters, Counters, LineEvent } from "../metrics-util";
+import { helpLinkNumbers } from "../knowledge-share";
+import { ticketEvents, ticketMessages, tickets } from "../schema";
 
 // Модуль hdt, слой core: запросы показателей (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решение 15;
 // каналы FR-MET-10: план M6, задача 8).
@@ -30,35 +44,64 @@ import { ticketEvents, ticketMessages, tickets } from '../schema';
  * Линия текущая, как у среза по линиям (решение 0317). orgId: только обращения одной организации (отчёт организации,
  * план SQ1, решение 0424).
  */
-export type Range = { from: Date; to: Date; withoutProblems?: boolean; line?: 'support' | 'sales'; orgId?: string };
+export type Range = {
+  from: Date;
+  to: Date;
+  withoutProblems?: boolean;
+  line?: "support" | "sales";
+  orgId?: string;
+};
 
-const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
-const ofLine = (range: Range): SQL | undefined => (range.line === 'sales' ? eq(tickets.queue, 'sales') : range.line === 'support' ? ne(tickets.queue, 'sales') : undefined);
-const ofOrg = (range: Range): SQL | undefined => (range.orgId ? eq(tickets.orgId, range.orgId) : undefined);
-const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range), ofLine(range), ofOrg(range)) as SQL;
+export const noProblem = (range: Range): SQL | undefined =>
+  range.withoutProblems ? isNull(tickets.knownProblemId) : undefined;
+export const ofLine = (range: Range): SQL | undefined =>
+  range.line === "sales"
+    ? eq(tickets.queue, "sales")
+    : range.line === "support"
+      ? ne(tickets.queue, "sales")
+      : undefined;
+export const ofOrg = (range: Range): SQL | undefined =>
+  range.orgId ? eq(tickets.orgId, range.orgId) : undefined;
+export const inPeriod = (range: Range): SQL =>
+  and(
+    gte(tickets.createdOn, range.from),
+    lt(tickets.createdOn, range.to),
+    noProblem(range),
+    ofLine(range),
+    ofOrg(range),
+  ) as SQL;
 
 /** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
 const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;
 
 /** Обращение решено: статус "Решено" или "Закрыто" с датой решения, не дубль и не снято клиентом. Открытое заново сюда не входит. */
-const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null and not ${WITHDRAWN})`;
+export const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null and not ${WITHDRAWN})`;
 
 const firstResponseDecided = (now: Date) =>
   sql`(${tickets.mergedIntoId} is null and (${tickets.firstRespondedOn} is not null or ${tickets.firstResponseBreachedOn} is not null or ${tickets.firstResponseDueOn} < ${now.toISOString()}::timestamptz))`;
 const resolutionDecided = (now: Date) =>
   sql`(${tickets.mergedIntoId} is null and not ${WITHDRAWN} and (${RESOLVED} or ${tickets.resolutionBreachedOn} is not null or (${tickets.resolutionDueOn} < ${now.toISOString()}::timestamptz and ${tickets.slaPausedOn} is null)))`;
 
-const count = (where?: SQL) => (where ? sql<number>`(count(*) filter (where ${where}))::int` : sql<number>`count(*)::int`);
+const count = (where?: SQL) =>
+  where
+    ? sql<number>`(count(*) filter (where ${where}))::int`
+    : sql<number>`count(*)::int`;
 
 /** Счётчики, общие для сводки и срезов. */
-const counters = (now: Date) => ({
+export const counters = (now: Date) => ({
   created: count(),
   resolved: count(RESOLVED),
-  closed: count(sql`${tickets.status} = 'closed' and ${tickets.mergedIntoId} is null`),
+  closed: count(
+    sql`${tickets.status} = 'closed' and ${tickets.mergedIntoId} is null`,
+  ),
   firstResponseTotal: count(firstResponseDecided(now)),
-  firstResponseOk: count(sql`${firstResponseDecided(now)} and ${tickets.firstResponseBreachedOn} is null`),
+  firstResponseOk: count(
+    sql`${firstResponseDecided(now)} and ${tickets.firstResponseBreachedOn} is null`,
+  ),
   resolutionTotal: count(resolutionDecided(now)),
-  resolutionOk: count(sql`${resolutionDecided(now)} and ${tickets.resolutionBreachedOn} is null`),
+  resolutionOk: count(
+    sql`${resolutionDecided(now)} and ${tickets.resolutionBreachedOn} is null`,
+  ),
   rated: sql<number>`count(${tickets.csatScore})::int`,
   csatAverage: sql<number | null>`avg(${tickets.csatScore})::float8`,
   csatHigh: count(sql`${tickets.csatScore} >= 4`),
@@ -71,11 +114,29 @@ export type { Counters };
  * источники и каналы (combineCounters). Прежде это были три просмотра одних и тех же строк периода: на 130 тысячах
  * обращений за 90 дней каждый стоил 130-200 мс (замер подготовки M9, задача 4).
  */
-export function sourceCountersTx(tx: Tx, range: Range, now: Date): Promise<(AdditiveCounters & { source: string })[]> {
+export function sourceCountersTx(
+  tx: Tx,
+  range: Range,
+  now: Date,
+): Promise<(AdditiveCounters & { source: string })[]> {
   const all = counters(now);
-  const additive = { created: all.created, resolved: all.resolved, closed: all.closed, firstResponseTotal: all.firstResponseTotal, firstResponseOk: all.firstResponseOk, resolutionTotal: all.resolutionTotal, resolutionOk: all.resolutionOk, rated: all.rated, csatHigh: all.csatHigh };
+  const additive = {
+    created: all.created,
+    resolved: all.resolved,
+    closed: all.closed,
+    firstResponseTotal: all.firstResponseTotal,
+    firstResponseOk: all.firstResponseOk,
+    resolutionTotal: all.resolutionTotal,
+    resolutionOk: all.resolutionOk,
+    rated: all.rated,
+    csatHigh: all.csatHigh,
+  };
   return tx
-    .select({ source: tickets.source, ...additive, csatSum: sql<number>`coalesce(sum(${tickets.csatScore}), 0)::int` })
+    .select({
+      source: tickets.source,
+      ...additive,
+      csatSum: sql<number>`coalesce(sum(${tickets.csatScore}), 0)::int`,
+    })
     .from(tickets)
     .where(inPeriod(range))
     .groupBy(tickets.source);
@@ -97,27 +158,69 @@ export async function finishedTx(tx: Tx, range: Range): Promise<number> {
   const [row] = await tx
     .select({ n: count() })
     .from(tickets)
-    .where(and(sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`, sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`, inArray(tickets.status, ['resolved', 'closed']), isNull(tickets.mergedIntoId), noProblem(range), ofOrg(range)));
+    .where(
+      and(
+        sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`,
+        sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`,
+        inArray(tickets.status, ["resolved", "closed"]),
+        isNull(tickets.mergedIntoId),
+        noProblem(range),
+        ofOrg(range),
+      ),
+    );
   return row?.n ?? 0;
 }
 
-export type RespondedRow = { createdOn: Date; firstRespondedOn: Date; priority: string };
+export type RespondedRow = {
+  createdOn: Date;
+  firstRespondedOn: Date;
+  priority: string;
+};
 
 /** Обращения периода с первым ответом: по ним считается время первого ответа. Не больше limit строк, старые первыми. */
-export async function respondedRowsTx(tx: Tx, range: Range, limit: number): Promise<RespondedRow[]> {
+export async function respondedRowsTx(
+  tx: Tx,
+  range: Range,
+  limit: number,
+): Promise<RespondedRow[]> {
   const rows = await tx
-    .select({ createdOn: tickets.createdOn, firstRespondedOn: tickets.firstRespondedOn, priority: tickets.priority })
+    .select({
+      createdOn: tickets.createdOn,
+      firstRespondedOn: tickets.firstRespondedOn,
+      priority: tickets.priority,
+    })
     .from(tickets)
-    .where(and(inPeriod(range), isNotNull(tickets.firstRespondedOn), isNull(tickets.mergedIntoId)))
+    .where(
+      and(
+        inPeriod(range),
+        isNotNull(tickets.firstRespondedOn),
+        isNull(tickets.mergedIntoId),
+      ),
+    )
     .orderBy(asc(tickets.createdOn))
     .limit(limit);
-  return rows.flatMap((row) => (row.firstRespondedOn ? [{ ...row, firstRespondedOn: row.firstRespondedOn }] : []));
+  return rows.flatMap((row) =>
+    row.firstRespondedOn
+      ? [{ ...row, firstRespondedOn: row.firstRespondedOn }]
+      : [],
+  );
 }
 
-export type ResolvedRow = { ticketId: string; createdOn: Date; resolvedOn: Date; priority: string; queue: string; pausedMinutes: number };
+export type ResolvedRow = {
+  ticketId: string;
+  createdOn: Date;
+  resolvedOn: Date;
+  priority: string;
+  queue: string;
+  pausedMinutes: number;
+};
 
 /** Решённые обращения периода: время решения и линии. Не больше limit строк, старые первыми. */
-export async function resolvedRowsTx(tx: Tx, range: Range, limit: number): Promise<ResolvedRow[]> {
+export async function resolvedRowsTx(
+  tx: Tx,
+  range: Range,
+  limit: number,
+): Promise<ResolvedRow[]> {
   const rows = await tx
     .select({
       ticketId: tickets.ticketId,
@@ -131,7 +234,9 @@ export async function resolvedRowsTx(tx: Tx, range: Range, limit: number): Promi
     .where(and(inPeriod(range), RESOLVED))
     .orderBy(asc(tickets.createdOn))
     .limit(limit);
-  return rows.flatMap((row) => (row.resolvedOn ? [{ ...row, resolvedOn: row.resolvedOn }] : []));
+  return rows.flatMap((row) =>
+    row.resolvedOn ? [{ ...row, resolvedOn: row.resolvedOn }] : [],
+  );
 }
 
 /** Сколько обращений запрашивается за раз по списку идентификаторов. */
@@ -141,24 +246,52 @@ const ID_BATCH = 1000;
  * События смены очереди и статуса по обращениям: из них восстанавливается путь по линиям. Прежнюю очередь сотрудник
  * пишет в поле from, правило автоматизации в поле was (core/automation.ts): читаются оба.
  */
-export async function lineEventsTx(tx: Tx, ticketIds: readonly string[]): Promise<Map<string, LineEvent[]>> {
+export async function lineEventsTx(
+  tx: Tx,
+  ticketIds: readonly string[],
+): Promise<Map<string, LineEvent[]>> {
   const byTicket = new Map<string, LineEvent[]>();
   for (let start = 0; start < ticketIds.length; start += ID_BATCH) {
     const rows = await tx
       .select({
         ticketId: ticketEvents.ticketId,
         kind: ticketEvents.kind,
-        from: sql<string | null>`coalesce(${ticketEvents.payload}->>'from', ${ticketEvents.payload}->>'was')`,
+        from: sql<
+          string | null
+        >`coalesce(${ticketEvents.payload}->>'from', ${ticketEvents.payload}->>'was')`,
         // Передача помощником (план M5b, задача 10): помощник перестаёт вести обращение.
-        to: sql<string | null>`case when ${ticketEvents.kind} = 'ai_handoff' then 'handed_off' else ${ticketEvents.payload}->>'to' end`,
+        to: sql<
+          string | null
+        >`case when ${ticketEvents.kind} = 'ai_handoff' then 'handed_off' else ${ticketEvents.payload}->>'to' end`,
         at: ticketEvents.createdOn,
       })
       .from(ticketEvents)
-      .where(and(inArray(ticketEvents.ticketId, ticketIds.slice(start, start + ID_BATCH)), inArray(ticketEvents.kind, ['queue', 'status', 'ai_state', 'ai_handoff'])))
+      .where(
+        and(
+          inArray(
+            ticketEvents.ticketId,
+            ticketIds.slice(start, start + ID_BATCH),
+          ),
+          inArray(ticketEvents.kind, [
+            "queue",
+            "status",
+            "ai_state",
+            "ai_handoff",
+          ]),
+        ),
+      )
       .orderBy(asc(ticketEvents.createdOn), asc(ticketEvents.eventId));
     for (const row of rows) {
       const list = byTicket.get(row.ticketId) ?? [];
-      list.push({ kind: row.kind === 'ai_state' || row.kind === 'ai_handoff' ? 'ai' : (row.kind as 'queue' | 'status'), from: row.from, to: row.to, at: row.at });
+      list.push({
+        kind:
+          row.kind === "ai_state" || row.kind === "ai_handoff"
+            ? "ai"
+            : (row.kind as "queue" | "status"),
+        from: row.from,
+        to: row.to,
+        at: row.at,
+      });
       byTicket.set(row.ticketId, list);
     }
   }
@@ -171,8 +304,21 @@ export type BreakdownRow = Counters & { key: string | null };
  * Срез периода по организациям или модулям (FR-MET-04): больше обращений выше, при равенстве по ключу. По текущей
  * линии и текущему исполнителю (аудит удобства, С11; решение 0317) тот же счёт для среза нарушений сроков.
  */
-export function breakdownTx(tx: Tx, range: Range, by: 'org' | 'module' | 'queue' | 'assignee', now: Date, page: { limit: number; offset: number }): Promise<BreakdownRow[]> {
-  const column = by === 'org' ? tickets.orgId : by === 'module' ? tickets.moduleId : by === 'queue' ? tickets.queue : tickets.assigneeId;
+export function breakdownTx(
+  tx: Tx,
+  range: Range,
+  by: "org" | "module" | "queue" | "assignee",
+  now: Date,
+  page: { limit: number; offset: number },
+): Promise<BreakdownRow[]> {
+  const column =
+    by === "org"
+      ? tickets.orgId
+      : by === "module"
+        ? tickets.moduleId
+        : by === "queue"
+          ? tickets.queue
+          : tickets.assigneeId;
   return tx
     .select({ key: sql<string | null>`${column}`, ...counters(now) })
     .from(tickets)
@@ -197,7 +343,11 @@ export type LowRatingRow = {
 };
 
 /** Обращения периода с оценкой от 1 до 3 (FR-MET-07), новые первыми. */
-export async function lowRatingsTx(tx: Tx, range: Range, limit: number): Promise<LowRatingRow[]> {
+export async function lowRatingsTx(
+  tx: Tx,
+  range: Range,
+  limit: number,
+): Promise<LowRatingRow[]> {
   const rows = await tx
     .select({
       number: tickets.number,
@@ -237,7 +387,11 @@ export type RequestRow = {
 };
 
 /** Обращения периода для выгрузки: по строке на обращение, без темы, описания и переписки (решение 16). */
-export function requestRowsTx(tx: Tx, range: Range, limit: number): Promise<RequestRow[]> {
+export function requestRowsTx(
+  tx: Tx,
+  range: Range,
+  limit: number,
+): Promise<RequestRow[]> {
   return tx
     .select({
       number: tickets.number,
@@ -266,32 +420,58 @@ export function requestRowsTx(tx: Tx, range: Range, limit: number): Promise<Requ
  * Заметка руководителя о разборе низкой оценки (FR-MET-07). Одной транзакцией: колонки обращения, внутреннее событие
  * истории и запись журнала. В журнал текст заметки не идёт. Роль и оценку проверяет ещё и триггер базы (миграция 0064).
  */
-export async function saveCsatReviewTx(actor: StaffActor, number: number, note: string): Promise<void> {
+export async function saveCsatReviewTx(
+  actor: StaffActor,
+  number: number,
+  note: string,
+): Promise<void> {
   await withActor(actor, async (tx) => {
     const [ticket] = await tx
-      .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, score: tickets.csatScore, hadNote: sql<boolean>`${tickets.csatReviewNote} is not null` })
+      .select({
+        ticketId: tickets.ticketId,
+        orgId: tickets.orgId,
+        score: tickets.csatScore,
+        hadNote: sql<boolean>`${tickets.csatReviewNote} is not null`,
+      })
       .from(tickets)
       .where(eq(tickets.number, number))
       .limit(1)
-      .for('update');
-    if (!ticket) throw new HdtError('not_found');
-    if (ticket.score === null || ticket.score > 3) throw new HdtError('invalid_input');
-    await tx.update(tickets).set({ csatReviewNote: note, csatReviewedBy: actor.userId, csatReviewedOn: sql`now()` }).where(eq(tickets.ticketId, ticket.ticketId));
+      .for("update");
+    if (!ticket) throw new HdtError("not_found");
+    if (ticket.score === null || ticket.score > 3)
+      throw new HdtError("invalid_input");
+    await tx
+      .update(tickets)
+      .set({
+        csatReviewNote: note,
+        csatReviewedBy: actor.userId,
+        csatReviewedOn: sql`now()`,
+      })
+      .where(eq(tickets.ticketId, ticket.ticketId));
     await tx.insert(ticketEvents).values({
       orgId: ticket.orgId,
       ticketId: ticket.ticketId,
-      kind: 'csat_review',
-      actorType: 'staff',
+      kind: "csat_review",
+      actorType: "staff",
       actorId: actor.userId,
       payload: { score: ticket.score, note },
       isInternal: true,
     });
-    await writeAudit(tx, { action: 'ticket.csat_reviewed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { score: ticket.score, updated: ticket.hadNote } });
+    await writeAudit(tx, {
+      action: "ticket.csat_reviewed",
+      objectType: "ticket",
+      objectId: ticket.ticketId,
+      orgId: ticket.orgId,
+      diff: { score: ticket.score, updated: ticket.hadNote },
+    });
   });
 }
 
 /** Запись журнала от имени сотрудника отдельной транзакцией: выгрузка данных не меняет, но должна быть записана. */
-export async function auditAsStaff(actor: StaffActor, entry: AuditEntry): Promise<void> {
+export async function auditAsStaff(
+  actor: StaffActor,
+  entry: AuditEntry,
+): Promise<void> {
   await withActor(actor, (tx) => writeAudit(tx, entry));
 }
 
@@ -313,8 +493,15 @@ export type AssistantTicketStats = {
  * причинам, время первого ответа помощника (сообщения по индексу hdt_ticket_messages_i1), оценки решённых помощником,
  * открытые заново после "Помогло" (событие ai_feedback "helped", после него переход из "Решено" в работу).
  */
-export async function assistantStatsTx(tx: Tx, range: Range): Promise<AssistantTicketStats> {
-  const scope = and(inPeriod(range), sql`${tickets.aiState} <> 'none'`, isNull(tickets.mergedIntoId));
+export async function assistantStatsTx(
+  tx: Tx,
+  range: Range,
+): Promise<AssistantTicketStats> {
+  const scope = and(
+    inPeriod(range),
+    sql`${tickets.aiState} <> 'none'`,
+    isNull(tickets.mergedIntoId),
+  );
   const [totals] = await tx
     .select({
       handled: sql<number>`count(*)::int`,
@@ -329,7 +516,10 @@ export async function assistantStatsTx(tx: Tx, range: Range): Promise<AssistantT
     .from(tickets)
     .where(scope);
   const handoffs = await tx
-    .select({ reason: sql<string>`${tickets.aiHandoffReason}`, count: sql<number>`count(*)::int` })
+    .select({
+      reason: sql<string>`${tickets.aiHandoffReason}`,
+      count: sql<number>`count(*)::int`,
+    })
     .from(tickets)
     .where(and(scope, isNotNull(tickets.aiHandoffReason)))
     .groupBy(tickets.aiHandoffReason)
@@ -344,7 +534,9 @@ export async function assistantStatsTx(tx: Tx, range: Range): Promise<AssistantT
     handled: totals?.handled ?? 0,
     resolvedByAi: totals?.resolvedByAi ?? 0,
     handoffs,
-    firstReplySeconds: firsts.flatMap((r) => (r.seconds === null ? [] : [Number(r.seconds)])),
+    firstReplySeconds: firsts.flatMap((r) =>
+      r.seconds === null ? [] : [Number(r.seconds)],
+    ),
     csatCount: totals?.csatCount ?? 0,
     csatSum: totals?.csatSum ?? 0,
     reopenedAfterHelped: totals?.reopened ?? 0,
@@ -374,13 +566,18 @@ export type PilotCounters = {
  * Счётчики сводки пилота одним запросом по обращениям периода пилотных организаций. Определения те же, что у сводки
  * показателей (сроки, оценки) и показателей помощника (assistantStatsTx); дубли не считаются нигде.
  */
-export async function pilotCountersTx(tx: Tx, range: Range, orgIds: readonly string[], now: Date): Promise<PilotCounters> {
+export async function pilotCountersTx(
+  tx: Tx,
+  range: Range,
+  orgIds: readonly string[],
+  now: Date,
+): Promise<PilotCounters> {
   const all = counters(now);
   const [row] = await tx
     .select({
       total: count(),
       bypass: count(isNotNull(tickets.intakeChannel)),
-      telegram: count(eq(tickets.intakeChannel, 'telegram')),
+      telegram: count(eq(tickets.intakeChannel, "telegram")),
       firstResponseTotal: all.firstResponseTotal,
       firstResponseOk: all.firstResponseOk,
       resolutionTotal: all.resolutionTotal,
@@ -391,16 +588,40 @@ export async function pilotCountersTx(tx: Tx, range: Range, orgIds: readonly str
       aiResolved: count(sql`${tickets.aiState} = 'resolved_by_ai'`),
     })
     .from(tickets)
-    .where(and(inPeriod(range), inArray(tickets.orgId, [...orgIds]), isNull(tickets.mergedIntoId)));
+    .where(
+      and(
+        inPeriod(range),
+        inArray(tickets.orgId, [...orgIds]),
+        isNull(tickets.mergedIntoId),
+      ),
+    );
   return (
-    row ?? { total: 0, bypass: 0, telegram: 0, firstResponseTotal: 0, firstResponseOk: 0, resolutionTotal: 0, resolutionOk: 0, rated: 0, csatHigh: 0, aiHandled: 0, aiResolved: 0 }
+    row ?? {
+      total: 0,
+      bypass: 0,
+      telegram: 0,
+      firstResponseTotal: 0,
+      firstResponseOk: 0,
+      resolutionTotal: 0,
+      resolutionOk: 0,
+      rated: 0,
+      csatHigh: 0,
+      aiHandled: 0,
+      aiResolved: 0,
+    }
   );
 }
 
 // --- Второе число решения ТЗ 83 (план W9, задача 4, решение 0184) ---
 
 /** Обращение-вопрос основания: решение помощника, отметка сотрудника и номера решений из ссылок в ответах клиенту. */
-export type KnowledgeBaseRow = { ticketId: string; createdOn: Date; solutionId: string | null; knowledgeArticleId: string | null; links: number[] };
+export type KnowledgeBaseRow = {
+  ticketId: string;
+  createdOn: Date;
+  solutionId: string | null;
+  knowledgeArticleId: string | null;
+  links: number[];
+};
 
 /**
  * Основание доли вопросов с готовым ответом и признаки (б) и (г): обращения пилотных организаций с типом question,
@@ -408,10 +629,25 @@ export type KnowledgeBaseRow = { ticketId: string; createdOn: Date; solutionId: 
  * help/a/{номер} в публичных сообщениях сотрудников этих обращений. Сообщения отбираются по обращениям основания (их
  * сотни за месяц пилота), а не по всем сообщениям; тексты наружу не уходят, только номера.
  */
-export async function knowledgeShareCountersTx(tx: Tx, range: Range, orgIds: readonly string[], hubUrl: string): Promise<KnowledgeBaseRow[]> {
-  const base = and(inPeriod(range), inArray(tickets.orgId, [...orgIds]), isNull(tickets.mergedIntoId), eq(tickets.type, 'question')) as SQL;
+export async function knowledgeShareCountersTx(
+  tx: Tx,
+  range: Range,
+  orgIds: readonly string[],
+  hubUrl: string,
+): Promise<KnowledgeBaseRow[]> {
+  const base = and(
+    inPeriod(range),
+    inArray(tickets.orgId, [...orgIds]),
+    isNull(tickets.mergedIntoId),
+    eq(tickets.type, "question"),
+  ) as SQL;
   const rows = await tx
-    .select({ ticketId: tickets.ticketId, createdOn: tickets.createdOn, solutionId: tickets.solutionId, knowledgeArticleId: tickets.knowledgeArticleId })
+    .select({
+      ticketId: tickets.ticketId,
+      createdOn: tickets.createdOn,
+      solutionId: tickets.solutionId,
+      knowledgeArticleId: tickets.knowledgeArticleId,
+    })
     .from(tickets)
     .where(base);
   if (rows.length === 0) return [];
@@ -420,14 +656,23 @@ export async function knowledgeShareCountersTx(tx: Tx, range: Range, orgIds: rea
     .from(ticketMessages)
     .where(
       and(
-        inArray(ticketMessages.ticketId, tx.select({ id: tickets.ticketId }).from(tickets).where(base)),
-        eq(ticketMessages.authorType, 'staff'),
+        inArray(
+          ticketMessages.ticketId,
+          tx.select({ id: tickets.ticketId }).from(tickets).where(base),
+        ),
+        eq(ticketMessages.authorType, "staff"),
         eq(ticketMessages.isInternal, false),
         sql`${ticketMessages.body} like '%/help/a/%'`,
       ),
     );
   const links = new Map<string, number[]>();
-  for (const m of messages) links.set(m.ticketId, [...new Set([...(links.get(m.ticketId) ?? []), ...helpLinkNumbers(m.body, hubUrl)])]);
+  for (const m of messages)
+    links.set(m.ticketId, [
+      ...new Set([
+        ...(links.get(m.ticketId) ?? []),
+        ...helpLinkNumbers(m.body, hubUrl),
+      ]),
+    ]);
   return rows.map((r) => ({ ...r, links: links.get(r.ticketId) ?? [] }));
 }
 
@@ -446,9 +691,14 @@ const REPORT_SOURCES = sql`${tickets.source} not in ('staff', 'test')`;
 // Выражения стоят в списке выборки, группировка идёт по номеру колонки: параметр в выражении ей не мешает.
 const SITE_CHAT = sql<boolean>`(${tickets.source} = 'chat' and (${tickets.orgId} = ${SERVICE_ORG_ID}::uuid or ${tickets.boundOn} is not null))`;
 // Колонка обращения названа полным именем: выражение модуля каналов это вложенный запрос со своей колонкой ticket_id.
-const groupOf = (inGroup: GroupTicketSql) => sql<boolean>`(${tickets.source} = 'telegram' and ${inGroup(sql`hdt_tickets.ticket_id`)})`;
+const groupOf = (inGroup: GroupTicketSql) =>
+  sql<boolean>`(${tickets.source} = 'telegram' and ${inGroup(sql`hdt_tickets.ticket_id`)})`;
 
-export type ChannelCut = { source: string; inGroup: boolean; siteChat: boolean };
+export type ChannelCut = {
+  source: string;
+  inGroup: boolean;
+  siteChat: boolean;
+};
 export type ChannelTicketCounters = ChannelCut & {
   created: number;
   aiResolved: number;
@@ -460,7 +710,12 @@ export type ChannelTicketCounters = ChannelCut & {
 };
 
 /** Обращения периода по каналам одним просмотром по индексу даты создания (hdt_tickets_i25). */
-export function channelTicketCountersTx(tx: Tx, range: Range, now: Date, inGroup: GroupTicketSql): Promise<ChannelTicketCounters[]> {
+export function channelTicketCountersTx(
+  tx: Tx,
+  range: Range,
+  now: Date,
+  inGroup: GroupTicketSql,
+): Promise<ChannelTicketCounters[]> {
   const decided = firstResponseDecided(now);
   return tx
     .select({
@@ -470,23 +725,36 @@ export function channelTicketCountersTx(tx: Tx, range: Range, now: Date, inGroup
       created: count(),
       aiResolved: count(sql`${tickets.aiState} = 'resolved_by_ai'`),
       firstResponseTotal: count(decided),
-      firstResponseOk: count(sql`${decided} and ${tickets.firstResponseBreachedOn} is null`),
-      callbackTotal: count(sql`${decided} and ${tickets.callbackSlaOn} is not null`),
-      callbackOk: count(sql`${decided} and ${tickets.callbackSlaOn} is not null and ${tickets.firstResponseBreachedOn} is null`),
+      firstResponseOk: count(
+        sql`${decided} and ${tickets.firstResponseBreachedOn} is null`,
+      ),
+      callbackTotal: count(
+        sql`${decided} and ${tickets.callbackSlaOn} is not null`,
+      ),
+      callbackOk: count(
+        sql`${decided} and ${tickets.callbackSlaOn} is not null and ${tickets.firstResponseBreachedOn} is null`,
+      ),
     })
     .from(tickets)
     .where(and(inPeriod(range), REPORT_SOURCES))
     .groupBy(sql`1, 2, 3`);
 }
 
-export type ChannelMessageCounters = ChannelCut & { incoming: number; outgoing: number };
+export type ChannelMessageCounters = ChannelCut & {
+  incoming: number;
+  outgoing: number;
+};
 
 /**
  * Публичные сообщения, написанные в периоде, по каналу своего обращения (когда бы оно ни было создано): входящие от
  * клиента, исходящие от сотрудника, AI-помощника и системы. Внутренние заметки не считаются. Запрос идёт по индексу
  * даты создания сообщения (hdt_ticket_messages_i5, миграция 0287), текст сообщений не читается.
  */
-export function channelMessageCountersTx(tx: Tx, range: Range, inGroup: GroupTicketSql): Promise<ChannelMessageCounters[]> {
+export function channelMessageCountersTx(
+  tx: Tx,
+  range: Range,
+  inGroup: GroupTicketSql,
+): Promise<ChannelMessageCounters[]> {
   return tx
     .select({
       source: sql<string>`${tickets.source}`,
@@ -497,14 +765,26 @@ export function channelMessageCountersTx(tx: Tx, range: Range, inGroup: GroupTic
     })
     .from(ticketMessages)
     .innerJoin(tickets, eq(tickets.ticketId, ticketMessages.ticketId))
-    .where(and(gte(ticketMessages.createdOn, range.from), lt(ticketMessages.createdOn, range.to), eq(ticketMessages.isInternal, false), REPORT_SOURCES))
+    .where(
+      and(
+        gte(ticketMessages.createdOn, range.from),
+        lt(ticketMessages.createdOn, range.to),
+        eq(ticketMessages.isInternal, false),
+        REPORT_SOURCES,
+      ),
+    )
     .groupBy(sql`1, 2, 3`);
 }
 
 export type ChannelRespondedRow = ChannelCut & RespondedRow;
 
 /** Обращения периода с первым ответом и их канал: время первого ответа по каналам. Не больше limit строк, старые первыми. */
-export async function channelRespondedRowsTx(tx: Tx, range: Range, limit: number, inGroup: GroupTicketSql): Promise<ChannelRespondedRow[]> {
+export async function channelRespondedRowsTx(
+  tx: Tx,
+  range: Range,
+  limit: number,
+  inGroup: GroupTicketSql,
+): Promise<ChannelRespondedRow[]> {
   const rows = await tx
     .select({
       source: sql<string>`${tickets.source}`,
@@ -515,26 +795,49 @@ export async function channelRespondedRowsTx(tx: Tx, range: Range, limit: number
       priority: tickets.priority,
     })
     .from(tickets)
-    .where(and(inPeriod(range), REPORT_SOURCES, isNotNull(tickets.firstRespondedOn), isNull(tickets.mergedIntoId)))
+    .where(
+      and(
+        inPeriod(range),
+        REPORT_SOURCES,
+        isNotNull(tickets.firstRespondedOn),
+        isNull(tickets.mergedIntoId),
+      ),
+    )
     .orderBy(asc(tickets.createdOn))
     .limit(limit);
-  return rows.flatMap((row) => (row.firstRespondedOn ? [{ ...row, firstRespondedOn: row.firstRespondedOn }] : []));
+  return rows.flatMap((row) =>
+    row.firstRespondedOn
+      ? [{ ...row, firstRespondedOn: row.firstRespondedOn }]
+      : [],
+  );
 }
 
-export type ClientHealthRow = Counters & { orgId: string; low: number; reopened: number; urgent: number };
+export type ClientHealthRow = Counters & {
+  orgId: string;
+  low: number;
+  reopened: number;
+  urgent: number;
+};
 
 /**
  * Качество работы с клиентом по организациям (план SQ1, шаг SQ1-6; решение 0426): счётчики периода (по дате создания)
  * плюс низкие оценки 1-3, открытые заново (статус из "Решено" обратно в работу) и срочные P1. orgId в range: одна
  * организация. Больше обращений выше.
  */
-export function clientHealthTx(tx: Tx, range: Range, now: Date, limit: number): Promise<ClientHealthRow[]> {
+export function clientHealthTx(
+  tx: Tx,
+  range: Range,
+  now: Date,
+  limit: number,
+): Promise<ClientHealthRow[]> {
   return tx
     .select({
       orgId: tickets.orgId,
       ...counters(now),
       low: count(sql`${tickets.csatScore} <= 3`),
-      reopened: count(sql`exists (select 1 from hdt_ticket_events e where e.ticket_id = ${tickets.ticketId} and e.kind = 'status' and e.payload ->> 'from' = 'resolved' and e.payload ->> 'to' <> 'closed')`),
+      reopened: count(
+        sql`exists (select 1 from hdt_ticket_events e where e.ticket_id = ${tickets.ticketId} and e.kind = 'status' and e.payload ->> 'from' = 'resolved' and e.payload ->> 'to' <> 'closed')`,
+      ),
       urgent: count(sql`${tickets.priority} = 'p1'`),
     })
     .from(tickets)

@@ -1,7 +1,7 @@
 import 'server-only';
-import { and, eq, gte, lt, lte, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lt, lte, ne, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { calls, channelAccounts, channelUsage } from '../schema';
+import { calls, callTranscripts, channelAccounts, channelUsage } from '../schema';
 
 // Модуль hdh, слой core: запросы отчёта "Каналы" над таблицами каналов (веха C7, CH-19; план C7, решение 14; решение
 // 0275). Звонки и расходы за период и признак "обращение ведётся в группе Telegram" для модуля обращений. Без кеша и
@@ -58,4 +58,25 @@ export async function usageTotalsTx(tx: Tx, fromMonth: string, toMonth: string):
     .from(channelUsage)
     .where(and(months, eq(channelUsage.category, TRANSCRIPTION_CATEGORY)));
   return { messages: paid?.messages ?? 0, amountUsd: paid?.amountUsd ?? '0.0000', amountShort: paid?.amountShort ?? '0.00', transcriptionSeconds: speech?.seconds ?? 0 };
+}
+
+export type TranscriptQualityRow = { provider: string; language: string | null; good: number; poor: number };
+
+/**
+ * Отметки качества расшифровок за период (VC1-2, решение 0442): по сервису и языку, сколько "Верно" и "Есть ошибки".
+ * Отметка считается в периоде, когда поставлена. Только числа: ни текста, ни источника.
+ */
+export async function transcriptQualityTx(tx: Tx, range: { from: Date; to: Date }): Promise<TranscriptQualityRow[]> {
+  return tx
+    .select({
+      provider: callTranscripts.provider,
+      language: callTranscripts.language,
+      good: sql<number>`(count(*) filter (where ${callTranscripts.quality} = 'good'))::int`,
+      poor: sql<number>`(count(*) filter (where ${callTranscripts.quality} = 'poor'))::int`,
+    })
+    .from(callTranscripts)
+    .where(and(isNotNull(callTranscripts.quality), gte(callTranscripts.qualityOn, range.from), lt(callTranscripts.qualityOn, range.to)))
+    .groupBy(callTranscripts.provider, callTranscripts.language)
+    .orderBy(callTranscripts.provider, callTranscripts.language)
+    .limit(50);
 }

@@ -180,7 +180,12 @@ test('сети разделены: антивирус не достаёт до �
   // Браузер печати видит только шлюз, а шлюз достаёт до портала через edge (решение 0253).
   expect(nets('export')).toEqual(['export_print']);
   expect(nets('export-gate')).toEqual(['edge', 'export_print']);
-  expect(nets('worker')).toEqual(['data', 'embed', 'scan', 'search']);
+  expect(nets('worker')).toEqual(['asr', 'data', 'embed', 'scan', 'search']);
+  // Служба расшифровки речи только с фоновым процессом, без базы и без выхода наружу (план VC1, решение 0446).
+  expect(nets('asr')).toEqual(['asr']);
+  expect(services.asr?.profiles).toEqual(['asr']);
+  expect(services.asr?.read_only).toBe(true);
+  expect(services.asr?.cap_drop).toEqual(['ALL']);
   // Typesense во внутренней сети с порталом и фоновым процессом, без базы и без выхода наружу (план W6, решение 16).
   expect(nets('typesense')).toEqual(['search']);
   // TEI во внутренней сети без выхода наружу и без базы; веса качает отдельная служба по команде (план M5, решение 6).
@@ -194,7 +199,8 @@ test('сети разделены: антивирус не достаёт до �
   // Каждая служба названа в какой-то сети: общей сети по умолчанию нет.
   for (const [name, service] of Object.entries(services)) expect(service.networks, name).toBeDefined();
   const networks = compose.networks as Record<string, { internal?: boolean } | null>;
-  expect(Object.keys(networks).sort()).toEqual(['data', 'edge', 'embed', 'export_print', 'models', 'scan', 'search']);
+  expect(Object.keys(networks).sort()).toEqual(['asr', 'data', 'edge', 'embed', 'export_print', 'models', 'scan', 'search']);
+  expect(networks.asr?.internal).toBe(true);
   expect(networks.data?.internal).toBe(true);
   expect(networks.embed?.internal).toBe(true);
   expect(networks.search?.internal).toBe(true);

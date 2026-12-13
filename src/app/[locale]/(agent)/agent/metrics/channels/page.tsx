@@ -184,6 +184,25 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
                   <dd className="text-muted-foreground">{t('metrics.overview.slaOf', { ok: channelReport.calls.callback.ok, total: channelReport.calls.callback.total })}</dd>
                 </div>
               </dl>
+              {channelReport.transcriptQuality.length > 0 && (
+                <>
+                  {/* Отметки качества расшифровки (VC1-2, решение 0442): годится ли сервис для языка. */}
+                  <h3 className="text-sm font-semibold">{t('metrics.channelReport.transcriptQuality.title')}</h3>
+                  <ul className="flex flex-col gap-1 text-sm" data-transcript-quality-stats>
+                    {channelReport.transcriptQuality.map((row) => (
+                      <li key={`${row.provider}-${row.language ?? ''}`}>
+                        {t('metrics.channelReport.transcriptQuality.row', {
+                          provider: row.provider,
+                          language: row.language ? row.language.toUpperCase() : t('metrics.channelReport.transcriptQuality.noLanguage'),
+                          good: row.good,
+                          poor: row.poor,
+                          percent: share(Math.round((row.poor * 100) / Math.max(1, row.good + row.poor))),
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {channelReport.costs && (
                 <p className="text-sm text-muted-foreground" data-cost-hint>
                   {t('metrics.channelReport.costHint')}

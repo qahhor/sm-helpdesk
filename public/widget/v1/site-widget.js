@@ -95,6 +95,7 @@
         var frame =  (el('iframe'));
         frame.title = t(mode === 'site-chat' ? 'tabChat' : 'tabHelp');
         frame.referrerPolicy = 'strict-origin';
+        if (mode === 'site-chat') frame.allow = 'microphone';
         frame.src = config.hubOrigin + '/' + config.locale + '/embed/' + mode + '?key=' + config.key;
         frames[mode] = frame;
         panel.appendChild(frame);

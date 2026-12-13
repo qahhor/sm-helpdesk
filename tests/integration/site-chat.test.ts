@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { GET as streamGet } from '@/app/api/stream/route';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests, setListenFactoryForTests } from '@/modules/hdc/testing';
-import { visitorHandoff, visitorMessage, visitorRate, visitorView, startVisitorSession } from '@/modules/hdh/api/visitor';
-import { handleVisitorHandoff, handleVisitorMessages, handleVisitorSession } from '@/modules/hdh/api/visitor-http';
+import { visitorHandoff, visitorMessage, visitorRate, visitorView, visitorVoice, startVisitorSession } from '@/modules/hdh/api/visitor';
+import { handleVisitorHandoff, handleVisitorMessages, handleVisitorSession, handleVisitorVoice } from '@/modules/hdh/api/visitor-http';
 import { createSiteChatAccountTx } from '@/modules/hdh/core/accounts';
 import { markSpamTx, visitorIpHash } from '@/modules/hdh/core/visitor';
 import { type AnswerDeps, offeredParts } from '@/modules/hdk/api/answer';
@@ -308,4 +308,59 @@ test('"Неопознанные": имя, телефон и подсказка �
   expect(bound.bound_on).not.toBeNull();
   expect(new Date(bound.resolution_due_on).getTime()).toBeGreaterThan(new Date(bound.bound_on).getTime());
   await expect(siteVisitors({ ...care, actor: { type: 'client' } } as never, [item.authorId])).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+// --- VC1-4 (решение 0444): голосовое посетителя после передачи сотруднику ---
+
+/** Начало файла WebM (EBML), Ogg и MP4 (ftyp): проверка типа по содержимому. */
+const webm = () => Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, ...new Array(2_000).fill(7)]);
+const ogg = () => Uint8Array.from([...Buffer.from('OggS'), ...new Array(2_000).fill(7)]);
+const mp4 = () => Uint8Array.from([0, 0, 0, 0x20, ...Buffer.from('ftypM4A '), ...new Array(2_000).fill(7)]);
+
+test('VC1-4: голосовое посетителя только после передачи, в карантин и на проверку, тип по содержимому', async () => {
+  const token = await start();
+  // До передачи голос не принимается: AI-помощник звук не получает (19.17).
+  await expect(visitorVoice(token, { mime: 'audio/webm', data: webm() })).rejects.toMatchObject({ code: 'invalid_input' });
+  const { number } = await visitorHandoff(token);
+  await visitorVoice(token, { mime: 'audio/webm;codecs=opus', data: webm() });
+  await visitorVoice(token, { mime: 'audio/ogg', data: ogg() });
+  await visitorVoice(token, { mime: 'audio/mp4', data: mp4() });
+  const rows = (
+    await pools.root.query(
+      `select a.mime, a.scan_status, a.storage_key like 'quarantine/%' as quarantined, m.source, m.author_type, a.file_name
+         from hdt_attachments a join hdt_ticket_messages m using (message_id) join hdt_tickets t on t.ticket_id = m.ticket_id where t.number = $1 order by a.created_on`,
+      [number],
+    )
+  ).rows;
+  expect(rows.map((r) => [r.mime, r.scan_status, r.quarantined, r.source, r.author_type])).toEqual([
+    ['audio/webm', 'pending', true, 'chat', 'client'],
+    ['audio/ogg', 'pending', true, 'chat', 'client'],
+    ['audio/mp4', 'pending', true, 'chat', 'client'],
+  ]);
+  expect(rows.map((r) => r.file_name)).toEqual([expect.stringMatching(/^voice-.+\.webm$/), expect.stringMatching(/^voice-.+\.ogg$/), expect.stringMatching(/^voice-.+\.m4a$/)]);
+  expect(jobs.sent.filter((job) => job.name === 'attachment.scan')).toHaveLength(3);
+  // Не тот тип, не звук по содержимому, пусто, больше предела: отказ без записи.
+  await expect(visitorVoice(token, { mime: 'audio/mpeg', data: webm() })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(visitorVoice(token, { mime: 'audio/webm', data: ogg() })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(visitorVoice(token, { mime: 'audio/webm', data: Uint8Array.from(Buffer.from('<html><script>alert(1)</script>')) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(visitorVoice(token, { mime: 'audio/webm', data: new Uint8Array(0) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(visitorVoice(token, { mime: 'audio/webm', data: Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, ...new Array(1_500_001).fill(1)]) })).rejects.toMatchObject({ code: 'too_large' });
+  expect(jobs.sent.filter((job) => job.name === 'attachment.scan')).toHaveLength(3);
+  // Обращение привязали: разговор завершён, голос не принимается.
+  await bindTicket(staffCtx(f.care), { number, orgId: f.orgA.orgId });
+  await expect(visitorVoice(token, { mime: 'audio/webm', data: webm() })).rejects.toMatchObject({ code: 'session_closed' });
+});
+
+test('VC1-4: точка входа голосового: токен Visitor, своё происхождение, тип звука в заголовке, предел тела', async () => {
+  const token = await start();
+  await visitorHandoff(token);
+  const post = (body: Uint8Array, headers: Record<string, string>) => handleVisitorVoice(new Request(`${HUB}/api/chat/visitor-voice`, { method: 'POST', headers, body: new Blob([new Uint8Array(body)]) }));
+  const own = { origin: HUB, 'sec-fetch-site': 'same-origin', 'content-type': 'audio/webm;codecs=opus', authorization: `Visitor ${token}` };
+  expect((await post(webm(), own)).status).toBe(204);
+  expect((await post(webm(), { ...own, authorization: '' })).status).toBe(401);
+  expect((await post(webm(), { ...own, origin: 'https://evil.example' })).status).toBe(403);
+  expect((await post(webm(), { ...own, 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+  expect((await post(webm(), { ...own, 'content-type': 'application/json' })).status).toBe(400);
+  expect((await post(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, ...new Array(1_500_001).fill(1)]), own)).status).toBe(413);
+  expect((await post(webm(), { ...own, authorization: 'Visitor nope' })).status).toBe(404);
 });

@@ -1,9 +1,10 @@
 import 'server-only';
 import { env } from '@/env';
-import { clientIp, ipBucket, ipRateKey, isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/api';
+import { clientIp, ipBucket, ipRateKey, isSameOriginJson, problemResponse, readLimited, readLimitedBytes } from '@/modules/hdc/api';
 import { visitorIpHash } from '../core/visitor';
 import { isHdhError } from '../error';
-import { visitorHandoff, visitorMessage, visitorRate, visitorStreamActor, visitorTyping, visitorView, visitorWidget, startVisitorSession } from './visitor';
+import { VISITOR_VOICE_MAX_BYTES } from '../pref';
+import { visitorHandoff, visitorMessage, visitorRate, visitorStreamActor, visitorTyping, visitorView, visitorVoice, visitorWidget, startVisitorSession } from './visitor';
 
 // Модуль hdh, слой api: точки входа чата на сайте (веха C4; ТЗ 19.16: POST /api/chat/visitor-session, сообщения,
 // "печатает" и поток по токену посетителя; план C4, решение 2). Токен посетителя только в заголовке
@@ -23,6 +24,7 @@ const STATUS_BY_CODE: Partial<Record<string, number>> = {
   site_chat_off: 403,
   visitor_blocked: 403,
   rate_limited: 429,
+  too_large: 413,
 };
 
 /** Запрос несёт токен посетителя. Тогда сессия портала и токен виджета не читаются. */
@@ -118,6 +120,27 @@ export async function handleVisitorRate(request: Request): Promise<Response> {
   if ('denied' in json) return json.denied;
   try {
     await visitorRate(tokenOf(request), json.body);
+    return new Response(null, { status: 204, headers: NO_STORE });
+  } catch (error) {
+    return problem(error);
+  }
+}
+
+/**
+ * POST /api/chat/visitor-voice: тело - запись голоса, тип в Content-Type (audio/webm, audio/ogg, audio/mp4). Только со
+ * своей страницы (Origin портала и Sec-Fetch-Site same-origin): тип звука не JSON, поэтому происхождение проверяется
+ * без него. Ответ 204 (VC1-4, решение 0444).
+ */
+export async function handleVisitorVoice(request: Request): Promise<Response> {
+  if (!hasVisitorToken(request)) return problemResponse(401, 'unauthenticated');
+  const site = request.headers.get('sec-fetch-site');
+  if (request.headers.get('origin') !== env.HUB_URL || (site !== null && site !== 'same-origin')) return problemResponse(403, 'forbidden');
+  const mime = request.headers.get('content-type') ?? '';
+  if (!mime.toLowerCase().startsWith('audio/')) return problemResponse(400, 'invalid_input');
+  const data = await readLimitedBytes(request, VISITOR_VOICE_MAX_BYTES);
+  if (data === null) return problemResponse(413, 'too_large');
+  try {
+    await visitorVoice(tokenOf(request), { mime, data });
     return new Response(null, { status: 204, headers: NO_STORE });
   } catch (error) {
     return problem(error);

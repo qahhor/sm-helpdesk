@@ -227,6 +227,7 @@ export async function saveRecordingSettingsAction(form: FormData): Promise<void>
     await saveRecordingSettings(staff, {
       recording: form.get('recording') === 'on',
       transcription: form.get('transcription') === 'on',
+      voiceAuto: form.get('voiceAuto') === 'on',
       reason: text(form, 'reason'),
       warningConfigured: form.get('recordingWarning') === 'on',
       keepDays: text(form, 'keepDays').trim(),

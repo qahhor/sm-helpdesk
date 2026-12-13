@@ -205,3 +205,48 @@ test('a result row carries the section name and the update date of the copy the 
   // Статья без раздела: поле пусто.
   expect(((await (await get({ q: 'накладная', locale: 'ru', zone: 'site' })).json()) as { articles: { section: string | null }[] }).articles[0]!.section).toBeNull();
 });
+
+// Будет ли ответ AI (решение 0470): выдача сразу говорит странице, спрашивать ли модель. Выключенный ответ
+// (kb.answer_enabled) или организация без AI-обработки: answer false, и строка журнала сразу "без ответа AI", как раньше
+// после отказа POST /api/kb/answer. Пустая выдача поля не меняет: ответа без статей не бывает.
+test('answer flag: off by the setting or by the organization, on otherwise; the log row says "not answered" at once', async () => {
+  await pools.root.query(`delete from hdk_search_log`);
+  await pools.root.query(`delete from hdc_settings where code = 'kb.answer_enabled'`);
+  const aiAnswered = async (logId: string | null) => (await pools.root.query(`select ai_answered from hdk_search_log where log_id = $1`, [logId])).rows[0]?.ai_answered as boolean | null;
+  const off = (await (await get({ q: 'печать накладной', locale: 'ru', zone: 'site' })).json()) as { answer: boolean; logId: string | null };
+  expect(off.answer).toBe(false);
+  expect(await aiAnswered(off.logId)).toBe(false);
+
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb)`);
+  const on = (await (await get({ q: 'печать накладной', locale: 'ru', zone: 'site' })).json()) as { answer: boolean; logId: string | null };
+  expect(on.answer).toBe(true);
+  expect(await aiAnswered(on.logId)).toBeNull();
+
+  const client = await clientCtx(f.aUser);
+  const portal = () => get({ q: 'печать накладной', locale: 'ru', zone: 'portal' }, {}, { currentClient: async () => client }).then((r) => r.json() as Promise<{ answer: boolean }>);
+  expect((await portal()).answer).toBe(true);
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  expect((await portal()).answer).toBe(false);
+});
+
+// Решение 0470: страница поиска открытой справки рисует выдачу на сервере (publicSearchForPage) тем же путём, что
+// маршрут: те же строки выдачи, строка журнала, поле answer и предел частоты по адресу посетителя. Сессия не читается.
+test('server-drawn search page: same cards, log row and answer flag as the route; rate limit and bad input give nothing', async () => {
+  const { publicSearchForPage } = await import('@/modules/hdk/api/public');
+  await pools.root.query(`delete from hdk_search_log`);
+  await pools.root.query(`delete from hdc_settings where code = 'kb.answer_enabled'`);
+  const headers = new Headers({ 'x-forwarded-for': '203.0.113.9' });
+  const page = await publicSearchForPage({ q: 'печать накладной', locale: 'ru' }, headers);
+  const route = (await (await get({ q: 'печать накладной', locale: 'ru', zone: 'site' })).json()) as { articles: unknown[]; answer: boolean };
+  expect(page?.articles).toEqual(route.articles);
+  expect(page?.answer).toBe(false);
+  expect(page?.logId).toEqual(expect.any(String));
+  expect((await pools.root.query(`select zone, actor_kind, ai_answered from hdk_search_log where log_id = $1`, [page?.logId])).rows).toEqual([{ zone: 'site', actor_kind: 'public', ai_answered: false }]);
+  // Короткий и неверный запрос: выдачи с сервера нет, страница поступает как раньше.
+  expect(await publicSearchForPage({ q: ' н ', locale: 'ru' }, headers)).toBeNull();
+  expect(await publicSearchForPage({ q: 'печать накладной', locale: 'ru', site: 'BAD SITE' }, headers)).toBeNull();
+  expect(await publicSearchForPage({ q: 'x'.repeat(5000), locale: 'ru' }, headers)).toBeNull();
+  // Предел частоты общий с маршрутом: сверх него сервер выдачу не рисует.
+  for (let i = 0; i < 40; i += 1) await publicSearchForPage({ q: 'печать накладной', locale: 'ru' }, headers);
+  expect(await publicSearchForPage({ q: 'печать накладной', locale: 'ru' }, headers)).toBeNull();
+});

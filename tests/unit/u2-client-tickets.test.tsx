@@ -50,3 +50,20 @@ test('О1: "Мои" и "Организации" переключателем н�
   expect(page).toContain('<input type="hidden" name="scope"');
   expect(readFileSync('src/ui/tokens.css', 'utf8')).toContain('--grid-template-columns-ticket-row:');
 });
+
+// Решение 0470: у страницы обращения нет скелетона загрузки, поэтому строка списка сама отвечает на нажатие: полоса
+// внизу строки, которая есть всегда (без сдвига вёрстки) и видна только пока обращение открывается.
+test('строка обращения отвечает на нажатие полосой ожидания без сдвига вёрстки', async () => {
+  const { LinkPendingView } = await import('@/ui/components/LinkPending');
+  const out = renderToStaticMarkup(<TicketList items={[item]} />);
+  const row = out.match(/<a[^>]*href="[^"]*1042"[^>]*>/)?.[0] ?? '';
+  expect(row).toMatch(/class="[^"]*\brelative\b/);
+  const hint = out.match(/<span aria-hidden="true" data-link-pending="(?:idle|pending)"[^>]*>/)?.[0] ?? '';
+  expect(hint).toContain('data-link-pending="idle"');
+  expect(hint).toMatch(/\babsolute\b/);
+  expect(hint).toMatch(/\bopacity-0\b/);
+  const pending = renderToStaticMarkup(<LinkPendingView pending />);
+  expect(pending).toContain('data-link-pending="pending"');
+  expect(pending).toMatch(/\bopacity-100\b/);
+  expect(pending).not.toMatch(/\bopacity-0\b/);
+});

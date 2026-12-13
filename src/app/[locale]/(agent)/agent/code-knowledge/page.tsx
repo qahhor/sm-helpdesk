@@ -15,6 +15,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from './CodeTabs';
 import { CODE_STATUS_TONE } from './status-tone';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
@@ -70,38 +71,38 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={s('tabs.queue')} data-testid="code-entries">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-label={s('tabs.queue')} data-testid="code-entries">
+              <THead>
+                <tr>
                   {(['key', 'code', 'module', 'kind', 'confidence', 'status'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {s(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {list.items.map((row) => (
-                  <tr key={row.key} className="border-b border-border align-top last:border-b-0" data-code-entry={row.key}>
+                  <Tr key={row.key} data-code-entry={row.key}>
                     <td className="break-all px-3 py-3">
                       <Link href={`/agent/code-knowledge/${encodeURIComponent(row.key)}`} className="text-link underline underline-offset-2">
                         {row.key}
                       </Link>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">{row.code ?? ''}</td>
-                    <td className="px-3 py-3">{row.moduleCode ?? ''}</td>
-                    <td className="px-3 py-3">{s(`kinds.${row.kind}`)}</td>
-                    <td className="px-3 py-3">{Math.round(row.confidence * 100)}%</td>
-                    <td className="px-3 py-3">
+                    <Td>{row.moduleCode ?? ''}</Td>
+                    <Td>{s(`kinds.${row.kind}`)}</Td>
+                    <Td>{Math.round(row.confidence * 100)}%</Td>
+                    <Td>
                       <span className="flex flex-wrap gap-1">
                         <StatusLabel tone={CODE_STATUS_TONE[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>
                         {row.highlighted && <StatusLabel tone="orange">{s(`changes.${row.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
                       </span>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
         {next && (

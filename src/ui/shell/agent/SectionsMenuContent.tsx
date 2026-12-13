@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/ui/components/dropdown-menu';
 import { runHotkey } from '@/ui/hotkeys/bus';
-import { SECTIONS_TRIGGER } from '@/ui/menu-trigger';
+import { SECTIONS_TRIGGER } from '@/ui/header-triggers';
 import { ALL_SECTIONS, type NavLinkView, SECTIONS_KEY, type SectionsMenuContentProps } from './SectionsMenu';
 
 // Текущий раздел отмечен aria-current="page", жирным начертанием и полосой в начале строки, а не только цветом.

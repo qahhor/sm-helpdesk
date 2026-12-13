@@ -21,7 +21,9 @@ const STATUS_TEXT: Record<Exclude<WidgetStatus, 'ready'>, string> = {
 };
 
 const TABS: { id: WidgetTab; label: string }[] = [
-  // Порядок по макету 19.14: Справка, Чат, Сообщить, Новое; "Мои обращения" последней (C3).
+  // Порядок по макету 19.14: Справка, Чат, Сообщить, Новое; "Мои обращения" последней (C3). Значки над подписью по холсту
+  // (страница 3, метка В1; план U2, шаг U2-7б): классы widget-icon-* в globals.css, а не пути в скрипте (бюджет 170 КБ,
+  // ТЗ 8.9). Состав вкладок по ТЗ, а не четыре вкладки холста.
   { id: 'help', label: 'panel.tabHelp' },
   { id: 'chat', label: 'panel.tabChat' },
   { id: 'report', label: 'panel.tabReport' },
@@ -53,8 +55,12 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
   const l = w.labels;
   return (
     <div data-zone="client" className="flex min-h-dvh flex-col bg-background text-foreground" data-widget-status={w.status}>
-      <header className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
-        <p className="font-semibold">{l['panel.title']}</p>
+      {/* Шапка по холсту (метка В1; план U2, шаг U2-7а): Тез в круге подложки и название панели. */}
+      <header className="flex min-h-header items-center gap-3 border-b border-border bg-card py-1 ps-4 pe-2">
+        <span className="flex shrink-0 rounded-chip bg-selected">
+          <TezMark size={24} />
+        </span>
+        <p className="flex-1 text-lg font-semibold">{l['panel.title']}</p>
         {w.close && (
           <Button variant="ghost" size="small" className="min-w-control" aria-label={l['panel.close']} onClick={w.close}>
             <X className="size-5" aria-hidden />
@@ -63,7 +69,7 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
       </header>
       {w.status === 'ready' ? (
         <>
-          <nav aria-label={l['panel.tabs']} className="flex flex-wrap border-b border-border bg-card">
+          <nav aria-label={l['panel.tabs']} className="flex border-b border-border bg-card px-1 pt-2">
             {/* Вкладка "Чат" только организации, которой чат включён (решение 0304). */}
             {TABS.filter(({ id }) => id !== 'chat' || w.chatEnabled).map(({ id, label }) => (
               <button
@@ -71,9 +77,16 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
                 type="button"
                 onClick={w.nav[id]}
                 aria-current={active === id ? 'page' : undefined}
-                className={cn('min-h-control flex-1 border-b-2 px-2 py-1 font-medium', active === id ? 'border-primary text-foreground' : 'border-transparent text-secondary-foreground hover:text-foreground')}
+                className={cn(
+                  'flex min-h-control min-w-0 flex-1 flex-col items-center gap-1 border-b-2 py-1.5 text-xs leading-tight font-semibold',
+                  active === id ? 'border-primary text-link' : 'border-transparent text-secondary-foreground hover:text-foreground',
+                )}
               >
-                {l[label]}{id === 'whatsNew' && unread > 0 && <> ({unread})</>}
+                <span className={`widget-icon widget-icon-${id} size-5`} aria-hidden />
+                <span className="wrap-anywhere">
+                  {l[label]}
+                  {id === 'whatsNew' && unread > 0 && <> ({unread})</>}
+                </span>
               </button>
             ))}
           </nav>

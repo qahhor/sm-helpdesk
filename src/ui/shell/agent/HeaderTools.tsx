@@ -3,7 +3,7 @@
 import { Search, Settings } from 'lucide-react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { runHotkey } from '@/ui/hotkeys/bus';
-import { HEADER_ICON } from '@/ui/menu-trigger';
+import { HEADER_ICON } from '@/ui/header-triggers';
 import { isUnder } from './nav-match';
 
 // Значки справа в тёмной панели рабочего места (план U1, решения 1 и 3; решение 0299): поиск открывает ту же палитру

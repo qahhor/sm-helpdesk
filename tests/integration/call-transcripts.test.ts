@@ -1,6 +1,5 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { bindCall } from '@/modules/hdh/api/calls';
 import { runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
@@ -155,7 +154,7 @@ test('C7-I4: настройки выключены или сервис не по
   pbx.known.add('tr-plain');
   const plain = await endedCallWithRecording(account, 'tr-plain', null, '998901119999');
   await expect(requestTranscription(l1, { callId: plain.call_id })).rejects.toMatchObject({ code: 'no_recording' });
-  // Настоящая реализация KotibAI: "не подключён", кнопки нет.
+  // Сервис не задан окружением (TRANSCRIBER): "не подключён", кнопки нет.
   setTranscriberForTests(null);
   await expect(requestTranscription(l1, { callId: call.call_id })).rejects.toMatchObject({ code: 'transcriber_off' });
   expect(await rows()).toHaveLength(0);
@@ -199,22 +198,14 @@ test('сбой посреди передачи записи: ни временн
   const url = 'https://smartup.onpbx.ru/records/broken.mp3';
   const call = await recordedCall(url);
   pbx.recordings.set(url, { bytes: AUDIO, contentType: 'audio/mpeg', breakAfter: 4096 });
-  // Временные файлы ищутся в своей пустой папке (os.tmpdir() читает TMPDIR при каждом вызове): общий /tmp меняют
-  // параллельные процессы машины (Docker, браузеры), и сравнение всего /tmp падало от чужого файла (RD1 А5, решение 0402).
-  const ownTmp = mkdtempSync(join(tmpdir(), 'hub-transcript-'));
-  const savedTmp = process.env.TMPDIR;
-  process.env.TMPDIR = ownTmp;
+  // runc-process* кладёт в /tmp сам docker на каждую проверку здоровья контейнера базы: это не файлы портала.
+  const tmpFiles = () => readdirSync(tmpdir()).filter((name) => !name.startsWith('runc-process')).sort();
+  const tmpBefore = tmpFiles();
   const objectsBefore = [...box.storage.objects.keys()].sort();
-  try {
-    const { transcriptId } = await requestTranscription(staffCtx(f.l1), { callId: call.call_id });
-    await expect(runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).rejects.toThrow();
-    expect(await runTranscriptionJob(SYSTEM, { transcriptId }, LAST)).toBe('failed');
-    expect(readdirSync(ownTmp)).toEqual([]);
-  } finally {
-    if (savedTmp === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = savedTmp;
-    rmSync(ownTmp, { recursive: true, force: true });
-  }
+  const { transcriptId } = await requestTranscription(staffCtx(f.l1), { callId: call.call_id });
+  await expect(runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).rejects.toThrow();
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId }, LAST)).toBe('failed');
+  expect(tmpFiles()).toEqual(tmpBefore);
   expect([...box.storage.objects.keys()].sort()).toEqual(objectsBefore);
   expect(pbx.opened).toBe(2);
   expect(pbx.closed).toBe(2);
@@ -229,7 +220,8 @@ test('CH-30: голосовое вложение расшифровываетс�
   const { transcriptId } = await requestTranscription(l1, { attachmentId: id });
   expect(await auditCount('call.transcript_requested', id)).toBe(1);
   expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('done');
-  expect(transcriber.calls).toEqual([{ contentType: 'audio/ogg', bytes: AUDIO.byteLength, language: null }]);
+  // Подсказка языка у голосового: язык обращения клиента (VC1-3, решение 0443).
+  expect(transcriber.calls).toEqual([{ contentType: 'audio/ogg', bytes: AUDIO.byteLength, language: 'ru' }]);
   expect((await rows())[0]).toMatchObject({ state: 'done', attachment_id: id, call_id: null, body: SECRET_TEXT });
   expect(await readTranscript(l1, { attachmentId: id })).toMatchObject({ text: SECRET_TEXT, machine: true });
   expect(await auditCount('call.transcript_read', id)).toBe(1);

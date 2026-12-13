@@ -71,12 +71,20 @@ export function TicketsView() {
               <button
                 type="button"
                 onClick={() => w.nav.ticket(row.number)}
-                className="flex w-full flex-col items-start gap-1 rounded-card border border-border bg-card p-3 text-start hover:bg-card-soft"
+                className="flex w-full flex-col items-start gap-1.5 rounded-card border border-border bg-card p-3 text-start hover:bg-card-soft"
               >
-                <span className="text-sm text-secondary-foreground">{formatTicketRef(row.number)}</span>
-                <span className="font-medium break-words">{row.title}</span>
+                {/* Строка номера по холсту (метка В4; план U2, шаг U2-7г): номер ссылкой, время, "Ваш ход" справа. */}
+                <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
+                  <span className="font-semibold text-link">{formatTicketRef(row.number)}</span>
+                  <span>{fill(l['tickets.changed'] ?? '', { when: formatDateTime(new Date(row.modifiedOn), locale, device) })}</span>
+                  {row.status === 'waiting_customer' && (
+                    <span data-your-turn="" className="ms-auto rounded-chip bg-primary px-2 text-xs font-bold text-primary-foreground">
+                      {l['page.turn.client']}
+                    </span>
+                  )}
+                </span>
+                <span className="font-semibold break-words">{row.title}</span>
                 <TicketStatusLabel status={row.status} label={l[`statuses.${row.status}`] ?? ''} />
-                <span className="text-sm text-secondary-foreground">{fill(l['tickets.changed'] ?? '', { when: formatDateTime(new Date(row.modifiedOn), locale, device) })}</span>
               </button>
             </li>
           ))}

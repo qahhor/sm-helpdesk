@@ -14,18 +14,22 @@ export function NotificationsList({
   open,
   markAll,
   moreHref,
+  unread = false,
 }: {
   items: NotificationItem[];
   labels: { empty: string; emptyText: string; markAll: string; unread: string; more: string };
   open: (formData: FormData) => Promise<void>;
-  markAll: () => Promise<void>;
+  markAll: (formData: FormData) => Promise<void>;
   moreHref: string | null;
+  /** Открыт отбор "Непрочитанные": "Прочитать все" его не сбрасывает (решение 0389). */
+  unread?: boolean;
 }) {
   if (items.length === 0) return <EmptyState title={labels.empty} text={labels.emptyText} />;
   return (
     <div className="flex flex-col gap-4">
       {items.some((item) => item.unread) && (
         <form action={markAll} className="self-end">
+          {unread && <input type="hidden" name="show" value="unread" />}
           <Button type="submit" variant="secondary">
             {labels.markAll}
           </Button>

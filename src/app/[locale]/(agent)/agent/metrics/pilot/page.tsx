@@ -14,6 +14,7 @@ import { Label } from '@/ui/components/label';
 import { MetricsShell } from '../_view/MetricsShell';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 
@@ -22,7 +23,6 @@ export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 // 0184) по организациям настройки pilot.org_ids. Под таблицей подсказка итога правила 83: выбор записывает владелец.
 // Видят Customer Care и администратор, остальным страница отвечает 404. Только числа; период выбирается той же формой GET, что на странице показателей.
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
 
 export default async function PilotMetricsPage({ searchParams }: PageProps<'/[locale]/agent/metrics/pilot'>) {
@@ -102,18 +102,18 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
               {t('metrics.pilot.orgs', { names: summary.orgs.map((org) => org.name).join(', ') })}
             </p>
           </CardHeader>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{t('metrics.pilot.metric')}</th>
-                <th scope="col" className={head}>{t('metrics.pilot.value')}</th>
-                <th scope="col" className={head}>{t('metrics.pilot.target')}</th>
-                <th scope="col" className={head}>{t('metrics.pilot.result')}</th>
+          <Table>
+            <THead>
+              <tr>
+                <Th>{t('metrics.pilot.metric')}</Th>
+                <Th>{t('metrics.pilot.value')}</Th>
+                <Th>{t('metrics.pilot.target')}</Th>
+                <Th>{t('metrics.pilot.result')}</Th>
               </tr>
-            </thead>
+            </THead>
             <tbody>
               {summary.rows.map((row) => (
-                <tr key={row.key} className="border-b border-border last:border-b-0" data-pilot-row={row.key}>
+                <Tr key={row.key} data-pilot-row={row.key}>
                   <th scope="row" className={`${cell} text-start font-medium`}>
                     {t(`metrics.pilot.metrics.${row.key}`)}
                     {row.key === 'ai_resolved' && <span className="block text-xs font-normal text-muted-foreground">{t('metrics.pilot.aiReview')}</span>}
@@ -126,10 +126,10 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
                   </td>
                   <td className={`${cell} tabular-nums`}>{target(row)}</td>
                   <td className={cell}>{result(row)}</td>
-                </tr>
+                </Tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <CardContent className="flex flex-col items-start gap-3 pt-4">
             {summary.rule83 && telegramRow && knowledgeRow && (
               <p className="text-sm" data-rule83={summary.rule83}>

@@ -8,7 +8,7 @@ import { type ClientMessageSource, replyTx } from '../core/actions';
 import { isClientKeyConflict, type KeyedSend, sentWithKeyTx } from '../core/client-key';
 import { type ChatMessageRow, chatViewTx, goAsyncTx, liveChatsTx, openChatTicket, returnChatToLive, signalClientTypingTx, silentLiveChatsTx } from '../core/chat';
 import { liveCandidates } from '../core/live-assign';
-import { calendarFor } from '../core/sla';
+import { calendarFor, liveSlaMinutes } from '../core/sla';
 import { nextWorkStart } from '../sla';
 import { createTicketTx } from '../core/tickets';
 import { HdtError } from '../error';
@@ -22,7 +22,7 @@ import { and, eq, gte, inArray } from 'drizzle-orm';
 import { titleFromDescription } from '../util';
 import { tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
-import { appendChannelMessage } from './channel-intake';
+import { appendChannelMessage, type IntakeFile } from './channel-intake';
 import { assistantOnClientReply, startAssistant } from './ai';
 import { availabilityTick, recheckLiveAssignee, tryAssignLiveChat } from './availability';
 import { thanksOnClientReply } from './ai-messages';
@@ -171,7 +171,7 @@ export async function startVisitorChat(system: SystemActor, ticketId: string): P
  * обращение его гостя. Обращение уже привязано к организации, закрыто или чужое: not_found (посетитель видит только
  * "разговор завершён"). Предел частоты как у чата клиента; чат возвращается в живой режим, AI-помощник не отвечает.
  */
-export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string; clientKey?: string }): Promise<void> {
+export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string; clientKey?: string; files?: IntakeFile[] }): Promise<void> {
   if (system?.type !== 'system') throw new Error('Сообщение посетителя пишет только система');
   const data = parseInput(chatMessageInput, { body: input.body, attachmentIds: [], ...(input.clientKey ? { clientKey: input.clientKey } : {}) });
   // Повтор отправки посетителя с тем же ключом (C7, поток Д): уже записанное, пределы частоты не расходуются. Автор
@@ -185,7 +185,7 @@ export async function visitorChatMessage(system: SystemActor, input: { ticketId:
   // зафиксированные между отдельной проверкой и записью, иначе дали бы сообщению переоткрыть закрытое обращение.
   const written = await appendChannelMessage(
     SYSTEM,
-    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [], ...(key ? { clientKey: key } : {}) },
+    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: input.files ?? [], ...(key ? { clientKey: key } : {}) },
     {
       claim: async (tx) => {
         const [ticket] = await tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1).for('update');
@@ -234,6 +234,8 @@ export async function chatMinute(actor: SystemActor, now: Date = new Date()): Pr
 
 export type ChatMessageView = Omit<ChatMessageRow, 'createdOn'> & { createdOn: string };
 export type ChatView = {
+  /** Только без открытого чата (пустой экран): срок ответа для строки "Отвечаем в течение ~N мин" (CR-1). */
+  replyMinutes?: number | null;
   ticket: {
     number: number;
     mode: 'async' | 'live';
@@ -261,14 +263,17 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
   const data = parseInput(chatViewInput, input);
   // state=1: только состояние для полосы чата, без сообщений (лёгкий запрос на каждый сигнал и опрос).
   const view = await chatViewTx(ctx.actor, data.after ?? null, data.state ? 0 : 100);
-  if (!view) return { ticket: null, messages: [] };
+  if (!view) return { replyMinutes: await chatReplyMinutes(), ticket: null, messages: [] };
   const t = view.ticket;
   const config = await loadSlaConfig(ctx.actor);
   const working = nextWorkStart(new Date(), calendarFor(config, t.priority as Priority)) === null;
   const staffOnline = working ? await anyoneOnline(t.queue as Queue) : false;
   const aiAnswering = t.aiState === 'active';
-  // Настройка игры читается, только когда клиент ждёт ответа в живом чате: лёгкий запрос полосы не растёт.
-  const waitGame = t.mode === 'live' && !aiAnswering && t.awaitingSince !== null ? await waitGameAfter() : null;
+  // Настройка игры читается, только когда клиент ждёт ответа в живом чате: лёгкий запрос полосы не растёт. Приглашение
+  // обещает "Сотрудник скоро ответит", поэтому только когда сотрудник в чате или кто-то на линии в рабочее время; иначе
+  // полоса показывает срок ("ответит до завтра") и игру не предлагаем (решение 0462).
+  const soon = t.assigned || staffOnline;
+  const waitGame = t.mode === 'live' && !aiAnswering && soon && t.awaitingSince !== null ? await waitGameAfter() : null;
   return {
     ticket: {
       number: t.number,
@@ -288,6 +293,17 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
 }
 
 /** Есть ли на линии хоть один сотрудник, который может получить чат этой линии. Читает система: клиенту строки закрыты. */
+/**
+ * Срок ответа для шапки чата (пункт Crisp CR-1, решение 0389 п.14): срок первого ответа живого чата из настройки
+ * портала, только в рабочее время, иначе null. Это обещание поддержки, а не замер: замер по всем организациям клиенту
+ * под его актором не виден. Данных клиентов и сотрудников в ответе нет.
+ */
+export async function chatReplyMinutes(now: Date = new Date()): Promise<number | null> {
+  const config = await loadSlaConfig(SYSTEM);
+  if (nextWorkStart(now, config.calendar) !== null) return null;
+  return withActor(SYSTEM, (tx) => liveSlaMinutes(tx));
+}
+
 async function anyoneOnline(queue: Queue): Promise<boolean> {
   const ids = liveCandidates(await staffRoster(), queue).map((m) => m.userId);
   if (ids.length === 0) return false;

@@ -6,6 +6,7 @@ import { agentProblemDraftStats } from '@/modules/hdp/api/agent-drafts';
 import { agentNoteCounts } from '@/modules/hdt/api/agent-notes';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 // Блок "AI-сотрудник" страницы показателей (волна 9, задача 3; FR-MET-11, FR-CODE-15; план W9, решения 8, 10). За
 // период страницы: записи AI-сотрудника по видам, черновики решений и известных проблем по итогу и доля утверждённых
@@ -13,7 +14,6 @@ import { Card, CardContent } from '@/ui/components/card';
 // и число анализов по коду только ролям раздела "Знания из кода": анализы остальным не видны и по политике базы.
 // Только числа, без текстов записей. Кеша нет.
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top tabular-nums';
 
 function Stat({ id, label, value, children }: { id: string; label: string; value: string; children?: ReactNode }) {
@@ -69,20 +69,20 @@ export async function AiStaffBlock({ staff, from, to }: { staff: StaffContext; f
             </Stat>
           </dl>
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="ai-staff-drafts">
+            <Table data-testid="ai-staff-drafts">
               <caption className="sr-only">{t('aiStaff.draftsTitle')}</caption>
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('aiStaff.kind')}</th>
-                  <th scope="col" className={head}>{t('aiStaff.created')}</th>
-                  <th scope="col" className={head}>{t('aiStaff.approved')}</th>
-                  <th scope="col" className={head}>{t('aiStaff.rejected')}</th>
-                  <th scope="col" className={head}>{t('aiStaff.waiting')}</th>
+              <THead>
+                <tr>
+                  <Th>{t('aiStaff.kind')}</Th>
+                  <Th>{t('aiStaff.created')}</Th>
+                  <Th>{t('aiStaff.approved')}</Th>
+                  <Th>{t('aiStaff.rejected')}</Th>
+                  <Th>{t('aiStaff.waiting')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {drafts.map(({ key, counts }) => (
-                  <tr key={key} className="border-b border-border last:border-b-0" data-drafts={key}>
+                  <Tr key={key} data-drafts={key}>
                     <th scope="row" className="px-3 py-2 text-start font-medium">
                       {t(`aiStaff.kinds.${key}`)}
                     </th>
@@ -90,10 +90,10 @@ export async function AiStaffBlock({ staff, from, to }: { staff: StaffContext; f
                     <td className={cell}>{format.number(counts.approved)}</td>
                     <td className={cell}>{format.number(counts.rejected)}</td>
                     <td className={cell}>{format.number(counts.waiting)}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         </>
       ) : (

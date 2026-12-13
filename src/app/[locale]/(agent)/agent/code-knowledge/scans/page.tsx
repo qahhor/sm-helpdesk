@@ -9,6 +9,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from '../CodeTabs';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.scans');
 
@@ -38,23 +39,23 @@ export default async function CodeScansPage() {
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={s('tabs.scans')} data-testid="code-scans">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-label={s('tabs.scans')} data-testid="code-scans">
+              <THead>
+                <tr>
                   {(['date', 'repository', 'commit', 'result'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {s(`scans.columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {scans.map((scan) => (
-                  <tr key={scan.scanId} className="border-b border-border align-top last:border-b-0" data-code-scan={scan.scanKey}>
+                  <Tr key={scan.scanId} data-code-scan={scan.scanKey}>
                     <td className="whitespace-nowrap px-3 py-3">{d.dateTime(scan.receivedOn)}</td>
                     <td className="break-all px-3 py-3">{scan.repository}</td>
-                    <td className="px-3 py-3 font-mono text-xs">{scan.commit}</td>
-                    <td className="px-3 py-3">
+                    <Td className="font-mono text-xs">{scan.commit}</Td>
+                    <Td>
                       {scan.status === 'accepted' ? (
                         s('scans.accepted', { added: scan.added, changed: scan.changed, removed: scan.removed })
                       ) : (
@@ -67,11 +68,11 @@ export default async function CodeScansPage() {
                           })}
                         </StatusLabel>
                       )}
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
       </div>

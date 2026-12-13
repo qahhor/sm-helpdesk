@@ -4,7 +4,7 @@ import type { MediaAccess, TranscriptText } from '@/modules/hdh/api/recordings';
 import { Alert } from '@/ui/components/alert';
 
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { transcribeAction } from './media-actions';
+import { rateTranscriptAction, transcribeAction } from './media-actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Блок "Расшифровка" (веха C7; ТЗ 19.11, CH-50, CH-30; решение 0273): состояние, кнопка "Расшифровать" и текст по
@@ -69,6 +69,17 @@ export async function TranscriptBlock({ source, href, access, transcript, text, 
             </div>
           )}
           {text.text ? <p className="whitespace-pre-wrap break-words">{text.text}</p> : <p className="text-sm text-muted-foreground">{t('emptyText')}</p>}
+          {/* Отметка качества (VC1-2, решение 0442): по отметкам за период видно, годится ли сервис. */}
+          <form action={rateTranscriptAction} className="flex flex-wrap items-center gap-2" data-transcript-quality={text.quality ?? 'none'}>
+            <input type="hidden" name={hidden.name} value={hidden.value} />
+            <span className="text-sm text-secondary-foreground">{t('quality.question')}</span>
+            <SubmitButton name="quality" value="good" variant={text.quality === 'good' ? 'primary' : 'secondary'} size="small" aria-pressed={text.quality === 'good'}>
+              {t('quality.good')}
+            </SubmitButton>
+            <SubmitButton name="quality" value="poor" variant={text.quality === 'poor' ? 'primary' : 'secondary'} size="small" aria-pressed={text.quality === 'poor'}>
+              {t('quality.poor')}
+            </SubmitButton>
+          </form>
           <Link href={href} className="self-start text-sm text-link underline-offset-2 hover:underline">
             {t('hide')}
           </Link>

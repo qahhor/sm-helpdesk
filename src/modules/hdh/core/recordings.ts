@@ -7,7 +7,7 @@ import { getSecretBox } from '@/security/secret-box';
 import type { ChannelAccount } from '../adapter';
 import { pbxApiFor } from './pbx-client';
 import { type PbxEvent, recordingUrlOf, sealedRecordingOf, storedPbxEvent } from '../pbx-events';
-import { KEEP_DAYS_DEFAULT, KEEP_DAYS_MAX, KEEP_DAYS_MIN, RECORDING_HOSTS_MAX, RECORDING_HOSTS_SETTING, RECORDING_SETTING, KEEP_DAYS_SETTING, TRANSCRIPTION_SETTING } from '../pref';
+import { KEEP_DAYS_DEFAULT, KEEP_DAYS_MAX, KEEP_DAYS_MIN, RECORDING_HOSTS_MAX, RECORDING_HOSTS_SETTING, RECORDING_SETTING, KEEP_DAYS_SETTING, TRANSCRIPTION_SETTING, VOICE_AUTO_SETTING } from '../pref';
 import { callRecordings, calls, callTranscripts, channelAccounts, channelInbound } from '../schema';
 
 // Модуль hdh, слой core: ссылки на записи разговоров (веха C7; ТЗ 19.11, CH-45, CH-49, C-T11; план C7, решения 1-4,
@@ -21,19 +21,21 @@ import { callRecordings, calls, callTranscripts, channelAccounts, channelInbound
 // сохранённую), только на домен АТС или узел из настройки telephony.recording_hosts, с записью аудита
 // call.recording_listened в той же транзакции, что читает ссылку. Звук портал не скачивает и не проигрывает.
 
-export type RecordingConfig = { recording: boolean; transcription: boolean; keepDays: number; hosts: string[] };
+/** voiceAuto: голосовые из каналов расшифровываются сами (VC1-3); всегда false при выключенной расшифровке. */
+export type RecordingConfig = { recording: boolean; transcription: boolean; voiceAuto: boolean; keepDays: number; hosts: string[] };
 
 /** Имя узла: буквы, цифры, дефисы, хотя бы одна точка. */
 export const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
 /** Настройки записи и расшифровки одной выборкой. Читать до транзакции: настройки читает система. */
 export async function recordingConfig(): Promise<RecordingConfig> {
-  const values = await readSettings([RECORDING_SETTING, TRANSCRIPTION_SETTING, KEEP_DAYS_SETTING, RECORDING_HOSTS_SETTING]);
+  const values = await readSettings([RECORDING_SETTING, TRANSCRIPTION_SETTING, VOICE_AUTO_SETTING, KEEP_DAYS_SETTING, RECORDING_HOSTS_SETTING]);
   const keep = values.get(KEEP_DAYS_SETTING);
   const hosts = values.get(RECORDING_HOSTS_SETTING);
   return {
     recording: values.get(RECORDING_SETTING) === true,
     transcription: values.get(TRANSCRIPTION_SETTING) === true,
+    voiceAuto: values.get(TRANSCRIPTION_SETTING) === true && values.get(VOICE_AUTO_SETTING) === true,
     keepDays: typeof keep === 'number' && Number.isInteger(keep) && keep >= KEEP_DAYS_MIN && keep <= KEEP_DAYS_MAX ? keep : KEEP_DAYS_DEFAULT,
     hosts: Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string' && HOST_PATTERN.test(h)).slice(0, RECORDING_HOSTS_MAX) : [],
   };

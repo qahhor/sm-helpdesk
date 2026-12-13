@@ -83,6 +83,9 @@
       '.panel[hidden],.toast[hidden],.btn[hidden]{display:none}',
       '.panel iframe{display:block;width:100%;height:100%;border:0;background:var(--card)}',
       '@media (max-width:' + s.tablet + '){.panel{width:100%;border:0}}',
+      '.panel:not([hidden]){animation:hub-in .2s cubic-bezier(.2,.8,.2,1)}',
+      '@keyframes hub-in{from{opacity:0;transform:scale(.98)}}',
+      '@media (prefers-reduced-motion:reduce){.panel:not([hidden]){animation:none}}',
       '.toast{position:fixed;inset-block-end:16px;inset-inline-end:16px;z-index:2147483002;max-width:360px;padding:12px 16px;border:1px solid var(--line);border-radius:' +
         s.card + ';background:var(--card);color:var(--ink);box-shadow:0 8px 24px var(--shadow);display:flex;flex-direction:column;gap:8px}',
       '.toast p{margin:0;color:var(--ink);overflow-wrap:anywhere}',

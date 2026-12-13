@@ -183,6 +183,11 @@
       "markAll": "Hammasini õqilgan deb belgilaş",
       "unread": "Yangi",
       "more": "Yana kõrsatiş",
+      "filterLabel": "Qaysi bildirişnomalarni kõrsatiş",
+      "filterAll": "Hammasi",
+      "filterUnread": "Õqilmaganlar",
+      "emptyUnread": "Õqilmagan bildirişnomalar yõq",
+      "emptyUnreadText": "Barça bildirişnomalar õqilgan.",
       "notFound": "Bildirişnoma topilmadi",
       "kinds": {
         "ticket_created": "SUP-{number} murojaati yaratildi",
@@ -858,7 +863,8 @@
       }
     },
     "footer": {
-      "support": "Qõllab-quvvatlaş: <address></address>"
+      "support": "Qõllab-quvvatlaş: <address></address>",
+      "label": "Qõllab-quvvatlaş kontaktlari"
     },
     "solution": {
       "module": "Modul: {module}",
@@ -1045,6 +1051,7 @@
       },
       "disabled": "Taşkilotingiz uçun qõllab-quvvatlaş bilan çat hali yoqilmagan. Savolingizni murojaatda yozing, qõllab-quvvatlaş xizmati unda javob beradi.",
       "disabledAction": "Murojaat yaratiş",
+      "reply": "~{minutes} daqiqa içida javob beramiz",
       "game": {
         "offerTitle": "Xodim yaqinda javob beradi",
         "offerText": "Kutayotganingizda buyurtma yiğişingiz yoki şaxmat masalasini yeçişingiz mumkin.",
@@ -1228,7 +1235,9 @@
       "emptyText": "Mijozlar murojaatlari javob muddati bõyiça navbatlarga yiğilgan.",
       "openQueues": "Navbatlarni oçiş",
       "openPlaybooks": "Birinçi liniya yõriqnomalari",
-      "countersTitle": "Hozir nima kutmoqda"
+      "countersTitle": "Hozir nima kutmoqda",
+      "dueTitle": "Muddati eng yaqin",
+      "dueEmpty": "\"Meniki\"da oçiq murojaatlar yõq."
     },
     "orgs": {
       "title": "Taşkilotlar",
@@ -2366,6 +2375,7 @@
             "extension_set": "Xodimning içki raqami belgilandi",
             "recording_changed": "Suhbatlarni yoziş yoqildi yoki õçirib qõyildi",
             "transcription_changed": "Maşina matnga aylantirişi yoqildi yoki õçirib qõyildi",
+            "voice_auto_changed": "Ovozli xabarlarni avtomatik matnga aylantiriş yoqildi yoki õçirib qõyildi",
             "connect_refused": "Telegram botini ulaş rad etildi: maxfiylik rejimi õçirilgan",
             "group_refused": "Telegram guruhini boğlaş rad etildi: botda administrator huquqlari bor",
             "secrets_saved": "Kanal sirlari saqlandi (qiymatlari jurnalga yozilmaydi)",
@@ -2386,7 +2396,8 @@
             "originated": "Murojaatdan mijozga qõnğiroq",
             "recording_listened": "Qõnğiroq yozuvi tinglandi",
             "transcript_requested": "Matnga aylantiriş sõraldi",
-            "transcript_read": "Ovoz matni oçildi"
+            "transcript_read": "Ovoz matni oçildi",
+            "transcript_rated": "Matn sifati belgilandi"
           },
           "nps": {
             "reviewed": "NPS javobi tahlili eslatmasi yozildi"
@@ -3987,7 +3998,9 @@
             "recording": "Suhbat yozuvlariga havolalarni saqlaş",
             "transcription": "Tugma bilan maşina matnga aylantirişi",
             "transcriptionHint": "Qõnğiroq faqat yozuv ham yoqilgan bõlsa matnga aylantiriladi. Telegram va WhatsApp ovozli xabarlari matnga aylantiriş yoqilganda aylantiriladi.",
-            "transcriberOff": "KotibAI matnga aylantiriş xizmati hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
+            "voiceAuto": "Ovozli xabarlarni darhol matnga aylantiriş",
+            "voiceAutoHint": "Telegram, WhatsApp va sayt çatidan 20 MB gaça ovozli xabarlar antivirus tekşiruvidan keyin õzi matnga aylantiriladi. Faqat matnga aylantiriş yoqilganda işlaydi. Qõnğiroqlar avvalgidek tugma bilan.",
+            "transcriberOff": "Matnga aylantiriş xizmati (Gemini) hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
             "reason": "Asos",
             "reasonHint": "Yurist xulosasining raqami va sanasi. Yoqişda majburiy, jurnalga yoziladi.",
             "keepDays": "Saqlaş muddati, kun",
@@ -4963,6 +4976,13 @@
       },
       "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan",
       "voiceTranscript": "Matn",
+      "voicePlayer": "Ovozli xabar {name}",
+      "voiceStates": {
+        "none": "Matn",
+        "pending": "Matn tayyorlanmoqda",
+        "done": "Matn tayyor",
+        "failed": "Matnga aylantirib bõlmadi"
+      },
       "channelIcon": {
         "label": "Kanal: {channel}",
         "portal": "portal",
@@ -5299,6 +5319,11 @@
         "free": "bepul",
         "costHint": "Xarajatlarni faqat administrator kõradi. Ular oylar bõyiça yuritiladi: davr qamragan barça oylar summaga tõliq kiradi. Bu WhatsApp sozlamalaridagi narxlar bõyiça baholaş.",
         "transcription": "Şu oylardagi matnga aylantiriş, soniya: {seconds}",
+        "transcriptQuality": {
+          "title": "Maşina matnining sifati",
+          "row": "{provider}, til {language}: tõğri {good}, xatolar bilan {poor} ({percent})",
+          "noLanguage": "aniqlanmagan"
+        },
         "names": {
           "portal": "Portal",
           "widget": "Vidjet",
@@ -8755,6 +8780,13 @@
           "voiceNotFound": "Ovozli xabar topilmadi."
         },
         "openFile": "Ovozli xabarni oçiş",
+        "player": "Ovozli xabarni tinglaş",
+        "quality": {
+          "question": "Matn tõğrimi?",
+          "good": "Tõğri",
+          "poor": "Xatolar bor"
+        },
+        "rated": "Belgi saqlandi. Rahmat: belgilar bõyiça matnga aylantiriş xizmatini tanlaymiz.",
         "rowContext": ", {time} qõnğiroği",
         "off": "Suhbatlarni yozib oliş va matnga aylantiriş sozlamalarda õçirilgan."
       }
@@ -9597,7 +9629,8 @@
         "placeholder": "Masalan: smenani qanday yopiş",
         "submit": "Topiş",
         "suggestions": "Takliflar",
-        "tooShort": "Kamida {min} ta belgi kiriting."
+        "tooShort": "Kamida {min} ta belgi kiriting.",
+        "clear": "Maydonni tozalaş"
       },
       "page": {
         "title": "Yordam bõyiça qidiruv",
@@ -9628,6 +9661,8 @@
           }
         },
         "updated": "yangilangan {date}",
+        "sections": "Bõlim",
+        "allSections": "Barça bõlimlar",
         "version": {
           "yours": "Sizning versiyangiz uçun",
           "newer": "{version} versiyasi uçun"
@@ -10008,7 +10043,23 @@
           "send": "Yuboriş"
         },
         "introSales": "Smartup'ni sotib oliş va ulaş haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
-        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring."
+        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
+        "voice": {
+          "record": "Ovoz yoziş",
+          "consent": "Ovozli xabarni Smartup qõllab-quvvatlaş xodimi oladi. Xodim uçun uni matnga aylantiriş mumkin. Yozuv 2 daqiqagaça.",
+          "allow": "Yoziş",
+          "cancel": "Bekor qiliş",
+          "recording": "Yozilmoqda {time}",
+          "stop": "Tõxtatiş",
+          "send": "Yuboriş",
+          "remove": "Õçiriş",
+          "preview": "Sizning yozuvingiz",
+          "denied": "Mikrofonga ruxsat yõq. Uni brauzer sozlamalarida yoqing yoki matn bilan yozing.",
+          "failed": "Ovozli xabar yuborilmadi. Yana urinib kõring yoki matn bilan yozing.",
+          "tooLarge": "Yozuv juda uzun. Qisqaroq yozing.",
+          "sent": "Ovozli xabar"
+        },
+        "reply": "~{minutes} daqiqa içida javob beramiz"
       }
     },
     "calls": {

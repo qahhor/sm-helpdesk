@@ -15,6 +15,7 @@ import type { TicketPageSearch } from './loader';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { priorityText } from '@/ui/ticket-status';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import type { TranscriptState } from '@/modules/hdh/api/recordings';
 
 /** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
 const DELIVERY_TONE: Record<string, 'gray' | 'blue' | 'green' | 'teal' | 'danger'> = { queued: 'gray', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger' };
@@ -32,11 +33,13 @@ type Props = {
   translations?: { canTranslate: boolean; byMessage: Map<string, { status: 'pending' | 'ready' | 'failed'; text: string | null }> };
   /** Ссылка "Расшифровка" у голосовых вложений (веха C7, CH-30): расшифровка включена, сотрудник линии. */
   voiceTranscripts?: boolean;
+  /** Состояния расшифровок голосовых вложений (VC1-1): по идентификатору вложения. */
+  voiceStates?: Map<string, TranscriptState>;
   /** Текст сотрудника до машинного перевода на язык клиента по сообщению (CMP1-1, часть В): только сотрудникам. */
   originals?: Map<string, { body: string }>;
 };
 
-export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false, originals }: Props) {
+export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false, voiceStates, originals }: Props) {
   const older = new URLSearchParams(queueReturnHref(from).split('?')[1]);
   older.set('shown', String(ticket.shown + TIMELINE_PAGE));
   const t = await getTranslations('agent');
@@ -50,26 +53,34 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         {list.map((file) => (
           <li key={file.attachmentId} className="flex max-w-full flex-col gap-1 text-sm">
             {file.canOpen ? (
-              <span className="flex flex-wrap items-center gap-2">
-                <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
-                  {file.fileName}
-                </a>
-                {file.canPreview && (
-                  <a
-                    href={`/api/attachments/${file.attachmentId}?inline=1`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-link underline-offset-2 hover:underline"
-                  >
-                    {t('ticket.preview')}
+              <>
+                <span className="flex flex-wrap items-center gap-2">
+                  <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
+                    {file.fileName}
                   </a>
+                  {file.canPreview && (
+                    <a
+                      href={`/api/attachments/${file.attachmentId}?inline=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-link underline-offset-2 hover:underline"
+                    >
+                      {t('ticket.preview')}
+                    </a>
+                  )}
+                  {voiceTranscripts && file.mime.startsWith('audio/') && (
+                    <Link href={`/agent/calls/voice/${file.attachmentId}`} className="text-xs text-link underline-offset-2 hover:underline" data-voice-transcript="">
+                      {t(`ticket.voiceStates.${voiceStates?.get(file.attachmentId) ?? 'none'}`)}
+                    </Link>
+                  )}
+                </span>
+                {/* Плеер голосового (VC1-1, решение 0441): файл по проверке прав и ссылке хранилища на 60 секунд, без предзагрузки. */}
+                {file.mime.startsWith('audio/') && (
+                  <audio controls preload="none" src={`/api/attachments/${file.attachmentId}?inline=1`} className="max-w-full" aria-label={t('ticket.voicePlayer', { name: file.fileName })} data-voice-player="">
+                    <track kind="captions" />
+                  </audio>
                 )}
-                {voiceTranscripts && file.mime.startsWith('audio/') && (
-                  <Link href={`/agent/calls/voice/${file.attachmentId}`} className="text-xs text-link underline-offset-2 hover:underline" data-voice-transcript="">
-                    {t('ticket.voiceTranscript')}
-                  </Link>
-                )}
-              </span>
+              </>
             ) : (
               <span className="break-all" data-scan={file.scanStatus}>
                 {file.fileName} <span className="text-muted-foreground">({t(`ticket.scan.${file.scanStatus}`)})</span>

@@ -15,6 +15,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.digests.title');
 
@@ -75,32 +76,32 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={s('title')} data-testid="agent-digests">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-label={s('title')} data-testid="agent-digests">
+              <THead>
+                <tr>
                   {(['date', 'kind', 'title', 'author', 'mark'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {s(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.id} className="border-b border-border align-top last:border-b-0" data-digest-row={row.id}>
+                  <Tr key={row.id} data-digest-row={row.id}>
                     <td className="whitespace-nowrap px-3 py-3">{d.dateTime(row.createdOn)}</td>
-                    <td className="px-3 py-3">{s(`kinds.${row.kind}`)}</td>
+                    <Td>{s(`kinds.${row.kind}`)}</Td>
                     <td className="break-words px-3 py-3">
                       <Link href={`/agent/digests/${row.id}`} className="text-link underline underline-offset-2">
                         {row.title}
                       </Link>
                     </td>
-                    <td className="px-3 py-3">{s('author')}</td>
-                    <td className="px-3 py-3">{row.status === 'reviewed' ? <StatusLabel tone="green">{s('statuses.reviewed')}</StatusLabel> : <AgentMark label={t('aiStaff.mark')} />}</td>
-                  </tr>
+                    <Td>{s('author')}</Td>
+                    <Td>{row.status === 'reviewed' ? <StatusLabel tone="green">{s('statuses.reviewed')}</StatusLabel> : <AgentMark label={t('aiStaff.mark')} />}</Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
         {next && (

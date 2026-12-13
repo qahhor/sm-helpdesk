@@ -6,7 +6,7 @@ import { localeNames } from '@/i18n/messages';
 import { getPolicyVersion } from '@/modules/hdc/api/public';
 import { publicHomePath, publicReleasesPath } from '@/modules/hdk/api/public';
 import { Logo } from '@/ui/brand/Logo';
-import { READER_TAB } from '@/ui/menu-trigger';
+import { READER_TAB } from '@/ui/header-triggers';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 import { AccountLink } from './AccountLink';
 import { LanguageLinks } from './LanguageLinks';

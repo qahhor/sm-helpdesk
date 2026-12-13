@@ -2,6 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
+import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
 
@@ -16,12 +17,14 @@ import { TextLink } from '@/ui/components/TextLink';
 import { searchSettings } from '@/ui/shell/agent/settings-groups';
 import { settingsNav } from './sections';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionLabel } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.settings.title');
 
-// Главная "Настроек" (образец "Раздел с подразделами", раздел 8.11 ТЗ; план U1, решение 8; решение 0305): разделы уже
-// в левой колонке группами, поэтому здесь не второе оглавление, а поиск по разделам (название и описание, обычная форма
-// GET без скриптов) и последние записи журнала аудита (тот же запрос, что у страницы журнала, первые строки).
+// Главная "Настроек" (образец "Раздел с подразделами", раздел 8.11 ТЗ; план U1, решение 8; решение 0305): поиск по
+// разделам (название и описание, обычная форма GET без скриптов), разделы карточками по группам с описанием (холст,
+// метка Н1; план U2, шаг U2-10а: на 1024 меню свёрнуто до значков, и карточки - единственное оглавление с описаниями)
+// и последние записи журнала аудита (тот же запрос, что у страницы журнала, первые строки).
 
 const RECENT = 6;
 const QUERY_MAX = 100;
@@ -82,6 +85,28 @@ export default async function SettingsPage({ searchParams }: PageProps<'/[locale
             </section>
           )
         ) : (
+          <>
+          {/* Разделы карточками по группам с описанием (холст, страница 9, метка Н1; план U2, шаг U2-10а). */}
+          <div className="flex flex-col gap-6" data-testid="settings-overview">
+            {nav.groups.map((group) => (
+              <section key={group.key} aria-labelledby={`settings-group-${group.key}`} className="flex flex-col gap-3">
+                <SectionLabel id={`settings-group-${group.key}`}>{group.title}</SectionLabel>
+                <ul className="grid gap-3 tablet:grid-cols-2 desktop:grid-cols-3">
+                  {group.items.map((item) => (
+                    <li key={item.key} className="flex">
+                      <Link
+                        href={item.href}
+                        className="flex flex-1 flex-col gap-1 rounded-card border border-border bg-card px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="font-semibold">{item.label}</span>
+                        <span className="text-sm text-secondary-foreground">{t(`settings.sections.${item.key}.text`)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
           <SectionCard
             title={t('settings.home.recentTitle')}
             description={t('settings.home.recentText')}
@@ -110,6 +135,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/[locale
               </ul>
             )}
           </SectionCard>
+          </>
         )}
       </SettingsLayout>
     </>

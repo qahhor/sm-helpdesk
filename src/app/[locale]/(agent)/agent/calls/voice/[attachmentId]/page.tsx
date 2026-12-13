@@ -40,10 +40,15 @@ export default async function VoiceTranscriptPage({ params, searchParams }: { pa
       )}
       <PageTitle>{t('voiceTitle')}</PageTitle>
       {query.done === 'requested' && <Alert tone="success">{t('requested')}</Alert>}
+      {query.done === 'rated' && <Alert tone="success">{t('rated')}</Alert>}
       {/* "Не найдено" здесь о голосовом сообщении, а не о звонке (проверка C7, И9). */}
       {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(query.error === 'not_found' ? 'errors.voiceNotFound' : `errors.${query.error}`)}</Alert>}
       <Card>
         <CardContent className="flex flex-col gap-4 pt-6" data-voice-media={voice.attachmentId}>
+          {/* Плеер (VC1-1, решение 0441): файл по проверке прав и ссылке хранилища на 60 секунд. */}
+          <audio controls preload="none" src={`/api/attachments/${voice.attachmentId}?inline=1`} className="w-full max-w-md" aria-label={t('player')} data-voice-player="">
+            <track kind="captions" />
+          </audio>
           <p>
             <a href={`/api/attachments/${voice.attachmentId}`} className="text-link underline-offset-2 hover:underline">
               {t('openFile')}

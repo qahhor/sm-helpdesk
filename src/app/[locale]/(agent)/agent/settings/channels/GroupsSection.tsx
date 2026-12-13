@@ -13,6 +13,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindGroupAction, setGroupLangAction, unbindGroupAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 // Раздел "Telegram: группы" экрана каналов (веха C2; ТЗ 19.14; CH-24, C-T5, C-I9). Группы, куда добавлен бот:
 // организация, язык бота, обращений за 30 дней. Привязку делают care и admin: поиск организации по названию или ИНН,
@@ -25,8 +26,7 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
   const privacy = await telegramPrivacyState(staff);
   const target = picking ? groups.find((group) => group.threadId === picking && group.status === 'active' && !group.orgId) : undefined;
   const found = target && query.trim() ? await searchOrganizations(staff, { query: query.trim() }) : null;
-  const head = 'px-3 py-2 text-start font-medium';
-  const cell = 'px-3 py-3';
+  const cell = 'h-row px-3 py-2 align-middle';
   return (
     <Card id="groups" data-telegram-groups="">
       <CardContent className="flex flex-col gap-4 pt-6">
@@ -62,21 +62,21 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
           <p className="text-sm text-muted-foreground">{g('empty')}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm" aria-labelledby="groups-title">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-labelledby="groups-title">
+              <THead>
+                <tr>
                   {(['group', 'org', 'lang', 'month', 'actions'] as const).map((column) => (
-                    <th key={column} scope="col" className={head}>
+                    <Th key={column}>
                       {g(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {groups.map((group) => {
                   const name = group.title ?? g('untitled');
                   return (
-                    <tr key={group.threadId} data-group={group.threadId} className="border-b border-border align-top last:border-b-0">
+                    <Tr key={group.threadId} data-group={group.threadId}>
                       <th scope="row" className={`${cell} text-start font-semibold`}>
                         <span className="flex flex-col gap-1">
                           {name}
@@ -118,11 +118,11 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                             </a>
                           ))}
                       </td>
-                    </tr>
+                    </Tr>
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
         {target && (

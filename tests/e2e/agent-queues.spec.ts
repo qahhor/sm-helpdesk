@@ -101,7 +101,7 @@ test('вернувшееся из отложенных помечено в оч�
   const number = await clientTicket(browser, stamp);
   await dbRows(`update hdt_tickets set snooze_returned_on = now() where number = $1`, [number]);
   await page.goto(`/ru/agent/queues?queue=all&sort=updated&q=${encodeURIComponent(stamp)}`);
-  await expect(main(page).locator('[data-snooze-returned]')).toHaveText('вернулось из отложенных');
+  await expect(main(page).locator('[data-queue-table] [data-snooze-returned]')).toHaveText('вернулось из отложенных');
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
   await expect(main(page).getByText('Вернулось из отложенных')).toBeVisible();
 });

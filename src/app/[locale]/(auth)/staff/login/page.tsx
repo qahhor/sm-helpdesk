@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { StaffLoginForm } from './StaffLoginForm';
 import { firstParam } from '@/lib/search-params';
 import { PageTitle } from '@/ui/components/typography';
+import { AppCacheClear } from '@/ui/shell/agent/AppInstall';
 
 export const generateMetadata = localizedTitle('auth.staff.login.title');
 
@@ -29,6 +30,8 @@ export default async function StaffLoginPage({ searchParams }: PageProps<'/[loca
         <PageTitle>{t('title')}</PageTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {/* Кеши приложения рабочего места очищаются после выхода и истёкшего срока (план CMP1-2, решение 0351). */}
+        <AppCacheClear />
         {firstParam(params.setup) === '1' && <Alert tone="success">{t('setupDone')}</Alert>}
         {reauth && <Alert tone="info">{t('reauth')}</Alert>}
         <StaffLoginForm

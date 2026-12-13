@@ -36,6 +36,29 @@ function firstLineStub(call: StubCall): unknown {
 }
 
 /**
+ * Заготовка свободного ответа (решение 0450, HG1-3): первое предложение первого источника дословно и ссылка на него.
+ * Такой ответ проходит проверку кодом. Для разработки и браузерных тестов (AI_STUB=1).
+ */
+function freeAnswerStub(call: StubCall): unknown {
+  // Подсказка с действиями чтения (HG1-6): в ответе есть поле call. Источников нет: действие по словам обращения.
+  const actions = call.system.includes('"call"');
+  const source = /<source ref="(\d+)">\nЗаголовок: [^\n]*\n([\s\S]*?)\n<\/source>/.exec(call.data);
+  if (!source) return { answerable: false, text: '', ...(actions ? { call: stubReadAction(call.data) } : {}) };
+  const sentence = (source[2]!.split('\n').find((line) => line.trim() !== '') ?? '').split(/(?<=[.!?])\s/)[0]!.trim();
+  return { ...(sentence === '' ? { answerable: false, text: '' } : { answerable: true, text: `${sentence} [${source[1]}]` }), ...(actions ? { call: null } : {}) };
+}
+
+/** Действие чтения заготовки по словам обращения: номер "SUP-N" - статус, "сбой" - проблемы, "часы" - график, иначе открытые. */
+function stubReadAction(data: string): { name: string; ticketNumber: number | null } {
+  const ticket = /<ticket>([\s\S]*?)<\/ticket>/.exec(data)?.[1] ?? '';
+  const number = /(?:SUP-|#)(\d{1,9})\b/i.exec(ticket);
+  if (number) return { name: 'ticket_status', ticketNumber: Number(number[1]) };
+  if (/сбой|не работает|ishlamayapti|outage|down/i.test(ticket)) return { name: 'known_problems', ticketNumber: null };
+  if (/час|график|soat|hours/i.test(ticket)) return { name: 'support_hours', ticketNumber: null };
+  return { name: 'open_tickets', ticketNumber: null };
+}
+
+/**
  * Заготовка ответа по справке (веха K4, задача 6): первый блок первой показанной части, вступление direct_answer;
  * частей нет: no_answer. Для разработки и браузерных тестов (AI_STUB=1).
  */
@@ -85,6 +108,7 @@ export function defaultStubResponse(call: StubCall): unknown {
     if (call.data.includes('"en"')) return { idea: 'New feature: {subject}.', task: 'Updated: {subject}.' };
     return { idea: 'Новая возможность: {subject}.', task: 'Обновление: {subject}.' };
   }
+  if (call.data.includes('<sources>')) return freeAnswerStub(call);
   if (call.data.includes('<solutions>')) return firstLineStub(call);
   if (call.data.includes('<parts>')) return kbAnswerStub(call);
   // Сводка переписки для сотрудника (CMP1-1, часть Б): короткие поля по схеме, без текста из входа.

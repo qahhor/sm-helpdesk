@@ -470,3 +470,44 @@ export type CodeAnalysisRequestRow = typeof codeAnalysisRequests.$inferSelect;
 export type AgentTokenRow = typeof agentTokens.$inferSelect;
 export type AgentToolCallRow = typeof agentToolCalls.$inferSelect;
 export type AgentReportRow = typeof agentReports.$inferSelect;
+
+/** Источник свободного ответа в строке: номер во входе модели, вид, идентификатор, номер статьи, заголовок. */
+export type FreeAnswerSourceRef = { ref: number; kind: string; id: string; number: number | null; title: string };
+/** Нарушение проверки свободного ответа кодом (checkFreeAnswer): вид и короткий образец. */
+export type FreeAnswerIssueRow = { kind: string; sample: string };
+
+/** Свободные ответы помощника в режиме "тень" (решение 0450, HG1-3). Миграция 0400. Клиент не видит. */
+export const aiFreeAnswers = pgTable('hda_free_answers', {
+  freeAnswerId: uuid('free_answer_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  runId: uuid('run_id'),
+  mode: text('mode').$type<'shadow'>().notNull(),
+  locale: text('locale').$type<'ru' | 'uz' | 'en'>().notNull(),
+  status: text('status').$type<'passed' | 'rejected' | 'declined' | 'failed'>().notNull(),
+  answerText: text('answer_text'),
+  sources: jsonb('sources').$type<FreeAnswerSourceRef[]>().notNull().default([]),
+  issues: jsonb('issues').$type<FreeAnswerIssueRow[]>().notNull().default([]),
+  verdict: text('verdict').$type<'correct' | 'wrong'>(),
+  verdictBy: uuid('verdict_by'),
+  verdictOn: moment('verdict_on'),
+  ...stampColumns,
+});
+
+/** Действия помощника из белого списка (решение 0450, HG1-6, решение 0451). Миграция 0402. Клиент не видит. */
+export const aiActions = pgTable('hda_ai_actions', {
+  actionId: uuid('action_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  freeAnswerId: uuid('free_answer_id'),
+  mode: text('mode').$type<'shadow'>().notNull(),
+  name: text('name').$type<'ticket_status' | 'open_tickets' | 'known_problems' | 'support_hours'>().notNull(),
+  params: jsonb('params').$type<{ ticketNumber?: number }>().notNull().default({}),
+  outcome: text('outcome').$type<'ok' | 'empty' | 'not_found' | 'failed'>().notNull(),
+  itemCount: integer('item_count').notNull().default(0),
+  ...stampColumns,
+});

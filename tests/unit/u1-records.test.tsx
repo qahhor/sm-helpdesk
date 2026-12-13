@@ -261,6 +261,17 @@ test('область загрузки: объявляется словами, з
   expect(html(<LoadingRegion label="x">y</LoadingRegion>)).not.toContain('data-wide');
 });
 
+test('страница обращения: клиентские части в своих границах Suspense, оживают отдельными задачами (решение 0470, п. 8)', () => {
+  const page = read(`${PORTAL}/tickets/[number]/page.tsx`);
+  for (const part of ['PortalChatBar', 'LiveRefresh', 'TicketActions', 'ReplyForm']) {
+    expect(page, part).toMatch(new RegExp(`<Suspense>\\s*<${part}[\\s>]`));
+  }
+  // Заглушек нет: у частей нет своих запросов, сервер рисует их сразу, и вёрстка не сдвигается.
+  expect(page).not.toMatch(/<Suspense fallback/);
+  // Блок известной проблемы читает базу: в границе он пришёл бы позже и сдвинул страницу, поэтому он вне границ.
+  expect(page).not.toMatch(/<Suspense>\s*<KnownProblemBlock/);
+});
+
 test('скелетоны главной, списка обращений и справки: без скриптов и только над своей страницей', () => {
   const files = [`${PORTAL}/(home)/loading.tsx`, `${PORTAL}/tickets/(list)/loading.tsx`, `${PORTAL}/help/(home)/loading.tsx`];
   for (const file of files) {

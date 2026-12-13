@@ -170,7 +170,9 @@ test('reduced motion: Tez does not move while thinking', async ({ page }) => {
   const mark = letters();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await withOwnAddress(page);
-  await page.route((url) => url.pathname === '/api/kb/search', async (route) => {
+  // Выдачу поиска рисует сервер (LH1, решение 0470), из браузера идёт только ответ AI: "Думает" держится, пока он ждёт.
+  // Без задержки /api/kb/answer состояние сменялось между двумя проверками ниже (RD1 А5, решение 0402).
+  await page.route((url) => url.pathname === '/api/kb/search' || url.pathname === '/api/kb/answer', async (route) => {
     await new Promise((done) => setTimeout(done, 3000));
     await route.continue();
   });

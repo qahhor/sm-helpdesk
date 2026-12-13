@@ -56,3 +56,13 @@ export const LOGO_ASSETS = {
   onLight: { file: 'smartup-logo-light-bg.png', width: 1428, height: 313 },
   onDark: { file: 'smartup-logo-dark-bg.png', width: 1085, height: 313 },
 } as const;
+
+/**
+ * Значки установленного приложения рабочего места (план CMP1-2, решение 0351): PNG из docs/brand/logo/smartup-mark.svg,
+ * собранные скриптом scripts/brand/app-icons.mjs без правки рисунка (знак на белом, 70% кадра). Копии в public/brand/app-icons.
+ */
+export const APP_ICONS = [
+  { file: 'app-icon-180.png', size: 180 },
+  { file: 'app-icon-192.png', size: 192 },
+  { file: 'app-icon-512.png', size: 512 },
+] as const;

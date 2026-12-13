@@ -16,6 +16,7 @@ import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
 import { cell, Explain, head, numeric, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.nav.knowledge');
 
@@ -83,20 +84,20 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
             <CardHeader>
               <h3 className="text-base font-semibold">{t('metrics.knowledge.byOrgTitle')}</h3>
             </CardHeader>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.breakdown.org')}</th>
-                  <th scope="col" className={head}>{t('metrics.knowledge.shown')}</th>
-                  <th scope="col" className={head}>{t('metrics.knowledge.helped')}</th>
-                  <th scope="col" className={head}>{t('metrics.knowledge.notHelped')}</th>
-                  <th scope="col" className={head}>{t('metrics.knowledge.tickets')}</th>
-                  <th scope="col" className={head}>{t('metrics.knowledge.selfService')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.breakdown.org')}</Th>
+                  <Th>{t('metrics.knowledge.shown')}</Th>
+                  <Th>{t('metrics.knowledge.helped')}</Th>
+                  <Th>{t('metrics.knowledge.notHelped')}</Th>
+                  <Th>{t('metrics.knowledge.tickets')}</Th>
+                  <Th>{t('metrics.knowledge.selfService')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <RowsLimit showAll={t('metrics.showAllRows', { count: knowledge.byOrg.length })}>
                 {knowledge.byOrg.map((row) => (
-                  <tr key={row.orgId} className="border-b border-border last:border-b-0">
+                  <Tr key={row.orgId}>
                     <th scope="row" className={`${cell} text-start font-medium wrap-anywhere`}>
                       <Link href={`/agent/organizations/${row.orgId}`} className="text-link underline-offset-2 hover:underline">
                         {row.name ?? t('metrics.breakdown.unknown')}
@@ -107,10 +108,10 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
                     <td className={numeric}>{format.number(row.notHelped)}</td>
                     <td className={numeric}>{format.number(row.ticketCreated)}</td>
                     <td className={numeric}>{share(row.selfServicePercent)}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </RowsLimit>
-            </table>
+            </Table>
           </Card>
         )}
       </section>
@@ -125,19 +126,19 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
             <p className="text-sm text-secondary-foreground">{t('metrics.knowledge.unsolvedEmpty')}</p>
           </CardContent>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{t('metrics.knowledge.code')}</th>
-                <th scope="col" className={head}>{t('metrics.knowledge.sample')}</th>
-                <th scope="col" className={head}>{t('metrics.knowledge.orgs')}</th>
-                <th scope="col" className={head}>{t('metrics.knowledge.times')}</th>
+          <Table>
+            <THead>
+              <tr>
+                <Th>{t('metrics.knowledge.code')}</Th>
+                <Th>{t('metrics.knowledge.sample')}</Th>
+                <Th>{t('metrics.knowledge.orgs')}</Th>
+                <Th>{t('metrics.knowledge.times')}</Th>
                 {knowledge.canCreate && <th scope="col" className={head} />}
               </tr>
-            </thead>
+            </THead>
             <RowsLimit showAll={t('metrics.showAllRows', { count: knowledge.unsolved.length })}>
               {knowledge.unsolved.map((row) => (
-                <tr key={row.signatureId} className="border-b border-border last:border-b-0" data-unsolved={row.signatureId}>
+                <Tr key={row.signatureId} data-unsolved={row.signatureId}>
                   <td className={`${cell} font-mono whitespace-nowrap`}>{row.sampleCode ?? t('metrics.knowledge.noCode')}</td>
                   <td className={`${cell} wrap-anywhere`}>{row.sampleMessage ?? t('metrics.knowledge.noSample')}</td>
                   <td className={numeric}>{format.number(row.orgCount)}</td>
@@ -149,10 +150,10 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
                       </Link>
                     </td>
                   )}
-                </tr>
+                </Tr>
               ))}
             </RowsLimit>
-          </table>
+          </Table>
         )}
       </Card>
 
@@ -168,15 +169,15 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
             </CardContent>
           ) : (
             <>
-              <table className="w-full text-sm">
+              <Table>
                 <caption className="sr-only">{t('metrics.knowledge.missesWeek')}</caption>
-                <thead>
-                  <tr className="border-b border-border">
-                    <th scope="col" className={head}>{t('metrics.knowledge.missesModule')}</th>
-                    <th scope="col" className={head}>{t('metrics.knowledge.missesLocale')}</th>
-                    <th scope="col" className={head}>{t('metrics.knowledge.missesCount')}</th>
+                <THead>
+                  <tr>
+                    <Th>{t('metrics.knowledge.missesModule')}</Th>
+                    <Th>{t('metrics.knowledge.missesLocale')}</Th>
+                    <Th>{t('metrics.knowledge.missesCount')}</Th>
                   </tr>
-                </thead>
+                </THead>
                 <RowsLimit showAll={t('metrics.showAllRows', { count: misses.byModule.length })}>
                   {misses.byModule.map((row) => (
                     <tr key={`${row.moduleId ?? 'none'}-${row.locale}`} className="border-b border-border last:border-b-0">
@@ -188,7 +189,7 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
                     </tr>
                   ))}
                 </RowsLimit>
-              </table>
+              </Table>
               <CardContent className="pt-4">
                 <h3 className="text-sm font-semibold">{t('metrics.knowledge.missesRecent')}</h3>
                 <ul className="mt-2 flex flex-col gap-1 text-sm">
@@ -216,17 +217,17 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
         </dl>
         {problemsBlock.active.length > 0 && (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.problems.problem')}</th>
-                  <th scope="col" className={head}>{t('metrics.problems.tickets')}</th>
-                  <th scope="col" className={head}>{t('metrics.problems.orgs')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.problems.problem')}</Th>
+                  <Th>{t('metrics.problems.tickets')}</Th>
+                  <Th>{t('metrics.problems.orgs')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <RowsLimit showAll={t('metrics.showAllRows', { count: problemsBlock.active.length })}>
                 {problemsBlock.active.map((row) => (
-                  <tr key={row.number} className="border-b border-border last:border-b-0">
+                  <Tr key={row.number}>
                     <th scope="row" className={`${cell} text-start font-medium wrap-anywhere`}>
                       <Link href={`/agent/problems/${row.number}`} className="text-link underline-offset-2 hover:underline">
                         KP-{row.number} {row.internalTitle}
@@ -234,10 +235,10 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
                     </th>
                     <td className={`${cell} tabular-nums`}>{row.ticketCount}</td>
                     <td className={`${cell} tabular-nums`}>{row.orgCount}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </RowsLimit>
-            </table>
+            </Table>
           </Card>
         )}
       </section>

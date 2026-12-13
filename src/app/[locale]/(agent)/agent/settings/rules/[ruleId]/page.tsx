@@ -21,6 +21,7 @@ import { draftOf } from '../rule-draft';
 import { actionTexts } from '../run-text';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
@@ -90,19 +91,19 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
               <p className="text-sm text-muted-foreground">{r('runs.empty')}</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" aria-label={r('runs.title')}>
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
+                <Table aria-label={r('runs.title')}>
+                  <THead>
+                    <tr>
                       {(['ticket', 'result', 'actions', 'time'] as const).map((column) => (
                         <th key={column} scope="col" className="px-2 py-2 text-start font-medium">
                           {r(`runs.columns.${column}`)}
                         </th>
                       ))}
                     </tr>
-                  </thead>
+                  </THead>
                   <tbody>
                     {runs.items.map((run) => (
-                      <tr key={run.runId} data-run={run.ticketNumber ?? ''} className="border-b border-border align-top last:border-b-0">
+                      <Tr key={run.runId} data-run={run.ticketNumber ?? ''}>
                         <td className="whitespace-nowrap px-2 py-2">
                           {run.ticketNumber === null ? (
                             r('runs.noTicket')
@@ -115,10 +116,10 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
                         </td>
                         <td className="px-2 py-2">{describe(run.actions, 'runs.notDone').join('; ')}</td>
                         <td className="whitespace-nowrap px-2 py-2">{d.dateTime(run.createdOn)}</td>
-                      </tr>
+                      </Tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             )}
             <div className="flex flex-wrap gap-4">

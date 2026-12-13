@@ -34,8 +34,10 @@ export async function openStaffNotificationAction(formData: FormData): Promise<v
   redirect(row?.ticketNumber ? `/${locale}/agent/tickets/SUP-${row.ticketNumber}` : `/${locale}/agent/notifications`);
 }
 
-export async function markAllStaffAction(): Promise<void> {
+// Отбор "Непрочитанные" после "Прочитать все" остаётся (U2-6, решение 0389): страница скажет "Непрочитанных нет".
+export async function markAllStaffAction(formData?: FormData): Promise<void> {
   const staff = await requireStaffActor();
   await markRead(staff.actor, 'all');
-  redirect(`/${await getLocale()}/agent/notifications`);
+  const show = formData?.get('show') === 'unread' ? '?show=unread' : '';
+  redirect(`/${await getLocale()}/agent/notifications${show}`);
 }

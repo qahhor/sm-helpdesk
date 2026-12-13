@@ -98,11 +98,17 @@
   --hub-board-last-dark: #E6B95C;
   --hub-board-coord-light: var(--sm-link);
   --hub-board-coord-dark: var(--sm-header);
+  /* Точка возможного хода и кольцо взятия (решение 0462): тёмно-синий, 3:1 к обеим клеткам */
+  --hub-board-hint: var(--sm-header);
   --hub-piece-white: #FFFFFF;
   --hub-piece-black: var(--sm-header);
   --hub-on-header: #FFFFFF;
   --hub-muted-fg: #667072;
   --hub-red-on-bg: #B92925;
+  /* Рамка полей ввода, флажков и переключателей: линия поставки (line2) даёт 1,48:1, граница поля по WCAG 1.4.11
+     нужна от 3:1 (план U2, шаг U2-6; решение 0389). */
+  --hub-input-border: #868F92;
+  --hub-ring: var(--sm-pri);
   /* QR-код одинаков в обеих темах: тёмный рисунок на светлом поле, иначе сканер его не читает */
   --hub-qr-fg: #090C0D;
   --hub-qr-bg: #FFFFFF;
@@ -124,6 +130,9 @@
 .dark {
   --hub-muted-fg: var(--sm-ink3);
   --hub-red-on-bg: var(--sm-red);
+  --hub-input-border: #6B777A;
+  /* Фокус в тёмной теме голубой, как ссылки (прототип, лист UX раздел 8). */
+  --hub-ring: var(--sm-link);
 
   /* В тёмной теме метка без заливки: светлый текст и рамка того же цвета */
   --hub-label-gray-fg: #B4BCBF;
@@ -182,10 +191,10 @@
   --color-primary-foreground: var(--hub-on-primary);
   --color-primary-hover: var(--hub-primary-hover);
   --color-link: var(--sm-link);
-  --color-ring: var(--sm-pri);
+  --color-ring: var(--hub-ring);
 
   --color-border: var(--sm-line);
-  --color-input: var(--sm-line2);
+  --color-input: var(--hub-input-border);
 
   --color-header: var(--sm-header);
   --color-header-foreground: var(--hub-on-header);
@@ -224,6 +233,7 @@
   --color-board-last-dark: var(--hub-board-last-dark);
   --color-board-coord-light: var(--hub-board-coord-light);
   --color-board-coord-dark: var(--hub-board-coord-dark);
+  --color-board-hint: var(--hub-board-hint);
   --color-piece-white: var(--hub-piece-white);
   --color-piece-black: var(--hub-piece-black);
 
@@ -231,7 +241,7 @@
   /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */
   --shadow-hairline: inset 0 0 0 1px var(--sm-line);
   /* Строка поиска главной справки и контур карточки раздела под указателем (план U2, шаг U2-5а; холст, метки Г1, Г2) */
-  --shadow-search-hero: inset 0 0 0 1px var(--sm-line2), 0 8px 24px var(--sm-shadow);
+  --shadow-search-hero: inset 0 0 0 1px var(--hub-input-border), 0 8px 24px var(--sm-shadow);
   --shadow-primary-ring: inset 0 0 0 1px var(--sm-pri);
   /* Карточка входа на тёмном фоне (план U2, шаг U2-5д) */
   --shadow-auth: 0 24px 60px var(--sm-shadow);
@@ -350,6 +360,11 @@
      слоёв, сам Тез не поворачивается и не отражается. */
   --animate-tez-wing-left: tez-wing-left 1.3s linear infinite;
   --animate-tez-wing-right: tez-wing-right 1.3s linear infinite;
+  /* Движение интерфейса (идеи Crisp, CR-6; план U2, шаг U2-9): новое сообщение и всплывающие блоки за 200 мс, быстрый
+     старт и мягкая посадка. Классы всегда с вариантом motion-safe: при "меньше движения" ничего не движется. */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-message-in: message-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop-in: pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-tez-dot: tez-dot 1.2s ease-in-out infinite;
   --animate-tez-dot-2: tez-dot 1.2s ease-in-out 0.2s infinite;
   --animate-tez-dot-3: tez-dot 1.2s ease-in-out 0.4s infinite;
@@ -392,6 +407,20 @@
     }
     100% {
       transform: none;
+    }
+  }
+
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
     }
   }
 

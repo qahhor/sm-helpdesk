@@ -183,6 +183,11 @@
       "markAll": "Hammasini õqilgan deb belgilaş",
       "unread": "Yangi",
       "more": "Yana kõrsatiş",
+      "filterLabel": "Qaysi bildirişnomalarni kõrsatiş",
+      "filterAll": "Hammasi",
+      "filterUnread": "Õqilmaganlar",
+      "emptyUnread": "Õqilmagan bildirişnomalar yõq",
+      "emptyUnreadText": "Barça bildirişnomalar õqilgan.",
       "notFound": "Bildirişnoma topilmadi",
       "kinds": {
         "ticket_created": "SUP-{number} murojaati yaratildi",
@@ -858,7 +863,8 @@
       }
     },
     "footer": {
-      "support": "Qõllab-quvvatlaş: <address></address>"
+      "support": "Qõllab-quvvatlaş: <address></address>",
+      "label": "Qõllab-quvvatlaş kontaktlari"
     },
     "solution": {
       "module": "Modul: {module}",
@@ -1045,6 +1051,7 @@
       },
       "disabled": "Taşkilotingiz uçun qõllab-quvvatlaş bilan çat hali yoqilmagan. Savolingizni murojaatda yozing, qõllab-quvvatlaş xizmati unda javob beradi.",
       "disabledAction": "Murojaat yaratiş",
+      "reply": "~{minutes} daqiqa içida javob beramiz",
       "game": {
         "offerTitle": "Xodim yaqinda javob beradi",
         "offerText": "Kutayotganingizda buyurtma yiğişingiz yoki şaxmat masalasini yeçişingiz mumkin.",
@@ -1228,7 +1235,9 @@
       "emptyText": "Mijozlar murojaatlari javob muddati bõyiça navbatlarga yiğilgan.",
       "openQueues": "Navbatlarni oçiş",
       "openPlaybooks": "Birinçi liniya yõriqnomalari",
-      "countersTitle": "Hozir nima kutmoqda"
+      "countersTitle": "Hozir nima kutmoqda",
+      "dueTitle": "Muddati eng yaqin",
+      "dueEmpty": "\"Meniki\"da oçiq murojaatlar yõq."
     },
     "orgs": {
       "title": "Taşkilotlar",
@@ -9620,7 +9629,8 @@
         "placeholder": "Masalan: smenani qanday yopiş",
         "submit": "Topiş",
         "suggestions": "Takliflar",
-        "tooShort": "Kamida {min} ta belgi kiriting."
+        "tooShort": "Kamida {min} ta belgi kiriting.",
+        "clear": "Maydonni tozalaş"
       },
       "page": {
         "title": "Yordam bõyiça qidiruv",
@@ -9651,6 +9661,8 @@
           }
         },
         "updated": "yangilangan {date}",
+        "sections": "Bõlim",
+        "allSections": "Barça bõlimlar",
         "version": {
           "yours": "Sizning versiyangiz uçun",
           "newer": "{version} versiyasi uçun"
@@ -10046,7 +10058,8 @@
           "failed": "Ovozli xabar yuborilmadi. Yana urinib kõring yoki matn bilan yozing.",
           "tooLarge": "Yozuv juda uzun. Qisqaroq yozing.",
           "sent": "Ovozli xabar"
-        }
+        },
+        "reply": "~{minutes} daqiqa içida javob beramiz"
       }
     },
     "calls": {

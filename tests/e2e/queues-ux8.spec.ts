@@ -192,6 +192,11 @@ test('главная: подсказки "Начните с очередей" н
   await expect(main(page).locator('[data-queue="mine"]')).toBeVisible();
   await expect(main(page).getByTestId('home-hint')).toHaveCount(0);
   await expect(main(page).getByRole('heading', { name: 'Начните с очередей' })).toHaveCount(0);
+  // Холст, метка РМ3 (план U2, шаг U2-10б): "Ближе всего к сроку" из "Моих", не больше трёх ссылок на обращения.
+  // Под полным прогоном в "Моих" бывают обращения соседних тестов с более близким сроком, поэтому тема не проверяется.
+  const due = main(page).getByTestId('home-due').getByRole('link');
+  await expect(due.first()).toHaveAttribute('href', /\/ru\/agent\/tickets\/\d+$/);
+  expect(await due.count()).toBeLessThanOrEqual(3);
   expect(await seriousViolations(page)).toEqual([]);
   // Обращение из теста не остаётся в "Моих" сотрудника: соседние тесты считают свои строки.
   await dbRows(`update hdt_tickets set assignee_id = null where number = $1`, [number]);

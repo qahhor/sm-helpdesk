@@ -183,6 +183,11 @@
       "markAll": "Mark all as read",
       "unread": "New",
       "more": "Show more",
+      "filterLabel": "Which notifications to show",
+      "filterAll": "All",
+      "filterUnread": "Unread",
+      "emptyUnread": "No unread notifications",
+      "emptyUnreadText": "You have read all notifications.",
       "notFound": "Notification not found",
       "kinds": {
         "ticket_created": "Request SUP-{number} created",
@@ -858,7 +863,8 @@
       }
     },
     "footer": {
-      "support": "Support: <address></address>"
+      "support": "Support: <address></address>",
+      "label": "Support contacts"
     },
     "solution": {
       "module": "Module: {module}",
@@ -1045,6 +1051,7 @@
       },
       "disabled": "Chat with support is not yet available for your organization. Describe your question in a request, and support will answer there.",
       "disabledAction": "Create a request",
+      "reply": "We reply within ~{minutes} min",
       "game": {
         "offerTitle": "A support agent will reply soon",
         "offerText": "While you wait, you can pack an order or solve a chess puzzle.",
@@ -1228,7 +1235,9 @@
       "emptyText": "Client tickets are gathered in queues by reply deadline.",
       "openQueues": "Open queues",
       "openPlaybooks": "First-line playbooks",
-      "countersTitle": "What is waiting now"
+      "countersTitle": "What is waiting now",
+      "dueTitle": "Closest to the deadline",
+      "dueEmpty": "No open requests in \"Mine\"."
     },
     "orgs": {
       "title": "Organizations",
@@ -9620,7 +9629,8 @@
         "placeholder": "For example: how to close a shift",
         "submit": "Search",
         "suggestions": "Suggestions",
-        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}."
+        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}.",
+        "clear": "Clear the field"
       },
       "page": {
         "title": "Search help",
@@ -9651,6 +9661,8 @@
           }
         },
         "updated": "updated {date}",
+        "sections": "Section",
+        "allSections": "All sections",
         "version": {
           "yours": "For your version",
           "newer": "For version {version}"
@@ -10046,7 +10058,8 @@
           "failed": "The voice message was not sent. Try again or type your message.",
           "tooLarge": "The recording is too long. Record a shorter one.",
           "sent": "Voice message"
-        }
+        },
+        "reply": "We reply within ~{minutes} min"
       }
     },
     "calls": {

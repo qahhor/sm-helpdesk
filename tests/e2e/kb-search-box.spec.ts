@@ -77,3 +77,43 @@ test('a new query from the search page keeps the focus in the field; the two sea
   await expect(page.getByRole('banner').getByRole('combobox', { name: 'Поиск по справке' })).toBeHidden();
   await expect(page.getByTestId('reader-hero').getByRole('combobox', { name: 'Поиск по справке' })).toBeVisible();
 });
+
+test('кнопка "Очистить поле" стирает запрос и возвращает фокус в поле (U2-6, решение 0389)', async ({ page }) => {
+  await page.goto('/ru/kb');
+  const form = page.getByTestId('reader-hero').getByTestId('kb-search-box');
+  const input = form.getByRole('combobox');
+  const clear = form.getByRole('button', { name: 'Очистить поле' });
+  await expect(clear).toHaveCount(0);
+  await input.fill('касса');
+  await clear.click();
+  await expect(input).toHaveValue('');
+  await expect(input).toBeFocused();
+  await expect(clear).toHaveCount(0);
+});
+
+test('найденное отбирается по разделу чипами без нового запроса (U2-6, решение 0389)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const mark = letters();
+  const first = await kbArticle({ title: `Смена кассы ${mark}`, section: await kbSection('help', { ru: `Касса ${mark}` }), blocks: [paragraph(`Отбор ${mark} в кассе.`)] });
+  const second = await kbArticle({ title: `Остатки склада ${mark}`, section: await kbSection('help', { ru: `Склад ${mark}` }), blocks: [paragraph(`Отбор ${mark} на складе.`)] });
+  for (const article of [first, second]) {
+    await dbRows(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [
+      JSON.stringify({ articleId: article.articleId }),
+      article.articleId,
+    ]);
+    await expect.poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_search_documents where ref_id = $1`, [article.articleId]))[0]!.n, { timeout: 30_000 }).toBeGreaterThan(0);
+  }
+  await withOwnAddress(page);
+  await page.goto(`/ru/kb/search?${new URLSearchParams({ q: mark })}`);
+  await expect(page.getByTestId('kb-search-results')).toHaveAttribute('data-state', 'done');
+  const chips = page.getByRole('group', { name: 'Раздел' });
+  const main = page.getByRole('main');
+  await expect(main.getByRole('link', { name: first.title })).toBeVisible();
+  await expect(main.getByRole('link', { name: second.title })).toBeVisible();
+  await chips.getByRole('button', { name: `Склад ${mark}` }).click();
+  await expect(chips.getByRole('button', { name: `Склад ${mark}` })).toHaveAttribute('aria-pressed', 'true');
+  await expect(main.getByRole('link', { name: first.title })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: second.title })).toBeVisible();
+  await chips.getByRole('button', { name: 'Все разделы' }).click();
+  await expect(main.getByRole('link', { name: first.title })).toBeVisible();
+});

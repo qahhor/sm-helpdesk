@@ -6,6 +6,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { setMemberLevelAction, setRoleLevelAction } from '../actions';
+import { Table, THead, Th, Td } from '@/ui/components/DataTable';
 
 // Уровни доступа пространства (веха K0, задача 5; ТЗ 18.5): уровни ролей и личные уровни сотрудников. Каждое
 // изменение требует свежего входа и пишет журнал аудита (api/spaces.ts). Запись роли admin не меняется: администратор
@@ -49,24 +50,24 @@ export async function LevelsTable({
         {levelsNotice}
         <p className="text-sm text-secondary-foreground">{k('roleLevels.intro')}</p>
         <Card className="overflow-x-auto">
-          <table className="w-full text-sm" aria-labelledby="space-levels" data-testid="space-role-levels">
-            <thead>
-              <tr className="border-b border-border text-muted-foreground">
-                <th scope="col" className="px-3 py-2 text-start font-medium">
+          <Table aria-labelledby="space-levels" data-testid="space-role-levels">
+            <THead>
+              <tr>
+                <Th>
                   {k('roleLevels.role')}
-                </th>
-                <th scope="col" className="px-3 py-2 text-start font-medium">
+                </Th>
+                <Th>
                   {k('roleLevels.level')}
-                </th>
+                </Th>
               </tr>
-            </thead>
+            </THead>
             <tbody>
               {KB_SPACE_ROLES.map((role) => (
                 <tr key={role} data-role={role} className="border-b border-border align-middle last:border-b-0">
-                  <th scope="row" className="px-3 py-3 text-start font-normal">
+                  <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                     {k(`roles.${role}`)}
                   </th>
-                  <td className="px-3 py-2">
+                  <Td>
                     {role === 'admin' ? (
                       <span className="text-secondary-foreground">
                         {k(`levels.${KB_LEVEL_MAX}`)}. {k('roleLevels.adminFixed')}
@@ -83,11 +84,11 @@ export async function LevelsTable({
                         </SubmitButton>
                       </form>
                     )}
-                  </td>
+                  </Td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </Card>
       </section>
 

@@ -11,6 +11,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
+import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.webhooks.title');
 
@@ -48,40 +49,40 @@ export default async function WebhooksSettingsPage({ searchParams }: { searchPar
             <EmptyState title={w('emptyTitle')} text={w('emptyText')} />
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={w('listLabel')}>
-              <thead>
-                <tr className="border-b border-border text-start text-muted-foreground">
+          <TableFrame label={w('listLabel')}>
+            <Table aria-label={w('listLabel')}>
+              <THead>
+                <tr>
                   {(['name', 'url', 'events', 'state', 'actions'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {w(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {endpoints.map((endpoint) => (
-                  <tr key={endpoint.endpointId} data-webhook={endpoint.name} className="border-b border-border align-top last:border-b-0">
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
+                  <Tr key={endpoint.endpointId} data-webhook={endpoint.name}>
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                       <Link href={`/agent/settings/webhooks/${endpoint.endpointId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                         {endpoint.name}
                       </Link>
                     </th>
                     <td className="wrap-anywhere px-3 py-3">{endpoint.url}</td>
-                    <td className="px-3 py-3">{endpoint.events.length === 0 ? w('eventsNone') : endpoint.events.map((event) => r(`events.${event}`)).join(', ')}</td>
-                    <td className="px-3 py-3">
+                    <Td>{endpoint.events.length === 0 ? w('eventsNone') : endpoint.events.map((event) => r(`events.${event}`)).join(', ')}</Td>
+                    <Td>
                       <StatusLabel tone={endpoint.isEnabled ? 'green' : 'gray'}>{w(endpoint.isEnabled ? 'states.enabled' : 'states.disabled')}</StatusLabel>
-                    </td>
-                    <td className="px-3 py-3">
+                    </Td>
+                    <Td>
                       <Link href={`/agent/settings/webhooks/${endpoint.endpointId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={w('openOf', { name: endpoint.name })}>
                         {w('open')}
                       </Link>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
-          </Card>
+            </Table>
+          </TableFrame>
         )}
       </SettingsLayout>
     </>

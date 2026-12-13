@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.clientCard.title');
 
@@ -21,7 +22,6 @@ export const generateMetadata = localizedTitle('agent.clientCard.title');
 // негодный адрес дают "не найдено". Номер телефона частично, идентификатор Telegram не выводится. Открытие карточки
 // в журнал аудита не пишется; данные не кешируются.
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2';
 const link = 'font-medium text-link underline-offset-2 hover:underline';
 
@@ -92,16 +92,16 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
             <p className="text-sm text-secondary-foreground">{c('channels.empty')}</p>
           </CardContent>
         ) : (
-          <table className="w-full text-sm">
+          <Table>
             <caption className="sr-only">{c('channels.caption')}</caption>
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{c('channels.columns.kind')}</th>
-                <th scope="col" className={head}>{c('channels.columns.who')}</th>
-                <th scope="col" className={head}>{c('channels.columns.verified')}</th>
-                <th scope="col" className={head}>{c('channels.columns.since')}</th>
+            <THead>
+              <tr>
+                <Th>{c('channels.columns.kind')}</Th>
+                <Th>{c('channels.columns.who')}</Th>
+                <Th>{c('channels.columns.verified')}</Th>
+                <Th>{c('channels.columns.since')}</Th>
               </tr>
-            </thead>
+            </THead>
             <tbody>
               {person.identities.map((identity) => (
                 <tr key={`${identity.kind}-${identity.verifiedOn.toISOString()}`} className="border-b border-border last:border-b-0" data-identity={identity.kind}>
@@ -120,7 +120,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </Card>
 
@@ -134,20 +134,20 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
             <p className="text-sm text-secondary-foreground">{c('tickets.empty')}</p>
           </CardContent>
         ) : (
-          <table className="w-full text-sm">
+          <Table>
             <caption className="sr-only">{c('tickets.caption')}</caption>
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{c('tickets.columns.number')}</th>
-                <th scope="col" className={head}>{c('tickets.columns.title')}</th>
-                <th scope="col" className={head}>{c('tickets.columns.source')}</th>
-                <th scope="col" className={head}>{c('tickets.columns.status')}</th>
-                <th scope="col" className={head}>{c('tickets.columns.created')}</th>
+            <THead>
+              <tr>
+                <Th>{c('tickets.columns.number')}</Th>
+                <Th>{c('tickets.columns.title')}</Th>
+                <Th>{c('tickets.columns.source')}</Th>
+                <Th>{c('tickets.columns.status')}</Th>
+                <Th>{c('tickets.columns.created')}</Th>
               </tr>
-            </thead>
+            </THead>
             <tbody>
               {card.tickets.map((ticket) => (
-                <tr key={ticket.number} className="border-b border-border last:border-b-0" data-ticket-source={ticket.source}>
+                <Tr key={ticket.number} data-ticket-source={ticket.source}>
                   <td className={`${cell} whitespace-nowrap`}>
                     <TicketRef number={ticket.number} />
                   </td>
@@ -162,10 +162,10 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
                     <TicketStatusLabel status={ticket.status} label={t(`queues.statuses.${ticket.status}`)} />
                   </td>
                   <td className={`${cell} whitespace-nowrap`}>{d.dateTime(ticket.createdOn)}</td>
-                </tr>
+                </Tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
         {(card.ticketsMore || allTickets) && card.tickets.length > 0 && (
           <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-sm">
@@ -191,21 +191,21 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
               <p className="text-sm text-secondary-foreground">{c('calls.empty')}</p>
             </CardContent>
           ) : (
-            <table className="w-full text-sm">
+            <Table>
               <caption className="sr-only">{c('calls.caption')}</caption>
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('calls.columns.time')}</th>
-                  <th scope="col" className={head}>{t('calls.columns.direction')}</th>
-                  <th scope="col" className={head}>{t('calls.columns.number')}</th>
-                  <th scope="col" className={head}>{t('calls.columns.status')}</th>
-                  <th scope="col" className={head}>{t('calls.columns.duration')}</th>
-                  <th scope="col" className={head}>{t('calls.columns.ticket')}</th>
+              <THead>
+                <tr>
+                  <Th>{t('calls.columns.time')}</Th>
+                  <Th>{t('calls.columns.direction')}</Th>
+                  <Th>{t('calls.columns.number')}</Th>
+                  <Th>{t('calls.columns.status')}</Th>
+                  <Th>{t('calls.columns.duration')}</Th>
+                  <Th>{t('calls.columns.ticket')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {card.calls.map((call) => (
-                  <tr key={call.callId} className="border-b border-border last:border-b-0" data-call-status={call.status}>
+                  <Tr key={call.callId} data-call-status={call.status}>
                     <td className={`${cell} whitespace-nowrap`}>{d.dateTime(call.startedOn)}</td>
                     <td className={cell}>
                       <span className="inline-flex items-center gap-2">
@@ -224,10 +224,10 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
                         <TicketRef number={call.ticketNumber} />
                       )}
                     </td>
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           )}
           {card.callsMore && (
             <CardContent className="pt-3 text-sm text-secondary-foreground">{c('calls.limit', { count: HISTORY_CALLS })}</CardContent>

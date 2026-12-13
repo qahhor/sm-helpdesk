@@ -7,7 +7,7 @@ import { RATE_RULES } from '@/modules/hdc/pref';
 import type { AnswerDeps, AskResult } from '@/modules/hdk/api/answer';
 import { helpSiteCodeById } from '@/modules/hdk/api/help-sites';
 import { publicAskFromChat, publicRateFromChat, publicReadAnswer, publicSearchKb } from '@/modules/hdk/api/public';
-import { type ChatView, chatTyping, chatView, startVisitorChat, visitorChatMessage } from '@/modules/hdt/api/chat';
+import { type ChatView, chatReplyMinutes, chatTyping, chatView, startVisitorChat, visitorChatMessage } from '@/modules/hdt/api/chat';
 import { newVisitorChat, ticketBriefs } from '@/modules/hdt/api/channel-intake';
 import { isHdtError } from '@/modules/hdt/api';
 import { resolveChannelSender } from '@/modules/hdu/api/channel-senders';
@@ -122,12 +122,13 @@ async function sessionProfile(session: VisitorSessionRow) {
  * Назначение чата сайта для приветствия на странице чата (GET /api/chat/visitor-widget?key=..., план EXT1-3). Без
  * ключа: основной чат сайта. Неизвестный ключ или выключенный чат: site_chat_off.
  */
-export async function visitorWidget(input: unknown): Promise<{ purpose: AccountPurpose }> {
+export async function visitorWidget(input: unknown): Promise<{ purpose: AccountPurpose; replyMinutes: number | null }> {
   const data = parse(z.strictObject({ key: z.string().regex(/^[0-9a-f]{32}$/).nullable() }), input);
   const accountId = await widgetAccount(data.key);
   if (!(await siteChatActiveTx(SYSTEM, accountId))) throw new HdhError('site_chat_off');
   const profile = await profileOf(SYSTEM, accountId ?? (await primarySiteChatTx(SYSTEM)));
-  return { purpose: profile.purpose };
+  // Срок ответа для шапки чата сайта (CR-1, решение 0389 п.14), вне рабочего времени null.
+  return { purpose: profile.purpose, replyMinutes: await chatReplyMinutes() };
 }
 
 /** Сессия по токену или "не найдено" без различия причин (C-I2). */

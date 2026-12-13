@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { parseMailbox, WebhookSignatureError } from '@/modules/hdn/provider';
-import { createResendProvider, MailError } from '@/modules/hdn/resend';
+import { createResendProvider, INBOUND_MAX_BYTES, MailError } from '@/modules/hdn/resend';
 import { createMemoryEmailProvider } from '@/modules/hdn/testing';
 
 // Почтовый сервис вехи M4 (раздел 11.11, решения 10 и 20): отправка писем очереди, проверка подписи вебхука,
@@ -263,4 +263,14 @@ test('отказ и слишком большое вложение не оста
     await expect(make(fetch).download('https://cdn.example.test/a', 100)).rejects.toThrow();
     expect(signal?.aborted).toBe(true);
   }
+});
+
+// План MR8, пункт Г (решение 0503): письмо больше предела не читается в память целиком. Текст и заголовки не
+// возвращаются, письмо уходит в "Неопознанные" по теме и адресу из вебхука.
+test('ответ с письмом больше 10 МБ не разбирается: пустое письмо без заголовков', async () => {
+  const big = new Response('{"text":"' + 'а'.repeat(64) + '"}', { status: 200, headers: { 'content-type': 'application/json', 'content-length': String(INBOUND_MAX_BYTES + 1) } });
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => big);
+  expect(await make(fetch).fetchInbound('4ef9a417-02e9-4d39-ad75-9611e0fcc33c')).toEqual({ html: null, text: null, headers: [] });
+  const streamed = new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(INBOUND_MAX_BYTES + 1)); c.close(); } }), { status: 200 });
+  expect(await make(vi.fn<typeof globalThis.fetch>(async () => streamed)).fetchInbound('4ef9a417-02e9-4d39-ad75-9611e0fcc33c')).toEqual({ html: null, text: null, headers: [] });
 });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { withActor } from '@/db/with-actor';
 import { dispatchOutbox, enqueueTx, OUTBOX_RETRY_MINUTES, type OutboxItem, recordDelivery } from '@/modules/hdn/api/outbox';
+import { cleanupOutbox } from '@/modules/hdn/api/maintenance';
 import { MailError } from '@/modules/hdn/resend';
 import { replyAddress } from '@/modules/hdn/inbound/reply-address';
 import { createMemoryEmailProvider, type MemoryEmailProvider, setReplyConfigForTests } from '@/modules/hdn/testing';
@@ -161,4 +162,30 @@ test('письмо клиенту об обращении несёт подпи�
   } finally {
     setReplyConfigForTests(undefined);
   }
+});
+
+// План MR8, пункт В (решение 0503, миграция 0501): очередь хранится 30 суток (ТЗ 14.6). Завершённые строки старше
+// срока удаляются, включая прочитанные и не отправленные; ждущие остаются при любом возрасте.
+test('ночная очистка удаляет завершённые строки старше 30 суток, включая read и failed; ждущие остаются', async () => {
+  // Отметку создания ставит триггер штампов: возраст строки задаётся без триггеров.
+  const insert = async (status: string, age: string) => {
+    const id = (
+      await pools.root.query(
+        `insert into hdn_outbox (ticket_id, channel, recipient_kind, recipient_user_id, template, payload, locale, status, attempts, next_attempt_on)
+         values ($1, 'email', 'user', $2, 'ticket_resolved', $3, 'ru', $4, 0, now()) returning outbox_id`,
+        [f.tickets.aOrg.ticketId, f.aUser.userId, JSON.stringify({ template: 'ticket_resolved', number: f.tickets.aOrg.number, title: 'Отчёт', url: '/tickets/1' }), status],
+      )
+    ).rows[0].outbox_id as string;
+    await pools.root.query(`begin; set local session_replication_role = replica; update hdn_outbox set created_on = now() - interval '${age}' where outbox_id = '${id}'; commit`);
+    return id;
+  };
+  const old = await Promise.all(['sent', 'delivered', 'read', 'failed', 'skipped'].map((status) => insert(status, '31 days')));
+  const kept = [await insert('queued', '40 days'), await insert('failed', '29 days'), await insert('sent', '1 day')];
+  const removed = await cleanupOutbox(SYSTEM, new Date());
+  expect(removed).toBeGreaterThanOrEqual(5);
+  const left = (await pools.root.query(`select outbox_id from hdn_outbox where outbox_id = any($1)`, [[...old, ...kept]])).rows.map((r) => r.outbox_id);
+  expect(left.sort()).toEqual([...kept].sort());
+  // Сотрудник строку очереди не удаляет (политика базы).
+  const byStaff = await asActor(pools.app, f.adminStaff.actor, (c) => c.query(`delete from hdn_outbox where outbox_id = any($1)`, [kept]));
+  expect(byStaff.rowCount).toBe(0);
 });

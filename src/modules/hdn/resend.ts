@@ -1,6 +1,8 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import * as z from 'zod';
+import { logEvent } from '@/lib/log';
+import { readLimited } from '@/modules/hdc/api';
 import { createGuardedFetch } from '@/security/outbound';
 import type { Mailer, MailMessage } from './mailer';
 import { assertEmailId, type EmailProvider, headerPairs, type InboundAttachment, verifyAndParse } from './provider';
@@ -17,6 +19,9 @@ const DOWNLOAD_TIMEOUT_FACTOR = 12;
 const DEFAULT_PAUSES_MS = [500, 2000];
 
 /** Письмо не ушло. status: код ответа сервиса, null если ответа не было (сеть, время вышло). */
+/** Предел ответа с текстом входящего письма (без вложений, они забираются отдельно), байт. */
+export const INBOUND_MAX_BYTES = 10 * 1024 * 1024;
+
 export class MailError extends Error {
   readonly status: number | null;
 
@@ -187,7 +192,14 @@ export function createResendProvider(cfg: ProviderConfig): EmailProvider {
     },
     async fetchInbound(emailId) {
       const response = await call(`/emails/receiving/${assertEmailId(emailId)}`, { method: 'GET', headers: auth });
-      const body = (await response.json()) as { html?: unknown; text?: unknown; headers?: unknown };
+      // Письмо больше предела в память не читается (план MR8, решение 0503): без текста и заголовков оно уходит в
+      // "Неопознанные" по теме и адресу из вебхука, сотрудник видит его в почте.
+      const raw = await readLimited(response, INBOUND_MAX_BYTES);
+      if (raw === null) {
+        logEvent('warn', 'email.inbound_too_large', { emailId });
+        return { html: null, text: null, headers: [] };
+      }
+      const body = JSON.parse(raw) as { html?: unknown; text?: unknown; headers?: unknown };
       return {
         html: typeof body.html === 'string' ? body.html : null,
         text: typeof body.text === 'string' ? body.text : null,

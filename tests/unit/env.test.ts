@@ -124,6 +124,9 @@ test('искажённое имя пользователя и адрес без 
 
 // --- Веха M1: секреты входа и режим почты ---
 
+/** Секрет вебхука Resend в формате Svix (решение 10 вехи M4). */
+const WEBHOOK = `whsec_${Buffer.alloc(24, 3).toString('base64')}`;
+
 const prod = {
   ...ok,
   NODE_ENV: 'production',
@@ -143,9 +146,13 @@ const prod = {
   TURNSTILE_SECRET: '0x4AAAAAAA-secret',
   // Веха M6: секрет токена виджета на настоящем адресе в production обязателен.
   EMBED_TOKEN_SECRET: 'embed-token-secret-0123456789abcdef',
+  // План MR8 (решение 0503): на настоящем адресе в production почта уходит через Resend.
+  MAIL_TRANSPORT: 'resend',
+  RESEND_API_KEY: 're_x',
+  MAIL_FROM: 'hub@mail.smartup24.com',
+  RESEND_WEBHOOK_SECRET: WEBHOOK,
+  INBOUND_AUTHSERV_ID: 'amazonses.com',
 };
-/** Секрет вебхука Resend в формате Svix (решение 10 вехи M4). */
-const WEBHOOK = `whsec_${Buffer.alloc(24, 3).toString('base64')}`;
 
 const problems = (env: Record<string, string | undefined>) => {
   try {
@@ -187,7 +194,10 @@ test('письма в журнал и в файл разрешены тольк�
   expect(problems({ ...local, MAIL_TRANSPORT: 'file' }).map((x) => x.name)).toEqual(['MAIL_FILE_DIR']);
   expect(problems({ ...local, MAIL_TRANSPORT: 'file', MAIL_FILE_DIR: '/tmp/mail' })).toEqual([]);
   expect(problems({ ...prod, MAIL_TRANSPORT: 'pigeon' }).map((x) => x.name)).toEqual(['MAIL_TRANSPORT']);
-  expect(parseEnv(prod).MAIL_TRANSPORT).toBe('none');
+  expect(parseEnv(prod).MAIL_TRANSPORT).toBe('resend');
+  // План MR8 (решение 0503): без писем на настоящем адресе production не запускается, на localhost можно.
+  expect(problems({ ...prod, MAIL_TRANSPORT: 'none' }).map((x) => x.name)).toEqual(['MAIL_TRANSPORT']);
+  expect(problems({ ...local, MAIL_TRANSPORT: 'none' })).toEqual([]);
 });
 
 test('ключи проверки "не робот" задаются парой', () => {
@@ -200,7 +210,7 @@ test('ключи проверки "не робот" задаются парой'
 
 test('отправка через Resend требует ключ и адрес отправителя и разрешена на боевом узле', () => {
   expect(
-    problems({ ...prod, MAIL_TRANSPORT: 'resend' })
+    problems({ ...prod, RESEND_API_KEY: undefined, MAIL_FROM: undefined, RESEND_WEBHOOK_SECRET: undefined })
       .map((x) => x.name)
       .sort(),
   ).toEqual(['MAIL_FROM', 'RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET']);
@@ -338,7 +348,7 @@ test('адрес приёма ответов: домен без схемы, за
 });
 
 test('resend на настоящем адресе без RESEND_WEBHOOK_SECRET не запускается', () => {
-  const resend = { ...prod, MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_x', MAIL_FROM: 'hub@mail.smartup24.com' };
+  const resend = { ...prod, RESEND_WEBHOOK_SECRET: undefined };
   expect(problems(resend).map((x) => x.name)).toEqual(['RESEND_WEBHOOK_SECRET']);
   const wrong = problems({ ...resend, RESEND_WEBHOOK_SECRET: 'plain-secret-value' });
   expect(wrong.map((x) => x.name)).toEqual(['RESEND_WEBHOOK_SECRET']);
@@ -352,6 +362,8 @@ test('идентификатор сервиса проверки почты: и�
   expect(parseEnv({ ...ok, INBOUND_AUTHSERV_ID: 'amazonses.com' }).INBOUND_AUTHSERV_ID).toBe('amazonses.com');
   expect(problems({ ...ok, INBOUND_AUTHSERV_ID: 'two words' }).map((x) => x.name)).toEqual(['INBOUND_AUTHSERV_ID']);
   expect(parseEnv(ok).INBOUND_AUTHSERV_ID).toBeUndefined();
+  // Имя сервиса приёма берут из первого письма после выкладки: production запускается и без него (решение 0503).
+  expect(problems({ ...prod, INBOUND_AUTHSERV_ID: undefined })).toEqual([]);
 });
 
 test('узлы скачивания вложений писем: имена через запятую, адрес со схемой или путём отклоняется (аудит, S15)', () => {

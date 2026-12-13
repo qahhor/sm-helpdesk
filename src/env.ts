@@ -418,6 +418,11 @@ const schema = z
       if (!value.RESEND_API_KEY) ctx.addIssue({ code: 'custom', path: ['RESEND_API_KEY'], message: 'не задан, а MAIL_TRANSPORT равен resend' });
       if (!value.MAIL_FROM) ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'не задан, а MAIL_TRANSPORT равен resend' });
     }
+    // На настоящем адресе в production почта уходит только через Resend (план MR8, решение 0503): с none портал
+    // запустился бы без писем, и это заметили бы только по жалобам. INBOUND_AUTHSERV_ID здесь не требуется: его имя
+    // берут из первого входящего письма после выкладки (docs/runbooks/launch.md), до этого письма идут в "Неопознанные".
+    if (value.NODE_ENV === 'production' && !LOCAL_HOSTS.has(host) && value.MAIL_TRANSPORT === 'none')
+      ctx.addIssue({ code: 'custom', path: ['MAIL_TRANSPORT'], message: 'равен none: на настоящем адресе в production письма уходят через resend' });
     // Без секрета вебхука портал не узнаёт о входящих письмах и недоставке: на настоящем адресе он обязателен.
     if (value.MAIL_TRANSPORT === 'resend' && !value.RESEND_WEBHOOK_SECRET && !LOCAL_HOSTS.has(host))
       ctx.addIssue({ code: 'custom', path: ['RESEND_WEBHOOK_SECRET'], message: 'не задан, а MAIL_TRANSPORT равен resend: нужен секрет вебхука Resend' });

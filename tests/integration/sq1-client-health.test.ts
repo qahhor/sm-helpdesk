@@ -1,0 +1,61 @@
+import { expect, test } from 'vitest';
+import { clientsAttention, orgHealth } from '@/modules/hdt/api/client-health';
+import { staffCtx } from './helpers/auth';
+import { pools } from './helpers/db';
+import { seedTwoOrgs } from './isolation/fixture';
+
+// Качество работы с клиентом (план SQ1, шаг SQ1-6; решение 0426): счёт за 180 дней и признаки "нужно внимание".
+
+async function ticket(orgId: string, authorId: string, opts: { csat?: number; priority?: string; reopened?: boolean; daysAgo?: number } = {}) {
+  const row = (
+    await pools.root.query(
+      `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source, status, resolved_on, csat_score)
+       values ($1, $2, 'bug', 'major', $3, 'org', 'Клиент', 'Описание', 'ru', 'portal', 'resolved', now(), $4) returning ticket_id`,
+      [orgId, authorId, opts.priority ?? 'p3', opts.csat ?? null],
+    )
+  ).rows[0];
+  if (opts.reopened) {
+    await pools.root.query(`insert into hdt_ticket_events (org_id, ticket_id, kind, actor_type, payload, is_internal) values ($1, $2, 'status', 'client', '{"from":"resolved","to":"in_progress"}', false)`, [orgId, row.ticket_id]);
+  }
+  if (opts.daysAgo) {
+    // Дата создания ставится в обход триггера stamp_row, как в других тестах показателей.
+    const client = await pools.root.connect();
+    try {
+      await client.query('begin');
+      await client.query('set local session_replication_role = replica');
+      await client.query(`update hdt_tickets set created_on = now() - make_interval(days => $2::int) where ticket_id = $1`, [row.ticket_id, opts.daysAgo]);
+      await client.query('commit');
+    } finally {
+      client.release();
+    }
+  }
+  return row.ticket_id as string;
+}
+
+test('карточка организации: счёт за 180 дней, старые обращения не входят; признаки по порогам', async () => {
+  const f = await seedTwoOrgs();
+  const care = staffCtx(f.care);
+  await ticket(f.orgA.orgId, f.aUser.userId, { csat: 2, priority: 'p1' });
+  await ticket(f.orgA.orgId, f.aUser.userId, { csat: 1 });
+  await ticket(f.orgA.orgId, f.aUser.userId, { csat: 5 });
+  await ticket(f.orgA.orgId, f.aUser.userId, { csat: 1, daysAgo: 200 });
+  for (let i = 0; i < 3; i += 1) await ticket(f.orgA.orgId, f.aUser.userId, { reopened: true });
+  const health = await orgHealth(care, f.orgA.orgId);
+  expect(health).toMatchObject({ low: 2, reopened: 3, urgent: 1 });
+  expect(health?.flags).toEqual(expect.arrayContaining(['low_ratings', 'reopened']));
+  // Первая линия среза по организациям не видит.
+  expect(await orgHealth(staffCtx(f.l1), f.orgA.orgId)).toBeNull();
+});
+
+test('список "нужно внимание": критик NPS даёт признак, организация без признаков не попадает; первой линии закрыт', async () => {
+  const f = await seedTwoOrgs();
+  const care = staffCtx(f.care);
+  await ticket(f.orgB.orgId, f.bUser.userId, { csat: 5 });
+  await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, score, channel, answered_on) values ($1, $2, 'answered', 3, 'portal', now())`, [f.orgA.orgId, f.aUser.userId]);
+  const { rows } = await clientsAttention(care);
+  const a = rows.find((row) => row.orgId === f.orgA.orgId);
+  expect(a?.flags).toContain('nps_detractor');
+  expect(a?.orgName).toBe(f.orgA.name);
+  expect(rows.find((row) => row.orgId === f.orgB.orgId)).toBeUndefined();
+  await expect(clientsAttention(staffCtx(f.l1))).rejects.toMatchObject({ code: 'forbidden' });
+});

@@ -24,15 +24,18 @@ import { ticketEvents, ticketMessages, tickets } from '../schema';
 // сроков и в "решено" не входят: их закрывает объединение, а не работа над ними.
 
 /**
+/**
  * withoutProblems: только обращения без известной проблемы (FR-KP-13; план M5c, решение 12).
  * line: срез линии продаж (EXT1-5, решение 0348): support без обращений продаж, sales только они, нет: все обращения.
- * Линия текущая, как у среза по линиям (решение 0317).
+ * Линия текущая, как у среза по линиям (решение 0317). orgId: только обращения одной организации (отчёт организации,
+ * план SQ1, решение 0424).
  */
-export type Range = { from: Date; to: Date; withoutProblems?: boolean; line?: 'support' | 'sales' };
+export type Range = { from: Date; to: Date; withoutProblems?: boolean; line?: 'support' | 'sales'; orgId?: string };
 
 const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
 const ofLine = (range: Range): SQL | undefined => (range.line === 'sales' ? eq(tickets.queue, 'sales') : range.line === 'support' ? ne(tickets.queue, 'sales') : undefined);
-const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range), ofLine(range)) as SQL;
+const ofOrg = (range: Range): SQL | undefined => (range.orgId ? eq(tickets.orgId, range.orgId) : undefined);
+const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range), ofLine(range), ofOrg(range)) as SQL;
 
 /** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
 const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;
@@ -94,7 +97,7 @@ export async function finishedTx(tx: Tx, range: Range): Promise<number> {
   const [row] = await tx
     .select({ n: count() })
     .from(tickets)
-    .where(and(sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`, sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`, inArray(tickets.status, ['resolved', 'closed']), isNull(tickets.mergedIntoId), noProblem(range)));
+    .where(and(sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`, sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`, inArray(tickets.status, ['resolved', 'closed']), isNull(tickets.mergedIntoId), noProblem(range), ofOrg(range)));
   return row?.n ?? 0;
 }
 
@@ -516,4 +519,27 @@ export async function channelRespondedRowsTx(tx: Tx, range: Range, limit: number
     .orderBy(asc(tickets.createdOn))
     .limit(limit);
   return rows.flatMap((row) => (row.firstRespondedOn ? [{ ...row, firstRespondedOn: row.firstRespondedOn }] : []));
+}
+
+export type ClientHealthRow = Counters & { orgId: string; low: number; reopened: number; urgent: number };
+
+/**
+ * Качество работы с клиентом по организациям (план SQ1, шаг SQ1-6; решение 0426): счётчики периода (по дате создания)
+ * плюс низкие оценки 1-3, открытые заново (статус из "Решено" обратно в работу) и срочные P1. orgId в range: одна
+ * организация. Больше обращений выше.
+ */
+export function clientHealthTx(tx: Tx, range: Range, now: Date, limit: number): Promise<ClientHealthRow[]> {
+  return tx
+    .select({
+      orgId: tickets.orgId,
+      ...counters(now),
+      low: count(sql`${tickets.csatScore} <= 3`),
+      reopened: count(sql`exists (select 1 from hdt_ticket_events e where e.ticket_id = ${tickets.ticketId} and e.kind = 'status' and e.payload ->> 'from' = 'resolved' and e.payload ->> 'to' <> 'closed')`),
+      urgent: count(sql`${tickets.priority} = 'p1'`),
+    })
+    .from(tickets)
+    .where(and(inPeriod(range), isNull(tickets.mergedIntoId)))
+    .groupBy(tickets.orgId)
+    .orderBy(sql`count(*) desc`, asc(tickets.orgId))
+    .limit(limit);
 }

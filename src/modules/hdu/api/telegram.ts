@@ -4,7 +4,7 @@ import { getEnv } from '@/env';
 import { isLocale, type Locale } from '@/i18n/locales';
 import { resolveLocale } from '@/i18n/resolve-locale';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { clientIp, consumeRateLimit, rateKey, tezFeedback } from '@/modules/hdc/api';
+import { clientIp, consumeRateLimit, csatCallback, rateKey, tezFeedback } from '@/modules/hdc/api';
 import {
   botText,
   getTelegramBot,
@@ -223,6 +223,15 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
       const result = await tezFeedback(identity.userId, data);
       if (result.ok) return reply(botText(locale, result.choice === 'helped' ? 'tez.helped' : 'tez.needStaff'));
       return reply(botText(locale, result.code === 'already_done' ? 'tez.already' : 'tez.invalid'), portalButton(locale));
+    }
+    // Кнопки оценки под сообщением о закрытии (план SQ1, решение 0422): та же операция модуля обращений, что у кабинета.
+    if (data.startsWith('cs:')) {
+      if (!identity) return reply(botText(locale, 'notLinked'), portalButton(locale));
+      const result = await csatCallback(identity.userId, data);
+      if (result.ok) return reply(botText(locale, 'csat.thanks', { score: String(result.score) }));
+      if (result.code === 'need_reason')
+        return reply(botText(locale, 'csat.reasonPrompt'), { choices: result.choices.map((choice) => ({ text: botText(locale, `csat.reasons.${choice.reason}`), data: choice.data })) });
+      return reply(botText(locale, result.code === 'already_rated' ? 'csat.already' : 'csat.invalid'), portalButton(locale));
     }
     return fallback();
   }

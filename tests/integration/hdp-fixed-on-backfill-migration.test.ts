@@ -70,9 +70,12 @@ test('0141 backfills fixed_on of problems closed before 0108 only, keeps policie
   // Старым закрытым из активного статуса: момент закрытия. Остальные колонки и все прочие строки без изменений.
   const backfilled = new Set(['a-old-closed-from-fixing', 'b-old-closed-from-investigating']);
   expect(after.map((r) => r.internal_title)).toEqual(before.map((r) => r.internal_title));
+  // migrate() доводит базу до последней миграции: колонки, добавленные позже 0141 (например, сбой сервиса 0372,
+  // решение 0423), в сравнение не входят.
   for (const [index, row] of after.entries()) {
     const old = before[index].row;
-    expect(row.row, row.internal_title).toEqual(backfilled.has(row.internal_title) ? { ...old, fixed_on: old.closed_on } : old);
+    const same = Object.fromEntries(Object.keys(old).map((key) => [key, row.row[key]]));
+    expect(same, row.internal_title).toEqual(backfilled.has(row.internal_title) ? { ...old, fixed_on: old.closed_on } : old);
   }
   expect(after.filter((r) => r.row.status === 'closed' && r.row.fixed_on === null).map((r) => [r.internal_title, r.row.draft_outcome])).toEqual([
     ['e-agent-rejected', 'rejected'],

@@ -206,6 +206,7 @@ export async function listProblemsTx(tx: Tx, filter: { status?: ProblemStatus | 
       orgCount: problems.orgCount,
       firstSeenOn: problems.firstSeenOn,
       lastSeenOn: problems.lastSeenOn,
+      kind: problems.kind,
     })
     .from(problems)
     .where(where.length > 0 ? and(...where) : undefined)

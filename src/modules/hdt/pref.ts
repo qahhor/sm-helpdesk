@@ -136,6 +136,27 @@ export type ScanStatus = (typeof SCAN_STATUSES)[number];
 export const CSAT_REASONS = ['slow', 'not_solved', 'unclear', 'other'] as const;
 export type CsatReason = (typeof CSAT_REASONS)[number];
 
+/**
+ * Опрос NPS (план SQ1, шаг SQ1-1; решение 0421). Окно опроса: участника спрашивают не чаще раза в NPS_WINDOW_DAYS
+ * дней и не раньше NPS_FIRST_AFTER_DAYS дней после вступления в организацию. "Спросить позже" откладывает опрос на
+ * NPS_POSTPONE_DAYS дней; откладывание номер NPS_POSTPONE_MAX закрывает окно без ответа (skipped).
+ */
+export const NPS_STATES = ['postponed', 'skipped', 'answered'] as const;
+export type NpsState = (typeof NPS_STATES)[number];
+export const NPS_CHANNELS = ['portal', 'email'] as const;
+export type NpsChannel = (typeof NPS_CHANNELS)[number];
+export const NPS_WINDOW_DAYS = 90;
+export const NPS_FIRST_AFTER_DAYS = 30;
+export const NPS_POSTPONE_DAYS = 14;
+export const NPS_POSTPONE_MAX = 2;
+export const NPS_COMMENT_MAX = 2000;
+export const NPS_REVIEW_MAX = 2000;
+/** Группы NPS по оценке: 9-10 сторонники, 7-8 нейтральные, 0-6 критики. */
+/** Настройка: показывать ли опрос NPS в кабинете (решение 0421, п. 7). Нет строки или не true: опрос выключен. */
+export const NPS_SURVEY_SETTING = 'nps.survey_enabled';
+export const NPS_GROUPS = ['promoter', 'passive', 'detractor'] as const;
+export type NpsGroup = (typeof NPS_GROUPS)[number];
+
 /** Какие загрузки можно прикрепить к сообщению: отклонённые и заражённые нельзя (решение 0027). */
 export const ATTACHABLE_SCAN_STATUSES: readonly ScanStatus[] = ['pending', 'clean'];
 
@@ -424,3 +445,18 @@ export const PILOT_TARGETS: Record<PilotMetricKey, { target: number | null; dire
 };
 /** Ниже этой доли закрытых помощником без сотрудника помощник пересматривается (ТЗ 16.7). */
 export const PILOT_AI_RESOLVED_REVIEW = 5;
+
+/**
+ * Чек-лист проверки ответов сотрудника (план SQ1, шаг SQ1-5; решение 0425). Порядок пунктов - порядок на экране и в
+ * колонках таблицы hdt_qa_reviews. Каждый пункт 0 нет, 1 частично, 2 да; итог сумма x 10, критическая ошибка 0.
+ */
+export const QA_CRITERIA = ['understood', 'correct', 'clarity', 'tone', 'process'] as const;
+export type QaCriterion = (typeof QA_CRITERIA)[number];
+export const QA_POINTS = [0, 1, 2] as const;
+export const QA_COMMENT_MAX = 2000;
+/** Обращений одного сотрудника в выборке на проверку за период. */
+export const QA_SAMPLE_PER_AGENT = 5;
+/** Строк выборки на странице. */
+export const QA_SAMPLE_MAX = 60;
+/** Проверок в списке страницы. */
+export const QA_REVIEWS_MAX = 300;

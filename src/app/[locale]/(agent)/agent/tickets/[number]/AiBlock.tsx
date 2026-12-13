@@ -8,6 +8,7 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptTriageAction } from './actions';
+import { FreeAnswerBlock } from './FreeAnswerBlock';
 import { ReplyFromSolution } from './ReplyFromSolution';
 import { SideBlock } from './SideBlock';
 
@@ -144,6 +145,8 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
           )}
         </section>
       )}
+      {/* Свободный ответ в режиме "тень" (решение 0450, HG1-3): только сотруднику. */}
+      <FreeAnswerBlock staff={staff} ticketId={ticketId} number={number} canWrite={canWrite} />
     </SideBlock>
   );
 }

@@ -74,6 +74,8 @@ export type QueueRow = {
   aiHandoffReason: AiHandoffReason | null;
   /** Клиент попросил закрыть (решение 0317): пометка в строке очереди. */
   closeRequested: boolean;
+  /** Канал обращения (план U2, шаг U2-11а): подпись "организация · канал" под темой. */
+  source: TicketSource;
   /**
    * Срок уже был нарушен, а текущий ещё не наступил (аудит 06.12.2026, С3, решение 0318): после понижения приоритета
    * значок пишет "срок был нарушен" рядом с новым сроком, как его считают отчёт и очередь "Срок нарушен".
@@ -174,6 +176,7 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
         clientWaitingSince: row.clientWaitingSince,
         aiHandoffReason: row.aiHandoffReason,
         closeRequested: row.closeRequestedOn !== null,
+        source: row.source,
         wasBreached: wasBreached(row.status, row.breachedBefore, row.dueOn, now),
         tags: row.tags,
       };

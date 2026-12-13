@@ -1,7 +1,7 @@
-import { X } from 'lucide-react';
+import { Search as SearchIcon, X } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { Suspense } from 'react';
+import { type ReactNode, Suspense } from 'react';
 import { getDates } from '@/i18n/dates';
 import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
@@ -93,8 +93,22 @@ type Search = {
   from?: string;
 };
 
-const field = 'flex flex-col gap-1';
-const fieldLabel = 'text-sm font-medium';
+// Пилюля фильтра очереди (холст, метка М2): подпись скрыта или стоит внутри, выбранный фильтр подсвечен.
+const PILL = 'flex h-control-small items-center rounded-chip border text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
+const PILL_OFF = 'border-input bg-card text-secondary-foreground';
+const PILL_ON = 'border-transparent bg-selected text-selected-foreground';
+const PILL_SELECT = 'field-sizing-content h-full w-auto cursor-pointer border-0 bg-transparent ps-3 pe-2 text-sm font-semibold text-inherit focus-visible:border-0 focus-visible:ring-0';
+
+function FilterPill({ id, label, active, shownLabel = false, children }: { id: string; label: string; active: boolean; shownLabel?: boolean; children: ReactNode }) {
+  return (
+    <span className={cn(PILL, active ? PILL_ON : PILL_OFF)}>
+      <label htmlFor={id} className={shownLabel ? 'ps-3 text-secondary-foreground' : 'sr-only'}>
+        {label}
+      </label>
+      {children}
+    </span>
+  );
+}
 
 type Location = ReturnType<typeof readQueueLocation>;
 type List = Awaited<ReturnType<typeof listQueue>>;
@@ -145,30 +159,40 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const header: Record<QueueColumn, string> = {
     select: t('queues.bulk.selectColumn'),
     number: t('queues.columns.number'),
-    title: t('queues.columns.title'),
-    client: t('queues.columns.client'),
+    title: t('queues.columns.titleClient'),
     priority: t('queues.columns.priority'),
     status: t('queues.columns.status'),
     sla: t('queues.columns.sla'),
     assignee: t('queues.columns.assignee'),
   };
   const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, org: undefined, page: 1 });
-  const anyLabel = t('queues.filters.any');
   const searching = Boolean(filtered || q);
 
+  // Отбор одной строкой (холст, метка М2; план U2, шаг U2-11а): поиск со значком, "Показать", фильтры пилюлями.
+  // Подписи полей скрыты, но остаются для программ экранного доступа; пустое значение пилюли называет сам фильтр.
   const toolbar = (
     <form method="get" role="search" aria-label={t('queues.filters.label')}>
       <input type="hidden" name="queue" value={queue} />
       <ListToolbar
         search={
-          <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
-            <div className={cn(field, 'min-w-0 flex-1 basis-64')}>
-              <label htmlFor="queue-q" className={fieldLabel}>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 basis-48">
+              <label htmlFor="queue-q" className="sr-only">
                 {t('queues.search')}
               </label>
-              <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} />
+              <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} className="ps-9" />
             </div>
             <SubmitButton>{t('queues.show')}</SubmitButton>
+            <FilterPill id="queue-sort" label={t('queues.sort')} active={false}>
+              <Select id="queue-sort" name="sort" defaultValue={sort} className={PILL_SELECT}>
+                {QUEUE_SORTS.map((key) => (
+                  <option key={key} value={key}>
+                    {t(`queues.sorts.${key}`)}
+                  </option>
+                ))}
+              </Select>
+            </FilterPill>
             {searching && (
               <Link href={reset} className="py-2 text-sm text-link underline-offset-2 hover:underline" data-reset-filters="">
                 {c('list.resetFilters')}
@@ -178,38 +202,29 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         }
         filters={
           <>
-            <div className={cn(field, 'w-24')}>
-              <label htmlFor="queue-priority" className={fieldLabel}>
-                {t('queues.filters.priority')}
-              </label>
-              <Select id="queue-priority" name="priority" defaultValue={priority ?? ''}>
-                <option value="">{anyLabel}</option>
+            <FilterPill id="queue-priority" label={t('queues.filters.priority')} active={Boolean(priority)}>
+              <Select id="queue-priority" name="priority" defaultValue={priority ?? ''} className={PILL_SELECT}>
+                <option value="">{t('queues.filters.priority')}</option>
                 {PRIORITIES.map((value) => (
                   <option key={value} value={value}>
                     {priorityText(value)}
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className={cn(field, 'w-36')}>
-              <label htmlFor="queue-status" className={fieldLabel}>
-                {t('queues.filters.status')}
-              </label>
-              <Select id="queue-status" name="status" defaultValue={status ?? ''}>
-                <option value="">{anyLabel}</option>
+            </FilterPill>
+            <FilterPill id="queue-status" label={t('queues.filters.status')} active={Boolean(status)}>
+              <Select id="queue-status" name="status" defaultValue={status ?? ''} className={PILL_SELECT}>
+                <option value="">{t('queues.filters.status')}</option>
                 {TICKET_STATUSES.map((value) => (
                   <option key={value} value={value}>
                     {t(`queues.statuses.${value}`)}
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className={cn(field, 'w-40')}>
-              <label htmlFor="queue-assignee" className={fieldLabel}>
-                {t('queues.filters.assignee')}
-              </label>
-              <Select id="queue-assignee" name="assignee" defaultValue={assignee ?? ''}>
-                <option value="">{anyLabel}</option>
+            </FilterPill>
+            <FilterPill id="queue-assignee" label={t('queues.filters.assignee')} active={Boolean(assignee)}>
+              <Select id="queue-assignee" name="assignee" defaultValue={assignee ?? ''} className={PILL_SELECT}>
+                <option value="">{t('queues.filters.assignee')}</option>
                 <option value="me">{t('queues.filters.me')}</option>
                 <option value="none">{t('queues.filters.none')}</option>
                 {people
@@ -220,72 +235,60 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                     </option>
                   ))}
               </Select>
-            </div>
-            <div className={cn(field, 'w-40')}>
-              <label htmlFor="queue-channel" className={fieldLabel}>
-                {t('queues.filters.channel')}
-              </label>
-              <Select id="queue-channel" name="channel" defaultValue={channel ?? ''}>
-                <option value="">{anyLabel}</option>
+            </FilterPill>
+            <FilterPill id="queue-channel" label={t('queues.filters.channel')} active={Boolean(channel)}>
+              <Select id="queue-channel" name="channel" defaultValue={channel ?? ''} className={PILL_SELECT}>
+                <option value="">{t('queues.filters.channel')}</option>
                 {TICKET_SOURCES.filter((value) => value !== 'test' || channel === 'test').map((value) => (
                   <option key={value} value={value}>
                     {t(`metrics.sources.names.${value}`)}
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className={cn(field, 'w-56')}>
-              {org ? (
-                <>
-                  <span id="queue-org-label" className={fieldLabel}>
-                    {t('queues.filters.org')}
+            </FilterPill>
+            {org ? (
+              <>
+                <span id="queue-org-label" className="sr-only">
+                  {t('queues.filters.org')}
+                </span>
+                <input type="hidden" name="org" value={org} />
+                <span role="group" aria-labelledby="queue-org-label" className={cn(PILL, PILL_ON, 'max-w-56 gap-1 pe-2')} data-org-filter={org}>
+                  <span className="min-w-0 flex-1 truncate font-semibold" title={orgChosen?.name}>
+                    {orgChosen?.name ?? t('queues.orgNotFound')}
                   </span>
-                  <input type="hidden" name="org" value={org} />
-                  <span role="group" aria-labelledby="queue-org-label" className="flex min-h-control items-center gap-1 rounded-control border border-border bg-card-soft px-3 text-sm" data-org-filter={org}>
-                    <span className="min-w-0 flex-1 truncate" title={orgChosen?.name}>
-                      {orgChosen?.name ?? t('queues.orgNotFound')}
-                    </span>
-                    <Link href={href({ org: undefined, page: 1 })} aria-label={t('queues.filters.orgClear', { name: orgChosen?.name ?? '' })} className="rounded-control text-secondary-foreground hover:text-foreground">
-                      <X className="size-4" aria-hidden />
-                    </Link>
-                  </span>
-                </>
-              ) : (
-                <>
-                  <label htmlFor="queue-org" className={fieldLabel}>
-                    {t('queues.filters.org')}
-                  </label>
-                  <Input id="queue-org" name="orgq" defaultValue={orgQuery} maxLength={100} placeholder={t('queues.filters.orgSearch')} />
-                </>
-              )}
-            </div>
-            {(queue === 'all' || tag) && tags.length > 0 && (
-              <div className={cn(field, 'w-40')}>
-                <label htmlFor="queue-tag" className={fieldLabel}>
-                  {t('queues.tag')}
+                  <Link href={href({ org: undefined, page: 1 })} aria-label={t('queues.filters.orgClear', { name: orgChosen?.name ?? '' })} className="rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <X className="size-4" aria-hidden />
+                  </Link>
+                </span>
+              </>
+            ) : (
+              <span className={cn(PILL, PILL_OFF, 'w-44')}>
+                <label htmlFor="queue-org" className="sr-only">
+                  {t('queues.filters.org')}
                 </label>
-                <Select id="queue-tag" name="tag" defaultValue={tag ?? ''}>
-                  <option value="">{t('queues.anyTag')}</option>
+                <input
+                  id="queue-org"
+                  name="orgq"
+                  defaultValue={orgQuery}
+                  maxLength={100}
+                  placeholder={t('queues.filters.orgSearch')}
+                  title={t('queues.filters.org')}
+                  className="h-full w-full min-w-0 bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                />
+              </span>
+            )}
+            {(queue === 'all' || tag) && tags.length > 0 && (
+              <FilterPill id="queue-tag" label={t('queues.tag')} active={Boolean(tag)}>
+                <Select id="queue-tag" name="tag" defaultValue={tag ?? ''} className={PILL_SELECT}>
+                  <option value="">{t('queues.tag')}</option>
                   {tags.map((item) => (
                     <option key={item.tagId} value={item.tagId}>
                       {item.name}
                     </option>
                   ))}
                 </Select>
-              </div>
+              </FilterPill>
             )}
-            <div className={cn(field, 'w-40')}>
-              <label htmlFor="queue-sort" className={fieldLabel}>
-                {t('queues.sort')}
-              </label>
-              <Select id="queue-sort" name="sort" defaultValue={sort}>
-                {QUEUE_SORTS.map((key) => (
-                  <option key={key} value={key}>
-                    {t(`queues.sorts.${key}`)}
-                  </option>
-                ))}
-              </Select>
-            </div>
           </>
         }
         count={
@@ -476,7 +479,6 @@ async function QueueList({
     ...(summary.breached > 0 ? { sla: t('queues.summary.breached', { count: summary.breached }) } : {}),
     ...(summary.unassigned > 0 ? { assignee: t('queues.summary.unassigned', { count: summary.unassigned }) } : {}),
   };
-  const leadSpan = columns.indexOf('title') + 1;
 
   const counters =
     statusCounts && countsTotal ? (
@@ -567,19 +569,17 @@ async function QueueList({
           />
         );
       case 'title':
+        // Тема одной строкой, под ней "организация · канал" (холст, метка М3; план U2, шаг U2-11а).
         return (
           <>
-            <span className="line-clamp-2 break-words" title={row.title}>
+            <span className="block truncate font-semibold" title={row.title}>
               {row.title}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground" data-row-meta="">
+              {[row.orgName, t(`metrics.sources.names.${row.source}`)].filter(Boolean).join(' · ')}
             </span>
             {titleExtras(row)}
           </>
-        );
-      case 'client':
-        return (
-          <span className="block max-w-32 truncate wide:max-w-40" title={row.orgName}>
-            {row.orgName}
-          </span>
         );
       case 'priority':
         return <PriorityBadge priority={row.priority} />;
@@ -688,7 +688,7 @@ async function QueueList({
                 {list.items.map((row) => (
                   <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
                     {columns.map((column) => (
-                      <Td key={column} className={column === 'title' ? 'min-w-36' : 'whitespace-nowrap'}>
+                      <Td key={column} className={column === 'title' ? 'w-full max-w-0 min-w-48' : 'whitespace-nowrap'}>
                         {cell(row, column)}
                       </Td>
                     ))}
@@ -698,14 +698,18 @@ async function QueueList({
               {/* Строка итогов страницы (образец "Список" 3.15): число строк и то, что требует внимания. */}
               <tfoot data-queue-summary="" className="border-t border-border bg-card-soft text-secondary-foreground">
                 <tr>
-                  <th scope="row" colSpan={leadSpan} className="h-row px-3 text-start font-semibold">
-                    {t('queues.summary.shown', { count: summary.shown })}
-                  </th>
-                  {columns.slice(leadSpan).map((column) => (
-                    <Td key={column} className="whitespace-nowrap" data-summary={totals[column] ? column : undefined}>
-                      {totals[column] ?? ''}
-                    </Td>
-                  ))}
+                  {/* Приоритет стоит до темы (план U2, шаг U2-11а): итог "P1: N" под ним, "Итого" под темой. */}
+                  {columns.map((column) =>
+                    column === 'title' ? (
+                      <th key={column} scope="row" className="h-row px-3 text-start font-semibold">
+                        {t('queues.summary.shown', { count: summary.shown })}
+                      </th>
+                    ) : (
+                      <Td key={column} className="whitespace-nowrap" data-summary={totals[column] ? column : undefined}>
+                        {totals[column] ?? ''}
+                      </Td>
+                    ),
+                  )}
                 </tr>
               </tfoot>
             </Table>

@@ -50,7 +50,7 @@ test('очередь на широком экране: стрелки держа
   await expect(main(page).locator(`tr[data-number="${first}"] [data-row-link]`)).toBeFocused();
 
   // Нажатие на строку открывает её рядом, фокус клавиатуры и строки на месте.
-  await main(page).locator(`tr[data-number="${second}"] td`).nth(2).click();
+  await main(page).locator(`tr[data-number="${second}"] td`).nth(3).click();
   await expect(pane).toContainText(`SUP-${second}`);
   await page.keyboard.press('ArrowUp');
   await expect(main(page).locator(`tr[data-number="${second}"] [data-row-link]`)).toBeFocused();

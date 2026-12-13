@@ -260,32 +260,35 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 cancel: t('ticket.controls.cancel'),
               }}
             />
-            <AutoSaveSelect
-              field="type"
-              name="type"
-              id="ctl-type"
-              label={t('ticket.controls.type')}
-              number={ticket.number}
-              seen={ticket.version}
-              value={ticket.type}
-              options={TICKET_TYPES.map((type) => ({ value: type, label: t(`ticket.types.${type}`) }))}
-              fallbackAction={typeAction}
-              labels={fieldLabels}
-            />
-            {modules.length > 0 && (
+            {/* Тип и модуль рядом от 1280 px, как поля блока "Обращение" на холсте (метка М7, план U2, шаг U2-11б). */}
+            <div className="flex flex-col gap-3 desktop:grid desktop:grid-cols-2 [&>form]:min-w-0">
               <AutoSaveSelect
-                field="module"
-                name="moduleId"
-                id="ctl-module"
-                label={t('ticket.controls.module')}
+                field="type"
+                name="type"
+                id="ctl-type"
+                label={t('ticket.controls.type')}
                 number={ticket.number}
                 seen={ticket.version}
-                value={ticket.moduleId ?? ''}
-                options={[{ value: '', label: t('ticket.controls.noModule') }, ...modules.map((m) => ({ value: m.moduleId, label: m.name }))]}
-                fallbackAction={moduleAction}
+                value={ticket.type}
+                options={TICKET_TYPES.map((type) => ({ value: type, label: t(`ticket.types.${type}`) }))}
+                fallbackAction={typeAction}
                 labels={fieldLabels}
               />
-            )}
+              {modules.length > 0 && (
+                <AutoSaveSelect
+                  field="module"
+                  name="moduleId"
+                  id="ctl-module"
+                  label={t('ticket.controls.module')}
+                  number={ticket.number}
+                  seen={ticket.version}
+                  value={ticket.moduleId ?? ''}
+                  options={[{ value: '', label: t('ticket.controls.noModule') }, ...modules.map((m) => ({ value: m.moduleId, label: m.name }))]}
+                  fallbackAction={moduleAction}
+                  labels={fieldLabels}
+                />
+              )}
+            </div>
           </div>
         ) : null}
         <InfoList

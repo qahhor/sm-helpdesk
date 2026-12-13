@@ -272,14 +272,15 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       <input type="hidden" name="internal" value={internal ? '1' : '0'} />
       <input type="hidden" name="queue" value={queue} />
       <input type="hidden" name="sort" value={sort} />
-      {/* Переключатель вида ws-seg, как на холсте (метка М6); ниже 1024 px подпись группы только для экранного доступа:
-          поле ответа прилипает к низу экрана и должно оставаться невысоким (план CMP1-2, шаг 2b). */}
+      {/* Переключатель вида ws-seg, как на холсте (метка М6). Подпись группы и подпись поля только для экранного доступа на
+          любой ширине: переключатель сам говорит, куда пишем (план U2, шаг U2-11б); на телефоне поле ответа прилипает к низу
+          экрана и должно оставаться невысоким (план CMP1-2, шаг 2b). */}
       <ChoiceGroup
         look="segmented"
         name="mode"
         legend={labels.mode}
         // Ниже 1024 px два варианта поровну на всю ширину поля: длинная подпись переносится внутри своей кнопки.
-        className="[&>div]:max-laptop:grid [&>div]:max-laptop:grid-cols-2 [&>div]:max-laptop:self-stretch [&>legend]:max-laptop:sr-only [&_label]:max-laptop:justify-center [&_label]:max-laptop:text-center"
+        className="[&>div]:max-laptop:grid [&>div]:max-laptop:grid-cols-2 [&>div]:max-laptop:self-stretch [&>legend]:sr-only [&_label]:max-laptop:justify-center [&_label]:max-laptop:text-center"
         options={[
           { value: 'reply', label: labels.modeReply },
           { value: 'note', label: labels.modeNote },
@@ -289,7 +290,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       />
       {error && <Alert tone="danger">{error}</Alert>}
       {state.status === 'changed' && <ChangedWarning changed={state.changed} version={state.version} labels={labels.changed} onShow={showChanges} />}
-      <Label htmlFor="composer-body" className="max-laptop:sr-only">
+      <Label htmlFor="composer-body" className="sr-only">
         {fieldLabel}
       </Label>
       <Textarea
@@ -340,45 +341,58 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       </div>
       {!internal && translate && <ReplyTranslationField number={number} body={body} labels={translate} onBlockedChange={setTranslationBlocked} />}
       <div id="composer-extras" className={cn('flex flex-col gap-3', !more && 'max-laptop:hidden')} data-composer-extras="">
-        <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
-        {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
-            причиной и не выбирается. Заметка в канал не уходит. */}
-        {!internal && channels && channels.options.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Label htmlFor="composer-channel">{labels.channel.field}</Label>
-            <Select
-              id="composer-channel"
-              name="channelThreadId"
-              className="w-auto"
-              value={channelThreadId}
-              onChange={(event) => setChannelThreadId(event.target.value)}
-              data-channel-select=""
-              aria-describedby={windowNote ? 'composer-channel-hint composer-window-note' : 'composer-channel-hint'}
-            >
-              <option value="">{labels.channel.portalOnly}</option>
-              {channels.options.map((option) => (
-                <option key={option.threadId} value={option.threadId} disabled={!option.available}>
-                  {option.available || !option.reason ? option.label : `${option.label}: ${option.reason}`}
-                </option>
-              ))}
-            </Select>
-            <span id="composer-channel-hint" className="text-sm text-muted-foreground">
-              {labels.channel.portalAlways}
-            </span>
-            {/* WhatsApp (веха C5, CH-32): остаток суточного окна или что уйдёт после его закрытия. */}
-            {windowNote && (
-              <span id="composer-window-note" className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
-                {windowNote}
-              </span>
-            )}
-          </div>
-        )}
-        {!internal && (
-          <label className="inline-flex min-h-control items-center gap-3 text-sm">
-            <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />
-            {labels.waitForClient}
-          </label>
-        )}
+        {/* Скрепка, канал и "Ждём ответа клиента" одной строкой (холст, метка М6): без пунктирной зоны, подсказка о
+            размерах после выбора файла (FilePicker row). */}
+        <FilePicker
+          accept={accept}
+          maxFiles={maxFiles}
+          labels={labels.files}
+          onBusyChange={setUploading}
+          presignExtra={extra}
+          row={(attach) => (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {attach}
+              {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
+                  причиной и не выбирается. Заметка в канал не уходит. */}
+              {!internal && channels && channels.options.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Label htmlFor="composer-channel">{labels.channel.field}</Label>
+                  <Select
+                    id="composer-channel"
+                    name="channelThreadId"
+                    className="w-auto"
+                    value={channelThreadId}
+                    onChange={(event) => setChannelThreadId(event.target.value)}
+                    data-channel-select=""
+                    aria-describedby={windowNote ? 'composer-channel-hint composer-window-note' : 'composer-channel-hint'}
+                  >
+                    <option value="">{labels.channel.portalOnly}</option>
+                    {channels.options.map((option) => (
+                      <option key={option.threadId} value={option.threadId} disabled={!option.available}>
+                        {option.available || !option.reason ? option.label : `${option.label}: ${option.reason}`}
+                      </option>
+                    ))}
+                  </Select>
+                  <span id="composer-channel-hint" className="text-sm text-muted-foreground">
+                    {labels.channel.portalAlways}
+                  </span>
+                  {/* WhatsApp (веха C5, CH-32): остаток суточного окна или что уйдёт после его закрытия. */}
+                  {windowNote && (
+                    <span id="composer-window-note" className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
+                      {windowNote}
+                    </span>
+                  )}
+                </div>
+              )}
+              {!internal && (
+                <label className="inline-flex min-h-control items-center gap-3 text-sm">
+                  <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />
+                  {labels.waitForClient}
+                </label>
+              )}
+            </div>
+          )}
+        />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
         {uploading && <span className="text-sm text-muted-foreground">{labels.busy}</span>}

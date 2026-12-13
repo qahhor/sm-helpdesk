@@ -189,6 +189,10 @@ test('портал: "Меня это тоже затронуло" при выб�
   await page.getByLabel('Что случилось?').fill(`Не проводится у меня.\n${ERROR_CODE}: Накладная №11 от 05.03.2026 не проведена`);
   const banner = page.getByTestId('known-problem-banner');
   await expect(banner).toBeVisible();
+  // Баннер и подсказки решений приходят одним ответом. Опубликованное решение похожей темы (их оставляют другие
+  // тесты, например agent-ux8 "Накладная ... не проводится") сворачивает поля формы: клиент раскрывает их "Не помогло".
+  const notHelped = page.getByRole('button', { name: 'Не помогло' });
+  if (await notHelped.isVisible()) await notHelped.click();
   await page.getByRole('group', { name: 'Тип' }).getByRole('radio', { name: 'Вопрос', exact: true }).check();
   await page.getByRole('radio', { name: 'Только я' }).check();
   await resetLimits();

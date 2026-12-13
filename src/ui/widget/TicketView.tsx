@@ -228,6 +228,29 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       {l['tickets.back']}
     </Button>
   );
+  // Поле ответа и кнопка отправки: в чате одной строкой с кнопкой файла (решение 0389 п.17), в обращении столбцом.
+  const replyField = (
+    <Textarea
+      id="widget-reply"
+      className={chat ? 'min-h-control max-h-40' : undefined}
+      rows={chat ? 1 : undefined}
+      value={body}
+      maxLength={20000}
+      placeholder={l['page.replyPlaceholder']}
+      aria-describedby={chat && unsentVisible(queue.state) ? 'widget-reply-unsent' : undefined}
+      onChange={(event) => {
+        setBody(event.target.value);
+        typing();
+        if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
+      }}
+    />
+  );
+  const sendButton = (
+    <Button type="submit" disabled={busy || uploading || body.trim() === '' || queue.state.phase === 'sending'}>
+      {l['page.send']}
+    </Button>
+  );
+
   // Чат: новое сообщение видно над закреплённым полем ответа (план U2, шаг U2-8; находка Н1 решения 0402).
   const lines = ticket && ticket !== 'missing' ? ticket.messages.length : 0;
   useEffect(() => {
@@ -343,17 +366,34 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           <Label htmlFor="widget-reply" className={chat ? 'sr-only' : undefined}>
             {l['page.reply']}
           </Label>
-          <Textarea
-            id="widget-reply"
-            value={body}
-            maxLength={20000}
-            placeholder={l['page.replyPlaceholder']}
-            aria-describedby={chat && unsentVisible(queue.state) ? 'widget-reply-unsent' : undefined}
-            onChange={(event) => {
-              setBody(event.target.value);
-              typing();
-              if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
+          {!chat && replyField}
+          <FilePicker
+            key={pickerKey}
+            accept={accept}
+            maxFiles={maxFiles}
+            labels={{
+              add: l['files.add'] ?? '',
+              hint: l['files.hint'] ?? '',
+              remove: l['files.remove'] ?? '',
+              uploading: l['files.uploading'] ?? '',
+              ready: l['files.ready'] ?? '',
+              failed: l['files.failed'] ?? '',
+              errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, l[`errors.${code}`] ?? ''])),
             }}
+            onBusyChange={setUploading}
+            onReadyChange={setAttachmentIds}
+            requestHeaders={w.authHeaders}
+            row={
+              chat
+                ? (attach) => (
+                    <div className="flex items-end gap-2">
+                      {attach}
+                      {replyField}
+                      {sendButton}
+                    </div>
+                  )
+                : undefined
+            }
           />
           {chat && (
             <UnsentNotice
@@ -377,26 +417,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
               }
             />
           )}
-          <FilePicker
-            key={pickerKey}
-            accept={accept}
-            maxFiles={maxFiles}
-            labels={{
-              add: l['files.add'] ?? '',
-              hint: l['files.hint'] ?? '',
-              remove: l['files.remove'] ?? '',
-              uploading: l['files.uploading'] ?? '',
-              ready: l['files.ready'] ?? '',
-              failed: l['files.failed'] ?? '',
-              errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, l[`errors.${code}`] ?? ''])),
-            }}
-            onBusyChange={setUploading}
-            onReadyChange={setAttachmentIds}
-            requestHeaders={w.authHeaders}
-          />
-          <Button type="submit" disabled={busy || uploading || body.trim() === '' || queue.state.phase === 'sending'}>
-            {l['page.send']}
-          </Button>
+          {!chat && sendButton}
         </form>
       )}
       <a href={w.nav.portalHref(ticketPath(ticket.number, 'client'))} target="_blank" rel="noopener noreferrer" className="text-link underline-offset-2 hover:underline">

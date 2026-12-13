@@ -198,12 +198,14 @@ test('сбой посреди передачи записи: ни временн
   const url = 'https://smartup.onpbx.ru/records/broken.mp3';
   const call = await recordedCall(url);
   pbx.recordings.set(url, { bytes: AUDIO, contentType: 'audio/mpeg', breakAfter: 4096 });
-  const tmpBefore = readdirSync(tmpdir()).sort();
+  // runc-process* кладёт в /tmp сам docker на каждую проверку здоровья контейнера базы: это не файлы портала.
+  const tmpFiles = () => readdirSync(tmpdir()).filter((name) => !name.startsWith('runc-process')).sort();
+  const tmpBefore = tmpFiles();
   const objectsBefore = [...box.storage.objects.keys()].sort();
   const { transcriptId } = await requestTranscription(staffCtx(f.l1), { callId: call.call_id });
   await expect(runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).rejects.toThrow();
   expect(await runTranscriptionJob(SYSTEM, { transcriptId }, LAST)).toBe('failed');
-  expect(readdirSync(tmpdir()).sort()).toEqual(tmpBefore);
+  expect(tmpFiles()).toEqual(tmpBefore);
   expect([...box.storage.objects.keys()].sort()).toEqual(objectsBefore);
   expect(pbx.opened).toBe(2);
   expect(pbx.closed).toBe(2);

@@ -27,10 +27,22 @@ const CUT_IDS = new Set(['divrplyfwdmsg', 'appendonsend', 'mail-editor-reference
 
 const attr = (el: Element, name: string) => el.attrs.find((a) => a.name === name)?.value;
 
+/**
+ * Комментарий CSS. Незакрытый идёт до конца стиля, как в браузере: без этого каждое "/*" без пары просматривало текст до
+ * конца, и длинный стиль из одних "/*" разбирался за квадратичное время (решение 0480, R2).
+ */
+const CSS_COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g;
+/**
+ * Самый внутренний блок "селектор { объявления }". Селектор начинается только сразу после фигурной скобки или в начале
+ * текста: прежний шаблон пробовал каждую позицию длинного текста без скобок до его конца, и стиль в 400 КБ держал разбор
+ * письма больше минуты (решение 0480, R2). Найденные блоки те же: любой блок с середины текста находится и с его начала.
+ */
+const CSS_BLOCK = /(?<![^{}])([^{}]+)\{([^{}]*)\}/g;
+
 /** Объявления стиля "свойство: значение" в нижнем регистре, без !important и комментариев. */
 function declarations(css: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const part of css.replace(/\/\*[\s\S]*?\*\//g, '').toLowerCase().split(';')) {
+  for (const part of css.replace(CSS_COMMENT, '').toLowerCase().split(';')) {
     const at = part.indexOf(':');
     if (at < 0) continue;
     const name = part.slice(0, at).trim();
@@ -97,16 +109,20 @@ function hiddenStyle(style: Map<string, string>): boolean {
   return false;
 }
 
-/** Простой селектор правила: тег, классы и идентификатор последнего звена (без каскада и специфичности). */
-type SimpleSelector = { tag: string | null; classes: string[]; id: string | null };
-type StyleRule = { selector: SimpleSelector; hides: boolean };
+/**
+ * Скрывающие простые селекторы письма (последнее звено, без каскада и специфичности) ключами "тег|класс|идентификатор"
+ * (решение 0480, R3). У правила с несколькими классами учитывается только первый: оно скрывает не меньше, чем в письме,
+ * иногда больше, зато элемент проверяется поиском по ключам, а не перебором правил. Перебор тысяч правил на десятках тысяч элементов держал разбор письма секунды.
+ */
+type HiddenSelectors = ReadonlySet<string>;
+const selectorKey = (tag: string | null, cls: string | null, id: string | null) => `${tag ?? ''}|${cls ?? ''}|${id ?? ''}`;
 
 /** Правила <style> письма, которые скрывают текст. Псевдоклассы, атрибуты и сложные селекторы не разбираются. */
-function styleRules(css: string): StyleRule[] {
-  const rules: StyleRule[] = [];
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+function styleRules(css: string): HiddenSelectors {
+  const rules = new Set<string>();
+  const text = css.replace(CSS_COMMENT, '');
   // Самые внутренние блоки "селектор { объявления }": правила внутри @media тоже считаются.
-  for (const match of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  for (const match of text.matchAll(CSS_BLOCK)) {
     const hides = hiddenStyle(declarations(match[2] ?? ''));
     if (!hides) continue;
     for (const raw of (match[1] ?? '').split(',')) {
@@ -115,21 +131,25 @@ function styleRules(css: string): StyleRule[] {
       const parsed = /^([a-z][a-z0-9-]*)?((?:[.#][a-z0-9_-]+)*)$/.exec(last);
       if (!parsed || (!parsed[1] && !parsed[2])) continue;
       const parts = parsed[2]!.match(/[.#][a-z0-9_-]+/g) ?? [];
-      rules.push({ selector: { tag: parsed[1] ?? null, classes: parts.filter((p) => p.startsWith('.')).map((p) => p.slice(1)), id: parts.find((p) => p.startsWith('#'))?.slice(1) ?? null }, hides });
+      const firstClass = parts.find((p) => p.startsWith('.'))?.slice(1) ?? null;
+      rules.add(selectorKey(parsed[1] ?? null, firstClass, parts.find((p) => p.startsWith('#'))?.slice(1) ?? null));
     }
   }
   return rules;
 }
 
-function matches(el: Element, selector: SimpleSelector): boolean {
-  if (selector.tag && el.tagName !== selector.tag) return false;
-  const classes = (attr(el, 'class') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (selector.classes.some((c) => !classes.includes(c))) return false;
-  return !selector.id || (attr(el, 'id') ?? '').toLowerCase() === selector.id;
+/** Подходит ли элемент под скрывающий селектор: тег или любой, класс или любой, идентификатор или любой. */
+function matches(el: Element, rules: HiddenSelectors): boolean {
+  if (rules.size === 0) return false;
+  const classes = [null, ...new Set((attr(el, 'class') ?? '').toLowerCase().split(/\s+/).filter(Boolean))];
+  const id = (attr(el, 'id') ?? '').toLowerCase();
+  for (const tag of [null, el.tagName])
+    for (const cls of classes) for (const key of [null, ...(id ? [id] : [])]) if (rules.has(selectorKey(tag, cls, key))) return true;
+  return false;
 }
 
 /** Скрыто ли содержимое элемента от читателя письма: атрибут hidden, встроенный стиль или правило <style>. */
-function hidden(el: Element, rules: readonly StyleRule[]): boolean {
+function hidden(el: Element, rules: HiddenSelectors): boolean {
   if (attr(el, 'hidden') !== undefined) return true;
   const style = attr(el, 'style');
   if (style && hiddenStyle(declarations(style))) return true;
@@ -139,7 +159,7 @@ function hidden(el: Element, rules: readonly StyleRule[]): boolean {
     if (color && hiddenStyle(new Map([['color', color]]))) return true;
     if ((attr(el, 'size') ?? '').trim() === '1') return true;
   }
-  return rules.some((rule) => rule.hides && matches(el, rule.selector));
+  return matches(el, rules);
 }
 
 /** Тексты всех элементов <style> документа. */
@@ -159,7 +179,7 @@ function quoteBlock(el: Element): boolean {
 function htmlToText(html: string, keepQuote = false): string {
   const out: string[] = [];
   let stopped = false;
-  let rules: StyleRule[] = [];
+  let rules: HiddenSelectors = new Set();
   const newline = () => {
     if (out.length > 0 && !out[out.length - 1]?.endsWith('\n')) out.push('\n');
   };

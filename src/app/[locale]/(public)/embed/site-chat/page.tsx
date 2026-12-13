@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getEnv } from '@/env';
 import { type Locale, TIME_ZONE } from '@/i18n/locales';
+import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { searchResultsLabels } from '@/ui/kb/labels';
 import { SiteChat, type SiteChatLabels } from '@/ui/site-chat/SiteChat';
 
@@ -74,6 +75,7 @@ export default async function SiteChatPage({ searchParams }: { searchParams: Pro
       send: t('unsent.send'),
     },
   } satisfies SiteChatLabels;
+  const chat = await getTranslations('client.chat');
   const bar = {
     aiWithStaff: t('bar.waitingStaff'),
     aiDue: t('bar.staffLater'),
@@ -82,6 +84,8 @@ export default async function SiteChatPage({ searchParams }: { searchParams: Pro
     staffDue: t('bar.staffLater'),
     async: t('bar.async'),
     typing: t('bar.typing'),
+    // Мини-игра при ожидании ответа сотрудника (план GAME1): те же тексты, что в чате кабинета и виджета.
+    game: waitGameLabels((key) => chat.raw(`game.${key}`)),
   };
   const { answer } = await searchResultsLabels();
   return (

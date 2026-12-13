@@ -106,7 +106,20 @@ export {
   TICKET_CHANNELS,
   type TicketChannel,
 } from './api/metrics';
-export { type PickupMinutes, readPickup, readSalesSla, readTimings, savePickup, saveSalesSla, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
+export {
+  type PickupMinutes,
+  readPickup,
+  readSalesSla,
+  readTimings,
+  readWaitGame,
+  savePickup,
+  saveSalesSla,
+  saveTimings,
+  saveWaitGame,
+  type Timings,
+  TIMINGS_DEFAULT,
+  type WaitGame,
+} from './api/timings';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,
@@ -167,7 +180,7 @@ export {
   snoozeTicket,
   takeTicket,
 } from './api/agent';
-export { SWEEP_BATCH } from './pref';
+export { SWEEP_BATCH, WAIT_GAME_DEFAULT, WAIT_GAME_SECONDS_MAX, WAIT_GAME_SECONDS_MIN } from './pref';
 // Расчёт момента "отложить до" для формы рабочего места (UX-A-11).
 export { type SnoozePreset, snoozeTarget, zonedToDate } from './sla';
 

@@ -53,6 +53,9 @@ async function publishAsL2(browser: Browser, url: string): Promise<void> {
 }
 
 test('S5: закрытие с отметкой "Опубликовать как решение", черновик от AI, правка, "Текст прочитан", публикация, клиент видит опубликованное', async ({ browser }) => {
+  // Черновик ждётся до 30 с (ниже), а тест целиком шёл в общие 30 с: под нагрузкой полного прогона закрытие обращения
+  // и очередь фонового процесса съедали запас, и тест обрывался раньше ожидания (RD1 А5, решение 0402).
+  test.setTimeout(90_000);
   const ticketNumber = await ticketInProgress();
   const l1 = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await l1.newPage();

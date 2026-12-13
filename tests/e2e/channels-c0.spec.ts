@@ -94,7 +94,7 @@ test('C0: сообщение из канала становится обраще
   await expect(main(page).locator('[data-channel="test"]').first()).toBeVisible();
 });
 
-test('C0: экран "Каналы" показывает аккаунт, состояние и сообщения за 30 дней', async ({ browser, request }) => {
+test('C0: экран "Каналы" показывает аккаунт, состояние и сообщения за месяц', async ({ browser, request }) => {
   const account = await testAccount();
   await post(request, account.key, event(`chat-${randomUUID().slice(0, 8)}`, { text: 'Проверка экрана каналов' }));
   const context = await browser.newContext({ storageState: storageStateOf('admin') });
@@ -103,7 +103,7 @@ test('C0: экран "Каналы" показывает аккаунт, сос�
   const row = main(page).locator(`tr[data-channel-account="${account.name}"]`);
   await expect(row).toContainText('Заглушка канала');
   await expect(row).toContainText('работает');
-  // Счётчик за 30 дней считает разобранные сообщения: фоновый процесс мог ещё не разобрать событие.
+  // Счётчик за месяц считает разобранные сообщения: фоновый процесс мог ещё не разобрать событие.
   await expect
     .poll(async () => {
       await page.reload();
@@ -111,6 +111,15 @@ test('C0: экран "Каналы" показывает аккаунт, сос�
     }, { timeout: 20_000 })
     .toContain('1 сообщение');
   await expect(row.getByRole('button', { name: `Выключить канал ${account.name}` })).toBeVisible();
+  // Таблица по ТЗ 19.14 (план MR4, решение 0500): столбцы "За месяц", "Расходы", "Проверка"; у заглушки расходов и проверки нет.
+  const table = main(page).getByRole('table', { name: 'Каналы связи' });
+  for (const column of ['За месяц', 'Расходы', 'Проверка']) await expect(table.getByRole('columnheader', { name: column })).toBeVisible();
+  await expect(row.locator('[data-channel-cost]')).toHaveText('нет');
+  await expect(row.locator('[data-channel-check]')).toHaveText('нет');
+  // Одна кнопка подключения: меню видов каналов ведёт на вкладку вида.
+  await page.locator('[data-menu="connect-channel"] summary').click();
+  await expect(page.locator('[data-connect-menu]').getByRole('link')).toHaveText(['Telegram-бот', 'Номер WhatsApp', 'Чат на сайте', 'Телефония (АТС)']);
+  await page.keyboard.press('Escape');
   const axe = await new AxeBuilder({ page }).include('main').analyze();
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   // Выключение только через подтверждение с последствием (аудит 06.12.2026, Н1): отмена ничего не меняет.

@@ -20,6 +20,7 @@ import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { cleanupReplyTranslations, runReplyTranslationJob } from '@/modules/hda/api/reply-translate';
 import { cleanupTicketSummaries, runTicketSummaryJob } from '@/modules/hda/api/summary';
+import { cleanupFreeAnswers, runFreeAnswerJob } from '@/modules/hda/api/free-answer';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
@@ -417,12 +418,19 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Тексты ответов для перевода живут час (решение 0361).
     const replies = await cleanupReplyTranslations(actor('ai.budget'));
     if (replies > 0) console.info(`AI: удалено переводов ответов старше часа ${replies}`);
+    // Свободные ответы режима "тень" живут 90 дней (решение 0450).
+    const free = await cleanupFreeAnswers(actor('ai.budget'));
+    if (free > 0) console.info(`AI: удалено свободных ответов старше 90 дней ${free}`);
     if (result.orgsCut > 0 || result.allCut) console.info(`AI: расход ${result.spentUsd} из ${result.budgetUsd} долларов, отключено организаций ${result.orgsCut}${result.allCut ? ', помощник отключён для всех' : ''}`);
     if (result.publicCut) console.info('AI: исчерпан месячный предел ответов справки посетителям, ответы выключены до конца месяца');
   }));
   await boss.work('ai.first_line', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ai.first_line', async () => {
     // Ответ первой линии (план M5b, задача 4): в задании только идентификатор обращения. Сбой внутри ведёт к передаче.
     await runFirstLineJob(actor('ai.first_line'), job?.data);
+  }));
+  await boss.work('ai.free_answer', polling, ([job]) => timedJob('ai.free_answer', async () => {
+    // Свободный ответ помощника в режиме "тень" (решение 0450, HG1-3): в задании обращение, язык и найденные статьи.
+    await runFreeAnswerJob(actor('ai.free_answer'), job?.data);
   }));
   await boss.work('ai.message_translation', polling, ([job]) => timedJob('ai.message_translation', async () => {
     // Перевод сообщения клиента для сотрудника (план M5b, задача 9): в задании только идентификатор строки перевода.

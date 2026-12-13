@@ -10,7 +10,7 @@ import { AI_NEW_ORG_DEFAULT_SETTING } from '@/modules/hdu/pref';
  * Claude (kb_article_draft). CMP1-1 (решение 0350): сводка переписки для сотрудника (ticket_summary) и перевод ответа
  * агента на язык клиента (reply_translation).
  */
-export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'idea_explanation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft', 'ticket_summary', 'reply_translation'] as const;
+export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'idea_explanation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft', 'ticket_summary', 'reply_translation', 'free_answer'] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 
 /**
@@ -85,6 +85,8 @@ export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   // Помощник агента (CMP1-1, решение 0350): сводку и перевод проверяет сотрудник, вызов по кнопке.
   ticket_summary: 'fast',
   reply_translation: 'fast',
+  // Свободный ответ по источникам (решение 0450, HG1): текст пишет модель, поэтому качественная, как у первой линии.
+  free_answer: 'quality',
 };
 
 /** Модель уровня, если ни настройка, ни окружение её не задали (решение 1, раздел 9.2 ТЗ). */
@@ -137,6 +139,26 @@ export const AI_PRICE_PER_MTOK: Readonly<Record<AiModel, { input: number; output
 
 // --- Помощник первой линии и пределы (план M5b, решения 1, 8, 11, 18) ---
 
+/**
+ * Режимы свободных ответов помощника (решение 0450, план HG1). off: только ответ решением (FR-AI-03, вид 1). shadow:
+ * свободный ответ пишется и проверяется, но его видит только сотрудник. pilot и on появятся в HG1-5.
+ */
+export const AI_FREE_MODES = ['off', 'shadow'] as const;
+export type AiFreeMode = (typeof AI_FREE_MODES)[number];
+/**
+ * Действия чтения помощника из белого списка (решение 0450, FR-AI-20 в новой редакции; HG1-6, решение 0451). Модель
+ * только просит действие, выполняет код от имени автора обращения под его правами (RLS). Изменений среди них нет.
+ */
+export const AI_READ_ACTIONS = ['ticket_status', 'open_tickets', 'known_problems', 'support_hours'] as const;
+export type AiReadAction = (typeof AI_READ_ACTIONS)[number];
+/** Исход действия чтения в журнале hda_ai_actions. */
+export const AI_ACTION_OUTCOMES = ['ok', 'empty', 'not_found', 'failed'] as const;
+export type AiActionOutcome = (typeof AI_ACTION_OUTCOMES)[number];
+/** Не больше строк в результате действия: открытых обращений и известных проблем. */
+export const AI_ACTION_MAX_ITEMS = 5;
+/** Сколько дней хранится свободный ответ режима "тень" (решение 0450). */
+export const AI_FREE_ANSWER_TTL_DAYS = 90;
+
 /** Коды настроек AI в hdc_settings. Меняет admin со свежим входом, запись в журнал аудита. */
 export const AI_SETTINGS = {
   enabled: 'ai.enabled',
@@ -151,6 +173,10 @@ export const AI_SETTINGS = {
   triageFieldsOff: 'ai.triage_fields_off',
   // AI-обработка новых организаций (план M9, решение 10): код общий с модулем hdu, который его читает при входе.
   newOrgDefault: AI_NEW_ORG_DEFAULT_SETTING,
+  // Режим свободных ответов помощника (решение 0450, план HG1): off, shadow, дальше pilot и on.
+  freeMode: 'ai.free.mode',
+  // Действия чтения в свободных ответах (HG1-6, решение 0451): по умолчанию выключены.
+  readActions: 'ai.actions.enabled',
 } as const;
 
 /** Поля предложений разбора (10.5 triage_suggestions, FR-TRI-01, 03). */
@@ -182,6 +208,8 @@ export const AI_DEFAULTS = {
   orgDailyLimit: 150,
   cutoffShare: 0.25,
   newOrgDefault: false,
+  freeMode: 'off',
+  readActions: false,
 } as const;
 /** Ответы AI-помощника: 20 вызовов первой линии в час на пользователя (ТЗ 14.5). В коде: предел ТЗ не настройка. */
 export const AI_USER_HOURLY_LIMIT = 20;

@@ -22,6 +22,7 @@ import { AI_FIRST_LINE_TIMEOUT_MS, HANDOFF_QUESTIONS_MAX, type HandoffQuestionId
 import { asksHuman, matchRestrictedTopic } from '../topics';
 import { type FirstLineOutput, firstLineOutput } from './schema';
 import { saveTriage } from './triage';
+import { enqueueFreeAnswer } from '../free-answer/run';
 
 // Модуль hda: задача первой линии (ТЗ 11.12, FR-AI-01..07, 11, 12, 20, FR-TRI-05; план M5b, задача 4, решения 5, 7, 8,
 // 12, 13, 16, 17, 21, 22). Модель советует, код решает:
@@ -179,6 +180,12 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
     (s): s is AssistantSolution => s !== null,
   );
   const known = new Map(solutions.map((s) => [s.articleId, s]));
+  // Режим "тень" свободных ответов (решение 0450, HG1-3): отдельное задание по тем же статьям, клиент его не видит.
+  // P1 сюда не доходит без точного совпадения и в тень не идёт: у P1 своё правило (FR-AI-07). С действиями чтения
+  // (HG1-6, решение 0451) задание ставится и без статей: ответ может дать результат действия.
+  if (config.freeMode === 'shadow' && (solutions.length > 0 || config.readActions) && t.priority !== 'p1') {
+    await enqueueFreeAnswer({ ticketId: t.ticketId, locale: lang, articles: confident.filter((s) => known.has(s.articleId)).map((s) => ({ number: s.number, locale: s.locale, ...(s.part === undefined ? {} : { part: s.part }) })) });
+  }
   const scoreOf = new Map<string, FoundSolution>(confident.map((s) => [s.articleId, s]));
 
   // 5. Один вызов модели (решения 12, 22).

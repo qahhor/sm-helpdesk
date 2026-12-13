@@ -95,7 +95,9 @@ export function markdownParts(model: TransferExportDocument, publicImageUrl?: (f
         case 'codeBlock': {
           const contents = block.content?.[0]?.text ?? '';
           const fence = '\x60'.repeat(Math.max(2, ...(contents.match(/\x60+/g) ?? []).map((run) => run.length)) + 1);
-          return fence + '\n' + contents + '\n' + fence;
+          // DOC1-1 (решение 0490): язык в ограде, подпись строкой над кодом.
+          const titleLine = block.attrs.title ? '**' + text(block.attrs.title) + '**\n\n' : '';
+          return titleLine + fence + (block.attrs.language ?? '') + '\n' + contents + '\n' + fence;
         }
         case 'image': {
           const { fileId, alt, caption } = block.attrs;

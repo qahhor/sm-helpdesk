@@ -3,10 +3,13 @@ import { posix } from 'node:path';
 import { micromark } from 'micromark';
 import { parse, parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import {
-  CODE_TEXT_MAX, DOC_IMAGES_MAX, DOC_TEXT_MAX_BYTES, MAX_BLOCKS, TEXT_NODE_MAX, stripInvisible,
+  CODE_TEXT_MAX, codeLanguageOf, DOC_IMAGES_MAX, DOC_TEXT_MAX_BYTES, MAX_BLOCKS, TEXT_NODE_MAX, stripInvisible,
   type Block, type ImageNode, type InlineNode, type ListItemNode, type ListNode, type Mark, type ParagraphNode, type SolutionDoc,
 } from '../doc-schema';
+import type { Locale } from '@/i18n/locales';
 import { extractDocxHtml } from './input-docx';
+import { openApiArticles, readOpenApi } from './openapi';
+import { openApiLabels } from './openapi-labels';
 import { transferImageExtension, type TransferImageAsset } from './model';
 import { readTransferZip } from './zip';
 
@@ -66,6 +69,16 @@ function rawText(parent: Parent): string {
     }
   }
   return clean(parts.join(''));
+}
+
+/** Язык блока кода из class="language-xxx" (или lang-xxx) у самого <pre> или первого <code> в нём. */
+function codeClassLanguage(pre: Element): string | null {
+  const code = elements(pre).find((child) => child.tagName === 'code');
+  for (const node of [pre, ...(code ? [code] : [])]) {
+    const match = /(?:^|\s)(?:language|lang)-([\w#+-]+)/i.exec(attribute(node, 'class'));
+    if (match) return match[1]!;
+  }
+  return null;
 }
 
 function descendants(parent: Parent, tags: ReadonlySet<string>): Element[] {
@@ -337,7 +350,9 @@ function convertHtml(
       } else if (tag === 'pre') {
         const value = rawText(node);
         if (value.length > CODE_TEXT_MAX) warning('code_length_limit');
-        result.push({ type: 'codeBlock', attrs: id(), content: value ? [{ type: 'text', text: value.slice(0, CODE_TEXT_MAX) }] : [] });
+        // DOC1-1 (решение 0490): язык из class="language-xxx" у <code> или <pre>, только из списка.
+        const language = codeLanguageOf(codeClassLanguage(node));
+        result.push({ type: 'codeBlock', attrs: { ...id(), ...(language ? { language } : {}) }, content: value ? [{ type: 'text', text: value.slice(0, CODE_TEXT_MAX) }] : [] });
       } else if (tag === 'img') {
         const image = addImage(node);
         if (image) result.push(image);
@@ -437,9 +452,11 @@ function parseMarkdown(bytes: Uint8Array, sourceKey: string, resolveAsset?: Asse
   return convertHtml(parseFragment(markdownHtml(source)), sourceKey, resolveAsset);
 }
 
-export async function parseTransferInput({ filename, bytes }: { filename: string; bytes: Uint8Array }): Promise<ParsedTransferArticle[]> {
+export async function parseTransferInput({ filename, bytes, locale = 'ru' }: { filename: string; bytes: Uint8Array; locale?: Locale }): Promise<ParsedTransferArticle[]> {
   const sourceKey = posix.basename(filename.replaceAll('\\', '/'));
   const extension = posix.extname(sourceKey).toLowerCase();
+  // DOC1-3 (решение 0490): спецификация OpenAPI в черновики API-справочника; подписи статей на языке импорта.
+  if (extension === '.json' || extension === '.yaml' || extension === '.yml') return openApiArticles(readOpenApi(bytes, sourceKey), sourceKey, openApiLabels(locale));
   if (extension === '.md' || extension === '.markdown') return [parseMarkdown(bytes, sourceKey)];
   if (extension === '.html' || extension === '.htm') {
     if (bytes.length > MAX_SOURCE_BYTES) throw new Error('input_size_limit');

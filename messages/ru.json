@@ -7931,7 +7931,11 @@
         "columns": "Колонки",
         "addTab": "Добавить вкладку",
         "removeTab": "Убрать вкладку",
-        "tabTitle": "Название вкладки"
+        "tabTitle": "Название вкладки",
+        "codeSettings": "Язык и подпись кода",
+        "codeLanguagePrompt": "Язык кода, один из: {languages}. Пустое значение убирает язык.",
+        "codeTitlePrompt": "Подпись кода, до 120 знаков: имя файла или путь метода, например order.json или POST /api/orders. Подпись не переводится. Пустая подпись убирает её.",
+        "codeLanguageInvalid": "Такого языка нет в списке, язык и подпись не изменены"
       },
       "paste": {
         "dropped": "Изображений не вставлено: {count}. Загрузите их файлом.",
@@ -8373,7 +8377,8 @@
           "notion": "Выгрузка Notion (ZIP)",
           "markdown": "Markdown",
           "docx": "DOCX",
-          "site": "Страницы сайта"
+          "site": "Страницы сайта",
+          "openapi": "Спецификация OpenAPI (JSON или YAML)"
         },
         "languages": {
           "ru": "Русский",
@@ -8437,7 +8442,37 @@
           "image_import_failed": "Изображение не удалось отправить на проверку. Повторите обработку.",
           "link_unresolved": "Ссылку не удалось сопоставить.",
           "redirect_path_unavailable": "Для перенаправления с этого адреса нужна настройка на прежнем сайте.",
-          "other": "Часть содержимого упрощена или пропущена."
+          "other": "Часть содержимого упрощена или пропущена.",
+          "openapi_invalid": "Файл не похож на спецификацию OpenAPI 3.0 или 3.1.",
+          "openapi_operation_limit": "Методов больше 200, импортированы первые 200.",
+          "openapi_secret_masked": "Значения ключей и паролей в примерах заменены на ***.",
+          "openapi_example_truncated": "Длинный пример сокращён до 4000 знаков.",
+          "openapi_external_ref": "Ссылки на внешние файлы спецификации не загружаются."
+        },
+        "openapi": {
+          "overview": "обзор",
+          "version": "Версия API",
+          "servers": "Адреса сервера",
+          "auth": "Вход в API",
+          "other": "Прочие методы",
+          "deprecated": "устарел",
+          "parameters": "Параметры",
+          "request": "Запрос",
+          "responses": "Ответы",
+          "name": "Имя",
+          "place": "Где передаётся",
+          "type": "Тип",
+          "required": "Обязательный",
+          "description": "Описание",
+          "code": "Код",
+          "yes": "да",
+          "no": "нет",
+          "places": {
+            "path": "в пути",
+            "query": "в строке запроса",
+            "header": "в заголовке",
+            "cookie": "в cookie"
+          }
         }
       },
       "links": {
@@ -9814,6 +9849,11 @@
     "nav": "Разделы справки",
     "site": {
       "lead": "Инструкции и ответы для {name}."
+    },
+    "pager": {
+      "nav": "Статьи раздела по порядку",
+      "prev": "Назад",
+      "next": "Далее"
     }
   },
   "kbFeedback": {
@@ -10066,6 +10106,26 @@
     "calls": {
       "missedTitle": "Пропущенный звонок",
       "missedBody": "Вы звонили в поддержку Smartup {time}, но мы не успели ответить. Перезвоним вам в рабочее время."
+    }
+  },
+  "docCode": {
+    "copy": "Скопировать",
+    "copied": "Скопировано",
+    "languages": {
+      "text": "Текст",
+      "bash": "Bash",
+      "http": "HTTP",
+      "json": "JSON",
+      "xml": "XML",
+      "yaml": "YAML",
+      "sql": "SQL",
+      "javascript": "JavaScript",
+      "typescript": "TypeScript",
+      "python": "Python",
+      "php": "PHP",
+      "csharp": "C#",
+      "java": "Java",
+      "bsl": "1С"
     }
   }
 }

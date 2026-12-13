@@ -85,6 +85,9 @@ export type ReaderArticle = {
   crumbs: ReaderCrumb[];
   /** "Ещё в разделе": место related страницы статьи, K4 заменит источник на похожие статьи. */
   more: ReaderArticleCard[];
+  /** DOC1-2 (решение 0490): "Назад / Далее", соседи статьи в порядке раздела среди видимых читателю; нет: null. */
+  prev: ReaderArticleCard | null;
+  next: ReaderArticleCard | null;
   /** Пространство статьи: начало хлебных крошек (поток А, решение 0230). */
   space: ReaderSpaceRef;
 };
@@ -162,6 +165,22 @@ async function moreOfTx(tx: Tx, section: { sectionKey: string; spaceId: string }
     .filter((card) => card.articleId !== articleId)
     .slice(0, Math.max(0, limit))
     .map(toCard);
+}
+
+/**
+ * "Ещё в разделе" и "Назад / Далее" (DOC1-2, решение 0490) из одного списка видимых актору копий раздела в порядке
+ * раздела: закрытая аудиторией статья в список не попадает, поэтому соседом не становится.
+ */
+async function sectionNavTx(tx: Tx, section: { sectionKey: string; spaceId: string }, articleId: string, locale: Locale) {
+  if (section.sectionKey === NO_SECTION) return { more: [], prev: null, next: null };
+  const cards = await cardsTx(tx, inSection(section.sectionKey, section.spaceId), locale);
+  const at = cards.findIndex((card) => card.articleId === articleId);
+  const near = (index: number) => (at >= 0 && index >= 0 && index < cards.length ? toCard(cards[index]!) : null);
+  return {
+    more: cards.filter((card) => card.articleId !== articleId).slice(0, MORE_LIMIT).map(toCard),
+    prev: near(at - 1),
+    next: near(at + 1),
+  };
 }
 
 /** Текст на языке страницы; нет: русский (обязателен у раздела и пространства), затем любой. */
@@ -345,7 +364,8 @@ export async function articleByNumberTx(tx: Tx, number: number, locales: readonl
     publishedOn: row.publishedOn,
     firstPublishedOn: row.createdOn,
     crumbs: row.sectionId ? pathTo(tree, row.sectionId).map(crumbOf) : [],
-    more: await moreOfTx(tx, row, row.articleId, pageLocale, MORE_LIMIT),
+    // Один запрос копий раздела на "Ещё в разделе" и "Назад / Далее" (DOC1-2).
+    ...(await sectionNavTx(tx, row, row.articleId, pageLocale)),
     space: { code: space.code, name: space.name },
   };
 }

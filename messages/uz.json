@@ -7931,7 +7931,11 @@
         "columns": "Ustunlar",
         "addTab": "Varaq qõşiş",
         "removeTab": "Varaqni olib taşlaş",
-        "tabTitle": "Varaq nomi"
+        "tabTitle": "Varaq nomi",
+        "codeSettings": "Kod tili va izohi",
+        "codeLanguagePrompt": "Kod tili, quyidagilardan biri: {languages}. Bõş qiymat tilni olib taşlaydi.",
+        "codeTitlePrompt": "Kod izohi, 120 belgigaça: fayl nomi yoki metod yõli, masalan order.json yoki POST /api/orders. Izoh tarjima qilinmaydi. Bõş izoh uni olib taşlaydi.",
+        "codeLanguageInvalid": "Bunday til rõyxatda yõq, til va izoh õzgarmadi"
       },
       "paste": {
         "dropped": "Rasmlar qõyilmadi: {count}. Ularni fayl sifatida yuklang.",
@@ -8373,7 +8377,8 @@
           "notion": "Notion eksporti (ZIP)",
           "markdown": "Markdown",
           "docx": "DOCX",
-          "site": "Sayt sahifalari"
+          "site": "Sayt sahifalari",
+          "openapi": "OpenAPI spetsifikatsiyasi (JSON yoki YAML)"
         },
         "languages": {
           "ru": "Rus tili",
@@ -8437,7 +8442,37 @@
           "image_import_failed": "Rasmni tekşiruvga yuborib bõlmadi. Qayta urinib kõring.",
           "link_unresolved": "Havola maqsadini aniqlab bõlmadi.",
           "redirect_path_unavailable": "Bu manzilni yõnaltiriş uçun eski saytni sozlaş kerak.",
-          "other": "Kontentning bir qismi soddalaştirildi yoki õtkazib yuborildi."
+          "other": "Kontentning bir qismi soddalaştirildi yoki õtkazib yuborildi.",
+          "openapi_invalid": "Fayl OpenAPI 3.0 yoki 3.1 spetsifikatsiyasiga õxşamaydi.",
+          "openapi_operation_limit": "Metodlar 200 dan kõp, birinçi 200 tasi import qilindi.",
+          "openapi_secret_masked": "Misollardagi kalit va parol qiymatlari *** bilan almaştirildi.",
+          "openapi_example_truncated": "Uzun misol 4000 belgigaça qisqartirildi.",
+          "openapi_external_ref": "Spetsifikatsiyaning taşqi fayllariga havolalar yuklanmaydi."
+        },
+        "openapi": {
+          "overview": "umumiy ma'lumot",
+          "version": "API versiyasi",
+          "servers": "Server manzillari",
+          "auth": "API ga kiriş",
+          "other": "Boşqa metodlar",
+          "deprecated": "eskirgan",
+          "parameters": "Parametrlar",
+          "request": "Sõrov",
+          "responses": "Javoblar",
+          "name": "Nomi",
+          "place": "Qayerda uzatiladi",
+          "type": "Turi",
+          "required": "Majburiy",
+          "description": "Tavsif",
+          "code": "Kod",
+          "yes": "ha",
+          "no": "yõq",
+          "places": {
+            "path": "yõlda",
+            "query": "sõrov qatorida",
+            "header": "sarlavhada",
+            "cookie": "cookie da"
+          }
         }
       },
       "links": {
@@ -9814,6 +9849,11 @@
     "nav": "Yordam bõlimlari",
     "site": {
       "lead": "{name} uçun yõriqnomalar va javoblar."
+    },
+    "pager": {
+      "nav": "Bõlim maqolalari tartib bilan",
+      "prev": "Orqaga",
+      "next": "Keyingisi"
     }
   },
   "kbFeedback": {
@@ -10066,6 +10106,26 @@
     "calls": {
       "missedTitle": "Õtkazib yuborilgan qõnğiroq",
       "missedBody": "Siz {time}da Smartup qõllab-quvvatlaşiga qõnğiroq qildingiz, lekin javob berişga ulgurmadik. Iş vaqtida sizga qayta qõnğiroq qilamiz."
+    }
+  },
+  "docCode": {
+    "copy": "Nusxalaş",
+    "copied": "Nusxalandi",
+    "languages": {
+      "text": "Matn",
+      "bash": "Bash",
+      "http": "HTTP",
+      "json": "JSON",
+      "xml": "XML",
+      "yaml": "YAML",
+      "sql": "SQL",
+      "javascript": "JavaScript",
+      "typescript": "TypeScript",
+      "python": "Python",
+      "php": "PHP",
+      "csharp": "C#",
+      "java": "Java",
+      "bsl": "1C"
     }
   }
 }

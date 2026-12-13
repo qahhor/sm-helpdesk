@@ -220,3 +220,28 @@ test('columns stack on a phone and sit side by side from tablet width', () => {
   expect(html).toMatch(/<div data-block="cols0000001" data-columns="2" class="grid grid-cols-1 gap-4 tablet:grid-cols-2">/);
   expect(html.indexOf('Было: отчёт строился вручную.')).toBeLessThan(html.indexOf('Стало: отчёт строится сам.'));
 });
+
+// DOC1-1 (решение 0490): у кода с языком или подписью шапка: подпись, название языка из подписей, кнопка "Скопировать".
+const codeLabels = {
+  copy: 'Скопировать код',
+  copied: 'Скопировано',
+  languages: { text: 'Текст', bash: 'Bash', http: 'HTTP', json: 'JSON', xml: 'XML', yaml: 'YAML', sql: 'SQL', javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python', php: 'PHP', csharp: 'C#', java: 'Java', bsl: '1С' },
+};
+
+test('код с языком и подписью рисуется с шапкой и кнопкой копирования', () => {
+  const titled = parseSolutionDoc({ version: 1, blocks: [{ type: 'codeBlock', attrs: { id: 'code0000009', language: 'json', title: 'order.json' }, content: [{ type: 'text', text: '{"id": 1}' }] }] });
+  const out = renderToStaticMarkup(<DocView doc={titled} labels={{ ...labels, code: codeLabels }} />);
+  expect(out).toMatch(/<div[^>]*data-block="code0000009"[^>]*data-language="json"/);
+  expect(out).toContain('order.json');
+  expect(out).toContain('JSON');
+  expect(out).toMatch(/<button[^>]*data-code-copy=""/);
+  expect(out).toContain('Скопировать код');
+  expect(out).toMatch(/<pre[^>]*><code>\{&quot;id&quot;: 1\}<\/code><\/pre>/);
+});
+
+test('код без подписей кнопки копирования рисуется как раньше, язык подписью без названия не показывается', () => {
+  const plain = parseSolutionDoc({ version: 1, blocks: [{ type: 'codeBlock', attrs: { id: 'code0000009', language: 'sql' }, content: [{ type: 'text', text: 'select 1' }] }] });
+  const out = renderToStaticMarkup(<DocView doc={plain} labels={labels} />);
+  expect(out).toMatch(/<pre[^>]*data-block="code0000009"[^>]*><code>select 1<\/code><\/pre>/);
+  expect(out).not.toContain('<button');
+});

@@ -127,6 +127,8 @@ test('C7: чат на сайте во время сбоя - "Не отправл
      on conflict do nothing`,
   );
   await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
+  // Пределы начала чата и вопросов по адресу общие для всех браузерных тестов (один адрес): сценарий, не предел.
+  await dbRows(`delete from hdc_rate_limits where code like 'kb-answer:ip:%' or code like 'visitor-session:ip:%'`);
   const stamp = Date.now();
   await page.goto('/ru/embed/site-chat');
   await page.getByLabel('Как к вам обращаться').fill(`Посетитель ${stamp}`);

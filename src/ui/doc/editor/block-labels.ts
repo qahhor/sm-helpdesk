@@ -17,6 +17,11 @@ const BLOCK_KEYS = [
   'reusableOpen',
   'caption',
   'captionPrompt',
+  // DOC1-1 (решение 0490): язык и подпись кода.
+  'codeSettings',
+  'codeLanguagePrompt',
+  'codeTitlePrompt',
+  'codeLanguageInvalid',
   'slashMenu',
   'slashEmpty',
   // EXT1-4b: вкладки и колонки.

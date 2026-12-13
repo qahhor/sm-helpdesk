@@ -24,7 +24,7 @@ export const IMPORT_UPLOAD_LIMIT = 25 * 1024 * 1024;
 export const IMPORT_URL_LIMIT = 20;
 const IMPORT_PAGE_LIMIT = 2 * 1024 * 1024;
 const SOURCE_REF_LIMIT = 2048;
-const fileSources = ['notion', 'markdown', 'docx'] as const;
+const fileSources = ['notion', 'markdown', 'docx', 'openapi'] as const;
 const common = { spaceCode: z.string().regex(SPACE_CODE_PATTERN), locale: z.enum(LOCALES) };
 const inputSchema = z.union([
   z.strictObject({
@@ -39,7 +39,7 @@ const inputSchema = z.union([
     urls: z.array(z.string().trim().min(1).max(SOURCE_REF_LIMIT)).min(1).max(IMPORT_URL_LIMIT),
   }),
 ]);
-const extensions = { notion: /\.zip$/i, markdown: /\.(?:md|markdown)$/i, docx: /\.docx$/i };
+const extensions = { notion: /\.zip$/i, markdown: /\.(?:md|markdown)$/i, docx: /\.docx$/i, openapi: /\.(?:json|ya?ml)$/i };
 
 type ImportSource = (typeof fileSources)[number] | 'site';
 type RunStatus = 'queued' | 'running' | 'completed' | 'partial' | 'failed';
@@ -186,10 +186,10 @@ const siteDecoder = new TextDecoder('utf-8', { fatal: true });
 async function sourceMaterials(run: RunWork, domains: string[], done: ReadonlySet<string>, signal: AbortSignal) {
   if (run.source !== 'site') {
     try {
-      const parsed = await parseTransferInput({ filename: run.filename!, bytes: run.upload! });
+      const parsed = await parseTransferInput({ filename: run.filename!, bytes: run.upload!, locale: run.locale });
       return parsed.length ? parsed.map((article) => ({ key: article.sourceKey, article, warnings: new Set(article.warnings) })) : [skip(run.filename!, 'nothing_imported')];
     } catch (error) {
-      const known = error instanceof Error && ['article_text_limit', 'article_block_limit', 'input_size_limit'].includes(error.message);
+      const known = error instanceof Error && ['article_text_limit', 'article_block_limit', 'input_size_limit', 'openapi_invalid'].includes(error.message);
       return [skip(run.filename!, known ? error.message : 'file_invalid')];
     }
   }

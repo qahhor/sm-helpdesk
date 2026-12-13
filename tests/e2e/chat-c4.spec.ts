@@ -19,6 +19,9 @@ test('SC4: чат на сайте, ответ по публичной стать
   const article = await kbArticle({ title: `Открытая памятка ${topic}`, section: await kbSection('help', { ru: topic }), blocks: [paragraph(`Выберите склад ${topic}.`)] });
   await indexed(article);
   await dbRows("insert into hdc_settings(code,value) values ('kb.answer_enabled','true'::jsonb) on conflict(code) do update set value=excluded.value");
+  // Все браузерные тесты идут с одного адреса: пределы вопросов посетителя и начала чата по адресу (kb-answer:ip,
+  // visitor-session:ip) к этому тесту выбирают поиск справки и чаты других тестов. Тест проверяет сценарий, не предел.
+  await dbRows(`delete from hdc_rate_limits where code like 'kb-answer:ip:%' or code like 'visitor-session:ip:%'`);
   await dbRows(
     `insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true)
      on conflict do nothing`,

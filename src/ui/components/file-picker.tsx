@@ -1,7 +1,7 @@
 'use client';
 
 import { Paperclip, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/ui/cn';
 import { Button } from './button';
 
@@ -79,6 +79,7 @@ export function FilePicker({
   presignExtra,
   requestHeaders,
   onReadyChange,
+  row,
 }: {
   name?: string;
   accept: string;
@@ -91,6 +92,12 @@ export function FilePicker({
   requestHeaders?: () => Record<string, string>;
   /** Загруженные файлы для формы без отправки через form action (виджет собирает тело запроса сам). */
   onReadyChange?: (attachmentIds: string[]) => void;
+  /**
+   * Компактный вид для чата (находка треда UI/UX 13.12, решение 0389 п.17): кнопка файла значком в строке с полем
+   * ответа, без рамки зоны перетаскивания; подсказка о размерах только после выбора файла. row строит строку поля
+   * и получает кнопку файла, список файлов идёт под строкой.
+   */
+  row?: (attach: ReactNode) => ReactNode;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -144,7 +151,7 @@ export function FilePicker({
 
   return (
     <div
-      className={cn('flex flex-col gap-2 rounded-control border border-dashed border-input p-3', dragging && 'border-ring bg-card-soft')}
+      className={cn('flex flex-col gap-2', !row && 'rounded-control border border-dashed border-input p-3', dragging && (row ? 'bg-card-soft' : 'border-ring bg-card-soft'))}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -169,11 +176,19 @@ export function FilePicker({
           event.target.value = '';
         }}
       />
-      <Button variant="secondary" className="self-start" onClick={() => inputRef.current?.click()}>
-        <Paperclip className="size-4" aria-hidden />
-        {labels.add}
-      </Button>
-      <p className="text-sm text-muted-foreground">{labels.hint}</p>
+      {row ? (
+        row(
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label={labels.add} title={labels.hint} onClick={() => inputRef.current?.click()}>
+            <Paperclip className="size-5" aria-hidden />
+          </Button>,
+        )
+      ) : (
+        <Button variant="secondary" className="self-start" onClick={() => inputRef.current?.click()}>
+          <Paperclip className="size-4" aria-hidden />
+          {labels.add}
+        </Button>
+      )}
+      {(!row || items.length > 0) && <p className="text-sm text-muted-foreground">{labels.hint}</p>}
       {notice && (
         <p role="alert" className="text-sm text-destructive-on-bg">
           {notice}

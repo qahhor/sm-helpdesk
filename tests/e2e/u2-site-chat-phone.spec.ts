@@ -35,6 +35,9 @@ test('чат сайта на телефоне: поле ввода закреп�
     await expect(target).toBeInViewport();
   const box = await composer.boundingBox();
   expect(box && box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  // Поле в одну строку рядом с "Отправить", под ним "Нужен сотрудник": переписке остаётся почти весь экран
+  // (находка треда UI/UX 13.12, решение 0389 п.17; было около 200 px).
+  expect(box?.height ?? 0).toBeLessThanOrEqual(140);
   // Страница длиннее экрана, но вбок не прокручивается.
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(viewport.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);

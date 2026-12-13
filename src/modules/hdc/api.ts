@@ -12,7 +12,7 @@ export { HdcError, isHdcError } from './error';
 // ответы обработчиков. Внутренние файлы модуля другим модулям не видны (правило линтера, проверка main, Q6).
 export { type AuditEntry, writeAudit } from './audit';
 export { cleanupRateLimits, consumeRateLimit, peekRateLimit, resetRateLimit } from './rate-limit';
-export { clientIp, clientIpHeader, ipBucket, ipRateKey, isOwnNavigation, isSameOriginJson, problemResponse, rateKey, readLimited } from './util';
+export { clientIp, clientIpHeader, ipBucket, ipRateKey, isOwnNavigation, isSameOriginJson, problemResponse, rateKey, readLimited, readLimitedBytes } from './util';
 // Приём отчётов о нарушениях CSP (проверка main, S9).
 export { handleCspReport } from './csp-report';
 // Хранилище вложений и фоновые задачи (раздел 11.11, решение 0027).

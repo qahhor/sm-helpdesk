@@ -59,6 +59,17 @@ test('картинку и PDF сотрудник открывает в прос�
   expect(disposition(await attachmentRedirect(await clientCtx(f.aUser), pdf, { inline: true }))).toMatch(/^attachment; /);
 });
 
+test('голосовое сотрудник слушает на странице, клиент скачивает (VC1-1)', async () => {
+  const f = await seedTwoOrgs();
+  const disposition = (url: string | null) => new URL(url ?? 'https://x.test').searchParams.get('disposition') ?? '';
+  const staff = staffCtx(f.l1);
+  for (const mime of ['audio/ogg', 'audio/webm', 'audio/mp4']) {
+    const voice = await file(f, { name: 'voice.ogg', mime, status: 'clean' });
+    expect(disposition(await staffAttachmentRedirect(staff, voice, { inline: true }))).toMatch(/^inline; /);
+    expect(disposition(await attachmentRedirect(await clientCtx(f.aUser), voice, { inline: true }))).toMatch(/^attachment; /);
+  }
+});
+
 test('новое с прошлого визита отмечено, свой визит обновляет отметку', async () => {
   const f = await seedTwoOrgs();
   const staff = staffCtx(f.l1);

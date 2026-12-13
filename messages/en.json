@@ -2375,6 +2375,7 @@
             "extension_set": "Staff extension set",
             "recording_changed": "Call recording turned on or off",
             "transcription_changed": "Machine transcription turned on or off",
+            "voice_auto_changed": "Automatic voice transcription turned on or off",
             "connect_refused": "Telegram bot connection refused: privacy mode is off",
             "group_refused": "Telegram group link refused: the bot has admin rights",
             "secrets_saved": "Channel secrets saved (values are not logged)",
@@ -2395,7 +2396,8 @@
             "originated": "Call to the client from a request",
             "recording_listened": "Call recording listened to",
             "transcript_requested": "Transcript requested",
-            "transcript_read": "Transcript text opened"
+            "transcript_read": "Transcript text opened",
+            "transcript_rated": "Transcript quality marked"
           },
           "nps": {
             "reviewed": "NPS answer review note written"
@@ -3996,7 +3998,9 @@
             "recording": "Keep links to call recordings",
             "transcription": "Machine transcription on request",
             "transcriptionHint": "A call is transcribed only if recording is also on. Telegram and WhatsApp voice messages are transcribed when transcription is on.",
-            "transcriberOff": "The KotibAI transcription service is not connected yet: there is no \"Transcribe\" button until it is connected.",
+            "voiceAuto": "Transcribe voice messages right away",
+            "voiceAutoHint": "Voice messages from Telegram, WhatsApp and the website chat up to 20 MB are transcribed automatically after the antivirus check. Works only when transcription is on. Calls are still transcribed on request.",
+            "transcriberOff": "The transcription service (Gemini) is not connected yet: there is no \"Transcribe\" button until it is connected.",
             "reason": "Legal basis",
             "reasonHint": "Number and date of the lawyer's opinion. Required to turn on, logged.",
             "keepDays": "Retention, days",
@@ -4972,6 +4976,13 @@
       },
       "phoneMatched": "Number matched, identity not confirmed",
       "voiceTranscript": "Transcript",
+      "voicePlayer": "Voice message {name}",
+      "voiceStates": {
+        "none": "Transcript",
+        "pending": "Transcript in progress",
+        "done": "Transcript ready",
+        "failed": "Transcript failed"
+      },
       "channelIcon": {
         "label": "Channel: {channel}",
         "portal": "portal",
@@ -5308,6 +5319,11 @@
         "free": "free",
         "costHint": "Only the administrator sees costs. They are kept by month: the total includes every month the period touches, in full. This is an estimate based on the prices in the WhatsApp settings.",
         "transcription": "Transcription in the same months, seconds: {seconds}",
+        "transcriptQuality": {
+          "title": "Machine transcript quality",
+          "row": "{provider}, language {language}: correct {good}, with errors {poor} ({percent})",
+          "noLanguage": "unknown"
+        },
         "names": {
           "portal": "Portal",
           "widget": "Widget",
@@ -8764,6 +8780,13 @@
           "voiceNotFound": "Voice message not found."
         },
         "openFile": "Open voice message",
+        "player": "Play the voice message",
+        "quality": {
+          "question": "Is the transcript correct?",
+          "good": "Correct",
+          "poor": "Has errors"
+        },
+        "rated": "Mark saved. Thank you: marks help us choose the transcription service.",
         "rowContext": ", call at {time}",
         "off": "Call recording and transcription are turned off in the settings."
       }
@@ -10021,6 +10044,21 @@
         },
         "introSales": "Ask about buying or connecting Smartup. I will look for the answer in the help. If it does not help, call an agent.",
         "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent.",
+        "voice": {
+          "record": "Record voice",
+          "consent": "Your voice message goes to a Smartup support agent. It may be transcribed to text for the agent. Up to 2 minutes.",
+          "allow": "Record",
+          "cancel": "Cancel",
+          "recording": "Recording {time}",
+          "stop": "Stop",
+          "send": "Send",
+          "remove": "Delete",
+          "preview": "Your recording",
+          "denied": "No access to the microphone. Allow it in your browser settings or type your message.",
+          "failed": "The voice message was not sent. Try again or type your message.",
+          "tooLarge": "The recording is too long. Record a shorter one.",
+          "sent": "Voice message"
+        },
         "reply": "We reply within ~{minutes} min"
       }
     },

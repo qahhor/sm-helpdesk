@@ -242,13 +242,16 @@ export const ACCEPTED_TYPES: Readonly<Record<string, readonly DetectedType[]>> =
   'application/xml': ['text'],
   'video/mp4': ['mp4'],
   'audio/ogg': ['ogg'],
+  // Голосовое из чата сайта (VC1-4, решение 0444): Opus в WebM и AAC в MP4 (Safari).
+  'audio/webm': ['webm'],
+  'audio/mp4': ['mp4'],
 };
 
 /**
  * Типы, которые принимаются только у сообщений из каналов (веха C1, CH-30): голосовое сообщение мессенджера. Форма
  * портала и письмо их не принимают (перечень FR-TK-13 не меняется). Звук в модель не уходит (19.17).
  */
-export const CHANNEL_ONLY_FILES: Readonly<Record<string, string>> = { ogg: 'audio/ogg' };
+export const CHANNEL_ONLY_FILES: Readonly<Record<string, string>> = { ogg: 'audio/ogg', webm: 'audio/webm', m4a: 'audio/mp4' };
 
 /**
  * Почему файл не принят, если причину можно назвать клиенту (решение 0027, пункт 20): зашифрован (архив или
@@ -272,6 +275,12 @@ export const TICKET_PAGE_SIZE = 20;
 
 /** Растровые картинки: только их можно показать миниатюрой (раздел 14.3: SVG и HTML всегда на скачивание). */
 export const INLINE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+/**
+ * Типы голосовых сообщений (CH-30; VC1, решения 0441 и 0444): Telegram и WhatsApp присылают Ogg Opus, запись в чате
+ * сайта даёт Opus в WebM (Chrome) или Ogg (Firefox) и AAC в MP4 (Safari). Сотрудник слушает их в плеере.
+ */
+export const VOICE_TYPES: readonly string[] = ['audio/ogg', 'audio/webm', 'audio/mp4'];
 
 /** Сколько строк берёт один проход обхода загрузок: остальное возьмёт следующий через минуту. */
 export const SWEEP_BATCH = 200;

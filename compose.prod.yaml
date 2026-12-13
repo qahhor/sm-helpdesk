@@ -86,8 +86,8 @@ services:
     cap_drop: ['ALL']
     security_opt: ['no-new-privileges:true']
     # Сети: data к базе, scan к антивирусу и наружу (почта, Telegram, хранилище), embed к TEI (векторы решений),
-    # search к Typesense (запись индекса).
-    networks: ['data', 'scan', 'embed', 'search']
+    # search к Typesense (запись индекса), asr к службе расшифровки речи.
+    networks: ['data', 'scan', 'embed', 'search', 'asr']
     # Остановка очереди задач ждёт до 30 секунд: Docker не должен убить процесс раньше.
     stop_grace_period: 40s
     tmpfs: ['/tmp']
@@ -200,6 +200,28 @@ services:
       HUGGINGFACE_HUB_CACHE: /data
     read_only: false
     networks: ['models']
+
+  # Расшифровка голосовых и записей звонков (план VC1, решение 0446): tinyasr на процессоре, модели ru и uz внутри
+  # образа. Сборка: docker build -t smartuphub:asr docker/asr (или готовый образ в ASR_IMAGE). Своя внутренняя сеть asr
+  # только с фоновым процессом: звук не уходит с сервера, до базы служба не достаёт, порт не публикуется. Включается
+  # профилем asr и строкой TRANSCRIBER=tinyasr, ASR_URL=http://asr:8090 в .env. Нет службы: расшифровка повторяется
+  # по правилам очереди, затем ошибка на странице записи.
+  asr:
+    image: ${ASR_IMAGE:-smartuphub:asr}
+    restart: unless-stopped
+    profiles: ['asr']
+    init: true
+    environment:
+      ASR_THREADS: ${ASR_THREADS:-4}
+    # Две модели около 165 МБ в памяти, запас на декодирование часовой записи.
+    mem_limit: ${ASR_MEM_LIMIT:-1g}
+    cpus: ${ASR_CPUS:-4}
+    pids_limit: 64
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    networks: ['asr']
 
   # Поиск (план W6, решения 13 и 16; решение владельца 0070): Typesense 30.2 закреплён digest индекса образа,
   # полученным запросом к Docker Hub и сверенным при скачивании образа 26.11.2026 (новый digest:
@@ -348,6 +370,8 @@ networks:
     internal: true
   models: {}
   search:
+    internal: true
+  asr:
     internal: true
   export_print:
     internal: true

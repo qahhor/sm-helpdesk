@@ -54,6 +54,36 @@ test('в существующий файл дописываются только
   expect(env.DATABASE_URL_SUPERUSER).toContain(':mine-too@');
 });
 
+// Git на Windows с core.autocrlf=true выдаёт .env.example с переводом строки CRLF.
+function crlfFiles() {
+  const f = files();
+  writeFileSync(f.exampleFile, example.replaceAll('\n', '\r\n'));
+  return f;
+}
+
+test('пример с переводом строки CRLF тоже даёт случайные секреты', () => {
+  const f = crlfFiles();
+  expect(ensureEnvFile(f)).toBe(true);
+  const text = readFileSync(f.envFile, 'utf8');
+  expect(text).not.toContain('change-me');
+  expect(text).not.toContain('\r');
+  const env = read(f.envFile);
+  expect(env.BETTER_AUTH_SECRET).toMatch(/^[0-9a-f]{36,}$/);
+  expect(Buffer.from(env.ENCRYPTION_KEY, 'base64')).toHaveLength(32);
+  expect(env.DATABASE_URL_SUPERUSER).toContain(`:${env.POSTGRES_PASSWORD}@`);
+});
+
+test('файл окружения с CRLF: дописываются только недостающие, заданные значения читаются без \\r', () => {
+  const f = crlfFiles();
+  writeFileSync(f.envFile, 'POSTGRES_PASSWORD=mine-too\r\nMAIL_TRANSPORT=file\r\n');
+  expect(ensureEnvFile(f)).toBe(true);
+  const text = readFileSync(f.envFile, 'utf8');
+  expect(text.match(/^MAIL_TRANSPORT=/gm)).toHaveLength(1);
+  expect(text).not.toContain('change-me');
+  expect(text).toContain('DATABASE_URL_SUPERUSER=postgres://postgres:mine-too@127.0.0.1:5432/postgres');
+  expect(ensureEnvFile(f)).toBe(false);
+});
+
 test('полный файл не меняется', () => {
   const f = files();
   ensureEnvFile(f);

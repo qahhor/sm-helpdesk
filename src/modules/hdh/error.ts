@@ -22,6 +22,8 @@ export const HDH_ERROR_CODES = [
   'rate_limited',
   'turns_full',
   'session_closed',
+  // Голосовое посетителя больше предела (VC1-4, решение 0444).
+  'too_large',
   // Телефония (веха C6): already_bound звонок уже разобран; pbx_off АТС не подключена или выключена; no_extension у
   // сотрудника нет внутреннего номера; no_number у обращения нет номера клиента; call_unavailable АТС не поддерживает
   // звонок из портала; call_failed АТС отказала в звонке.

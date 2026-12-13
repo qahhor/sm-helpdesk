@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
-import { consumeRateLimit, wakeAutomation } from '@/modules/hdc/api';
+import { consumeRateLimit, sniffFileType, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { AnswerDeps, AskResult } from '@/modules/hdk/api/answer';
 import { helpSiteCodeById } from '@/modules/hdk/api/help-sites';
@@ -29,7 +29,7 @@ import {
 import { profileOf, siteWidgetByKey } from '../core/widgets';
 import { HdhError } from '../error';
 import type { AccountPurpose } from '../pref';
-import { VISITOR_PICKS_MAX, VISITOR_TEXT_MAX, VISITOR_TURNS_MAX, type VisitorArticle, type VisitorTurn } from '../pref';
+import { VISITOR_PICKS_MAX, VISITOR_TEXT_MAX, VISITOR_TURNS_MAX, VISITOR_VOICE_MAX_BYTES, VISITOR_VOICE_TYPES, type VisitorArticle, type VisitorTurn } from '../pref';
 import { type SummaryLine, summaryText, visitorName, visitorTitle } from '../visitor-text';
 
 // Модуль hdh, слой api: чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", 19.16, CH-05, CH-14, CH-37,
@@ -197,6 +197,32 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
       : { kind: 'bot', at, status: reply.status === 'no_answer' ? 'no_answer' : 'limited', articles: reply.articles.slice(0, VISITOR_PICKS_MAX).map(article) };
   if (!(await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now))) throw new HdhError('turns_full');
   return { bot };
+}
+
+/**
+ * Голосовое посетителя (POST /api/chat/visitor-voice; VC1-4, решение 0444). Только после передачи сотруднику: до неё
+ * посетитель говорит с чат-ботом, а звук в модель не уходит (19.17). Тип записи браузера сверяется с началом файла,
+ * предел 1,5 МБ. Файл ложится в карантин сообщением гостя, как вложение из канала; проверку антивирусом ставит
+ * запись сообщения, сотрудник слушает файл только после неё.
+ */
+export async function visitorVoice(token: string, input: { mime: string; data: Uint8Array }, now: Date = new Date()): Promise<void> {
+  const mime = input.mime.split(';')[0]?.trim().toLowerCase() ?? '';
+  const type = VISITOR_VOICE_TYPES[mime];
+  if (input.data.byteLength > VISITOR_VOICE_MAX_BYTES) throw new HdhError('too_large');
+  if (!type || input.data.byteLength === 0 || sniffFileType(input.data.subarray(0, 4096)) !== type.sniff) throw new HdhError('invalid_input');
+  const session = await sessionOf(token, now);
+  if (!session.handedOffOn) throw new HdhError('invalid_input');
+  if (!session.guestUserId || !session.ticketId) throw new HdhError('session_closed');
+  const fileName = `voice-${now.toISOString().replace(/[^0-9]/g, '').slice(0, 14)}.${type.ext}`;
+  try {
+    await visitorChatMessage(SYSTEM, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: fileName, files: [{ fileName, mime, data: input.data }] });
+  } catch (error) {
+    if (isHdtError(error) && error.code === 'not_found') throw new HdhError('session_closed');
+    if (isHdtError(error) && error.code === 'rate_limited') throw new HdhError('rate_limited');
+    throw error;
+  }
+  await touchSessionTx(SYSTEM, session.sessionId, now);
+  await wakeAutomation();
 }
 
 /** Статьи справки по вопросу без ответа модели: профиль чата сайта с выключенным AI. */

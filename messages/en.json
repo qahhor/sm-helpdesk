@@ -935,6 +935,24 @@
         "title": "There is an outage right now. We know about it.",
         "after": "A support specialist has your request. We will let you know when everything works again.",
         "gone": "The outage is over. If the error is still there, write here."
+      },
+      "lookup": {
+        "titles": {
+          "ticket_status": "Request status",
+          "open_tickets": "Your open requests",
+          "known_problems": "Known issues",
+          "support_hours": "Support hours"
+        },
+        "ticketStatus": "Request {number} «{title}». Status: «{status}». Last change: {date}.",
+        "ticketNotFound": "Request {number} is not among the requests you can see.",
+        "openTickets": "Your open requests:",
+        "openTicketsNone": "You have no other open requests.",
+        "ticketLine": "{number} «{title}»: «{status}».",
+        "problems": "Known issues we are working on:",
+        "problemsNone": "There are no known issues right now.",
+        "problemLine": "{number} «{title}»: «{status}».",
+        "workaround": "Workaround: article «{title}».",
+        "hoursNone": "Support hours are not set."
       }
     },
     "problems": {
@@ -1933,7 +1951,8 @@
             "knowledge_marked": "Marked: answer was already in the knowledge base",
             "knowledge_unmarked": "Mark \"answer was already in the knowledge base\" removed",
             "call_added": "Call linked to a request",
-            "close_requested": "The client asked to close the request"
+            "close_requested": "The client asked to close the request",
+            "free_answer_marked": "Assistant free answer marked"
           },
           "attachment": {
             "infected": "Infected file found",
@@ -3239,7 +3258,15 @@
           "fieldsOff": "Disabled triage suggestions",
           "fieldsOffHint": "A field turns off by itself if fewer than 70% of its suggestions were accepted in a month.",
           "newOrgDefault": "AI processing for new organizations right away",
-          "newOrgDefaultHint": "Off: an organization that signs in through Smartup for the first time works without AI until Customer Care records its written consent."
+          "newOrgDefaultHint": "Off: an organization that signs in through Smartup for the first time works without AI until Customer Care records its written consent.",
+          "freeMode": "Answers in own words",
+          "freeModeHint": "In Shadow mode Tez writes an answer in its own words from articles, but the client does not see it. Staff see the answer in the request and mark whether it is right.",
+          "freeModes": {
+            "off": "Off",
+            "shadow": "Shadow: staff only"
+          },
+          "readActions": "Read actions in shadow",
+          "readActionsHint": "In shadow mode Tez can look up a request status by number, the client's open requests, known issues and support hours. It reads as the client and changes nothing; the client does not see the result."
         },
         "fields": {
           "module": "Module",
@@ -3271,7 +3298,8 @@
           "kb_article_draft": "Article draft",
           "kb_release_draft": "Release item draft",
           "ticket_summary": "Conversation summary for staff",
-          "reply_translation": "Translation of a staff reply into the client language"
+          "reply_translation": "Translation of a staff reply into the client language",
+          "free_answer": "Assistant free answer from sources"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -4295,6 +4323,7 @@
           "problem_unlinked": "The request is unlinked from the known problem",
           "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
           "closed_on_request": "The request is closed at the client request.",
+          "freeMarked": "Mark saved.",
           "toSales": "Request transferred to sales",
           "fromSales": "Request transferred to support"
         },
@@ -4412,7 +4441,8 @@
           "send": "Send",
           "cancel": "Cancel",
           "close": "Close"
-        }
+        },
+        "more": "Files and channel"
       },
       "transfer": {
         "open": "Transfer to the second line",
@@ -4806,6 +4836,37 @@
           "en": "English"
         },
         "timeout": "The translation is taking longer than usual. Try again or reply yourself."
+      },
+      "freeAnswer": {
+        "title": "Tez would answer like this",
+        "unverified": "AI, not checked",
+        "hint": "The client does not see this answer. Mark whether it is right: these marks decide whether such answers can be shown to clients.",
+        "sources": "Sources",
+        "passed": "Checks passed",
+        "rejected": "Blocked by checks",
+        "declined": "Tez found no answer in the articles.",
+        "failed": "The answer did not work out.",
+        "correct": "Right",
+        "wrong": "Wrong",
+        "markedCorrect": "Marked: right",
+        "markedWrong": "Marked: wrong",
+        "issues": {
+          "empty": "empty answer",
+          "length": "too long",
+          "markup": "markup or image",
+          "uncited_paragraph": "paragraph without source",
+          "unknown_source": "source not found",
+          "number": "number not in sources",
+          "quote": "name not in sources",
+          "code": "code not in sources",
+          "link": "link not in sources",
+          "contact": "contact",
+          "internal": "internal name",
+          "promise": "promise",
+          "prompt_echo": "rules text",
+          "language": "other language"
+        },
+        "action": "Portal data: {title}"
       }
     },
     "playbooks": {

@@ -235,6 +235,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: `${A}/settings/audit/export`, path: '/ru/agent/settings/audit/export', who: 'admin' },
   { route: `${A}/solutions/[number]/files/[id]`, path: `/ru/agent/solutions/{solution}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/kb/media/[id]/file`, path: `/ru/agent/kb/media/${NO_ID}/file`, who: 'admin' },
+  { route: `${A}/app.webmanifest`, path: '/ru/agent/app.webmanifest', who: 'admin' },
   { route: '[locale]/(auth)/login/smartup', path: '/ru/login/smartup', who: 'guest' },
   { route: '[locale]/(dev)/dev/editor/sample-image', path: '/ru/dev/editor/sample-image', who: 'admin' },
   { route: '[locale]/(portal)/help/a/[ref]/files/[id]', path: `/ru/help/a/{helpRef}/files/${NO_ID}`, who: 'client' },
@@ -276,6 +277,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/solutions/[ref]', path: '/api/embed/solutions/{helpRef}', who: 'guest' },
   { route: 'api/embed/tickets', path: '/api/embed/tickets', who: 'guest' },
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
+  { route: 'api/embed/unread', path: '/api/embed/unread', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
   // Страница для Chromium: только POST с короткоживущей подписью фонового процесса.
   { route: 'api/internal/kb-export/print', path: '/api/internal/kb-export/print', who: 'guest' },

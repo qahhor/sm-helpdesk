@@ -5,6 +5,7 @@ import type { AgentTokenView } from '@/modules/hda/api/agent-admin';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 // Список токенов AI-сотрудников (экран 8.12): имя, инструменты чтения и записи, срок, последний вызов, вызовы за
 // сутки из предела, состояние. Значения токена здесь нет: только последние 4 знака.
@@ -21,38 +22,38 @@ export async function TokenList({ tokens }: { tokens: AgentTokenView[] }) {
       </Card>
     );
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full text-sm" aria-label={t('listLabel')}>
-        <thead>
-          <tr className="border-b border-border text-start text-muted-foreground">
+    <TableFrame label={t('listLabel')}>
+      <Table aria-label={t('listLabel')}>
+        <THead>
+          <tr>
             {(['name', 'tools', 'expiresAt', 'lastUsedAt', 'calls', 'state'] as const).map((column) => (
-              <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+              <Th key={column}>
                 {t(`columns.${column}`)}
-              </th>
+              </Th>
             ))}
           </tr>
-        </thead>
+        </THead>
         <tbody>
           {tokens.map((token) => (
-            <tr key={token.tokenId} data-agent-token-row={token.name} className="border-b border-border align-top last:border-b-0">
-              <th scope="row" className="px-3 py-3 text-start font-normal">
+            <Tr key={token.tokenId} data-agent-token-row={token.name}>
+              <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                 <Link href={`/agent/settings/agents/${token.tokenId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                   {token.name}
                 </Link>
                 <span className="block text-muted-foreground">{t('last4', { last4: token.last4 })}</span>
                 {token.isEventParent && <span className="block text-muted-foreground">{t('eventParent.mark')}</span>}
               </th>
-              <td className="px-3 py-3">{t('toolCounts', { read: token.readTools, write: token.writeTools })}</td>
+              <Td>{t('toolCounts', { read: token.readTools, write: token.writeTools })}</Td>
               <td className="whitespace-nowrap px-3 py-3">{d.date(token.expiresAt)}</td>
               <td className="whitespace-nowrap px-3 py-3">{token.lastUsedAt ? d.calendar(token.lastUsedAt) : t('never')}</td>
               <td className="whitespace-nowrap px-3 py-3 tabular-nums">{t('callsOf', { calls: token.callsToday, limit: token.dailyLimit })}</td>
-              <td className="px-3 py-3">
+              <Td>
                 <StatusLabel tone={STATE_TONES[token.state]}>{t(`states.${token.state}`)}</StatusLabel>
-              </td>
-            </tr>
+              </Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
-    </Card>
+      </Table>
+    </TableFrame>
   );
 }

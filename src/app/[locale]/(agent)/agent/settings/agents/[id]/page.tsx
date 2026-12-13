@@ -20,6 +20,7 @@ import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
@@ -148,19 +149,19 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
               <p className="text-sm text-muted-foreground">{a('calls.empty')}</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" aria-label={a('calls.title')}>
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
+                <Table aria-label={a('calls.title')}>
+                  <THead>
+                    <tr>
                       {(['time', 'tool', 'status', 'objects', 'duration'] as const).map((column) => (
                         <th key={column} scope="col" className="px-2 py-2 text-start font-medium">
                           {a(`calls.columns.${column}`)}
                         </th>
                       ))}
                     </tr>
-                  </thead>
+                  </THead>
                   <tbody>
                     {log.items.map((item) => (
-                      <tr key={item.callId} data-agent-call={item.tool} className="border-b border-border align-top last:border-b-0">
+                      <Tr key={item.callId} data-agent-call={item.tool}>
                         <td className="whitespace-nowrap px-2 py-2">{time(item.createdOn)}</td>
                         <td className="px-2 py-2">
                           <code className="wrap-anywhere font-mono">{item.tool}</code>
@@ -184,10 +185,10 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                               ))}
                         </td>
                         <td className="whitespace-nowrap px-2 py-2 tabular-nums">{a('calls.ms', { ms: item.durationMs })}</td>
-                      </tr>
+                      </Tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             )}
             <div className="flex flex-wrap gap-4">

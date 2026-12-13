@@ -151,8 +151,10 @@ test('посетитель виджета продаж: приветствие �
   const { support, sales } = await twoWidgets();
   await saveChannelProfile(admin(), { accountId: sales.accountId, purpose: 'sales', queue: 'care', aiEnabled: false });
   const salesKey = await keyOf(sales.accountId);
-  expect(await visitorWidget({ key: salesKey })).toEqual({ purpose: 'sales' });
-  expect(await visitorWidget({ key: null })).toEqual({ purpose: 'support' });
+  expect(await visitorWidget({ key: salesKey })).toMatchObject({ purpose: 'sales' });
+  expect(await visitorWidget({ key: null })).toMatchObject({ purpose: 'support' });
+  // CR-1 (решение 0389 п.14): срок ответа для шапки чата сайта, вне рабочего времени null.
+  expect((await visitorWidget({ key: null })).replyMinutes === null || typeof (await visitorWidget({ key: null })).replyMinutes === 'number').toBe(true);
   await expect(visitorWidget({ key: 'f'.repeat(32) })).rejects.toMatchObject({ code: 'site_chat_off' });
 
   const { token } = await startVisitorSession({ name: 'Дилноза', phone: '+998901234500', locale: 'ru', widget: salesKey }, guard());

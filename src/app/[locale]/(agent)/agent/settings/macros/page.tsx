@@ -13,6 +13,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveMacroAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.macros.title');
 
@@ -51,34 +52,34 @@ export default async function MacrosSettingsPage({ searchParams }: { searchParam
             <EmptyState title={m('emptyTitle')} text={m('emptyText')} />
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={m('listLabel')}>
-              <thead>
-                <tr className="border-b border-border text-start text-muted-foreground">
+          <TableFrame label={m('listLabel')}>
+            <Table aria-label={m('listLabel')}>
+              <THead>
+                <tr>
                   {(['order', 'name', 'actions', 'state', 'controls'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {m(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {macros.map((macro, index) => (
-                  <tr key={macro.macroId} data-macro={macro.name} className="border-b border-border align-top last:border-b-0">
-                    <td className="px-3 py-3 tabular-nums">{index + 1}</td>
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
+                  <Tr key={macro.macroId} data-macro={macro.name}>
+                    <Td className="tabular-nums">{index + 1}</Td>
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                       <Link href={`/agent/settings/macros/${macro.macroId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                         {macro.name}
                       </Link>
                     </th>
-                    <td className="px-3 py-3">{macro.actions.map((item) => actionName(item.action === 'assign_me' ? 'assign' : item.action)).join(', ')}</td>
-                    <td className="px-3 py-3">
+                    <Td>{macro.actions.map((item) => actionName(item.action === 'assign_me' ? 'assign' : item.action)).join(', ')}</Td>
+                    <Td>
                       <span className="flex flex-wrap gap-1">
                         <StatusLabel tone={macro.isEnabled ? 'green' : 'gray'}>{m(macro.isEnabled ? 'states.enabled' : 'states.disabled')}</StatusLabel>
                         {!macro.isValid && <StatusLabel tone="orange">{m('states.invalid')}</StatusLabel>}
                       </span>
-                    </td>
-                    <td className="px-3 py-3">
+                    </Td>
+                    <Td>
                       <div className="flex flex-wrap gap-2">
                         {(['up', 'down'] as const).map((direction) => (
                           <form key={direction} action={moveMacroAction}>
@@ -98,12 +99,12 @@ export default async function MacrosSettingsPage({ searchParams }: { searchParam
                           {m('open')}
                         </Link>
                       </div>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
-          </Card>
+            </Table>
+          </TableFrame>
         )}
       </SettingsLayout>
     </>

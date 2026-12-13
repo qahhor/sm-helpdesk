@@ -5,7 +5,8 @@ import { firstParam } from '@/lib/search-params';
 import { listNotifications } from '@/modules/hdn/api/notifications';
 import { requireClientActor } from '@/modules/hdu/api';
 import { NotificationsList } from '@/ui/components/NotificationsList';
-import { moreHrefOf, notificationItems, notificationLabels } from '../../notifications-view';
+import { Segmented } from '@/ui/components/Segmented';
+import { isUnreadView, moreHrefOf, notificationFilter, notificationItems, notificationLabelsFor } from '../../notifications-view';
 import { markAllClientAction, openClientNotificationAction } from './actions';
 import { PageTitle } from '@/ui/components/typography';
 
@@ -15,17 +16,22 @@ export const generateMetadata = localizedTitle('common.notifications.title');
 export default async function ClientNotificationsPage({ searchParams }: PageProps<'/[locale]/notifications'>) {
   const client = await requireClientActor();
   const t = await getTranslations('common.notifications');
-  const before = firstParam((await searchParams).before);
-  const rows = await listNotifications(client.actor, before ? { before } : {});
+  const params = await searchParams;
+  const before = firstParam(params.before);
+  const unread = isUnreadView(firstParam(params.show));
+  const rows = await listNotifications(client.actor, { ...(before ? { before } : {}), unread });
+  const filter = await notificationFilter('/notifications', unread);
   return (
     <>
       <PageTitle>{t('title')}</PageTitle>
+      <Segmented label={filter.label} items={filter.items} className="self-start" />
       <NotificationsList
         items={await notificationItems(rows, await getClientDates())}
-        labels={await notificationLabels()}
+        labels={await notificationLabelsFor(unread)}
         open={openClientNotificationAction}
         markAll={markAllClientAction}
-        moreHref={moreHrefOf('notifications', rows, 50)}
+        moreHref={moreHrefOf('notifications', rows, 50, unread)}
+        unread={unread}
       />
     </>
   );

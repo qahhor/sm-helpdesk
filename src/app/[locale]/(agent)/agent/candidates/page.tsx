@@ -16,6 +16,7 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
@@ -82,32 +83,32 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={s('title')} data-testid="agent-candidates">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
+            <Table aria-label={s('title')} data-testid="agent-candidates">
+              <THead>
+                <tr>
                   {(['title', 'module', 'sources', 'orgs', 'created'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {s(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.candidateId} className="border-b border-border align-top last:border-b-0">
+                  <Tr key={row.candidateId}>
                     <td className="break-words px-3 py-3">
                       <Link href={`/agent/candidates/${row.candidateId}`} className="text-link underline underline-offset-2">
                         {row.title}
                       </Link>
                     </td>
-                    <td className="px-3 py-3">{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</td>
-                    <td className="px-3 py-3 tabular-nums">{row.sourceCount}</td>
-                    <td className="px-3 py-3 tabular-nums">{row.orgCount}</td>
+                    <Td>{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</Td>
+                    <Td className="tabular-nums">{row.sourceCount}</Td>
+                    <Td className="tabular-nums">{row.orgCount}</Td>
                     <td className="whitespace-nowrap px-3 py-3">{d.date(row.createdOn)}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
       </div>

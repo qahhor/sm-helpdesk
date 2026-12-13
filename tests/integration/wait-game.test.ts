@@ -6,13 +6,16 @@ import { enableChat, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0460): полоса чата получает время ожидания и
-// порог настройки; настройку меняет только администратор, с записью в журнал.
+// порог настройки; настройку меняет только администратор, с записью в журнал. Приглашение "Сотрудник скоро ответит"
+// только когда сотрудник в чате или на линии (решение 0462): иначе полоса обещает срок, и игру не предлагаем.
 
 let f: Fixture;
 beforeEach(async () => {
   f = await seedTwoOrgs();
   await enableChat(f.orgA.orgId, f.orgB.orgId);
   await pools.root.query(`delete from hdc_settings where code = 'chat.wait_game'`);
+  // Никого на линии: другие тесты оставляют сотрудников "на линии".
+  await pools.root.query(`delete from hdt_agent_availability`);
 });
 
 test('полоса чата: ожидание от сообщения клиента, порог только при включённой игре, ответ сотрудника снимает ожидание', async () => {
@@ -25,7 +28,11 @@ test('полоса чата: ожидание от сообщения клиен
   expect(first.waitGameAfter).toBeNull();
 
   await saveWaitGame(staffCtx(f.adminStaff), { enabled: true, seconds: 15 });
-  expect((await chatView(ctx, { state: '1' })).ticket).toMatchObject({ waitGameAfter: 15 });
+  // Сотрудника в чате нет и на линии никого: полоса показывает срок ответа, "скоро ответит" было бы неправдой.
+  expect((await chatView(ctx, { state: '1' })).ticket).toMatchObject({ assigned: false, staffOnline: false, waitGameAfter: null });
+  // Сотрудник взял чат: ответ правда скоро, игру предлагаем.
+  await pools.root.query(`update hdt_tickets set assignee_id = $2 where ticket_id = $1`, [ticketId, f.l1.userId]);
+  expect((await chatView(ctx, { state: '1' })).ticket).toMatchObject({ assigned: true, waitGameAfter: 15 });
 
   // Пока Тез готовит ответ, игру не предлагаем: у него своё состояние.
   await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [ticketId]);

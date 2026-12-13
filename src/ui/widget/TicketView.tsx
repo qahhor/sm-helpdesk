@@ -22,6 +22,8 @@ import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { RichText } from './RichText';
 import { fill, useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
+import { cn } from '@/ui/cn';
+import { MessageBubble } from '@/ui/components/MessageBubble';
 import { WIDGET_RATE_REASONS } from './rate-reasons';
 import { unsentWidgetLabels } from './unsent-labels';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -226,6 +228,11 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       {l['tickets.back']}
     </Button>
   );
+  // Чат: новое сообщение видно над закреплённым полем ответа (план U2, шаг U2-8; находка Н1 решения 0402).
+  const lines = ticket && ticket !== 'missing' ? ticket.messages.length : 0;
+  useEffect(() => {
+    if (chat && lines > 0) window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [chat, lines]);
   if (ticket === null) return <p role="status" className="text-secondary-foreground">{l['panel.waiting']}</p>;
   if (ticket === 'missing')
     return (
@@ -286,14 +293,22 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             m.authorType === 'ai' && m.ai ? (
               <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
             ) : (
-            <div key={m.messageId} className="flex flex-col gap-1 rounded-card border border-border bg-card p-3" data-author={m.authorType}>
-              <p className="text-sm font-semibold">
-                {m.isMine ? l['page.you'] : m.authorType === 'support' ? l['page.support'] : (m.authorName ?? l['page.colleague'])}
-                {m.isAuto && <span className="font-normal text-secondary-foreground"> · {l['page.autoReply']}</span>}
-                <span className="font-normal text-secondary-foreground">, {formatDateTime(new Date(m.createdOn), locale, device)}</span>
-              </p>
-              <Body text={m.body} rich={m.rich} />
-              {files(m.attachments)}
+            // Пузыри, как в кабинете (холст, метка В6; план U2, шаг U2-7д): своё справа, поддержка и коллеги слева.
+            <div key={m.messageId} data-author={m.authorType} className={cn('flex flex-col', m.isMine ? 'items-end' : 'items-start', chat && 'motion-safe:animate-message-in')}>
+              <MessageBubble
+                own={m.isMine}
+                meta={
+                  <>
+                    <span className="font-semibold text-foreground">
+                      {m.isMine ? l['page.you'] : m.authorType === 'support' ? l['page.support'] : (m.authorName ?? l['page.colleague'])}
+                    </span>
+                    {m.isAuto && <> · {l['page.autoReply']}</>}, {formatDateTime(new Date(m.createdOn), locale, device)}
+                  </>
+                }
+              >
+                <Body text={m.body} rich={m.rich} />
+                {files(m.attachments)}
+              </MessageBubble>
             </div>
             ),
           )}
@@ -309,7 +324,9 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       )}
       {ticket.can.reply && (
         <form
-          className="flex flex-col gap-2"
+          // В чате поле ответа закреплено внизу панели, переписка прокручивается над ним (план U2, шаг U2-8).
+          className={chat ? 'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}
+          data-chat-composer={chat ? '' : undefined}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -323,7 +340,9 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             queue.submit(body);
           }}
         >
-          <Label htmlFor="widget-reply">{l['page.reply']}</Label>
+          <Label htmlFor="widget-reply" className={chat ? 'sr-only' : undefined}>
+            {l['page.reply']}
+          </Label>
           <Textarea
             id="widget-reply"
             value={body}

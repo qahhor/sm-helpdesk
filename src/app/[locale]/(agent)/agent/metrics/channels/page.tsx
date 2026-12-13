@@ -10,8 +10,9 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { RowsLimit } from '@/ui/components/RowsLimit';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
-import { cell, Explain, head, numeric } from '../_view/parts';
+import { cell, Explain, numeric } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.nav.channels');
 
@@ -49,17 +50,17 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
             <CardHeader>
               <h2 className="text-base font-semibold">{t('metrics.sources.title')}</h2>
             </CardHeader>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.sources.source')}</th>
-                  <th scope="col" className={head}>{t('metrics.sources.count')}</th>
-                  <th scope="col" className={head}>{t('metrics.sources.share')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.sources.source')}</Th>
+                  <Th>{t('metrics.sources.count')}</Th>
+                  <Th>{t('metrics.sources.share')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <RowsLimit showAll={t('metrics.showAllRows', { count: view.sources.length })}>
                 {view.sources.map((row) => (
-                  <tr key={row.source} className="border-b border-border last:border-b-0" data-source={row.source}>
+                  <Tr key={row.source} data-source={row.source}>
                     <th scope="row" className={`${cell} text-start font-medium`}>{sourceName(row.source)}</th>
                     <td className={numeric}>{format.number(row.count)}</td>
                     <td className={numeric}>
@@ -68,10 +69,10 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
                         {share(row.percent)}
                       </span>
                     </td>
-                  </tr>
+                  </Tr>
                 ))}
               </RowsLimit>
-            </table>
+            </Table>
           </Card>
 
           {/* Каналы (FR-MET-10; план M6, задача 8): портал, виджет (Web и приложение вместе), почта, сотрудник. */}
@@ -80,21 +81,21 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
               <h2 className="text-base font-semibold">{t('metrics.channels.title')}</h2>
               <Explain label={t('metrics.explain')}>{t('metrics.channels.hint')}</Explain>
             </CardHeader>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.channels.channel')}</th>
-                  <th scope="col" className={head}>{t('metrics.breakdown.created')}</th>
-                  <th scope="col" className={head}>{t('metrics.sources.share')}</th>
-                  <th scope="col" className={head}>{t('metrics.breakdown.resolved')}</th>
-                  <th scope="col" className={head}>{t('metrics.breakdown.firstResponse')}</th>
-                  <th scope="col" className={head}>{t('metrics.breakdown.resolution')}</th>
-                  <th scope="col" className={head}>{t('metrics.breakdown.csatAverage')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.channels.channel')}</Th>
+                  <Th>{t('metrics.breakdown.created')}</Th>
+                  <Th>{t('metrics.sources.share')}</Th>
+                  <Th>{t('metrics.breakdown.resolved')}</Th>
+                  <Th>{t('metrics.breakdown.firstResponse')}</Th>
+                  <Th>{t('metrics.breakdown.resolution')}</Th>
+                  <Th>{t('metrics.breakdown.csatAverage')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <RowsLimit showAll={t('metrics.showAllRows', { count: view.channels.length })}>
                 {view.channels.map((row) => (
-                  <tr key={row.channel} className="border-b border-border last:border-b-0" data-channel={row.channel}>
+                  <Tr key={row.channel} data-channel={row.channel}>
                     <th scope="row" className={`${cell} text-start font-medium`}>{t(`metrics.channels.names.${row.channel}`)}</th>
                     <td className={numeric}>{format.number(row.count)}</td>
                     <td className={numeric}>
@@ -107,10 +108,10 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
                     <td className={numeric}>{share(row.firstResponsePercent)}</td>
                     <td className={numeric}>{share(row.resolutionPercent)}</td>
                     <td className={numeric}>{number(row.csatAverage)}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </RowsLimit>
-            </table>
+            </Table>
           </Card>
         </div>
       )}
@@ -128,22 +129,22 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
           <EmptyState heading="h3" title={t('metrics.channelReport.empty.title')} text={t('metrics.channelReport.empty.text')} />
         ) : (
           <>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.channelReport.channel')}</th>
-                  <th scope="col" className={head}>{t('metrics.channelReport.messagesIn')}</th>
-                  <th scope="col" className={head}>{t('metrics.channelReport.messagesOut')}</th>
-                  <th scope="col" className={head}>{t('metrics.channelReport.tickets')}</th>
-                  <th scope="col" className={head}>{t('metrics.channelReport.aiResolved')}</th>
-                  <th scope="col" className={head}>{t('metrics.channelReport.firstResponse')}</th>
-                  <th scope="col" className={head}>{t('metrics.channelReport.firstResponseTime')}</th>
-                  {channelReport.costs && <th scope="col" className={head}>{t('metrics.channelReport.cost')}</th>}
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.channelReport.channel')}</Th>
+                  <Th>{t('metrics.channelReport.messagesIn')}</Th>
+                  <Th>{t('metrics.channelReport.messagesOut')}</Th>
+                  <Th>{t('metrics.channelReport.tickets')}</Th>
+                  <Th>{t('metrics.channelReport.aiResolved')}</Th>
+                  <Th>{t('metrics.channelReport.firstResponse')}</Th>
+                  <Th>{t('metrics.channelReport.firstResponseTime')}</Th>
+                  {channelReport.costs && <Th>{t('metrics.channelReport.cost')}</Th>}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {channelReport.rows.map((row) => (
-                  <tr key={row.channel} className="border-b border-border last:border-b-0" data-channel-row={row.channel}>
+                  <Tr key={row.channel} data-channel-row={row.channel}>
                     <th scope="row" className={`${cell} text-start font-medium`}>{t(`metrics.channelReport.names.${row.channel}`)}</th>
                     <td className={numeric}>{format.number(row.messagesIn)}</td>
                     <td className={numeric}>{format.number(row.messagesOut)}</td>
@@ -163,10 +164,10 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
                         )}
                       </td>
                     )}
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
             <CardContent className="flex flex-col gap-3 pt-4">
               {channelReport.capped && <p className="text-sm text-muted-foreground">{t('metrics.capped', { count: METRICS_ROW_CAP })}</p>}
               <h3 className="text-sm font-semibold">{t('metrics.channelReport.calls.title')}</h3>

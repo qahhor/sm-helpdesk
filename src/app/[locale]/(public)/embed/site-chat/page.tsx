@@ -23,6 +23,7 @@ const KEYS = [
   'intro',
   'introSales',
   'introPartners',
+  'reply',
   'name',
   'phone',
   'phoneHint',
@@ -89,7 +90,7 @@ export default async function SiteChatPage({ searchParams }: { searchParams: Pro
   };
   const { answer } = await searchResultsLabels();
   return (
-    <main data-zone="client" className="mx-auto flex min-h-dvh w-full max-w-prose flex-col gap-4 bg-background p-4 text-foreground">
+    <main data-zone="client" className="mx-auto flex min-h-dvh w-full max-w-prose flex-col bg-background text-foreground">
       <SiteChat locale={locale} widget={widget} botSiteKey={getEnv().TURNSTILE_SITE_KEY} timeZone={TIME_ZONE} labels={labels} answerLabels={answer} barLabels={bar} />
     </main>
   );

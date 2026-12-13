@@ -26,6 +26,7 @@ import { STATE_TONE } from '../kb/_flow/tones';
 import { kbTabs } from '../kb/tabs';
 import { sectionPaths, spaceName } from '../kb/spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -99,33 +100,33 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
 
   const table = (rows: SolutionListRow[], label: string, testId: string) => (
     <Card className="overflow-x-auto">
-      <table className="w-full text-sm" aria-label={label} data-testid={testId}>
-        <thead>
-          <tr className="border-b border-border text-muted-foreground">
+      <Table aria-label={label} data-testid={testId}>
+        <THead>
+          <tr>
             {(['number', 'title', 'module', 'space', 'language', 'status', 'views', 'shown', 'helped', 'notHelped', 'afterReading', 'assistant', 'staffUseful', 'verifiedUntil', 'updated'] as const).map((column) => (
-              <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+              <Th key={column}>
                 {column === 'space' ? s('space.column') : s(`columns.${column}`)}
-              </th>
+              </Th>
             ))}
           </tr>
-        </thead>
+        </THead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.articleId} data-solution={row.number} className="border-b border-border align-top last:border-b-0">
-              <td className="px-3 py-3 tabular-nums">{row.number}</td>
-              <th scope="row" className="px-3 py-3 text-start font-normal">
+            <Tr key={row.articleId} data-solution={row.number}>
+              <Td className="tabular-nums">{row.number}</Td>
+              <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                 <Link href={`/agent/solutions/${row.number}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                   {row.title || s('untitled')}
                 </Link>
               </th>
-              <td className="px-3 py-3">{row.moduleId ? (moduleName.get(row.moduleId) ?? s('moduleInactive')) : s('noModule')}</td>
-              <td className="px-3 py-3" data-column="space">
+              <Td>{row.moduleId ? (moduleName.get(row.moduleId) ?? s('moduleInactive')) : s('noModule')}</Td>
+              <Td data-column="space">
                 {row.sectionId
                   ? s('space.place', { space: spaceNameOf.get(row.spaceId) ?? '', section: sectionNameOf.get(row.sectionId) ?? s('space.noSection') })
                   : (spaceNameOf.get(row.spaceId) ?? '')}
-              </td>
-              <td className="px-3 py-3">{s(`locales.${row.originalLocale}`)}</td>
-              <td className="px-3 py-3">
+              </Td>
+              <Td>{s(`locales.${row.originalLocale}`)}</Td>
+              <Td>
                 <span className="flex flex-wrap gap-1">
                   <StatusLabel tone={TONE[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>
                   {row.status === 'published' && row.hasDraft && <StatusLabel tone="blue">{s('hasChanges')}</StatusLabel>}
@@ -137,7 +138,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                   {row.needsReview && <StatusLabel tone="danger">{s('needsReview')}</StatusLabel>}
                   {row.isAgentDraft && row.status !== 'published' && <AgentMark label={t('aiStaff.mark')} />}
                 </span>
-              </td>
+              </Td>
               {(() => {
                 const m = metrics.get(row.articleId);
                 // Без показателей (нет уровня 2) за период: одна ячейка с пояснением вместо шести.
@@ -151,17 +152,17 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                 const value = (fromMetrics: number | undefined, allTime: number | null) => (fromMetrics !== undefined ? format.number(fromMetrics) : allTime !== null ? format.number(allTime) : noValue);
                 return (
                   <>
-                    <td className="px-3 py-3 tabular-nums" data-column="views">{value(m?.views, null)}</td>
-                    <td className="px-3 py-3 tabular-nums" data-column="shown">{value(m?.shown, row.shownCount)}</td>
-                    <td className="px-3 py-3 tabular-nums" data-column="helped">{value(m?.ratingsUp, row.helpedCount)}</td>
-                    <td className="px-3 py-3 tabular-nums" data-column="not-helped">{value(m?.ratingsDown, row.notHelpedCount)}</td>
-                    <td className="px-3 py-3 tabular-nums" data-column="after-reading">{value(m?.ticketsAfterReading, null)}</td>
-                    <td className="px-3 py-3 tabular-nums" data-column="assistant">{value(m ? m.aiFirstLine + m.aiAnswers : undefined, byAssistant.get(row.articleId) ?? 0)}</td>
+                    <Td className="tabular-nums" data-column="views">{value(m?.views, null)}</Td>
+                    <Td className="tabular-nums" data-column="shown">{value(m?.shown, row.shownCount)}</Td>
+                    <Td className="tabular-nums" data-column="helped">{value(m?.ratingsUp, row.helpedCount)}</Td>
+                    <Td className="tabular-nums" data-column="not-helped">{value(m?.ratingsDown, row.notHelpedCount)}</Td>
+                    <Td className="tabular-nums" data-column="after-reading">{value(m?.ticketsAfterReading, null)}</Td>
+                    <Td className="tabular-nums" data-column="assistant">{value(m ? m.aiFirstLine + m.aiAnswers : undefined, byAssistant.get(row.articleId) ?? 0)}</Td>
                   </>
                 );
               })()}
-              <td className="px-3 py-3 tabular-nums" data-column="staff-useful">{format.number(row.staffUsefulCount)}</td>
-              <td className="px-3 py-3 whitespace-nowrap" data-column="verified-until">
+              <Td className="tabular-nums" data-column="staff-useful">{format.number(row.staffUsefulCount)}</Td>
+              <Td className="whitespace-nowrap" data-column="verified-until">
                 {row.verifiedUntil === null ? (
                   <span className="text-secondary-foreground">{l('noDate')}</span>
                 ) : row.verifiedExpired ? (
@@ -169,14 +170,14 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                 ) : (
                   d.date(`${row.verifiedUntil}T12:00:00Z`)
                 )}
-              </td>
-              <td className="px-3 py-3 whitespace-nowrap">
+              </Td>
+              <Td className="whitespace-nowrap">
                 {d.dateTime(row.updatedOn)}
-              </td>
-            </tr>
+              </Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </Card>
   );
 

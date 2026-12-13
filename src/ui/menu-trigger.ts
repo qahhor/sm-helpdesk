@@ -14,15 +14,9 @@ export const ICON_TRIGGER =
  * только цветом. Кнопка стоит посередине панели высотой header, поэтому полоса опущена до края панели: на 8 px у
  * кнопки группы (control-small) и на 6 px у значка (control).
  */
-const CURRENT_BAR =
+export const CURRENT_BAR =
   'relative aria-[current]:after:absolute aria-[current]:after:inset-x-2 aria-[current]:after:h-0.75 ' +
   'aria-[current]:after:rounded-t-chip aria-[current]:after:bg-nav-active';
-
-/** Кнопка группы разделов в верхней панели рабочего места: та же у лёгкой кнопки и у загруженного меню. */
-export const SECTIONS_TRIGGER =
-  'inline-flex h-control-small items-center gap-1 rounded-control px-3 text-sm font-medium outline-none ' +
-  'hover:bg-header-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-header-foreground/10 ' +
-  `${CURRENT_BAR} aria-[current]:after:-bottom-2`;
 
 /**
  * Группа разделов ссылкой в верхней панели рабочего места от 1024 px (план U2, шаг U2-3; решение 0382): как в прототипе
@@ -32,14 +26,3 @@ export const GROUP_TAB =
   'inline-flex h-control-small items-center rounded-control px-3 text-sm font-medium text-header-foreground/80 outline-none ' +
   'hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-2 focus-visible:ring-ring ' +
   `aria-[current]:font-semibold aria-[current]:text-header-foreground ${CURRENT_BAR} aria-[current]:after:-bottom-2`;
-
-/** Пункт шапки открытой справки ("Справка", "Что нового"; план U2, шаг U2-5а): высота 44 px, черта у нижнего края шапки. */
-export const READER_TAB =
-  'inline-flex h-control-small items-center rounded-control px-3 text-sm font-medium text-header-foreground/80 outline-none ' +
-  'hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-2 focus-visible:ring-ring ' +
-  `aria-[current]:font-semibold aria-[current]:text-header-foreground ${CURRENT_BAR} aria-[current]:after:-bottom-1`;
-
-/** Значок в тёмной панели рабочего места (поиск, настройки). */
-export const HEADER_ICON =
-  'inline-flex size-control shrink-0 items-center justify-center rounded-control outline-none hover:bg-header-foreground/10 ' +
-  `focus-visible:ring-2 focus-visible:ring-ring ${CURRENT_BAR} aria-[current]:after:-bottom-1.5`;

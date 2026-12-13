@@ -40,8 +40,8 @@ test('после отправки: мои обращения, страница �
   await expect(support.locator('strong')).toHaveText('формат бумаги');
   await expect(support.locator('li')).toHaveText(['A4', 'A5']);
   await expect(support).not.toContainText('**');
-  // У сообщения дата и время.
-  await expect(support.locator('p').first()).toContainText(/\d\d:\d\d/);
+  // У сообщения дата и время в подписи над пузырём (U2-7д).
+  await expect(support.locator('article > div').first()).toContainText(/\d\d:\d\d/);
   await expect(frame.getByText('Внутренняя заметка виджета')).toHaveCount(0);
 
   // Черновик ответа не теряется при уходе с экрана (UX6, К9).

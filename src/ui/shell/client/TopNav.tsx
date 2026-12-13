@@ -48,7 +48,7 @@ export function TopNav({ items, label, placement = 'row' }: { items: ClientNavIt
                   : 'border-transparent font-medium text-secondary-foreground hover:text-foreground',
               )}
             >
-              <Icon className="size-5" strokeWidth={2} aria-hidden />
+              <Icon className="size-5" aria-hidden />
               {item.label}
               <LinkPending />
             </Link>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { signInTicketPath } from '@/ui/kb/search-client';
 import { VisitorAsk } from './VisitorAsk';
@@ -36,33 +37,47 @@ export function ReaderFooter({ locale, policy, labels }: { locale: Locale; polic
       </div>
       <div data-testid="reader-footer-bar" className="flex w-full justify-center border-t border-border bg-card min-h-11 px-4 py-2">
         <nav aria-label={labels.label} data-testid="reader-footer" className="w-full max-w-client-text text-sm text-secondary-foreground">
-          <ul className="flex flex-wrap items-center gap-x-4">
-            <li>
-              <span>{labels.phoneLabel} </span>
-              <a href={telOf(labels.phone)} className={LINK}>
-                {labels.phone}
-              </a>
-            </li>
-            <li>
-              <a href="https://smartup24.com" className={LINK}>
-                {labels.site}
-              </a>
-            </li>
-            {policy && (
-              <li>
-                <a href={`/${locale}/legal/privacy`} className={LINK}>
-                  {labels.privacy}
-                </a>
-              </li>
-            )}
-            <li>
-              <a href={`/${locale}/releases`} className={LINK}>
-                {labels.releases}
-              </a>
-            </li>
-          </ul>
+          <FooterLinks locale={locale} policy={policy} labels={labels} />
         </nav>
       </div>
     </footer>
+  );
+}
+
+export type FooterLinksLabels = Pick<ReaderFooterLabels, 'phoneLabel' | 'phone' | 'site' | 'privacy' | 'releases'>;
+
+/**
+ * Постоянная часть подвала: телефон поддержки, smartup24.com, политика (когда утверждена) и релизы. Общая для справки и
+ * кабинета клиента (план U2, шаг U2-6д; решение 0389): подвал на всех страницах клиента один. first: пункт перед
+ * постоянными (в кабинете адрес поддержки, решение 23 вехи M4).
+ */
+export function FooterLinks({ locale, policy, labels, first }: { locale: Locale; policy: boolean; labels: FooterLinksLabels; first?: ReactNode }) {
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4">
+      {first && <li>{first}</li>}
+      <li>
+        <span>{labels.phoneLabel} </span>
+        <a href={telOf(labels.phone)} className={LINK}>
+          {labels.phone}
+        </a>
+      </li>
+      <li>
+        <a href="https://smartup24.com" className={LINK}>
+          {labels.site}
+        </a>
+      </li>
+      {policy && (
+        <li>
+          <a href={`/${locale}/legal/privacy`} className={LINK}>
+            {labels.privacy}
+          </a>
+        </li>
+      )}
+      <li>
+        <a href={`/${locale}/releases`} className={LINK}>
+          {labels.releases}
+        </a>
+      </li>
+    </ul>
   );
 }

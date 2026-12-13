@@ -20,6 +20,7 @@ import { RotateSecret } from '../RotateSecret';
 import { WebhookForm } from '../WebhookForm';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.webhooks.form.editTitle');
 
@@ -151,19 +152,19 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
               <p className="text-sm text-muted-foreground">{w('deliveries.empty')}</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" aria-label={w('deliveries.title')}>
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
+                <Table aria-label={w('deliveries.title')}>
+                  <THead>
+                    <tr>
                       {(['event', 'ticket', 'status', 'attempts', 'error', 'time'] as const).map((column) => (
                         <th key={column} scope="col" className="px-2 py-2 text-start font-medium">
                           {w(`deliveries.columns.${column}`)}
                         </th>
                       ))}
                     </tr>
-                  </thead>
+                  </THead>
                   <tbody>
                     {log.items.map((item) => (
-                      <tr key={item.deliveryId} data-delivery={item.kind} className="border-b border-border align-top last:border-b-0">
+                      <Tr key={item.deliveryId} data-delivery={item.kind}>
                         <td className="px-2 py-2">{item.kind === 'test' ? w('deliveries.testEvent') : r.has(`events.${item.kind}`) ? r(`events.${item.kind}`) : item.kind}</td>
                         <td className="whitespace-nowrap px-2 py-2">
                           {item.ticketNumber === null ? (
@@ -178,10 +179,10 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
                         <td className="px-2 py-2 tabular-nums">{item.attempts}</td>
                         <td className="px-2 py-2">{reason(item.lastError)}</td>
                         <td className="whitespace-nowrap px-2 py-2">{time(item.createdOn)}</td>
-                      </tr>
+                      </Tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             )}
             <div className="flex flex-wrap gap-4">

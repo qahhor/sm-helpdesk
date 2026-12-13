@@ -1,4 +1,4 @@
-import { registerContactDirectory, registerKnownProblemLinker, registerMailAccessCheck, registerReplyChannels, registerTezFeedback, registerThreadSender, registerTicketSignatureRecorder } from '@/modules/hdc/api';
+import { registerContactDirectory, registerCsatCallback, registerKnownProblemLinker, registerMailAccessCheck, registerReplyChannels, registerTezFeedback, registerThreadSender, registerTicketSignatureRecorder } from '@/modules/hdc/api';
 import { knownProblemLinker } from '@/modules/hdp/api/links';
 import { ticketSignatureRecorder } from '@/modules/hdk/api/signatures';
 import { contactDirectory } from '@/modules/hdu/api/contacts';
@@ -29,6 +29,8 @@ registerEmbedOriginsLoader(async () => {
 });
 // Кнопки под ответом Теза в Telegram (план M5b, задача 6): бот в hdu, нажатие обрабатывает модуль обращений hdt.
 registerTezFeedback(async (userId, data) => (await import('@/modules/hdt/api/ai-link')).aiFeedbackByTelegram(userId, data));
+// Кнопки оценки обращения в Telegram (план SQ1, решение 0422).
+registerCsatCallback(async (userId, data) => (await import('@/modules/hdt/api/csat-link')).rateByTelegram(userId, data));
 // Закрытие задачи разработки идеи (план M7, задача 9): hdw не знает идей, уведомление роли product ставит модуль hdi.
 // Модуль идей загружается при первом закрытии задачи: сборка процесса не тянет его (и его зависимости) при запуске.
 registerIdeaDevTaskClosed(async (tx, ideaIds, task) => (await import('@/modules/hdi/api/dev-closed')).ideaDevTaskClosed(tx, ideaIds, task));

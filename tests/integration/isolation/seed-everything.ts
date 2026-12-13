@@ -42,6 +42,9 @@ export async function seedEverything() {
     `insert into hdr_sla_policies (priority, first_response_minutes, resolution_minutes, calendar_id) select 'p1', 15, 180, calendar_id from hdr_business_calendars`,
   );
   await pools.root.query(
+    `insert into hdr_sla_category_policies (category, priority, first_response_minutes, resolution_minutes) values ('A', 'p1', 10, 120)`,
+  );
+  await pools.root.query(
     `insert into hdc_audit_log (org_id, actor_type, action, object_type) values ($1, 'system', 'org.provisioned', 'organization')`,
     [f.orgA.orgId],
   );
@@ -415,6 +418,14 @@ export async function seedEverything() {
     [forAll, foreign, later],
   );
   await pools.root.query(`insert into hdp_announcement_dismissals (user_id, announcement_id) values ($1, $2)`, [f.aUser.userId, forAll]);
+  // Опрос NPS (план SQ1, решение 0421): ответ клиента А и отложенный опрос клиента Б.
+  await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, score, channel, answered_on) values ($1, $2, 'answered', 9, 'portal', now())`, [f.orgA.orgId, f.aUser.userId]);
+  await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, postpone_count, postponed_until) values ($1, $2, 'postponed', 1, now() + interval '14 days')`, [f.orgB.orgId, f.bUser.userId]);
+  // Проверка ответов по чек-листу (план SQ1, решение 0425): администратор проверил ответы первой линии.
+  await pools.root.query(
+    `insert into hdt_qa_reviews (ticket_id, agent_id, reviewer_id, understood, correct, clarity, tone, process, score, comment) values ($1, $2, $3, 2, 2, 1, 2, 1, 80, 'Хорошо')`,
+    [f.tickets.aOrg.ticketId, f.l1.userId, f.adminStaff.userId],
+  );
   // Рассылка по показанной проблеме (веха M5c, задача 5).
   await pools.root.query(`insert into hdp_broadcasts (problem_id, author_id, kind, source_locale, body) values ($1, $2, 'update', 'ru', '{"ru": "Исправляем"}')`, [shownProblem, f.adminStaff.userId]);
   // AI-сотрудник (веха M8b, задача 1): учётная запись agent_bot, основной токен, строка журнала вызовов и сводка.

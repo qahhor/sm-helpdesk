@@ -1,23 +1,51 @@
-import type { NextRequest } from 'next/server';
-import { getTranslations } from 'next-intl/server';
-import { isLocale } from '@/i18n/locales';
-import { isOwnNavigation } from '@/modules/hdc/api';
-import { CHANNELS_REPORT, exportChannelReport, isHdhError } from '@/modules/hdh/api/usage-view';
-import { buildCsv, CSV_MAX_ROWS, exportFileName, exportMetrics, exportStaffKpi, isHdtError, STAFF_KPI_REPORT } from '@/modules/hdt/api';
-import { currentStaff } from '@/modules/hdu/api';
+import type { NextRequest } from "next/server";
+import { getTranslations } from "next-intl/server";
+import { isLocale } from "@/i18n/locales";
+import { isOwnNavigation } from "@/modules/hdc/api";
+import {
+  CHANNELS_REPORT,
+  exportChannelReport,
+  isHdhError,
+} from "@/modules/hdh/api/usage-view";
+import {
+  buildCsv,
+  CSV_MAX_ROWS,
+  exportFileName,
+  exportMetrics,
+  exportNps,
+  exportStaffKpi,
+  isHdtError,
+  NPS_REPORT,
+  STAFF_KPI_REPORT,
+} from "@/modules/hdt/api";
+import { currentStaff } from "@/modules/hdu/api";
 
 // Выгрузка показателей в CSV (FR-MET-04; план M8, задача 9, решение 16). Только сотрудник из проверенной сессии;
 // права (Customer Care, продукт, администратор, руководители линий), предел частоты и запись в журнал аудита
 // делает модуль hdt. Ответ не кешируется и отдаётся файлом. Отчёт "Каналы" (веха C7, CH-19) считает модуль каналов
 // с теми же правами, пределом и записью в журнале; колонки расходов есть только в файле администратора.
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-const STATUS: Record<string, number> = { forbidden: 403, invalid_input: 400, rate_limited: 429 };
+const STATUS: Record<string, number> = {
+  forbidden: 403,
+  invalid_input: 400,
+  rate_limited: 429,
+};
 
 const plain = (status: number, extra: Record<string, string> = {}) =>
-  new Response(null, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra } });
+  new Response(null, {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      ...extra,
+    },
+  });
 
-export async function GET(request: NextRequest, { params }: RouteContext<'/[locale]/agent/metrics/export'>): Promise<Response> {
+export async function GET(
+  request: NextRequest,
+  { params }: RouteContext<"/[locale]/agent/metrics/export">,
+): Promise<Response> {
   const { locale } = await params;
   if (!isLocale(locale)) return plain(404);
   // Выгрузка пишет журнал и тратит попытки: предзагрузка ссылки и переход с чужого сайта её не запускают.
@@ -26,43 +54,83 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
   if (!staff) return plain(401);
   const query = request.nextUrl.searchParams;
   try {
-    const period = { period: query.get('period') ?? undefined, from: query.get('from') ?? undefined, to: query.get('to') ?? undefined };
-    const report = query.get('report');
-    // Отчёт "Сотрудники" (план INT1, решение 0431) считает свой модуль показателей с тем же пределом и журналом.
+    const period = {
+      period: query.get("period") ?? undefined,
+      from: query.get("from") ?? undefined,
+      to: query.get("to") ?? undefined,
+    };
+    const report = query.get("report");
+    // Ответы NPS (план SQ1, решение 0421): те же права, предел и журнал, что у отчёта низких оценок. Отчёт "Сотрудники"
+    // (план INT1, решение 0431) считает свой модуль показателей с тем же пределом и журналом.
     const out =
       report === CHANNELS_REPORT
         ? await exportChannelReport(staff, period)
-        : report === STAFF_KPI_REPORT
-          ? await exportStaffKpi(staff, period)
-          : await exportMetrics(staff, { report: report ?? undefined, ...period, locale });
-    const t = await getTranslations({ locale, namespace: 'agent.metrics' });
-    const roles = await getTranslations({ locale, namespace: 'agent.settings.staff.roles' });
+        : report === NPS_REPORT
+          ? await exportNps(staff, period)
+          : report === STAFF_KPI_REPORT
+            ? await exportStaffKpi(staff, period)
+            : await exportMetrics(staff, {
+                report: report ?? undefined,
+                ...period,
+                locale,
+                org: query.get("org") ?? undefined,
+              });
+    const t = await getTranslations({ locale, namespace: "agent.metrics" });
+    const roles = await getTranslations({
+      locale,
+      namespace: "agent.settings.staff.roles",
+    });
     // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёт "Каналы": название канала.
     const rows =
-      out.report === 'pilot'
-        ? out.rows.map(([key, ...rest]) => [t(`pilot.metrics.${String(key)}`), ...rest])
+      out.report === "pilot"
+        ? out.rows.map(([key, ...rest]) => [
+            t(`pilot.metrics.${String(key)}`),
+            ...rest,
+          ])
         : out.report === CHANNELS_REPORT
-          ? out.rows.map(([key, ...rest]) => [t(`channelReport.names.${String(key)}`), ...rest])
-          : out.report === STAFF_KPI_REPORT
-            ? out.rows.map(([name, role, ...rest]) => [name, role && roles.has(String(role)) ? roles(String(role)) : '', ...rest])
-            : out.rows;
+          ? out.rows.map(([key, ...rest]) => [
+              t(`channelReport.names.${String(key)}`),
+              ...rest,
+            ])
+          : out.report === NPS_REPORT
+            ? out.rows.map((row) =>
+                row.map((value, index) =>
+                  index === 5 ? t(`nps.groupCodes.${String(value)}`) : value,
+                ),
+              )
+            : out.report === STAFF_KPI_REPORT
+              ? out.rows.map(([name, role, ...rest]) => [
+                  name,
+                  role && roles.has(String(role)) ? roles(String(role)) : "",
+                  ...rest,
+                ])
+              : out.rows;
     const csv = buildCsv(
       out.columns.map((column) => t(`csv.columns.${column}`)),
       rows,
-      { notice: out.truncated ? t('export.truncated', { count: CSV_MAX_ROWS }) : undefined },
+      {
+        notice: out.truncated
+          ? t("export.truncated", { count: CSV_MAX_ROWS })
+          : undefined,
+      },
     );
     return new Response(csv, {
       status: 200,
       headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${exportFileName(out.report, out.period)}"`,
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff',
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${exportFileName(out.report, out.period)}"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
     if (isHdhError(error)) return plain(STATUS[error.code] ?? 400);
     if (!isHdtError(error)) throw error;
-    return plain(STATUS[error.code] ?? 400, error.code === 'rate_limited' && error.retryAfterSec ? { 'Retry-After': String(error.retryAfterSec) } : {});
+    return plain(
+      STATUS[error.code] ?? 400,
+      error.code === "rate_limited" && error.retryAfterSec
+        ? { "Retry-After": String(error.retryAfterSec) }
+        : {},
+    );
   }
 }

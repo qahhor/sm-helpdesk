@@ -302,6 +302,21 @@
         "problems": "Biz bilgan va tuzatayotgan muammolar",
         "announcements": "Qõllab-quvvatlaş yangiliklari va yangilanişlar",
         "idea": "Smartupda nimani qulayroq qiliş kerak"
+      },
+      "nps": {
+        "title": "Smartup haqida fikringiz",
+        "question": "Smartup'ni hamkasbingiz yoki hamkoringizga tavsiya qiliş ehtimolingiz qançalik?",
+        "scale": "0 - aniq tavsiya qilmayman, 10 - albatta tavsiya qilaman",
+        "comment": "Bahoga eng avvalo nima ta'sir qildi? (ixtiyoriy)",
+        "submit": "Yuboriş",
+        "later": "Keyinroq sõrang",
+        "thanks": "Rahmat! Javobingiz bizga yaxşilanişga yordam beradi.",
+        "errors": {
+          "score": "0 dan 10 gaça baho tanlang.",
+          "already_rated": "Siz bu sõrovnomaga javob bergansiz. Rahmat!",
+          "invalid_input": "Javobni saqlab bõlmadi. Bahoni tekşirib, qayta urinib kõring.",
+          "forbidden": "Bu taşkilotda sõrovnoma mavjud emas."
+        }
       }
     },
     "nav": {
@@ -1412,6 +1427,23 @@
         "versionHint": "Ma'lumotnoma maqolalaridagidek: 5.12 yoki 5.12.3. Versiya noma'lum bõlsa, bõş qoldiring.",
         "save": "Saqlaş"
       },
+      "nps": "NPS, 90 kun",
+      "npsValue": "{index, number, ::sign-except-zero} ({count, plural, other {# ta javob}})",
+      "npsNone": "Javoblar yõq",
+      "sla": {
+        "firstResponse": "Birinçi javob õz vaqtida, {days} kun",
+        "resolution": "Hal qiliş õz vaqtida, {days} kun",
+        "csat": "Murojaatlar bahosi, {days} kun",
+        "share": "{percent, number}%, buzilişlar: {breached}",
+        "csatValue": "5 dan {average, number}, baholar: {count}",
+        "none": "Hozirça ma'lumot yõq",
+        "export": "90 kunlik murojaatlarni muddatlari bilan yuklab oliş (CSV)"
+      },
+      "health": {
+        "title": "{days} kun içida mijoz",
+        "summary": "Murojaatlar {created}, şoşilinç {urgent}, past baholar {low}, qayta oçilgan {reopened}",
+        "ok": "E'tibor kerakligi belgilari yõq"
+      },
       "billing": {
         "title": "Smartup litsenziyasi",
         "hint": "Smartup billingidagi mijoz õrnatmasining surati. Portal toifasi va şartnoma sanasini õzgartirmaydi.",
@@ -1937,7 +1969,8 @@
           "problem": "Ma'lum muammo",
           "known_problem": "Ma'lum muammo",
           "announcement": "E'lon",
-          "call": "Qõnğiroq"
+          "call": "Qõnğiroq",
+          "nps_response": "NPS javobi"
         },
         "actionGroups": {
           "tickets": "Murojaatlar",
@@ -2078,7 +2111,8 @@
           "sla": {
             "policy_changed": "SLA muddatlari õzgartirildi",
             "calendar_changed": "Qõllab-quvvatlaş iş jadvali õzgartirildi",
-            "holidays_changed": "Bayram kunlari õzgartirildi"
+            "holidays_changed": "Bayram kunlari õzgartirildi",
+            "category_policy_changed": "Mijoz toifasi SLA muddatlari õzgartirildi"
           },
           "playbook": {
             "saved": "Birinçi liniya yõriqnomasi saqlandi"
@@ -2204,7 +2238,8 @@
             "draft_rejected": "Ma'lum muammo qoralamasi rad etildi",
             "broadcast_confirmed": "Ma'lum muammo bõyiça tarqatma tasdiqlandi",
             "broadcast_partial": "Ma'lum muammo bõyiça tarqatma qisman yetkazildi",
-            "translations_outdated": "Muammoning qabul qilingan tarjimalari kõrsatilmaydi: asl matn õzgardi"
+            "translations_outdated": "Muammoning qabul qilingan tarjimalari kõrsatilmaydi: asl matn õzgardi",
+            "outage_saved": "Xizmatdagi uziliş ma'lumotlari õzgartirildi"
           },
           "announcement": {
             "saved": "E'lon saqlandi",
@@ -2353,6 +2388,12 @@
             "transcript_requested": "Matnga aylantiriş sõraldi",
             "transcript_read": "Ovoz matni oçildi"
           },
+          "nps": {
+            "reviewed": "NPS javobi tahlili eslatmasi yozildi"
+          },
+          "qa": {
+            "reviewed": "Xodim javoblari çek-list bõyiça tekşirildi"
+          },
           "hrm": {
             "linked": "Xodim Verifixga boğlandi",
             "unlinked": "Xodimning Verifix bilan boğlanişi olindi",
@@ -2492,7 +2533,8 @@
           "pickup": "\"Işga oliş\" muddati saqlandi",
           "timings": "Eslatma muddatlari saqlandi",
           "sales": "Sotuvning birinçi javob muddati saqlandi",
-          "waitGame": "Mini-õyin sozlamasi saqlandi"
+          "waitGame": "Mini-õyin sozlamasi saqlandi",
+          "category": "Toifa muddatlari saqlandi"
         },
         "errors": {
           "forbidden": "Muddatlarni faqat administrator õzgartira oladi",
@@ -2548,6 +2590,16 @@
           "seconds": "Javobsiz neça soniyadan keyin taklif qiliş",
           "secondsHint": "{min} dan {max} soniyagaça. Odatiy qiymat {value}.",
           "save": "Saqlaş"
+        },
+        "categories": {
+          "title": "Mijoz toifasi bõyiça muddatlar",
+          "hint": "A-D toifadagi taşkilotlar uçun umumiy muddatlar õrniga birinçi javob va hal qiliş muddatlarini alohida belgilaş mumkin. Ustuvorlikning bõş maydonlari umumiy muddatni bildiradi (u kulrang kõrsatilgan). Hisoblaş rejimi va iş vaqti umumiy. Yangi qiymatlar yangi hisoblarga ta'sir qiladi: oçiq murojaat muddatlari uning keyingi hodisasida õzgaradi.",
+          "category": "{category} toifa",
+          "first": "Birinçi javob, daqiqa",
+          "unit": "Hal qiliş",
+          "own": "Toifaning õz muddati",
+          "inherits": "Umumiy muddat",
+          "save": "{category} toifani saqlaş"
         }
       },
       "templates": {
@@ -5351,7 +5403,8 @@
         "low_ratings": "Past baholar",
         "requests": "Davr murojaatlari",
         "channels": "Kanallar",
-        "truncated": "Birinçi {count} ta qator kõrsatildi, davrda ular kõproq. Davrni qisqartiring."
+        "truncated": "Birinçi {count} ta qator kõrsatildi, davrda ular kõproq. Davrni qisqartiring.",
+        "nps": "NPS javoblari"
       },
       "csv": {
         "columns": {
@@ -5391,6 +5444,10 @@
           "paidMessages": "Pullik xabarlar",
           "costUsd": "Xarajatlar, AQŞ dollari",
           "tickets": "Murojaatlar",
+          "answered": "Javob vaqti",
+          "category": "Toifa",
+          "user": "Iştirokçi",
+          "group": "Guruh",
           "staff": "Xodim",
           "staffRole": "Rol",
           "assigned": "Murojaatlar",
@@ -5565,6 +5622,9 @@
         "ai": "AI va Tez",
         "knowledge": "Bilimlar bazasi",
         "pilot": "Pilot",
+        "nps": "NPS",
+        "quality": "Javoblar sifati",
+        "clients": "Mijozlar",
         "staff": "Xodimlar",
         "trend": "Dinamika"
       },
@@ -5582,6 +5642,169 @@
         "resolutionBreached": "Hal qiliş buzilgan",
         "unknownStaff": "Xodim",
         "noAssignee": "Ijroçisiz"
+      },
+      "nps": {
+        "title": "NPS: Smartup'ni tavsiya qilişga tayyorlik",
+        "hint": "Mijozlar kabinetda 0-10 şkalada 90 kunda bir martadan kõp bõlmagan holda javob beradi. 9-10 tarafdorlar, 7-8 betaraflar, 0-6 tanqidçilar. NPS indeksi tarafdorlar uluşidan tanqidçilar uluşi ayirmasiga teng, -100 dan 100 gaça. Davrda berilgan javoblar hisobga olinadi.",
+        "index": "NPS indeksi",
+        "answers": "{count, plural, other {# ta javob}}",
+        "groups": {
+          "promoter": "Tarafdorlar (9-10)",
+          "passive": "Betaraflar (7-8)",
+          "detractor": "Tanqidçilar (0-6)"
+        },
+        "answered": "Javob berganlar uluşi",
+        "asked": "Sõralgan {asked}: javob bergan {answered}, keyinga qoldirgan {postponed}, õtkazib yuborgan {skipped}",
+        "capped": "Davrning oxirgi {count} ta javobi bõyiça hisoblandi.",
+        "distribution": "Baholar taqsimoti",
+        "score": "Baho",
+        "count": "Javoblar",
+        "slices": "Oylar va mijoz toifalari bõyiça",
+        "slice": "Kesim",
+        "category": "{category} toifa",
+        "noCategory": "Toifasiz",
+        "detractors": "Tanqidçilar",
+        "detractorsHint": "0-6 baholi javoblar, yangilari birinçi. Customer Care va administrator tahlil eslatmasini yozadi: nima aniqlandi va nima qilindi. Mijoz eslatmani kõrmaydi.",
+        "noDetractors": "Davrda tanqidçilar javoblari yõq.",
+        "when": "Qaçon",
+        "org": "Taşkilot",
+        "comment": "Mijoz izohi",
+        "noComment": "Izohsiz",
+        "noteLabel": "Tahlil eslatmasi: {org}",
+        "exportHint": "Davr javoblari: taşkilot, iştirokçi, baho, izoh va tahlil bilan. Har bir yuklab oliş audit jurnaliga yoziladi; soatiga 20 tadan kõp emas.",
+        "groupCodes": {
+          "promoter": "tarafdor",
+          "passive": "betaraf",
+          "detractor": "tanqidçi"
+        },
+        "survey": {
+          "on": "Mijoz kabinetidagi sõrovnoma yoqilgan.",
+          "off": "Mijoz kabinetidagi sõrovnoma õçirilgan: Smartupda õz NPS sõrovnomasi bor, u bilan soliştirgandan keyin yoqing.",
+          "enable": "Sõrovnomani yoqiş",
+          "disable": "Sõrovnomani õçiriş"
+        }
+      },
+      "outages": {
+        "title": "Xizmatdagi uzilişlar",
+        "count": "Uzilişlar",
+        "open": "Tiklanmagan",
+        "downtime": "Turib qoliş",
+        "toDetect": "Aniqlaşgaça, õrtaça",
+        "toRestore": "Tiklaşgaça, õrtaça",
+        "affected": "Murojaatlar {tickets}, taşkilotlar {orgs}",
+        "minutes": "{minutes, number} daq",
+        "problem": "Uziliş",
+        "severity": "Muhimlik",
+        "started": "Boşlanişi",
+        "duration": "Turib qoliş",
+        "tickets": "Murojaatlar",
+        "empty": "Davrda uzilişlar yõq",
+        "going": "davom etmoqda",
+        "bySeverity": "SEV1: {sev1}, SEV2: {sev2}, SEV3: {sev3}"
+      },
+      "qa": {
+        "title": "Javoblarni çek-list bõyiça tekşiriş",
+        "hint": "Rahbar hal qilingan murojaatlarda xodimning mijozga javoblarini beş band bõyiça tekşiradi: 0 yõq, 1 qisman, 2 ha. Natija: bandlar yiğindisi x 10, 0 dan 100% gaça. Jiddiy xato (mijozga notõğri ma'lumot, xavfsizlik buzilişi) natijani 0 qiladi. Tanlovga davrdagi xodim mijozga yozgan murojaatlar olinadi: avval mijoz 1-3 baho berganlari, keyin tasodifiylari, har bir xodimga 5 tagaça. Bu reyting yoki KPI emas.",
+        "hintOwn": "Bu yerda mijozlarga javoblaringiz tekşiruvlari: rahbar ularni beş band bõyiça baholaydi, 0 yõq, 1 qisman, 2 ha. Natija: bandlar yiğindisi x 10, 0 dan 100% gaça. Jiddiy xato natijani 0 qiladi.",
+        "sample": "Tekşirişga",
+        "sampleHint": "Davrdagi tekşirilmagan hal qilingan va yopilgan murojaatlar: avval mijoz bahosi pastlari.",
+        "noSample": "Davrda tekşiriladigan murojaat yõq.",
+        "ticket": "Murojaat",
+        "agent": "Xodim",
+        "csat": "Mijoz bahosi",
+        "replies": "Javoblar",
+        "resolved": "Hal qilindi",
+        "action": "Amal",
+        "review": "Tekşiriş",
+        "reviewTicket": "{number} murojaatda {name} javoblarini tekşiriş",
+        "agents": "Xodimlar bõyiça xulosa",
+        "own": "Sizning xulosangiz",
+        "agentsHint": "Davr tekşiruvlari bõyiça. Bandlar eng yuqori balldan foizda. Xodimlar ism bõyiça, reytingsiz.",
+        "noReviews": "Davrda tekşiruv yõq.",
+        "count": "Tekşiruvlar",
+        "average": "Õrtaça natija",
+        "critical": "Jiddiy",
+        "reviews": "Tekşiruvlar",
+        "when": "Qaçon",
+        "by": "Tekşirdi: {name}",
+        "score": "Natija",
+        "criticalMark": "Jiddiy xato",
+        "comment": "Izoh",
+        "noComment": "Izohsiz",
+        "edit": "Õzgartiriş",
+        "editTicket": "{number} murojaatda {name} javoblari tekşiruvini õzgartiriş",
+        "capped": "Davrning oxirgi 300 ta tekşiruvi kõrsatilgan.",
+        "saved": "Tekşiruv saqlandi.",
+        "formTitle": "Javoblarni tekşiriş",
+        "formAgent": "Xodim javoblari: {name}",
+        "formReviewed": "Allaqaçon tekşirilgan: {name}, {date}. Qayta saqlaş tekşiruvni almaştiradi.",
+        "formReplies": "Mijozga javoblar ({count})",
+        "checklist": "Çek-list",
+        "points": {
+          "0": "Yõq",
+          "1": "Qisman",
+          "2": "Ha"
+        },
+        "criteria": {
+          "understood": {
+            "label": "Savolni tuşundi",
+            "short": "Savol",
+            "hint": "Mijozga nima kerakligini aniqladi, yetişmaganini sõradi."
+          },
+          "correct": {
+            "label": "Tõğri yeçim",
+            "short": "Yeçim",
+            "hint": "Javob tõğri va tõliq, mijoz qayta sõramadi."
+          },
+          "clarity": {
+            "label": "Tuşunarli yozilgan",
+            "short": "Aniqlik",
+            "hint": "Bosqiçma-bosqiç, içki jargonsiz, kerakli havolalar bilan."
+          },
+          "tone": {
+            "label": "Ohang va xuşmuomalalik",
+            "short": "Ohang",
+            "hint": "Xuşmuomala, xotirjam, Smartup ovozida."
+          },
+          "process": {
+            "label": "Jarayonga rioya qilindi",
+            "short": "Jarayon",
+            "hint": "Tõğri holat va modul, yeçim yoki maqolaga havola, muddatlar saqlandi."
+          }
+        },
+        "criticalLabel": "Jiddiy xato",
+        "criticalHint": "Mijozga notõğri ma'lumot, xavfsizlik yoki kiriş huquqi buzilişi. Natija 0% bõladi.",
+        "commentLabel": "Xodim uçun izoh",
+        "save": "Tekşiruvni saqlaş",
+        "cancel": "Rõyxatga qaytiş",
+        "errors": {
+          "forbidden": "Customer Care va administrator tekşiradi, õz javoblaringizni tekşirib bõlmaydi.",
+          "invalid_input": "Tekşiruv saqlanmadi: murojaat hali hal qilinmagan yoki bandlar notõğri.",
+          "not_found": "Murojaat yoki xodim javoblari topilmadi."
+        }
+      },
+      "clients": {
+        "title": "E'tibor kerak bõlgan mijozlar",
+        "hint": "Oxirgi {days} kunda murojaati va oxirgi {npsDays} kunda NPS javobi bor taşkilotlar. Belgilar ma'lumotlardan hisoblanadi: kamida {low} ta past baho (1-3), NPS tanqidçisi (0-6), kamida {reopened} ta qayta oçilgan murojaat, birinçi javob va hal qiliş muddatlarining {percent}% dan kõpi buzilgan (kamida {min} ta yakunlangan muddatda). Mijozga yorliq qõyilmaydi. Sahifa davri bu yerda amal qilmaydi.",
+        "attention": "{count, plural, =0 {Belgili taşkilot yõq} other {Belgili # ta taşkilot}}",
+        "none": "Hozir heç bir taşkilotda belgi yõq.",
+        "org": "Taşkilot",
+        "flags": "Belgilar",
+        "created": "Murojaatlar",
+        "urgent": "{count, plural, other {# ta şoşilinç}}",
+        "low": "Past baholar",
+        "reopened": "Qayta oçilgan",
+        "breaches": "Buzilgan muddatlar",
+        "detractors": "NPS tanqidçilari",
+        "noNps": "Javob yõq",
+        "npsValue": "{answers} dan {detractors}",
+        "capped": "Belgili dastlabki {count} ta taşkilot kõrsatilgan.",
+        "flag": {
+          "low_ratings": "Past baholar",
+          "nps_detractor": "NPS tanqidçisi",
+          "reopened": "Qayta oçadi",
+          "sla_breaches": "Muddat buzilişi"
+        }
       },
       "staff": {
         "title": {
@@ -6241,7 +6464,8 @@
         "label": "Muammo bõlimlari",
         "description": "Tavsif",
         "tickets": "Murojaatlar {count}",
-        "updates": "Yangilanişlar {count}"
+        "updates": "Yangilanişlar {count}",
+        "outage": "Xizmatdagi uziliş"
       },
       "info": {
         "title": "Ma'lumotlar",
@@ -6352,7 +6576,11 @@
         "dev_status": "Vazifa holati saqlandi",
         "draft_accepted": "Qoralama qabul qilindi",
         "proposals_linked": "Taklif qilingan murojaatlar kõrib çiqildi",
-        "draft_rejected": "Qoralama rad etildi"
+        "draft_rejected": "Qoralama rad etildi",
+        "outage_saved": "Uziliş haqidagi ma'lumotlar saqlandi",
+        "outage_ended": "Tiklaş belgilandi, uziliş haqidagi e'lonlar tugatildi",
+        "outage_active": "Tiklaş belgilandi. Uziliş haqidagi e'lonlar hali kõrsatilmoqda: ularni \"E'lonlar\" bõlimida tugating",
+        "outage_announced": "Uziliş haqidagi e'lon saqlandi"
       },
       "broadcast": {
         "title": "Hammaga yangilaniş yoziş",
@@ -6421,6 +6649,48 @@
         "create": "Ma'lum muammo yaratiş",
         "titleLabel": "Içki nom",
         "defaultTitle": "{signature} xatosining keskin oşişi"
+      },
+      "outage": {
+        "label": "Uziliş",
+        "labelSeverity": "Uziliş {severity}",
+        "hint": "Xizmatdagi uziliş ma'lum muammo sifatida yuritiladi: murojaatlar xuddi şunday boğlanadi va xabarnoma oladi. Bu yerda tur, muhimlik, serverlar, uziliş vaqtlari va uzilişdan keyingi tahlil. Mijoz bu maydonlarni kõrmaydi. Vaqt Toşkent bõyiça.",
+        "kind": "Tur",
+        "kinds": {
+          "bug": "Mahsulot xatosi",
+          "outage": "Xizmatdagi uziliş"
+        },
+        "severity": "Uziliş muhimligi",
+        "severityNone": "Kõrsatilmagan",
+        "severities": {
+          "sev1": "SEV1: Smartup işlamayapti",
+          "sev2": "SEV2: muhim qism işlamayapti",
+          "sev3": "SEV3: qisman uziliş"
+        },
+        "servers": "Ta'sirlangan serverlar",
+        "serversHint": "Heç narsa belgilanmagan: barça serverlar yoki hozirça noma'lum.",
+        "allServers": "Barça serverlar",
+        "startedOn": "Uziliş boşlandi",
+        "detectedOn": "Qõllab-quvvatlaş aniqladi",
+        "restoredOn": "Xizmat tiklandi",
+        "restoredHint": "Tiklaş belgilanganda uziliş haqidagi e'lonlar tugaydi. Natijani mijozlarga \"Yangilanişlar\" yorliğidagi xabarnoma bilan yetkazing.",
+        "postmortem": "Uzilişdan keyingi tahlil",
+        "postmortemHint": "Sabab, nima qilindi, nima õzgaradi. Içki matn.",
+        "save": "Saqlaş",
+        "none": "yõq",
+        "announcements": {
+          "title": "Uziliş haqidagi e'lonlar",
+          "none": "Uziliş haqida hozirça e'lon yõq.",
+          "active": "Kõrsatilmoqda",
+          "inactive": "Kõrsatilmayapti",
+          "manage": "Barça e'lonlar",
+          "audience": "Kimga kõrsatiş",
+          "titleField": "Mijozlar uçun sarlavha",
+          "body": "Mijozlar uçun matn",
+          "endsOn": "Qaçongaça kõrsatiş",
+          "create": "E'lonni saqlaş",
+          "defaultTitle": "Smartup işida uziliş",
+          "defaultBody": "Uziliş haqida bilamiz va tiklaş ustida işlayapmiz. Hammasi işlaganda xabar beramiz."
+        }
       }
     },
     "announcements": {
@@ -9041,7 +9311,8 @@
       "problemUpdate": "{problem} ma'lum muammo bõyiça yangilaniş.",
       "problemClosed": "{problem} ma'lum muammo tuzatildi. Murojaat hal qilindi.",
       "tezKnownProblem": "Tez: bu ma'lum muammo {problem}. Murojaat xodimda.",
-      "tezOutage": "Tez: hozir nosozlik bor. Murojaat xodimda."
+      "tezOutage": "Tez: hozir nosozlik bor. Murojaat xodimda.",
+      "ratePrompt": "Yeçimni 1 dan 5 gaça baholang:"
     },
     "oncallP1": "P1: yangi şoşilinç murojaat SUP-{number}",
     "oncallP1Org": "P1: yangi şoşilinç murojaat SUP-{number}, {org}",
@@ -9081,7 +9352,19 @@
       "already": "Allaqaçon hisobga olingan.",
       "invalid": "Tugma endi işlamaydi. Murojaatni portalda oçing."
     },
-    "linkedStaff": "Tayyor: Telegram {name} xodim hisobiga boğlandi. Mijozlarning şaxsiy yozişmalaridagi xabarlarni şu yerga uzating. Agar boğlagan siz bõlmasangiz, «Uziş» tugmasini bosing."
+    "linkedStaff": "Tayyor: Telegram {name} xodim hisobiga boğlandi. Mijozlarning şaxsiy yozişmalaridagi xabarlarni şu yerga uzating. Agar boğlagan siz bõlmasangiz, «Uziş» tugmasini bosing.",
+    "csat": {
+      "thanks": "Bahoyingiz uçun rahmat: 5 dan {score}.",
+      "reasonPrompt": "Nima notõğri bõldi?",
+      "reasons": {
+        "slow": "Javobni uzoq kutdim",
+        "not_solved": "Muammo hal bõlmadi",
+        "unclear": "Javob tuşunarsiz",
+        "other": "Boşqa"
+      },
+      "already": "Baho allaqaçon qõyilgan.",
+      "invalid": "Bu tugma endi işlamaydi. Murojaatni portalda baholang."
+    }
   },
   "dev": {
     "title": "Komponentlar vitrinasi",

@@ -22,7 +22,7 @@ export function isIdentityEvent(ev: InboundEvent): boolean {
   if (ev.kind === 'command') return (ev.command?.name === 'start' && Boolean(ev.command.arg)) || IDENTITY_COMMANDS.has(ev.command?.name ?? '');
   if (ev.kind === 'button') {
     const data = ev.button?.data ?? '';
-    return IDENTITY_BUTTONS.has(data) || data.startsWith('lang:') || data.startsWith('tz:');
+    return IDENTITY_BUTTONS.has(data) || data.startsWith('lang:') || data.startsWith('tz:') || data.startsWith('cs:');
   }
   return false;
 }

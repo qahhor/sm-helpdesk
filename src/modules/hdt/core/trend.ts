@@ -2,7 +2,7 @@ import 'server-only';
 import { and, gte, lt, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { tickets } from '../schema';
-import { counters, inPeriod, noProblem, ofLine, type Range, RESOLVED } from './metrics';
+import { counters, inPeriod, noProblem, ofLine, ofOrg, type Range, RESOLVED } from './metrics';
 
 // Модуль hdt, слой core: динамика и нагрузка (план INT1, шаг INT1-4, решение 0435). Те же определения, что у сводки
 // (core/metrics.ts): обращения периода по дате создания, "решено" и сроки так же. Корзины по дню или неделе в поясе
@@ -55,7 +55,7 @@ export async function trendResolvedTx(tx: Tx, range: Range, unit: TrendUnit, tim
   return tx
     .select({ bucket, resolved: sql<number>`count(*)::int` })
     .from(tickets)
-    .where(and(RESOLVED, gte(tickets.resolvedOn, range.from), lt(tickets.resolvedOn, range.to), noProblem(range), ofLine(range)))
+    .where(and(RESOLVED, gte(tickets.resolvedOn, range.from), lt(tickets.resolvedOn, range.to), noProblem(range), ofLine(range), ofOrg(range)))
     .groupBy(sql`1`);
 }
 
@@ -75,6 +75,7 @@ export async function trendOpenTx(tx: Tx, range: Range, unit: TrendUnit, timeZon
         and (t.resolved_on is null or t.resolved_on >= least((g + ${`1 ${unit}`}::interval) at time zone ${timeZone}, ${range.to.toISOString()}::timestamptz))
         ${problem}
         ${line}
+        ${range.orgId ? sql`and t.org_id = ${range.orgId}::uuid` : sql``}
     ) as open
     from generate_series(
       date_trunc(${unit}, ${range.from.toISOString()}::timestamptz at time zone ${timeZone}),

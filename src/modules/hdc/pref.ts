@@ -172,6 +172,8 @@ export const AUDIT_ACTIONS = [
   'template.saved',
   // Сроки SLA и рабочий календарь (веха M3).
   'sla.policy_changed',
+  // Сроки по категории клиента (план SQ1, решение 0424).
+  'sla.category_policy_changed',
   'sla.calendar_changed',
   'sla.holidays_changed',
   // Теги обращений (веха M8): справочник и постановка на обращение.
@@ -212,6 +214,10 @@ export const AUDIT_ACTIONS = [
   // Показатели (веха M8): выгрузка CSV и заметка руководителя о разборе низкой оценки.
   'metrics.exported',
   'ticket.csat_reviewed',
+  // Опрос NPS (план SQ1, решение 0421): заметка о разборе ответа критика.
+  'nps.reviewed',
+  // Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425).
+  'qa.reviewed',
   // AI-помощник (веха M5b): передача сотруднику, кнопки клиента под ответом помощника.
   'ticket.ai_handoff',
   'ticket.ai_feedback',
@@ -264,6 +270,7 @@ export const AUDIT_ACTIONS = [
   'problem.created',
   'problem.updated',
   'problem.status_changed',
+  'problem.outage_saved',
   'problem.shown_changed',
   'problem.signature_added',
   'problem.signature_removed',
@@ -461,6 +468,7 @@ export const AUDIT_OBJECT_TYPES = [
   'kb_reusable_block', 'kb_media', 'kb_gap', 'kb_glossary_term', 'kb_export', 'kb_import', 'kb_import_item', 'kb_release',
   'idea', 'idea_attachment', 'idea_comment', 'idea_cycle',
   'problem', 'known_problem', 'announcement',
+  'nps_response',
 ] as const;
 
 export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];

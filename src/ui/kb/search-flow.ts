@@ -1,5 +1,5 @@
 import type { Locale } from '@/i18n/locales';
-import { type KbCard, type KbZone, readAnswerPayload, readAskPayload, readSearchPayload } from './search-client';
+import { type KbCard, type KbSearchPayload, type KbZone, readAnswerPayload, readAskPayload, readSearchPayload } from './search-client';
 import type { AnswerCardData } from './AnswerCard';
 
 // Ход страницы поиска справки (веха K4, поток Д, задача 13; решение 0238): GET /api/kb/search, при найденных статьях
@@ -14,8 +14,11 @@ export type FlowResults = { state: 'failed' } | { state: 'done'; articles: KbCar
 /** none: вопрос не задавался (статей нет); waiting: ответ готовится; missing: ответа нет; answered: готов. */
 export type FlowAnswer = { state: 'none' } | { state: 'waiting' } | { state: 'missing' } | { state: 'answered'; data: AnswerCardData; answerId: string; pollToken: string };
 
-/** site: отдельная справка (EXT1-4d, решение 0347): поиск и ответ только в ней. */
-export type FlowInput = { q: string; locale: Locale; zone: KbZone; credentials: RequestCredentials; botToken: (() => Promise<string | null>) | null; site?: string };
+/**
+ * site: отдельная справка (EXT1-4d, решение 0347): поиск и ответ только в ней. known: выдача, которую уже нарисовал
+ * сервер (решение 0470); поиск тогда не запрашивается ещё раз.
+ */
+export type FlowInput = { q: string; locale: Locale; zone: KbZone; credentials: RequestCredentials; botToken: (() => Promise<string | null>) | null; site?: string; known?: KbSearchPayload };
 export type FlowEnv = { fetch: typeof fetch; signal: AbortSignal };
 
 const json = { 'content-type': 'application/json' };
@@ -39,8 +42,11 @@ export async function searchFlow(input: FlowInput, env: FlowEnv, report: (result
   };
   let done: FlowResults | null = null;
   try {
-    const response = await env.fetch(`/api/kb/search?${new URLSearchParams({ q, locale, zone, ...site })}`, { credentials, signal: env.signal });
-    const found = response.ok ? readSearchPayload(await response.json()) : null;
+    let found = input.known ?? null;
+    if (!found) {
+      const response = await env.fetch(`/api/kb/search?${new URLSearchParams({ q, locale, zone, ...site })}`, { credentials, signal: env.signal });
+      found = response.ok ? readSearchPayload(await response.json()) : null;
+    }
     if (!found) return emit({ state: 'failed' }, { state: 'none' });
     done = { state: 'done', articles: found.articles, logId: found.logId };
     // Ничего не найдено: ответа быть не может, модель не спрашивается (KB-47).

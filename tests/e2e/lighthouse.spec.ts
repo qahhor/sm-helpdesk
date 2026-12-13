@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { type BrowserContext, chromium, expect, type Page, test } from '@playwright/test';
 import { lighthouseConfig } from '../../scripts/lighthouse-assertions.mjs';
 import { signInAs } from './helpers/client';
+import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
 import { indexed, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { createClientTicket } from './helpers/tickets';
@@ -169,6 +170,11 @@ test('замер Lighthouse страниц клиента и рабочего м
   // Страница поиска меряется с найденной статьёй, как её видит читатель (решение 0470): статьи тестов кладутся строками
   // базы, индекс поиска строит задача kb.index. Без неё выдача то пустая, то нет, смотря успел ли фоновый процесс.
   await indexed(help);
+  // Ответ AI на странице поиска приходит после загрузки, когда модель ответит (секунды), и по определению Lighthouse
+  // стал бы главным содержимым. Загрузка страницы меряется без него, как сейчас на стенде; браузерные тесты справки
+  // оставляют kb.answer_enabled включённым, поэтому настройка ставится явно и возвращается после замера (решение 0470).
+  const answerSetting = await dbRows<{ value: unknown }>(`select value from hdc_settings where code = 'kb.answer_enabled'`);
+  await dbRows(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'false'::jsonb) on conflict (code) do update set value = excluded.value`);
   const clientContext = await browser.newContext();
   const agentContext = await browser.newContext();
   const clientPage = await clientContext.newPage();
@@ -210,6 +216,8 @@ test('замер Lighthouse страниц клиента и рабочего м
     });
     await clientContext.close();
     await agentContext.close();
+    if (answerSetting[0]) await dbRows(`update hdc_settings set value = $1::jsonb where code = 'kb.answer_enabled'`, [JSON.stringify(answerSetting[0].value)]);
+    else await dbRows(`delete from hdc_settings where code = 'kb.answer_enabled'`);
   }
   if (measureError) {
     // Неполные сырые отчёты с кукой не остаются на диске.

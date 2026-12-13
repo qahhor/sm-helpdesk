@@ -15,7 +15,7 @@ import { cn } from '@/ui/cn';
 import { TezTip } from '@/ui/components/TezTip';
 import { ANSWER_BODY_CLASS, ANSWER_CARD_CLASS, ANSWER_PAD, AnswerCard, type AnswerCardLabels, AnswerHead } from './AnswerCard';
 import { useBotToken } from './bot-token';
-import { KB_QUERY_MIN, type KbCard, type KbZone, newTicketPath, signInTicketPath } from './search-client';
+import { KB_QUERY_MIN, type KbCard, type KbSearchPayload, type KbZone, newTicketPath, signInTicketPath } from './search-client';
 import { type FlowAnswer, type FlowResults, searchFlow } from './search-flow';
 import { TezThinking } from './TezThinking';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
@@ -287,12 +287,23 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
   );
 }
 
-export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embedded }: { zone: KbZone; locale: Locale; timeZone?: string; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean }) {
+/** Состояние страницы по выдаче, которую нарисовал сервер (решение 0470): ответа без статей нет, "не будет" сразу строкой. */
+function initialRun(initial: { q: string; results: KbSearchPayload }): Run {
+  const { articles, logId, answer } = initial.results;
+  return { q: initial.q, results: { state: 'done', articles, logId }, answer: { state: articles.length === 0 ? 'none' : answer ? 'waiting' : 'missing' } };
+}
+
+/**
+ * initial: выдача, нарисованная сервером в первом ответе (открытая справка, решение 0470). Пока запрос в адресе тот же,
+ * страница показывает её сразу и спрашивает только ответ AI; новый запрос ищется из браузера, как раньше.
+ */
+export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embedded, initial }: { zone: KbZone; locale: Locale; timeZone?: string; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean; initial?: { q: string; results: KbSearchPayload } }) {
   const params = useSearchParams();
   const q = (params.get('q') ?? '').trim();
   // Отдельная справка (EXT1-4d): ?site= на странице поиска открытой справки.
   const site = zone === 'site' ? (params.get('site') ?? undefined) : undefined;
-  const [run, setRun] = useState<Run>({ q: '', results: { state: 'idle' }, answer: { state: 'none' } });
+  const known = initial && initial.q === q ? initial.results : undefined;
+  const [run, setRun] = useState<Run>(() => (initial ? initialRun(initial) : { q: '', results: { state: 'idle' }, answer: { state: 'none' } }));
   const [rating, setRating] = useState<{ answerId: string; state: RatingState; helpful: boolean } | null>(null);
   const credentials: RequestCredentials = zone === 'site' ? 'omit' : 'same-origin';
   const { request: botToken, setSlot: botSlot } = useBotToken(zone === 'site' ? botSiteKey : undefined, locale);
@@ -312,11 +323,13 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
     if (q.length < KB_QUERY_MIN) return;
     // Уход со страницы и новый запрос отменяют ход: запросы обрываются, опрос останавливается (находка U-I3).
     const controller = new AbortController();
-    void searchFlow({ q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null, ...(site ? { site } : {}) }, { fetch: window.fetch.bind(window), signal: controller.signal }, (results, answer) =>
-      setRun({ q, results, answer }),
+    void searchFlow(
+      { q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null, ...(site ? { site } : {}), ...(known ? { known } : {}) },
+      { fetch: window.fetch.bind(window), signal: controller.signal },
+      (results, answer) => setRun({ q, results, answer }),
     );
     return () => controller.abort();
-  }, [q, locale, zone, credentials, botSiteKey, botToken, site]);
+  }, [q, locale, zone, credentials, botSiteKey, botToken, site, known]);
 
   /** "Ответ помог?": одна оценка на ответ по токену опроса, ветка answer маршрута POST /api/kb/feedback. */
   const rate = async (helpful: boolean) => {

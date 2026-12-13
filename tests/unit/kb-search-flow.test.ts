@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { readSearchPayload } from '@/ui/kb/search-client';
 import { POLL_MS, searchFlow, type FlowAnswer, type FlowResults } from '@/ui/kb/search-flow';
 
 // Ход страницы поиска справки (веха K4, поток Д; проход исправлений K3 и K4, находка U-I3): поиск, вопрос, опрос ответа.
@@ -91,4 +92,28 @@ test('answers on or an older route without the flag: waiting first, as before', 
     await searchFlow(input, { fetch: impl, signal: new AbortController().signal }, (results, answer) => states.push(`${results.state}/${answer.state}`));
     expect(states, String(flag)).toEqual(['done/waiting', 'done/missing']);
   }
+});
+
+// Решение 0470: выдачу открытой справки рисует сервер в первом ответе. Ход страницы получает её готовой (known) и не
+// запрашивает поиск ещё раз: сразу вопрос модели или "ответа нет".
+test('results drawn by the server: no second search request, the answer flow goes on from them', async () => {
+  const calls: string[] = [];
+  const impl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(`${init?.method ?? 'GET'} ${String(url).split('?')[0]}`);
+    if (init?.method === 'POST') return Response.json({ status: 'no_answer', articles: [] });
+    return Response.json({ status: 'pending' });
+  }) as typeof fetch;
+  const on: string[] = [];
+  await searchFlow({ ...input, known: readSearchPayload({ articles: [article], logId: null, answer: true })! }, { fetch: impl, signal: new AbortController().signal }, (r, a) => on.push(`${r.state}/${a.state}`));
+  expect(on).toEqual(['done/waiting', 'done/missing']);
+  expect(calls).toEqual(['POST /api/kb/answer']);
+
+  calls.length = 0;
+  const off: string[] = [];
+  await searchFlow({ ...input, known: readSearchPayload({ articles: [article], logId: null, answer: false })! }, { fetch: impl, signal: new AbortController().signal }, (r, a) => off.push(`${r.state}/${a.state}`));
+  expect(off).toEqual(['done/missing']);
+  const none: string[] = [];
+  await searchFlow({ ...input, known: readSearchPayload({ articles: [], logId: null, answer: false })! }, { fetch: impl, signal: new AbortController().signal }, (r, a) => none.push(`${r.state}/${a.state}`));
+  expect(none).toEqual(['done/none']);
+  expect(calls).toEqual([]);
 });

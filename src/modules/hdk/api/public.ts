@@ -1,5 +1,6 @@
 import 'server-only';
 import { listReleaseInput, releaseInput, releaseDetailTx, releaseListTx } from '../core/release-reader';
+import { headers } from 'next/headers';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
@@ -30,6 +31,7 @@ import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
 import { type AnswerDeps, type AnswerView, type AskResult, answerAvailable, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, rateAnswer, readAs } from './answer';
 import { KB_SEARCH_LIMIT_MAX, KB_SEARCH_QUERY_MAX, type KbSearchResult, type KbTitleSuggestion, searchKbAs, suggestTitlesAs } from './kb-search';
+import { type KbSearchPayloadJson, visitorSearchPayload } from './kb-search-payload';
 import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api для открытых страниц (веха K0, задача 1; ТЗ KB-01, 18.10; решение 0190). Единственное место,
@@ -563,6 +565,25 @@ export async function publicSuggestTitles(input: unknown): Promise<KbTitleSugges
   const spaces = await searchScope(parsed.data.site);
   if (!spaces) return [];
   return suggestTitlesAs(VISITOR, { prefix: parsed.data.prefix, locale: parsed.data.locale, spaces });
+}
+
+export type { KbSearchPayloadJson } from './kb-search-payload';
+
+/**
+ * Выдача страницы поиска открытой справки в первом ответе сервера (решение 0470, вместо решения 0238 п. 4): та же
+ * выдача, предел частоты по адресу посетителя и строка журнала, что у GET /api/kb/search с zone=site. headers: только
+ * для адреса посетителя в счётчике; сессия и куки не читаются. null: страница ищет из браузера, как раньше.
+ */
+export function publicSearchForPage(input: { q: string; locale: string; site?: string }, requestHeaders: Headers): Promise<KbSearchPayloadJson | null> {
+  return visitorSearchPayload(input, requestHeaders, publicSearchKb, publicAnswerAvailable);
+}
+
+/**
+ * То же для страницы (public): заголовки запроса читает модуль, а не страница (правило линтера группы (public)), и
+ * берёт из них только адрес посетителя.
+ */
+export async function publicSearchPage(input: { q: string; locale: string; site?: string }): Promise<KbSearchPayloadJson | null> {
+  return publicSearchForPage(input, new Headers(await headers()));
 }
 
 // --- Веха K4, поток В, задачи 6 и 7: ответ AI посетителю (KB-14, KB-46, KB-48, K-T8; решения 10-14 плана K4; решение

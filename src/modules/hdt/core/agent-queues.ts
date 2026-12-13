@@ -43,6 +43,8 @@ export type QueueRecord = {
   aiHandoffReason: AiHandoffReason | null;
   /** Клиент попросил закрыть (решение 0317). */
   closeRequestedOn: Date | null;
+  /** Канал обращения: подпись под темой в строке очереди (план U2, шаг U2-11а). */
+  source: TicketSource;
   /** Срок уже нарушался (отметка первого ответа или решения): строка помнит это после смены приоритета (решение 0318). */
   breachedBefore: boolean;
   /** Начала сроков (slaStarts): подсветка "скоро" от того же начала, что событие правил (аудит 06.12.2026, С4). */
@@ -236,6 +238,7 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         clientWaitingSince: tickets.clientWaitingSince,
         aiHandoffReason: tickets.aiHandoffReason,
         closeRequestedOn: tickets.closeRequestedOn,
+        source: tickets.source,
         breachedBefore: sql<boolean>`(${tickets.firstResponseBreachedOn} is not null or ${tickets.resolutionBreachedOn} is not null)`,
         boundOn: tickets.boundOn,
         aiHandoffOn: tickets.aiHandoffOn,

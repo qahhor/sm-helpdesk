@@ -4161,7 +4161,8 @@
         "sla": "Muddat",
         "assignee": "Ijroçi",
         "status": "Holat",
-        "priorityShort": "P"
+        "priorityShort": "P",
+        "titleClient": "Mavzu va mijoz"
       },
       "statuses": {
         "new": "Yangi",

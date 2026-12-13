@@ -4,7 +4,7 @@ import type { ThSort } from '@/ui/components/DataTable';
 // Таблица очереди по образцу "Список" Smartup Web 3.15 (план U1, решение 6; решение 0303): состав колонок, строка
 // итогов и сортировка в заголовке. Без разметки: страница очередей собирает таблицу из DataTable.
 
-export type QueueColumn = 'select' | 'number' | 'title' | 'client' | 'priority' | 'status' | 'sla' | 'assignee';
+export type QueueColumn = 'select' | 'priority' | 'number' | 'title' | 'status' | 'sla' | 'assignee';
 
 /**
  * Состав колонок. Пустой колонки предпросмотра больше нет: предпросмотр стоит рядом только когда строка выбрана, и
@@ -12,8 +12,8 @@ export type QueueColumn = 'select' | 'number' | 'title' | 'client' | 'priority' 
  */
 export function queueColumns({ canWrite, compact }: { canWrite: boolean; compact: boolean }): QueueColumn[] {
   const columns: QueueColumn[] = compact
-    ? ['number', 'title', 'priority', 'status', 'sla']
-    : ['number', 'title', 'client', 'priority', 'status', 'sla', 'assignee'];
+    ? ['priority', 'number', 'title', 'status', 'sla']
+    : ['priority', 'number', 'title', 'status', 'sla', 'assignee'];
   return canWrite ? ['select', ...columns] : columns;
 }
 

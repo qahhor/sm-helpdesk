@@ -279,10 +279,21 @@ test('keyboard browsing of the space select does not move the solution; the move
   expect(await moves()).toBe(2);
 
   // Быстрая смена вида: побеждает последний выбор, на экране и в базе.
+  // Сохранения идут по очереди, поэтому база проверяется, когда последний отправленный запрос завершён и других в пути
+  // нет. waitForLoadState('networkidle') тут не ждёт: состояние страницы уже было достигнуто после загрузки, и проверка
+  // базы видела промежуточный "Вопрос и ответ" (полный прогон RD1 А5, 13.12.2026).
   const type = page.getByLabel('Вид статьи');
+  const saves: { type: string; done: boolean }[] = [];
+  page.on('request', (request) => {
+    const body = request.postData() ?? '';
+    const sent = /"type":"(\w+)"/.exec(body)?.[1];
+    if (request.method() !== 'POST' || !sent || !body.includes(`"number":${number},`)) return;
+    const save = { type: sent, done: false };
+    saves.push(save);
+    void request.response().then(() => (save.done = true));
+  });
   for (const label of ['Инструкция', 'Вопрос и ответ', 'Заметка о релизе', 'Инструкция']) await type.selectOption({ label });
-  await expect.poll(async () => (await dbRows<{ type: string }>(`select type from hdk_articles where number = $1`, [number]))[0]?.type).toBe('instruction');
-  await page.waitForLoadState('networkidle');
+  await expect.poll(() => saves.every((save) => save.done) && saves.at(-1)?.type).toBe('instruction');
   await expect(type).toHaveValue('instruction');
   expect((await dbRows<{ type: string }>(`select type from hdk_articles where number = $1`, [number]))[0]?.type).toBe('instruction');
 });

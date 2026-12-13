@@ -1,6 +1,7 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
 import type { ServerFormLabels } from './ServerForm';
+import type { PushFormLabels } from './PushForm';
 import type { WidgetFormLabels } from './WidgetForm';
 
 /** Подписи формы сервера на языке страницы. В режиме изменения подсказка секрета говорит, что он задан. */
@@ -62,6 +63,34 @@ export async function widgetFormLabels(): Promise<WidgetFormLabels> {
     rotateClose: w('rotateClose'),
     copy: w('copy'),
     copied: w('copied'),
+    reauth: t('reauth'),
+  };
+}
+
+/** Подписи формы push в приложении Smartup на языке страницы (план MOB1). */
+export async function pushFormLabels(): Promise<PushFormLabels> {
+  const t = await getTranslations('agent.settings.servers');
+  const p = (key: string) => t(`push.${key}`);
+  return {
+    pushUrl: p('pushUrl'),
+    pushUrlHint: p('pushUrlHint'),
+    save: p('save'),
+    saved: p('saved'),
+    secret: p('secret'),
+    secretSet: p('secretSet'),
+    secretMissing: p('secretMissing'),
+    secretShownTitle: p('secretShownTitle'),
+    secretShownText: p('secretShownText'),
+    create: p('create'),
+    rotate: p('rotate'),
+    rotateHint: p('rotateHint'),
+    rotateTitle: p('rotateTitle'),
+    rotateText: p('rotateText'),
+    rotateConfirm: p('rotateConfirm'),
+    rotateCancel: p('rotateCancel'),
+    rotateClose: p('rotateClose'),
+    copy: p('copy'),
+    copied: p('copied'),
     reauth: t('reauth'),
   };
 }

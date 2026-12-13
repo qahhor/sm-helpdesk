@@ -160,8 +160,8 @@ test('получатель падает постоянно: повтор не т
     const again = await countTx(() => runBroadcastJob(system, { broadcastId }).catch(() => 'failed'));
     expect(again.result).toBe('failed');
     expect(attempts).toBe(1);
-    // Снимок одного обращения: роли, привязки Telegram и название организации.
-    expect(again.auth).toBe(3);
+    // Снимок одного обращения: роли, привязки Telegram, учётные записи Smartup для push (план MOB1) и название организации.
+    expect(again.auth).toBe(4);
     expect(await messages(broadcastId)).toHaveLength(2);
   } finally {
     await pools.root.query(`alter table hdt_ticket_messages drop constraint b8_block`);

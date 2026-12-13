@@ -5,7 +5,7 @@ import { type BrowserContext, chromium, expect, type Page, test } from '@playwri
 import { lighthouseConfig } from '../../scripts/lighthouse-assertions.mjs';
 import { signInAs } from './helpers/client';
 import { signInStaff, staffAccount } from './helpers/staff';
-import { kbArticle, kbSection, paragraph } from './helpers/kb-reader';
+import { indexed, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { createClientTicket } from './helpers/tickets';
 
 // Lighthouse после входа (план W10-ux, задача 7; ТЗ 8.9, UX-C-16; решение 0197). Вход делает Playwright: клиент через
@@ -166,6 +166,9 @@ test('замер Lighthouse страниц клиента и рабочего м
     section: helpSection,
     blocks: [paragraph(`Смена ${mark} закрывается в разделе Касса.`), paragraph('Откройте Кассу, нажмите "Закрыть смену" и подтвердите остаток.')],
   });
+  // Страница поиска меряется с найденной статьёй, как её видит читатель (решение 0470): статьи тестов кладутся строками
+  // базы, индекс поиска строит задача kb.index. Без неё выдача то пустая, то нет, смотря успел ли фоновый процесс.
+  await indexed(help);
   const clientContext = await browser.newContext();
   const agentContext = await browser.newContext();
   const clientPage = await clientContext.newPage();

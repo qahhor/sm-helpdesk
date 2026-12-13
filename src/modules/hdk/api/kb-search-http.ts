@@ -8,7 +8,8 @@ import { HdkError } from '../error';
 import type { KbArticleHit } from '../kb-search-types';
 import { HELP_SITE_CODE_PATTERN, KB_SEARCH_ZONES } from '../pref';
 import { KB_SEARCH_QUERY_MAX, KB_SEARCH_QUERY_MIN, KB_SEARCH_RATE, KB_SUGGEST_RATE, type KbSearchResult, type KbTitleSuggestion, searchKb, suggestTitles } from './kb-search';
-import { publicSearchKb, publicSuggestTitles } from './public';
+import { answerAvailable } from './answer';
+import { publicAnswerAvailable, publicSearchKb, publicSuggestTitles } from './public';
 import { logSearch } from './search-log';
 
 // Модуль hdk, слой api: обработчик GET /api/kb/search (веха K4, поток А, задача 3; ТЗ 18.11, KB-07, KB-65; решения 5,
@@ -69,11 +70,15 @@ type Zone = Query['zone'];
 /** Вид спрашивающего для журнала: открытая справка это посетитель, кабинет и виджет клиент. */
 const actorKindOf = (zone: Zone) => (zone === 'site' ? 'public' : 'client');
 
-/** Выдача поиска браузеру и строка журнала поиска по ней. */
-async function searched(result: KbSearchResult, input: Query): Promise<Response> {
+/**
+ * Выдача поиска браузеру и строка журнала поиска по ней. answer: будет ли ответ AI (решение 0470), чтобы страница не
+ * показывала ожидание ответа, которого не будет; при пустой выдаче ответа нет и так (KB-47), настройка не читается.
+ */
+async function searched(result: KbSearchResult, input: Query, answerable: () => Promise<boolean>): Promise<Response> {
   const { articles, mode } = result;
-  const logId = await logSearch({ text: input.q, locale: input.locale, actorKind: actorKindOf(input.zone), zone: input.zone, resultsCount: articles.length });
-  return Response.json({ articles: articles.map(card), mode, logId }, { headers: NO_CACHE });
+  const answer = articles.length > 0 && (await answerable());
+  const logId = await logSearch({ text: input.q, locale: input.locale, actorKind: actorKindOf(input.zone), zone: input.zone, resultsCount: articles.length, ...(articles.length > 0 && !answer ? { aiAnswered: false as const } : {}) });
+  return Response.json({ articles: articles.map(card), mode, logId, answer }, { headers: NO_CACHE });
 }
 
 function suggested(items: KbTitleSuggestion[]): Response {
@@ -90,7 +95,7 @@ async function forClient(ctx: Pick<ClientContext, 'actor'>, input: Query, mode: 
   const over = await limited(rateKey(`kb-${mode}:user`, ctx.actor.userId), mode);
   if (over) return over;
   if (mode === 'suggest') return suggested(await suggestTitles(ctx.actor, { prefix: input.q, locale: input.locale }));
-  return searched(await searchKb(ctx.actor, { text: input.q, locale: input.locale }), input);
+  return searched(await searchKb(ctx.actor, { text: input.q, locale: input.locale }), input, () => answerAvailable(ctx.actor));
 }
 
 export type KbSearchDeps = { currentClient: () => Promise<ClientContext | null> };
@@ -108,7 +113,7 @@ export async function handleKbSearchRequest(request: Request, deps: KbSearchDeps
       if (over) return over;
       const site = input.site ? { site: input.site } : {};
       if (mode === 'suggest') return suggested(await publicSuggestTitles({ prefix: input.q, locale: input.locale, ...site }));
-      return searched(await publicSearchKb({ text: input.q, locale: input.locale, ...site }), input);
+      return searched(await publicSearchKb({ text: input.q, locale: input.locale, ...site }), input, publicAnswerAvailable);
     }
     if (input.zone === 'widget') return await withEmbedRequest(request, (ctx) => forClient(ctx, input, mode));
     // Кабинет: запрос с токеном виджета сюда не принимается, как у остальных обработчиков по сессии.

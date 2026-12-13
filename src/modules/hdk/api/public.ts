@@ -28,7 +28,7 @@ import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, PRODUCT_V
 import type { HelpSiteAccent } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
-import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, rateAnswer, readAs } from './answer';
+import { type AnswerDeps, type AnswerView, type AskResult, answerAvailable, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, rateAnswer, readAs } from './answer';
 import { KB_SEARCH_LIMIT_MAX, KB_SEARCH_QUERY_MAX, type KbSearchResult, type KbTitleSuggestion, searchKbAs, suggestTitlesAs } from './kb-search';
 import { streamMediaResponse } from './media';
 
@@ -536,6 +536,11 @@ async function searchScope(site: string | undefined): Promise<SpaceScope | null>
     const own = sites.find((row) => row.code === site);
     return own ? { only: [own.spaceId] } : null;
   });
+}
+
+/** Будет ли ответ AI посетителю (решение 0470): выдача поиска говорит это странице заранее. */
+export function publicAnswerAvailable(): Promise<boolean> {
+  return answerAvailable(VISITOR);
 }
 
 /**

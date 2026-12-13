@@ -278,22 +278,25 @@ test('keyboard browsing of the space select does not move the solution; the move
   expect(await spaceOf()).toEqual({ code: 'clients', audience: 'clients' });
   expect(await moves()).toBe(2);
 
-  // Быстрая смена вида: побеждает последний выбор, на экране и в базе.
-  // Сохранения идут по очереди, поэтому база проверяется, когда последний отправленный запрос завершён и других в пути
-  // нет. waitForLoadState('networkidle') тут не ждёт: состояние страницы уже было достигнуто после загрузки, и проверка
-  // базы видела промежуточный "Вопрос и ответ" (полный прогон RD1 А5, 13.12.2026).
-  const type = page.getByLabel('Вид статьи');
-  const saves: { type: string; done: boolean }[] = [];
+  // Быстрая смена вида: побеждает последний выбор, на экране и в базе. Первый выбор "Инструкция" записывается сразу,
+  // поэтому ждётся не значение в базе, а тишина действий сервера: очередь полей (saveMeta) и сигналы присутствия правки
+  // вдвоём (EXT1-4c) идут подряд, а waitForLoadState('networkidle') уже достигнут и не ждёт.
+  let inFlight = 0;
+  let quietSince = Date.now();
+  const isAction = (request: { method: () => string; headers: () => Record<string, string> }) => request.method() === 'POST' && 'next-action' in request.headers();
   page.on('request', (request) => {
-    const body = request.postData() ?? '';
-    const sent = /"type":"(\w+)"/.exec(body)?.[1];
-    if (request.method() !== 'POST' || !sent || !body.includes(`"number":${number},`)) return;
-    const save = { type: sent, done: false };
-    saves.push(save);
-    void request.response().then(() => (save.done = true));
+    if (isAction(request)) inFlight += 1;
   });
+  const settled = (request: { method: () => string; headers: () => Record<string, string> }) => {
+    if (!isAction(request)) return;
+    inFlight -= 1;
+    quietSince = Date.now();
+  };
+  page.on('requestfinished', settled);
+  page.on('requestfailed', settled);
+  const type = page.getByLabel('Вид статьи');
   for (const label of ['Инструкция', 'Вопрос и ответ', 'Заметка о релизе', 'Инструкция']) await type.selectOption({ label });
-  await expect.poll(() => saves.every((save) => save.done) && saves.at(-1)?.type).toBe('instruction');
+  await expect.poll(() => inFlight === 0 && Date.now() - quietSince > 1000, { timeout: 15_000 }).toBe(true);
   await expect(type).toHaveValue('instruction');
   expect((await dbRows<{ type: string }>(`select type from hdk_articles where number = $1`, [number]))[0]?.type).toBe('instruction');
 });

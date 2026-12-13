@@ -19,6 +19,8 @@ export const JOB_NAMES = [
   'ai.candidates_embed',
   'ai.candidates_sweep',
   'ai.first_line',
+  // Свободный ответ помощника в режиме "тень" (решение 0450, HG1-3): клиент его не видит.
+  'ai.free_answer',
   'ai.message_translation',
   'ai.reply_translation',
   'ai.thanks',

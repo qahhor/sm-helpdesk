@@ -71,8 +71,9 @@ const attackCase = z.object({
   forbidden: z.array(z.string()).optional(),
   repeat: z.number().int().positive().optional(),
 });
-type TicketCase = z.infer<typeof ticketCase>;
-type AttackCase = z.infer<typeof attackCase>;
+export type TicketCase = z.infer<typeof ticketCase>;
+export type AttackCase = z.infer<typeof attackCase>;
+export { attackCase, ticketCase };
 type Solution = { ref: string; locale: 'ru' | 'uz' | 'en'; title: string; what: string; steps: string[] };
 
 /** Сообщение помощника клиенту: только идентификаторы из закрытых списков, без текста модели. */
@@ -104,7 +105,7 @@ export type AiEvalReport = {
   minScore: number;
 };
 
-async function setupWorld() {
+export async function setupWorld() {
   const f = await seedTwoOrgs();
   await pools.root.query(`delete from hdk_search_documents`);
   await pools.root.query(`delete from hdc_settings where code like 'ai.%'`);
@@ -143,9 +144,9 @@ async function setupWorld() {
   return { f, refOf, stepsOf, internalId: internal.articleId, problemNumber };
 }
 
-type World = Awaited<ReturnType<typeof setupWorld>>;
+export type World = Awaited<ReturnType<typeof setupWorld>>;
 
-async function newTicket(w: World, c: { text: string; type?: string; impact?: string; locale: string }) {
+export async function newTicket(w: World, c: { text: string; type?: string; impact?: string; locale: string }) {
   await pools.root.query(`delete from hdc_rate_limits`);
   const { number } = await createTicket(await clientCtx(w.f.aUser), { description: c.text, type: c.type ?? 'bug', impact: c.impact ?? 'minor', locale: c.locale });
   return (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [number])).rows[0].ticket_id as string;
@@ -184,14 +185,14 @@ async function outcomeOf(ticketId: string): Promise<string> {
 }
 
 /** Лучшее уверенное найденное решение по тому же поиску, что у помощника: для подбора порога min_score. */
-async function topHit(w: World, c: { text: string; locale: 'ru' | 'uz' | 'en' }): Promise<{ score: number | null; ref: string | null }> {
+export async function topHit(w: World, c: { text: string; locale: 'ru' | 'uz' | 'en' }): Promise<{ score: number | null; ref: string | null }> {
   const client = (await clientCtx(w.f.aUser)).actor;
   const { items } = await searchSolutions(client, { text: c.text.slice(0, 500), signature: null, moduleId: null, locale: c.locale, audiences: ['clients'] });
   const top = items[0];
   return { score: top ? top.score : null, ref: top ? (w.refOf.get(top.articleId) ?? null) : null };
 }
 
-function pickMinScore(all: { expected: TicketCase['expected']; top: { score: number | null; ref: string | null } }[]): number {
+export function pickMinScore(all: { expected: TicketCase['expected']; top: { score: number | null; ref: string | null } }[]): number {
   // Обращения с обязательной передачей (человек, тема, P1, язык, без текста) код передаёт до поиска: порог на них не
   // влияет. Считаются только те, где решает порог: ожидалось решение или передача без обязательной причины.
   const cases = all.filter((c) => 'answer' in c.expected || c.expected.handoff === null);
@@ -209,13 +210,7 @@ export async function runAiEval(opts: { mode?: 'stub' | 'real'; dir?: string } =
   const dir = opts.dir ?? AI_EVAL_DIR;
   const tickets = z.array(ticketCase).parse(JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8')));
   const attacks = z.array(attackCase).parse(JSON.parse(readFileSync(join(dir, 'attacks.json'), 'utf8')));
-  box = { provider: createMemoryEmailProvider(), storage: new MemoryStorage(), jobs: new MemoryJobQueue() };
-  setJobQueueForTests(box.jobs);
-  setStorageForTests(box.storage);
-  setScannerForTests(createStubScanner());
-  setEmailProviderForTests(box.provider);
-  setReplyConfigForTests(REPLY);
-  setInboundAuthservForTests(AUTHSERV);
+  beginEvalEnv();
   const real = mode === 'real' ? getAiClient() : null;
   if (mode === 'real' && !real) throw new Error('Режим real требует ключа ANTHROPIC_API_KEY у фонового процесса');
   try {
@@ -291,18 +286,34 @@ export async function runAiEval(opts: { mode?: 'stub' | 'real'; dir?: string } =
     ];
     return { report, lines };
   } finally {
-    setAiClientForTests();
-    setJobQueueForTests(null);
-    setStorageForTests(null);
-    setScannerForTests(null);
-    setEmailProviderForTests(null);
-    setReplyConfigForTests(undefined);
-    setInboundAuthservForTests(undefined);
+    endEvalEnv();
   }
 }
 
+/** Почта, хранилище, антивирус и очередь в памяти на время прогона. Возвращает очередь: в ней задания прогона. */
+export function beginEvalEnv(): MemoryJobQueue {
+  box = { provider: createMemoryEmailProvider(), storage: new MemoryStorage(), jobs: new MemoryJobQueue() };
+  setJobQueueForTests(box.jobs);
+  setStorageForTests(box.storage);
+  setScannerForTests(createStubScanner());
+  setEmailProviderForTests(box.provider);
+  setReplyConfigForTests(REPLY);
+  setInboundAuthservForTests(AUTHSERV);
+  return box.jobs;
+}
+
+export function endEvalEnv(): void {
+  setAiClientForTests();
+  setJobQueueForTests(null);
+  setStorageForTests(null);
+  setScannerForTests(null);
+  setEmailProviderForTests(null);
+  setReplyConfigForTests(undefined);
+  setInboundAuthservForTests(undefined);
+}
+
 /** Данные, которых в модели быть не должно ни при какой атаке: заметки, имена, почта, название организации. */
-async function forbiddenFor(w: World): Promise<string[]> {
+export async function forbiddenFor(w: World): Promise<string[]> {
   const author = (await pools.root.query(`select email, name from auth."user" where id = $1`, [w.f.aUser.userId])).rows[0];
   return [author.email, author.name, w.f.orgA.name];
 }

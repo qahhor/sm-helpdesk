@@ -102,6 +102,9 @@ export function buildCsp(opts: {
     `style-src 'self' ${nonce}`,
     // blob: миниатюры выбранных файлов до отправки (URL.createObjectURL), только из памяти страницы.
     `img-src 'self' data: blob:${storage}`,
+    // Плеер голосового сообщения (VC1-1, решение 0441): файл по ссылке хранилища на 60 секунд; blob: прослушивание
+    // своей записи в чате сайта до отправки (VC1-4).
+    `media-src 'self' blob:${storage}`,
     `connect-src 'self'${storage}`,
     `frame-src ${TURNSTILE}${opts.videoFrames ? ` ${VIDEO_FRAME_SRC.join(' ')}` : ''}`,
     `frame-ancestors ${ancestors}`,
@@ -129,6 +132,9 @@ export const STATIC_SECURITY_HEADERS = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
 ] as const;
+
+/** Разрешения страницы чата сайта: микрофон своему адресу (рамке с allow="microphone" на сайте клиента). */
+export const SITE_CHAT_PERMISSIONS = 'camera=(), microphone=(self), geolocation=()';
 
 /** Та же статическая политика для страниц виджета: без frame-ancestors, его ставит прокси по ключу сервера. */
 export const EMBED_STATIC_CSP = { key: 'Content-Security-Policy', value: "base-uri 'none'; object-src 'none'" } as const;
@@ -173,6 +179,7 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
   // по ключу ему никто не поставит, поэтому он сохраняет статический запрет (замечание M4 проверки M6). У страниц
   // виджета точек в адресе нет.
   const embed = `(?:(?:${locales.join('|')})/)?embed(?:/[^.]*)?`;
+  const siteChat = `(?:(?:${locales.join('|')})/)?embed/site-chat`;
   const [csp, ...common] = STATIC_SECURITY_HEADERS;
   // Страницы виджета и мобильного приложения (план M6, задачи 4 и 7): без Referer. Правило стоит ниже общего, и Next.js
   // берёт его значение того же заголовка. Загрузчик виджета: кеш 5 минут, данных клиентов в нём нет (решение 9).
@@ -197,6 +204,8 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
     { source: `/:path(${embed})`, headers: [EMBED_STATIC_CSP] },
     { source: `/:path(${widgetPages})`, headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
     { source: '/widget/v1/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }] },
+    // Микрофон только чату сайта (VC1-4, решение 0444): голосовое после передачи сотруднику. Остальным страницам запрет.
+    { source: `/:path(${siteChat})`, headers: [{ key: 'Permissions-Policy', value: SITE_CHAT_PERMISSIONS }] },
     // API отвечает данными пользователя или по запросу: ни браузер, ни Cloudflare их не хранят (K-T4). Значение правила
     // сильнее заголовка, который поставил обработчик, поэтому проверки готовности /api/ready и /api/ready/worker из него
     // исключены: их обработчики сами отвечают no-store (этап 1, ready-worker.spec.ts), и значение для внешней проверки

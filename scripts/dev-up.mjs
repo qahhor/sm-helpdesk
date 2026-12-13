@@ -30,11 +30,15 @@ const GENERATORS = {
 const PLACEHOLDER = /change-me-[a-z]+/g;
 const escapeRegExp = (/** @type {string} */ text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Git на Windows с core.autocrlf=true выдаёт файлы с переводом строки CRLF: без замены строки
+// с "\r" на конце не узнаются, и в .env попадают заглушки change-me вместо секретов.
+const toLf = (/** @type {string} */ text) => text.replace(/\r\n?/g, '\n');
+
 /** Строки вида ИМЯ=значение, без комментариев. @param {string} text */
 function entries(text) {
   /** @type {Map<string, string>} */
   const found = new Map();
-  for (const line of text.split('\n')) {
+  for (const line of toLf(text).split('\n')) {
     const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
     if (match) found.set(/** @type {string} */ (match[1]), /** @type {string} */ (match[2]));
   }
@@ -50,7 +54,7 @@ function entries(text) {
  */
 export function ensureEnvFile(opts = {}) {
   const envFile = opts.envFile ?? ENV_FILE;
-  const example = readFileSync(opts.exampleFile ?? resolve(root, '.env.example'), 'utf8');
+  const example = toLf(readFileSync(opts.exampleFile ?? resolve(root, '.env.example'), 'utf8'));
   /** @type {Map<string, string>} */
   const secrets = new Map();
   // Одинаковая заглушка в .env.example получает один и тот же пароль:
@@ -78,7 +82,7 @@ export function ensureEnvFile(opts = {}) {
     return true;
   }
 
-  const current = readFileSync(envFile, 'utf8');
+  const current = toLf(readFileSync(envFile, 'utf8'));
   const have = entries(current);
   const wanted = entries(example);
   // Секрет, который уже задан в файле, берётся оттуда: новая строка с той же заглушкой должна с ним совпасть.

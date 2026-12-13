@@ -1,6 +1,12 @@
+# Все текстовые файлы с переводом строки LF и на Windows (core.autocrlf=true): проверки и тесты читают
+# файлы проекта построчно и сравнивают побайтно. С CRLF в .env попадали заглушки вместо секретов,
+# pnpm check считал устаревшими собранный виджет и docs/versions.md, тесты не находили строки .dockerignore и ТЗ.
+* text=auto eol=lf
 # Миграции и сценарии всегда с переводом строки LF: от него зависит контрольная сумма миграции.
 *.sql text eol=lf
 *.mjs text eol=lf
 *.ts text eol=lf
 *.tsx text eol=lf
-public/widget/v1/hub-widget.js text eol=lf
+public/widget/v1/*.js text eol=lf
+docs/versions.md text eol=lf
+.env.example text eol=lf

@@ -1,0 +1,20 @@
+# Служба расшифровки речи на сервере портала (план VC1, решение 0446): tinyasr (Zipformer2, int4, только процессор).
+# Отдельная программа рядом с порталом: портал и фоновый процесс обращаются к ней по HTTP во внутренней сети и не
+# связываются с её кодом. Лицензия tinyasr и его моделей GPL-3.0-or-later, поэтому и эта служба под GPL-3.0-or-later;
+# исходный код лежит здесь. Ревизия tinyasr закреплена, обновление: новая rev и пересборка образа.
+[package]
+name = "hub-asr"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "70ba462fabf7683f1da0252f8223a94396aca4f6" }
+tiny_http = "0.12"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

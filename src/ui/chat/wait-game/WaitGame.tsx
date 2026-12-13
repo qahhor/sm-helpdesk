@@ -17,7 +17,7 @@ import { offerDueAt, type WaitState } from './offer';
 
 const OrderSort = lazy(() => import('./OrderSort'));
 // Шахматы (решение 0461): свой кусок, грузится только при выборе вкладки "Шахматы".
-const Chess = lazy(() => import('./Chess'));
+const Chess = lazy(() => import('./ChessGame'));
 
 type Pick = 'sort' | 'chess';
 /** Выбранная игра на время вкладки. */

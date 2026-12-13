@@ -64,7 +64,8 @@
 		X-Content-Type-Options "nosniff"
 		# "?": только если портал не задал свой. Страницы виджета отвечают no-referrer (план M6), его Caddy не трогает.
 		?Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# "?": портал задаёт свой заголовок всем ответам, чату сайта с микрофоном (VC1-4, решение 0444).
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
 	# Копии портала (аудит 23.11.2026, находка O6): по умолчанию одна, вторая добавляется переменной

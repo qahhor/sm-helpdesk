@@ -9,7 +9,7 @@ import { ticketNumbers } from '@/modules/hdt/api/calls';
 import { voiceAttachmentFor, voiceAttachmentIdsOf } from '@/modules/hdt/api/voice';
 import { callById } from '../core/calls';
 import { forgetPersonTx, forgetVoiceTx, hasRecording, HOST_PATTERN, listenUrl, recordingConfig } from '../core/recordings';
-import { readTranscriptTx, requestTranscriptionTx, transcriptRow, transcriptStatesOf, type TranscriptSource } from '../core/transcripts';
+import { rateTranscriptTx, readTranscriptTx, requestTranscriptionTx, transcriptRow, transcriptStatesOf, type TranscriptSource, voiceTranscriptStatesOf } from '../core/transcripts';
 import { HdhError } from '../error';
 import {
   KEEP_DAYS_MAX,
@@ -20,12 +20,17 @@ import {
   RECORDING_REASON_MAX,
   RECORDING_REASON_MIN,
   RECORDING_SETTING,
+  TRANSCRIPT_QUALITIES,
   TRANSCRIPTION_SETTING,
+  VOICE_AUTO_SETTING,
   type TranscriptFailure,
+  type TranscriptQuality,
   type TranscriptState,
 } from '../pref';
 import { callRecordings, calls } from '../schema';
 import { getTranscriber } from '../transcriber';
+
+export type { TranscriptQuality, TranscriptState } from '../pref';
 
 // Модуль hdh, слой api: записи разговоров и машинная расшифровка (веха C7; ТЗ 19.11, 19.16, CH-45, CH-49, CH-50,
 // CH-30, C-T11; план C7, решения 1-9; ответы владельца 0272; решение 0273).
@@ -63,7 +68,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 // --- Настройки (администратор) ---
 
-export type RecordingSettingsView = { recording: boolean; transcription: boolean; keepDays: number; hosts: string[]; transcriber: boolean };
+export type RecordingSettingsView = { recording: boolean; transcription: boolean; voiceAuto: boolean; keepDays: number; hosts: string[]; transcriber: boolean };
 
 /** Настройки записи и расшифровки для экрана "Настройки > Каналы". Только администратор. */
 export async function recordingSettings(ctx: StaffContext): Promise<RecordingSettingsView> {
@@ -76,6 +81,8 @@ const settingsInput = z
   .object({
     recording: z.boolean(),
     transcription: z.boolean(),
+    // Голосовые из каналов расшифровываются сами (VC1-3, решение 0443); без расшифровки не действует.
+    voiceAuto: z.boolean().default(false),
     reason: z.string().max(RECORDING_REASON_MAX).transform((v) => v.trim()),
     // Отметка "предупреждение о записи настроено в АТС" (веха CA, задача Б8; решение 0296, ответ 10).
     warningConfigured: z.boolean().default(false),
@@ -102,7 +109,8 @@ export async function saveRecordingSettings(ctx: StaffContext, input: unknown): 
   const actor = requireFreshAdmin(ctx);
   const data = parse(settingsInput, input);
   const current = await recordingConfig();
-  const enabling = (data.recording && !current.recording) || (data.transcription && !current.transcription);
+  const voiceAuto = data.transcription && data.voiceAuto;
+  const enabling = (data.recording && !current.recording) || (data.transcription && !current.transcription) || (voiceAuto && !current.voiceAuto);
   if (enabling && [...data.reason].length < RECORDING_REASON_MIN) throw new HdhError('reason_required');
   // Запись включается только с отметкой, что голосовое предупреждение о записи настроено в АТС (решение 0312).
   if (data.recording && !current.recording && !data.warningConfigured) throw new HdhError('warning_required');
@@ -116,6 +124,10 @@ export async function saveRecordingSettings(ctx: StaffContext, input: unknown): 
     if (data.transcription !== current.transcription) {
       await writeSettingTx(tx, TRANSCRIPTION_SETTING, data.transcription, { audit: false });
       await writeAudit(tx, { action: 'channel.transcription_changed', objectType: 'setting', objectId: TRANSCRIPTION_SETTING, diff: { on: data.transcription, ...reason } });
+    }
+    if (voiceAuto !== current.voiceAuto) {
+      await writeSettingTx(tx, VOICE_AUTO_SETTING, voiceAuto, { audit: false });
+      await writeAudit(tx, { action: 'channel.voice_auto_changed', objectType: 'setting', objectId: VOICE_AUTO_SETTING, diff: { on: voiceAuto, ...reason } });
     }
     if (data.keepDays !== current.keepDays) await writeSettingTx(tx, KEEP_DAYS_SETTING, data.keepDays);
     if (hosts.join(',') !== current.hosts.join(',')) await writeSettingTx(tx, RECORDING_HOSTS_SETTING, hosts);
@@ -210,6 +222,8 @@ export type TranscriptText = {
   language: string | null;
   durationS: number | null;
   machine: true;
+  /** Отметка качества (VC1-2): своя или коллеги, последняя. */
+  quality: TranscriptQuality | null;
 };
 
 /** Текст расшифровки сотруднику линии ("Показать расшифровку"): каждое открытие готового текста в журнале аудита. */
@@ -222,7 +236,32 @@ export async function readTranscript(ctx: AnyContext, input: unknown): Promise<T
   const row = await readTranscriptTx(actor, source, orgId);
   if (!row) return null;
   const done = row.state === 'done';
-  return { state: row.state, failure: row.failure, text: done ? row.body : null, summary: done ? row.summary : null, language: row.language, durationS: row.durationS, machine: true };
+  return { state: row.state, failure: row.failure, text: done ? row.body : null, summary: done ? row.summary : null, language: row.language, durationS: row.durationS, machine: true, quality: row.quality ?? null };
+}
+
+const rateInput = z.object({ source: sourceInput, quality: z.enum(TRANSCRIPT_QUALITIES) }).strict();
+
+/**
+ * "Верно" или "Есть ошибки" под текстом расшифровки (VC1-2, решение 0442): сотрудник линии, готовая расшифровка.
+ * Отметка ставится и при выключенной потом расшифровке: она о прошлом тексте. Нет готовой: not_found.
+ */
+export async function rateTranscript(ctx: AnyContext, input: unknown): Promise<void> {
+  const actor = requireLine(ctx);
+  const { source, quality } = parse(rateInput, input);
+  const orgId = 'callId' in source ? ((await callById(actor, source.callId))?.orgId ?? null) : ((await voiceAttachmentFor(actor, source.attachmentId))?.orgId ?? null);
+  if (!(await rateTranscriptTx(actor, source, quality, orgId))) throw new HdhError('not_found');
+}
+
+/**
+ * Состояния расшифровок голосовых вложений для ленты обращения (VC1-1, решение 0441): без текста и без записи
+ * аудита. Сотрудник вне линий или расшифровка выключена: пусто.
+ */
+export async function voiceTranscriptStates(ctx: StaffContext, attachmentIds: unknown): Promise<Map<string, TranscriptState>> {
+  if (!isLine(ctx)) return new Map();
+  const ids = z.array(z.uuid()).max(200).safeParse(attachmentIds);
+  if (!ids.success || ids.data.length === 0) return new Map();
+  if (!(await recordingConfig()).transcription) return new Map();
+  return voiceTranscriptStatesOf(ctx.actor, ids.data);
 }
 
 export type CallMediaView = { recording: boolean; transcript: TranscriptState | null };

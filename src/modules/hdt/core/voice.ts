@@ -24,6 +24,10 @@ export type VoiceAttachment = {
   mime: string;
   /** Канал: источник сообщения или, у вложения без сообщения, источник обращения; пусто без обоих. */
   source: string | null;
+  /** Размер файла, байт (предел авто-расшифровки, VC1-3). */
+  size: number;
+  /** Язык обращения клиента: подсказка сервису расшифровки (VC1-3, решение 0443). */
+  locale: string | null;
 };
 
 /** Голосовое вложение, которое можно отдать в расшифровку: чистое, в files/, тип audio/*. Иначе null. */
@@ -38,10 +42,12 @@ export async function voiceAttachmentFor(actor: StaffActor | SystemActor, attach
         storageKey: attachments.storageKey,
         mime: attachments.mime,
         source: voiceSource,
+        size: attachments.size,
+        locale: tickets.locale,
       })
       .from(attachments)
       .leftJoin(ticketMessages, eq(ticketMessages.messageId, attachments.messageId))
-      .leftJoin(tickets, eq(tickets.ticketId, attachments.ticketId))
+      .leftJoin(tickets, eq(tickets.ticketId, sql`coalesce(${attachments.ticketId}, ${ticketMessages.ticketId})`))
       .where(and(eq(attachments.attachmentId, attachmentId), eq(attachments.scanStatus, 'clean'), like(attachments.storageKey, 'files/%'), like(attachments.mime, 'audio/%')))
       .limit(1),
   );

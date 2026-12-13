@@ -28,6 +28,9 @@ import { DEVELOPMENT_ROLES } from '@/modules/hdt/api';
 import { addSignatureAction, problemDevTaskLinkAction, problemDevTaskStatusAction, problemDevTaskUnlinkAction, prepareBroadcastAction, problemShownAction, problemStatusAction, problemTranslationAction, removeSignatureAction, requestTranslationAction, saveProblemAction } from '../actions';
 import { PROBLEM_STATUS_TONE } from '../status-tone';
 import { AgentDraftBlock } from './AgentDraftBlock';
+import { OutageTab } from './OutageTab';
+import { canAnnounceOutage, outageOf } from '@/modules/hdp/api/outages';
+import { serverOptions } from '@/modules/hdu/api/servers';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -39,9 +42,9 @@ export const generateMetadata = localizedTitle('agent.problems.title');
 // сигнатуры и задача разработки. Внутреннее название и обращения видят только сотрудники. Публичный текст пишет
 // сотрудник; машинный перевод клиенту не виден, пока его не приняли. Менять могут agent_l2, care, admin; остальные сотрудники читают.
 
-const TABS = ['description', 'tickets', 'updates'] as const;
+const TABS = ['description', 'tickets', 'updates', 'outage'] as const;
 type Tab = (typeof TABS)[number];
-const DONE = ['draft_accepted', 'proposals_linked', 'draft_rejected', 'created', 'saved', 'status', 'shown', 'hidden', 'translation', 'translating', 'signature_added', 'signature_removed', 'broadcast_sent', 'dev_linked', 'dev_unlinked', 'dev_status'];
+const DONE = ['draft_accepted', 'proposals_linked', 'draft_rejected', 'created', 'saved', 'status', 'shown', 'hidden', 'translation', 'translating', 'signature_added', 'signature_removed', 'broadcast_sent', 'dev_linked', 'dev_unlinked', 'dev_status', 'outage_saved', 'outage_ended', 'outage_active', 'outage_announced'];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'org', 'ai_phrase'];
 
 export default async function AgentProblemPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ status?: string; tab?: string; kinds?: string }> }) {
@@ -72,6 +75,9 @@ export default async function AgentProblemPage({ params, searchParams }: { param
   const hidden = <input type="hidden" name="number" value={card.number} />;
   const updates = await listBroadcasts(staff, card.number);
   const devTask = await readDevTaskForProblem(staff, card.number);
+  // Сбой сервиса (план SQ1, решение 0423): поля нужны вкладке и отметке в шапке.
+  const outage = await outageOf(staff, card.number);
+  const servers = tab === 'outage' ? await serverOptions(staff.actor) : [];
   const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
   const authors = await namesOf(staff.actor, [...new Set(updates.map((u) => u.authorId))]);
   const categories = Object.entries(card.categories)
@@ -136,6 +142,11 @@ export default async function AgentProblemPage({ params, searchParams }: { param
           <StatusLabel tone={PROBLEM_STATUS_TONE[card.status]}>{s(`statuses.${card.status}`)}</StatusLabel>
           {card.moduleId && <span>{moduleName.get(card.moduleId) ?? ''}</span>}
           <StatusLabel tone={card.showToClients ? 'teal' : 'gray'}>{card.showToClients ? s('shown') : s('hidden')}</StatusLabel>
+          {outage?.kind === 'outage' && (
+            <StatusLabel tone={outage.restoredOn ? 'gray' : 'danger'}>
+              {outage.severity ? s('outage.labelSeverity', { severity: outage.severity.toUpperCase() }) : s('outage.label')}
+            </StatusLabel>
+          )}
         </>
       }
       tabs={
@@ -364,6 +375,10 @@ export default async function AgentProblemPage({ params, searchParams }: { param
             </table>
           )}
         </Card>
+      )}
+
+      {tab === 'outage' && outage && (
+        <OutageTab number={card.number} outage={outage} servers={servers} canWrite={canWrite} canAnnounce={canAnnounceOutage(staff) && card.status !== 'closed'} locale={locale} />
       )}
 
       {tab === 'updates' && (

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdtError, saveCsatReview } from '@/modules/hdt/api';
+import { isHdtError, QA_CRITERIA, saveCsatReview, saveNpsReview, saveNpsSurvey, saveQaReview } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Заметка о разборе низкой оценки (FR-MET-07). Права и данные проверяет модуль hdt (Customer Care и администратор),
@@ -24,4 +24,55 @@ export async function saveCsatReviewAction(form: FormData): Promise<void> {
     redirect(withQuery(`error=${error.code}`));
   }
   redirect(withQuery('done=reviewed'));
+}
+
+/** Заметка о разборе ответа критика NPS (план SQ1, решение 0421): Customer Care и администратор, итог кодом в адресе. */
+export async function saveNpsReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const back = String(form.get('back') ?? '');
+  const query = SAFE_QUERY.test(back) ? back : '';
+  const page = `/${await getLocale()}/agent/metrics/nps`;
+  const withQuery = (result: string) => `${page}?${query ? `${query}&` : ''}${result}#nps-detractors`;
+  try {
+    await saveNpsReview(staff, { responseId: form.get('responseId'), note: String(form.get('note') ?? '') });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    redirect(withQuery(`error=${error.code}`));
+  }
+  redirect(withQuery('done=reviewed'));
+}
+
+/** Включить или выключить опрос NPS в кабинете (решение 0421, п. 7): администратор со свежим входом. */
+export async function saveNpsSurveyAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = `/${await getLocale()}/agent/metrics/nps`;
+  try {
+    await saveNpsSurvey(staff, { enabled: form.get('enabled') === 'true' });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    redirect(error.code === 'stale_session' ? `/${await getLocale()}/staff/login?reauth=1&next=${encodeURIComponent(page)}` : `${page}?error=${error.code}`);
+  }
+  redirect(page);
+}
+
+/**
+ * Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425): Customer Care и администратор. Сохранено:
+ * обратно к списку "Качество ответов"; ошибка: на форму с кодом в адресе.
+ */
+export async function saveQaReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const back = String(form.get('back') ?? '');
+  const query = SAFE_QUERY.test(back) ? back : '';
+  const locale = await getLocale();
+  const number = String(form.get('number') ?? '');
+  const agent = String(form.get('agent') ?? '');
+  const points = Object.fromEntries(QA_CRITERIA.map((key) => [key, form.get(key)]));
+  try {
+    await saveQaReview(staff, { number, agent, ...points, critical: form.get('critical') === 'on', comment: String(form.get('comment') ?? '') });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    const params = new URLSearchParams({ number, agent, qaError: error.code });
+    redirect(`/${locale}/agent/metrics/quality/review?${params.toString()}${query ? `&${query}` : ''}`);
+  }
+  redirect(`/${locale}/agent/metrics/quality?${query ? `${query}&` : ''}qaDone=saved`);
 }

@@ -427,6 +427,9 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdr_product_modules: { client: 'all', agent: 'reference', public: 'reference', app: IUD },
   hdr_reply_templates: { client: 'none', app: IU },
   hdr_sla_policies: { client: 'all', agent: 'reference', app: IU },
+  // Сроки по категории клиента (план SQ1, решение 0424, миграция 0371): справочник без данных клиентов, как общие сроки;
+  // меняет и снимает (удаление строки) только администратор портала.
+  hdr_sla_category_policies: { client: 'all', agent: 'reference', app: IUD },
   // Теги обращений (веха M8): создаёт сотрудник с правом записи, меняет и удаляет администратор, клиент не видит.
   hdr_tags: { client: 'none', app: IUD },
   // Идентичность: меняет только hub_auth, удаляет только отвязка контакта.
@@ -446,6 +449,13 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   // Домены почты организаций (веха M4): пишут Customer Care и администратор через hub_auth.
   hdu_org_email_domains: { client: 'none', auth: ['insert', 'delete'] },
   hdu_server_checks: { client: 'none', auth: IU },
+  // Снимок установки из биллинга Smartup (план INT1, решение 0433; миграция 0380): таблица предметной области под
+  // hub_app; привязку ставят и снимают Customer Care и администратор, снимок пишет система. Клиент и агент не видят.
+  hdu_org_billing: { client: 'none', app: IUD },
+  // Сотрудники портала в HRM Verifix (план INT1-6, решение 0436; миграция 0381): привязку ставит и снимает
+  // администратор, дни на работе пишет система. Причины отсутствия нет. Клиент и агент не видят.
+  hdu_staff_hrm: { client: 'none', app: ['insert', 'delete'] },
+  hdu_staff_workdays: { client: 'none', app: IUD },
   hdu_servers: { client: 'none', auth: IU },
   hdu_staff: { client: 'none', auth: IU },
   hdu_user_profiles: { client: 'org-people' },
@@ -463,6 +473,12 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdt_ticket_messages: { client: 'own-org', app: ['insert'] },
   hdt_ticket_events: { client: 'own-org', app: ['insert'] },
   hdt_ticket_watchers: { client: 'own-user', app: ['insert', 'delete'] },
+  // Опрос NPS (план SQ1, решение 0421, миграция 0370): клиент видит и пишет только свои окна опроса, сотрудники читают
+  // все, заметку о разборе пишут Customer Care и администратор; строки не удаляются.
+  hdt_nps_responses: { client: 'own-user', app: IU },
+  // Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425, миграция 0374): пишут Customer Care и
+  // администратор, сотрудник читает свои, клиент не видит; строки не удаляются.
+  hdt_qa_reviews: { client: 'none', app: IU },
   // Теги на обращении (веха M8): ставит и снимает сотрудник с правом записи и система, клиент не видит.
   hdt_ticket_tags: { client: 'none', app: ['insert', 'delete'] },
   hdt_attachments: { client: 'own-org', app: IUD },

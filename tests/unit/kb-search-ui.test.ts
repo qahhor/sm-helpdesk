@@ -30,13 +30,16 @@ test('query limits of the page equal the limits of the search route', () => {
 });
 
 test('search payload: articles and the log id, anything else is not a payload', () => {
-  expect(readSearchPayload({ articles: [card], mode: 'words', logId: '0192f1e2-0000-4000-8000-000000000001' })).toEqual({ articles: [card], logId: '0192f1e2-0000-4000-8000-000000000001' });
-  expect(readSearchPayload({ articles: [], mode: 'words', logId: null })).toEqual({ articles: [], logId: null });
+  expect(readSearchPayload({ articles: [card], mode: 'words', logId: '0192f1e2-0000-4000-8000-000000000001' })).toEqual({ articles: [card], logId: '0192f1e2-0000-4000-8000-000000000001', answer: true });
+  expect(readSearchPayload({ articles: [], mode: 'words', logId: null })).toEqual({ articles: [], logId: null, answer: true });
   // Строка без номера или заголовка отбрасывается, лишние поля не переносятся.
-  expect(readSearchPayload({ articles: [{ ...card, number: '12' }, { ...card, articleId: 'x', audience: 'internal' }], logId: null })).toEqual({ articles: [card], logId: null });
+  expect(readSearchPayload({ articles: [{ ...card, number: '12' }, { ...card, articleId: 'x', audience: 'internal' }], logId: null })).toEqual({ articles: [card], logId: null, answer: true });
   for (const bad of [null, 'x', { articles: 'x' }, { logId: null }]) expect(readSearchPayload(bad)).toBeNull();
   // Раздел и дата обновления (макет 18.9): неверные значения становятся пустыми, строка остаётся.
-  expect(readSearchPayload({ articles: [{ ...card, section: 7, updatedOn: 'вчера' }], logId: null })).toEqual({ articles: [{ ...card, section: null, updatedOn: null }], logId: null });
+  expect(readSearchPayload({ articles: [{ ...card, section: 7, updatedOn: 'вчера' }], logId: null })).toEqual({ articles: [{ ...card, section: null, updatedOn: null }], logId: null, answer: true });
+  // Будет ли ответ AI (решение 0470): только явное false выключает ожидание ответа, иное значение не ломает выдачу.
+  expect(readSearchPayload({ articles: [card], logId: null, answer: false })).toEqual({ articles: [card], logId: null, answer: false });
+  expect(readSearchPayload({ articles: [card], logId: null, answer: 'нет' })).toEqual({ articles: [card], logId: null, answer: true });
 });
 
 test('suggestions: number, slug and title only', () => {

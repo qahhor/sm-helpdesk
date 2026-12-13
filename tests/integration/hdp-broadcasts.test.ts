@@ -74,6 +74,35 @@ test('подготовка: число обращений, организаци�
   expect(await messages(prepared.broadcastId)).toEqual([]);
 });
 
+test('больше 5000 привязанных обращений: получатели и их языки не теряются за пределом карточки (MR9, решение 0504)', async () => {
+  // 5000 закрытых копий новее открытых: прежний выбор "5000 новых" оставлял рассылку без получателей.
+  const { rows } = await pools.root.query(`select known_problem_id from hdt_tickets where ticket_id = $1`, [f.tickets.aOrg.ticketId]);
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    await client.query(
+      `insert into hdt_tickets select (jsonb_populate_record(null::hdt_tickets, to_jsonb(t) || jsonb_build_object(
+         'ticket_id', gen_random_uuid(), 'number', (select max(number) from hdt_tickets) + g, 'status', 'closed', 'closed_on', now(),
+         'client_key', null, 'created_on', now() + interval '1 day'))).*
+       from hdt_tickets t, generate_series(1, 5000) g where t.ticket_id = $1`,
+      [f.tickets.aOrg.ticketId],
+    );
+    await client.query('commit');
+  } finally {
+    client.release();
+  }
+  expect(rows[0].known_problem_id).not.toBeNull();
+  const broadcastId = await confirmed();
+  const { rows: draft } = await pools.root.query(`select cardinality(recipient_ids) as n from hdp_broadcasts where broadcast_id = $1`, [broadcastId]);
+  expect(draft[0].n).toBe(3);
+  await runBroadcastJob(system, { broadcastId });
+  const sent = await messages(broadcastId);
+  expect(sent).toHaveLength(3);
+  // Язык получателя за пределом 5000 новых берётся верно: обращение Б получает узбекский текст.
+  expect(sent.find((m) => m.ticket_id === f.tickets.bOrg.ticketId)?.body).toContain('Sababini topdik');
+});
+
 test('рассылка: по одному сообщению и письму каждому получателю даже при повторе и двух задачах одновременно', async () => {
   // Telegram привязан у автора обращений А: ему уходит и сообщение бота (FR-NT-14).
   await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on) values ($1, 'telegram', '777101', '@a', 'linked', now())`, [f.aUser.userId]);

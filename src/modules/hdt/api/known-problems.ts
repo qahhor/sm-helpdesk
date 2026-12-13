@@ -7,6 +7,7 @@ export {
   lockProblemTicketTx,
   ownProblemTicketTx,
   type ProblemLinkVia,
+  problemOpenTicketsTx,
   problemOrgIdsTx,
   problemTicketTx,
   type ProblemTicket,
@@ -17,5 +18,6 @@ export {
   signatureOrgCountsTx,
   signatureTicketCountsTx,
   signatureTicketIdsTx,
+  ticketLocalesTx,
   unlinkedTicketIdsTx,
 } from '../core/known-problems';

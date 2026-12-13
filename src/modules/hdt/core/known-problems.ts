@@ -96,6 +96,26 @@ export async function problemTicketsTx(tx: Tx, problemId: string, opts: { limit?
     .limit(opts.limit ?? 5000);
 }
 
+/**
+ * Открытые обращения проблемы для рассылки, без предела карточки (MR9, решение 0504): выбор "5000 новых" терял
+ * получателей, если среди новых были закрытые. Объединённые не считаются (они закрыты навсегда).
+ */
+export async function problemOpenTicketsTx(tx: Tx, problemId: string, statuses: readonly TicketStatus[]): Promise<{ ticketId: string; orgId: string; locale: string }[]> {
+  if (statuses.length === 0) return [];
+  return tx
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, locale: tickets.locale })
+    .from(tickets)
+    .where(and(eq(tickets.knownProblemId, problemId), inArray(tickets.status, [...statuses]), isNull(tickets.mergedIntoId)))
+    .orderBy(asc(tickets.number));
+}
+
+/** Языки обращений по списку идентификаторов (получатели подтверждённой рассылки). */
+export async function ticketLocalesTx(tx: Tx, ticketIds: readonly string[]): Promise<Map<string, string>> {
+  if (ticketIds.length === 0) return new Map();
+  const rows = await tx.select({ ticketId: tickets.ticketId, locale: tickets.locale }).from(tickets).where(inArray(tickets.ticketId, [...ticketIds]));
+  return new Map(rows.map((r) => [r.ticketId, r.locale]));
+}
+
 /** Сигнатуры привязанных обращений с числом обращений: из них сотрудник добавляет сигнатуру проблеме (раздел 8.12). */
 export async function problemTicketSignaturesTx(tx: Tx, problemId: string): Promise<{ signature: string; ticketCount: number }[]> {
   const rows = await tx

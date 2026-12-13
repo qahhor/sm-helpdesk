@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
 import { enqueue, type StaffContext, writeAudit } from '@/modules/hdc/api';
-import { problemTicketsTx } from '@/modules/hdt/api/known-problems';
+import { problemOpenTicketsTx } from '@/modules/hdt/api/known-problems';
 import { problemTx, requireProblemTx, updateProblemTx } from '../core/problems';
 import { HdpError } from '../error';
 import { parseInput } from '../input';
@@ -43,10 +43,7 @@ type Recipient = { ticketId: string; orgId: string; locale: Locale };
 
 /** Получатели сейчас (решение 17): привязанные обращения в открытых статусах, не объединённые. */
 async function recipientsTx(tx: Tx, problemId: string): Promise<Recipient[]> {
-  const open: readonly string[] = BROADCAST_TICKET_STATUSES;
-  return (await problemTicketsTx(tx, problemId))
-    .filter((t) => open.includes(t.status) && t.mergedIntoId === null)
-    .map((t) => ({ ticketId: t.ticketId, orgId: t.orgId, locale: isLocale(t.locale) ? t.locale : 'ru' }));
+  return (await problemOpenTicketsTx(tx, problemId, BROADCAST_TICKET_STATUSES)).map((t) => ({ ticketId: t.ticketId, orgId: t.orgId, locale: isLocale(t.locale) ? t.locale : 'ru' }));
 }
 
 const summary = (list: readonly Recipient[]) => ({

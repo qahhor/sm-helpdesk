@@ -8,7 +8,7 @@ import { enqueue, writeAudit } from '@/modules/hdc/api';
 import { requestPublicTextTranslation } from '@/modules/hda/api/translate';
 import { comparePlainInvariants } from '@/modules/hdk/api/text-checks';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
-import { problemTicketsTx } from '@/modules/hdt/api/known-problems';
+import { ticketLocalesTx } from '@/modules/hdt/api/known-problems';
 import { broadcastDeliveredTx, postProblemMessageTx } from '@/modules/hdt/api/problem-messages';
 import { problemDevTaskVersionTx } from '../dev-task-version';
 import { requireProblemTx } from '../core/problems';
@@ -60,7 +60,7 @@ export async function runBroadcastJob(system: SystemActor, data: unknown, now: D
     if (!row || row.status === 'draft' || row.status === 'partial') return null;
     if (row.status === 'queued') await tx.update(broadcasts).set({ status: 'sending' }).where(eq(broadcasts.broadcastId, broadcastId));
     const problem = await requireProblemTx(tx, { problemId: row.problemId });
-    const locales = new Map((await problemTicketsTx(tx, row.problemId)).map((t) => [t.ticketId, t.locale]));
+    const locales = await ticketLocalesTx(tx, row.recipientIds);
     // Итог закрытия (решения 20, 25): версия задачи разработки проблемы, если она известна, иначе "Решено".
     const version = row.kind === 'closing' ? await problemDevTaskVersionTx(tx, row.problemId) : null;
     // Кому сообщение этой рассылки уже доставлено (повтор задачи): их обращения запуск не трогает.

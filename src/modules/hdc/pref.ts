@@ -25,6 +25,9 @@ export const AUDIT_ACTIONS = [
   // Настройки виджета сервера и новый секрет токена контекста (план M6, задача 1). Секрета в журнале нет.
   'server.widget_updated',
   'server.context_secret_created',
+  // Push в приложении Smartup через сервер Smartup (план MOB1): адрес событий и новый секрет. Секрета и адреса в журнале нет.
+  'server.push_updated',
+  'server.push_secret_created',
   // Организации и участники
   'org.provisioned',
   'org.updated',

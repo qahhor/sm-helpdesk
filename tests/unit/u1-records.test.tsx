@@ -264,8 +264,19 @@ test('область загрузки: объявляется словами, з
   expect(html(<LoadingRegion label="x">y</LoadingRegion>)).not.toContain('data-wide');
 });
 
-test('скелетоны главной, списка обращений, обращения и справки: без скриптов и только над своей страницей', () => {
-  const files = [`${PORTAL}/(home)/loading.tsx`, `${PORTAL}/tickets/(list)/loading.tsx`, `${PORTAL}/tickets/[number]/loading.tsx`, `${PORTAL}/help/(home)/loading.tsx`];
+test('страница обращения: клиентские части в своих границах Suspense, оживают отдельными задачами (решение 0470, п. 8)', () => {
+  const page = read(`${PORTAL}/tickets/[number]/page.tsx`);
+  for (const part of ['PortalChatBar', 'LiveRefresh', 'TicketActions', 'ReplyForm']) {
+    expect(page, part).toMatch(new RegExp(`<Suspense>\\s*<${part}[\\s>]`));
+  }
+  // Заглушек нет: у частей нет своих запросов, сервер рисует их сразу, и вёрстка не сдвигается.
+  expect(page).not.toMatch(/<Suspense fallback/);
+  // Блок известной проблемы читает базу: в границе он пришёл бы позже и сдвинул страницу, поэтому он вне границ.
+  expect(page).not.toMatch(/<Suspense>\s*<KnownProblemBlock/);
+});
+
+test('скелетоны главной, списка обращений и справки: без скриптов и только над своей страницей', () => {
+  const files = [`${PORTAL}/(home)/loading.tsx`, `${PORTAL}/tickets/(list)/loading.tsx`, `${PORTAL}/help/(home)/loading.tsx`];
   for (const file of files) {
     expect(existsSync(file), file).toBe(true);
     // Заготовка рисуется сервером: новых клиентских скриптов в кабинете нет (бюджет 170 КБ на телефоне).
@@ -274,14 +285,18 @@ test('скелетоны главной, списка обращений, обр
   }
   const views = read(`${PORTAL}/loading-views.tsx`);
   expect(views).not.toMatch(/['"]use client['"]/);
-  expect(views.match(/<LoadingRegion /g)).toHaveLength(4);
+  expect(views.match(/<LoadingRegion /g)).toHaveLength(3);
+  // У страницы обращения скелетона нет (решение 0470): при первой загрузке он уходил в оболочке, а содержимое
+  // открывалось только после скриптов страницы, и Lighthouse считал главное содержимое на 4 секунде.
+  expect(existsSync(`${PORTAL}/tickets/[number]/loading.tsx`)).toBe(false);
+  expect(views).not.toMatch(/TicketSkeleton/);
   // Граница загрузки выше страницы с кодом 404 сделала бы её ответ 200: на уровне кабинета, списка обращений и справки
   // скелетонов нет, страницы под ними стоят в своих группах маршрутов.
   for (const dir of [PORTAL, `${PORTAL}/tickets`, `${PORTAL}/help`]) expect(existsSync(`${dir}/loading.tsx`), dir).toBe(false);
   expect(existsSync(`${PORTAL}/(home)/page.tsx`)).toBe(true);
   expect(existsSync(`${PORTAL}/tickets/(list)/page.tsx`)).toBe(true);
   expect(existsSync(`${PORTAL}/help/(home)/page.tsx`)).toBe(true);
-  // Страница обращения: "не найдено" решается в раскладке выше границы загрузки, код 404 сохраняется.
+  // Страница обращения: "не найдено" решается в раскладке до начала ответа, код 404 сохраняется.
   const layout = read(`${PORTAL}/tickets/[number]/layout.tsx`);
   expect(layout).toMatch(/ticketPageExists\(client, /);
   expect(layout).toMatch(/notFound\(\)/);

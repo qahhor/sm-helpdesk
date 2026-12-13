@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -13,6 +13,11 @@ import '../globals.css';
 // Корневая раскладка: язык берётся из первого отрезка адреса.
 // Все страницы портала динамические: данные арендаторов не кешируются (ТЗ 9.4, правило 6).
 export const dynamic = 'force-dynamic';
+
+// Экранная клавиатура уменьшает раскладку, а не только видимую область (план EXT1-1, задача 3): поле ввода чата и формы
+// у нижнего края не прячутся под клавиатурой Android. viewport-fit не задаётся: Safari сам держит страницу в безопасной
+// зоне выреза, отступы под вырез нужны только нижней панели кабинета.
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-content' };
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('common');

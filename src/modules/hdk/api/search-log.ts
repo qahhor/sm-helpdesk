@@ -38,6 +38,7 @@ const logInput = z.strictObject({
   actorKind: z.enum(KB_ACTOR_KINDS),
   zone: z.enum(KB_SEARCH_ZONES),
   resultsCount: z.number().int(),
+  aiAnswered: z.literal(false).optional(),
 });
 const clickInput = z.strictObject({ logId: z.uuid(), number: z.int().positive().max(ARTICLE_NUMBER_MAX) });
 const answerInput = z.strictObject({ logId: z.uuid(), answered: z.boolean() });
@@ -50,8 +51,9 @@ const words = (text: string): number => text.match(/[\p{L}\p{N}]{2,}/gu)?.length
  * Записать запрос поиска. Отвечает идентификатором строки (его получает браузер вместе с выдачей, чтобы отметить
  * выбранную статью) или null: запрос из одного слова, короче трёх знаков, из одних замаскированных данных, либо
  * запись не удалась. Вызывает маршрут поиска после выдачи; текст передаётся как набран, маску ставит эта функция.
+ * aiAnswered false: ответа AI не будет (решение 0470), строка сразу "без ответа", как после отказа вопроса.
  */
-export async function logSearch(input: { text: string; locale: Locale; actorKind: KbActorKind; zone: KbSearchZone; resultsCount: number }): Promise<string | null> {
+export async function logSearch(input: { text: string; locale: Locale; actorKind: KbActorKind; zone: KbSearchZone; resultsCount: number; aiAnswered?: false }): Promise<string | null> {
   const parsed = logInput.safeParse(input);
   if (!parsed.success) return null;
   const data = parsed.data;
@@ -60,7 +62,10 @@ export async function logSearch(input: { text: string; locale: Locale; actorKind
   const resultsCount = Math.min(Math.max(data.resultsCount, 0), SEARCH_LOG_RESULTS_MAX);
   try {
     const [row] = await withActor(SYSTEM, (tx) =>
-      tx.insert(kbSearchLog).values({ queryClean, locale: data.locale, actorKind: data.actorKind, zone: data.zone, resultsCount }).returning({ logId: kbSearchLog.logId }),
+      tx
+        .insert(kbSearchLog)
+        .values({ queryClean, locale: data.locale, actorKind: data.actorKind, zone: data.zone, resultsCount, ...(data.aiAnswered === false ? { aiAnswered: false } : {}) })
+        .returning({ logId: kbSearchLog.logId }),
     );
     return row?.logId ?? null;
   } catch {

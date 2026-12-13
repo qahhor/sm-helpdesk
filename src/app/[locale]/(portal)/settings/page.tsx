@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getClientDates } from '@/i18n/dates';
 import { type ClientPrefs, readIdeaMailPref, readPrefs } from '@/modules/hdn/api/notifications';
 import { getTelegramLink, mySessions, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
+import { ownAppPushAvailable } from '@/modules/hdu/api/contacts';
 import { getOwnPhone } from '@/modules/hdu/api/phones';
 import { telegramLinked } from '@/modules/hdu/api/recipients';
 import { whatsappSupportNumber } from '@/modules/hdh/api/whatsapp-link';
@@ -42,6 +43,8 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
   const waNumber = await whatsappSupportNumber();
   const waOwn = waNumber ? await ownWhatsApp(client) : null;
   const phone = botOn ? await getOwnPhone(client) : null;
+  // Push в приложении Smartup (план MOB1): столбец виден, если сервер организации его отправляет и человек входит через Smartup.
+  const appPush = await ownAppPushAvailable(client);
   const here = `/${locale}/settings`;
   return (
     <>
@@ -69,6 +72,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
           kind: t('common.notifications.settings.client.kind'),
           email: t('common.notifications.settings.client.email'),
           telegram: t('common.notifications.settings.client.telegram'),
+          app: t('common.notifications.settings.client.app'),
           ownRule: t('common.notifications.settings.client.ownRule'),
           telegramMissing: t('common.notifications.settings.client.telegramMissing'),
           telegramBlocked: t('common.notifications.settings.client.telegramBlocked'),
@@ -81,6 +85,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
         telegram={botOn ? { active: telegramActive, blocked: link?.blocked === true, linkHref: '#telegram' } : null}
         status={prefsStatus === 'saved' || prefsStatus === 'need_telegram' ? prefsStatus : null}
         ownFallback={!prefs.own.email && !telegramActive}
+        app={appPush}
         save={saveClientPrefsAction}
       />
       <NotificationPrefsForm

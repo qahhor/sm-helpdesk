@@ -1,4 +1,7 @@
+import { HANDOFF_KEY as KEY } from './handoff-hint';
 import { cleanHints, type WidgetHints } from './protocol';
+
+export { handoffDescription } from './handoff-hint';
 
 // Режим B виджета (план M6, задача 8; FR-WG-04, решения 11 и 12). Загрузчик открывает в новой вкладке
 // /{язык}/tickets/new#widget=1&hints=<JSON подсказок>. Фрагмент браузер на сервер не отправляет, поэтому текст ошибки
@@ -11,7 +14,6 @@ import { cleanHints, type WidgetHints } from './protocol';
 
 export type WidgetHandoff = { hints: WidgetHints };
 
-const KEY = 'hub.widget-handoff';
 /** Сколько ждёт запись режима B: на вход и выбор организации хватает, старая ошибка не подставится в чужую форму. */
 export const HANDOFF_TTL_MS = 30 * 60 * 1000;
 
@@ -55,11 +57,6 @@ export function takeWidgetHandoff(storage: Store | null, now: Date): WidgetHando
   } catch {
     return null;
   }
-}
-
-/** Описание из ошибки Smartup: "код: текст", как в панели виджета. */
-export function handoffDescription(hints: WidgetHints): string {
-  return [hints.errorCode, hints.errorText].filter(Boolean).join(': ');
 }
 
 function sessionStore(): Store | null {

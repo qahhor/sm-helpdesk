@@ -8,7 +8,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 import { handOverUnsent, UnsentNotice, useUnsent } from '@/ui/chat/unsent';
 import { draftKey } from '@/ui/drafts';
-import { useWidget } from './session';
+import { fill, useWidget } from './session';
 import { TicketView } from './TicketView';
 import { unsentWidgetLabels } from './unsent-labels';
 import { PageTitle } from '@/ui/components/typography';
@@ -26,6 +26,8 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
   // undefined: ещё ищется; null: чата нет, поле первого сообщения; 'disabled': чат не включён организации.
   const [number, setNumber] = useState<number | null | undefined | 'disabled'>(w.chatEnabled ? undefined : 'disabled');
   const [body, setBody] = useState('');
+  // Срок ответа для строки под приветствием (пункт Crisp CR-1, решение 0389 п.14): только в рабочее время.
+  const [replyMinutes, setReplyMinutes] = useState<number | null>(null);
   const created = useRef<number | null>(null);
   const queue = useUnsent({
     // Ключ на устройстве: пользователь и организация из токена виджета; без них только память страницы.
@@ -52,7 +54,10 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
       .request('/api/chat/messages')
       .then(async (response) => {
         if (response.status === 403) return ((await response.json().catch(() => null)) as { code?: string } | null)?.code === 'chat_disabled' ? ('disabled' as const) : null;
-        return response.ok ? (((await response.json()) as { ticket: { number: number } | null }).ticket?.number ?? null) : null;
+        if (!response.ok) return null;
+        const view = (await response.json()) as { ticket: { number: number } | null; replyMinutes?: number | null };
+        if (live && typeof view.replyMinutes === 'number') setReplyMinutes(view.replyMinutes);
+        return view.ticket?.number ?? null;
       })
       .then((found) => live && setNumber(found))
       .catch(() => live && setNumber(null));
@@ -89,6 +94,11 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
     <form onSubmit={send} className="flex flex-col gap-3" data-testid="widget-chat-start">
       <PageTitle>{l['chat.title']}</PageTitle>
       <p className="text-secondary-foreground">{l['chat.intro']}</p>
+      {replyMinutes !== null && (
+        <p className="text-sm font-semibold" data-chat-reply="">
+          {fill(l['chat.reply'] ?? '', { minutes: replyMinutes })}
+        </p>
+      )}
       {error && <Alert tone="danger">{error}</Alert>}
       <Label htmlFor="widget-chat-first" className="sr-only">
         {l['chat.placeholder']}

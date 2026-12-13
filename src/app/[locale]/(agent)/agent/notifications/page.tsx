@@ -5,8 +5,9 @@ import { firstParam } from '@/lib/search-params';
 import { listNotifications } from '@/modules/hdn/api/notifications';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { NotificationsList } from '@/ui/components/NotificationsList';
+import { Segmented } from '@/ui/components/Segmented';
 import { PageHeader } from '@/ui/components/PageHeader';
-import { moreHrefOf, notificationItems, notificationLabels } from '../../../notifications-view';
+import { isUnreadView, moreHrefOf, notificationFilter, notificationItems, notificationLabelsFor } from '../../../notifications-view';
 import { markAllStaffAction, openStaffNotificationAction } from './actions';
 
 export const generateMetadata = localizedTitle('common.notifications.title');
@@ -15,8 +16,11 @@ export const generateMetadata = localizedTitle('common.notifications.title');
 export default async function StaffNotificationsPage({ searchParams }: PageProps<'/[locale]/agent/notifications'>) {
   const staff = await requireStaffActor();
   const t = await getTranslations();
-  const before = firstParam((await searchParams).before);
-  const rows = await listNotifications(staff.actor, before ? { before } : {});
+  const params = await searchParams;
+  const before = firstParam(params.before);
+  const unread = isUnreadView(firstParam(params.show));
+  const rows = await listNotifications(staff.actor, { ...(before ? { before } : {}), unread });
+  const filter = await notificationFilter('/agent/notifications', unread);
   return (
     <>
       <PageHeader
@@ -24,12 +28,14 @@ export default async function StaffNotificationsPage({ searchParams }: PageProps
         breadcrumbs={[{ label: t('agent.home.title'), href: '/agent' }, { label: t('common.notifications.title') }]}
         breadcrumbsLabel={t('agent.breadcrumbs')}
       />
+      <Segmented label={filter.label} items={filter.items} className="self-start" />
       <NotificationsList
         items={await notificationItems(rows, await getDates())}
-        labels={await notificationLabels()}
+        labels={await notificationLabelsFor(unread)}
         open={openStaffNotificationAction}
         markAll={markAllStaffAction}
-        moreHref={moreHrefOf('notifications', rows, 50)}
+        moreHref={moreHrefOf('notifications', rows, 50, unread)}
+        unread={unread}
       />
     </>
   );

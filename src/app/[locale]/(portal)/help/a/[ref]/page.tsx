@@ -17,6 +17,8 @@ import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { DocView } from '@/ui/doc/DocView';
+import { docCodeLabels } from '@/ui/doc/code-labels';
+import { ArticlePager } from '@/ui/reader/ArticlePager';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ExportActions } from '@/ui/reader/ExportActions';
@@ -154,7 +156,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
             <DocView
               doc={solution.doc}
               hideEmptySections
-              labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
+              labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay'), code: await docCodeLabels() }}
               // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
               videoFrames
               articleLinks={(n) => links.get(n) ?? null}
@@ -162,6 +164,12 @@ export default async function SolutionPage({ params, searchParams }: { params: P
             />
           </CardContent>
         </Card>
+        {/* "Назад / Далее" по разделу (DOC1-2, решение 0490): соседи из видимых читателю копий раздела. */}
+        <ArticlePager
+          prev={article.prev ? { href: helpArticlePath(locale, article.prev.number, article.prev.slug), title: article.prev.title, ...(article.prev.locale !== locale ? { lang: article.prev.locale } : {}) } : null}
+          next={article.next ? { href: helpArticlePath(locale, article.next.number, article.next.slug), title: article.next.title, ...(article.next.locale !== locale ? { lang: article.next.locale } : {}) } : null}
+          labels={{ nav: tr('pager.nav'), prev: tr('pager.prev'), next: tr('pager.next') }}
+        />
         {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
         <div id="export"><ExportActions target="article" number={article.number} locale={locale} /></div>
         <p>

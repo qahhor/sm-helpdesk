@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dbRows } from './helpers/db';
+import { dbRows, resetKbAnswerLimit, resetVisitorSessionLimit } from './helpers/db';
 import { indexed, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { storageStateOf } from './helpers/staff';
 
@@ -19,6 +19,9 @@ test('SC4: чат на сайте, ответ по публичной стать
   const article = await kbArticle({ title: `Открытая памятка ${topic}`, section: await kbSection('help', { ru: topic }), blocks: [paragraph(`Выберите склад ${topic}.`)] });
   await indexed(article);
   await dbRows("insert into hdc_settings(code,value) values ('kb.answer_enabled','true'::jsonb) on conflict(code) do update set value=excluded.value");
+  // Все браузерные тесты идут с одного адреса: пределы вопросов посетителя и начала чата по адресу (kb-answer:ip,
+  // visitor-session:ip) к этому тесту выбирают поиск справки и чаты других тестов. Тест проверяет сценарий, не предел.
+  await dbRows(`delete from hdc_rate_limits where code like 'kb-answer:ip:%' or code like 'visitor-session:ip:%'`);
   await dbRows(
     `insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true)
      on conflict do nothing`,
@@ -29,6 +32,8 @@ test('SC4: чат на сайте, ответ по публичной стать
   await page.goto('/ru/embed/site-chat');
   await page.getByLabel('Как к вам обращаться').fill(visitor);
   await page.getByLabel('Телефон').fill('+998 90 765 43 21');
+  await resetVisitorSessionLimit();
+  await resetKbAnswerLimit();
   await page.getByRole('button', { name: 'Начать чат' }).click();
   await page.getByLabel('Ваш вопрос').fill(topic);
   await page.getByRole('button', { name: 'Отправить' }).click();

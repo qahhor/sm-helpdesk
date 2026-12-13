@@ -16,6 +16,7 @@ test('политика из раздела 14.4 ТЗ', () => {
     "script-src 'self' 'nonce-abc' https://challenges.cloudflare.com",
     "style-src 'self' 'nonce-abc'",
     "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     "connect-src 'self'",
     'frame-src https://challenges.cloudflare.com',
     "frame-ancestors 'none'",
@@ -34,9 +35,11 @@ test('в разработке разрешён eval, которого требу
   expect(buildCsp({ nonce: 'abc', dev: true })).toContain("script-src 'self' 'nonce-abc' 'unsafe-eval'");
 });
 
-test('хранилище файлов добавляется в img-src и connect-src', () => {
+test('хранилище файлов добавляется в img-src, media-src и connect-src', () => {
   const csp = buildCsp({ nonce: 'abc', dev: false, storageOrigin: 'https://files.example.test' });
   expect(csp).toContain("img-src 'self' data: blob: https://files.example.test");
+  // Плеер голосового сообщения (VC1-1, решение 0441): файл по ссылке хранилища на 60 секунд.
+  expect(csp).toContain("media-src 'self' blob: https://files.example.test");
   expect(csp).toContain("connect-src 'self' https://files.example.test");
 });
 
@@ -138,6 +141,10 @@ test('страницы виджета и мобильного приложени
   for (const path of ['/ru', '/ru/tickets/new', '/api/embed/session', '/ru/mobile'])
     expect(last(path, 'Referrer-Policy'), path).toBe('strict-origin-when-cross-origin');
   expect(last('/widget/v1/hub-widget.js', 'Cache-Control')).toBe('public, max-age=300');
+  // Микрофон только чату сайта (VC1-4, решение 0444).
+  for (const path of ['/ru/embed/site-chat', '/uz/embed/site-chat', '/embed/site-chat']) expect(last(path, 'Permissions-Policy'), path).toBe('camera=(), microphone=(self), geolocation=()');
+  for (const path of ['/ru/embed/site-search', '/ru/embed/report', '/ru/tickets', '/api/chat/visitor-voice', '/ru/embed/site-chat/x'])
+    expect(last(path, 'Permissions-Policy'), path).toBe('camera=(), microphone=(), geolocation=()');
   expect(last('/ru/tickets', 'Cache-Control')).toBeUndefined();
 });
 

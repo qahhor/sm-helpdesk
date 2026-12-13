@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { analyzeAll, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
-import { cleanTables } from './setup/cleanup';
+import { cleanTables, keepAutovacuumOff } from './setup/cleanup';
 
 // Очистка таблиц между тестами (план W14, мера 2; setup/cleanup.ts). Между тестами одного файла строки удаляются
 // только из затронутых таблиц; тесты держат то, что давал TRUNCATE всех таблиц: пустые таблицы, счётчики с начала,
@@ -115,4 +115,16 @@ test('HUB_TEST_FULL_TRUNCATE=1 возвращает прежнюю очистк�
   const after = (await tables()).find((table) => table.name === 'public.hdt_tickets');
   expect(after).toMatchObject({ rows: 0, bytes: 0 });
   expect(after?.file).not.toBe(seeded?.file);
+});
+
+test('таблицы, пересозданные тестом миграций, снова без фонового сбора статистики (RD1 А5)', async () => {
+  // Тест миграций удаляет схему и применяет миграции заново: новые таблицы получают фоновый сбор статистики, и он
+  // посреди следующего файла делает очистку полной (падение "expected full to be rows" в полном прогоне 12.12.2026).
+  await pools.root.query('alter table public.hdt_tickets reset (autovacuum_enabled)');
+  await keepAutovacuumOff(pools.root);
+  const options = await pools.root.query<{ name: string }>(
+    `select format('%I.%I', n.nspname, c.relname) as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'auth') and c.relkind = 'r' and not coalesce('autovacuum_enabled=false' = any (c.reloptions), false)`,
+  );
+  expect(options.rows).toEqual([]);
 });

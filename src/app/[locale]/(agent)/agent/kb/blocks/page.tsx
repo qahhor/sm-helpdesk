@@ -22,6 +22,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { spaceName } from '../spaces/names';
 import { createBlockAction } from './actions';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
@@ -60,20 +61,20 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
             <EmptyState title={r('empty.title')} text={r('empty.text')} />
           ) : (
             <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={r('listLabel')}>
-              <table className="w-full text-sm" aria-label={r('listLabel')} data-testid="kb-blocks">
-                <thead>
-                  <tr className="border-b border-border text-muted-foreground">
+              <Table aria-label={r('listLabel')} data-testid="kb-blocks">
+                <THead>
+                  <tr>
                     {(['name', 'space', 'audience', 'languages', 'usages', 'updated'] as const).map((column) => (
-                      <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                      <Th key={column}>
                         {r(`columns.${column}`)}
-                      </th>
+                      </Th>
                     ))}
                   </tr>
-                </thead>
+                </THead>
                 <tbody>
                   {blocks.map((block) => (
-                    <tr key={block.blockId} data-block={block.blockId} className="border-b border-border align-top last:border-b-0">
-                      <th scope="row" className="px-3 py-3 text-start font-normal">
+                    <Tr key={block.blockId} data-block={block.blockId}>
+                      <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                         <span className="flex flex-wrap items-center gap-2">
                           <Link href={`/agent/kb/blocks/${block.blockId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                             {block.name}
@@ -81,9 +82,9 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
                           {block.status === 'archived' && <StatusLabel tone="orange">{r('archived')}</StatusLabel>}
                         </span>
                       </th>
-                      <td className="px-3 py-3">{nameOf.get(block.spaceCode) ?? block.spaceCode}</td>
-                      <td className="px-3 py-3">{r(`audiences.${block.audience}`)}</td>
-                      <td className="px-3 py-3">
+                      <Td>{nameOf.get(block.spaceCode) ?? block.spaceCode}</Td>
+                      <Td>{r(`audiences.${block.audience}`)}</Td>
+                      <Td>
                         <span className="flex flex-wrap gap-1">
                           {LOCALES.map((locale) => (
                             <StatusLabel key={locale} tone={block.languages[locale].published ? 'green' : block.languages[locale].draft ? 'blue' : 'gray'}>
@@ -91,13 +92,13 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
                             </StatusLabel>
                           ))}
                         </span>
-                      </td>
-                      <td className="px-3 py-3 tabular-nums">{block.usages}</td>
-                      <td className="px-3 py-3 whitespace-nowrap">{d.dateTime(block.modifiedOn)}</td>
-                    </tr>
+                      </Td>
+                      <Td className="tabular-nums">{block.usages}</Td>
+                      <Td className="whitespace-nowrap">{d.dateTime(block.modifiedOn)}</Td>
+                    </Tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </Card>
           )}
 

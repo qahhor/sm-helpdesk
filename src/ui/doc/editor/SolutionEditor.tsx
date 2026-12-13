@@ -6,6 +6,7 @@ import {
   ArrowUp,
   BetweenHorizontalEnd,
   BetweenVerticalEnd,
+  Braces,
   Bold,
   Blocks,
   ChevronsDownUp,
@@ -40,7 +41,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Locale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { GlossaryTerm } from '@/modules/hdk/api/glossary-rules';
-import { ARTICLE_LINK_MAX, CAPTION_MAX, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
+import { ARTICLE_LINK_MAX, CAPTION_MAX, CODE_LANGUAGES, CODE_TITLE_MAX, codeLanguageOf, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
 import { cn } from '@/ui/cn';
 import type { EditorBlockLabels } from './block-labels';
 import { fromEditorJson, toEditorJson } from './convert';
@@ -126,6 +127,7 @@ type BlockActions = {
   articleLink: (editor: Editor) => void;
   reusable: ((editor: Editor) => void) | null;
   caption: (editor: Editor) => void;
+  codeSettings: (editor: Editor) => void;
 };
 
 function stageOneTools(labels: SolutionEditorLabels, actions: BlockActions): Tool[][] {
@@ -194,6 +196,7 @@ function blockTools(labels: EditorBlockLabels, actions: BlockActions): Tool[] {
   tools.push({ key: 'articleLink', label: labels.articleLink, icon: FileText, run: actions.articleLink });
   if (actions.reusable) tools.push({ key: 'reusableBlock', label: labels.reusableBlock, icon: Blocks, run: actions.reusable });
   tools.push({ key: 'caption', label: labels.caption, icon: Subtitles, run: actions.caption, enabled: (e) => e.isActive('image') });
+  tools.push({ key: 'codeSettings', label: labels.codeSettings, icon: Braces, run: actions.codeSettings, enabled: (e) => e.isActive('codeBlock') });
   return tools;
 }
 
@@ -482,6 +485,20 @@ export function SolutionEditor({
         if (value === null) return;
         const caption = stripInvisible(value).trim().slice(0, CAPTION_MAX);
         e.chain().focus().updateAttributes('image', { caption: caption === '' ? null : caption }).run();
+      },
+      // DOC1-1 (решение 0490): язык из списка и подпись кода. Отмена любого вопроса ничего не меняет; пустой ответ
+      // убирает значение; язык вне списка не ставится, автор видит почему.
+      codeSettings: (e) => {
+        if (!blocks || !e.isActive('codeBlock')) return;
+        const current = e.getAttributes('codeBlock') as { language?: string | null; title?: string | null };
+        const languageText = window.prompt(fill(blocks.codeLanguagePrompt, { languages: CODE_LANGUAGES.join(', ') }), current.language ?? '');
+        if (languageText === null) return;
+        const language = codeLanguageOf(languageText);
+        if (languageText.trim() !== '' && !language) return setNotice(blocks.codeLanguageInvalid);
+        const titleText = window.prompt(blocks.codeTitlePrompt, current.title ?? '');
+        if (titleText === null) return;
+        const title = stripInvisible(titleText).trim().slice(0, CODE_TITLE_MAX);
+        e.chain().focus().updateAttributes('codeBlock', { language, title: title === '' ? null : title }).run();
       },
     };
   }, [blocks, pickImage, pickReusable, picked]);

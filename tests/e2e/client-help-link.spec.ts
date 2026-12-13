@@ -21,13 +21,14 @@ test('cabinet home links to help', async ({ page }) => {
 });
 
 test('main menu links to help and user menu to profile in every language', async ({ page }) => {
-  for (const [locale, help, profile, menu] of [
-    ['ru', 'Справка', 'Профиль', 'Меню пользователя'],
-    ['uz', 'Yordam', 'Profil', 'Foydalanuvçi menyusi'],
-    ['en', 'Help', 'Profile', 'User menu'],
+  // Основное меню по имени: в подвале кабинета есть своя навигация "Контакты поддержки" (план U2, шаг U2-6д).
+  for (const [locale, help, profile, menu, nav] of [
+    ['ru', 'Справка', 'Профиль', 'Меню пользователя', 'Основное меню'],
+    ['uz', 'Yordam', 'Profil', 'Foydalanuvçi menyusi', 'Asosiy menyu'],
+    ['en', 'Help', 'Profile', 'User menu', 'Main menu'],
   ] as const) {
     await page.goto(`/${locale}`);
-    await expect(page.getByRole('navigation').first().getByRole('link', { name: help, exact: true }), locale).toHaveAttribute('href', `/${locale}/help`);
+    await expect(page.getByRole('navigation', { name: nav }).first().getByRole('link', { name: help, exact: true }), locale).toHaveAttribute('href', `/${locale}/help`);
     await page.locator(`button[title="${menu}"]`).click();
     await expect(page.getByRole('menuitem', { name: profile, exact: true }), locale).toHaveAttribute('href', `/${locale}/settings`);
     await page.keyboard.press('Escape');

@@ -3,7 +3,7 @@
 import { Menu } from 'lucide-react';
 import { type ComponentType, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from '@/i18n/navigation';
-import { SECTIONS_TRIGGER } from '@/ui/menu-trigger';
+import { SECTIONS_TRIGGER } from '@/ui/header-triggers';
 import { isUnder, matchNav } from './nav-match';
 
 export type NavLinkView = { key: string; href: string; label: string; match: string[] };

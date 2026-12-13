@@ -15,6 +15,7 @@ import { ideaTabItems } from '../tabs';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../../../idea-status';
 import { DecisionForm } from './DecisionForm';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.ideas.cycles.title');
 
@@ -39,42 +40,42 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
 
   const shortlistTable = (cycle: StaffCycle) => (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm" data-testid="cycle-shortlist">
-        <thead>
-          <tr className="border-b border-border text-muted-foreground">
-            <th scope="col" className="px-3 py-2 text-start font-medium">
+      <Table data-testid="cycle-shortlist">
+        <THead>
+          <tr>
+            <Th>
               {s('cycles.place')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-medium">
+            </Th>
+            <Th>
               {s('columns.title')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-medium">
+            </Th>
+            <Th>
               {s('cycles.snapshot')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-medium">
+            </Th>
+            <Th>
               {s('cycles.live')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-medium">
+            </Th>
+            <Th>
               {s('columns.status')}
-            </th>
+            </Th>
           </tr>
-        </thead>
+        </THead>
         <tbody>
           {cycle.shortlist.map((item) => (
-            <tr key={item.number} className="border-b border-border last:border-b-0">
-              <td className="px-3 py-2 tabular-nums">{item.place}</td>
-              <th scope="row" className="px-3 py-2 text-start font-normal">
+            <Tr key={item.number}>
+              <Td className="tabular-nums">{item.place}</Td>
+              <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                 <Link href={`/agent/ideas/${item.number}`} className="break-words text-link underline underline-offset-2">
                   {ideaRef(item.number)} {item.title}
                 </Link>
               </th>
-              <td className="px-3 py-2 tabular-nums">{s('votesCell', { votes: item.snapshot.voteCount, orgs: item.snapshot.orgCount })}</td>
-              <td className="px-3 py-2 tabular-nums">{item.live ? s('votesCell', { votes: item.live.voteCount, orgs: item.live.orgCount }) : ''}</td>
-              <td className="px-3 py-2">{item.live && <StatusLabel tone={IDEA_STATUS_TONE[item.live.status]}>{ci(`statuses.${item.live.status}`)}</StatusLabel>}</td>
-            </tr>
+              <Td className="tabular-nums">{s('votesCell', { votes: item.snapshot.voteCount, orgs: item.snapshot.orgCount })}</Td>
+              <Td className="tabular-nums">{item.live ? s('votesCell', { votes: item.live.voteCount, orgs: item.live.orgCount }) : ''}</Td>
+              <Td>{item.live && <StatusLabel tone={IDEA_STATUS_TONE[item.live.status]}>{ci(`statuses.${item.live.status}`)}</StatusLabel>}</Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 

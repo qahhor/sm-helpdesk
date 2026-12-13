@@ -205,6 +205,26 @@ export const ORIGINATE_MATCH_S = 120;
 export const RECORDING_SETTING = 'telephony.recording';
 /** Машинная расшифровка включена. По умолчанию выключена; звонок расшифровывается, только если включена и запись. */
 export const TRANSCRIPTION_SETTING = 'telephony.transcription';
+/**
+ * Голосовые из каналов расшифровываются сами, без нажатия (VC1-3, решение 0443). По умолчанию выключена; действует,
+ * только пока включена и сама расшифровка.
+ */
+export const VOICE_AUTO_SETTING = 'telephony.voice_auto';
+/** Сами расшифровываются только голосовые из этих каналов (чат сайта: после передачи сотруднику). */
+export const VOICE_AUTO_SOURCES: readonly string[] = ['telegram', 'whatsapp', 'chat'];
+/** Голосовое больше этого размера само не расшифровывается, только по нажатию: 20 МБ. */
+export const VOICE_AUTO_MAX_BYTES = 20_000_000;
+/**
+ * Голосовое посетителя в чате сайта (VC1-4, решение 0444): тип записи браузера, расширение файла и настоящий тип по
+ * содержимому. Chrome и Firefox пишут Opus в WebM или Ogg, Safari AAC в MP4.
+ */
+export const VISITOR_VOICE_TYPES: Readonly<Record<string, { ext: string; sniff: 'webm' | 'ogg' | 'mp4' }>> = {
+  'audio/webm': { ext: 'webm', sniff: 'webm' },
+  'audio/ogg': { ext: 'ogg', sniff: 'ogg' },
+  'audio/mp4': { ext: 'm4a', sniff: 'mp4' },
+};
+/** Предел голосового посетителя: 1,5 МБ (2 минуты при 32-64 кбит/с), меньше предела тела запроса Caddy 2 МБ. */
+export const VISITOR_VOICE_MAX_BYTES = 1_500_000;
 /** Срок хранения ссылок на записи и расшифровок в сутках (ответ владельца 0272, п. 5). */
 export const KEEP_DAYS_SETTING = 'telephony.keep_days';
 /** Узлы, на которые разрешено перенаправлять за записью, кроме домена АТС (C7-I9: нет открытого перенаправления). */
@@ -229,6 +249,9 @@ export type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
  */
 export const TRANSCRIPT_FAILURES = ['not_connected', 'disabled', 'unavailable', 'failed', 'too_large'] as const;
 export type TranscriptFailure = (typeof TRANSCRIPT_FAILURES)[number];
+/** Отметка качества расшифровки сотрудником (hdh_call_transcripts_c13; VC1-2, решение 0442): верно или есть ошибки. */
+export const TRANSCRIPT_QUALITIES = ['good', 'poor'] as const;
+export type TranscriptQuality = (typeof TRANSCRIPT_QUALITIES)[number];
 /** Текст и итог расшифровки, знаков (hdh_call_transcripts_c5, c6). */
 export const TRANSCRIPT_TEXT_MAX = 100_000;
 export const TRANSCRIPT_SUMMARY_MAX = 4000;

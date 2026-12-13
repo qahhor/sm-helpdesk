@@ -14,7 +14,7 @@ import Text from '@tiptap/extension-text';
 import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { CALLOUT_TONES, CAPTION_MAX, COLUMNS_MAX, COLUMNS_MIN, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId, TABS_MAX, TABS_MIN } from '@/modules/hdk/api/doc-rules';
+import { CALLOUT_TONES, CAPTION_MAX, CODE_TITLE_MAX, codeLanguageOf, COLUMNS_MAX, COLUMNS_MIN, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId, TABS_MAX, TABS_MIN } from '@/modules/hdk/api/doc-rules';
 import { type GlossaryConfig, GlossaryHighlight } from './glossary-highlight';
 import { InternalCopy } from './internal-copy';
 import { PendingSelection } from './pending-selection';
@@ -283,11 +283,27 @@ function createStep(view: NodeViewRenderer | undefined) {
 const CodeBlock = Node.create({
   name: 'codeBlock',
   group: 'block',
-  // Только текст без отметок, без подсветки и выбора языка; переводы строки внутри текста.
+  // Только текст без отметок, без подсветки; переводы строки внутри текста. Язык и подпись (DOC1-1, решение 0490)
+  // хранятся свойствами узла; пустые не сохраняются (convert.ts).
   content: 'text*',
   marks: '',
   code: true,
   defining: true,
+  addAttributes() {
+    return {
+      language: {
+        default: null,
+        parseHTML: (element: HTMLElement) =>
+          codeLanguageOf(element.getAttribute('data-language') ?? /(?:^|\s)(?:language|lang)-([\w#+-]+)/i.exec(element.querySelector('code')?.className ?? '')?.[1]),
+        renderHTML: (attributes: { language?: string | null }) => (attributes.language ? { 'data-language': attributes.language } : {}),
+      },
+      title: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-title')?.trim().slice(0, CODE_TITLE_MAX) || null,
+        renderHTML: (attributes: { title?: string | null }) => (attributes.title ? { 'data-title': attributes.title } : {}),
+      },
+    };
+  },
   parseHTML() {
     return [{ tag: 'pre', preserveWhitespace: 'full' }];
   },

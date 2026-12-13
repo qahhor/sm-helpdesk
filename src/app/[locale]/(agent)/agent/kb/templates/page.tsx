@@ -20,6 +20,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createTemplateAction } from './actions';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
@@ -68,20 +69,20 @@ export default async function KbTemplatesPage({ searchParams }: { searchParams: 
               <h2 id="kb-templates-title" className="sr-only">
                 {m('listLabel')}
               </h2>
-              <table className="w-full text-sm" aria-label={m('listLabel')} data-testid="kb-templates">
-                <thead>
-                  <tr className="border-b border-border text-muted-foreground">
+              <Table aria-label={m('listLabel')} data-testid="kb-templates">
+                <THead>
+                  <tr>
                     {(['name', 'type', 'language'] as const).map((column) => (
-                      <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                      <Th key={column}>
                         {m(`columns.${column}`)}
-                      </th>
+                      </Th>
                     ))}
                   </tr>
-                </thead>
+                </THead>
                 <tbody>
                   {templates.map((row) => (
-                    <tr key={row.templateId} data-template={row.templateId} className="border-b border-border align-top last:border-b-0">
-                      <th scope="row" className="px-3 py-3 text-start font-normal">
+                    <Tr key={row.templateId} data-template={row.templateId}>
+                      <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                         <span className="flex flex-wrap items-center gap-2">
                           <Link href={`/agent/kb/templates/${row.templateId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline" lang={row.locale}>
                             {row.name}
@@ -89,12 +90,12 @@ export default async function KbTemplatesPage({ searchParams }: { searchParams: 
                           {row.isDefault && <StatusLabel tone="gray">{m('defaultMark')}</StatusLabel>}
                         </span>
                       </th>
-                      <td className="px-3 py-3">{k(`types.${row.type}`)}</td>
-                      <td className="px-3 py-3">{s(`locales.${row.locale}`)}</td>
-                    </tr>
+                      <Td>{k(`types.${row.type}`)}</Td>
+                      <Td>{s(`locales.${row.locale}`)}</Td>
+                    </Tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </Card>
           )}
 

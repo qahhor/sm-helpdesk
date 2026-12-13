@@ -28,6 +28,11 @@ function withoutEmptyCaption(node: JSONContent): JSONContent {
     const empty = (key: string) => (key === 'caption' && (attrs.caption === null || attrs.caption === '')) || ((key === 'width' || key === 'height') && attrs[key] == null);
     out.attrs = Object.fromEntries(Object.entries(attrs).filter(([key]) => !empty(key)));
   }
+  // DOC1-1 (решение 0490): у кода без языка и подписи свойств нет, документы до DOC1 остаются как были.
+  if (node.type === 'codeBlock' && node.attrs) {
+    const attrs = node.attrs;
+    out.attrs = Object.fromEntries(Object.entries(attrs).filter(([key, value]) => !((key === 'language' || key === 'title') && (value === null || value === ''))));
+  }
   if (node.content) out.content = node.content.map(withoutEmptyCaption);
   return out;
 }

@@ -61,6 +61,14 @@ export async function RecordingSection({ staff, done, error }: { staff: StaffCon
             <p id="rec-transcription-hint" className="text-xs text-muted-foreground">
               {t('transcriptionHint')}
             </p>
+            {/* Авто-расшифровка голосовых из каналов (VC1-3, решение 0443): включение с основанием, как расшифровка. */}
+            <label className="inline-flex min-h-control items-center gap-3 text-sm">
+              <input type="checkbox" name="voiceAuto" defaultChecked={settings.voiceAuto} aria-describedby="rec-voice-auto-hint" className="size-5 accent-primary" data-voice-auto="" />
+              {t('voiceAuto')}
+            </label>
+            <p id="rec-voice-auto-hint" className="text-xs text-muted-foreground">
+              {t('voiceAutoHint')}
+            </p>
             <div className="flex flex-col gap-1">
               <Label htmlFor="rec-reason">{t('reason')}</Label>
               <Input id="rec-reason" name="reason" maxLength={300} aria-describedby="rec-reason-hint" />

@@ -42,6 +42,9 @@
       '.bar .close{margin-inline-start:auto;color:var(--ink)}',
       '.panel iframe{display:block;flex:1;width:100%;border:0;background:var(--card)}',
       '@media (max-width:' + s.tablet + '){.panel{width:100%;border:0}}',
+      '.panel:not([hidden]){animation:hub-in .2s cubic-bezier(.2,.8,.2,1)}',
+      '@keyframes hub-in{from{opacity:0;transform:scale(.98)}}',
+      '@media (prefers-reduced-motion:reduce){.panel:not([hidden]){animation:none}}',
     ].join('\n');
   }
   function install(win, config) {
@@ -92,6 +95,7 @@
         var frame =  (el('iframe'));
         frame.title = t(mode === 'site-chat' ? 'tabChat' : 'tabHelp');
         frame.referrerPolicy = 'strict-origin';
+        if (mode === 'site-chat') frame.allow = 'microphone';
         frame.src = config.hubOrigin + '/' + config.locale + '/embed/' + mode + '?key=' + config.key;
         frames[mode] = frame;
         panel.appendChild(frame);

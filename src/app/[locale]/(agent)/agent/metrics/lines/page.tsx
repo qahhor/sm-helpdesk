@@ -16,9 +16,10 @@ import { TicketRef } from '@/ui/components/TicketRef';
 import { saveCsatReviewAction } from '../actions';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
-import { cell, Explain, head, numeric, Stat } from '../_view/parts';
+import { cell, Explain, numeric, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.nav.lines');
 
@@ -89,30 +90,30 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
             <p className="text-sm text-secondary-foreground">{t('metrics.breaches.empty')}</p>
           </CardContent>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{t(kind === 'queue' ? 'metrics.breaches.line' : 'metrics.breaches.assignee')}</th>
-                <th scope="col" className={head}>{t('metrics.breaches.created')}</th>
-                <th scope="col" className={head}>{t('metrics.breaches.firstResponse')}</th>
-                <th scope="col" className={head}>{t('metrics.breaches.firstResponseBreached')}</th>
-                <th scope="col" className={head}>{t('metrics.breaches.resolution')}</th>
-                <th scope="col" className={head}>{t('metrics.breaches.resolutionBreached')}</th>
+          <Table>
+            <THead>
+              <tr>
+                <Th>{t(kind === 'queue' ? 'metrics.breaches.line' : 'metrics.breaches.assignee')}</Th>
+                <Th>{t('metrics.breaches.created')}</Th>
+                <Th>{t('metrics.breaches.firstResponse')}</Th>
+                <Th>{t('metrics.breaches.firstResponseBreached')}</Th>
+                <Th>{t('metrics.breaches.resolution')}</Th>
+                <Th>{t('metrics.breaches.resolutionBreached')}</Th>
               </tr>
-            </thead>
+            </THead>
             <RowsLimit showAll={t('metrics.showAllRows', { count: data.items.length })}>
               {data.items.map((item) => (
-                <tr key={item.key ?? 'none'} className="border-b border-border last:border-b-0" data-sla-row={item.key ?? 'none'}>
+                <Tr key={item.key ?? 'none'} data-sla-row={item.key ?? 'none'}>
                   <th scope="row" className={`${cell} text-start font-medium`}>{nameOf(item.key, item.name)}</th>
                   <td className={numeric}>{format.number(item.created)}</td>
                   <td className={numeric}>{share(item.firstResponse.percent)}</td>
                   <td className={numeric}>{breached(item.firstResponse.breached, item.key)}</td>
                   <td className={numeric}>{share(item.resolution.percent)}</td>
                   <td className={numeric}>{breached(item.resolution.breached, item.key)}</td>
-                </tr>
+                </Tr>
               ))}
             </RowsLimit>
-          </table>
+          </Table>
         )}
       </Card>
     );
@@ -124,21 +125,21 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
         <h2 className="text-base font-semibold">{t(kind === 'org' ? 'metrics.breakdown.orgsTitle' : 'metrics.breakdown.modulesTitle')}</h2>
         <Explain label={t('metrics.explain')}>{t('metrics.breakdown.hint')}</Explain>
       </CardHeader>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border">
-            <th scope="col" className={head}>{t(kind === 'org' ? 'metrics.breakdown.org' : 'metrics.breakdown.module')}</th>
-            <th scope="col" className={head}>{t('metrics.breakdown.created')}</th>
-            <th scope="col" className={head}>{t('metrics.breakdown.resolved')}</th>
-            <th scope="col" className={head}>{t('metrics.breakdown.firstResponse')}</th>
-            <th scope="col" className={head}>{t('metrics.breakdown.resolution')}</th>
-            <th scope="col" className={head}>{t('metrics.breakdown.csatCount')}</th>
-            <th scope="col" className={head}>{t('metrics.breakdown.csatAverage')}</th>
+      <Table>
+        <THead>
+          <tr>
+            <Th>{t(kind === 'org' ? 'metrics.breakdown.org' : 'metrics.breakdown.module')}</Th>
+            <Th>{t('metrics.breakdown.created')}</Th>
+            <Th>{t('metrics.breakdown.resolved')}</Th>
+            <Th>{t('metrics.breakdown.firstResponse')}</Th>
+            <Th>{t('metrics.breakdown.resolution')}</Th>
+            <Th>{t('metrics.breakdown.csatCount')}</Th>
+            <Th>{t('metrics.breakdown.csatAverage')}</Th>
           </tr>
-        </thead>
+        </THead>
         <RowsLimit showAll={t('metrics.showAllRows', { count: data.items.length })}>
           {data.items.map((item) => (
-            <tr key={item.key ?? 'none'} className="border-b border-border last:border-b-0">
+            <Tr key={item.key ?? 'none'}>
               <th scope="row" className={`${cell} text-start font-medium wrap-anywhere`}>
                 {kind === 'org' && item.key ? (
                   <Link href={`/agent/organizations/${item.key}`} className="text-link underline-offset-2 hover:underline">
@@ -154,10 +155,10 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
               <td className={numeric}>{share(item.resolutionPercent)}</td>
               <td className={numeric}>{format.number(item.csatCount)}</td>
               <td className={numeric}>{number(item.csatAverage, 2)}</td>
-            </tr>
+            </Tr>
           ))}
         </RowsLimit>
-      </table>
+      </Table>
       {data.hasMore && pages < MAX_PAGES && (
         <CardContent className="pt-4">
           <Link
@@ -216,18 +217,18 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
             <CardHeader>
               <h2 className="text-base font-semibold">{t('metrics.lines.title')}</h2>
             </CardHeader>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{t('metrics.lines.line')}</th>
-                  <th scope="col" className={head}>{t('metrics.lines.resolved')}</th>
-                  <th scope="col" className={head}>{t('metrics.lines.share')}</th>
-                  <th scope="col" className={head}>{t('metrics.lines.averageTime')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('metrics.lines.line')}</Th>
+                  <Th>{t('metrics.lines.resolved')}</Th>
+                  <Th>{t('metrics.lines.share')}</Th>
+                  <Th>{t('metrics.lines.averageTime')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <RowsLimit showAll={t('metrics.showAllRows', { count: view.lines.rows.length })}>
                 {view.lines.rows.map((row) => (
-                  <tr key={row.line} className="border-b border-border last:border-b-0" data-line={row.line}>
+                  <Tr key={row.line} data-line={row.line}>
                     <th scope="row" className={`${cell} text-start font-medium`}>{t(`metrics.lines.names.${row.line}`)}</th>
                     <td className={numeric}>{format.number(row.resolved)}</td>
                     <td className={numeric}>
@@ -237,10 +238,10 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
                       </span>
                     </td>
                     <td className={numeric}>{duration(row.averageMinutes)}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </RowsLimit>
-            </table>
+            </Table>
             <CardContent className="flex flex-col gap-2 pt-4">
               <p className="text-sm font-medium" data-returns={view.lines.returns}>
                 {t('metrics.lines.returns', { count: view.lines.returns })}
@@ -264,20 +265,20 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
                 <p className="text-sm text-secondary-foreground">{t('metrics.low.empty')}</p>
               </CardContent>
             ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border">
-                    <th scope="col" className={head}>{t('metrics.low.number')}</th>
-                    <th scope="col" className={head}>{t('metrics.low.score')}</th>
-                    <th scope="col" className={head}>{t('metrics.low.reason')}</th>
-                    <th scope="col" className={head}>{t('metrics.low.org')}</th>
-                    <th scope="col" className={head}>{t('metrics.low.assignee')}</th>
-                    <th scope="col" className={head}>{t('metrics.low.note')}</th>
+              <Table>
+                <THead>
+                  <tr>
+                    <Th>{t('metrics.low.number')}</Th>
+                    <Th>{t('metrics.low.score')}</Th>
+                    <Th>{t('metrics.low.reason')}</Th>
+                    <Th>{t('metrics.low.org')}</Th>
+                    <Th>{t('metrics.low.assignee')}</Th>
+                    <Th>{t('metrics.low.note')}</Th>
                   </tr>
-                </thead>
+                </THead>
                 <RowsLimit showAll={t('metrics.showAllRows', { count: view.lowRatings.items.length })}>
                   {view.lowRatings.items.map((item) => (
-                    <tr key={item.number} className="border-b border-border last:border-b-0" data-low={item.number}>
+                    <Tr key={item.number} data-low={item.number}>
                       <th scope="row" className={`${cell} text-start font-medium whitespace-nowrap`}>
                         <TicketRef number={item.number} />
                       </th>
@@ -318,10 +319,10 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
                           </details>
                         )}
                       </td>
-                    </tr>
+                    </Tr>
                   ))}
                 </RowsLimit>
-              </table>
+              </Table>
             )}
             {view.lowRatings.capped && (
               <CardContent className="pt-4">

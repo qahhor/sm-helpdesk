@@ -56,6 +56,19 @@ describe('схема редактора и схема документа опи�
   });
 });
 
+describe('язык и подпись кода (DOC1-1, решение 0490)', () => {
+  const code = (attrs: Record<string, string>): SolutionDoc =>
+    parseSolutionDoc({ version: 1, blocks: [{ type: 'codeBlock', attrs: { id: 'code0000001', ...attrs }, content: [{ type: 'text', text: 'select 1' }] }] });
+  test('язык и подпись переживают загрузку в редактор и сохранение', () => {
+    const doc = code({ language: 'sql', title: 'report.sql' });
+    expect(saved(stateOf(doc))).toEqual(doc);
+  });
+  test('код без языка и подписи сохраняется без пустых свойств', () => {
+    const doc = code({});
+    expect(saved(stateOf(doc))).toEqual(doc);
+  });
+});
+
 describe('устойчивые идентификаторы', () => {
   let state: EditorState;
   beforeAll(() => {

@@ -17,7 +17,7 @@ import { offerDueAt, type WaitState } from './offer';
 
 const OrderSort = lazy(() => import('./OrderSort'));
 // Шахматы (решение 0461): свой кусок, грузится только при выборе вкладки "Шахматы".
-const Chess = lazy(() => import('./Chess'));
+const Chess = lazy(() => import('./ChessGame'));
 
 type Pick = 'sort' | 'chess';
 /** Выбранная игра на время вкладки. */
@@ -164,7 +164,7 @@ export function WaitGame({ state, labels }: { state: WaitState; labels: WaitGame
               data-wait-game-pick={game}
               onClick={() => choose(game)}
               className={cn(
-                'min-h-9 rounded-control px-3 text-sm font-semibold',
+                'min-h-control-small rounded-control px-3 text-sm font-semibold',
                 current === game ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft',
               )}
             >

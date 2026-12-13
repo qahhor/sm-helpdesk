@@ -24,10 +24,10 @@ import { auditObjectRefs, refKey } from './refs';
 import { Select } from '@/ui/components/select';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
 const OBJECT_TYPES = AUDIT_OBJECT_TYPES;
 const EXPORT_ERRORS = ['stale_session', 'rate_limited', 'invalid_input'] as const;
@@ -225,21 +225,21 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
           </Card>
         ) : (
           <Card className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{ta('columns.time')}</th>
-                  <th scope="col" className={head}>{ta('columns.actor')}</th>
-                  <th scope="col" className={head}>{ta('columns.action')}</th>
-                  <th scope="col" className={head}>{ta('columns.object')}</th>
-                  <th scope="col" className={head}>{ta('columns.org')}</th>
-                  <th scope="col" className={head}>{ta('columns.changes')}</th>
-                  <th scope="col" className={head}>{ta('columns.ip')}</th>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{ta('columns.time')}</Th>
+                  <Th>{ta('columns.actor')}</Th>
+                  <Th>{ta('columns.action')}</Th>
+                  <Th>{ta('columns.object')}</Th>
+                  <Th>{ta('columns.org')}</Th>
+                  <Th>{ta('columns.changes')}</Th>
+                  <Th>{ta('columns.ip')}</Th>
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {page.items.map((row) => (
-                  <tr key={row.auditId} className="border-b border-border last:border-b-0">
+                  <Tr key={row.auditId}>
                     <td className={`${cell} whitespace-nowrap`}>{formatDateTime(row.createdOn, locale)}</td>
                     <td className={cell}>
                       {row.actorId ? (
@@ -275,10 +275,10 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
                       ))}
                     </td>
                     <td className={`${cell} whitespace-nowrap`}>{row.ip ?? ta('none')}</td>
-                  </tr>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </Card>
         )}
 

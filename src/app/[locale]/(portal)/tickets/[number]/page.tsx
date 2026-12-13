@@ -36,7 +36,7 @@ import { ReplyForm } from './ReplyForm';
 import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
-import { MessageBubble, TimelineEvent } from './MessageBubble';
+import { MessageBubble, TimelineEvent } from '@/ui/components/MessageBubble';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';

@@ -14,6 +14,7 @@ import { settingsNav } from '../sections';
 import { moveRuleAction, setRuleEnabledAction } from './actions';
 import { BuiltinRules } from './BuiltinRules';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
@@ -59,32 +60,32 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
             <EmptyState title={r('emptyTitle')} text={r('emptyText')} />
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={r('listLabel')}>
-              <thead>
-                <tr className="border-b border-border text-start text-muted-foreground">
+          <TableFrame label={r('listLabel')}>
+            <Table aria-label={r('listLabel')}>
+              <THead>
+                <tr>
                   {(['order', 'name', 'event', 'state', 'actions'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                    <Th key={column}>
                       {r(`columns.${column}`)}
-                    </th>
+                    </Th>
                   ))}
                 </tr>
-              </thead>
+              </THead>
               <tbody>
                 {rules.map((rule, index) => (
-                  <tr key={rule.ruleId} data-rule={rule.name} className="border-b border-border align-top last:border-b-0">
-                    <td className="px-3 py-3 tabular-nums">{index + 1}</td>
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
+                  <Tr key={rule.ruleId} data-rule={rule.name}>
+                    <Td className="tabular-nums">{index + 1}</Td>
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                       <Link href={`/agent/settings/rules/${rule.ruleId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                         {rule.name}
                       </Link>
                       {rule.pcode !== null && <span className="block text-xs text-muted-foreground">{r('builtin')}</span>}
                     </th>
-                    <td className="px-3 py-3">
+                    <Td>
                       {r.has(`events.${rule.event}`) ? r(`events.${rule.event}`) : rule.event}
                       {rule.hours !== null && <span className="block text-xs text-muted-foreground">{`${r('editor.hours')}: ${rule.hours}`}</span>}
-                    </td>
-                    <td className="px-3 py-3">
+                    </Td>
+                    <Td>
                       <span className="flex flex-wrap gap-1">
                         {rule.isEnabled ? (
                           <StatusLabel tone="green">{r('states.enabled')}</StatusLabel>
@@ -95,8 +96,8 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
                         )}
                         {!rule.isValid && <StatusLabel tone="orange">{r('states.invalid')}</StatusLabel>}
                       </span>
-                    </td>
-                    <td className="px-3 py-3">
+                    </Td>
+                    <Td>
                       <div className="flex flex-wrap gap-2">
                         {(['up', 'down'] as const).map((direction) => (
                           <form key={direction} action={moveRuleAction}>
@@ -123,12 +124,12 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
                           {r('open')}
                         </Link>
                       </div>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
-            </table>
-          </Card>
+            </Table>
+          </TableFrame>
         )}
         {/* Встроенные правила только для чтения (веха CA, FR-AUTO-12; решение 0313): после правил, которые можно менять. */}
         <BuiltinRules staff={staff} />

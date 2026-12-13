@@ -119,16 +119,16 @@ test('на широком экране список и обращение ряд
   const pane = page.getByRole('complementary', { name: 'Обращение рядом со списком' });
   // Пустой колонки предпросмотра нет: таблица во всю ширину, панель появляется по выбору строки (решение 0303).
   await expect(pane).toHaveCount(0);
-  await expect(main(page).locator('[data-queue-table] th[data-column="client"]')).toBeVisible();
+  await expect(main(page).locator('[data-queue-table] th[data-column="assignee"]')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(pane).toContainText(`SUP-${second}`);
   // Рядом с панелью таблица компактная: без колонок клиента и исполнителя.
-  await expect(main(page).locator('[data-queue-table] th[data-column="client"]')).toHaveCount(0);
+  await expect(main(page).locator('[data-queue-table] th[data-column="assignee"]')).toHaveCount(0);
   await expect(main(page).locator(`tr[data-number="${second}"]`)).toHaveAttribute('data-selected', '');
   await page.keyboard.press('ArrowDown');
   await expect(pane).toContainText(`SUP-${first}`);
   // Нажатие на строку (не на номер) открывает её рядом; "Закрыть" убирает панель.
-  await main(page).locator(`tr[data-number="${second}"] td`).nth(2).click();
+  await main(page).locator(`tr[data-number="${second}"] td`).nth(3).click();
   await expect(pane).toContainText(`SUP-${second}`);
   await pane.getByRole('link', { name: 'Закрыть' }).click();
   await expect(pane).toHaveCount(0);

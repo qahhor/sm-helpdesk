@@ -69,6 +69,11 @@
       '.bar .close{margin-inline-start:auto;color:var(--ink)}',
       '.panel iframe{display:block;flex:1;width:100%;border:0;background:var(--card)}',
       '@media (max-width:' + s.tablet + '){.panel{width:100%;border:0}}',
+      // Открытие панели (идеи Crisp, CR-6; план U2, шаг U2-9): 200 мс, быстрый старт и мягкая посадка; при
+      // "меньше движения" без анимации.
+      '.panel:not([hidden]){animation:hub-in .2s cubic-bezier(.2,.8,.2,1)}',
+      '@keyframes hub-in{from{opacity:0;transform:scale(.98)}}',
+      '@media (prefers-reduced-motion:reduce){.panel:not([hidden]){animation:none}}',
     ].join('\n');
   }
 
@@ -134,6 +139,8 @@
         var frame = /** @type {HTMLIFrameElement} */ (el('iframe'));
         frame.title = t(mode === 'site-chat' ? 'tabChat' : 'tabHelp');
         frame.referrerPolicy = 'strict-origin';
+        // Голосовое в чате после передачи сотруднику (VC1-4, решение 0444): микрофон только рамке чата.
+        if (mode === 'site-chat') frame.allow = 'microphone';
         frame.src = config.hubOrigin + '/' + config.locale + '/embed/' + mode + '?key=' + config.key;
         frames[mode] = frame;
         panel.appendChild(frame);

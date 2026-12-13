@@ -44,7 +44,7 @@ export default async function KbImportsPage({ searchParams }: { searchParams: Pr
   ]);
   const locale = isLocale(place) ? place : 'ru';
   const names = new Map(spaces.map((space) => [space.code, spaceName(space.names, locale, space.code)]));
-  const sourceLabels = { notion: t('sources.notion'), markdown: t('sources.markdown'), docx: t('sources.docx'), site: t('sources.site') };
+  const sourceLabels = { notion: t('sources.notion'), markdown: t('sources.markdown'), docx: t('sources.docx'), openapi: t('sources.openapi'), site: t('sources.site') };
   return (
     <>
       <PageHeader title={t('title')} breadcrumbs={[{ label: a('nav.groups.knowledge') }, { label: kb('title'), href: '/agent/kb' }, { label: t('title') }]} breadcrumbsLabel={a('breadcrumbs')} />

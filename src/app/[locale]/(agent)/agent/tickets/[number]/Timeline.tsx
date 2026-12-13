@@ -4,7 +4,6 @@ import { getDates } from '@/i18n/dates';
 import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
 import { ChannelIcon } from './ChannelIcon';
 import { Link } from '@/i18n/navigation';
-import { Card, CardContent } from '@/ui/components/card';
 import { Markdown } from '@/ui/components/markdown';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { AgentMark } from '@/ui/components/AgentMark';
@@ -15,6 +14,7 @@ import type { TicketPageSearch } from './loader';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { priorityText } from '@/ui/ticket-status';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import type { TranscriptState } from '@/modules/hdh/api/recordings';
 
 /** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
 const DELIVERY_TONE: Record<string, 'gray' | 'blue' | 'green' | 'teal' | 'danger'> = { queued: 'gray', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger' };
@@ -32,11 +32,25 @@ type Props = {
   translations?: { canTranslate: boolean; byMessage: Map<string, { status: 'pending' | 'ready' | 'failed'; text: string | null }> };
   /** Ссылка "Расшифровка" у голосовых вложений (веха C7, CH-30): расшифровка включена, сотрудник линии. */
   voiceTranscripts?: boolean;
+  /** Состояния расшифровок голосовых вложений (VC1-1): по идентификатору вложения. */
+  voiceStates?: Map<string, TranscriptState>;
   /** Текст сотрудника до машинного перевода на язык клиента по сообщению (CMP1-1, часть В): только сотрудникам. */
   originals?: Map<string, { body: string }>;
 };
 
-export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false, originals }: Props) {
+// Вид записи переписки (холст, метки М5-М6): сообщения клиента и сотрудников белой карточкой, ответы помощника и
+// AI-сотрудника на мягкой подложке, внутренняя заметка на жёлтой без рамки, события строкой между линиями.
+const ENTRY = 'flex flex-col gap-2 rounded-card p-4';
+const EVENT =
+  "flex items-center gap-3 px-2 text-xs text-muted-foreground before:h-px before:min-w-6 before:flex-1 before:bg-border before:content-[''] after:h-px after:min-w-6 after:flex-1 after:bg-border after:content-['']";
+
+function entryLook(entry: { isInternal: boolean; authorType: string }): string {
+  if (entry.isInternal) return 'bg-warning-bg';
+  if (entry.authorType === 'ai' || entry.authorType === 'agent') return 'bg-card-soft';
+  return 'border border-border bg-card';
+}
+
+export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false, voiceStates, originals }: Props) {
   const older = new URLSearchParams(queueReturnHref(from).split('?')[1]);
   older.set('shown', String(ticket.shown + TIMELINE_PAGE));
   const t = await getTranslations('agent');
@@ -50,26 +64,34 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         {list.map((file) => (
           <li key={file.attachmentId} className="flex max-w-full flex-col gap-1 text-sm">
             {file.canOpen ? (
-              <span className="flex flex-wrap items-center gap-2">
-                <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
-                  {file.fileName}
-                </a>
-                {file.canPreview && (
-                  <a
-                    href={`/api/attachments/${file.attachmentId}?inline=1`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-link underline-offset-2 hover:underline"
-                  >
-                    {t('ticket.preview')}
+              <>
+                <span className="flex flex-wrap items-center gap-2">
+                  <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
+                    {file.fileName}
                   </a>
+                  {file.canPreview && (
+                    <a
+                      href={`/api/attachments/${file.attachmentId}?inline=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-link underline-offset-2 hover:underline"
+                    >
+                      {t('ticket.preview')}
+                    </a>
+                  )}
+                  {voiceTranscripts && file.mime.startsWith('audio/') && (
+                    <Link href={`/agent/calls/voice/${file.attachmentId}`} className="text-xs text-link underline-offset-2 hover:underline" data-voice-transcript="">
+                      {t(`ticket.voiceStates.${voiceStates?.get(file.attachmentId) ?? 'none'}`)}
+                    </Link>
+                  )}
+                </span>
+                {/* Плеер голосового (VC1-1, решение 0441): файл по проверке прав и ссылке хранилища на 60 секунд, без предзагрузки. */}
+                {file.mime.startsWith('audio/') && (
+                  <audio controls preload="none" src={`/api/attachments/${file.attachmentId}?inline=1`} className="max-w-full" aria-label={t('ticket.voicePlayer', { name: file.fileName })} data-voice-player="">
+                    <track kind="captions" />
+                  </audio>
                 )}
-                {voiceTranscripts && file.mime.startsWith('audio/') && (
-                  <Link href={`/agent/calls/voice/${file.attachmentId}`} className="text-xs text-link underline-offset-2 hover:underline" data-voice-transcript="">
-                    {t('ticket.voiceTranscript')}
-                  </Link>
-                )}
-              </span>
+              </>
             ) : (
               <span className="break-all" data-scan={file.scanStatus}>
                 {file.fileName} <span className="text-muted-foreground">({t(`ticket.scan.${file.scanStatus}`)})</span>
@@ -170,7 +192,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
       at: ticket.createdOn,
       key: 'description',
       node: (
-        <article className="flex flex-col gap-2">
+        <article className={cn(ENTRY, 'border border-border bg-card')}>
           <p className="text-sm text-muted-foreground">
             <span className="font-semibold text-foreground">{ticket.author.name ?? t('ticket.client')}</span>, {when(ticket.createdOn)}
           </p>
@@ -185,7 +207,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
       node:
         entry.type === 'message' ? (
           <article
-            className={cn('flex flex-col gap-2 rounded-control p-3', entry.isInternal && 'border border-warning bg-warning-bg')}
+            className={cn(ENTRY, entryLook(entry))}
             data-internal={entry.isInternal ? '' : undefined}
           >
             <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -194,7 +216,10 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
               {entry.authorType === 'agent' && <AgentMark label={t('aiStaff.mark')} />}
               {entry.agentNoteKind === 'handoff_memo' && <StatusLabel tone="gray">{t('aiStaff.memoTitle')}</StatusLabel>}
               {entry.agentNoteKind === 'code_analysis' && <StatusLabel tone="gray">{t('aiStaff.codeAnalysis')}</StatusLabel>}
-              <span className="font-semibold text-foreground">{entry.authorName ?? t(`ticket.authors.${entry.authorType}`)}</span>, {when(entry.createdOn)}
+              {/* Имя и время одним элементом: в строке с промежутками запятая отрывалась от имени. */}
+              <span>
+                <span className="font-semibold text-foreground">{entry.authorName ?? t(`ticket.authors.${entry.authorType}`)}</span>, {when(entry.createdOn)}
+              </span>
               {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
               {entry.undelivered && <StatusLabel tone="danger">{t('ticket.undelivered')}</StatusLabel>}
               {/* Значок канала (CH-53) и состояние доставки ответа в канал (CH-17). */}
@@ -249,8 +274,8 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
             {canFlag && entry.authorType === 'ai' && (entry.aiKind === 'answer' || entry.aiKind === 'clarify') && <FlagAiAnswer number={ticket.number} messageId={entry.id} />}
           </article>
         ) : (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-event={entry.kind}>
-            <span>
+          <p className={EVENT} data-event={entry.kind}>
+            <span className="min-w-0 text-center">
               {eventText(entry).trim()}, {when(entry.createdOn)}
             </span>
             {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
@@ -260,8 +285,8 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4 pt-6">
+    // Холст "4 · Рабочее место" (М5, план U2, шаг U2-11б): записи отдельными карточками на фоне страницы, без общей рамки.
+    <div className="flex flex-col gap-3" data-timeline="">
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('ticket.earlierLimit', { count: ticket.shown })}</p>}
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
           // История читается частями (аудит 23.11.2026, находка P11): ссылка добавляет ещё 50 записей.
@@ -275,7 +300,6 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         {rows.map((row) => (
           <div key={row.key}>{row.node}</div>
         ))}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

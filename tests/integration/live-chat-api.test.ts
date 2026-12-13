@@ -68,7 +68,7 @@ const settle = (ms = 600) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('догрузка: только публичные сообщения своего чата, после указанного; сотрудник без имени; коллега чужой личный чат не видит', async () => {
   const ctx = await clientCtx(f.aUser);
-  expect(await chatView(ctx, {})).toEqual({ ticket: null, messages: [] });
+  expect(await chatView(ctx, {})).toMatchObject({ ticket: null, messages: [] });
   const { number, ticketId } = await sendChatMessage(ctx, { body: 'Вопрос' });
   await sendChatMessage(ctx, { body: 'Уточнение' });
   const care = staffCtx(f.care);

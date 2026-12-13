@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { lazy, startTransition, Suspense, useActionState, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Link } from '@/i18n/navigation';
 import { titleFromDescription } from '@/lib/subject';
 import { Alert } from '@/ui/components/alert';
@@ -14,10 +14,10 @@ import type { RadioOption } from '@/ui/components/radio-group';
 import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, loadDraft, rememberSent, saveDraft } from '@/ui/drafts';
 import { submitKept } from '@/ui/submit-kept';
-import { handoffDescription, takeBrowserHandoff, type WidgetHandoff } from '@/ui/widget/handoff';
-import { createTicketAction, type NewTicketState, reportAffectedAction, type SuggestResult } from './actions';
-import { KnownProblemBanner } from '@/ui/components/KnownProblemBanner';
-import { AnnouncementBanner, type AnnouncementTone } from '@/ui/components/AnnouncementBanner';
+import type { WidgetHandoff } from '@/ui/widget/handoff';
+import { handoffDescription, mayHaveHandoff } from '@/ui/widget/handoff-hint';
+import { createTicketAction, type NewTicketState, type SuggestResult } from './actions';
+import type { AnnouncementTone } from '@/ui/components/AnnouncementBanner';
 import { ModulePicker } from './ModulePicker';
 import { type SuggestLabels, Suggestions } from './Suggestions';
 
@@ -64,6 +64,10 @@ export type NewTicketLabels = {
 
 const INITIAL: NewTicketState = { error: null, field: null };
 
+// Баннеры над формой появляются только после ответа подсказки или выбора модуля: отдельным чанком (решение 0390, раздел Д).
+const KnownProblem = lazy(() => import('./FormNotices').then((m) => ({ default: m.KnownProblem })));
+const ModuleAnnouncements = lazy(() => import('./FormNotices').then((m) => ({ default: m.ModuleAnnouncements })));
+
 /** Объявление модуля над формой (решение 24 плана M5c): показывается, когда выбран его модуль. */
 export type FormAnnouncement = { id: string; moduleId: string; kind: AnnouncementTone; kindLabel: string; title: string; body: string };
 
@@ -96,8 +100,12 @@ export function NewTicketForm(props: FormProps) {
   // W15, B1.5). useDraft здесь не подходит: его признак гидратации React применяет срочной отрисовкой всей формы.
   const [client, setClient] = useState<{ draft: Draft | null; handoff: WidgetHandoff | null } | null>(null);
   useEffect(() => {
-    const next = { draft: loadDraft(browserDrafts(), key), handoff: takeBrowserHandoff() };
-    startTransition(() => setClient(next));
+    const draft = loadDraft(browserDrafts(), key);
+    const finish = (handoff: WidgetHandoff | null) => startTransition(() => setClient({ draft, handoff }));
+    // Код режима B грузится отдельным чанком и только при фрагменте или записи вкладки: обычному клиенту он не нужен,
+    // скрипты страницы держатся с запасом в бюджете 170 КБ (ТЗ 8.9; решение 0390, раздел Д).
+    if (mayHaveHandoff(window.location.hash, browserSession())) import('@/ui/widget/handoff').then((m) => finish(m.takeBrowserHandoff()), () => finish(null));
+    else finish(null);
   }, [key]);
   const ready = client !== null;
   // Клиент начал печатать раньше, чем подставился черновик (переход уступает вводу, на медленном телефоне это сотни
@@ -214,6 +222,7 @@ function Fields({
   }, [state]);
 
   const subject = titleEdited ? title : titleFromDescription(description);
+  const moduleAnnouncements = moduleId === '' ? [] : announcements.filter((a) => a.moduleId === moduleId);
   const descriptionError = state.field === 'description' && answered !== state ? labels.errors.description : undefined;
   const impactError = state.field === 'impact' && answered !== state ? labels.errors.impact : undefined;
   const formError = state.error && state.field === null ? (labels.errors[state.error] ?? labels.errors.invalid_input) : null;
@@ -249,51 +258,15 @@ function Fields({
         </>
       )}
       {formError && <FormError ref={formErrorRef}>{formError}</FormError>}
-      {announcements
-        .filter((a) => moduleId !== '' && a.moduleId === moduleId)
-        .map((a) => (
-          <AnnouncementBanner key={a.id} kind={a.kind} kindLabel={a.kindLabel} title={a.title} body={a.body} />
-        ))}
+      {moduleAnnouncements.length > 0 && (
+        <Suspense>
+          <ModuleAnnouncements items={moduleAnnouncements} />
+        </Suspense>
+      )}
       {problem && (
-        <KnownProblemBanner
-          testId="known-problem-banner"
-          heading={labels.problem.heading}
-          title={problem.publicTitle}
-          status={labels.problem.status.replace('{status}', labels.problem.statuses[problem.status] ?? '')}
-          body={problem.publicBody}
-          workaround={
-            problem.workaround
-              ? {
-                  label: labels.problem.workaround,
-                  link: (
-                    <Link href={`/help/a/${problem.workaround.number}-${problem.workaround.slug}`} className="text-link underline underline-offset-2">
-                      {problem.workaround.title}
-                    </Link>
-                  ),
-                }
-              : null
-          }
-        >
-          {/* Кнопка не отправляет форму: Enter в поле и кнопка формы по умолчанию создают обращение клиента, а не
-              "затронуло". По нажатию действие получает поля формы: описание и видимость из полей уходят в обращение
-              (решение 0181, пункт 1). */}
-          <input type="hidden" name="problemNumber" value={problem.number} />
-          <Button
-            type="button"
-            disabled={reporting || pending}
-            aria-busy={reporting || undefined}
-            onClick={(event) => {
-              const form = event.currentTarget.form;
-              if (!form) return;
-              const data = new FormData(form);
-              startReport(() => reportAffectedAction(data));
-            }}
-            className="tablet:self-start"
-          >
-            {labels.problem.affected}
-          </Button>
-          <p className="text-sm">{labels.problem.affectedHint}</p>
-        </KnownProblemBanner>
+        <Suspense>
+          <KnownProblem problem={problem} labels={labels.problem} reporting={reporting} pending={pending} startReport={startReport} />
+        </Suspense>
       )}
 
       <div className="flex flex-col gap-1">

@@ -73,6 +73,28 @@ export const TEXT_NODE_MAX = 10_000;
 export const CODE_TEXT_MAX = 20_000;
 /** Подпись изображения (план K1, решение 2). */
 export const CAPTION_MAX = 300;
+
+/**
+ * Языки блока кода (DOC1-1, решение 0490): закрытый список, подпись языка у читателя берётся из messages
+ * (kbCode.languages). bsl это встроенный язык 1С. Порядок списка это порядок в подсказке автору.
+ */
+export const CODE_LANGUAGES = ['text', 'bash', 'http', 'json', 'xml', 'yaml', 'sql', 'javascript', 'typescript', 'python', 'php', 'csharp', 'java', 'bsl'] as const;
+export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
+/** Подпись блока кода (имя файла, путь метода): знаков. Подпись техническая и не переводится (решение 0490). */
+export const CODE_TITLE_MAX = 120;
+
+/** Синонимы языков из импорта Markdown и HTML (class="language-js"): к языку списка или null. */
+const CODE_LANGUAGE_ALIASES: Record<string, CodeLanguage> = {
+  sh: 'bash', shell: 'bash', zsh: 'bash', console: 'bash', curl: 'bash', js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
+  py: 'python', cs: 'csharp', 'c#': 'csharp', yml: 'yaml', '1c': 'bsl', html: 'xml', plaintext: 'text', txt: 'text', plain: 'text',
+};
+
+export function codeLanguageOf(value: string | null | undefined): CodeLanguage | null {
+  const key = (value ?? '').trim().toLowerCase();
+  if (key === '') return null;
+  if ((CODE_LANGUAGES as readonly string[]).includes(key)) return key as CodeLanguage;
+  return CODE_LANGUAGE_ALIASES[key] ?? null;
+}
 /** Номер статьи в ссылке на статью: тот же предел, что у номера статьи (hdk/pref.ts ARTICLE_NUMBER_MAX). */
 export const ARTICLE_LINK_MAX = 999_999_999_999;
 

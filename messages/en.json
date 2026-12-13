@@ -183,6 +183,11 @@
       "markAll": "Mark all as read",
       "unread": "New",
       "more": "Show more",
+      "filterLabel": "Which notifications to show",
+      "filterAll": "All",
+      "filterUnread": "Unread",
+      "emptyUnread": "No unread notifications",
+      "emptyUnreadText": "You have read all notifications.",
       "notFound": "Notification not found",
       "kinds": {
         "ticket_created": "Request SUP-{number} created",
@@ -858,7 +863,8 @@
       }
     },
     "footer": {
-      "support": "Support: <address></address>"
+      "support": "Support: <address></address>",
+      "label": "Support contacts"
     },
     "solution": {
       "module": "Module: {module}",
@@ -1045,6 +1051,7 @@
       },
       "disabled": "Chat with support is not yet available for your organization. Describe your question in a request, and support will answer there.",
       "disabledAction": "Create a request",
+      "reply": "We reply within ~{minutes} min",
       "game": {
         "offerTitle": "A support agent will reply soon",
         "offerText": "While you wait, you can pack an order or solve a chess puzzle.",
@@ -1228,7 +1235,9 @@
       "emptyText": "Client tickets are gathered in queues by reply deadline.",
       "openQueues": "Open queues",
       "openPlaybooks": "First-line playbooks",
-      "countersTitle": "What is waiting now"
+      "countersTitle": "What is waiting now",
+      "dueTitle": "Closest to the deadline",
+      "dueEmpty": "No open requests in \"Mine\"."
     },
     "orgs": {
       "title": "Organizations",
@@ -2366,6 +2375,7 @@
             "extension_set": "Staff extension set",
             "recording_changed": "Call recording turned on or off",
             "transcription_changed": "Machine transcription turned on or off",
+            "voice_auto_changed": "Automatic voice transcription turned on or off",
             "connect_refused": "Telegram bot connection refused: privacy mode is off",
             "group_refused": "Telegram group link refused: the bot has admin rights",
             "secrets_saved": "Channel secrets saved (values are not logged)",
@@ -2386,7 +2396,8 @@
             "originated": "Call to the client from a request",
             "recording_listened": "Call recording listened to",
             "transcript_requested": "Transcript requested",
-            "transcript_read": "Transcript text opened"
+            "transcript_read": "Transcript text opened",
+            "transcript_rated": "Transcript quality marked"
           },
           "nps": {
             "reviewed": "NPS answer review note written"
@@ -3987,7 +3998,9 @@
             "recording": "Keep links to call recordings",
             "transcription": "Machine transcription on request",
             "transcriptionHint": "A call is transcribed only if recording is also on. Telegram and WhatsApp voice messages are transcribed when transcription is on.",
-            "transcriberOff": "The KotibAI transcription service is not connected yet: there is no \"Transcribe\" button until it is connected.",
+            "voiceAuto": "Transcribe voice messages right away",
+            "voiceAutoHint": "Voice messages from Telegram, WhatsApp and the website chat up to 20 MB are transcribed automatically after the antivirus check. Works only when transcription is on. Calls are still transcribed on request.",
+            "transcriberOff": "The transcription service (Gemini) is not connected yet: there is no \"Transcribe\" button until it is connected.",
             "reason": "Legal basis",
             "reasonHint": "Number and date of the lawyer's opinion. Required to turn on, logged.",
             "keepDays": "Retention, days",
@@ -4148,7 +4161,8 @@
         "sla": "Due",
         "assignee": "Assignee",
         "status": "Status",
-        "priorityShort": "P"
+        "priorityShort": "P",
+        "titleClient": "Subject and client"
       },
       "statuses": {
         "new": "New",
@@ -4963,6 +4977,13 @@
       },
       "phoneMatched": "Number matched, identity not confirmed",
       "voiceTranscript": "Transcript",
+      "voicePlayer": "Voice message {name}",
+      "voiceStates": {
+        "none": "Transcript",
+        "pending": "Transcript in progress",
+        "done": "Transcript ready",
+        "failed": "Transcript failed"
+      },
       "channelIcon": {
         "label": "Channel: {channel}",
         "portal": "portal",
@@ -5299,6 +5320,11 @@
         "free": "free",
         "costHint": "Only the administrator sees costs. They are kept by month: the total includes every month the period touches, in full. This is an estimate based on the prices in the WhatsApp settings.",
         "transcription": "Transcription in the same months, seconds: {seconds}",
+        "transcriptQuality": {
+          "title": "Machine transcript quality",
+          "row": "{provider}, language {language}: correct {good}, with errors {poor} ({percent})",
+          "noLanguage": "unknown"
+        },
         "names": {
           "portal": "Portal",
           "widget": "Widget",
@@ -7905,7 +7931,11 @@
         "columns": "Columns",
         "addTab": "Add tab",
         "removeTab": "Remove tab",
-        "tabTitle": "Tab title"
+        "tabTitle": "Tab title",
+        "codeSettings": "Code language and caption",
+        "codeLanguagePrompt": "Code language, one of: {languages}. An empty value removes the language.",
+        "codeTitlePrompt": "Code caption, up to 120 characters: a file name or a method path, for example order.json or POST /api/orders. The caption is not translated. An empty caption removes it.",
+        "codeLanguageInvalid": "This language is not in the list, the language and caption are unchanged"
       },
       "paste": {
         "dropped": "Images not inserted: {count}. Upload them as files.",
@@ -8347,7 +8377,8 @@
           "notion": "Notion export (ZIP)",
           "markdown": "Markdown",
           "docx": "DOCX",
-          "site": "Website pages"
+          "site": "Website pages",
+          "openapi": "OpenAPI specification (JSON or YAML)"
         },
         "languages": {
           "ru": "Russian",
@@ -8411,7 +8442,37 @@
           "image_import_failed": "Could not queue the image for scanning. Retry processing.",
           "link_unresolved": "A link could not be matched.",
           "redirect_path_unavailable": "Redirecting this address requires configuration on the old site.",
-          "other": "Some content was simplified or skipped."
+          "other": "Some content was simplified or skipped.",
+          "openapi_invalid": "The file does not look like an OpenAPI 3.0 or 3.1 specification.",
+          "openapi_operation_limit": "More than 200 methods, the first 200 were imported.",
+          "openapi_secret_masked": "Key and password values in examples were replaced with ***.",
+          "openapi_example_truncated": "A long example was shortened to 4000 characters.",
+          "openapi_external_ref": "Links to external specification files are not loaded."
+        },
+        "openapi": {
+          "overview": "overview",
+          "version": "API version",
+          "servers": "Server addresses",
+          "auth": "API sign-in",
+          "other": "Other methods",
+          "deprecated": "deprecated",
+          "parameters": "Parameters",
+          "request": "Request",
+          "responses": "Responses",
+          "name": "Name",
+          "place": "Passed in",
+          "type": "Type",
+          "required": "Required",
+          "description": "Description",
+          "code": "Code",
+          "yes": "yes",
+          "no": "no",
+          "places": {
+            "path": "path",
+            "query": "query string",
+            "header": "header",
+            "cookie": "cookie"
+          }
         }
       },
       "links": {
@@ -8755,6 +8816,13 @@
           "voiceNotFound": "Voice message not found."
         },
         "openFile": "Open voice message",
+        "player": "Play the voice message",
+        "quality": {
+          "question": "Is the transcript correct?",
+          "good": "Correct",
+          "poor": "Has errors"
+        },
+        "rated": "Mark saved. Thank you: marks help us choose the transcription service.",
         "rowContext": ", call at {time}",
         "off": "Call recording and transcription are turned off in the settings."
       }
@@ -9597,7 +9665,8 @@
         "placeholder": "For example: how to close a shift",
         "submit": "Search",
         "suggestions": "Suggestions",
-        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}."
+        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}.",
+        "clear": "Clear the field"
       },
       "page": {
         "title": "Search help",
@@ -9628,6 +9697,8 @@
           }
         },
         "updated": "updated {date}",
+        "sections": "Section",
+        "allSections": "All sections",
         "version": {
           "yours": "For your version",
           "newer": "For version {version}"
@@ -9778,6 +9849,11 @@
     "nav": "Help sections",
     "site": {
       "lead": "Guides and answers for {name}."
+    },
+    "pager": {
+      "nav": "Section articles in order",
+      "prev": "Previous",
+      "next": "Next"
     }
   },
   "kbFeedback": {
@@ -10008,12 +10084,48 @@
           "send": "Send"
         },
         "introSales": "Ask about buying or connecting Smartup. I will look for the answer in the help. If it does not help, call an agent.",
-        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent."
+        "introPartners": "Ask about partnering with Smartup. I will look for the answer in the help. If it does not help, call an agent.",
+        "voice": {
+          "record": "Record voice",
+          "consent": "Your voice message goes to a Smartup support agent. It may be transcribed to text for the agent. Up to 2 minutes.",
+          "allow": "Record",
+          "cancel": "Cancel",
+          "recording": "Recording {time}",
+          "stop": "Stop",
+          "send": "Send",
+          "remove": "Delete",
+          "preview": "Your recording",
+          "denied": "No access to the microphone. Allow it in your browser settings or type your message.",
+          "failed": "The voice message was not sent. Try again or type your message.",
+          "tooLarge": "The recording is too long. Record a shorter one.",
+          "sent": "Voice message"
+        },
+        "reply": "We reply within ~{minutes} min"
       }
     },
     "calls": {
       "missedTitle": "Missed call",
       "missedBody": "You called Smartup support at {time}, but we could not answer in time. We will call you back during working hours."
+    }
+  },
+  "docCode": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "languages": {
+      "text": "Text",
+      "bash": "Bash",
+      "http": "HTTP",
+      "json": "JSON",
+      "xml": "XML",
+      "yaml": "YAML",
+      "sql": "SQL",
+      "javascript": "JavaScript",
+      "typescript": "TypeScript",
+      "python": "Python",
+      "php": "PHP",
+      "csharp": "C#",
+      "java": "Java",
+      "bsl": "1C"
     }
   }
 }

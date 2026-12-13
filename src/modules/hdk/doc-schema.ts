@@ -4,7 +4,9 @@ import {
   BLOCK_ID,
   CALLOUT_TONES,
   CAPTION_MAX,
+  CODE_LANGUAGES,
   CODE_TEXT_MAX,
+  CODE_TITLE_MAX,
   COLUMNS_MAX,
   COLUMNS_MIN,
   DOC_IMAGES_MAX,
@@ -132,7 +134,8 @@ export function videoNodeFor(providers: readonly VideoProvider[]) {
 const video = videoNodeFor(VIDEO_PROVIDERS);
 const codeBlock = z.strictObject({
   type: z.literal('codeBlock'),
-  attrs: z.strictObject({ id: blockId }),
+  // DOC1-1 (решение 0490): язык из закрытого списка и подпись (имя файла, путь метода); у прежних документов их нет.
+  attrs: z.strictObject({ id: blockId, language: z.enum(CODE_LANGUAGES).optional(), title: safeText(CODE_TITLE_MAX).optional() }),
   // Код это один текст без отметок, переводы строки внутри текста (план K1, решение 2).
   content: z.array(plainText(CODE_TEXT_MAX)).max(1).optional(),
 });

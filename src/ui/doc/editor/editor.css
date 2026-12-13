@@ -216,6 +216,17 @@ img.ProseMirror-separator {
   white-space: pre;
 }
 
+/* DOC1-1 (решение 0490): подпись и язык кода видны автору над текстом кода. */
+.doc-editor .doc-code[data-title]::before,
+.doc-editor .doc-code[data-language]:not([data-title])::before {
+  content: attr(data-title) "  " attr(data-language);
+  display: block;
+  margin-bottom: calc(var(--spacing) * 2);
+  color: var(--color-muted-foreground);
+  font-size: var(--text-xs);
+  white-space: pre;
+}
+
 .doc-editor .doc-code code {
   background: transparent;
   padding: 0;

@@ -549,35 +549,37 @@ export function SiteChat({
             <Label htmlFor="site-chat-text" className="sr-only">
               {labels.message}
             </Label>
-            <Textarea
-              ref={input}
-              id="site-chat-text"
-              name="text"
-              required
-              maxLength={2000}
-              rows={2}
-              value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт.
-                if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
-              }}
-              onInput={typing}
-              placeholder={labels.message}
-              aria-describedby={unsentVisible(queue.state) ? 'site-chat-unsent' : undefined}
-            />
-            <UnsentNotice id="site-chat-unsent" state={queue.state} labels={labels.unsent} onRetry={queue.retry} onResume={queue.resume} />
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-end gap-2">
+              <Textarea
+                ref={input}
+                id="site-chat-text"
+                name="text"
+                required
+                maxLength={2000}
+                rows={1}
+                // Одна строка, растёт по вводу (находка треда UI/UX 13.12, решение 0389 п.17).
+                className="min-h-control max-h-40"
+                value={text}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт.
+                  if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
+                }}
+                onInput={typing}
+                placeholder={labels.message}
+                aria-describedby={unsentVisible(queue.state) ? 'site-chat-unsent' : undefined}
+              />
               {/* aria-disabled, а не disabled: фокус остаётся на кнопке во время отправки (проверка C4). */}
               <Button type="submit" aria-disabled={busy || sending} onClick={(event) => (busy || sending) && event.preventDefault()}>
                 {labels.send}
               </Button>
-              {state === 'bot' && (
-                <Button type="button" variant="secondary" disabled={busy} onClick={() => void handoff()} data-testid="site-chat-need-staff">
-                  {labels.needStaff}
-                </Button>
-              )}
             </div>
+            <UnsentNotice id="site-chat-unsent" state={queue.state} labels={labels.unsent} onRetry={queue.retry} onResume={queue.resume} />
+            {state === 'bot' && (
+              <Button type="button" variant="secondary" className="self-start" disabled={busy} onClick={() => void handoff()} data-testid="site-chat-need-staff">
+                {labels.needStaff}
+              </Button>
+            )}
           </form>
           {state === 'staff' && <VoiceButton labels={labels.voice} request={request} onSent={() => void load()} />}
         </div>

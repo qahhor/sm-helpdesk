@@ -269,8 +269,11 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
   const working = nextWorkStart(new Date(), calendarFor(config, t.priority as Priority)) === null;
   const staffOnline = working ? await anyoneOnline(t.queue as Queue) : false;
   const aiAnswering = t.aiState === 'active';
-  // Настройка игры читается, только когда клиент ждёт ответа в живом чате: лёгкий запрос полосы не растёт.
-  const waitGame = t.mode === 'live' && !aiAnswering && t.awaitingSince !== null ? await waitGameAfter() : null;
+  // Настройка игры читается, только когда клиент ждёт ответа в живом чате: лёгкий запрос полосы не растёт. Приглашение
+  // обещает "Сотрудник скоро ответит", поэтому только когда сотрудник в чате или кто-то на линии в рабочее время; иначе
+  // полоса показывает срок ("ответит до завтра") и игру не предлагаем (решение 0462).
+  const soon = t.assigned || staffOnline;
+  const waitGame = t.mode === 'live' && !aiAnswering && soon && t.awaitingSince !== null ? await waitGameAfter() : null;
   return {
     ticket: {
       number: t.number,

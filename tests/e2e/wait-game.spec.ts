@@ -1,16 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { storageStateOf } from './helpers/staff';
+import { staffAccount, storageStateOf } from './helpers/staff';
 import { blockThirdPartyCookies, enableChatForCompany, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // План GAME1 (решение 0460): мини-игра, пока клиент ждёт ответа в живом чате. Клиент пишет во вкладку "Чат" виджета
 // Smartup; через порог настройки в переписке приглашение, код игры до нажатия "Поиграть" не загружен, ход
 // переносит товар, ответ сотрудника ставит игру на паузу с кнопками "К ответу" и "Доиграть". Тест включает игру
 // для всего портала, поэтому идёт отдельным проектом после остальных (playwright.config.ts) и выключает её в конце.
+// Приглашение обещает скорый ответ, поэтому выходит, только когда сотрудник в чате или на линии (решение 0462): тест
+// ставит сотрудника L1 на линию и даёт ему чат, иначе в нерабочее время карточки нет.
+
+async function l1Id(): Promise<string> {
+  const [row] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l1').email]);
+  if (!row) throw new Error('нет сотрудника l1');
+  return row.id;
+}
 
 test.beforeEach(blockThirdPartyCookies);
 test.afterAll(async () => {
   await dbRows(`delete from hdc_settings where code = 'chat.wait_game'`);
+  await dbRows(`update hdt_agent_availability set status = 'offline' where user_id = $1`, [await l1Id()]);
 });
 
 test('GAME1: приглашение через порог, игра грузится по кнопке, ход, пауза по ответу сотрудника', async ({ page, browser }) => {
@@ -39,6 +48,15 @@ test('GAME1: приглашение через порог, игра грузит
   await frame.getByRole('button', { name: 'Отправить' }).click();
   await expect(frame.getByTestId('widget-ticket')).toBeVisible();
   const number = Number(/SUP-(\d+)/.exec((await frame.getByTestId('widget-ticket').textContent()) ?? '')?.[1]);
+  const l1 = await l1Id();
+  await dbRows(
+    `insert into hdt_agent_availability (user_id, status, seen_on) values ($1, 'online', now())
+     on conflict (user_id) do update set status = 'online', seen_on = now()`,
+    [l1],
+  );
+  await dbRows(`update hdt_tickets set assignee_id = $2 where number = $1`, [number, l1]);
+  // Назначение записью в базе не шлёт сигнал полосе чата: открываем чат заново, как после возврата во вкладку.
+  await frame.goto(frame.url());
 
   // Через 10 секунд без ответа: одна карточка-приглашение; кода игры на странице ещё нет.
   const offer = frame.locator('[data-wait-game-offer]');

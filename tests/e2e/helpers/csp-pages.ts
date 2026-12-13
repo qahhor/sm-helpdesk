@@ -44,8 +44,16 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/metrics/pilot`, path: '/ru/agent/metrics/pilot', who: 'admin', walk: true },
   // Подразделы показателей левой колонкой (U1-5, решение 0305).
   { route: `${A}/metrics/lines`, path: '/ru/agent/metrics/lines', who: 'admin', walk: true },
+  // Показатели сотрудников (план INT1, решение 0431).
+  { route: `${A}/metrics/staff`, path: '/ru/agent/metrics/staff', who: 'admin' },
+  { route: `${A}/metrics/trend`, path: '/ru/agent/metrics/trend', who: 'admin' },
   { route: `${A}/metrics/channels`, path: '/ru/agent/metrics/channels', who: 'admin' },
   { route: `${A}/metrics/ai`, path: '/ru/agent/metrics/ai', who: 'admin' },
+  { route: `${A}/metrics/nps`, path: '/ru/agent/metrics/nps', who: 'admin' },
+  // Проверка ответов по чек-листу (план SQ1, решение 0425): форма без обращения даёт "не найдено".
+  { route: `${A}/metrics/quality`, path: '/ru/agent/metrics/quality', who: 'admin' },
+  { route: `${A}/metrics/quality/review`, path: '/ru/agent/metrics/quality/review', who: 'admin', status: 404 },
+  { route: `${A}/metrics/clients`, path: '/ru/agent/metrics/clients', who: 'admin' },
   { route: `${A}/metrics/knowledge`, path: '/ru/agent/metrics/knowledge', who: 'admin' },
   // Известные проблемы (веха M5c): последняя проблема базы браузерных тестов, если её нет, "не найдено".
   { route: `${A}/announcements`, path: '/ru/agent/announcements', who: 'admin' },
@@ -84,6 +92,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/settings/audit`, path: '/ru/agent/settings/audit', who: 'admin' },
   { route: `${A}/settings/knowledge`, path: '/ru/agent/settings/knowledge', who: 'admin' },
   { route: `${A}/settings/search`, path: '/ru/agent/settings/search', who: 'admin' },
+  { route: `${A}/settings/hrm`, path: '/ru/agent/settings/hrm', who: 'admin' },
   { route: `${A}/settings/ai`, path: '/ru/agent/settings/ai', who: 'admin' },
   // AI-сотрудники (веха M8b, задача 3): несуществующий токен даёт "не найдено".
   { route: `${A}/settings/agents`, path: '/ru/agent/settings/agents', who: 'admin' },

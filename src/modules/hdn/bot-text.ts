@@ -33,6 +33,15 @@ export const BOT_TEXT_KEYS = [
   'tez.needStaff',
   'tez.already',
   'tez.invalid',
+  // Кнопки оценки обращения (план SQ1, решение 0422).
+  'csat.thanks',
+  'csat.reasonPrompt',
+  'csat.reasons.slow',
+  'csat.reasons.not_solved',
+  'csat.reasons.unclear',
+  'csat.reasons.other',
+  'csat.already',
+  'csat.invalid',
 ] as const;
 
 export type BotTextKey = (typeof BOT_TEXT_KEYS)[number];

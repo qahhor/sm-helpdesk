@@ -10,6 +10,8 @@ export const SETTINGS_GROUPS = [
     key: 'team',
     items: [
       { key: 'staff', href: '/agent/settings/staff' },
+      // HRM Verifix (план INT1, шаг INT1-6, решение 0436).
+      { key: 'hrm', href: '/agent/settings/hrm' },
       { key: 'audit', href: '/agent/settings/audit' },
     ],
   },
@@ -52,6 +54,7 @@ export type SettingsSectionKey = (typeof SETTINGS_GROUPS)[number]['items'][numbe
  */
 export const SECTION_AUDIT_GROUP: Readonly<Partial<Record<SettingsSectionKey, AuditGroupKey>>> = {
   staff: 'people',
+  hrm: 'people',
   sla: 'settings',
   tags: 'automation',
   templates: 'automation',

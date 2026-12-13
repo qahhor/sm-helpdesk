@@ -2,12 +2,12 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
-import { consumeRateLimit, wakeAutomation } from '@/modules/hdc/api';
+import { consumeRateLimit, type CsatCallbackResult, wakeAutomation } from '@/modules/hdc/api';
 import { cleanUserText, RATE_RULES } from '@/modules/hdc/pref';
 import { replyConfig } from '@/modules/hdn/api/inbound';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import { rateTx } from '../core/actions';
-import { parseCsatToken } from '../csat-link';
+import { csatCallbackData, parseCsatCallbackData, parseCsatToken } from '../csat-link';
 import { isHdtError } from '../error';
 import { CSAT_REASONS } from '../pref';
 import { tickets } from '../schema';
@@ -73,4 +73,42 @@ export async function rateByLink(input: unknown, request: { ip: string | null })
   }
   await wakeAutomation();
   return { ok: true, number: parsed.number };
+}
+
+export type RateByTelegramResult = CsatCallbackResult;
+
+/**
+ * Оценка кнопкой в Telegram (план SQ1, шаг SQ1-2, решение 0422): нажатие привязанного к боту участника. Подпись
+ * кнопки выдана автору этого обращения, поэтому чужое нажатие (переслали сообщение) не сработает. Оценка 1-3 без
+ * причины отвечает кнопками причин той же подписью; затем та же операция rateTx, что у кабинета и письма.
+ */
+export async function rateByTelegram(userId: string, data: string): Promise<RateByTelegramResult> {
+  const parsed = parseCsatCallbackData(data, userId, secrets());
+  if (!parsed) return { ok: false, code: 'invalid' };
+  if (parsed.score <= 3 && !parsed.reason) {
+    const cfg = replyConfig();
+    if (!cfg) return { ok: false, code: 'invalid' };
+    return {
+      ok: false,
+      code: 'need_reason',
+      number: parsed.number,
+      choices: CSAT_REASONS.map((reason) => ({ reason, data: csatCallbackData({ number: parsed.number, userId, score: parsed.score, reason }, cfg.secret) })),
+    };
+  }
+  if (!(await consumeRateLimit(`csat-link:${parsed.number}`, RATE_RULES.csatLinkPerTicket)).allowed) return { ok: false, code: 'rate_limited' };
+  const ticket = (await withActor(SYSTEM, (tx) => tx.select({ orgId: tickets.orgId, authorId: tickets.authorId }).from(tickets).where(eq(tickets.number, parsed.number)).limit(1)))[0];
+  if (!ticket || ticket.authorId !== userId) return { ok: false, code: 'invalid' };
+  const role = await replyRole(userId, ticket.orgId);
+  if (!role) return { ok: false, code: 'invalid' };
+  const client: ClientActor = { type: 'client', userId, orgId: ticket.orgId, orgRole: role };
+  try {
+    await rateTx(client, parsed.number, { score: parsed.score, ...(parsed.reason ? { reason: parsed.reason } : {}) }, { byLink: true, ip: null, channel: 'telegram' });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    if (error.code === 'already_rated') return { ok: false, code: 'already_rated' };
+    if (error.code === 'transition_refused') return { ok: false, code: 'not_closed' };
+    return { ok: false, code: 'invalid' };
+  }
+  await wakeAutomation();
+  return { ok: true, number: parsed.number, score: parsed.score };
 }

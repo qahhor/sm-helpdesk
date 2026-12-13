@@ -228,7 +228,7 @@ export async function rateTx(
   number: number,
   rating: { score: number; reason?: CsatReason; comment?: string },
   /** Оценка по ссылке из письма, без входа: в журнале аудита остаётся запись с адресом запроса (решение 0040). */
-  via?: { byLink: true; ip: string | null },
+  via?: { byLink: true; ip: string | null; channel?: 'telegram' },
 ): Promise<void> {
   await withActor(actor, async (tx) => {
     const ticket = await lockTicket(tx, actor, number);
@@ -242,7 +242,7 @@ export async function rateTx(
       .where(eq(tickets.ticketId, ticket.ticketId));
     await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'rated', actorType: 'client', actorId: actor.userId, payload: { score: rating.score } });
     await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'rated', payload: { score: rating.score } });
-    if (via) await writeAudit(tx, { action: 'ticket.rated_by_link', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { score: rating.score }, ...(via.ip ? { ip: via.ip } : {}) });
+    if (via) await writeAudit(tx, { action: 'ticket.rated_by_link', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { score: rating.score, ...(via.channel ? { channel: via.channel } : {}) }, ...(via.ip ? { ip: via.ip } : {}) });
   });
 }
 

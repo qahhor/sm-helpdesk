@@ -47,7 +47,11 @@ export { createTicketForClient } from './api/staff-create';
 export { bulkAction, type BulkResult, mergeTicket } from './api/bulk';
 // Передача между линиями (план M3, задача 9).
 export { returnToL1, transferSales, transferToL2 } from './api/lines';
-export { csatLinkNumber, rateByLink, type RateByLinkResult } from './api/csat-link';
+export { csatLinkNumber, rateByLink, type RateByLinkResult, rateByTelegram, type RateByTelegramResult } from './api/csat-link';
+export { answerNps, canReviewNps, exportNps, getNpsMetrics, NPS_DETRACTORS_LIMIT, NPS_REPORT, NPS_REVIEW_MAX, NPS_ROW_CAP, type NpsAnswerView, type NpsExport, type NpsMetrics, npsPrompt, npsSurveyEnabled, orgNps, postponeNps, saveNpsReview, saveNpsSurvey } from './api/nps';
+export { canReviewQa, getQaForm, getQaMetrics, QA_COMMENT_MAX, QA_CRITERIA, QA_REPLIES_MAX, type QaForm, type QaMetrics, type QaReviewView, saveQaReview } from './api/qa';
+export { CLIENT_ATTENTION_LIMIT, type ClientAttentionRow, type ClientHealth, clientsAttention, orgHealth } from './api/client-health';
+export { breachPercent, CLIENT_FLAGS, CLIENT_HEALTH_DAYS, CLIENT_HEALTH_NPS_DAYS, CLIENT_THRESHOLDS, type ClientFlag } from './client-health';
 // Ответ, заметка, черновик и присутствие сотрудника (план M3, задача 8).
 export { type ChangeSummary, listPresence, loadDraft, messageOriginals, postStaffMessage, type PresenceEntry, saveDraft, syncPresence, touchPresence } from './api/agent-messages';
 // Черновик ответа из опубликованного решения, без модели (веха CMP1-1, часть А; решение 0350).
@@ -76,6 +80,10 @@ export {
   getMetrics,
   getMetricsBreakdown,
   getSlaBreakdown,
+  ORG_SLA_DAYS,
+  type OrgSlaSummary,
+  orgSlaSummary,
+  type SlaShare,
   type SlaBreakdown,
   type SlaBreakdownItem,
   type LineRow,
@@ -112,6 +120,7 @@ export {
   TIMINGS_DEFAULT,
   type WaitGame,
 } from './api/timings';
+export { canExportStaffKpi, canSeeStaffKpi, exportStaffKpi, getStaffKpi, KPI_MIN_SAMPLE, type KpiScope, STAFF_KPI_COLUMNS, STAFF_KPI_REPORT, type StaffKpiItem, type StaffKpiView } from './api/staff-kpi';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,
@@ -694,3 +703,5 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
 // Похожие обращения на странице обращения сотрудника (волна 9, задача 2; FR-AG-05).
 export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/similar';
 export type { TicketFacts } from './api/ticket-facts';
+export { getMetricsTrend, type MetricsTrend, TREND_DAILY_MAX_DAYS, type TrendPoint } from './api/trend';
+export { exportStaffKpiToHrm, previousMonth } from './api/staff-kpi';

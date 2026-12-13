@@ -67,27 +67,6 @@ export async function TicketsSkeleton() {
   );
 }
 
-/** Обращение: номер и тема, линейка состояния, переписка, поле ответа. */
-export async function TicketSkeleton() {
-  return (
-    <LoadingRegion label={await label()}>
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-28" />
-        <Skeleton className="h-8 w-3/4" />
-      </div>
-      <Skeleton className="h-12 w-full" />
-      {Array.from({ length: 2 }, (_, index) => (
-        <Card key={index} className="flex flex-col gap-2 p-4">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-2/3" />
-        </Card>
-      ))}
-      <Skeleton className="h-32 w-full" />
-    </LoadingRegion>
-  );
-}
-
 /** Справка: заголовок, строка пояснения, поиск, плитки разделов. */
 export async function HelpSkeleton() {
   return (

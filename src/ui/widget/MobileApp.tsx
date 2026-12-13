@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HelpView } from './HelpView';
 import { WhatsNewView } from './WhatsNewView';
 import { captureMobileContext, hasMobileToken, onMobileToken, readMobileAddress, takeMobileToken } from './mobile-context';
+import { postToApp } from './mobile-bridge';
+import type { MobileStart } from './mobile-start';
 import type { WidgetHints } from './protocol';
 import { ReportView } from './ReportView';
 import { draftScopeOf, exchangeContextToken, platformOf, type WidgetLabels, type WidgetNav, WidgetContext, type WidgetSession, type WidgetStatus, widgetFetch } from './session';
@@ -20,14 +22,14 @@ import { WidgetFrame } from './WidgetFrame';
 // Переход к "Мои обращения" и к обращению идёт сменой экрана без перезагрузки. Без токена, после перезагрузки и по истечении токена страница
 // просит открыть её заново из приложения: продлить токен некому, хозяина с getContextToken здесь нет.
 
-type View = { name: 'help' | 'report' | 'tickets' | 'whatsNew' | 'chat' } | { name: 'ticket'; number: number };
+type View = MobileStart;
 
-export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints }: { locale: string; labels: WidgetLabels; accept: string; maxFiles: number; initialMode: 'report' | 'help' | 'whatsNew'; hints: WidgetHints }) {
+export function MobileApp({ locale, labels, accept, maxFiles, initialView, hints }: { locale: string; labels: WidgetLabels; accept: string; maxFiles: number; initialView: MobileStart; hints: WidgetHints }) {
   const [status, setStatus] = useState<WidgetStatus>('waiting');
   const [draftScope, setDraftScope] = useState<string | null>(null);
   const [platform, setPlatform] = useState<WidgetSession['platform']>(null);
   const [chatEnabled, setChatEnabled] = useState(false);
-  const [view, setView] = useState<View>({ name: initialMode });
+  const [view, setView] = useState<View>(initialView);
   const token = useRef<string | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
@@ -75,6 +77,23 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
     };
   }, [pump]);
 
+  // Значок приложения Smartup (план MOB1, задача 2): число непрочитанных уведомлений после входа и при каждой смене
+  // экрана; открытое обращение сервер уже отметил прочитанным. Моста нет (обычный браузер): ничего не уходит.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    let current = true;
+    void widgetFetch(token.current, '/api/embed/unread')
+      .then(async (response) => {
+        if (!response.ok || !current) return;
+        const { unread } = (await response.json()) as { unread: unknown };
+        if (current && typeof unread === 'number') postToApp({ type: 'unread', count: unread });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [status, view]);
+
   const nav = useMemo<WidgetNav>(
     () => ({
       help: () => setView({ name: 'help' }),
@@ -108,6 +127,8 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
       },
       authHeaders: (): Record<string, string> => (token.current ? { Authorization: `Bearer ${token.current}` } : {}),
       ticketCreated: () => undefined,
+      // Число новых релизов "Что нового" тоже уходит приложению для значка (KB-51, решения 0250, 0254).
+      reportUnread: (count: number) => void postToApp({ type: 'unread-releases', count }),
       close: null,
       nav,
     }),

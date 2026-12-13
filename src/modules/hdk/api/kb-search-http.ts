@@ -1,15 +1,12 @@
 import 'server-only';
-import * as z from 'zod';
-import { LOCALES } from '@/i18n/locales';
 import { consumeRateLimit, ipRateKey, problemResponse, rateKey } from '@/modules/hdc/api';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { hasBearer, withEmbedRequest } from '@/modules/hdu/api/embed';
 import { HdkError } from '../error';
-import type { KbArticleHit } from '../kb-search-types';
-import { HELP_SITE_CODE_PATTERN, KB_SEARCH_ZONES } from '../pref';
-import { KB_SEARCH_QUERY_MAX, KB_SEARCH_QUERY_MIN, KB_SEARCH_RATE, KB_SUGGEST_RATE, type KbSearchResult, type KbTitleSuggestion, searchKb, suggestTitles } from './kb-search';
-import { publicSearchKb, publicSuggestTitles } from './public';
-import { logSearch } from './search-log';
+import { KB_SEARCH_QUERY_MIN, KB_SEARCH_RATE, KB_SUGGEST_RATE, type KbSearchResult, type KbTitleSuggestion, searchKb, suggestTitles } from './kb-search';
+import { KB_SEARCH_MODES, kbSearchPayload, type KbSearchQuery, kbSearchQuery } from './kb-search-payload';
+import { answerAvailable } from './answer';
+import { publicAnswerAvailable, publicSearchKb, publicSuggestTitles } from './public';
 
 // Модуль hdk, слой api: обработчик GET /api/kb/search (веха K4, поток А, задача 3; ТЗ 18.11, KB-07, KB-65; решения 5,
 // 6 и 14 плана K4). Параметры: q (запрос), locale, zone (site, portal, widget), mode (search по умолчанию или suggest:
@@ -28,16 +25,8 @@ import { logSearch } from './search-log';
 
 const NO_CACHE = { 'Cache-Control': 'private, no-store' };
 
-const MODES = ['search', 'suggest'] as const;
-const query = z.strictObject({
-  q: z.string().max(KB_SEARCH_QUERY_MAX),
-  locale: z.enum(LOCALES),
-  zone: z.enum(KB_SEARCH_ZONES),
-  mode: z.enum(MODES).optional(),
-  // Отдельная справка (EXT1-4d, решение 0347): только с zone=site, поиск внутри её пространства.
-  site: z.string().regex(HELP_SITE_CODE_PATTERN).optional(),
-});
-type Query = z.infer<typeof query>;
+const query = kbSearchQuery;
+type Query = KbSearchQuery;
 
 /** Параметры адреса объектом; повтор параметра схему не проходит (значением стал бы массив). */
 function readQuery(request: Request): Query | null {
@@ -47,33 +36,8 @@ function readQuery(request: Request): Query | null {
   return parsed.success && (!parsed.data.site || parsed.data.zone === 'site') ? parsed.data : null;
 }
 
-/**
- * Статья в ответе браузеру: то, что нужно строке выдачи и адресу, с разделом и датой обновления (макет 18.9).
- * Идентификатора и аудитории нет.
- */
-const card = ({ number, slug, title, summary, locale, type, section, updatedOn, productVersion, versionFit }: KbArticleHit) => ({
-  number,
-  slug,
-  title,
-  summary,
-  locale,
-  type,
-  section: section ?? null,
-  updatedOn: updatedOn ? updatedOn.toISOString() : null,
-  // Пометка версии Smartup только клиенту кабинета и виджета (решение 0344): у посетителя версии клиента нет.
-  ...(versionFit ? { productVersion: productVersion ?? null, versionFit } : {}),
-});
-
-type Zone = Query['zone'];
-
-/** Вид спрашивающего для журнала: открытая справка это посетитель, кабинет и виджет клиент. */
-const actorKindOf = (zone: Zone) => (zone === 'site' ? 'public' : 'client');
-
-/** Выдача поиска браузеру и строка журнала поиска по ней. */
-async function searched(result: KbSearchResult, input: Query): Promise<Response> {
-  const { articles, mode } = result;
-  const logId = await logSearch({ text: input.q, locale: input.locale, actorKind: actorKindOf(input.zone), zone: input.zone, resultsCount: articles.length });
-  return Response.json({ articles: articles.map(card), mode, logId }, { headers: NO_CACHE });
+async function searched(result: KbSearchResult, input: Query, answerable: () => Promise<boolean>): Promise<Response> {
+  return Response.json(await kbSearchPayload(result, input, answerable), { headers: NO_CACHE });
 }
 
 function suggested(items: KbTitleSuggestion[]): Response {
@@ -81,16 +45,16 @@ function suggested(items: KbTitleSuggestion[]): Response {
 }
 
 /** Предел частоты зоны: отдельные счётчики поиска и подсказок. Сверх предела: ответ 429. */
-async function limited(key: string, mode: (typeof MODES)[number]): Promise<Response | null> {
+async function limited(key: string, mode: (typeof KB_SEARCH_MODES)[number]): Promise<Response | null> {
   const limit = await consumeRateLimit(key, mode === 'search' ? KB_SEARCH_RATE : KB_SUGGEST_RATE);
   return limit.allowed ? null : problemResponse(429, 'rate_limited', { ...NO_CACHE, 'Retry-After': String(limit.retryAfterSec) });
 }
 
-async function forClient(ctx: Pick<ClientContext, 'actor'>, input: Query, mode: (typeof MODES)[number]): Promise<Response> {
+async function forClient(ctx: Pick<ClientContext, 'actor'>, input: Query, mode: (typeof KB_SEARCH_MODES)[number]): Promise<Response> {
   const over = await limited(rateKey(`kb-${mode}:user`, ctx.actor.userId), mode);
   if (over) return over;
   if (mode === 'suggest') return suggested(await suggestTitles(ctx.actor, { prefix: input.q, locale: input.locale }));
-  return searched(await searchKb(ctx.actor, { text: input.q, locale: input.locale }), input);
+  return searched(await searchKb(ctx.actor, { text: input.q, locale: input.locale }), input, () => answerAvailable(ctx.actor));
 }
 
 export type KbSearchDeps = { currentClient: () => Promise<ClientContext | null> };
@@ -108,7 +72,7 @@ export async function handleKbSearchRequest(request: Request, deps: KbSearchDeps
       if (over) return over;
       const site = input.site ? { site: input.site } : {};
       if (mode === 'suggest') return suggested(await publicSuggestTitles({ prefix: input.q, locale: input.locale, ...site }));
-      return searched(await publicSearchKb({ text: input.q, locale: input.locale, ...site }), input);
+      return searched(await publicSearchKb({ text: input.q, locale: input.locale, ...site }), input, publicAnswerAvailable);
     }
     if (input.zone === 'widget') return await withEmbedRequest(request, (ctx) => forClient(ctx, input, mode));
     // Кабинет: запрос с токеном виджета сюда не принимается, как у остальных обработчиков по сессии.

@@ -111,6 +111,15 @@ async function orgAllowsAi(reader: AnswerReader): Promise<boolean> {
   return (await orgAiProfile(SYSTEM, { orgId: reader.orgId, userIds: [] }))?.isAiEnabled === true;
 }
 
+/**
+ * Будет ли ответ AI этому читателю вообще (решение 0470): настройка kb.answer_enabled и AI-обработка организации
+ * клиента. Выдача поиска отдаёт это странице, чтобы та не показывала ожидание ответа, которого не будет. Пределы
+ * частоты и расходов здесь не проверяются: они решают на вопросе.
+ */
+export async function answerAvailable(reader: AnswerReader): Promise<boolean> {
+  return (await answerEnabled()) && (await orgAllowsAi(reader));
+}
+
 const refsOf = (offered: readonly OfferedPart[]): AnswerOfferedRef[] =>
   offered.map((part) => ({ articleId: part.articleId, locale: part.locale, versionId: part.versionId, part: part.part, blockIds: part.blocks.map((block) => block.id) }));
 

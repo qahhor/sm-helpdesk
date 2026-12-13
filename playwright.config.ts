@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 // Браузерные тесты идут против собранного приложения (pnpm build, затем pnpm start).
 // Три ширины экрана: телефон клиента, ноутбук агента и узкое окно, где меню агента сворачивается.
@@ -93,7 +93,11 @@ const WAIT_GAME_SPEC = /wait-game\.spec\.ts$/;
 const TAIL_SPECS = [AI_SPEC, RULES_SPEC, SITE_SEARCH_SPEC, WAIT_GAME_SPEC];
 // Lighthouse после входа (план W10-ux, задача 7; решение 0197): свой проект, только с LIGHTHOUSE=1 (pnpm lighthouse).
 const LIGHTHOUSE_SPEC = /lighthouse\.spec\.ts$/;
-const SKIP_IN_MAIN = [...TAIL_SPECS, LIGHTHOUSE_SPEC];
+// Матрица экранов (план EXT1-1, задача 1): шесть размеров окна задаёт сам тест, поэтому свой проект, а не три основных.
+const RESPONSIVE_SPEC = /responsive\.spec\.ts$/;
+// Сценарии телефона (план EXT1-1, задача 2): идут в проекте phone и в проекте iphone.
+const PHONE_FLOWS_SPEC = /phone-flows\.spec\.ts$/;
+const SKIP_IN_MAIN = [...TAIL_SPECS, LIGHTHOUSE_SPEC, RESPONSIVE_SPEC];
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -111,6 +115,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL,
+    // Сервис-воркер рабочего места (план CMP1-2, решение 0351) отдаёт файлы сборки из своего кеша, мимо page.route и
+    // подсчёта байтов скриптов. Наборы, которые не про приложение, идут без него; tests/e2e/staff-phone.spec.ts
+    // включает его в своём контексте.
+    serviceWorkers: 'block',
     locale: 'ru-RU',
     timezoneId: 'Asia/Tashkent',
     // Отрисовка букв не должна зависеть от системных настроек шрифтов машины: без хинтинга и без
@@ -134,6 +142,7 @@ export default defineConfig({
     },
     { name: 'desktop', dependencies: ['setup'], testIgnore: SKIP_IN_MAIN, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
     { name: 'narrow', dependencies: ['setup'], testIgnore: SKIP_IN_MAIN, use: { browserName: 'chromium', viewport: { width: 1100, height: 800 } } },
+    { name: 'matrix', dependencies: ['setup'], testMatch: RESPONSIVE_SPEC, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
     // Проверяет выдачу при отключении общих ответов по справке после поисковых сценариев основной серии.
     { name: 'site-search', dependencies: ['phone', 'desktop', 'narrow'], testMatch: SITE_SEARCH_SPEC, use: { browserName: 'chromium', viewport: { width: 360, height: 740 } } },
     // Помощник первой линии (план M5b, задача 5): тест включает помощника для всех новых обращений, поэтому идёт после
@@ -149,6 +158,11 @@ export default defineConfig({
     // третьей стороны. Только в CI или с PW_WEBKIT=1: браузер ставит pnpm exec playwright install webkit (решение 0060).
     ...(process.env.CI || process.env.PW_WEBKIT
       ? [{ name: 'webkit', dependencies: ['setup'], testMatch: /widget-host\.spec\.ts$/, use: { browserName: 'webkit' as const, viewport: { width: 1280, height: 800 }, launchOptions: { args: [] } } }]
+      : []),
+    // Safari на iPhone (план EXT1-1, задача 4): матрица экранов и сценарии телефона на WebKit, как у клиента с iPhone и во
+    // встроенном браузере приложения Smartup на iOS. Только в CI или с PW_WEBKIT=1, как проект webkit.
+    ...(process.env.CI || process.env.PW_WEBKIT
+      ? [{ name: 'iphone', dependencies: ['setup'], testMatch: [RESPONSIVE_SPEC, PHONE_FLOWS_SPEC], use: { ...devices['iPhone 13'], browserName: 'webkit' as const, launchOptions: { args: [] } } }]
       : []),
     // Замеры Lighthouse страниц клиента и рабочего места после входа: вход Playwright, кука уходит Lighthouse заголовком.
     // Долго (10 страниц по 3 замера), поэтому не входит в полный прогон: отдельная задача CI.

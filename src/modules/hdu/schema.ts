@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, date, jsonb, pgTable, pgView, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, jsonb, pgTable, pgView, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { ClientRole, ContextKeyMode, MembershipSource, RecordState, ServerIssue, StaffRole } from './pref';
 
@@ -232,4 +232,64 @@ export const orgEmailDomains = pgTable(
     ...stampColumns,
   },
   (table) => [primaryKey({ name: 'hdu_org_email_domains_pk', columns: [table.orgId, table.domain] })],
+);
+
+/** Лицензия или услуга установки из биллинга Smartup, без цены (план INT1, решение 0433). */
+export type BillingLicence = { name: string; kind: string | null; quantity: number | null; state: string | null };
+
+/**
+ * Снимок установки клиента из биллинга Smartup (миграция 0380; план INT1, шаг INT1-2, решение 0433). Таблица
+ * предметной области, а не идентичности: читается и пишется под ролью hub_app (withActor). Денег нет. Клиент и
+ * AI-сотрудник не видят ни одной строки.
+ */
+export const orgBilling = pgTable('hdu_org_billing', {
+  orgId: uuid('org_id').primaryKey(),
+  instanceId: bigint('instance_id', { mode: 'number' }).notNull(),
+  linkedBy: uuid('linked_by').notNull(),
+  instanceName: text('instance_name'),
+  instanceCode: text('instance_code'),
+  instanceUrl: text('instance_url'),
+  stateCode: text('state_code'),
+  stateName: text('state_name'),
+  categoryName: text('category_name'),
+  versionName: text('version_name'),
+  licenceEndOn: date('licence_end_on', { mode: 'string' }),
+  serverOnline: boolean('server_online'),
+  clientPersonId: bigint('client_person_id', { mode: 'number' }),
+  tin: text('tin'),
+  salesManager: text('sales_manager'),
+  onboardingManager: text('onboarding_manager'),
+  responsibleManager: text('responsible_manager'),
+  activityTypes: text('activity_types'),
+  licences: jsonb('licences').$type<BillingLicence[]>().notNull().default([]),
+  syncedOn: moment('synced_on'),
+  syncError: text('sync_error'),
+  ...stampColumns,
+});
+
+// Сотрудники портала в HRM Verifix (план INT1, шаг INT1-6, решение 0436; миграция 0381). Причины отсутствия нет.
+export const staffHrm = pgTable('hdu_staff_hrm', {
+  userId: uuid('user_id').primaryKey(),
+  employeeId: bigint('employee_id', { mode: 'number' }).notNull(),
+  linkedBy: uuid('linked_by').notNull(),
+  createdBy: text('created_by'),
+  createdOn: moment('created_on').notNull().defaultNow(),
+  modifiedBy: text('modified_by'),
+  modifiedOn: moment('modified_on').notNull().defaultNow(),
+});
+
+export const staffWorkdays = pgTable(
+  'hdu_staff_workdays',
+  {
+    userId: uuid('user_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    atWork: boolean('at_work').notNull(),
+    plannedMinutes: smallint('planned_minutes'),
+    syncedOn: moment('synced_on').notNull().defaultNow(),
+    createdBy: text('created_by'),
+    createdOn: moment('created_on').notNull().defaultNow(),
+    modifiedBy: text('modified_by'),
+    modifiedOn: moment('modified_on').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
 );

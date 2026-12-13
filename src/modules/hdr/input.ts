@@ -138,3 +138,19 @@ export const tagNameInput = z
 export const tagUpdateInput = z.object({ tagId: z.uuid(), name: tagNameInput, color: z.enum(TAG_COLORS) });
 export const tagCreateInput = z.object({ name: tagNameInput, color: z.enum(TAG_COLORS) });
 export const tagDeleteInput = z.object({ tagId: z.uuid() });
+
+/** Срок категории клиента для приоритета (план SQ1, решение 0424): без режима отсчёта, он берётся из общего срока. */
+const slaTargetBody = z
+  .strictObject({ firstResponseMinutes: policyFields.firstResponseMinutes, resolutionMinutes: policyFields.resolutionMinutes, resolutionDays: policyFields.resolutionDays })
+  .refine(oneResolution)
+  // Первый ответ не позже решения, когда оба в минутах (тот же смысл, что проверка порядка сроков, решение 0316).
+  .refine((value) => value.resolutionMinutes === undefined || value.firstResponseMinutes <= value.resolutionMinutes);
+
+/** Сроки одной категории: у каждого приоритета либо срок, либо null (общий срок). */
+export const slaCategoryInput = z.strictObject({
+  category: z.enum(['A', 'B', 'C', 'D']),
+  p1: slaTargetBody.nullable(),
+  p2: slaTargetBody.nullable(),
+  p3: slaTargetBody.nullable(),
+  p4: slaTargetBody.nullable(),
+});

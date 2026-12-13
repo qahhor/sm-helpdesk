@@ -32,6 +32,12 @@ export const HDU_ERROR_CODES = [
   // Номер телефона уже записан у другого пользователя; номер не похож на номер (веха C1, решение 0262).
   'phone_taken',
   'phone_invalid',
+  // Установка биллинга Smartup уже привязана к другой организации; биллинг не подключён или не ответил (план INT1, решение 0433).
+  'billing_taken',
+  'billing_unavailable',
+  // Сотрудник Verifix уже привязан к другому сотруднику портала; Verifix не подключён или не ответил (план INT1, решение 0436).
+  'hrm_taken',
+  'hrm_unavailable',
 ] as const;
 
 export type HduErrorCode = (typeof HDU_ERROR_CODES)[number];

@@ -22,6 +22,15 @@ export const SETTABLE_PROBLEM_STATUSES = ['investigating', 'cause_found', 'fixin
 /** Роли, которые создают, ведут, рассылают и закрывают проблемы (FR-KP-03, решение 3). Тот же перечень: app.hdp_can_write. */
 export const PROBLEM_WRITER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 
+/** Вид проблемы (план SQ1, решение 0423): ошибка продукта или сбой сервиса. */
+export const PROBLEM_KINDS = ['bug', 'outage'] as const;
+export type ProblemKind = (typeof PROBLEM_KINDS)[number];
+/** Важность сбоя: sev1 Smartup недоступен, sev2 не работает важная часть, sev3 частичный сбой. */
+export const OUTAGE_SEVERITIES = ['sev1', 'sev2', 'sev3'] as const;
+export type OutageSeverity = (typeof OUTAGE_SEVERITIES)[number];
+export const OUTAGE_POSTMORTEM_MAX = 10_000;
+export const OUTAGE_SERVERS_MAX = 50;
+
 /** Пределы длины текстов (миграция 0098). */
 export const PROBLEM_TITLE_MAX = 200;
 export const PROBLEM_BODY_MAX = 5000;

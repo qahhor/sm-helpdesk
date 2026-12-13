@@ -10,6 +10,8 @@ import type {
   EventKind,
   Impact,
   IntakeChannel,
+  NpsChannel,
+  NpsState,
   Priority,
   PresenceMode,
   TicketMode,
@@ -304,5 +306,47 @@ export const ticketTags = pgTable('hdt_ticket_tags', {
   tagId: uuid('tag_id').notNull(),
   /** Сотрудник, который поставил тег. Пусто: поставило правило автоматизации. */
   addedBy: uuid('added_by'),
+  ...stampColumns,
+});
+
+/**
+ * Опрос NPS (план SQ1, шаг SQ1-1; решение 0421; миграция 0370): одна строка на окно опроса участника организации.
+ * Клиент видит и меняет только свои строки, заметку о разборе пишут Customer Care и администратор (триггер базы).
+ */
+export const npsResponses = pgTable('hdt_nps_responses', {
+  orgId: uuid('org_id').notNull(),
+  responseId: uuid('response_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  userId: uuid('user_id').notNull(),
+  reviewedBy: uuid('reviewed_by'),
+  state: text('state').$type<NpsState>().notNull(),
+  score: smallint('score'),
+  comment: text('comment'),
+  channel: text('channel').$type<NpsChannel>(),
+  postponeCount: smallint('postpone_count').notNull().default(0),
+  postponedUntil: moment('postponed_until'),
+  answeredOn: moment('answered_on'),
+  reviewNote: text('review_note'),
+  reviewedOn: moment('reviewed_on'),
+  ...stampColumns,
+});
+
+// Миграция 0374 (план SQ1, шаг SQ1-5; решение 0425): проверка ответов сотрудника по чек-листу.
+export const qaReviews = pgTable('hdt_qa_reviews', {
+  reviewId: uuid('review_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  ticketId: uuid('ticket_id').notNull(),
+  agentId: uuid('agent_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  understood: smallint('understood').notNull(),
+  correct: smallint('correct').notNull(),
+  clarity: smallint('clarity').notNull(),
+  tone: smallint('tone').notNull(),
+  process: smallint('process').notNull(),
+  critical: boolean('critical').notNull().default(false),
+  score: smallint('score').notNull(),
+  comment: text('comment'),
   ...stampColumns,
 });

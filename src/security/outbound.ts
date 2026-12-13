@@ -213,9 +213,22 @@ export const POST_TIMEOUT_MS = 10_000;
 export const POST_RESPONSE_MAX_BYTES = 4096;
 
 /** readBody: вернуть и тело ответа (не длиннее maxResponseBytes): его ждёт вызывающий, которому нужен ответ API, а не только код. */
-export type GuardedPostOptions = { body: string; headers?: Record<string, string>; timeoutMs?: number; maxResponseBytes?: number; readBody?: boolean };
-/** body есть только при readBody и только если ответ дочитан и уложился в предел. */
-export type GuardedPostResult = { status: number; body?: string };
+export type GuardedPostOptions = {
+  body: string;
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  maxResponseBytes?: number;
+  readBody?: boolean;
+  /** Имена заголовков ответа (строчными), которые вернуть вместе с телом при readBody. */
+  responseHeaders?: readonly string[];
+  /** Вид тела: по умолчанию JSON; форма нужна точке выдачи токена OAuth2 (RFC 6749, раздел 4.4; Verifix, решение 0436). */
+  form?: boolean;
+};
+/**
+ * body есть только при readBody и только если ответ дочитан и уложился в предел. headers: только заголовки из
+ * responseHeaders, которые есть в ответе; их ждёт клиент MCP: вид тела и номер сеанса (план INT1, решение 0432).
+ */
+export type GuardedPostResult = { status: number; body?: string; headers?: Record<string, string> };
 export type GuardedPost = (cfg: GuardedFetchConfig, input: string | URL, opts: GuardedPostOptions) => Promise<GuardedPostResult>;
 
 /**
@@ -249,7 +262,7 @@ export const guardedPostJson: GuardedPost = (cfg, input, opts) =>
       url,
       {
         method: 'POST',
-        headers: { ...opts.headers, 'content-type': 'application/json', 'content-length': String(body.length) },
+        headers: { ...opts.headers, 'content-type': opts.form ? 'application/x-www-form-urlencoded' : 'application/json', 'content-length': String(body.length) },
         agent: false,
         ...(loopback ? {} : { lookup: guardedLookup(resolverFor(cfg.resolve)) }),
       },
@@ -270,7 +283,13 @@ export const guardedPostJson: GuardedPost = (cfg, input, opts) =>
           if (opts.readBody) finish({ status });
         });
         if (opts.readBody) {
-          response.on('end', () => finish({ status, body: Buffer.concat(pieces).toString('utf8') }));
+          const wanted = opts.responseHeaders ?? [];
+          const headers: Record<string, string> = {};
+          for (const name of wanted) {
+            const value = response.headers[name];
+            if (typeof value === 'string') headers[name] = value;
+          }
+          response.on('end', () => finish({ status, body: Buffer.concat(pieces).toString('utf8'), ...(wanted.length > 0 ? { headers } : {}) }));
           response.on('close', () => finish({ status }));
           return;
         }

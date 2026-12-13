@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { readSettings } from '@/modules/hdc/api';
-import { AI_DEFAULTS, AI_MODELS, AI_PURPOSES, AI_SETTINGS, TRIAGE_FIELDS, type AiModel, type AiPurpose, type TriageField } from '../pref';
+import { AI_DEFAULTS, AI_FREE_MODES, AI_MODELS, AI_PURPOSES, AI_SETTINGS, TRIAGE_FIELDS, type AiFreeMode, type AiModel, type AiPurpose, type TriageField } from '../pref';
 import { RESTRICTED_TOPICS, RESTRICTED_TOPICS_DEFAULT, type TopicLists } from '../topics';
 
 // Модуль hda, слой api: настройки AI из hdc_settings с проверкой (план M5b, задача 1, решения 1, 8, 11, 18). Нет
@@ -17,6 +17,10 @@ export type AiConfig = {
   cutoffShare: number;
   /** Организация, созданная входом через Smartup, сразу получает AI-обработку (план M9, решение 10). */
   newOrgDefault: boolean;
+  /** Режим свободных ответов помощника (решение 0450): по умолчанию off. */
+  freeMode: AiFreeMode;
+  /** Действия чтения в свободных ответах (HG1-6, решение 0451): по умолчанию выключены. */
+  readActions: boolean;
   models: Partial<Record<AiPurpose, AiModel>>;
   triageFieldsOff: TriageField[];
   /** Обязательные темы со списками слов по языкам (решение 17). */
@@ -35,6 +39,8 @@ export const aiConfigSchemas = {
   orgDailyLimit: z.number().int().min(0).max(100_000),
   cutoffShare: z.number().gt(0).max(1),
   newOrgDefault: z.boolean(),
+  freeMode: z.enum(AI_FREE_MODES),
+  readActions: z.boolean(),
   models: z.partialRecord(z.enum(AI_PURPOSES), z.enum(AI_MODELS)),
   triageFieldsOff: z.array(z.enum(TRIAGE_FIELDS)).max(TRIAGE_FIELDS.length),
   restrictedTopics: z.strictObject(

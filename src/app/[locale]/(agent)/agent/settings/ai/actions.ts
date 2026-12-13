@@ -36,6 +36,8 @@ export async function saveAiSettingsAction(form: FormData): Promise<void> {
       orgDailyLimit: String(form.get('orgDailyLimit') ?? ''),
       cutoffPercent: String(form.get('cutoffPercent') ?? ''),
       triageFieldsOff: form.getAll('triageFieldsOff').map(String),
+      ...(form.get('freeMode') ? { freeMode: String(form.get('freeMode')) } : {}),
+      ...(form.get('readActions') ? { readActions: 'on' } : {}),
     }),
   );
 }

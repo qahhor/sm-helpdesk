@@ -1,12 +1,13 @@
 import { Link } from '@/i18n/navigation';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { cn } from '@/ui/cn';
+import { LinkPending } from '@/ui/components/LinkPending';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Строки списка обращений: номер, тема, статус словами и время изменения. Используется списком и главной.
 // Со столбцами (список обращений, план U2, шаг U2-5з) от 1024 px строки стоят таблицей, как на холсте (метка О3):
 // "№, Тема, Статус, Чей ход, Обновлено". Разметка одна: обёртки строки на компьютере становятся contents, и их части
-// встают в колонки сетки. Ниже 1024 px строки карточками, как раньше.
+// встают в колонки сетки. Ниже 1024 px строки карточками, как раньше. Полоса ожидания (LinkPending) стоит вне сетки.
 
 export type TicketListItem = {
   number: number;
@@ -44,7 +45,7 @@ export function TicketList({ items, columns }: { items: TicketListItem[]; column
             <Link
               href={ticketPath(item.number, 'client')}
               className={cn(
-                'flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                'relative flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                 columns && ROW_GRID,
               )}
             >
@@ -70,6 +71,8 @@ export function TicketList({ items, columns }: { items: TicketListItem[]; column
                 )}
                 <span className={cn(columns && 'laptop:text-end')}>{item.when}</span>
               </span>
+              {/* Скелетона у страницы обращения нет: строка сама показывает, что обращение открывается (решение 0470). */}
+              <LinkPending />
             </Link>
           </li>
         ))}

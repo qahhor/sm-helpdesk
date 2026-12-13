@@ -34,6 +34,7 @@ import {
   publicReleases,
   publicRedirect,
   publicHelpSite,
+  publicSearchForPage,
   publicSearchKb,
   publicSection,
   publicSiteLlms,
@@ -128,6 +129,12 @@ const help = (actor: LeakReader) => ({ actor }) as unknown as ClientContext;
  * GET /api/kb/search по фразе пробы (веха K4, поток А). Зона site сессию не читает: зависимость сессии роняет путь,
  * если её спросили. Зона portal получает сессию из актора теста.
  */
+/** Страница поиска открытой справки (решение 0470): свой адрес посетителя на каждый вызов, чтобы не упереться в предел. */
+function searchPage(locale: Locale, probe: LeakProbe, site?: string): Promise<string> {
+  const headers = new Headers({ 'x-forwarded-for': `198.51.100.${1 + Math.floor(Math.random() * 250)}` });
+  return answer(() => publicSearchForPage({ q: probe.phrase, locale, ...(site ? { site } : {}) }, headers));
+}
+
 function kbSearchRoute(actor: LeakReader, locale: Locale, probe: LeakProbe, zone: 'site' | 'portal', mode: 'search' | 'suggest'): Promise<string> {
   const url = `${process.env.HUB_URL}/api/kb/search?${new URLSearchParams({ q: probe.phrase, locale, zone, mode })}`;
   const currentClient = async () => {
@@ -240,6 +247,7 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   // --- Веха K4, поток А: поиск и подсказки по справке (api/public.ts, api/kb-search.ts, GET /api/kb/search). Ищут по
   // уникальной фразе пробы; статья попадает в индекс задачей kb.index (тест строит индекс после публикации). ---
   { name: 'publicSearchKb', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSearchKb({ text: probe.phrase, locale })) },
+  { name: 'publicSearchForPage', zone: 'public', fetch: (_actor, locale, probe) => searchPage(locale, probe) },
   { name: 'publicSuggestTitles', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale })) },
   { name: 'GET /api/kb/search zone=site', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'search') },
   { name: 'GET /api/kb/search zone=site mode=suggest', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'suggest') },
@@ -282,10 +290,11 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicSiteSitemap', zone: 'public', fetch: () => answer(() => publicSiteSitemap(LEAK_SITE)) },
   { name: 'publicSiteLlms', zone: 'public', fetch: () => answer(() => publicSiteLlms(LEAK_SITE)) },
   { name: 'publicSearchKb справка', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSearchKb({ text: probe.phrase, locale, site: LEAK_SITE })) },
+  { name: 'publicSearchForPage справка', zone: 'public', fetch: (_actor, locale, probe) => searchPage(locale, probe, LEAK_SITE) },
   { name: 'publicSuggestTitles справка', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale, site: LEAK_SITE })) },
   { name: 'publicPopular справка', zone: 'public', fetch: (_actor, locale) => answer(() => publicPopular({ locale, site: LEAK_SITE })) },
 ];
 
 /** Адрес отдельной справки в пробах утечки (EXT1-4d) и строки реестра, которым она нужна на время вызова. */
 export const LEAK_SITE = 'leak-site';
-export const LEAK_SITE_PATHS = new Set(['publicHelpSite', 'publicSiteSitemap', 'publicSiteLlms', 'publicSearchKb справка', 'publicSuggestTitles справка', 'publicPopular справка']);
+export const LEAK_SITE_PATHS = new Set(['publicHelpSite', 'publicSiteSitemap', 'publicSiteLlms', 'publicSearchKb справка', 'publicSearchForPage справка', 'publicSuggestTitles справка', 'publicPopular справка']);

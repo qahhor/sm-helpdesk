@@ -158,6 +158,8 @@ test('every read function of the public and help api has a row in the registry',
   NOT_A_READ_PATH.add('publicViewArticleId');
   // Отдельные справки (EXT1-4d): построители адресов; publicSiteCodes отдаёт только адреса справок, текста статей нет.
   for (const pure of ['publicSitePath', 'publicSiteLlmsPath', 'publicSiteSitemapPath', 'publicSiteCodes']) NOT_A_READ_PATH.add(pure);
+  // Будет ли ответ AI посетителю (решение 0470): отдаёт только да или нет по настройке kb.answer_enabled, статей не читает.
+  NOT_A_READ_PATH.add('publicAnswerAvailable');
   const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
   const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
   expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);

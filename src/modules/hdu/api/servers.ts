@@ -10,13 +10,16 @@ import {
   readServers,
   resealServerSecrets as resealCore,
   rotateContextSecret,
+  rotatePushSecret,
   saveServer,
   saveServerCheck,
   type ServerCheckResult,
   type ServerDetails,
   type ServerRow,
   setServerState,
+  type ServerPush,
   type ServerWidget,
+  updatePushRow,
   updateServerRow,
   updateWidgetRow,
   serverNamesOf,
@@ -50,7 +53,7 @@ const serverInput = z.object({
 const codeInput = z.string().regex(SERVER_CODE_PATTERN);
 
 export type ServerView = ServerRow;
-export type { ServerDetails, ServerIssue, ServerWidget };
+export type { ServerDetails, ServerIssue, ServerPush, ServerWidget };
 export type ServerCheck = ServerCheckResult;
 
 function assertCanManageServers(actor: SystemActor | StaffActor): void {
@@ -253,6 +256,31 @@ export async function updateWidgetSettings(who: ServerManager, input: unknown, n
 export async function createContextSecret(ctx: StaffContext, code: unknown, now: Date = new Date()): Promise<{ secret: string }> {
   const actor = managingActor(ctx, now);
   const result = await rotateContextSecret(actor, parseInput(codeInput, code));
+  if (!result) throw new HduError('not_found');
+  return result;
+}
+
+// --- Push в приложении Smartup через сервер Smartup (план MOB1, решение 0410) ---
+
+const pushInput = z.object({ code: codeInput, pushUrl: urlText.nullable() }).strict();
+
+/**
+ * Адрес событий push сервера: только внешний узел по правилам T16 (https, без внутренних адресов), как адрес ключей.
+ * null выключает события. Только admin со свежим входом. В журнал идёт факт изменения без адреса.
+ */
+export async function updatePushSettings(who: ServerManager, input: unknown, now: Date = new Date()): Promise<{ changed: boolean }> {
+  const actor = managingActor(who, now);
+  const data = parseInput(pushInput, input);
+  const pushUrl = data.pushUrl === null ? null : (await assertPublicUrl(data.pushUrl, { allowLoopback: isLocalPortal(getEnv().HUB_URL) })).toString();
+  const changed = await updatePushRow(actor, data.code, pushUrl);
+  if (changed === null) throw new HduError('not_found');
+  return { changed };
+}
+
+/** Новый секрет подписи событий push. Только admin со свежим входом. Секрет показывается один раз. */
+export async function createPushSecret(ctx: StaffContext, code: unknown, now: Date = new Date()): Promise<{ secret: string }> {
+  const actor = managingActor(ctx, now);
+  const result = await rotatePushSecret(actor, parseInput(codeInput, code));
   if (!result) throw new HduError('not_found');
   return result;
 }

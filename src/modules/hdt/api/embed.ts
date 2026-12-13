@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { type Locale, LOCALES } from '@/i18n/locales';
 import type { RichNode } from '@/lib/rich-text';
 import { problemResponse } from '@/modules/hdc/api';
+import { markTicketNoticesRead, unreadCount } from '@/modules/hdn/api/notifications';
 import { listActiveModules } from '@/modules/hdr/api';
 import { type EmbedContext, withEmbedRequest } from '@/modules/hdu/api/embed';
 import { confirmResolution, createWidgetTicket, getTicket, listTickets, rateTicket, replyToTicket, type TicketView } from '../api';
@@ -192,6 +193,8 @@ export function handleEmbedTicket(request: Request, numberRaw: string, opts: { r
       if (request.method === 'GET') {
         const view = await getTicket(ctx, numberRaw);
         if (!view) return problemResponse(404, 'not_found');
+        // На странице мобильного приложения открытое обращение прочитано: значок приложения уменьшается (план MOB1).
+        if (ctx.platform !== 'web') await markTicketNoticesRead(ctx.actor, view.number);
         return Response.json(await embedTicketView(ctx, view, locale, opts.richText));
       }
       const parsed = actionInput.safeParse(body);
@@ -213,4 +216,12 @@ export function handleEmbedTicket(request: Request, numberRaw: string, opts: { r
       return hdtProblem(error);
     }
   });
+}
+
+/**
+ * GET /api/embed/unread: число непрочитанных уведомлений портала у пользователя токена виджета (план MOB1, задача 2).
+ * Страница мобильного приложения передаёт его приложению Smartup для значка. Пользователь только из токена.
+ */
+export function handleEmbedUnread(request: Request): Promise<Response> {
+  return withEmbedRequest(request, async (ctx) => Response.json({ unread: await unreadCount(ctx.actor) }));
 }

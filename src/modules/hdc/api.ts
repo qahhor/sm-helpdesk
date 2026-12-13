@@ -72,7 +72,7 @@ export {
 // Политика обработки данных из файлов content/legal/ (раздел 14.6 ТЗ).
 export { getPolicy, getPolicyVersion, type Policy, type PolicyBlock } from './legal';
 // Общие понятия для модулей ниже hdu (аудит 23.11.2026, находка A1): справочник контактов и контекст сотрудника.
-export { type ContactDirectory, contacts, type MailContact, registerContactDirectory, type TelegramContact } from './contacts';
+export { type AppPushTarget, type ContactDirectory, contacts, type MailContact, registerContactDirectory, type TelegramContact } from './contacts';
 export { liveStreamCount, type LiveKind, STREAMS_PER_PROCESS, STREAMS_PER_USER } from './realtime/hub';
 export { openEventStream, type StreamOptions } from './realtime/stream';
 export { type AiChannelAnswer, registerReplyChannels, registerThreadSender, type ReplyChannels, replyChannels, type ThreadOutboxRow, type ThreadSender, type ThreadSendOutcome, threadSender } from './channels';

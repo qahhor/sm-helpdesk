@@ -243,6 +243,7 @@
           "kind": "Nima haqida",
           "email": "Poçta",
           "telegram": "Telegram",
+          "app": "Smartup ilovasi",
           "ownRule": "Õz murojaatlaringiz haqidagi xatlarni Telegram yoqilgan bõlsa õçirib qõyiş mumkin: kamida bitta usul qoladi.",
           "telegramMissing": "Telegram boğlanmagan. Undagi xabarlar boğlangandan keyin kela boşlaydi.",
           "telegramBlocked": "Siz Telegramda botni bloklagansiz, şuning uçun u yerga xabarlar kelmayapti. Botni oçing va uni blokdan çiqaring.",
@@ -1642,6 +1643,33 @@
           "rotateConfirm": "Yaratiş",
           "rotateCancel": "Bekor qiliş",
           "rotateClose": "Yopiş"
+        },
+        "push": {
+          "title": "Smartup ilovasida push",
+          "intro": "Portal Smartup serveriga murojaatga javob yoki holat õzgarişi haqida qisqa hodisa yuboradi, Smartup serveri esa mobil ilovada push kõrsatadi. Hodisada javob matni yõq: faqat raqam, mavzu va nima bõlgani.",
+          "signature": "Imzo",
+          "signatureValue": "X-Hub-Signature: t=VAQT,v1=IMZO",
+          "signatureHint": "\"vaqt.tana\" qatoridan imzo siri bilan HMAC-SHA256.",
+          "pushUrl": "Hodisalar manzili",
+          "pushUrlHint": "Faqat https va faqat taşqi tugun. Bõş maydon hodisalarni õçiradi.",
+          "save": "Hodisalar manzilini saqlaş",
+          "saved": "Hodisalar manzili saqlandi.",
+          "invalid": "Manzilni tekşiring: faqat https va faqat taşqi tugun.",
+          "secret": "Imzo siri",
+          "secretSet": "Sir berilgan",
+          "secretMissing": "Sir yõq: usiz hodisalar yuborilmaydi.",
+          "secretShownTitle": "Yangi imzo siri",
+          "secretShownText": "Uni hozir nusxalang va Smartup dasturçilariga himoyalangan kanal orqali bering. Portal uni boşqa kõrsatmaydi.",
+          "create": "Sir yaratiş",
+          "rotate": "Yangi sir yaratiş",
+          "rotateHint": "Oldingi sir darhol amal qilmay qoladi: u bilan imzolangan hodisalarni Smartup serveri qabul qilmaydi.",
+          "rotateTitle": "Yangi imzo siri yaratilsinmi?",
+          "rotateText": "Oldingi sir darhol işlamay qoladi: Smartup dasturçilari yangi sirni õrnatmagunça puş kelmaydi.",
+          "rotateConfirm": "Yaratiş",
+          "rotateCancel": "Bekor qiliş",
+          "rotateClose": "Yopiş",
+          "copy": "Sirni nusxalaş",
+          "copied": "Nusxa olindi"
         }
       },
       "staff": {
@@ -1909,7 +1937,9 @@
             "enabled": "Server yoqildi",
             "updated": "Server õzgartirildi",
             "widget_updated": "Server vidjeti sozlamalari õzgartirildi",
-            "context_secret_created": "Kontekst tokeni uçun yangi sir yaratildi"
+            "context_secret_created": "Kontekst tokeni uçun yangi sir yaratildi",
+            "push_updated": "Smartup ilovasidagi push sozlamalari õzgartirildi",
+            "push_secret_created": "Push hodisalari uçun yangi sir yaratildi"
           },
           "org": {
             "provisioned": "Taşkilot yaratildi",

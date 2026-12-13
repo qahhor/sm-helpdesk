@@ -98,6 +98,8 @@
   --hub-board-last-dark: #E6B95C;
   --hub-board-coord-light: var(--sm-link);
   --hub-board-coord-dark: var(--sm-header);
+  /* Точка возможного хода и кольцо взятия (решение 0462): тёмно-синий, 3:1 к обеим клеткам */
+  --hub-board-hint: var(--sm-header);
   --hub-piece-white: #FFFFFF;
   --hub-piece-black: var(--sm-header);
   --hub-on-header: #FFFFFF;
@@ -224,6 +226,7 @@
   --color-board-last-dark: var(--hub-board-last-dark);
   --color-board-coord-light: var(--hub-board-coord-light);
   --color-board-coord-dark: var(--hub-board-coord-dark);
+  --color-board-hint: var(--hub-board-hint);
   --color-piece-white: var(--hub-piece-white);
   --color-piece-black: var(--hub-piece-black);
 

@@ -59,5 +59,7 @@
   { "name": "тёмная фигура на тёмной клетке доски", "fg": "piece-black", "bg": "board-dark", "min": 3 },
   { "name": "контур белой фигуры на клетке последнего хода", "fg": "piece-black", "bg": "board-last-dark", "min": 3 },
   { "name": "подпись клетки на светлой клетке доски", "fg": "board-coord-light", "bg": "board-light", "min": 3 },
-  { "name": "подпись клетки на тёмной клетке доски", "fg": "board-coord-dark", "bg": "board-dark", "min": 3 }
+  { "name": "подпись клетки на тёмной клетке доски", "fg": "board-coord-dark", "bg": "board-dark", "min": 3 },
+  { "name": "точка возможного хода на светлой клетке доски", "fg": "board-hint", "bg": "board-light", "min": 3 },
+  { "name": "точка возможного хода на тёмной клетке доски", "fg": "board-hint", "bg": "board-dark", "min": 3 }
 ]

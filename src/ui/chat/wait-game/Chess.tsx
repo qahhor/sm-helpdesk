@@ -194,7 +194,7 @@ function Piece({ piece }: { piece: string }) {
   const line = 'fill-none stroke-piece-black';
   const detail = white ? 'fill-none stroke-piece-black text-piece-black' : 'fill-none stroke-piece-white text-piece-white';
   return (
-    <svg viewBox="0 0 45 45" aria-hidden strokeLinecap="round" strokeLinejoin="round" className="relative z-10 size-11/12 stroke-2 motion-safe:transition-transform">
+    <svg viewBox="0 0 45 45" aria-hidden strokeLinecap="round" strokeLinejoin="round" className="relative z-10 size-5/6 stroke-2 motion-safe:transition-transform">
       {PIECE_SHAPES[piece.toLowerCase()]?.(fill, line, detail)}
     </svg>
   );
@@ -397,7 +397,7 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
   const king = inCheck(position) ? position.board.indexOf(position.turn === 'w' ? 'K' : 'k') : -1;
   const chip = 'rounded-chip border border-border bg-card px-2.5 py-0.5 text-secondary-foreground';
   const segment = (pressed: boolean) =>
-    cn('min-h-9 rounded-control px-3 text-sm font-semibold', pressed ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft');
+    cn('min-h-control-small rounded-control px-3 text-sm font-semibold', pressed ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft');
 
   return (
     <div className="flex flex-col gap-3" data-wait-game-chess={mode}>
@@ -412,13 +412,7 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {mode === 'puzzle' ? (
-            <>
-              <span className="rounded-chip bg-selected px-2.5 py-0.5 font-semibold text-selected-foreground" data-wait-game-puzzle={saved.puzzle.index}>
-                {fillText(labels.chessPuzzle, { n: saved.puzzle.index + 1, total: CHESS_PUZZLES.length })}
-              </span>
-              <span className={chip}>{puzzle?.moves === 2 ? labels.chessMate2 : labels.chessMate1}</span>
-              <span className={chip}>{fillText(labels.chessSolvedCount, { count: solved.length })}</span>
-            </>
+            <span className={chip}>{fillText(labels.chessSolvedCount, { count: solved.length })}</span>
           ) : (
             <>
               <span className="rounded-chip bg-selected px-2.5 py-0.5 font-semibold text-selected-foreground">{labels.chessWhite}</span>
@@ -430,10 +424,24 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
 
       <div className="flex items-center gap-1">
         <TezMark size={64} {...(paused || tez.pose === 'virazh' ? { pose: 'virazh' as const } : {})} className="-m-2.75" />
-        <p className="flex min-h-11 flex-1 flex-col justify-center rounded-card border border-border bg-card px-3 py-2 text-sm" aria-live="polite">
-          <span className="text-xs font-semibold text-muted-foreground">{labels.tez}</span>
-          <span data-wait-game-line="">{paused ? labels.replyTez : tez.line}</span>
-        </p>
+        {/* Номер и вид задачи в подписи реплики, а не отдельными плашками: на телефоне на ряд меньше (решение 0462). */}
+        <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-card border border-border bg-card px-3 py-2 text-sm">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+            <span className="font-semibold text-muted-foreground">{labels.tez}</span>
+            {mode === 'puzzle' && (
+              <span className="text-secondary-foreground">
+                <span className="font-semibold text-foreground" data-wait-game-puzzle={saved.puzzle.index}>
+                  {fillText(labels.chessPuzzle, { n: saved.puzzle.index + 1, total: CHESS_PUZZLES.length })}
+                </span>
+                {' · '}
+                {puzzle?.moves === 2 ? labels.chessMate2 : labels.chessMate1}
+              </span>
+            )}
+          </span>
+          <span aria-live="polite" data-wait-game-line="">
+            {paused ? labels.replyTez : tez.line}
+          </span>
+        </div>
       </div>
 
       <div className="relative flex flex-col gap-3">
@@ -464,8 +472,9 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
                   selected === square && 'bg-nav-active/60 [&>svg]:motion-safe:-translate-y-0.5',
                   hint === square && 'ring-3 ring-inset ring-nav-active',
                   king === square && 'before:absolute before:inset-1 before:rounded-chip before:bg-warning/70',
-                  target && !piece && 'after:absolute after:size-1/4 after:rounded-chip after:bg-primary/60',
-                  target && piece && 'after:absolute after:inset-0.5 after:rounded-chip after:border-3 after:border-primary/60',
+                  // Возможный ход: тёмная точка, взятие: кольцо. Цвет board-hint с контрастом 3:1 к обеим клеткам (решение 0462).
+                  target && !piece && 'after:absolute after:size-1/4 after:rounded-chip after:bg-board-hint',
+                  target && piece && 'after:absolute after:inset-0.5 after:rounded-chip after:border-3 after:border-board-hint',
                 )}
               >
                 {file === 0 && (

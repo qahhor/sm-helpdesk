@@ -164,7 +164,7 @@ export function WaitGame({ state, labels }: { state: WaitState; labels: WaitGame
               data-wait-game-pick={game}
               onClick={() => choose(game)}
               className={cn(
-                'min-h-9 rounded-control px-3 text-sm font-semibold',
+                'min-h-control-small rounded-control px-3 text-sm font-semibold',
                 current === game ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft',
               )}
             >

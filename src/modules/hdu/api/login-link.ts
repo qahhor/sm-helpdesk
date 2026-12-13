@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/locales';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { clientIp, consumeRateLimit, ipRateKey, rateKey } from '@/modules/hdc/api';
+import { logEvent } from '@/lib/log';
 import { getBotCheck } from '@/security/bot-check';
 import { getAuth } from '../auth/instance';
 import { isLoginLinkRecipient } from '../core/email';
@@ -22,9 +23,9 @@ const localeOf = (value: unknown): Locale => (typeof value === 'string' && isLoc
 /**
  * Запрос ссылки для входа. Письмо уходит, только если адрес подтверждён, это не сотрудник
  * и у человека есть действующее членство. Счётчики (5 в час на адрес, 20 в час на IP) считаются
- * для любого адреса. Отправка письма ответ не задерживает.
+ * для любого адреса. С defer (действие формы передаёт after) письмо уходит после ответа.
  */
-export async function requestLoginLink(input: unknown, request: Pick<RequestInfo, 'headers'>): Promise<{ ok: true }> {
+export async function requestLoginLink(input: unknown, request: Pick<RequestInfo, 'headers'>, defer?: (task: () => Promise<void>) => void): Promise<{ ok: true }> {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const locale = localeOf(raw.locale);
   const next = safeReturnPath(raw.next, `/${locale}`);
@@ -44,8 +45,17 @@ export async function requestLoginLink(input: unknown, request: Pick<RequestInfo
   if (!(await isLoginLinkRecipient(email.data))) return { ok: true };
 
   // Библиотека записывает хеш токена и вызывает отправку письма (auth/mail.ts) с языком и адресом возврата.
-  const auth = await getAuth();
-  await auth.api.signInMagicLink({ body: { email: email.data, metadata: { locale, next } }, headers: new Headers() });
+  const send = async () => {
+    const auth = await getAuth();
+    await auth.api.signInMagicLink({ body: { email: email.data, metadata: { locale, next } }, headers: new Headers() });
+  };
+  // Отправка после ответа (план MR5, пункт В; решение 0501): иначе ответ известному адресу ждёт почту, а неизвестному
+  // приходит сразу, и по времени можно перебрать клиентов. Сбой отправки виден в журнале работы, ответ тот же.
+  if (defer) {
+    defer(() => send().catch((error: unknown) => logEvent('error', 'auth.login_link_send_failed', { error })));
+    return { ok: true };
+  }
+  await send();
   return { ok: true };
 }
 

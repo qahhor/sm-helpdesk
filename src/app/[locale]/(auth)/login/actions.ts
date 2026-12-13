@@ -1,6 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { getLocale } from 'next-intl/server';
 import { forgetServer, nextRequest, rememberServer, requestLoginLink, safeReturnPath } from '@/modules/hdu/api';
 import { BOT_TOKEN_FIELD } from '@/ui/components/BotCheckField';
@@ -32,6 +33,7 @@ export async function forgetServerAction(formData: FormData): Promise<void> {
 export async function requestLoginLinkAction(formData: FormData): Promise<void> {
   const locale = await getLocale();
   const next = safeReturnPath(formData.get('next'), `/${locale}`);
-  await requestLoginLink({ email: formData.get('email'), locale, next, botToken: formData.get(BOT_TOKEN_FIELD) }, await nextRequest());
+  // Письмо уходит после ответа (решение 0501): время ответа одинаковое для любого адреса.
+  await requestLoginLink({ email: formData.get('email'), locale, next, botToken: formData.get(BOT_TOKEN_FIELD) }, await nextRequest(), (task) => after(task));
   redirect(loginPath(locale, next, '&mode=link&sent=1'));
 }

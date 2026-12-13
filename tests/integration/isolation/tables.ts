@@ -441,7 +441,7 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdu_email_tokens: { client: 'none', auth: IUD },
   // Слияние гостя (веха M4): записывает hub_auth, отметку применения ставит hub_app (только колонка applied_on).
   hdu_guest_merges: { client: 'none', auth: ['insert'] },
-  hdu_invitations: { client: 'own-org', auth: IU },
+  hdu_invitations: { client: 'own-org', auth: IUD }, // delete: только система и только старое (миграция 0500, решение 0501)
   hdu_link_codes: { client: 'none', auth: IUD },
   hdu_login_codes: { client: 'none', auth: IUD },
   hdu_memberships: { client: 'own-org', auth: IU },

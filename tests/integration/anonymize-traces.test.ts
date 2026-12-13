@@ -200,3 +200,22 @@ test('единственный администратор клиента обе�
   const promoted = { ...f.aUser, actor: { ...f.aUser.actor, orgRole: 'client_admin' as const } };
   expect(await getTicket(await clientCtx(promoted), String(f.tickets.aPrivate.number))).not.toBeNull();
 });
+
+// План MR5, пункт Б (решение 0501): действующая ссылка входа на прежний адрес (строка auth.verification с адресом в
+// значении) удаляется сразу, а не ночной очисткой; ссылки на чужие адреса и строки другого вида не трогаются.
+test('обезличивание сразу удаляет ссылки входа на прежний адрес', async () => {
+  const link = (email: string) =>
+    pools.root.query(`insert into auth.verification (identifier, value, "expiresAt") values (encode(sha256(uuidv7()::text::bytea), 'hex'), $1, now() + interval '15 minutes')`, [
+      JSON.stringify({ type: 'magic-link', email, name: '' }),
+    ]);
+  await link(EMAIL);
+  await link(EMAIL.toUpperCase());
+  await link('b-user@other.test');
+  await pools.root.query(`insert into auth.verification (identifier, value, "expiresAt") values ('mr5-plain', 'не json', now() + interval '1 hour')`);
+  expect(await mentions('auth.verification', EMAIL)).toBe(2);
+  await anonymizeAccount(staffCtx(f.adminStaff), { userId: f.aUser.userId });
+  expect(await mentions('auth.verification', EMAIL)).toBe(0);
+  expect(await mentions('auth.verification', 'b-user@other.test')).toBe(1);
+  expect(await mentions('auth.verification', 'mr5-plain')).toBe(1);
+});
+

@@ -469,11 +469,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       }
       case 'maintenance:cleanup': {
         const limits = await cleanupRateLimits();
-        const { sessions, verifications, links } = await cleanupAuthRows(ACTOR);
+        const { sessions, verifications, links, invitations } = await cleanupAuthRows(ACTOR);
         const sentMail = await cleanupOutbox(ACTOR);
         const letters = await cleanupInbound(ACTOR);
         io.out(
-          `Удалено просроченных строк: счётчики частоты ${limits}, сессии ${sessions}, одноразовые значения входа ${verifications}, ссылки и коды входа ${links}, отправленные письма очереди ${sentMail}, разобранные входящие письма ${letters}.`,
+          `Удалено просроченных строк: счётчики частоты ${limits}, сессии ${sessions}, одноразовые значения входа ${verifications}, ссылки и коды входа ${links}, приглашения ${invitations}, отправленные письма очереди ${sentMail}, разобранные входящие письма ${letters}.`,
         );
         return 0;
       }

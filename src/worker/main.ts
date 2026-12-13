@@ -625,8 +625,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       {
         step: 'auth_rows',
         run: async () => {
-          const { sessions, verifications, links } = await cleanupAuthRows(system);
-          if (sessions + verifications + links > 0) console.info(`Ночная очистка: сессии ${sessions}, одноразовые значения входа ${verifications}, ссылки и коды входа ${links}`);
+          const { sessions, verifications, links, invitations } = await cleanupAuthRows(system);
+          if (sessions + verifications + links + invitations > 0) console.info(`Ночная очистка: сессии ${sessions}, одноразовые значения входа ${verifications}, ссылки и коды входа ${links}, приглашения ${invitations}`);
         },
       },
       step('notifications', 'прочитанные уведомления', () => cleanupNotifications(system, new Date())),

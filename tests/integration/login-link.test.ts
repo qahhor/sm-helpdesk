@@ -171,3 +171,19 @@ test('гостю ссылка для входа не уходит, ответ т
   // Письмо, если бы оно было, уже лежало бы в памяти: отправка ставится до ответа (проверка main, Q7).
   expect(box.mailer.sent).toEqual([]);
 });
+
+// План MR5, пункт В (решение 0501): письмо со ссылкой уходит после ответа (after в действии формы). Ответ не ждёт
+// отправки ни для известного, ни для неизвестного адреса, поэтому по времени ответа адрес не узнать.
+test('с отложенной отправкой ответ приходит до письма; сбой отправки не ломает ответ', async () => {
+  await verifiedClientFixture('later@acme.test');
+  const tasks: (() => Promise<void>)[] = [];
+  const defer = (task: () => Promise<void>) => void tasks.push(task);
+  expect(await requestLoginLink({ email: 'later@acme.test', locale: 'ru' }, noRequest, defer)).toEqual({ ok: true });
+  expect(await requestLoginLink({ email: 'nobody-later@example.test', locale: 'ru' }, noRequest, defer)).toEqual({ ok: true });
+  expect(box.mailer.sent).toEqual([]);
+  expect(tasks).toHaveLength(1);
+  await tasks[0]?.();
+  expect(box.mailer.sent).toHaveLength(1);
+  expect(box.mailer.sent[0]).toMatchObject({ to: 'later@acme.test', kind: 'login-link' });
+});
+

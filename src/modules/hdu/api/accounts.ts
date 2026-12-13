@@ -7,7 +7,7 @@ import { withIdentity } from '@/db/with-identity';
 import { logEvent } from '@/lib/log';
 import { listAudit, writeAudit } from '@/modules/hdc/api';
 import { forgetMailTraces } from '@/modules/hdn/api/anonymize';
-import { authAccount, authSession, authTwoFactor, authUser } from '../auth-schema';
+import { authAccount, authSession, authTwoFactor, authUser, authVerification } from '../auth-schema';
 import { HduError } from '../error';
 import { uuidInput } from '../input';
 import { contactIdentities, emailTokens, invitations, linkCodes, loginCodes, memberships, staff } from '../schema';
@@ -16,7 +16,7 @@ import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
 // Модуль hdu, слой api: обезличивание учётной записи по запросу (ТЗ 14.6, решение 78: "имя и email заменяются на
 // обезличенные значения, тексты обращений остаются у организации"; волна 7, T2; решение 0162). Действие
 // администратора портала со свежим входом. Одной транзакцией под ролью hub_auth: имя и адрес заменены, вход закрыт
-// (сессии, связи входа, второй фактор, привязки каналов, одноразовые ссылки и коды удалены), членства отключены,
+// (сессии, связи входа, второй фактор, привязки каналов, одноразовые ссылки и коды, ссылки входа на адрес удалены), членства отключены,
 // ждущие приглашения на адрес отозваны, запись user.anonymized в журнале аудита. В журнал не попадают ни прежнее
 // имя, ни адрес.
 //
@@ -98,6 +98,13 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
     await tx.delete(emailTokens).where(eq(emailTokens.userId, userId));
     await tx.delete(linkCodes).where(eq(linkCodes.userId, userId));
     await tx.delete(loginCodes).where(eq(loginCodes.userId, userId));
+    // Ссылки входа на прежний адрес (план MR5, пункт Б; решение 0501): библиотека хранит адрес в значении строки
+    // auth.verification (JSON вида magic-link), без связи с пользователем. Удаляются сразу, а не ночной очисткой.
+    // Значение не JSON (другие виды строк) не разбирается и не трогается.
+    const links = await tx
+      .delete(authVerification)
+      .where(sql`pg_input_is_valid(${authVerification.value}, 'jsonb') and lower(${authVerification.value}::jsonb ->> 'email') = any(${sql.param(addresses)}::text[])`)
+      .returning({ id: authVerification.id });
     const left = await tx.update(memberships).set({ state: 'passive' }).where(eq(memberships.userId, userId)).returning({ orgId: memberships.orgId });
     await writeAudit(tx, {
       action: 'user.anonymized',
@@ -105,6 +112,7 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
       objectId: userId,
       diff: {
         sessions: sessions.length,
+        signInLinks: links.length,
         signIns: accounts.length,
         channels: identities.length,
         memberships: left.length,

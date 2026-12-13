@@ -78,6 +78,10 @@ In the command palette you can type a request number and open it at once.
 7. A rollback goes out as an urgent edit: name a second colleague in «Follow-up review», who checks it after publishing. Then «Roll back and publish».
 8. If the language has a draft, the rollback does not run: publish or restore the draft first. Rolling back the original does not change the translations: check them as after any edit.
 
+9. Code and examples (DOC1-1): insert the «Error text or code» block, put the cursor inside and press «Code language and caption». Pick the language from the list (json, bash, sql, bsl for 1C and others); the caption is a file name or a method path, for example `order.json` or `POST /api/orders`. The caption is not translated. Readers see the caption, the language and a «Copy» button above the code.
+10. API reference from OpenAPI (DOC1-3): «Import materials», source «OpenAPI specification (JSON or YAML)». The portal creates drafts: an API overview and one article per group of methods (method and path, parameters, request and response examples, response codes). Nothing is published by itself: review the drafts, remove internal methods and publish as usual. Key and password values in examples are replaced with `***`; links to external specification files are not loaded.
+11. Section articles read in order: «Previous» and «Next» links at the bottom of an article (DOC1-2). The order is the manual article order of the section.
+
 ## 7. Ideas: moderation and the monthly pick
 
 «Ideas» (the product and administrator roles moderate).

@@ -80,6 +80,10 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 7. Qaytiş şoşilinç tuzatiş sifatida õtadi: «Keyingi tekşiruv» da ikkinçi xodimni kõrsating, u naşrdan keyin qaytarişni tekşiradi. Keyin «Qaytiş va e'lon qiliş».
 8. Bu tilda qoralama bõlsa, qaytiş bajarilmaydi: avval qoralamani naşr qiling yoki qaytaring. Asl matnni qaytariş tarjimalarni õzgartirmaydi: ularni oddiy tuzatişdan keyingidek tekşiring.
 
+9. Kod va misollar (DOC1-1): «Xato matni yoki kod» blokini qõying, kursorni uning içiga qõying va «Kod tili va izohi» ni bosing. Til rõyxatdan tanlanadi (json, bash, sql, 1C uçun bsl va boşqalar), izoh fayl nomi yoki metod yõli, masalan `order.json` yoki `POST /api/orders`. Izoh tarjima qilinmaydi. Õquvçi kod ustida izoh, til va «Nusxalaş» tugmasini kõradi.
+10. OpenAPI dan API qõllanmasi (DOC1-3): «Materiallarni import qiliş», manba «OpenAPI spetsifikatsiyasi (JSON yoki YAML)». Portal qoralamalar yaratadi: API umumiy ma'lumoti va har bir metodlar guruhi uçun maqola (metod va yõl, parametrlar, sõrov va javob misollari, javob kodlari). Heç narsa õzi naşr qilinmaydi: qoralamalarni tekşiring, içki metodlarni olib taşlang va odatdagidek naşr qiling. Misollardagi kalit va parol qiymatlari `***` bilan almaştiriladi, spetsifikatsiyaning taşqi fayllariga havolalar yuklanmaydi.
+11. Bõlim maqolalari tartib bilan õqiladi: maqola pastida «Orqaga» va «Keyingisi» havolalari (DOC1-2). Tartibni bõlimdagi maqolalarning qõlda belgilangan tartibi beradi.
+
 ## 7. Ğoyalar: moderatsiya va oy tanlovi
 
 «Ğoyalar» bõlimi (mahsulot va administrator rollari moderatsiya qiladi).

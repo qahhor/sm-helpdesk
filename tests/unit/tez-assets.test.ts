@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { LOGO_ASSETS, pickTezAsset, TEZ_ASSETS, TEZ_LAYERS, TEZ_POSES, tezClearSpace } from '@/ui/brand/tez-assets';
+import { APP_ICONS, LOGO_ASSETS, pickTezAsset, TEZ_ASSETS, TEZ_LAYERS, TEZ_POSES, tezClearSpace } from '@/ui/brand/tez-assets';
 import { showcaseEnabled } from '@/ui/showcase';
 
 test('выбор файла Теза по размеру и фону (раздел 8.13 ТЗ)', () => {
@@ -44,6 +44,17 @@ test('в public лежат только используемые файлы бр
       .map((asset) => asset.file)
       .sort(),
   );
+});
+
+test('значки приложения: копии пакета бренда, PNG нужного размера (план CMP1-2, решение 0351)', () => {
+  expect(readdirSync('docs/brand/app-icons').filter((name) => name.endsWith('.png')).sort()).toEqual(APP_ICONS.map((icon) => icon.file).sort());
+  expect(readdirSync('public/brand/app-icons').sort()).toEqual(APP_ICONS.map((icon) => icon.file).sort());
+  for (const { file, size } of APP_ICONS) {
+    const bytes = readFileSync(`docs/brand/app-icons/${file}`);
+    expect(readFileSync(`public/brand/app-icons/${file}`)).toEqual(bytes);
+    // Заголовок PNG: ширина и высота в блоке IHDR (байты 16-23).
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size]);
+  }
 });
 
 test('витрина включается только флагом', () => {

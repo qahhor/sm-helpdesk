@@ -4445,7 +4445,8 @@
           "send": "Yuboriş",
           "cancel": "Bekor qiliş",
           "close": "Yopiş"
-        }
+        },
+        "more": "Fayllar va kanal"
       },
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",

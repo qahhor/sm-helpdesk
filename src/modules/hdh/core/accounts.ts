@@ -1,12 +1,13 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ne, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { ChannelAccount } from '../adapter';
 import { testChannelEnabled } from '../adapters/test';
 import type { AccountKind, AccountStatus } from '../pref';
-import { channelAccounts, channelInbound } from '../schema';
+import { calls, channelAccounts, channelInbound, channelUsage, waTemplates } from '../schema';
+import { TRANSCRIPTION_CATEGORY } from './channel-metrics';
 
 // Модуль hdh, слой core: аккаунты каналов (план C0, решения 4, 5, 17; CH-20). Ключ вебхука случайный, в базе только
 // его sha256; полный адрес администратор видит один раз при создании. Включение и выключение пишется в журнал аудита
@@ -380,27 +381,89 @@ export async function setAccountStatusTx(actor: StaffActor, accountId: string, s
   });
 }
 
-export type AccountRow = { accountId: string; kind: AccountKind; name: string; status: AccountStatus; isPrimary: boolean; lastInboundOn: Date | null; messages30d: number };
+/** Проверка канала для столбца "Проверка" (ТЗ 19.14; план MR4, решение 0500): только сохранённые данные, без запросов к сервисам. */
+export type AccountCheck = { kind: 'telegram'; privacyOff: boolean; checkedOn: Date | null } | { kind: 'templates'; approved: number } | { kind: 'recording'; on: boolean };
 
-/** Аккаунты для экрана "Каналы": состояние, последний приём, сообщений за 30 дней (сырые события хранятся 30 дней). */
-export async function listAccounts(actor: StaffActor, system: SystemActor, now: Date): Promise<AccountRow[]> {
-  const accounts = await withActor(actor, (tx) =>
-    tx
-      .select({ accountId: channelAccounts.accountId, kind: channelAccounts.kind, name: channelAccounts.name, status: channelAccounts.status, isPrimary: channelAccounts.isPrimary, lastInboundOn: channelAccounts.lastInboundOn })
+export type AccountRow = {
+  accountId: string;
+  kind: AccountKind;
+  name: string;
+  status: AccountStatus;
+  isPrimary: boolean;
+  lastInboundOn: Date | null;
+  /** "За месяц" (ТЗ 19.14): календарный месяц по UTC, как учёт расходов WhatsApp (monthOf). */
+  monthCount: number;
+  monthUnit: 'messages' | 'calls';
+  /** Расходы месяца, только у WhatsApp: сумма оценки строкой numeric(14, 4). */
+  costUsd: string | null;
+  check: AccountCheck | null;
+  /** АТС включена, но звонка из портала нет: состояние "только учёт" (ТЗ 19.14). */
+  accountingOnly: boolean;
+};
+
+/** Начало календарного месяца по UTC: та же граница, что у учёта расходов (core/usage.ts, monthOf). */
+export const monthStartOf = (now: Date): Date => new Date(`${now.toISOString().slice(0, 7)}-01T00:00:00.000Z`);
+
+/**
+ * Аккаунты для экрана "Каналы" (ТЗ 19.14; план MR4, решение 0500): состояние, последний приём, число за месяц,
+ * расходы и проверка. Сообщения считаются по сырым событиям (хранятся 30 суток: в 31-й день месяца первый день уже
+ * очищен), звонки АТС по hdh_calls. Расходы и шаблоны WhatsApp читает администратор (политики таблиц).
+ * canOriginate: умеет ли АТС звонить из портала (ключ, реализация, включённый звонок), решает слой api.
+ */
+export async function listAccounts(actor: StaffActor, system: SystemActor, now: Date, canOriginate: (account: { accountId: string; kind: AccountKind; secretRef: string | null; config: Record<string, unknown> }) => Promise<boolean> = async () => false, recordingOn = false): Promise<AccountRow[]> {
+  const month = monthStartOf(now);
+  const monthDate = month.toISOString().slice(0, 10);
+  const loaded = await withActor(actor, async (tx) => {
+    const accounts = await tx
+      .select({ accountId: channelAccounts.accountId, kind: channelAccounts.kind, name: channelAccounts.name, status: channelAccounts.status, isPrimary: channelAccounts.isPrimary, lastInboundOn: channelAccounts.lastInboundOn, config: channelAccounts.config, secretRef: channelAccounts.secretRef })
       .from(channelAccounts)
       .orderBy(desc(channelAccounts.createdOn))
-      .limit(100),
-  );
-  if (accounts.length === 0) return [];
+      .limit(100);
+    if (accounts.length === 0) return null;
+    const callCounts = await tx
+      .select({ accountId: calls.accountId, n: sql<number>`count(*)::int` })
+      .from(calls)
+      .where(gte(calls.startedOn, month))
+      .groupBy(calls.accountId);
+    const costs = await tx
+      .select({ accountId: channelUsage.accountId, cost: sql<string>`sum(${channelUsage.estCost})::numeric(14, 4)::text` })
+      .from(channelUsage)
+      .where(and(eq(channelUsage.month, monthDate), ne(channelUsage.category, TRANSCRIPTION_CATEGORY)))
+      .groupBy(channelUsage.accountId);
+    const templates = await tx
+      .select({ accountId: waTemplates.accountId, n: sql<number>`count(*)::int` })
+      .from(waTemplates)
+      .where(eq(waTemplates.status, 'APPROVED'))
+      .groupBy(waTemplates.accountId);
+    return { accounts, callCounts, costs, templates };
+  });
+  if (!loaded) return [];
   // Сырые события читает только система; счёт без текста событий.
-  const since = new Date(now.getTime() - 30 * 86_400_000);
   const counts = await withActor(system, (tx) =>
     tx
       .select({ accountId: channelInbound.accountId, n: sql<number>`count(*)::int` })
       .from(channelInbound)
-      .where(and(eq(channelInbound.result, 'message'), gte(channelInbound.receivedOn, since)))
+      .where(and(eq(channelInbound.result, 'message'), gte(channelInbound.receivedOn, month)))
       .groupBy(channelInbound.accountId),
   );
-  const byId = new Map(counts.map((c) => [c.accountId, c.n]));
-  return accounts.map((a) => ({ ...a, messages30d: byId.get(a.accountId) ?? 0 }));
+  const messages = new Map(counts.map((c) => [c.accountId, c.n]));
+  const callsBy = new Map(loaded.callCounts.map((c) => [c.accountId, c.n]));
+  const costBy = new Map(loaded.costs.map((c) => [c.accountId, c.cost]));
+  const approvedBy = new Map(loaded.templates.map((c) => [c.accountId, c.n]));
+  const rows: AccountRow[] = [];
+  for (const { config, secretRef, ...a } of loaded.accounts) {
+    const pbx = a.kind === 'pbx';
+    const whatsapp = a.kind === 'whatsapp_number';
+    const check: AccountCheck | null =
+      a.kind === 'telegram_bot' ? { kind: 'telegram', ...telegramCheckMarkOf(config) } : whatsapp ? { kind: 'templates', approved: approvedBy.get(a.accountId) ?? 0 } : pbx ? { kind: 'recording', on: recordingOn } : null;
+    rows.push({
+      ...a,
+      monthCount: (pbx ? callsBy : messages).get(a.accountId) ?? 0,
+      monthUnit: pbx ? 'calls' : 'messages',
+      costUsd: whatsapp ? (costBy.get(a.accountId) ?? '0.0000') : null,
+      check,
+      accountingOnly: pbx && a.status === 'active' && !(await canOriginate({ accountId: a.accountId, kind: a.kind, secretRef, config })),
+    });
+  }
+  return rows;
 }

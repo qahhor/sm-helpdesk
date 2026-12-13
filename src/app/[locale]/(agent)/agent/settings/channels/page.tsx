@@ -1,8 +1,9 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getTranslations } from 'next-intl/server';
+import { getFormatter, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { getEnv } from '@/env';
-import { channelAccounts } from '@/modules/hdh/api/accounts';
+import { type AccountCheck, channelAccounts } from '@/modules/hdh/api/accounts';
+import { DisclosureMenu } from '@/ui/components/DisclosureMenu';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -34,8 +35,8 @@ import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable'
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
-// "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0): аккаунты каналов, их состояние, последний приём и сообщений за
-// 30 дней. Включает и выключает администратор. Клиентский бот Telegram подключается кнопкой (веха C1, решение 1),
+// "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0; план MR4, решение 0500): аккаунты каналов, их состояние, число за
+// календарный месяц, расходы, проверка и последний приём. Включает и выключает администратор. Клиентский бот Telegram подключается кнопкой (веха C1, решение 1),
 // WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production. Вкладки по видам каналов (план U1, решение 8;
 // решение 0305): вкладка в адресе (tab), после действия открывается та же вкладка по коду итога или ошибки (tabs.ts);
 // данные читаются только для открытой вкладки. Сотрудник поддержки видит одну вкладку групп, полоса вкладок скрыта.
@@ -56,16 +57,18 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
+  const format = await getFormatter();
+  const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
   const params = await searchParams;
   const { done, error: rawError, group, gq, confirm, at } = params;
   const tab = channelsTabOf(params, isAdmin);
   const recordingError = at === 'recording' && rawError && (ERRORS.has(rawError) || PBX_ERRORS.has(rawError)) ? c(`errors.${rawError}`) : null;
   const error = at === 'recording' ? undefined : rawError;
   const recording = { done: done === 'recording' ? c('done.recording') : null, error: recordingError };
-  const { accounts, testChannel, telegram, siteChat } =
+  const { accounts, groups: groupSummary, testChannel, telegram, siteChat } =
     isAdmin && (tab === 'accounts' || tab === 'telegram' || tab === 'site')
       ? await channelAccounts(staff)
-      : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false }, siteChat: { connected: false } };
+      : { accounts: [], groups: { linked: 0, total: 0, tickets: 0 }, testChannel: false, telegram: { enabled: false, connected: false }, siteChat: { connected: false } };
   const groups = tab === 'groups' ? await channelGroups(staff) : [];
   // Выключение канала идёт через подтверждение (аудит 06.12.2026, Н1): параметр confirm с аккаунтом канала.
   const disabling = tab === 'accounts' && typeof confirm === 'string' ? (accounts.find((account) => account.accountId === confirm && account.status === 'active') ?? null) : null;
@@ -80,6 +83,22 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         title={c('title')}
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, isAdmin ? { label: t('settings.title'), href: '/agent/settings' } : { label: t('settings.title') }, { label: c('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
+        action={
+          isAdmin ? (
+            // Одна кнопка подключения (ТЗ 19.14; план MR4, решение 0500): вид канала выбирается в меню, подключение на его вкладке.
+            <DisclosureMenu name="connect-channel" label={c('connectChannel')} variant="primary">
+              <ul className="flex flex-col py-1" data-connect-menu="">
+                {CONNECT_TABS.map((key) => (
+                  <li key={key}>
+                    <Link href={`/agent/settings/channels?tab=${key}`} className="block px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted">
+                      {c(`connectMenu.${key}`)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </DisclosureMenu>
+          ) : undefined
+        }
       />
       <SettingsLayout {...await settingsNav('channels')}>
         {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
@@ -206,7 +225,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             <Table aria-label={c('listLabel')}>
               <THead>
                 <tr>
-                  {(['name', 'kind', 'profile', 'state', 'month', 'last', 'actions'] as const).map((column) => (
+                  {(['name', 'kind', 'profile', 'state', 'month', 'cost', 'check', 'last', 'actions'] as const).map((column) => (
                     <Th key={column}>
                       {c(`columns.${column}`)}
                     </Th>
@@ -214,6 +233,26 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                 </tr>
               </THead>
               <tbody>
+                {/* Сводная строка групп Telegram (ТЗ 19.14): сами группы на своей вкладке. */}
+                {groupSummary.total > 0 && (
+                  <Tr data-channel-groups-row="">
+                    <th scope="row" className="px-3 py-3 text-start font-semibold">
+                      {c('groupsRow.name')}
+                    </th>
+                    <Td>{c('groupsRow.kind')}</Td>
+                    <Td>{null}</Td>
+                    <Td>{c('groupsRow.state', { linked: groupSummary.linked, total: groupSummary.total })}</Td>
+                    <Td>{c('groupsRow.month', { count: groupSummary.tickets })}</Td>
+                    <Td>{c('none')}</Td>
+                    <Td>{c('none')}</Td>
+                    <Td>{null}</Td>
+                    <td className="px-3 py-3">
+                      <Link href="/agent/settings/channels?tab=groups" className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                        {c('groupsRow.open')}
+                      </Link>
+                    </td>
+                  </Tr>
+                )}
                 {accounts.map((account) => (
                   <Tr key={account.accountId} data-channel-account={account.name}>
                     <th scope="row" className="px-3 py-3 text-start font-semibold">
@@ -229,9 +268,13 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                       <ProfileSummary profile={profiles.get(account.accountId)} purpose={(p) => c(`profile.purposes.${p}`)} queue={(q) => lines(q)} aiOff={c('profile.aiOff')} summary={(purpose, queue) => c('profile.summary', { purpose, queue })} />
                     </Td>
                     <Td>
-                      <StatusLabel tone={account.status === 'active' ? 'green' : 'gray'}>{c(`states.${account.status}`)}</StatusLabel>
+                      <StatusLabel tone={account.accountingOnly ? 'teal' : account.status === 'active' ? 'green' : 'gray'}>{c(account.accountingOnly ? 'states.accountingOnly' : `states.${account.status}`)}</StatusLabel>
                     </Td>
-                    <Td>{c('messages', { count: account.messages30d })}</Td>
+                    <Td>{c(account.monthUnit, { count: account.monthCount })}</Td>
+                    <Td data-channel-cost="">{account.costUsd === null ? c('none') : money(Number(account.costUsd))}</Td>
+                    <Td data-channel-check="">
+                      <CheckCell check={account.check} text={(key, values) => c(`check.${key}`, values)} date={(value) => d.dateTime(value)} none={c('none')} />
+                    </Td>
                     <Td>{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</Td>
                     <td className="flex flex-wrap gap-2 px-3 py-3">
                       {account.kind !== 'test' && (
@@ -296,6 +339,17 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
       </SettingsLayout>
     </>
   );
+}
+
+const CONNECT_TABS = ['telegram', 'whatsapp', 'site', 'telephony'] as const;
+
+/** Столбец "Проверка" (ТЗ 19.14): сохранённый итог проверки бота, число утверждённых шаблонов, запись разговоров. */
+function CheckCell({ check, text, date, none }: { check: AccountCheck | null; text: (key: 'telegramOk' | 'telegramPrivacyOff' | 'telegramNever' | 'templates' | 'recordingOn' | 'recordingOff', values?: Record<string, string | number>) => string; date: (value: Date) => string; none: string }) {
+  if (!check) return <>{none}</>;
+  if (check.kind === 'templates') return <>{text('templates', { count: check.approved })}</>;
+  if (check.kind === 'recording') return <>{text(check.on ? 'recordingOn' : 'recordingOff')}</>;
+  if (check.privacyOff) return <StatusLabel tone="danger">{text('telegramPrivacyOff')}</StatusLabel>;
+  return <>{check.checkedOn ? text('telegramOk', { date: date(check.checkedOn) }) : text('telegramNever')}</>;
 }
 
 /** Краткая строка профиля в списке каналов: назначение и очередь, отдельной строкой "AI выключен". */

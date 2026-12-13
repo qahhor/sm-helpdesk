@@ -176,3 +176,24 @@ export async function groupChangeAuditTx(tx: Tx, thread: { threadId: string; kin
   if (thread.kind !== 'group' || !thread.orgId || thread.status === to) return;
   await writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: thread.threadId, orgId: thread.orgId, diff: { from: thread.status, to, reason } });
 }
+
+export type GroupSummary = { linked: number; total: number; tickets: number };
+
+/**
+ * Сводная строка "Telegram: группы" в таблице каналов (ТЗ 19.14; план MR4, решение 0500): действующих групп всего,
+ * из них привязанных к организации, и обращений из групп с начала месяца (since).
+ */
+export async function groupSummaryTx(actor: StaffActor, since: Date): Promise<GroupSummary> {
+  return withActor(actor, async (tx) => {
+    const [groups] = await tx
+      .select({ total: sql<number>`count(*)::int`, linked: sql<number>`(count(*) filter (where ${channelThreads.orgId} is not null))::int` })
+      .from(channelThreads)
+      .where(and(eq(channelThreads.kind, 'group'), eq(channelThreads.status, 'active')));
+    const [tickets] = await tx
+      .select({ n: sql<number>`count(distinct ${ticketChannelLinks.ticketId})::int` })
+      .from(ticketChannelLinks)
+      .innerJoin(channelThreads, eq(channelThreads.threadId, ticketChannelLinks.threadId))
+      .where(and(eq(channelThreads.kind, 'group'), gte(ticketChannelLinks.createdOn, since)));
+    return { linked: groups?.linked ?? 0, total: groups?.total ?? 0, tickets: tickets?.n ?? 0 };
+  });
+}

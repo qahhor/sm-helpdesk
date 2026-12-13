@@ -14,6 +14,7 @@ import {
   createTestAccountTx,
   createWhatsAppAccountTx,
   listAccounts,
+  monthStartOf,
   newWebhookKey,
   refuseTelegramConnectTx,
   saveTelegramAccountTx,
@@ -23,6 +24,9 @@ import {
   telegramUsernameTaken,
   telegramWebhookMatches,
 } from '../core/accounts';
+import { groupSummaryTx, type GroupSummary } from '../core/groups';
+import { pbxApiFor } from '../core/pbx-client';
+import { recordingConfig } from '../core/recordings';
 import { saveAccountSecretsTx } from '../core/secrets';
 import { telegramBotFor, telegramBotOf } from '../core/telegram-bots';
 import { telegramCommandMenus } from '../notice-text';
@@ -33,7 +37,8 @@ import { ACCOUNT_STATUSES } from '../pref';
 // администратор портала; изменение со свежим входом, как настройки почты (ТЗ 14.3, решение 0014). Политики базы
 // проверяют роль ещё раз.
 
-export type { AccountRow };
+export type { AccountCheck, AccountRow } from '../core/accounts';
+export type { GroupSummary };
 export { isHdhError } from '../error';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.settings' };
@@ -53,11 +58,29 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data;
 }
 
-export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: AccountRow[]; testChannel: boolean; telegram: { enabled: boolean; connected: boolean }; siteChat: { connected: boolean } }> {
+export type ChannelAccountsView = {
+  accounts: AccountRow[];
+  /** Сводная строка групп Telegram (ТЗ 19.14; план MR4, решение 0500). */
+  groups: GroupSummary;
+  testChannel: boolean;
+  telegram: { enabled: boolean; connected: boolean };
+  siteChat: { connected: boolean };
+};
+
+export async function channelAccounts(ctx: StaffContext): Promise<ChannelAccountsView> {
   requireAdmin(ctx);
-  const accounts = await listAccounts(ctx.actor, SYSTEM, new Date());
+  const now = new Date();
+  // Звонок из портала: ключ АТС задан, реализация умеет звонить, звонок включён на экране телефонии (как у кнопки
+  // "Позвонить", api/calls.ts). Иначе включённая АТС "только учёт" (ТЗ 19.14).
+  const canOriginate = async (account: { accountId: string; kind: AccountRow['kind']; secretRef: string | null; config: Record<string, unknown> }) => {
+    if (account.config.originate !== true) return false;
+    const api = await pbxApiFor(account);
+    return api.enabled && api.canOriginate;
+  };
+  const accounts = await listAccounts(ctx.actor, SYSTEM, now, canOriginate, (await recordingConfig()).recording);
   return {
     accounts,
+    groups: await groupSummaryTx(ctx.actor, monthStartOf(now)),
     testChannel: testChannelEnabled(),
     telegram: { enabled: getTelegramBot().enabled, connected: accounts.some((a) => a.kind === 'telegram_bot') },
     siteChat: { connected: accounts.some((a) => a.kind === 'webchat_site') },

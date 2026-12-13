@@ -3730,10 +3730,12 @@
           "name": "Name",
           "kind": "Type",
           "state": "State",
-          "month": "Last 30 days",
+          "month": "This month",
           "last": "Last message",
           "actions": "Action",
-          "profile": "Profile"
+          "profile": "Profile",
+          "cost": "Costs",
+          "check": "Check"
         },
         "kinds": {
           "telegram_bot": "Telegram: bot",
@@ -3744,7 +3746,8 @@
         },
         "states": {
           "active": "working",
-          "disabled": "off"
+          "disabled": "off",
+          "accountingOnly": "logging only"
         },
         "messages": "{count, plural, one {# message} other {# messages}}",
         "never": "none yet",
@@ -4051,6 +4054,30 @@
           "helpSite": "Help site",
           "helpSiteMain": "Main help",
           "helpSiteHint": "The chat bot searches and answers only from this help site."
+        },
+        "calls": "{count, plural, one {# call} other {# calls}}",
+        "none": "none",
+        "connectChannel": "Connect channel",
+        "connectMenu": {
+          "telegram": "Telegram bot",
+          "whatsapp": "WhatsApp number",
+          "site": "Website chat",
+          "telephony": "Telephony (PBX)"
+        },
+        "check": {
+          "telegramOk": "bot checked {date}",
+          "telegramPrivacyOff": "privacy mode is off",
+          "telegramNever": "not checked yet",
+          "templates": "{count, plural, one {# template approved} other {# templates approved}}",
+          "recordingOn": "recording: on",
+          "recordingOff": "recording: off"
+        },
+        "groupsRow": {
+          "name": "Telegram: groups",
+          "kind": "project groups",
+          "state": "{linked} of {total} linked",
+          "month": "{count, plural, one {# ticket} other {# tickets}}",
+          "open": "Open groups"
         }
       },
       "groups": {

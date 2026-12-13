@@ -3730,10 +3730,12 @@
           "name": "Название",
           "kind": "Вид",
           "state": "Состояние",
-          "month": "За 30 дней",
+          "month": "За месяц",
           "last": "Последнее сообщение",
           "actions": "Действие",
-          "profile": "Профиль"
+          "profile": "Профиль",
+          "cost": "Расходы",
+          "check": "Проверка"
         },
         "kinds": {
           "telegram_bot": "Telegram: бот",
@@ -3744,7 +3746,8 @@
         },
         "states": {
           "active": "работает",
-          "disabled": "выключен"
+          "disabled": "выключен",
+          "accountingOnly": "только учёт"
         },
         "messages": "{count, plural, one {# сообщение} few {# сообщения} other {# сообщений}}",
         "never": "ещё не было",
@@ -4051,6 +4054,30 @@
           "helpSite": "Справка",
           "helpSiteMain": "Общая справка",
           "helpSiteHint": "Чат-бот ищет статьи и отвечает только по этой справке."
+        },
+        "calls": "{count, plural, one {# звонок} few {# звонка} other {# звонков}}",
+        "none": "нет",
+        "connectChannel": "Подключить канал",
+        "connectMenu": {
+          "telegram": "Telegram-бот",
+          "whatsapp": "Номер WhatsApp",
+          "site": "Чат на сайте",
+          "telephony": "Телефония (АТС)"
+        },
+        "check": {
+          "telegramOk": "бот проверен {date}",
+          "telegramPrivacyOff": "режим приватности выключен",
+          "telegramNever": "ещё не проверялся",
+          "templates": "{count, plural, one {# шаблон утверждён} few {# шаблона утверждено} other {# шаблонов утверждено}}",
+          "recordingOn": "запись: вкл.",
+          "recordingOff": "запись: выкл."
+        },
+        "groupsRow": {
+          "name": "Telegram: группы",
+          "kind": "группы проектов",
+          "state": "привязано {linked} из {total}",
+          "month": "{count, plural, one {# обращение} few {# обращения} other {# обращений}}",
+          "open": "Открыть группы"
         }
       },
       "groups": {

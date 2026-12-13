@@ -3730,10 +3730,12 @@
           "name": "Nomi",
           "kind": "Turi",
           "state": "Holati",
-          "month": "30 kunda",
+          "month": "Şu oyda",
           "last": "Oxirgi xabar",
           "actions": "Amal",
-          "profile": "Profil"
+          "profile": "Profil",
+          "cost": "Xarajat",
+          "check": "Tekşiruv"
         },
         "kinds": {
           "telegram_bot": "Telegram: bot",
@@ -3744,7 +3746,8 @@
         },
         "states": {
           "active": "işlamoqda",
-          "disabled": "õçirib qõyilgan"
+          "disabled": "õçirib qõyilgan",
+          "accountingOnly": "faqat hisob"
         },
         "messages": "{count, plural, one {# ta xabar} other {# ta xabar}}",
         "never": "hali bõlmagan",
@@ -4051,6 +4054,30 @@
           "helpSite": "Yordam",
           "helpSiteMain": "Umumiy yordam",
           "helpSiteHint": "Çat-bot maqolalarni faqat şu yordamdan qidiradi va javob beradi."
+        },
+        "calls": "{count, plural, one {# qõnğiroq} other {# qõnğiroq}}",
+        "none": "yõq",
+        "connectChannel": "Kanal ulaş",
+        "connectMenu": {
+          "telegram": "Telegram-bot",
+          "whatsapp": "WhatsApp raqami",
+          "site": "Saytdagi çat",
+          "telephony": "Telefoniya (ATS)"
+        },
+        "check": {
+          "telegramOk": "bot {date} tekşirilgan",
+          "telegramPrivacyOff": "maxfiylik rejimi õçirilgan",
+          "telegramNever": "hali tekşirilmagan",
+          "templates": "{count, plural, one {# şablon tasdiqlangan} other {# şablon tasdiqlangan}}",
+          "recordingOn": "yozuv: yoqilgan",
+          "recordingOff": "yozuv: õçirilgan"
+        },
+        "groupsRow": {
+          "name": "Telegram: guruhlar",
+          "kind": "loyiha guruhlari",
+          "state": "{total} tadan {linked} tasi boğlangan",
+          "month": "{count, plural, one {# murojaat} other {# murojaat}}",
+          "open": "Guruhlarni oçiş"
         }
       },
       "groups": {

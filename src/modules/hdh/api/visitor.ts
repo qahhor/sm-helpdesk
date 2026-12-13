@@ -82,6 +82,9 @@ function cleanPage(value: string | null | undefined): string | null {
   }
 }
 
+/** Общий ключ предела сессий без адреса посетителя (план MR4, решение 0500). */
+export const VISITOR_NO_IP_KEY = 'visitor-session:no-ip';
+
 /**
  * Начать чат (POST /api/chat/visitor-session): канал включён, адрес не отмечен "Спам", не больше 3 сессий в час с
  * адреса, проверка "не робот" пройдена (без ключей проверка выключена; сервис не ответил: отказ, как у ответа справки).
@@ -91,12 +94,16 @@ export async function startVisitorSession(input: unknown, guard: { ip: string | 
   const data = parse(startInput, input);
   const accountId = await widgetAccount(data.widget ?? null);
   if (!(await siteChatActiveTx(SYSTEM, accountId))) throw new HdhError('site_chat_off');
-  // Адрес посетителя неизвестен (прокси не передал заголовок): общий ключ закрыл бы чат всем сразу, поэтому предел
-  // адреса и "Спам" не применяются, остаются проверка "не робот" и пределы вопросов (проверка C4).
+  // Адрес посетителя неизвестен (прокси не передал заголовок): предел адреса и "Спам" не применяются, остаются
+  // проверка "не робот", пределы вопросов (проверка C4) и общий предел сессий без адреса (план MR4, решение 0500):
+  // он не закрывает чат посетителям с адресом, но не даёт боту без заголовка открывать сессии без счёта.
   if (guard.ipHash) {
     if (await ipBlockedTx(SYSTEM, guard.ipHash, now)) throw new HdhError('visitor_blocked');
     if (!(await consumeRateLimit(guard.rateKey, RATE_RULES.visitorSessionPerIp)).allowed) throw new HdhError('rate_limited');
-  } else console.warn('Чат на сайте: адрес посетителя неизвестен, предел сессий с адреса не применяется (проверьте CLIENT_IP_HEADER)');
+  } else {
+    console.warn('Чат на сайте: адрес посетителя неизвестен, действует общий предел сессий без адреса (проверьте CLIENT_IP_HEADER)');
+    if (!(await consumeRateLimit(VISITOR_NO_IP_KEY, RATE_RULES.visitorSessionNoIp)).allowed) throw new HdhError('rate_limited');
+  }
   if ((await getBotCheck().verify(data.botToken ?? null, guard.ip)) !== 'passed') throw new HdhError('bot_check');
   const { token } = await createSessionTx(SYSTEM, { name: data.name, phone: data.phone, locale: data.locale, ipHash: guard.ipHash, page: cleanPage(data.page), accountId }, now);
   return { token };

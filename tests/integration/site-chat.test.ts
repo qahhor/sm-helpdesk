@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { GET as streamGet } from '@/app/api/stream/route';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests, setListenFactoryForTests } from '@/modules/hdc/testing';
-import { visitorHandoff, visitorMessage, visitorRate, visitorView, visitorVoice, startVisitorSession } from '@/modules/hdh/api/visitor';
+import { VISITOR_NO_IP_KEY, visitorHandoff, visitorMessage, visitorRate, visitorView, visitorVoice, startVisitorSession } from '@/modules/hdh/api/visitor';
 import { handleVisitorHandoff, handleVisitorMessages, handleVisitorSession, handleVisitorVoice } from '@/modules/hdh/api/visitor-http';
 import { createSiteChatAccountTx } from '@/modules/hdh/core/accounts';
 import { markSpamTx, visitorIpHash } from '@/modules/hdh/core/visitor';
@@ -92,9 +92,14 @@ test('начало чата: канал выключен, проверка "не
   // Открытая сессия после выключения канала не спрашивает бота и не создаёт обращений (проверка C4).
   await expect(ask(open, 'Вопрос после выключения')).rejects.toMatchObject({ code: 'site_chat_off' });
   await expect(visitorHandoff(open)).rejects.toMatchObject({ code: 'site_chat_off' });
-  // Адрес неизвестен: предел адреса не общий на всех, сессии создаются.
+  // Адрес неизвестен: предел адреса не применяется, сессии создаются, но действует общий предел сессий без адреса
+  // (план MR4, решение 0500): 30 в час на всех; посетители с адресом его не расходуют.
   await pools.root.query(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
-  for (let i = 0; i < 4; i++) await startVisitorSession({ name: 'Без адреса', phone: '+998901234569', locale: 'ru' }, { ip: null, ipHash: null, rateKey: 'visitor-session:ip:unknown' });
+  await pools.root.query(`delete from hdc_rate_limits where code = $1`, [VISITOR_NO_IP_KEY]);
+  const noIp = () => startVisitorSession({ name: 'Без адреса', phone: '+998901234569', locale: 'ru' }, { ip: null, ipHash: null, rateKey: 'visitor-session:ip:unknown' });
+  for (let i = 0; i < 30; i++) await noIp();
+  await expect(noIp()).rejects.toMatchObject({ code: 'rate_limited' });
+  await start('С адресом после предела без адреса');
 });
 
 test('чат-бот: только публичные статьи, кнопки-варианты, оценка; чужой и истёкший токен не найден', async () => {

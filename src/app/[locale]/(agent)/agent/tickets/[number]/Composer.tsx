@@ -7,7 +7,7 @@ import { Button } from '@/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/components/dialog';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
-import { RadioGroup } from '@/ui/components/radio-group';
+import { ChoiceGroup } from '@/ui/components/choice-group';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { filterTemplates, slashQuery } from '@/lib/templates';
@@ -45,6 +45,8 @@ export type ComposerLabels = {
   /** Подпись подсказки Ctrl+Enter у ответа и у заметки (план U2, шаг U2-4б). */
   keySend: string;
   keyNote: string;
+  /** Кнопка телефона: файлы, канал и "ждём клиента" (ниже 1024 px свёрнуты; план CMP1-2, решение 0351). */
+  more: string;
   /** Подтверждение ответа клиенту (план U2, шаг U2-4г; лист UX, решение владельца 12.12.2026). */
   /** null: без подтверждения (живой чат сайта, где ответы идут репликами разговора). */
   confirm: { title: string; text: string; send: string; cancel: string; close: string } | null;
@@ -104,6 +106,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const nextRef = useRef<HTMLButtonElement>(null);
   // Ответ клиенту отозвать нельзя: сначала подтверждение (план U2, шаг U2-4г; решение 0384). Заметка без него.
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Ниже 1024 px поле ответа прилипает к низу экрана: файлы, канал и "ждём клиента" свёрнуты под кнопкой (CMP1-2).
+  const [more, setMore] = useState(false);
   const confirmed = useRef(false);
   const submitter = useRef<HTMLElement | null>(null);
   // "/" в начале слова открывает шаблоны (UX-A-05): откуда начинается код и что набрано.
@@ -255,7 +259,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         saving.current = null;
       }}
       aria-label={labels.form}
-      className={cn('flex flex-col gap-3 rounded-card border p-4', internal ? 'border-warning bg-warning-bg' : 'border-border bg-card')}
+      className={cn('flex flex-col gap-3 rounded-card border p-3 laptop:p-4', internal ? 'border-warning bg-warning-bg' : 'border-border bg-card')}
       data-mode={internal ? 'note' : 'reply'}
       data-ready={ready ? '' : undefined}
       // Пока сотрудник работает с полем (текст, заметка, канал не по умолчанию, файлы в data-live-scope), страница
@@ -268,9 +272,14 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       <input type="hidden" name="internal" value={internal ? '1' : '0'} />
       <input type="hidden" name="queue" value={queue} />
       <input type="hidden" name="sort" value={sort} />
-      <RadioGroup
+      {/* Переключатель вида ws-seg, как на холсте (метка М6); ниже 1024 px подпись группы только для экранного доступа:
+          поле ответа прилипает к низу экрана и должно оставаться невысоким (план CMP1-2, шаг 2b). */}
+      <ChoiceGroup
+        look="segmented"
         name="mode"
         legend={labels.mode}
+        // Ниже 1024 px два варианта поровну на всю ширину поля: длинная подпись переносится внутри своей кнопки.
+        className="[&>div]:max-laptop:grid [&>div]:max-laptop:grid-cols-2 [&>div]:max-laptop:self-stretch [&>legend]:max-laptop:sr-only [&_label]:max-laptop:justify-center [&_label]:max-laptop:text-center"
         options={[
           { value: 'reply', label: labels.modeReply },
           { value: 'note', label: labels.modeNote },
@@ -280,7 +289,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       />
       {error && <Alert tone="danger">{error}</Alert>}
       {state.status === 'changed' && <ChangedWarning changed={state.changed} version={state.version} labels={labels.changed} onShow={showChanges} />}
-      <Label htmlFor="composer-body">{fieldLabel}</Label>
+      <Label htmlFor="composer-body" className="max-laptop:sr-only">
+        {fieldLabel}
+      </Label>
       <Textarea
         id="composer-body"
         name="body"
@@ -316,52 +327,59 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           {labels.noteHint}
         </p>
       )}
-      {/* Шаблоны это ответы клиенту: в режиме заметки кнопки нет (проверка интерфейса, U19). */}
-      {templates.length > 0 && !internal && (
-        <Button type="button" variant="secondary" size="small" className="self-start" onClick={openTemplates}>
-          {labels.templates.open}
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {/* Шаблоны это ответы клиенту: в режиме заметки кнопки нет (проверка интерфейса, U19). */}
+        {templates.length > 0 && !internal && (
+          <Button type="button" variant="secondary" size="small" onClick={openTemplates}>
+            {labels.templates.open}
+          </Button>
+        )}
+        <Button type="button" variant="secondary" size="small" className="laptop:hidden" aria-expanded={more} aria-controls="composer-extras" onClick={() => setMore((open) => !open)} data-composer-more="">
+          {labels.more}
         </Button>
-      )}
+      </div>
       {!internal && translate && <ReplyTranslationField number={number} body={body} labels={translate} onBlockedChange={setTranslationBlocked} />}
-      <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
-      {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
-          причиной и не выбирается. Заметка в канал не уходит. */}
-      {!internal && channels && channels.options.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Label htmlFor="composer-channel">{labels.channel.field}</Label>
-          <Select
-            id="composer-channel"
-            name="channelThreadId"
-            className="w-auto"
-            value={channelThreadId}
-            onChange={(event) => setChannelThreadId(event.target.value)}
-            data-channel-select=""
-            aria-describedby={windowNote ? 'composer-channel-hint composer-window-note' : 'composer-channel-hint'}
-          >
-            <option value="">{labels.channel.portalOnly}</option>
-            {channels.options.map((option) => (
-              <option key={option.threadId} value={option.threadId} disabled={!option.available}>
-                {option.available || !option.reason ? option.label : `${option.label}: ${option.reason}`}
-              </option>
-            ))}
-          </Select>
-          <span id="composer-channel-hint" className="text-sm text-muted-foreground">
-            {labels.channel.portalAlways}
-          </span>
-          {/* WhatsApp (веха C5, CH-32): остаток суточного окна или что уйдёт после его закрытия. */}
-          {windowNote && (
-            <span id="composer-window-note" className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
-              {windowNote}
+      <div id="composer-extras" className={cn('flex flex-col gap-3', !more && 'max-laptop:hidden')} data-composer-extras="">
+        <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
+        {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
+            причиной и не выбирается. Заметка в канал не уходит. */}
+        {!internal && channels && channels.options.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <Label htmlFor="composer-channel">{labels.channel.field}</Label>
+            <Select
+              id="composer-channel"
+              name="channelThreadId"
+              className="w-auto"
+              value={channelThreadId}
+              onChange={(event) => setChannelThreadId(event.target.value)}
+              data-channel-select=""
+              aria-describedby={windowNote ? 'composer-channel-hint composer-window-note' : 'composer-channel-hint'}
+            >
+              <option value="">{labels.channel.portalOnly}</option>
+              {channels.options.map((option) => (
+                <option key={option.threadId} value={option.threadId} disabled={!option.available}>
+                  {option.available || !option.reason ? option.label : `${option.label}: ${option.reason}`}
+                </option>
+              ))}
+            </Select>
+            <span id="composer-channel-hint" className="text-sm text-muted-foreground">
+              {labels.channel.portalAlways}
             </span>
-          )}
-        </div>
-      )}
-      {!internal && (
-        <label className="inline-flex min-h-control items-center gap-3 text-sm">
-          <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />
-          {labels.waitForClient}
-        </label>
-      )}
+            {/* WhatsApp (веха C5, CH-32): остаток суточного окна или что уйдёт после его закрытия. */}
+            {windowNote && (
+              <span id="composer-window-note" className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
+                {windowNote}
+              </span>
+            )}
+          </div>
+        )}
+        {!internal && (
+          <label className="inline-flex min-h-control items-center gap-3 text-sm">
+            <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />
+            {labels.waitForClient}
+          </label>
+        )}
+      </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
         {uploading && <span className="text-sm text-muted-foreground">{labels.busy}</span>}
         {saved === 'saved' && (
@@ -370,8 +388,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           </span>
         )}
         {/* Подсказка клавиши (план U2, шаг U2-4б): видна всегда, выключается в профиле. */}
-        <KeyHint keys="Ctrl+Enter" label={internal ? labels.keyNote : labels.keySend} className="me-auto" />
-        <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" disabled={pending || uploading || blocked}>
+        <KeyHint keys="Ctrl+Enter" label={internal ? labels.keyNote : labels.keySend} className="me-auto max-laptop:hidden" />
+        {/* "Отправить и к следующему" ниже 1024 px не показывается: на телефоне обращения открывают из очереди по одному. */}
+        <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" className="max-laptop:hidden" disabled={pending || uploading || blocked}>
           {internal ? labels.saveNoteNext : labels.sendNext}
         </SubmitButton>
         <SubmitButton disabled={pending || uploading || blocked}>

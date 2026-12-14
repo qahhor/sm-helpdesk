@@ -93,6 +93,7 @@ type Env = {
 type Hub = {
   init(opts: Record<string, unknown>): void;
   open(opts?: { mode?: string }): void;
+  close(): void;
   reportError(error: { code?: string; message?: string }): void;
 };
 
@@ -210,7 +211,16 @@ describe('init и панель', () => {
     expect(host?.shadow?.adoptedStyleSheets).toHaveLength(1);
     expect(env.sheets[0]).toContain('width:400px');
     expect(env.created.some((el) => el.tag === 'style')).toBe(false);
-    expect(env.created.find((el) => el.className === 'btn')?.textContent).toBe('Muammo haqida xabar beriş');
+    expect(env.created.find((el) => el.className === 'btn')?.textContent).toBe('Qõllab-quvvatlaş');
+  });
+
+  test('кнопка открывает главную виджета, open() без режима ведёт в форму (GAP1 CR-3, решение 0523)', () => {
+    initHub();
+    (env.created.find((el) => el.className === 'btn') as FakeElement).click();
+    expect(frameOf(env)?.src).toBe(`${HUB}/uz/embed/help?key=${KEY}&origin=${encodeURIComponent(HOST)}`);
+    hub(env).close();
+    hub(env).open();
+    expect(env.created.filter((el) => el.tag === 'iframe').at(-1)?.src).toContain('/uz/embed/report?key=');
   });
 
   test('open рисует iframe страницы виджета с ключом встраивания и адресом хозяина, фокус уходит в панель', () => {

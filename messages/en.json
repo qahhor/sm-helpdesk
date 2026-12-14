@@ -9618,7 +9618,7 @@
   },
   "widget": {
     "loader": {
-      "button": "Report a problem",
+      "button": "Support",
       "panelTitle": "Smartup support",
       "toastTitle": "Something went wrong. Report it and I will look for a solution.",
       "toastReport": "Report",
@@ -9633,8 +9633,6 @@
       "title": "Smartup support",
       "close": "Close the panel",
       "tabs": "Support sections",
-      "tabHelp": "Help",
-      "tabReport": "Report",
       "tabTickets": "My requests",
       "tabChat": "Chat",
       "waiting": "Connecting to Smartup.",
@@ -9643,10 +9641,10 @@
       "denied": "Support is not available to you. Contact the administrator of your organization.",
       "expired": "The session has expired. Close the panel and open it again.",
       "unavailable": "Support is not available right now. Try again later.",
-      "openPortal": "Open in the portal"
+      "openPortal": "Open in the portal",
+      "tabHome": "Home"
     },
     "help": {
-      "title": "Help for this screen",
       "screen": "For this screen",
       "module": "For this module",
       "popular": "Popular articles",
@@ -9656,7 +9654,15 @@
       "articleUnavailable": "Could not open this article.",
       "back": "Back to articles",
       "previous": "Back to the previous article",
-      "report": "Still need help? Report a problem"
+      "report": "Still need help? Report a problem",
+      "home": "How can I help?",
+      "openTicket": "Your request",
+      "write": "Write in chat",
+      "reportError": "Report an error",
+      "searchLabel": "Search help",
+      "search": "Found in help",
+      "searching": "Searching help.",
+      "searchEmpty": "I found nothing. Write to us or report an error."
     },
     "report": {
       "title": "Report an error",

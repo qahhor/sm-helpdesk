@@ -9618,7 +9618,7 @@
   },
   "widget": {
     "loader": {
-      "button": "Muammo haqida xabar beriş",
+      "button": "Qõllab-quvvatlaş",
       "panelTitle": "Smartup qõllab-quvvatlaş",
       "toastTitle": "Xato yuz berdi. Xabar bering, yeçim qidiraman.",
       "toastReport": "Xabar beriş",
@@ -9633,8 +9633,6 @@
       "title": "Smartup qõllab-quvvatlaş",
       "close": "Panelni yopiş",
       "tabs": "Qõllab-quvvatlaş bõlimlari",
-      "tabHelp": "Yordam",
-      "tabReport": "Xabar beriş",
       "tabTickets": "Murojaatlarim",
       "tabChat": "Çat",
       "waiting": "Smartup bilan ulanmoqda.",
@@ -9643,10 +9641,10 @@
       "denied": "Qõllab-quvvatlaş siz uçun mavjud emas. Taşkilotingiz administratoriga murojaat qiling.",
       "expired": "Seans tugadi. Panelni yoping va qaytadan oçing.",
       "unavailable": "Qõllab-quvvatlaş hozir mavjud emas. Keyinroq urinib kõring.",
-      "openPortal": "Portalda oçiş"
+      "openPortal": "Portalda oçiş",
+      "tabHome": "Boş sahifa"
     },
     "help": {
-      "title": "Ekran bõyiça yordam",
       "screen": "Şu ekran uçun",
       "module": "Şu modul uçun",
       "popular": "Ommabop maqolalar",
@@ -9656,7 +9654,15 @@
       "articleUnavailable": "Maqolani oçib bõlmadi.",
       "back": "Maqolalar rõyxatiga",
       "previous": "Oldingi maqolaga qaytiş",
-      "report": "Yordam bermadi: muammo haqida xabar beriş"
+      "report": "Yordam bermadi: muammo haqida xabar beriş",
+      "home": "Qanday yordam beray?",
+      "openTicket": "Sizning murojaatingiz",
+      "write": "Çatga yoziş",
+      "reportError": "Xato haqida xabar beriş",
+      "searchLabel": "Yordam bõyiça qidiruv",
+      "search": "Yordamda topildi",
+      "searching": "Yordamdan qidiryapman.",
+      "searchEmpty": "Heç narsa topmadim. Bizga yozing yoki xato haqida xabar bering."
     },
     "report": {
       "title": "Xato haqida xabar beriş",

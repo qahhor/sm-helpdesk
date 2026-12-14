@@ -26,7 +26,7 @@ test('новый ответ поддержки: превью над кнопко
   await expect
     .poll(async () => (userId = (await dbRows<{ user_id: string }>(`select "userId" as user_id from auth.account where "accountId" = $1`, [persona.sub]))[0]?.user_id ?? ''), { timeout: 15_000 })
     .not.toBe('');
-  await expect(page.getByRole('button', { name: 'Сообщить о проблеме' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Поддержка', exact: true })).toBeVisible();
 
   // Обращение человека с ответом поддержки и уведомлением о нём (как после ответа сотрудника).
   const [ticket] = await dbRows<{ ticket_id: string; org_id: string; number: string }>(
@@ -53,7 +53,7 @@ test('новый ответ поддержки: превью над кнопко
   const peek = page.getByRole('status').filter({ hasText: `Ответ поддержки · SUP-${number}` });
   await expect(peek).toBeVisible({ timeout: 15_000 });
   await expect(peek).toContainText('Проверьте формат бумаги в настройках печати.');
-  await expect(page.getByRole('button', { name: /^Сообщить о проблеме.*Новые ответы: 1$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Поддержка.*Новые ответы: 1$/ })).toBeVisible();
   expect((await new AxeBuilder({ page }).include('[data-smartup-hub]').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 
   // Крестик скрывает превью, счётчик остаётся.
@@ -71,6 +71,6 @@ test('новый ответ поддержки: превью над кнопко
     .poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdn_notifications where user_id = $1 and read_on is null and kind = 'ticket_reply'`, [userId]))[0]?.n)
     .toBe(0);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Сообщить о проблеме', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Поддержка', exact: true })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Ответ поддержки' })).toHaveCount(0);
 });

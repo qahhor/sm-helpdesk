@@ -43,7 +43,7 @@ const frame = (chatEnabled: boolean) =>
         draftScope: null,
         chatEnabled,
         hints: {},
-        labels: { 'panel.tabChat': 'Чат', 'panel.tabReport': 'Сообщить', 'panel.tabHelp': 'Справка', 'panel.tabTickets': 'Мои обращения', 'release.title': 'Новое' },
+        labels: { 'panel.tabChat': 'Чат', 'panel.tabHome': 'Главная', 'panel.tabTickets': 'Мои обращения', 'release.title': 'Новое' },
         request: async () => new Response(null),
         authHeaders: () => ({}),
         ticketCreated: () => {},
@@ -61,5 +61,7 @@ test('вкладка "Чат" виджета: есть при включённо
   expect(frame(true)).toContain('>Чат<');
   const off = frame(false);
   expect(off).not.toContain('>Чат<');
-  for (const tab of ['Справка', 'Сообщить', 'Новое', 'Мои обращения']) expect(off).toContain(tab);
+  for (const tab of ['Главная', 'Новое', 'Мои обращения']) expect(off).toContain(tab);
+  // "Сообщить" не вкладка, а кнопка на главной (план GAP1, CR-3; решение 0523).
+  expect(off).not.toContain('Сообщить');
 });

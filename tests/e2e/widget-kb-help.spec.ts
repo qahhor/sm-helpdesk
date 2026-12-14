@@ -18,7 +18,7 @@ test('SK5: инструкция на экране заказа и обращен
   if (info.project.name === 'phone') await open.tap();
   else await open.click();
   const frame = await widgetFrame(page, '/ru/embed/help');
-  await expect(frame.getByRole('button', { name: 'Справка', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(frame.getByRole('button', { name: 'Главная', exact: true })).toHaveAttribute('aria-current', 'page');
   const section = frame.getByRole('region', { name: 'Для этого экрана' });
   await section.getByRole('button', { name: title }).click();
   await expect(frame.getByRole('heading', { name: title })).toBeFocused();

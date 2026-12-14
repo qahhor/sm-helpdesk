@@ -38,7 +38,7 @@ test('чат выключен новой организации; care включ
   await openHost(page, { key, persona: { ...widgetPersona(), company_id: companyId, company_name: company } });
   await page.evaluate(() => (window as unknown as { SmartupHub: { open(): void } }).SmartupHub.open());
   const frame = await widgetFrame(page, '/ru/embed/');
-  await expect(frame.getByRole('button', { name: 'Сообщить', exact: true })).toBeVisible();
+  await expect(frame.getByRole('button', { name: 'Главная', exact: true })).toBeVisible();
   await expect(frame.getByRole('button', { name: 'Чат', exact: true })).toHaveCount(0);
 
   // Customer Care включает чат в карточке организации.

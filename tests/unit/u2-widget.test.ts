@@ -15,10 +15,12 @@ test('шапка: Тез из пакета бренда в круге подло
 
 test('вкладки: значок над подписью, состав и порядок по макету 19.14 ТЗ', () => {
   const frame = read('src/ui/widget/WidgetFrame.tsx');
-  const order = [...frame.matchAll(/\{ id: '(\w+)', label: '[\w.]+' \}/g)].map((m) => m[1]);
-  expect(order).toEqual(['help', 'chat', 'report', 'whatsNew', 'tickets']);
+  // "Сообщить" не вкладка, а кнопка на главной; справка стала главной со значком дома (план GAP1, CR-3; решение 0523).
+  const tabs = [...frame.matchAll(/\{ id: '(\w+)', label: '[\w.]+', icon: '(\w+)' \}/g)].map((m) => [m[1], m[2]]);
+  expect(tabs).toEqual([['help', 'home'], ['chat', 'chat'], ['whatsNew', 'whatsNew'], ['tickets', 'tickets']]);
+  const order = tabs.map(([, icon]) => icon);
   // Значки маской из CSS, без путей и компонентов lucide в скрипте: бюджет скриптов панели (ТЗ 8.9).
-  expect(frame).toContain('<span className={`widget-icon widget-icon-${id} size-5`} aria-hidden />');
+  expect(frame).toContain('<span className={`widget-icon widget-icon-${icon} size-5`} aria-hidden />');
   expect(frame).toMatch(/import \{ X \} from 'lucide-react';/);
   const css = read('src/app/globals.css');
   for (const id of order) expect(css).toContain(`.widget-icon-${id} {`);

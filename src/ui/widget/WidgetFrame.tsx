@@ -8,7 +8,7 @@ import { cn } from '@/ui/cn';
 import { useWidget, type WidgetStatus, type WidgetTab } from './session';
 
 // Рамка панели виджета (экран "Панель виджета внутри Smartup", ТЗ 8.3; UX-S-09): заголовок, кнопка закрытия,
-// вкладки "Сообщить" и "Мои обращения" (FR-WG-06) и состояния без токена: ожидание, "Нет связи" (8.13), отказ.
+// вкладки (FR-WG-06; "Сообщить" кнопкой на главной, решение 0523) и состояния без токена: ожидание, "Нет связи" (8.13), отказ.
 // Зона клиента: крупнее текст и цель нажатия не меньше 44 px, как в кабинете на телефоне.
 
 const STATUS_TEXT: Record<Exclude<WidgetStatus, 'ready'>, string> = {
@@ -20,15 +20,15 @@ const STATUS_TEXT: Record<Exclude<WidgetStatus, 'ready'>, string> = {
   unavailable: 'panel.unavailable',
 };
 
-const TABS: { id: WidgetTab; label: string }[] = [
-  // Порядок по макету 19.14: Справка, Чат, Сообщить, Новое; "Мои обращения" последней (C3). Значки над подписью по холсту
+const TABS: { id: WidgetTab; label: string; icon: string }[] = [
+  // Порядок по макету 19.14: Справка, Чат, Новое; "Мои обращения" последней (C3). Значки над подписью по холсту
   // (страница 3, метка В1; план U2, шаг U2-7б): классы widget-icon-* в globals.css, а не пути в скрипте (бюджет 170 КБ,
-  // ТЗ 8.9). Состав вкладок по ТЗ, а не четыре вкладки холста.
-  { id: 'help', label: 'panel.tabHelp' },
-  { id: 'chat', label: 'panel.tabChat' },
-  { id: 'report', label: 'panel.tabReport' },
-  { id: 'whatsNew', label: 'release.title' },
-  { id: 'tickets', label: 'panel.tabTickets' },
+  // ТЗ 8.9). Справка стала главной, а "Сообщить" ушла с полосы кнопкой на главную (план GAP1, CR-3; решение 0523,
+  // выбор владельца 14.12): форма открывается с главной, из уведомления об ошибке и из меню Smartup Web.
+  { id: 'help', label: 'panel.tabHome', icon: 'home' },
+  { id: 'chat', label: 'panel.tabChat', icon: 'chat' },
+  { id: 'whatsNew', label: 'release.title', icon: 'whatsNew' },
+  { id: 'tickets', label: 'panel.tabTickets', icon: 'tickets' },
 ];
 
 export const ReleaseCountContext = createContext<(count: number) => void>(() => {});
@@ -71,7 +71,7 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
         <>
           <nav aria-label={l['panel.tabs']} className="flex border-b border-border bg-card px-1 pt-2">
             {/* Вкладка "Чат" только организации, которой чат включён (решение 0304). */}
-            {TABS.filter(({ id }) => id !== 'chat' || w.chatEnabled).map(({ id, label }) => (
+            {TABS.filter(({ id }) => id !== 'chat' || w.chatEnabled).map(({ id, label, icon }) => (
               <button
                 key={id}
                 type="button"
@@ -82,7 +82,7 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
                   active === id ? 'border-primary text-link' : 'border-transparent text-secondary-foreground hover:text-foreground',
                 )}
               >
-                <span className={`widget-icon widget-icon-${id} size-5`} aria-hidden />
+                <span className={`widget-icon widget-icon-${icon} size-5`} aria-hidden />
                 <span className="wrap-anywhere">
                   {l[label]}
                   {id === 'whatsNew' && unread > 0 && <> ({unread})</>}

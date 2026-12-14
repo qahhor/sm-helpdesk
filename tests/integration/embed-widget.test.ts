@@ -97,6 +97,20 @@ test('справка по экрану требует токен и читает
   expect((await handleEmbedHelp(req('orgId=another'))).status).toBe(400);
   expect((await handleEmbedHelpArticle(req('locale=ru'), '-1')).status).toBe(400);
 });
+test('поиск с главной виджета (GAP1 CR-3, решение 0523): только статьи клиента, короткий запрос отклоняется', async () => {
+  const word = Array.from({ length: 9 }, () => 'абвгдежзиклмнопрстуфхцчшэюя'[Math.floor(Math.random() * 27)]).join('');
+  const visible = await publish(`Отгрузка ${word} по складу`, `Как оформить отгрузку ${word} со склада`);
+  const hidden = await publish(`Служебная отгрузка ${word}`, `Служебная проверка отгрузки ${word}`, 'internal');
+  const token = await tokenFor(f.aUser, f.orgA.orgId);
+  const search = (q: string) => handleEmbedHelp(call(`/api/embed/help?${new URLSearchParams({ locale: 'ru', q })}`, { token }));
+  const body = (await (await search(`отгрузка ${word}`)).json()) as { items: { number: number; group: string; title: string }[] };
+  expect(body.items.map((item) => item.number)).toContain(visible.number);
+  expect(body.items.map((item) => item.number)).not.toContain(hidden.number);
+  expect(body.items.every((item) => item.group === 'search')).toBe(true);
+  expect((await search('о')).status).toBe(400);
+  expect((await handleEmbedHelp(call(`/api/embed/help?q=${word}`))).status).toBe(401);
+});
+
 const report = (extra: Record<string, unknown> = {}) => ({ description: 'Сохранял заказ, выскочила ошибка', locale: 'ru', ...extra });
 
 test('без токена виджета, с чужой подписью, просроченным и чужим токеном API виджета отвечает 401 и не ставит кук', async () => {

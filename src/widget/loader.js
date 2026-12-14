@@ -583,8 +583,10 @@
         applyTheme();
         button = /** @type {HTMLButtonElement} */ (el('button', 'btn', t('button')));
         button.setAttribute('type', 'button');
+        // Кнопка открывает главную (план GAP1, CR-3; решение 0523): справка, открытое обращение, "Написать" и
+        // "Сообщить об ошибке". Уведомление об ошибке и open() без режима по-прежнему ведут сразу в форму.
         button.addEventListener('click', function () {
-          open({ mode: 'report' });
+          open({ mode: 'help' });
         });
         shadow.appendChild(button);
       }

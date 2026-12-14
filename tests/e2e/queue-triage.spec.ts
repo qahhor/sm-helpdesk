@@ -19,7 +19,8 @@ test('разбор очереди: первое обращение, пропус
   await expect(page).toHaveURL((url) => /\/ru\/agent\/tickets\/SUP-\d+$/.test(url.pathname) && url.searchParams.get('triage') === '1' && url.searchParams.get('queue') === 'all');
   const bar = page.getByRole('navigation', { name: 'Разбор очереди' });
   await expect(bar).toContainText('Разбор очереди «Все»');
-  await expect(bar.locator('[data-triage-remaining]')).toContainText(/в очереди \d+ обращени/);
+  // У очереди "Все" счётчика нет и в списке очередей (слишком дорого считать): полоса число не придумывает.
+  await expect(bar.locator('[data-triage-remaining]')).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page }).include('[data-triage]').analyze();
   expect(violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? '')).map((v) => v.id)).toEqual([]);
 

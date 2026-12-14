@@ -9,6 +9,10 @@ import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widg
 
 test.beforeEach(blockThirdPartyCookies);
 
+// В общей базе e2e копятся выпуски других тестов: кнопка может нести число непрочитанных выпусков "Поддержка (3)" (SK6).
+// Здесь важно, что новых ответов нет: подписи "Новые ответы" на кнопке нет.
+const SUPPORT_NO_REPLIES = /^Поддержка( \(\d+\))?$/;
+
 test('новый ответ поддержки: превью над кнопкой и счётчик, нажатие открывает обращение, превью гаснет', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'загрузчик одинаков на всех ширинах');
   // Shadow DOM загрузчика закрыт: в тесте он открывается, чтобы локаторы видели кнопку и превью.
@@ -26,7 +30,7 @@ test('новый ответ поддержки: превью над кнопко
   await expect
     .poll(async () => (userId = (await dbRows<{ user_id: string }>(`select "userId" as user_id from auth.account where "accountId" = $1`, [persona.sub]))[0]?.user_id ?? ''), { timeout: 15_000 })
     .not.toBe('');
-  await expect(page.getByRole('button', { name: 'Поддержка', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: SUPPORT_NO_REPLIES })).toBeVisible();
 
   // Обращение человека с ответом поддержки и уведомлением о нём (как после ответа сотрудника).
   const [ticket] = await dbRows<{ ticket_id: string; org_id: string; number: string }>(
@@ -71,6 +75,6 @@ test('новый ответ поддержки: превью над кнопко
     .poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdn_notifications where user_id = $1 and read_on is null and kind = 'ticket_reply'`, [userId]))[0]?.n)
     .toBe(0);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Поддержка', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: SUPPORT_NO_REPLIES })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Ответ поддержки' })).toHaveCount(0);
 });

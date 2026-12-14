@@ -543,7 +543,15 @@
           "close": "Oynani yopiş",
           "pending": "Siz murojaatni yopişni sõradingiz. Xodim uni yopadi, yangi xabar esa sõrovni bekor qiladi."
         },
-        "sending": "Javob yuborilmoqda..."
+        "sending": "Javob yuborilmoqda...",
+        "facts": {
+          "title": "Ma'lumotlar",
+          "created": "Yaratilgan",
+          "type": "Turi",
+          "impact": "Işga ta'siri",
+          "visibility": "Kim kõradi",
+          "due": "Javob muddati"
+        }
       },
       "files": {
         "add": "Fayl yoki skrinşot",
@@ -4370,6 +4378,12 @@
         "title": "\"{name}\" rõyxati õçirilsinmi?",
         "text": "Rõyxat sizda va uni umumiy sifatida kõradiganlarda yõqoladi. Murojaatlar õzgarmaydi.",
         "cancel": "Bekor qiliş"
+      },
+      "soon": {
+        "lead": "{count, plural, other {# ta murojaat}} muddati keyingi {minutes} daqiqada õtib ketadi.",
+        "start": "Boşlang:",
+        "and": "va",
+        "show": "Muddat bõyiça kõrsatiş"
       }
     },
     "ticket": {
@@ -5044,7 +5058,8 @@
         "line": "Liniya",
         "mergedInto": "Birlaştirilgan",
         "pickupDue": "Işga oliş muddati",
-        "source": "Manba"
+        "source": "Manba",
+        "smartupVersion": "Smartup versiyasi"
       },
       "contextLabels": {
         "moduleCode": "Smartup'dagi modul",
@@ -5143,6 +5158,11 @@
           "language": "boşqa til"
         },
         "action": "Portal ma'lumotlari: {title}"
+      },
+      "pulse": {
+        "open": "Oçiq",
+        "rating": "Baho",
+        "recent": "{days} kunda"
       }
     },
     "playbooks": {

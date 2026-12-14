@@ -543,7 +543,15 @@
           "close": "Close the window",
           "pending": "You asked to close this request. An agent will close it; a new message cancels the request."
         },
-        "sending": "Sending your reply..."
+        "sending": "Sending your reply...",
+        "facts": {
+          "title": "Details",
+          "created": "Created",
+          "type": "Type",
+          "impact": "Impact",
+          "visibility": "Who can see",
+          "due": "Reply by"
+        }
       },
       "files": {
         "add": "File or screenshot",
@@ -4370,6 +4378,12 @@
         "title": "Delete list \"{name}\"?",
         "text": "The list disappears for you and for everyone who sees it as shared. Tickets do not change.",
         "cancel": "Cancel"
+      },
+      "soon": {
+        "lead": "{count, plural, one {# ticket will breach} other {# tickets will breach}} the deadline in the next {minutes} minutes.",
+        "start": "Start with",
+        "and": "and",
+        "show": "Sort by deadline"
       }
     },
     "ticket": {
@@ -5044,7 +5058,8 @@
         "line": "Line",
         "mergedInto": "Merged with",
         "pickupDue": "Pick up by",
-        "source": "Source"
+        "source": "Source",
+        "smartupVersion": "Smartup version"
       },
       "contextLabels": {
         "moduleCode": "Module in Smartup",
@@ -5143,6 +5158,11 @@
           "language": "other language"
         },
         "action": "Portal data: {title}"
+      },
+      "pulse": {
+        "open": "Open",
+        "rating": "Rating",
+        "recent": "Last {days} days"
       }
     },
     "playbooks": {

@@ -54,14 +54,14 @@ export async function findUserIdsTx(actor: StaffActor, query: string): Promise<s
   return [...new Set([...(byName ?? []), ...byEmail])].slice(0, LOOKUP_LIMIT);
 }
 
-export type OrgSummary = { orgId: string; name: string; inn: string | null; category: 'A' | 'B' | 'C' | 'D' | null; serverName: string };
+export type OrgSummary = { orgId: string; name: string; inn: string | null; category: 'A' | 'B' | 'C' | 'D' | null; serverName: string; smartupVersion: string | null };
 
-/** Названия, ИНН, категория и сервер организаций для списков и карточки обращения. */
+/** Названия, ИНН, категория, сервер и версия Smartup (ручная отметка, решение 0344) для списков и карточки обращения. */
 export async function orgSummariesTx(actor: StaffActor, orgIds: string[]): Promise<Map<string, OrgSummary>> {
   if (orgIds.length === 0) return new Map();
   const rows = await withActor(actor, (tx) =>
     tx
-      .select({ orgId: organizations.orgId, name: organizations.name, inn: organizations.inn, category: organizations.category, serverName: servers.name })
+      .select({ orgId: organizations.orgId, name: organizations.name, inn: organizations.inn, category: organizations.category, serverName: servers.name, smartupVersion: organizations.smartupVersion })
       .from(organizations)
       .innerJoin(servers, eq(servers.serverId, organizations.serverId))
       .where(inArray(organizations.orgId, [...new Set(orgIds)])),

@@ -23,6 +23,7 @@ import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { CopyButton } from '@/ui/components/copy-button';
 import { DraftCleaner } from '@/ui/components/draft-cleaner';
+import { InfoList } from '@/ui/components/InfoList';
 import { Markdown } from '@/ui/components/markdown';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptOf } from '../status';
@@ -42,7 +43,7 @@ import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
-import { PageTitle } from '@/ui/components/typography';
+import { PageTitle, SectionTitle } from '@/ui/components/typography';
 import { offHoursText } from '../../expect-view';
 
 // Страница обращения (ТЗ 8.3, FR-TK-07, FR-TK-17): номер копируется одним нажатием, линейка состояния и чей ход,
@@ -235,6 +236,45 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
+  // Действия клиента: основные под перепиской, "Следить" и "Сделать личным" в колонке "Сведения".
+  const ticketActions = {
+    number: ticket.number,
+    status: ticket.status,
+    visibility: ticket.visibility,
+    watching: ticket.watching,
+    closeRequested: ticket.closeRequested,
+    can: ticket.can,
+    labels: {
+      confirm: t('page.confirm'),
+      reopen: t('page.reopen'),
+      reopenHint: t('page.reopenHint'),
+      reopenClosed: t('page.reopenClosed'),
+      createNew: t('page.createNew'),
+      toOrg: t('page.toOrg'),
+      toPrivate: t('page.toPrivate'),
+      watch: t('page.watch'),
+      unwatch: t('page.unwatch'),
+      rateTitle: t('page.rate.title'),
+      rateScore: t('page.rate.score'),
+      rateReason: t('page.rate.reason'),
+      rateReasonHint: t('page.rate.reasonHint'),
+      rateComment: t('page.rate.comment'),
+      rateSubmit: t('page.rate.submit'),
+      scores: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: t(`page.rate.scores.${value}`) })),
+      reasons: CSAT_REASONS.map((value) => ({ value, label: t(`page.rate.reasons.${value}`) })),
+      rateErrors: Object.fromEntries(['score', 'reason', 'invalid_input', 'already_rated', 'rate_limited', 'transition_refused', 'forbidden'].map((code) => [code, t(`errors.${code}`)])),
+      closeRequest: {
+        open: t('page.closeRequest.open'),
+        title: t('page.closeRequest.title'),
+        text: t('page.closeRequest.text'),
+        reason: t('page.closeRequest.reason'),
+        submit: t('page.closeRequest.submit'),
+        cancel: t('page.closeRequest.cancel'),
+        close: t('page.closeRequest.close'),
+      },
+      closeRequested: t('page.closeRequest.pending'),
+    },
+  };
   return (
     <>
       <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
@@ -304,138 +344,124 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
 
       <KnownProblemBlock client={client} number={ticket.number} />
 
-      <StatusLine
-        status={ticket.status}
-        labels={{
-          label: t('page.steps.label'),
-          created: t('page.steps.created'),
-          work: t('page.steps.work'),
-          resolved: t('page.steps.resolved'),
-          current: t('page.steps.current'),
-          turn: t(`page.turn.${ticket.turn}`),
-        }}
-      />
-
-      {/* Границы Suspense вокруг чата и живого обновления (решение 0470, п. 8): у них нет серверных действий и своих
-          запросов, сервер рисует их сразу в первом ответе, а браузер оживляет каждую отдельной задачей. Действия и форма
-          ответа вне границ: их серверные действия с параметрами сервер шифрует асинхронно, и в границе они пришли бы
-          отдельной частью ответа после подвала (CLS 0,106 в замере треда RD1). */}
-      {/* Онлайн-чат (веха C3, CH-39, CH-41): кто отвечает или срок ответа, "Поддержка Smartup печатает". */}
-      {ticket.chat && ticket.status !== 'closed' && (
-        <Suspense>
-          <PortalChatBar
-            number={ticket.number}
-            locale={locale}
-            timeZone={d.timeZone}
+      {/* От 1024 px переписка слева, "Сведения" справа колонкой 320 px, как на холсте (метка Т5; сверка 14.12, решение
+          0389 п. 25). Ниже 1024 px колонка уходит под форму ответа. */}
+      <div data-wide className="grid grid-cols-1 items-start gap-6 laptop:grid-cols-[minmax(0,1fr)_var(--spacing-ticket-side)] laptop:gap-x-8">
+        <div className="flex min-w-0 flex-col gap-6">
+          <StatusLine
+            status={ticket.status}
             labels={{
-              aiWithStaff: tc('aiWithStaff'),
-              aiDue: tc.raw('aiDue') as string,
-              waitingStaff: tc('waitingStaff'),
-              staffInChat: tc('staffInChat'),
-              staffDue: tc.raw('staffDue') as string,
-              async: tc('async'),
-              typing: tc('typing'),
-              // Мини-игра при ожидании ответа (план GAME1): строки без форматирования, подстановки заполняет браузер.
-              game: waitGameLabels((key) => tc.raw(`game.${key}`)),
+              label: t('page.steps.label'),
+              created: t('page.steps.created'),
+              work: t('page.steps.work'),
+              resolved: t('page.steps.resolved'),
+              current: t('page.steps.current'),
+              turn: t(`page.turn.${ticket.turn}`),
             }}
           />
-        </Suspense>
-      )}
 
-      <Card>
-        <CardContent className="flex flex-col gap-5 pt-4">
-          <h2 className="sr-only">{t('page.history')}</h2>
-          {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
-            <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
-              {t('page.showEarlier')}
-            </Link>
+          {/* Границы Suspense вокруг чата и живого обновления (решение 0470, п. 8): у них нет серверных действий и своих
+              запросов, сервер рисует их сразу в первом ответе, а браузер оживляет каждую отдельной задачей. Действия и форма
+              ответа вне границ: их серверные действия с параметрами сервер шифрует асинхронно, и в границе они пришли бы
+              отдельной частью ответа после подвала (CLS 0,106 в замере треда RD1). */}
+          {/* Онлайн-чат (веха C3, CH-39, CH-41): кто отвечает или срок ответа, "Поддержка Smartup печатает". */}
+          {ticket.chat && ticket.status !== 'closed' && (
+            <Suspense>
+              <PortalChatBar
+                number={ticket.number}
+                locale={locale}
+                timeZone={d.timeZone}
+                labels={{
+                  aiWithStaff: tc('aiWithStaff'),
+                  aiDue: tc.raw('aiDue') as string,
+                  waitingStaff: tc('waitingStaff'),
+                  staffInChat: tc('staffInChat'),
+                  staffDue: tc.raw('staffDue') as string,
+                  async: tc('async'),
+                  typing: tc('typing'),
+                  // Мини-игра при ожидании ответа (план GAME1): строки без форматирования, подстановки заполняет браузер.
+                  game: waitGameLabels((key) => tc.raw(`game.${key}`)),
+                }}
+              />
+            </Suspense>
           )}
-          {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('page.earlierLimit', { count: ticket.shown })}</p>}
-          {entries.map((entry) => (
-            <div key={entry.key} className="flex flex-col">
-              {entry.node}
-            </div>
-          ))}
-          {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
-          {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
-          <Suspense>
-            <LiveRefresh url={ticketStreamUrl(ticket.number)} since={renderedAt} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
-          </Suspense>
-        </CardContent>
-      </Card>
 
-      {ticket.csat && <p className="text-sm">{t('page.rate.done', { score: ticket.csat.score })}</p>}
+          <Card>
+            <CardContent className="flex flex-col gap-5 pt-4">
+              <h2 className="sr-only">{t('page.history')}</h2>
+              {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
+                <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
+                  {t('page.showEarlier')}
+                </Link>
+              )}
+              {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('page.earlierLimit', { count: ticket.shown })}</p>}
+              {entries.map((entry) => (
+                <div key={entry.key} className="flex flex-col">
+                  {entry.node}
+                </div>
+              ))}
+              {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+              {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
+              <Suspense>
+                <LiveRefresh url={ticketStreamUrl(ticket.number)} since={renderedAt} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
+              </Suspense>
+            </CardContent>
+          </Card>
 
-      <TicketActions
-        number={ticket.number}
-        status={ticket.status}
-        visibility={ticket.visibility}
-        watching={ticket.watching}
-        closeRequested={ticket.closeRequested}
-        can={ticket.can}
-        labels={{
-          confirm: t('page.confirm'),
-          reopen: t('page.reopen'),
-          reopenHint: t('page.reopenHint'),
-          reopenClosed: t('page.reopenClosed'),
-          createNew: t('page.createNew'),
-          toOrg: t('page.toOrg'),
-          toPrivate: t('page.toPrivate'),
-          watch: t('page.watch'),
-          unwatch: t('page.unwatch'),
-          rateTitle: t('page.rate.title'),
-          rateScore: t('page.rate.score'),
-          rateReason: t('page.rate.reason'),
-          rateReasonHint: t('page.rate.reasonHint'),
-          rateComment: t('page.rate.comment'),
-          rateSubmit: t('page.rate.submit'),
-          scores: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: t(`page.rate.scores.${value}`) })),
-          reasons: CSAT_REASONS.map((value) => ({ value, label: t(`page.rate.reasons.${value}`) })),
-          rateErrors: Object.fromEntries(['score', 'reason', 'invalid_input', 'already_rated', 'rate_limited', 'transition_refused', 'forbidden'].map((code) => [code, t(`errors.${code}`)])),
-          closeRequest: {
-            open: t('page.closeRequest.open'),
-            title: t('page.closeRequest.title'),
-            text: t('page.closeRequest.text'),
-            reason: t('page.closeRequest.reason'),
-            submit: t('page.closeRequest.submit'),
-            cancel: t('page.closeRequest.cancel'),
-            close: t('page.closeRequest.close'),
-          },
-          closeRequested: t('page.closeRequest.pending'),
-        }}
-      />
+          {ticket.csat && <p className="text-sm">{t('page.rate.done', { score: ticket.csat.score })}</p>}
 
-      {ticket.can.reply && (
-        <ReplyForm
-          userId={client.actor.userId}
-          number={ticket.number}
-          chat={ticket.chat && ticket.mode === 'live'}
-          sent={done === 'replied'}
-          accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
-          maxFiles={MAX_FILES_PER_MESSAGE}
-          labels={{
-            reply: t('page.reply'),
-            placeholder: t('page.replyPlaceholder'),
-            send: t('page.send'),
-            sending: t('page.sending'),
-            busy: t('files.busy'),
-            errors: Object.fromEntries(
-              ['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload', 'forbidden', 'not_found', 'too_large', 'unauthenticated'].map((code) => [code, t(`errors.${code}`)]),
-            ),
-            // Пометка "не отправлено" живого чата (веха C7, поток Д).
-            unsent: unsentLabels(tc),
-            files: {
-              add: t('files.add'),
-              hint: t('files.hint'),
-              remove: t.raw('files.remove') as string,
-              uploading: t.raw('files.uploading') as string,
-              ready: t('files.ready'),
-              failed: t('files.failed'),
-              errors: fileErrors,
-            },
-          }}
-        />
-      )}
+          <TicketActions part="main" {...ticketActions} />
+
+          {ticket.can.reply && (
+            <ReplyForm
+              userId={client.actor.userId}
+              number={ticket.number}
+              chat={ticket.chat && ticket.mode === 'live'}
+              sent={done === 'replied'}
+              accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
+              maxFiles={MAX_FILES_PER_MESSAGE}
+              labels={{
+                reply: t('page.reply'),
+                placeholder: t('page.replyPlaceholder'),
+                send: t('page.send'),
+                sending: t('page.sending'),
+                busy: t('files.busy'),
+                errors: Object.fromEntries(
+                  ['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload', 'forbidden', 'not_found', 'too_large', 'unauthenticated'].map((code) => [code, t(`errors.${code}`)]),
+                ),
+                // Пометка "не отправлено" живого чата (веха C7, поток Д).
+                unsent: unsentLabels(tc),
+                files: {
+                  add: t('files.add'),
+                  hint: t('files.hint'),
+                  remove: t.raw('files.remove') as string,
+                  uploading: t.raw('files.uploading') as string,
+                  ready: t('files.ready'),
+                  failed: t('files.failed'),
+                  errors: fileErrors,
+                },
+              }}
+            />
+          )}
+        </div>
+        <aside aria-labelledby="ticket-facts" data-testid="ticket-facts">
+          <Card>
+            <CardContent className="flex flex-col gap-3 pt-4">
+              <SectionTitle id="ticket-facts">{t('page.facts.title')}</SectionTitle>
+              <InfoList
+                items={[
+                  { label: t('page.facts.created'), value: when(ticket.createdOn) },
+                  { label: t('page.facts.type'), value: t(`types.${ticket.type}`) },
+                  { label: t('page.facts.impact'), value: t(`impacts.${ticket.impact}`) },
+                  { label: t('page.facts.visibility'), value: t(`visibilities.${ticket.visibility}`) },
+                  { label: t('page.facts.due'), value: ticket.nextReply && !ticket.nextReply.late ? deadline(ticket.nextReply.at) : null },
+                ]}
+              />
+              <TicketActions part="side" {...ticketActions} />
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
     </>
   );
 }

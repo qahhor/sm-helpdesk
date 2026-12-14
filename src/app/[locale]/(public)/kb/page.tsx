@@ -45,6 +45,9 @@ export default async function KbHomePage() {
   const [home, popular, published] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale })]);
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
   const latest = published.slice(0, RELEASES_ON_HOME);
+  // Пустая справка только когда посетителю нечего показать: статьи без раздела всё равно бывают в "Популярном"
+  // (сверка с холстом 14.12, решение 0389 п. 24), и "Статей пока нет" над списком статей вводило в заблуждение.
+  const nothing = spaces.length === 0 && popular.length === 0 && latest.length === 0;
   const base = getEnv().HUB_URL;
   return (
     <>
@@ -62,7 +65,7 @@ export default async function KbHomePage() {
           <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} hero />
         </SearchSlot>
       </section>
-      {spaces.length === 0 ? (
+      {nothing ? (
         <EmptyState withTez tezPose="krylyaSlozheny" title={t('home.empty.title')} text={t('home.empty.text')} />
       ) : (
         spaces.map((space) => (

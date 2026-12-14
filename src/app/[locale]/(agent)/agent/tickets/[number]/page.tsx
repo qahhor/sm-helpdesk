@@ -8,10 +8,10 @@ import { NoticeCookieClear } from './NoticeCookieClear';
 import { EarlyNotice, TicketNoticeProvider } from './TicketActionForm';
 import { parseTicketNotice, TICKET_NOTICE_COOKIE, withTicketNotice } from './notice-cookie';
 import { notFound } from 'next/navigation';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { renderTemplate } from '@/modules/hdr/api';
-import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
+import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, ORG_PULSE_DAYS, orgTicketPulse, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { firstResponseLine, SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -89,14 +89,16 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const search = withTicketNotice(await searchParams, notice);
   const t = await getTranslations('agent');
   const tc = await getTranslations('client.tickets');
+  const format = await getFormatter();
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
   const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, devTask, canDevelop, canHandOver, channels, translations: translated, originals, devMode, fromQueue, fromSort, done, error, changed } = data;
   // Независимые чтения страницы одним Promise.all (план IMP2, решение 5): звонок из обращения (веха C6), номер для
   // перезвона по звонку обращения (CH-48, SC7: целиком, только сотруднику линии), записи и расшифровка (веха C7:
   // ссылка "Расшифровка" у голосовых вложений и блок звонков с записью; настройки под кешем запроса, их читает и макет).
-  // Состояния расшифровок голосовых для плеера в ленте (VC1-1, решение 0441).
-  const [d, uiLocale, canCall, callback, media, voiceStates] = await Promise.all([
+  // Состояния расшифровок голосовых для плеера в ленте (VC1-1, решение 0441). Счётчики организации для блока "Клиент"
+  // (холст, метка М8; решение 0389 п. 26): у гостя "Неопознанных" организации нет.
+  const [d, uiLocale, canCall, callback, media, voiceStates, pulse] = await Promise.all([
     getDates(),
     getLocale(),
     canWrite ? canCallFromTicket(staff) : false,
@@ -106,6 +108,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
       staff,
       ticket.attachments.filter((a) => a.mime.startsWith('audio/') && a.canOpen).map((a) => a.attachmentId),
     ),
+    ticket.org ? orgTicketPulse(staff, ticket.org.orgId) : null,
   ]);
   const translations = {
     canTranslate: translated.aiAllowed && canWrite,
@@ -143,11 +146,27 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             {ticket.org.name}
           </Link>
         ) : null}
+        {/* Счётчики организации плитками (холст, метка М8): открытые, оценка (только со срезом по организациям) и за 30 дней. */}
+        {pulse && (
+          <dl className="my-1 grid grid-cols-3 gap-2" data-testid="ticket-client-pulse">
+            {[
+              { key: 'open', label: t('ticket.pulse.open'), value: format.number(pulse.open) },
+              ...(pulse.csatAverage !== null ? [{ key: 'rating', label: t('ticket.pulse.rating'), value: format.number(pulse.csatAverage, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }] : []),
+              { key: 'recent', label: t('ticket.pulse.recent', { days: ORG_PULSE_DAYS }), value: format.number(pulse.recent) },
+            ].map((item) => (
+              <div key={item.key} className="flex flex-col gap-0.5 rounded-control bg-card-soft px-2 py-1.5" data-pulse={item.key}>
+                <dt className="text-caption text-muted-foreground">{item.label}</dt>
+                <dd className="font-semibold">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {/* Сведения парами "название: значение" (InfoList, решение 0306): пустые строки не показываются. */}
         <InfoList
           items={[
             { label: t('ticket.info.inn'), value: ticket.org?.inn ?? null },
             { label: t('ticket.info.server'), value: ticket.org?.serverName ?? null },
+            { label: t('ticket.info.smartupVersion'), value: ticket.org?.smartupVersion ?? null },
             { label: t('ticket.info.category'), value: ticket.org?.category ?? null },
             {
               label: t('ticket.info.author'),

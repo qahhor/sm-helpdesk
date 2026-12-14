@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { storageStateOf } from './helpers/staff';
+import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 
 // Сверка кода с холстом 14.12 (план U2, шаг U2-13; решение 0389, пункты 24-28): колонка "Сведения" у обращения
@@ -95,5 +95,61 @@ test.describe('рабочее место', () => {
     const rows = await page.getByTestId('agent-ideas').locator('tbody tr').count();
     test.skip(rows === 0, 'идей в базе нет');
     await expect(page.locator('[data-table-frame] [data-table-footer]')).toContainText(`Показано 1-${rows}`);
+  });
+});
+
+// "Часто ищут" (решение 0389 п. 29) и поле поиска в шапке рабочего места (п. 30).
+test.describe('"Часто ищут" и поиск в шапке', () => {
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name !== 'desktop', 'настройки и шапка на компьютере, страница справки одна для всех размеров');
+  });
+  test.afterAll(async () => {
+    await dbRows(`delete from hdc_settings where code = 'kb.popular_queries'`);
+  });
+
+  test('администратор задаёт фразы, посетитель видит их под поиском и уходит по ним в поиск', async ({ page, browser }) => {
+    test.setTimeout(90_000);
+    await signInStaff(page, staffAccount('admin'), { startAt: '/ru/staff/login?next=%2Fru%2Fagent%2Fsettings%2Fknowledge' });
+    await page.goto('/ru/agent/settings/knowledge');
+    const form = page.getByTestId('popular-queries-form');
+    await form.getByLabel('Русский').fill('закрыть смену\nнакладная');
+    await form.getByLabel('Английский').fill('');
+    await form.getByRole('button', { name: 'Сохранить фразы' }).click();
+    await expect(page.getByText('Фразы "Часто ищут" сохранены.')).toBeVisible();
+    await expect(form.getByLabel('Русский')).toHaveValue('закрыть смену\nнакладная');
+
+    const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const guest = await visitor.newPage();
+    await guest.goto('/ru/kb');
+    const often = guest.getByTestId('kb-often');
+    await expect(often).toContainText('Часто ищут:');
+    await expect(often.getByRole('link')).toHaveText(['закрыть смену', 'накладная']);
+    const box = await often.getByRole('link').first().boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(await seriousAxe(guest)).toEqual([]);
+    await often.getByRole('link', { name: 'накладная' }).click();
+    await expect(guest).toHaveURL(/\/ru\/kb\/search\?q=%D0%BD%D0%B0%D0%BA%D0%BB/);
+    // На английской главной фраз нет: строки нет.
+    await guest.goto('/en/kb');
+    await expect(guest.getByTestId('kb-often')).toHaveCount(0);
+    await visitor.close();
+  });
+
+  test('поиск в шапке: на 1440 поле с подписью и Ctrl K, на 1024 значок, открывает палитру', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: storageStateOf('admin') });
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/ru/agent');
+    const field = page.locator('header [data-palette-field]');
+    await expect(field).toContainText('Поиск и команды');
+    await expect(field.locator('kbd')).toHaveText('Ctrl K');
+    expect((await field.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(224);
+    await field.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await expect(field.locator('kbd')).toBeHidden();
+    expect(Math.round((await field.boundingBox())?.width ?? 0)).toBeLessThan(60);
+    await context.close();
   });
 });

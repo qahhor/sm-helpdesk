@@ -455,6 +455,23 @@ export type LinkState = (typeof LINK_STATES)[number];
 /** Текущая версия Smartup для напоминания о старых снимках (решение 19, ответ владельца 0245): настройка администратора до K6. */
 export const KB_CURRENT_PRODUCT_VERSION_SETTING = 'kb.current_product_version';
 /**
+ * "Часто ищут" под строкой поиска главной открытой справки (холст, экран "Справка"; решение 0389 п. 29): фразы задаёт
+ * администратор по языкам, а не журнал поиска (в журнале запросы посетителей, их нельзя показывать всем).
+ */
+export const KB_POPULAR_QUERIES_SETTING = 'kb.popular_queries';
+/** Фраз на язык и символов в фразе. */
+export const POPULAR_QUERIES_MAX = 5;
+export const POPULAR_QUERY_MAX = 40;
+export type PopularQueries = Record<'ru' | 'uz' | 'en', string[]>;
+
+/** Значение настройки "Часто ищут" неверного вида читается пустым; лишние и длинные фразы отбрасываются. */
+export function asPopularQueries(value: unknown): PopularQueries {
+  const of = (list: unknown): string[] =>
+    Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string' && item.trim() !== '' && item.length <= POPULAR_QUERY_MAX).slice(0, POPULAR_QUERIES_MAX) : [];
+  const record = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return { ru: of(record.ru), uz: of(record.uz), en: of(record.en) };
+}
+/**
  * Включение проверки качества и черновика с Claude (цели kb_quality и kb_article_draft, hdc_settings): пока значение не
  * true, задача не ставится и модель не вызывается, ответ refused.
  */

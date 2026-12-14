@@ -1242,7 +1242,8 @@
         "product": "Product"
       },
       "menuFailed": "The menu did not load. Check the connection and press again.",
-      "menuLoading": "The menu is loading"
+      "menuLoading": "The menu is loading",
+      "searchKeys": "Ctrl K"
     },
     "breadcrumbs": "Path",
     "home": {
@@ -3368,6 +3369,18 @@
           "label": "Turn on quality checks and drafts with Claude",
           "save": "Save setting",
           "saved": "Articles with Claude setting saved."
+        },
+        "popularQueries": {
+          "title": "Popular searches",
+          "intro": "Phrases under the search box on the public help home page, one per line: up to {count} per language, up to {length} characters. An empty field removes the row for that language.",
+          "locales": {
+            "ru": "Russian",
+            "uz": "Uzbek",
+            "en": "English"
+          },
+          "save": "Save phrases",
+          "saved": "Popular searches saved.",
+          "invalid": "No more than {count} phrases per language, each up to {length} characters."
         }
       },
       "search": {
@@ -9818,7 +9831,8 @@
       },
       "popular": "Popular",
       "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal.",
-      "release": "Version {version} of {date}"
+      "release": "Version {version} of {date}",
+      "often": "Popular searches:"
     },
     "count": "{count, plural, one {# article} other {# articles}}",
     "section": {

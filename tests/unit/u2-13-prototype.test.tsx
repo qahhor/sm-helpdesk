@@ -94,3 +94,22 @@ test('без прав на "Следить" и "Сделать личным" к�
   );
   expect(none).toBe('');
 });
+
+test('"Часто ищут": значение настройки неверного вида читается пустым, лишнее отбрасывается', async () => {
+  const { asPopularQueries } = await import('@/modules/hdk/pref');
+  expect(asPopularQueries(null)).toEqual({ ru: [], uz: [], en: [] });
+  expect(asPopularQueries('смена')).toEqual({ ru: [], uz: [], en: [] });
+  expect(asPopularQueries({ ru: ['a', 2, '', 'x'.repeat(41), 'b', 'c', 'd', 'e', 'f'], en: 'x' })).toEqual({ ru: ['a', 'b', 'c', 'd', 'e'], uz: [], en: [] });
+});
+
+test('поиск в шапке рабочего места: от 1280 px поле с подписью и Ctrl K, ниже значок', async () => {
+  vi.doMock('@/ui/hotkeys/bus', () => ({ runHotkey: () => {} }));
+  const { PaletteButton } = await import('@/ui/shell/agent/HeaderTools');
+  const markup = html(<PaletteButton label="Поиск и команды" title="Поиск и команды: Ctrl+K или F2" keys="Ctrl K" />);
+  // Имя кнопки из видимой подписи: ниже 1280 px подпись только для программ экранного доступа, Ctrl K скрыт.
+  expect(markup).not.toContain('aria-label=');
+  expect(markup).toContain('aria-keyshortcuts="Control+K F2"');
+  expect(markup).toMatch(/<span class="[^"]*max-desktop:sr-only[^"]*">Поиск и команды<\/span>/);
+  expect(markup).toMatch(/<kbd class="[^"]*max-desktop:hidden[^"]*">Ctrl K<\/kbd>/);
+  expect(markup).toContain('desktop:min-w-56');
+});

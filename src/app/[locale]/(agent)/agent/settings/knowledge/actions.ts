@@ -6,6 +6,7 @@ import { isHdaError, saveAiDailyLimit } from '@/modules/hda/api/settings';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { saveAiAuthoring } from '@/modules/hdk/api/ai-authoring';
 import { saveAllowedDomains } from '@/modules/hdk/api/publish';
+import { savePopularQueries } from '@/modules/hdk/api/popular-queries';
 import { saveCurrentProductVersion } from '@/modules/hdk/api/screenshots';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -66,4 +67,17 @@ export async function saveAiAuthoringAction(form: FormData): Promise<void> {
     redirect(`${page}?error=${error.code}`);
   }
   redirect(`${page}?done=ai_authoring`);
+}
+
+/** "Часто ищут" на главной открытой справки (решение 0389 п. 29): администратор со свежим входом, фраза на строку. */
+export async function savePopularQueriesAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const page = `/${await getLocale()}/agent/settings/knowledge`;
+  try {
+    await savePopularQueries(staff, { ru: String(form.get('ru') ?? ''), uz: String(form.get('uz') ?? ''), en: String(form.get('en') ?? '') });
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    redirect(`${page}?error=${error.code === 'invalid_input' ? 'popular_queries' : error.code}`);
+  }
+  redirect(`${page}?done=popular_queries`);
 }

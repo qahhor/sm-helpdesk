@@ -1242,7 +1242,8 @@
         "product": "Mahsulot"
       },
       "menuFailed": "Menyu yuklanmadi. Aloqani tekşirib, yana bosing.",
-      "menuLoading": "Menyu yuklanmoqda"
+      "menuLoading": "Menyu yuklanmoqda",
+      "searchKeys": "Ctrl K"
     },
     "breadcrumbs": "Yõl",
     "home": {
@@ -3368,6 +3369,18 @@
           "label": "Claude bilan sifat tekşiruvi va qoralamalarni yoqiş",
           "save": "Sozlamani saqlaş",
           "saved": "Claude bilan maqolalar sozlamasi saqlandi."
+        },
+        "popularQueries": {
+          "title": "Kõp qidirişadi",
+          "intro": "Oçiq ma'lumotnoma boş sahifasida qidiruv qatori ostidagi iboralar, har qatorda bittadan: har til uçun {count} tagaça, {length} belgigaça. Bõş maydon bu tildagi qatorni olib taşlaydi.",
+          "locales": {
+            "ru": "Rus tili",
+            "uz": "Õzbek tili",
+            "en": "Ingliz tili"
+          },
+          "save": "Iboralarni saqlaş",
+          "saved": "\"Kõp qidirişadi\" iboralari saqlandi.",
+          "invalid": "Har til uçun {count} tadan ortiq ibora va {length} belgidan uzun bõlmasin."
         }
       },
       "search": {
@@ -9818,7 +9831,8 @@
       },
       "popular": "Ommabop",
       "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak.",
-      "release": "{version} versiyasi, {date}"
+      "release": "{version} versiyasi, {date}",
+      "often": "Kõp qidirişadi:"
     },
     "count": "{count, plural, other {# ta maqola}}",
     "section": {

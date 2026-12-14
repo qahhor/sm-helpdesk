@@ -15,7 +15,7 @@ import { getEnv } from '@/env';
 import { sharePreview } from '@/ui/share/open-graph';
 import { searchDescription } from '@/ui/share/search-description';
 import { homeGraph, StructuredData } from '@/ui/reader/StructuredData';
-import { absoluteUrl, indexHomes, languageLinks, publicHomePath, publicSearchPath } from '@/modules/hdk/api/public';
+import { absoluteUrl, indexHomes, languageLinks, publicHomePath, publicPopularQueries, publicSearchPath } from '@/modules/hdk/api/public';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 /** Выпусков в блоке "Что нового" (макет 18.9). */
@@ -42,7 +42,7 @@ export default async function KbHomePage() {
   const releases = await getTranslations('releaseReader');
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('kbReader');
-  const [home, popular, published] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale })]);
+  const [home, popular, published, often] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale }), publicPopularQueries(locale)]);
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
   const latest = published.slice(0, RELEASES_ON_HOME);
   // Пустая справка только когда посетителю нечего показать: статьи без раздела всё равно бывают в "Популярном"
@@ -64,6 +64,23 @@ export default async function KbHomePage() {
           {/* Ориентир "поиск" на странице один: строка в шапке на главной скрыта (находка U-M2, план KB1). */}
           <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} hero />
         </SearchSlot>
+        {/* "Часто ищут" (холст, экран "Справка"; решение 0389 п. 29): фразы администратора ссылками на поиск. */}
+        {often.length > 0 && (
+          <nav aria-labelledby="kb-often" className="flex flex-wrap items-center gap-2 text-sm" data-testid="kb-often">
+            <span id="kb-often" className="text-secondary-foreground">
+              {t('home.often')}
+            </span>
+            {often.map((query) => (
+              <a
+                key={query}
+                href={`${publicSearchPath(locale)}?${new URLSearchParams({ q: query })}`}
+                className="inline-flex min-h-11 items-center rounded-chip bg-card px-4 font-semibold text-foreground shadow-hairline outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {query}
+              </a>
+            ))}
+          </nav>
+        )}
       </section>
       {nothing ? (
         <EmptyState withTez tezPose="krylyaSlozheny" title={t('home.empty.title')} text={t('home.empty.text')} />

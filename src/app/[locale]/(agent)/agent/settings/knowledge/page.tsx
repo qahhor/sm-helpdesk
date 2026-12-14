@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { aiDailyLimitSetting } from '@/modules/hda/api/settings';
 import { aiAuthoringSetting } from '@/modules/hdk/api/ai-authoring';
 import { allowedDomainsSetting } from '@/modules/hdk/api/publish';
+import { POPULAR_QUERIES_MAX, POPULAR_QUERY_MAX, popularQueriesSetting } from '@/modules/hdk/api/popular-queries';
 import { currentProductVersionSetting } from '@/modules/hdk/api/screenshots';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -14,7 +15,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, saveProductVersionAction } from './actions';
+import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, savePopularQueriesAction, saveProductVersionAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 export const generateMetadata = localizedTitle('agent.settings.knowledge.title');
@@ -36,6 +37,7 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
   const aiLimit = await aiDailyLimitSetting(staff);
   const productVersion = await currentProductVersionSetting(staff);
   const aiAuthoring = await aiAuthoringSetting(staff);
+  const popularQueries = await popularQueriesSetting(staff);
   return (
     <>
       <PageHeader
@@ -50,6 +52,8 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
         {done === 'product_version' && <Alert tone="success">{k('productVersion.saved')}</Alert>}
         {error === 'product_version' && <Alert tone="danger">{k('productVersion.invalid')}</Alert>}
         {done === 'ai_authoring' && <Alert tone="success">{k('aiAuthoring.saved')}</Alert>}
+        {done === 'popular_queries' && <Alert tone="success">{k('popularQueries.saved')}</Alert>}
+        {error === 'popular_queries' && <Alert tone="danger">{k('popularQueries.invalid', { count: POPULAR_QUERIES_MAX, length: POPULAR_QUERY_MAX })}</Alert>}
         {error === 'domain' && <Alert tone="danger">{k('errors.domain', { value: (value ?? '').slice(0, 100) })}</Alert>}
         {error === 'stale_session' && (
           <Alert tone="danger">
@@ -126,6 +130,28 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
               </label>
               <SubmitButton variant="secondary">
                 {k('aiAuthoring.save')}
+              </SubmitButton>
+            </form>
+          </CardContent>
+        </Card>
+        {/* "Часто ищут" на главной открытой справки (холст, экран "Справка"; решение 0389 п. 29): фраза на строку, по языкам. */}
+        <Card>
+          <CardContent className="flex flex-col gap-2 pt-6">
+            <h2 className="text-lg font-semibold">{k('popularQueries.title')}</h2>
+            <p id="popular-queries-intro" className="text-sm text-secondary-foreground">
+              {k('popularQueries.intro', { count: POPULAR_QUERIES_MAX, length: POPULAR_QUERY_MAX })}
+            </p>
+            <form action={savePopularQueriesAction} className="flex flex-col gap-3" data-testid="popular-queries-form">
+              <div className="grid grid-cols-1 gap-3 laptop:grid-cols-3">
+                {(['ru', 'uz', 'en'] as const).map((lang) => (
+                  <div key={lang} className="flex flex-col gap-1">
+                    <Label htmlFor={`popular-queries-${lang}`}>{k(`popularQueries.locales.${lang}`)}</Label>
+                    <Textarea id={`popular-queries-${lang}`} name={lang} lang={lang} rows={POPULAR_QUERIES_MAX} defaultValue={popularQueries[lang].join('\n')} aria-describedby="popular-queries-intro" />
+                  </div>
+                ))}
+              </div>
+              <SubmitButton variant="secondary" className="self-start">
+                {k('popularQueries.save')}
               </SubmitButton>
             </form>
           </CardContent>

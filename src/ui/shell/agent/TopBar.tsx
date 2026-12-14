@@ -57,7 +57,7 @@ export async function TopBar({
         </div>
       </nav>
       <div className="ms-auto flex items-center">
-        {role && <PaletteButton label={t('agent.nav.search')} title={t('agent.nav.searchTitle')} />}
+        {role && <PaletteButton label={t('agent.nav.search')} title={t('agent.nav.searchTitle')} keys={t('agent.nav.searchKeys')} />}
         <LanguageSwitcher
           locale={(await getLocale()) as Locale}
           names={await localeNames()}

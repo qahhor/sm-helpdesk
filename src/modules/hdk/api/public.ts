@@ -7,7 +7,7 @@ import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { publicAnswerSpend } from '@/modules/hda/api/budget';
-import { consumeRateLimit, problemResponse } from '@/modules/hdc/api';
+import { consumeRateLimit, problemResponse, readSetting } from '@/modules/hdc/api';
 import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
 import { articleLocationsTx, type DiscoveryPage, llmsCopiesTx, releaseLocationsTx, sectionLocationsTx, type SpaceScope } from '../core/discovery';
@@ -25,7 +25,7 @@ import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { buildReleaseRss, buildRss } from '../feed';
-import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
+import { ARTICLE_NUMBER_MAX, asPopularQueries, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, KB_POPULAR_QUERIES_SETTING, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
 import type { HelpSiteAccent } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
@@ -314,6 +314,12 @@ export async function publicHome(input: { locale: Locale }): Promise<ReaderHome>
  * (миграция 0306): оценки и просмотры посетителю закрыты, а система получает только идентификаторы, не текст статьи.
  * Заголовок, "коротко" и адрес читает посетитель из копий, видимых ему. Одинаково для всех посетителей, не кешируется.
  */
+/** "Часто ищут" на главной открытой справки (решение 0389 п. 29): фразы администратора на языке страницы. */
+export async function publicPopularQueries(locale: Locale): Promise<string[]> {
+  if (!(LOCALES as readonly string[]).includes(locale)) throw new HdkError('invalid_input');
+  return asPopularQueries(await readSetting(KB_POPULAR_QUERIES_SETTING))[locale];
+}
+
 export async function publicPopular(input: { locale: Locale; site?: string }): Promise<ReaderPopularCard[]> {
   const parsed = popularInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');

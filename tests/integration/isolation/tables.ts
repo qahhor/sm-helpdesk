@@ -120,7 +120,7 @@ hda_triage_suggestions: { client: 'none', app: IUD },
   hda_ai_actions: { client: 'none', app: ['insert', 'delete'] },
   // Ответ сотрудника до машинного перевода (CMP1-1, часть В; решение 0350): пишет автор ответа, клиент не видит ни
   // одной строки, строки не меняются и не удаляются.
-  hdt_message_originals: { client: 'none', app: ['insert'] },
+  hdt_message_originals: { client: 'none', app: ['insert', 'delete'] }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   // Кандидаты в решения (веха M5c, задача 9): создаёт и склеивает система, решают сотрудники с правом app.kb_can_bind
   // во "Внутреннем": уровень 3 или уровень автора с ролью черновика этапа 1 (волна W15, строка A1.1, решения 0221 и
   // 0224: уровень пространства вместо роли, проверяет isolation/staff-roles.test.ts); опустевшего после ночной склейки нерешённого кандидата удаляет система. Клиент не видит ни одной строки
@@ -201,7 +201,7 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdk_article_versions: { client: 'none', app: IU },
   hdk_article_translations: { client: 'none', app: IU },
   // Источник решения ставится один раз и не меняется.
-  hdk_article_sources: { client: 'none', app: ['insert'] },
+  hdk_article_sources: { client: 'none', app: ['insert', 'delete'] }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   // Копию пишут и снимают публикация и архив (публикующие роли и система). Посетитель читает только публичные строки
   // (веха K0, задача 1).
   hdk_published: { client: 'published-audience', public: 'public-audience', app: IUD },
@@ -391,7 +391,7 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdn_channel_secrets: { client: 'none', app: IU },
   // Приём писем (веха M4): пишет система, клиент не видит.
   hdn_email_inbound: { client: 'none', app: IUD },
-  hdn_email_threads: { client: 'none', app: ['insert'] },
+  hdn_email_threads: { client: 'none', app: ['insert', 'delete'] }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   hdn_blocked_senders: { client: 'none', app: ['insert', 'delete'] },
   // Каналы связи (веха C0, ТЗ 19.13; строки изоляции C-I5): пишет система, читают сотрудники, аккаунты меняет
   // администратор. Клиент, посетитель и AI-сотрудник не видят ни одной строки; сырые события читает только система.
@@ -461,18 +461,18 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdu_user_profiles: { client: 'org-people' },
   // Обращения (веха M2): клиент читает свою организацию, личные обращения коллег видит только администратор
   // клиента (это проверяет tickets-direct.test.ts). Удалить обращение, сообщение и событие не может никто.
-  hdt_mentions: { client: 'none', app: IU },
+  hdt_mentions: { client: 'none', app: IUD }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   hdt_reply_drafts: { client: 'none', app: IUD },
   hdt_saved_filters: { client: 'none', app: IUD },
   hdt_queue_views: { client: 'none', app: IU },
-  hdt_tickets: { client: 'own-org', app: IU },
-  hdt_ticket_line_transfers: { client: 'none', app: IU },
+  hdt_tickets: { client: 'own-org', app: IUD }, // удаление: только система и только обращения по сроку хранения (решение 0511)
+  hdt_ticket_line_transfers: { client: 'none', app: IUD }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   hdt_ticket_presence: { client: 'none', app: IUD },
   // Доступность сотрудника для онлайн-чата (веха C3, миграция 0271): клиент не видит.
   hdt_agent_availability: { client: 'none', app: IU },
-  hdt_ticket_reads: { client: 'none', app: IU },
-  hdt_ticket_messages: { client: 'own-org', app: ['insert'] },
-  hdt_ticket_events: { client: 'own-org', app: ['insert'] },
+  hdt_ticket_reads: { client: 'none', app: IUD }, // удаление: только система и только обращения по сроку хранения (решение 0511)
+  hdt_ticket_messages: { client: 'own-org', app: ['insert', 'delete'] }, // удаление: только система и только обращения по сроку хранения (решение 0511)
+  hdt_ticket_events: { client: 'own-org', app: ['insert', 'delete'] }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   hdt_ticket_watchers: { client: 'own-user', app: ['insert', 'delete'] },
   // Опрос NPS (план SQ1, решение 0421, миграция 0370): клиент видит и пишет только свои окна опроса, сотрудники читают
   // все, заметку о разборе пишут Customer Care и администратор; строки не удаляются.

@@ -2324,7 +2324,8 @@
             "analysis_done": "AI-xodim kod bõyiça tahlil sõroviga javob berdi"
           },
           "retention": {
-            "attachments_expired": "Fayllar saqlaş muddati bõyiça õçirildi"
+            "attachments_expired": "Fayllar saqlaş muddati bõyiça õçirildi",
+            "tickets_deleted": "Murojaatlar saqlaş muddati bõyiça õçirildi"
           },
           "outbox": {
             "retried": "Xat yana navbatga qõyildi"

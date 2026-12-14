@@ -68,6 +68,7 @@ export const AUDIT_ACTIONS = [
   'user.comments_anonymized',
   // Удаление файлов вложений по сроку хранения ночной задачей (ТЗ 14.6; волна 7, T2).
   'retention.attachments_expired',
+  'retention.tickets_deleted',
   'user.policy_acknowledged',
   'session.revoked',
   // Завершение сессий для инцидента командой hub sessions:revoke (план M9, задача 4, решение 9): охват и число.

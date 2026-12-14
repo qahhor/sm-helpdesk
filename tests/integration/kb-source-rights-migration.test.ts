@@ -24,7 +24,8 @@ const policies = (table: string) =>
     )
     .then((r) => r.rows);
 const TABLES = ['hdk_error_signatures', 'hda_solution_candidates', 'hda_candidate_sources'] as const;
-const LATER_POLICIES = new Set(['hda_solution_candidates_system_delete_decided', 'hda_candidate_sources_system_delete']);
+// и удаление со строками обращений по сроку хранения (миграция 0506, решение 0511).
+const LATER_POLICIES = new Set(['hda_solution_candidates_system_delete_decided', 'hda_candidate_sources_system_delete', 'hda_candidate_sources_retention_delete', 'hda_candidate_sources_retention_select']);
 
 test('migration 0170 moves signature and candidate policies from the role to the space level and writes an audit row', async () => {
   await dropMigratedObjects();

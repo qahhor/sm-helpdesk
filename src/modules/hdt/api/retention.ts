@@ -20,11 +20,17 @@ import { attachments, tickets } from '../schema';
 // повторяемо (отсутствующий объект не ошибка), поэтому строка, чей файл удалить не удалось, остаётся clean и попадает в
 // следующий прогон; строка, чей файл удалён, а отметка не записалась (сбой базы, остановка процесса), тоже. Обратный
 // порядок оставлял файл в хранилище навсегда: помеченную строку задача больше не выбирала (проверка W7, R2).
-// Трогаются только проверенные файлы (clean): непроверенные, заражённые и отклонённые ведёт проверка файлов (R7). Обращения эта версия не удаляет и во включённом режиме: удаление
-// строки обращения требует новых политик удаления в двух десятках связанных таблиц четырёх модулей, это изменение RLS
-// согласуется отдельно (решение 0162). Число таких обращений задача считает и пишет в журнал работы.
+// Трогаются только проверенные файлы (clean): непроверенные, заражённые и отклонённые ведёт проверка файлов (R7).
+//
+// Обращения (MR12 часть В, решения 0508, 0511): удаление включает отдельная настройка retention.tickets_enabled, по
+// умолчанию выключенная (включается после ответа юриста). Без неё задача только считает такие обращения. Включённая
+// задача берёт пачку обращений, удаляет из хранилища все их файлы, затем одной транзакцией вызывает функцию базы
+// app.hdt_purge_tickets и пишет запись журнала аудита с числом. Обращение, чей файл хранилище не удалило, в пачку не
+// идёт и ждёт следующего прогона. Функция и политики базы сами не пропускают обращение не по сроку и актора не системы.
 
 export const RETENTION_ENABLED_SETTING = 'retention.client_data_enabled';
+/** Удаление обращений по сроку (решение 0511): по умолчанию выключено, отдельно от удаления вложений. */
+export const RETENTION_TICKETS_SETTING = 'retention.tickets_enabled';
 /** Вложения: год после закрытия обращения. Обращения: три года после окончания договора. */
 export const ATTACHMENT_RETENTION_DAYS = 365;
 export const TICKET_RETENTION_YEARS = 3;
@@ -32,6 +38,9 @@ export const TICKET_RETENTION_YEARS = 3;
 const BATCH = 500;
 /** Пачек за прогон, если в пачках были неудачи удаления: следующая пачка идёт после неудачных строк. */
 const MAX_ROUNDS = 5;
+/** Обращений в одной транзакции удаления и пачек за прогон: остальное в следующую ночь. */
+const TICKET_BATCH = 100;
+const TICKET_ROUNDS = 20;
 
 /** Курсор пачки: время создания текстом базы (микросекунды не теряются, как в Date) и идентификатор. */
 type Cursor = { createdOn: string; attachmentId: string };
@@ -48,6 +57,8 @@ export type RetentionReport = {
   orgsDue: number;
   ticketsDue: number;
   ticketsDeleted: number;
+  /** Файлы удаляемых обращений, которые хранилище не удалило: их обращения ждут следующего прогона. */
+  ticketFilesFailed: number;
 };
 
 /** День ГГГГ-ММ-ДД по UTC за years лет до now. */
@@ -89,9 +100,10 @@ export async function runClientDataRetention(system: SystemActor, now: Date = ne
   });
   let due = await batchAfter(null);
 
-  const report: RetentionReport = { mode: enabled ? 'delete' : 'dry_run', attachmentsDue: due.length, attachmentsExpired: 0, attachmentsFailed: 0, orgsDue: orgIds.length, ticketsDue, ticketsDeleted: 0 };
+  const report: RetentionReport = { mode: enabled ? 'delete' : 'dry_run', attachmentsDue: due.length, attachmentsExpired: 0, attachmentsFailed: 0, orgsDue: orgIds.length, ticketsDue, ticketsDeleted: 0, ticketFilesFailed: 0 };
+  if (orgIds.length > 0 && (await readSetting(RETENTION_TICKETS_SETTING)) === true) await purgeTickets(system, orgIds, now, report);
   if (!enabled || due.length === 0) {
-    logEvent('info', enabled ? 'retention.client_data' : 'retention.client_data_dry_run', { ...report });
+    logEvent(report.ticketFilesFailed > 0 ? 'warn' : 'info', enabled ? 'retention.client_data' : 'retention.client_data_dry_run', { ...report });
     return report;
   }
 
@@ -132,4 +144,49 @@ export async function runClientDataRetention(system: SystemActor, now: Date = ne
   }
   logEvent(report.attachmentsFailed > 0 ? 'warn' : 'info', 'retention.client_data', { ...report });
   return report;
+}
+
+const uuidArray = (ids: readonly string[]) => sql`ARRAY[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
+
+/** Удаление обращений организаций с договором, кончившимся больше трёх лет назад (решение 0511). */
+async function purgeTickets(system: SystemActor, orgIds: readonly string[], now: Date, report: RetentionReport): Promise<void> {
+  const storage = getStorage();
+  let after: string | null = null;
+  for (let round = 0; round < TICKET_ROUNDS; round += 1) {
+    const cursor: string | null = after;
+    const batch: { ticketId: string }[] = await withActor(system, (tx) =>
+      tx
+        .select({ ticketId: tickets.ticketId })
+        .from(tickets)
+        .where(and(inArray(tickets.orgId, [...orgIds]), cursor ? sql`${tickets.ticketId} > ${cursor}::uuid` : undefined))
+        .orderBy(tickets.ticketId)
+        .limit(TICKET_BATCH),
+    );
+    if (batch.length === 0) break;
+    after = batch.at(-1)!.ticketId;
+    const ids = batch.map((row) => row.ticketId);
+    // Все файлы обращений пачки, включая уже помеченные: удаление в хранилище повторяемо.
+    const files = await withActor(system, (tx) =>
+      tx.select({ ticketId: attachments.ticketId, storageKey: attachments.storageKey }).from(attachments).where(inArray(attachments.ticketId, ids)),
+    );
+    const blocked = new Set<string>();
+    for (const file of files) {
+      try {
+        await storage.remove(file.storageKey);
+      } catch {
+        report.ticketFilesFailed += 1;
+        if (file.ticketId) blocked.add(file.ticketId);
+      }
+    }
+    const ready = ids.filter((id) => !blocked.has(id));
+    if (ready.length === 0) continue;
+    const deleted = await withActor(system, async (tx) => {
+      const rows = await tx.execute<{ n: number }>(sql`select app.hdt_purge_tickets(${uuidArray(ready)}) as n`);
+      const n = Number(rows.rows[0]?.n ?? 0);
+      if (n > 0) await writeAudit(tx, { action: 'retention.tickets_deleted', objectType: 'retention', objectId: now.toISOString().slice(0, 10), diff: { count: n, olderThanYears: TICKET_RETENTION_YEARS } });
+      return n;
+    });
+    report.ticketsDeleted += deleted;
+    if (batch.length < TICKET_BATCH) break;
+  }
 }

@@ -117,11 +117,18 @@ test('клиент не меняет приоритет, исполнителя,
   ).rejects.toThrow(/нельзя/);
 });
 
-test('удалить обращение, сообщение или событие не может никто из ролей приложения', async () => {
+// MR12 часть В (решения 0508, 0511): право DELETE есть, но политики пропускают только систему и только обращения
+// организации, договор с которой кончился больше трёх лет назад. Действующую организацию не удаляет никто.
+test('удалить обращение, сообщение или событие действующей организации не может никто из ролей приложения', async () => {
   const f = await seedTwoOrgs();
   for (const table of ['hdt_tickets', 'hdt_ticket_messages', 'hdt_ticket_events'])
     for (const actor of [f.aUser.actor, f.aAdmin.actor, f.l1.actor, { type: 'system', job: 'test' } as const])
-      await expect(run(actor, `delete from ${table}`), table).rejects.toThrow(/permission denied/);
+      expect(await run(actor, `delete from ${table}`).catch(() => 0), table).toBe(0);
+  // Срок вышел: клиент и сотрудник по-прежнему не удаляют ничего (удаляет только система, retention-tickets.test.ts).
+  await pools.root.query(`update hdu_organizations set contract_ends_on = current_date - 1200 where org_id = $1`, [f.orgA.orgId]);
+  for (const table of ['hdt_tickets', 'hdt_ticket_messages', 'hdt_ticket_events'])
+    for (const actor of [f.aUser.actor, f.aAdmin.actor, f.l1.actor])
+      expect(await run(actor, `delete from ${table}`).catch(() => 0), table).toBe(0);
 });
 
 test('подписка: только своя строка, только в видимом обращении, удалить можно только свою', async () => {

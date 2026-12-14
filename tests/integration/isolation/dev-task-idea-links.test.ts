@@ -48,7 +48,12 @@ test('политики: прежние только сужены условие�
     'hdw_dev_task_links_moderator_insert',
     'hdw_dev_task_links_problem_delete',
     'hdw_dev_task_links_problem_insert',
+    // MR12 часть В (решение 0511): система удаляет и читает привязки обращений по сроку хранения.
+    'hdw_dev_task_links_retention_delete',
+    'hdw_dev_task_links_retention_select',
   ]);
+  expect(p.hdw_dev_task_links_retention_delete?.qual).toBe('app.hdt_ticket_expired(ticket_id)');
+  expect(p.hdw_dev_task_links_retention_select?.qual).toBe('app.hdt_ticket_expired(ticket_id)');
   expect(p.hdw_dev_task_links_problem_insert?.check).toMatch(/^\(\(known_problem_id IS NOT NULL\) AND \(ticket_id IS NULL\) AND \(idea_id IS NULL\) AND \(org_id IS NULL\) AND app\.hdp_can_write\(\)\)$/);
   expect(p.hdw_dev_task_links_problem_delete?.qual).toMatch(/^\(\(known_problem_id IS NOT NULL\) AND app\.hdp_can_write\(\)\)$/);
   expect(p.hdw_dev_task_links_internal_select).toEqual({ cmd: 'SELECT', qual: 'app.is_internal()', check: null });

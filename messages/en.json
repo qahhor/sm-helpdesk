@@ -2324,7 +2324,8 @@
             "analysis_done": "AI staff answered a code analysis request"
           },
           "retention": {
-            "attachments_expired": "Files removed after the retention period"
+            "attachments_expired": "Files removed after the retention period",
+            "tickets_deleted": "Tickets deleted after the retention period"
           },
           "outbox": {
             "retried": "Email put back in the queue"

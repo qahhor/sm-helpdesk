@@ -1972,6 +1972,7 @@
           "macro": "Macro",
           "dev_task": "Development task",
           "metrics": "Metrics",
+          "queue": "Ticket queue",
           "ops_backup": "Backup",
           "agent_token": "AI staff token",
           "kb_export": "Knowledge base export",
@@ -2222,6 +2223,9 @@
           },
           "metrics": {
             "exported": "Metrics exported to CSV"
+          },
+          "queue": {
+            "exported": "Queue exported to CSV"
           },
           "solution": {
             "published": "Solution published",
@@ -4268,6 +4272,22 @@
       "prev": "Back",
       "next": "Next",
       "first": "To the start",
+      "exportCsv": "Export to CSV",
+      "exportTruncated": "The file has the first {count} rows: narrow the filter to export the rest",
+      "columnsTitle": "Columns",
+      "columnsHint": "Number and subject are always shown. A hidden column is left out of the export too.",
+      "columnsSave": "Apply",
+      "csvColumns": {
+        "number": "Number",
+        "priority": "Priority",
+        "status": "Status",
+        "sla": "Due",
+        "assignee": "Assignee",
+        "org": "Organization",
+        "channel": "Channel",
+        "line": "Line",
+        "created": "Created"
+      },
       "saveTitle": "Save as a list",
       "filterName": "List name",
       "shareFilter": "Shared with all staff",

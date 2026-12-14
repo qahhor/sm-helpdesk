@@ -156,6 +156,8 @@ test('every read function of the public and help api has a row in the registry',
   // Просмотр открытой справки (веха K8, KB-53): отдаёт только идентификатор статьи с публичной копией, текста нет;
   // что клиентская и внутренняя статья дают null, проверяет kb-article-views.test.ts.
   NOT_A_READ_PATH.add('publicViewArticleId');
+  // "Часто ищут" (решение 0389 п. 29): фразы администратора из настройки kb.popular_queries, таблицы статей не читает.
+  NOT_A_READ_PATH.add('publicPopularQueries');
   // Отдельные справки (EXT1-4d): построители адресов; publicSiteCodes отдаёт только адреса справок, текста статей нет.
   for (const pure of ['publicSitePath', 'publicSiteLlmsPath', 'publicSiteSitemapPath', 'publicSiteCodes']) NOT_A_READ_PATH.add(pure);
   // Будет ли ответ AI посетителю (решение 0470): отдаёт только да или нет по настройке kb.answer_enabled, статей не читает.

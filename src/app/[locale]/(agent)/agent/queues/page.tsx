@@ -6,6 +6,9 @@ import { getDates } from '@/i18n/dates';
 import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import {
+  canExportQueue,
+  getQueueView,
+  QUEUE_HIDEABLE_COLUMNS,
   HDT_ERROR_CODES,
   hasQueueFilters,
   listQueue,
@@ -53,7 +56,7 @@ import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { ticketStatusTone } from '@/ui/ticket-status';
 import { cn } from '@/ui/cn';
-import { saveFilterAction } from './actions';
+import { saveFilterAction, saveQueueViewAction } from './actions';
 import { BULK_FORM_ID, BulkBar, SelectAllRows } from './BulkBar';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { QueueNav } from './QueueNav';
@@ -130,12 +133,15 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
     const found = await list;
     if (found.items.length === 0 && !found.searchTooShort) redirect(`/${await getLocale()}${everywhere}`);
   }
-  const [tags, people, orgChosen, orgFound] = await Promise.all([
+  const [tags, people, orgChosen, orgFound, view] = await Promise.all([
     listTags(staff),
     listStaffDirectory(staff, { writersOnly: true }),
     org ? getOrganization(staff, org) : null,
     orgQuery ? searchOrganizations(staff, { query: orgQuery }) : null,
+    getQueueView(staff),
   ]);
+  const locale = await getLocale();
+  const canExport = canExportQueue(staff);
   const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
   const openNumber = Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
   const href = (next: QueueTarget) => queueHref(location, next);
@@ -143,7 +149,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   // показывает заготовку строк, смена обращения рядом и итог действия нет.
   const listKey = href(after ? { after } : { page });
   // Рядом с открытым предпросмотром таблица компактная: номер, тема, приоритет, статус, срок.
-  const columns = queueColumns({ canWrite, compact: openNumber !== null });
+  const columns = queueColumns({ canWrite, compact: openNumber !== null, hidden: view.hidden });
   // Подписи колонок: в шапке таблицы и в шапке заготовки строк.
   const header: Record<QueueColumn, string> = {
     select: t('queues.bulk.selectColumn'),
@@ -358,6 +364,37 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         }
         toolbar={toolbar}
         footer={
+          <div className="flex flex-col gap-3">
+          {/* Столбцы и выгрузка очереди в CSV (MR12, решение 0509; правило интерфейса 5 ТЗ). */}
+          <div className="flex flex-wrap items-start gap-3">
+            <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
+              <summary className="cursor-pointer text-sm font-medium">{t('queues.columnsTitle')}</summary>
+              <form action={saveQueueViewAction} className="mt-3 flex flex-col gap-2">
+                <input type="hidden" name="queue" value={queue} />
+                <input type="hidden" name="sort" value={sort} />
+                {q && <input type="hidden" name="q" value={q} />}
+                {tag && <input type="hidden" name="tag" value={tag} />}
+                {org && <input type="hidden" name="org" value={org} />}
+                {priority && <input type="hidden" name="priority" value={priority} />}
+                {status && <input type="hidden" name="status" value={status} />}
+                {assignee && <input type="hidden" name="assignee" value={assignee} />}
+                {channel && <input type="hidden" name="channel" value={channel} />}
+                <p className="text-sm text-muted-foreground">{t('queues.columnsHint')}</p>
+                {QUEUE_HIDEABLE_COLUMNS.map((column) => (
+                  <label key={column} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="show" value={column} defaultChecked={!view.hidden.includes(column)} className="size-4 accent-primary" />
+                    {t(`queues.columns.${column}`)}
+                  </label>
+                ))}
+                <SubmitButton variant="secondary">{t('queues.columnsSave')}</SubmitButton>
+              </form>
+            </details>
+            {canExport && (
+              <a href={`/${locale}${href({ page: 1 }).replace('/agent/queues?', '/agent/queues/export?')}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-queue-export="">
+                {t('queues.exportCsv')}
+              </a>
+            )}
+          </div>
           <details className="rounded-control border border-border bg-card p-3">
             <summary className="cursor-pointer text-sm font-medium">{t('queues.saveTitle')}</summary>
             <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
@@ -385,6 +422,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               </SubmitButton>
             </form>
           </details>
+          </div>
         }
         preview={
           openNumber !== null ? (
@@ -396,7 +434,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
       >
         <KeysPending>
           <Suspense key={listKey} fallback={<QueueRowsSkeleton label={c('loading')} headers={columns.map((column) => (column === 'select' ? '' : header[column]))} />}>
-            <QueueList staff={staff} location={location} list={list} openNumber={openNumber} canWrite={canWrite} header={header} searching={searching} reset={reset} />
+            <QueueList staff={staff} location={location} list={list} openNumber={openNumber} canWrite={canWrite} header={header} searching={searching} reset={reset} hidden={view.hidden} />
           </Suspense>
         </KeysPending>
       </ListPage>
@@ -451,6 +489,7 @@ async function QueueList({
   header,
   searching,
   reset,
+  hidden,
 }: {
   staff: StaffContext;
   location: Location;
@@ -460,6 +499,7 @@ async function QueueList({
   header: Record<QueueColumn, string>;
   searching: boolean;
   reset: string;
+  hidden: readonly string[];
 }) {
   const t = await getTranslations('agent');
   const c = await getTranslations('common');
@@ -473,7 +513,7 @@ async function QueueList({
     const label = slaLabelKey(minutesLeft, overdue, clock);
     return t(`queues.sla.${label.key}`, { value: label.value });
   };
-  const columns = queueColumns({ canWrite, compact: openNumber !== null });
+  const columns = queueColumns({ canWrite, compact: openNumber !== null, hidden });
   const summary = queueSummary(list.items);
   const soon = slaSoon(list.items);
   const statusCounts = list.statusCounts;

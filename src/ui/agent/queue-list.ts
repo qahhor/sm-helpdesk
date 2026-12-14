@@ -9,11 +9,14 @@ export type QueueColumn = 'select' | 'priority' | 'number' | 'title' | 'status' 
 /**
  * Состав колонок. Пустой колонки предпросмотра больше нет: предпросмотр стоит рядом только когда строка выбрана, и
  * тогда таблица компактная (номер, тема, приоритет, статус, срок). Флажок выбора только у тех, кто пишет (не product).
+ * hidden: столбцы, которые сотрудник скрыл в меню "Столбцы".
  */
-export function queueColumns({ canWrite, compact }: { canWrite: boolean; compact: boolean }): QueueColumn[] {
-  const columns: QueueColumn[] = compact
+export function queueColumns({ canWrite, compact, hidden = [] }: { canWrite: boolean; compact: boolean; hidden?: readonly string[] }): QueueColumn[] {
+  const all: QueueColumn[] = compact
     ? ['priority', 'number', 'title', 'status', 'sla']
     : ['priority', 'number', 'title', 'status', 'sla', 'assignee'];
+  // Скрытые сотрудником столбцы (MR12, решение 0509): номер и тема в перечне скрываемых не бывают.
+  const columns = all.filter((column) => !hidden.includes(column));
   return canWrite ? ['select', ...columns] : columns;
 }
 

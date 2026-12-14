@@ -217,6 +217,8 @@ export const AUDIT_ACTIONS = [
   'devtask.status_changed',
   // Показатели (веха M8): выгрузка CSV и заметка руководителя о разборе низкой оценки.
   'metrics.exported',
+  // Выгрузка очереди в CSV (MR12, решение 0509).
+  'queue.exported',
   'ticket.csat_reviewed',
   // Опрос NPS (план SQ1, решение 0421): заметка о разборе ответа критика.
   'nps.reviewed',
@@ -465,7 +467,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export const AUDIT_OBJECT_TYPES = [
   'staff', 'server', 'membership', 'invitation', 'user', 'session', 'organization', 'sender', 'retention', 'setting',
   'ticket', 'attachment', 'module', 'sla_policy', 'business_calendar', 'playbook', 'reply_template', 'tag', 'rule',
-  'webhook', 'webhook_secret', 'macro', 'dev_task', 'metrics', 'ops_backup', 'outbox', 'search', 'audit_log',
+  'webhook', 'webhook_secret', 'macro', 'dev_task', 'metrics', 'queue', 'ops_backup', 'outbox', 'search', 'audit_log',
   'channel_account', 'channel_secret', 'channel_thread', 'call',
   'agent_token', 'agent_report', 'candidate', 'code_analysis', 'code_entry', 'code_module_note', 'code_scan',
   'solution', 'solution_file', 'article', 'kb_space', 'kb_section', 'kb_tag', 'kb_template', 'kb_staff_note',
@@ -545,6 +547,8 @@ export const RATE_RULES = {
   trackerWebhookPerIp: { limit: 600, windowSec: 60 },
   /** Выгрузка показателей в CSV (веха M8, решение 16): 20 в час на сотрудника. Каждая выгрузка читает до 50 тысяч обращений. */
   metricsExportPerUser: { limit: 20, windowSec: 3600 },
+  /** Выгрузка очереди в CSV (MR12, решение 0509): 20 в час на сотрудника, до 50 тысяч строк за раз. */
+  queueExportPerUser: { limit: 20, windowSec: 3600 },
   /** Поиск установки и обновление снимка биллинга Smartup (план INT1, решение 0433): каждый вызов идёт в Smartup. */
   billingLookupPerUser: { limit: 60, windowSec: 600 },
   /** Выгрузка журнала аудита: 10 в час на администратора (аудит удобства 06.12.2026, А6). */

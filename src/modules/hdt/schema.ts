@@ -220,6 +220,13 @@ export const savedFilters = pgTable('hdt_saved_filters', {
   ...stampColumns,
 });
 
+/** Вид очереди сотрудника (MR12, решение 0509): скрытые столбцы таблицы и выгрузки CSV. Только своя строка. */
+export const queueViews = pgTable('hdt_queue_views', {
+  ownerId: uuid('owner_id').primaryKey(),
+  hiddenColumns: text('hidden_columns').array().notNull().default(sql`'{}'`),
+  ...stampColumns,
+});
+
 export const ticketReads = pgTable('hdt_ticket_reads', {
   ticketId: uuid('ticket_id').notNull(),
   userId: uuid('user_id').notNull(),

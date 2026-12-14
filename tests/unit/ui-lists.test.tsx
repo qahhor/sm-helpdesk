@@ -94,6 +94,9 @@ test('колонки очереди: без пустой колонки пред
   expect(queueColumns({ canWrite: true, compact: false })).toEqual(['select', 'priority', 'number', 'title', 'status', 'sla', 'assignee']);
   expect(queueColumns({ canWrite: false, compact: false })).toEqual(['priority', 'number', 'title', 'status', 'sla', 'assignee']);
   expect(queueColumns({ canWrite: true, compact: true })).toEqual(['select', 'priority', 'number', 'title', 'status', 'sla']);
+  // Скрытые сотрудником столбцы (MR12, решение 0509): номер и тема остаются всегда, флажок выбора тоже.
+  expect(queueColumns({ canWrite: true, compact: false, hidden: ['assignee', 'sla'] })).toEqual(['select', 'priority', 'number', 'title', 'status']);
+  expect(queueColumns({ canWrite: false, compact: true, hidden: ['priority', 'status', 'sla', 'assignee'] })).toEqual(['number', 'title']);
 });
 
 test('строка итогов: показано, P1, срок нарушен, без исполнителя', () => {

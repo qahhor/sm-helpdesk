@@ -111,6 +111,10 @@ export function isDevelopmentRole(role: string): boolean {
 }
 /** Кто видит срез показателей по организациям и выгрузку (решение 14); ещё руководители линий любой роли. */
 export const METRICS_BREAKDOWN_ROLES = ['care', 'product', 'admin'] as const;
+
+/** Столбцы очереди, которые сотрудник может скрыть (MR12, решение 0509). Номер и тема видны всегда. */
+export const QUEUE_HIDEABLE_COLUMNS = ['priority', 'status', 'sla', 'assignee'] as const;
+export type QueueHideableColumn = (typeof QUEUE_HIDEABLE_COLUMNS)[number];
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 /**

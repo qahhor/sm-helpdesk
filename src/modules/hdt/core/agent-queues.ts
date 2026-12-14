@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { HdtError } from '../error';
 import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, type TicketSource, type TicketStatus } from '../pref';
-import { savedFilters, type SavedQuery, ticketMessages, tickets } from '../schema';
+import { queueViews, savedFilters, type SavedQuery, ticketMessages, tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import type { Tag } from '@/modules/hdr/api';
 import type { QueueKey, QueueSort } from './agent-queue-keys';
@@ -371,5 +371,18 @@ export async function thanksRowsTx(actor: StaffActor, page: number): Promise<{ n
       .orderBy(desc(ticketMessages.createdOn))
       .limit(THANKS_PAGE_SIZE + 1)
       .offset((page - 1) * THANKS_PAGE_SIZE),
+  );
+}
+
+/** Скрытые столбцы очереди сотрудника (MR12, решение 0509). Строки нет: скрытых нет. Читается только своя строка. */
+export async function queueViewTx(actor: StaffActor): Promise<string[]> {
+  const [row] = await withActor(actor, (tx) => tx.select({ hidden: queueViews.hiddenColumns }).from(queueViews).where(eq(queueViews.ownerId, actor.userId)));
+  return row?.hidden ?? [];
+}
+
+/** Сохраняет скрытые столбцы своей очереди. Вид таблицы не статус и не права: запись в журнал аудита не нужна. */
+export async function saveQueueViewTx(actor: StaffActor, hidden: string[]): Promise<void> {
+  await withActor(actor, (tx) =>
+    tx.insert(queueViews).values({ ownerId: actor.userId, hiddenColumns: hidden }).onConflictDoUpdate({ target: queueViews.ownerId, set: { hiddenColumns: hidden } }),
   );
 }

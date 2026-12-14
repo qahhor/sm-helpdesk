@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { LOCALES } from '@/i18n/locales';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { HdtError } from './error';
-import { CSAT_REASONS, IMPACTS, INTAKE_CHANNELS, MAX_SNOOZE_DAYS, PRESENCE_MODES, PRIORITIES, STAFF_RESOLUTION_TYPES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES, TRANSFER_REASONS, VISIBILITIES } from './pref';
+import { CSAT_REASONS, IMPACTS, INTAKE_CHANNELS, MAX_SNOOZE_DAYS, PRESENCE_MODES, PRIORITIES, QUEUE_HIDEABLE_COLUMNS, STAFF_RESOLUTION_TYPES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES, TRANSFER_REASONS, VISIBILITIES } from './pref';
 import { QUEUE_KEYS, QUEUE_SORTS } from './core/agent-queue-keys';
 
 // Схемы входных данных модуля hdt. Каждая точка входа разбирает свой вход схемой (ТЗ 9.4, правило 7).
@@ -189,6 +189,11 @@ export const savedFilterInput = z.object({
   // организация сохраняются вместе с отбором (план UX8, решение 4): запрос хранится как JSON, миграция не нужна.
   query: z.object({ queue: z.enum(QUEUE_KEYS), sort: z.enum(QUEUE_SORTS).optional(), q: z.string().overwrite(cleanUserText).trim().max(200).optional(), tag: optional(z.uuid()), ...queueFilterFields }),
   isShared: z.boolean().default(false),
+});
+
+/** Скрытые столбцы своей очереди (MR12, решение 0509): повторы убираются, порядок как в перечне. */
+export const queueViewInput = z.object({
+  hidden: z.array(z.enum(QUEUE_HIDEABLE_COLUMNS)).max(QUEUE_HIDEABLE_COLUMNS.length).transform((list) => QUEUE_HIDEABLE_COLUMNS.filter((column) => list.includes(column))),
 });
 
 /** Переименование своего сохранённого списка (план UX8, решение 4): только название, условия не меняются. */

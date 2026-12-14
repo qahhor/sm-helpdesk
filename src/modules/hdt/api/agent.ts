@@ -15,6 +15,8 @@ import {
   type QueueFilter,
   queueRowsTx,
   queueRowsWithCountsTx,
+  queueViewTx,
+  saveQueueViewTx,
   renameFilterTx,
   type SavedFilter,
   saveFilterTx,
@@ -30,7 +32,12 @@ import { type ChannelIcon, channelIconOf } from '../channel-icon';
 export type { ChannelIcon } from '../channel-icon';
 import { assertCanWrite, assignTx, closeOnRequestTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
 import { HdtError, isHdtError } from '../error';
-import { assignInput, closeOnRequestInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, renameFilterInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
+import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
+import { RATE_RULES } from '@/modules/hdc/pref';
+import { CSV_MAX_ROWS, type CsvValue, localMinute } from '../metrics-util';
+import { auditAsStaff } from '../core/metrics';
+import { assignInput, closeOnRequestInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, renameFilterInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput, queueViewInput } from '../input';
+import { METRICS_BREAKDOWN_ROLES, QUEUE_HIDEABLE_COLUMNS, type QueueHideableColumn } from '../pref';
 import { type AiHandoffReason, type AuthorType, CHANNEL_SOURCES, type EventKind, type Impact, INLINE_IMAGE_TYPES, type Priority, type Queue, type ScanStatus, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { workingMinutesBetween } from '../sla';
 import { parseNumber, parseSearch, rejectReasonOf } from '../util';
@@ -624,4 +631,76 @@ export async function nextInQueue(ctx: StaffContext, input: unknown): Promise<nu
   const index = rows.findIndex((row) => row.number === data.afterNumber);
   const next = index >= 0 ? rows[index + 1] : rows.find((row) => row.number !== data.afterNumber);
   return next?.number ?? null;
+}
+
+// --- Выгрузка очереди в CSV и выбор столбцов (MR12, решение 0509; правило интерфейса 5 ТЗ) ---
+
+export type QueueView = { hidden: QueueHideableColumn[] };
+
+/** Скрытые столбцы своей очереди. Чужой вид не читается: политика RLS пускает только к своей строке. */
+export async function getQueueView(ctx: StaffContext): Promise<QueueView> {
+  const stored = await queueViewTx(ctx.actor);
+  return { hidden: QUEUE_HIDEABLE_COLUMNS.filter((column) => stored.includes(column)) };
+}
+
+export async function saveQueueView(ctx: StaffContext, input: unknown): Promise<void> {
+  const data = parseInput(queueViewInput, input ?? {});
+  await saveQueueViewTx(ctx.actor, data.hidden);
+}
+
+/**
+ * Столбцы файла: ключи, заголовки на языке сотрудника подставляет обработчик адреса. Темы обращения нет (решение 16):
+ * в ней бывает текст клиента. Скрытый в очереди столбец не попадает и в файл.
+ */
+const EXPORT_QUEUE_COLUMNS = ['number', 'priority', 'status', 'sla', 'assignee', 'org', 'channel', 'line', 'created'] as const;
+export type QueueExportColumn = (typeof EXPORT_QUEUE_COLUMNS)[number];
+
+export type QueueExport = { queue: QueueKey; columns: QueueExportColumn[]; rows: CsvValue[][]; truncated: boolean };
+
+/** Выгружают те же роли, что показатели (решение 16): Customer Care, продукт, администратор и руководители линий. */
+export function canExportQueue(ctx: StaffContext): boolean {
+  return ctx?.actor?.type === 'staff' && ((METRICS_BREAKDOWN_ROLES as readonly string[]).includes(ctx.actor.staffRole) || ctx.isLead === true);
+}
+
+/**
+ * Очередь в CSV (MR12, решение 0509): те же условия и права RLS, что у экрана, все строки до CSV_MAX_ROWS (поиск по
+ * тексту до 250 лучших совпадений, как на экране). Не больше 20 выгрузок в час на сотрудника, каждая в журнале аудита.
+ * Статус, приоритет, канал и линия кодами, как в выгрузке показателей; время в часовом поясе календаря сроков.
+ */
+export async function exportQueue(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<QueueExport> {
+  if (!canExportQueue(ctx)) throw new HdtError('forbidden');
+  const data = parseInput(queueInput, input ?? {});
+  const limit = await consumeRateLimit(rateKey('queue-export:user', ctx.actor.userId), RATE_RULES.queueExportPerUser, now);
+  if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+  const hidden = (await getQueueView(ctx)).hidden as readonly string[];
+  const columns = EXPORT_QUEUE_COLUMNS.filter((column) => !hidden.includes(column));
+  const search = await searchOf(ctx, data.q);
+  const records =
+    search === 'too_short'
+      ? []
+      : await queueRowsTx(ctx.actor, { queue: data.queue, sort: data.sort, search, tagId: data.tag, filter: queueFilterOf(ctx, data), offset: 0, limit: CSV_MAX_ROWS + 1 });
+  const truncated = records.length > CSV_MAX_ROWS;
+  const page = records.slice(0, CSV_MAX_ROWS);
+  const [config, orgs, names] = await Promise.all([
+    loadSlaConfigForRequest(ctx.actor),
+    orgSummaries(ctx, [...new Set(page.map((row) => row.orgId))]),
+    namesOf(ctx.actor, [...new Set(page.map((row) => row.assigneeId).filter((id): id is string => id !== null))]),
+  ]);
+  const zone = config.calendar.timeZone;
+  const cell = (row: (typeof page)[number], column: QueueExportColumn): CsvValue => {
+    switch (column) {
+      case 'number': return row.number;
+      case 'priority': return row.priority;
+      case 'status': return row.status;
+      case 'sla': return localMinute(row.dueOn, zone);
+      case 'assignee': return row.assigneeId ? (names.get(row.assigneeId) ?? '') : '';
+      case 'org': return orgs.get(row.orgId)?.name ?? '';
+      case 'channel': return row.source;
+      case 'line': return row.queue;
+      case 'created': return localMinute(row.createdOn, zone);
+    }
+  };
+  const rows = page.map((row) => columns.map((column) => cell(row, column)));
+  await auditAsStaff(ctx.actor, { action: 'queue.exported', objectType: 'queue', diff: { queue: data.queue, rows: rows.length, truncated, filtered: Boolean(data.q || data.tag || data.priority || data.status || data.assignee || data.channel || data.org) } });
+  return { queue: data.queue, columns, rows, truncated };
 }

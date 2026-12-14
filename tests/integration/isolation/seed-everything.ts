@@ -19,6 +19,7 @@ export async function seedEverything() {
   await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true')`);
   await pools.root.query(`insert into hdr_business_calendars (code, timezone, week_hours) values ('default', 'Asia/Tashkent', '{"0": null}')`);
   await pools.root.query(`insert into hdt_saved_filters (owner_id, name, query) values ($1, 'Мои', '{"queue": "mine"}')`, [f.l1.userId]);
+  await pools.root.query(`insert into hdt_queue_views (owner_id, hidden_columns) values ($1, '{assignee}')`, [f.l1.userId]);
   await pools.root.query(`insert into hdt_ticket_reads (ticket_id, user_id, seen_on) values ($1, $2, now())`, [f.tickets.aOrg.ticketId, f.l1.userId]);
   await pools.root.query(
     `insert into hdt_ticket_line_transfers (ticket_id, from_line, to_line, reason_code, checked, needed, by_user, pickup_due_on)

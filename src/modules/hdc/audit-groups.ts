@@ -49,6 +49,8 @@ const PREFIX_GROUP: Record<string, AuditGroupKey> = {
   outbox: 'settings',
   ops: 'settings',
   metrics: 'settings',
+  // Выгрузка очереди в CSV (MR12, решение 0509): действие над списком обращений.
+  queue: 'tickets',
   audit: 'settings',
   agent: 'agents',
 };

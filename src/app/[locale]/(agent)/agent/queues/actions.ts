@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { bulkAction, deleteFilter, isHdtError, parseNumber, renameFilter, SAVED_QUERY_KEYS, saveFilter } from '@/modules/hdt/api';
+import { bulkAction, deleteFilter, isHdtError, parseNumber, QUEUE_HIDEABLE_COLUMNS, renameFilter, SAVED_QUERY_KEYS, saveFilter, saveQueueView } from '@/modules/hdt/api';
 import { isHdpError, parseProblemRef } from '@/modules/hdp/api';
 import { bulkLinkProblem } from '@/modules/hdp/api/links';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -15,7 +15,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 function back(locale: string, form: FormData, extra: string): string {
   const params = new URLSearchParams();
   for (const key of SAVED_QUERY_KEYS) if (text(form, key)) params.set(key, text(form, key));
-  return `/${locale}/agent/queues?${params.toString()}${params.size > 0 ? '&' : ''}${extra}`;
+  return `/${locale}/agent/queues?${params.toString()}${params.size > 0 && extra ? '&' : ''}${extra}`;
 }
 
 export async function saveFilterAction(form: FormData): Promise<void> {
@@ -33,6 +33,22 @@ export async function saveFilterAction(form: FormData): Promise<void> {
     redirect(back(locale, form, 'error=filter_invalid'));
   }
   redirect(back(locale, form, 'done=filter_saved'));
+}
+
+/**
+ * Скрытые столбцы своей очереди (MR12, решение 0509). Вид таблицы не статус и не права: журнал аудита не пишется.
+ * Флажок отмечен: столбец виден; не отмеченные скрываются.
+ */
+export async function saveQueueViewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const locale = await getLocale();
+  const shown = form.getAll('show').map(String);
+  try {
+    await saveQueueView(staff, { hidden: QUEUE_HIDEABLE_COLUMNS.filter((column) => !shown.includes(column)) });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+  }
+  redirect(back(locale, form, ''));
 }
 
 /** Переименовать свой список (план UX8, решение 4). Название не статус и не права: журнал аудита не пишется. */

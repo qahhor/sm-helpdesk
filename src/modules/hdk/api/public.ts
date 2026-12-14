@@ -308,18 +308,18 @@ export async function publicHome(input: { locale: Locale }): Promise<ReaderHome>
   });
 }
 
-/**
- * "Популярное" главной открытой справки (план KB1, решение 7; макет 18.9): до 6 статей для всех по положительным оценкам
- * и просмотрам за 30 дней, пока данных мало по дате публикации. Порядок считает система функцией app.kb_public_popular
- * (миграция 0306): оценки и просмотры посетителю закрыты, а система получает только идентификаторы, не текст статьи.
- * Заголовок, "коротко" и адрес читает посетитель из копий, видимых ему. Одинаково для всех посетителей, не кешируется.
- */
 /** "Часто ищут" на главной открытой справки (решение 0389 п. 29): фразы администратора на языке страницы. */
 export async function publicPopularQueries(locale: Locale): Promise<string[]> {
   if (!(LOCALES as readonly string[]).includes(locale)) throw new HdkError('invalid_input');
   return asPopularQueries(await readSetting(KB_POPULAR_QUERIES_SETTING))[locale];
 }
 
+/**
+ * "Популярное" главной открытой справки (план KB1, решение 7; макет 18.9): до 6 статей для всех по положительным оценкам
+ * и просмотрам за 30 дней, пока данных мало по дате публикации. Порядок считает система функцией app.kb_public_popular
+ * (миграция 0306): оценки и просмотры посетителю закрыты, а система получает только идентификаторы, не текст статьи.
+ * Заголовок, "коротко" и адрес читает посетитель из копий, видимых ему. Одинаково для всех посетителей, не кешируется.
+ */
 export async function publicPopular(input: { locale: Locale; site?: string }): Promise<ReaderPopularCard[]> {
   const parsed = popularInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');

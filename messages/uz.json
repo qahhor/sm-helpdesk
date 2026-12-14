@@ -1972,6 +1972,7 @@
           "macro": "Makros",
           "dev_task": "Işlab çiqiş vazifasi",
           "metrics": "Kõrsatkiçlar",
+          "queue": "Murojaatlar navbati",
           "ops_backup": "Zaxira nusxa",
           "agent_token": "AI-xodim tokeni",
           "kb_export": "Yordam eksporti",
@@ -2222,6 +2223,9 @@
           },
           "metrics": {
             "exported": "Kõrsatkiçlar CSV ga yuklab olindi"
+          },
+          "queue": {
+            "exported": "Navbat CSV ga yuklab olindi"
           },
           "solution": {
             "published": "Yeçim e'lon qilindi",
@@ -4268,6 +4272,22 @@
       "prev": "Orqaga",
       "next": "Keyingi",
       "first": "Boşiga",
+      "exportCsv": "CSV ga yuklab oliş",
+      "exportTruncated": "Faylda birinçi {count} qator: qolganini yuklab oliş uçun saralaşni toraytiring",
+      "columnsTitle": "Ustunlar",
+      "columnsHint": "Raqam va mavzu doim kõrinadi. Yaşirilgan ustun yuklab olinadigan faylga ham tuşmaydi.",
+      "columnsSave": "Qõllaş",
+      "csvColumns": {
+        "number": "Raqam",
+        "priority": "Ustuvorlik",
+        "status": "Holat",
+        "sla": "Muddat",
+        "assignee": "Ijroçi",
+        "org": "Taşkilot",
+        "channel": "Kanal",
+        "line": "Liniya",
+        "created": "Yaratilgan"
+      },
       "saveTitle": "Rõyxat sifatida saqlaş",
       "filterName": "Rõyxat nomi",
       "shareFilter": "Barça xodimlar uçun umumiy",

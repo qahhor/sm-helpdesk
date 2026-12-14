@@ -241,6 +241,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(public)/kb/a/[ref]/markdown', path: '/ru/kb/a/{publicRef}.md', who: 'guest' },
   { route: `${A}/ideas/[number]/files/[id]`, path: `/ru/agent/ideas/{idea}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/metrics/export`, path: '/ru/agent/metrics/export', who: 'admin' },
+  { route: `${A}/queues/export`, path: '/ru/agent/queues/export?queue=all', who: 'admin' },
   { route: `${A}/settings/audit/export`, path: '/ru/agent/settings/audit/export', who: 'admin' },
   { route: `${A}/solutions/[number]/files/[id]`, path: `/ru/agent/solutions/{solution}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/kb/media/[id]/file`, path: `/ru/agent/kb/media/${NO_ID}/file`, who: 'admin' },

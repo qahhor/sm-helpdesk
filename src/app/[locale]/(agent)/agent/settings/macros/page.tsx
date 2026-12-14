@@ -13,6 +13,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveMacroAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.macros.title');
@@ -52,7 +53,7 @@ export default async function MacrosSettingsPage({ searchParams }: { searchParam
             <EmptyState title={m('emptyTitle')} text={m('emptyText')} />
           </Card>
         ) : (
-          <TableFrame label={m('listLabel')}>
+          <TableFrame label={m('listLabel')} footer={await wholeListFooter(macros.length)}>
             <Table aria-label={m('listLabel')}>
               <THead>
                 <tr>

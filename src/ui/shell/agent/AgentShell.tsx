@@ -45,7 +45,7 @@ export async function AgentShell({
         group: entry.group === 'settings' ? ta('nav.settings') : ta(`nav.groups.${entry.group}`),
       }))
     : [];
-  const actionKeys = ['palette.open', 'help.open', 'reply.focus', 'note.focus', 'form.complete', 'reply.sendNext', 'ticket.take', 'ticket.snooze', 'list.next', 'list.prev', 'table.refresh'];
+  const actionKeys = ['palette.open', 'help.open', 'reply.focus', 'note.focus', 'form.complete', 'reply.sendNext', 'ticket.take', 'ticket.snooze', 'list.next', 'list.prev', 'rows.next', 'rows.prev', 'rows.toggle', 'table.refresh'];
   // Подсказки клавиш (план U2, шаг U2-4б): при обеих куках важнее __Host-, как у темы.
   const jar = await cookies();
   const keyHints = keyHintsOn(jar.get(keyHintsCookieName(true))?.value ?? jar.get(KEY_HINTS_COOKIE)?.value);

@@ -12,6 +12,9 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { TableFrame } from '@/ui/components/DataTable';
+import { wholeListFooter } from '@/ui/components/list-footer';
+import { cn } from '@/ui/cn';
 import { settingsNav } from '../sections';
 import { changeStaffRoleAction, resendInvitationAction, resetStaffAction, revokeInvitationAction, setMaxLiveChatsAction, setStaffStateAction } from './actions';
 import { listAvailability, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '@/modules/hdt/api/availability';
@@ -22,7 +25,7 @@ import { Select } from '@/ui/components/select';
 import { Input } from '@/ui/components/input';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
+const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground laptop:h-row laptop:text-sm laptop:font-semibold laptop:whitespace-nowrap';
 const recordRow = 'grid min-w-0 gap-2 border-b border-border p-4 last:border-b-0 laptop:table-row laptop:h-row';
 function RecordCell({ label, children }: { label?: string; children: ReactNode }) {
   return (
@@ -309,10 +312,12 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
           </div>
         </CollapsibleSection>
 
-        <Card className="relative min-w-0 overflow-x-auto">
-          <table role="table" className="block w-full text-sm laptop:table">
-            <thead role="rowgroup" className="sr-only laptop:not-sr-only">
-              <tr role="row" className="border-b border-border">
+        {/* Список сотрудников по холсту (Н2; план U2, шаг U2-12г; решение 0389, пункт 23): от 1024 px таблица набора
+            DataTable, имя открывает карточку сотрудника, подвал "Показано" с клавишами строк; до 1024 px карточки. */}
+        <TableFrame label={ts('title')} footer={await wholeListFooter(rows.length)}>
+          <table role="table" data-staff-table="" className="block w-full text-sm laptop:table">
+            <thead role="rowgroup" className="sr-only laptop:not-sr-only laptop:border-b laptop:border-border laptop:bg-card-soft">
+              <tr role="row">
                 <th role="columnheader" scope="col" className={head}>{ts('columns.name')}</th>
                 <th role="columnheader" scope="col" className={head}>{ts('columns.email')}</th>
                 <th role="columnheader" scope="col" className={head}>{ts('columns.role')}</th>
@@ -325,9 +330,15 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
             </thead>
             <tbody role="rowgroup" className="block laptop:table-row-group">
               {rows.map((row) => (
-                <tr role="row" key={row.userId} className={recordRow}>
+                <tr role="row" key={row.userId} data-staff={row.userId} className={cn(recordRow, row.userId === selected?.userId ? 'bg-selected' : 'laptop:hover:bg-accent')}>
                   <RecordCell label={ts('columns.name')}>
-                    <span className="font-medium">{row.name}</span>
+                    {row.isSelf ? (
+                      <span className="font-medium">{row.name}</span>
+                    ) : (
+                      <Link href={`/agent/settings/staff?user=${row.userId}`} data-row-link="" className="font-semibold text-link underline-offset-2 hover:underline">
+                        {row.name}
+                      </Link>
+                    )}
                     {row.isSelf && <span className="ms-2 text-xs font-normal text-secondary-foreground">{ts('self')}</span>}
                   </RecordCell>
                   <RecordCell label={ts('columns.email')}>{row.email}</RecordCell>
@@ -346,7 +357,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
               ))}
             </tbody>
           </table>
-        </Card>
+        </TableFrame>
 
         <Card className="relative min-w-0 overflow-x-auto">
           <CardHeader>

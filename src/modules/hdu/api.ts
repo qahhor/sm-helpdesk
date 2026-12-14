@@ -35,6 +35,7 @@ export {
   type OrgRow,
   otherOrganizationActors,
   searchOrganizations,
+  ORG_PAGE_SIZE,
   setOrgAiProcessing,
   setOrgChat,
   setOrgSmartup,

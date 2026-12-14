@@ -4,6 +4,7 @@ import { AVAILABILITY_STATUSES } from '@/modules/hdt/api/availability';
 import { chatsBoard, type LiveChatItem } from '@/modules/hdt/api/chats-board';
 import { requireStaffActor } from '@/modules/hdu/api';
 
+import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
@@ -89,7 +90,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
         }
         empty={rows.length === 0 ? <EmptyState title={t('emptyTitle')} text={view === 'all' ? t('empty.all') : t(`empty.${view}`)} /> : undefined}
       >
-        <TableFrame label={t('caption')}>
+        <TableFrame label={t('caption')} footer={await wholeListFooter(rows.length)}>
           <Table data-chats-table="">
             <caption className="sr-only">{t('caption')}</caption>
             <THead>

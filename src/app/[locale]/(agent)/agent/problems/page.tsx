@@ -10,6 +10,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -167,7 +168,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
         ) : undefined
       }
     >
-      <TableFrame label={s('title')}>
+      <TableFrame label={s('title')} footer={await wholeListFooter(rows.length)}>
         <Table aria-label={s('title')} data-testid="agent-problems">
           <THead>
             <tr>

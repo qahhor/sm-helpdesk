@@ -14,6 +14,7 @@ import { settingsNav } from '../sections';
 import { moveRuleAction, setRuleEnabledAction } from './actions';
 import { BuiltinRules } from './BuiltinRules';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
@@ -60,7 +61,7 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
             <EmptyState title={r('emptyTitle')} text={r('emptyText')} />
           </Card>
         ) : (
-          <TableFrame label={r('listLabel')}>
+          <TableFrame label={r('listLabel')} footer={await wholeListFooter(rules.length)}>
             <Table aria-label={r('listLabel')}>
               <THead>
                 <tr>

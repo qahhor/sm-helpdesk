@@ -8,6 +8,7 @@ import { type KbLanguageState, listKbArticles, visibleSections } from '@/modules
 import { listTags } from '@/modules/hdk/api/tags';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
+import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
@@ -152,7 +153,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
       }
     >
       {bulk && rows.length > 0 && <BulkBar formId={BULK_FORM} labels={bulk.labels} spaces={bulk.spaces} staff={directory.map((person) => ({ userId: person.userId, name: person.name }))} tags={bulk.tags} />}
-      <TableFrame label={l('listLabel')}>
+      <TableFrame label={l('listLabel')} footer={await wholeListFooter(rows.length, { select: Boolean(bulk) })}>
         <Table aria-label={l('listLabel')} data-testid="kb-list">
           <THead>
             <tr>

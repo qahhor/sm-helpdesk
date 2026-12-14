@@ -11,6 +11,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
+import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.webhooks.title');
@@ -49,7 +50,7 @@ export default async function WebhooksSettingsPage({ searchParams }: { searchPar
             <EmptyState title={w('emptyTitle')} text={w('emptyText')} />
           </Card>
         ) : (
-          <TableFrame label={w('listLabel')}>
+          <TableFrame label={w('listLabel')} footer={await wholeListFooter(endpoints.length)}>
             <Table aria-label={w('listLabel')}>
               <THead>
                 <tr>

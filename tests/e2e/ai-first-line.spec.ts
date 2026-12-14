@@ -192,6 +192,14 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await expect(block.getByText('Исходный текст обращения')).toBeVisible();
   // Найденные решения с оценкой (FR-AI-13).
   await expect(block.getByText(`Заказ ${word} не сохраняется, разбор: нет остатка на складе`)).toBeVisible();
+  // "Ход ответа Теза" (GAP1 CR-5, решение 0522): свёрнутая шкала вызовов из журнала, без текста запроса и ответа.
+  const trace = block.locator('[data-ai-trace]');
+  await trace.locator('summary').click();
+  await expect(trace.locator('[data-ai-trace-step="first_line"]')).toContainText('Ответ первой линии');
+  await expect(trace.locator('[data-ai-trace-step="first_line"]')).toContainText('ответил клиенту');
+  await expect(trace.locator('[data-ai-trace-step="first_line"] [data-ai-trace-found]')).toContainText('нашёл');
+  await expect(trace.locator('[data-ai-trace-total]')).toContainText('Вызовов:');
+  await expect(trace).not.toContainText('Hisobot ochilmayapti');
   expect((await new AxeBuilder({ page: agent }).include('[data-testid="ai-block"]').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   // Без нажатия заголовок не меняется (FR-TRI-02).
   const title = async () => (await dbRows<{ title: string }>(`select title from hdt_tickets where number = $1`, [number]))[0]?.title;
@@ -224,6 +232,7 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await expect(translation).toContainText('Hisobot ochilmayapti');
   await page.reload();
   await expect(page.getByText('Машинный перевод')).toHaveCount(0);
+  await expect(page.getByText('Ход ответа Теза')).toHaveCount(0);
   await agent.setViewportSize({ width: 640, height: 400 });
   await agent.reload();
   await expect(agent.getByTestId('ai-block')).toBeVisible();

@@ -4874,7 +4874,31 @@
         "checkPriority": "Ustuvorlikni tekşiring: muammo mijoz kõrsatganidan jiddiyroqqa õxşaydi",
         "titleNow": "Hozir",
         "titleProposed": "Taklif",
-        "acceptAllHint": "Sarlavha alohida qabul qilinadi: uni mijoz kõradi."
+        "acceptAllHint": "Sarlavha alohida qabul qilinadi: uni mijoz kõradi.",
+        "trace": {
+          "title": "Tez qanday javob berdi",
+          "note": "Jurnal har bir model çaqiruvining natijasini sõrov va javob matnisiz saqlaydi.",
+          "total": "Çaqiruvlar: {count}, vaqt {seconds} s, narx {cost}",
+          "more": "Birinçi {count} ta çaqiruv kõrsatilgan",
+          "confidence": "işonç {value}",
+          "found": "topdi",
+          "latency": "{seconds} s",
+          "error": "xato {code}",
+          "flagged": "notõğri deb belgilangan",
+          "outcomes": {
+            "ok": "javob qabul qilindi",
+            "invalid_response": "javob tekşiruvdan õtmadi",
+            "failed": "nosozlik",
+            "limited": "xarajat çegarasi",
+            "repeated": "takror, çaqiruvsiz"
+          },
+          "decisions": {
+            "answer": "mijozga javob berdi",
+            "clarify": "savolni aniqladi",
+            "handoff": "xodimga õtkazdi",
+            "skipped": "õtkazib yubordi"
+          }
+        }
       },
       "aiReasons": {
         "customer_request": "mijoz xodimni sõradi",

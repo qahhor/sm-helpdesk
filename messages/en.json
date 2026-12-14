@@ -4735,6 +4735,10 @@
           "fromSolution": "Reply from solution",
           "keys": "Arrows select, Enter inserts the link",
           "close": "Close"
+        },
+        "size": {
+          "expand": "Expand field",
+          "collapse": "Collapse field"
         }
       },
       "transfer": {

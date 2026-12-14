@@ -584,6 +584,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                     close: t('ticket.composer.confirm.close'),
                   },
                   keyNote: t('ticket.composer.keyNote'),
+                  size: { expand: t('ticket.composer.size.expand'), collapse: t('ticket.composer.size.collapse') },
                   more: t('ticket.composer.more'),
                   errors: Object.fromEntries(
                     ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),

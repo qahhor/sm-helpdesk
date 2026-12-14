@@ -4735,6 +4735,10 @@
           "fromSolution": "Yeçimdan javob",
           "keys": "Strelkalar tanlaydi, Enter havolani qõyadi",
           "close": "Yopiş"
+        },
+        "size": {
+          "expand": "Maydonni kengaytiriş",
+          "collapse": "Maydonni yiğiş"
         }
       },
       "transfer": {

@@ -58,7 +58,42 @@ export type ComposerLabels = {
   templates: { open: string; list: string; empty: string; fallback: string };
   /** Выбор канала ответа (веха C0, 19.14): подпись, "только портал", "портал: всегда". */
   channel: { field: string; portalOnly: string; portalAlways: string };
+  /** Высота поля на компьютере (CR-21, решение 0527): "Развернуть поле" и "Свернуть поле". */
+  size: { expand: string; collapse: string };
 };
+
+// Высота поля ответа (CR-21 разбора Crisp, решение 0527): по умолчанию поле растёт по тексту до предела и дальше
+// прокручивается, развёрнутое поле высокое с первой строки. Выбор помнит браузер сотрудника, не сервер: это вид, а не
+// данные. Только от 1024 px: на телефоне поле прилипает к низу экрана и должно оставаться невысоким (CMP1-2).
+const TALL_KEY = 'hub.composer.tall';
+const TALL_EVENT = 'hub:composer-tall';
+
+function subscribeTall(onChange: () => void): () => void {
+  window.addEventListener(TALL_EVENT, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(TALL_EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
+function readTall(): boolean {
+  try {
+    return window.localStorage.getItem(TALL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function storeTall(value: boolean): void {
+  try {
+    if (value) window.localStorage.setItem(TALL_KEY, '1');
+    else window.localStorage.removeItem(TALL_KEY);
+  } catch {
+    // Хранилище браузера закрыто: поле остаётся обычной высоты.
+  }
+  window.dispatchEvent(new Event(TALL_EVENT));
+}
 
 /** Канал ответа (CH-11): диалог канала, подпись и причина недоступности. */
 export type ComposerChannel = { threadId: string; label: string; available: boolean; reason: string | null; note?: string | null };
@@ -114,6 +149,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Ниже 1024 px поле ответа прилипает к низу экрана: файлы, канал и "ждём клиента" свёрнуты под кнопкой (CMP1-2).
   const [more, setMore] = useState(false);
+  const tall = useSyncExternalStore(subscribeTall, readTall, () => false);
   const confirmed = useRef(false);
   const submitter = useRef<HTMLElement | null>(null);
   // "/" в начале слова открывает шаблоны (UX-A-05): откуда начинается код и что набрано.
@@ -363,7 +399,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           }
         }}
         onBlur={() => setSlash(null)}
-        className="min-h-24 bg-card"
+        className={cn('min-h-24 bg-card', tall ? 'laptop:min-h-96' : 'laptop:max-h-72 laptop:overflow-y-auto')}
+        data-tall={tall ? '' : undefined}
         aria-describedby={internal ? 'composer-note-hint' : undefined}
         aria-activedescendant={slash && found[active] ? `composer-templates-${found[active].shortcut}` : undefined}
       />
@@ -386,6 +423,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {articles.labels.open}
           </Button>
         )}
+        <Button type="button" variant="ghost" size="small" className="ms-auto max-laptop:hidden" aria-pressed={tall} aria-controls="composer-body" onClick={() => storeTall(!tall)} data-composer-size="">
+          {tall ? labels.size.collapse : labels.size.expand}
+        </Button>
         <Button type="button" variant="secondary" size="small" className="laptop:hidden" aria-expanded={more} aria-controls="composer-extras" onClick={() => setMore((open) => !open)} data-composer-more="">
           {labels.more}
         </Button>

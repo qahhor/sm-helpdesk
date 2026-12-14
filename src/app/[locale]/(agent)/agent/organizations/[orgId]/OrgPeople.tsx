@@ -61,11 +61,11 @@ export async function OrgPeople({
             <FormField name="email" label={t('orgs.inviteEmail')} type="email" autoComplete="off" maxLength={254} required className="min-w-64 flex-1" />
             <fieldset className="flex items-center gap-4">
               <legend className="sr-only">{t('orgs.role')}</legend>
-              <label className="inline-flex items-center gap-2 text-sm">
+              <label className="inline-flex min-h-11 items-center gap-2 text-sm">
                 <input type="radio" name="role" value="client_user" defaultChecked className="size-4 accent-primary" />
                 {t('orgs.roles.client_user')}
               </label>
-              <label className="inline-flex items-center gap-2 text-sm">
+              <label className="inline-flex min-h-11 items-center gap-2 text-sm">
                 <input type="radio" name="role" value="client_admin" className="size-4 accent-primary" />
                 {t('orgs.roles.client_admin')}
               </label>

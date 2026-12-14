@@ -44,6 +44,31 @@ export async function loadClientAccess(userId: string): Promise<ClientAccess> {
 }
 
 /**
+ * Есть ли у пользователя членство, которое закрыто только отключением сервера Smartup его организации: членство и
+ * организация действующие, сервер отключён (ТЗ 14.7, решение 0560). Для понятной причины на экране "нет организации".
+ */
+export async function hasDisabledServerMembership(userId: string): Promise<boolean> {
+  return withIdentity(SYSTEM, async (tx) => {
+    const rows = await tx
+      .select({ orgId: memberships.orgId })
+      .from(memberships)
+      .innerJoin(organizations, eq(organizations.orgId, memberships.orgId))
+      .innerJoin(servers, eq(servers.serverId, organizations.serverId))
+      .where(
+        and(
+          eq(memberships.userId, userId),
+          eq(memberships.state, 'active'),
+          sql`${memberships.source} not in ('guest', 'channel')`,
+          eq(organizations.state, 'active'),
+          eq(servers.state, 'passive'),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  });
+}
+
+/**
  * Записывает активную организацию сессии. remember: она же становится организацией последнего входа
  * пользователя, с неё начнётся следующая сессия. Членство проверяет вызывающий слой.
  */

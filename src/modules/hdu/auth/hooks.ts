@@ -1,4 +1,5 @@
 import 'server-only';
+import { logEvent } from '@/lib/log';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { clientIp, writeAudit } from '@/modules/hdc/api';
 import { withIdentity } from '@/db/with-identity';
@@ -108,7 +109,7 @@ export function createSessionHooks(
           }
           await noteSignIn(session.userId, clientMethod(ctx), ip);
         } catch (error) {
-          console.error('Журнал аудита: вход клиента не записан', error instanceof Error ? error.message : '');
+          logEvent('error', 'identity.sign_in_audit_failed', { error });
         }
       },
       /** Кто и каким путём может получить сессию. Возврат false отменяет создание сессии. */

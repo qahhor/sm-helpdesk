@@ -18,10 +18,12 @@ const inviteInput = z.object({
 });
 const resetInput = z.object({ email: emailInput });
 
-/** Сотрудников заводит и сбрасывает администратор портала либо команда консоли (актор system). */
-function assertCanManageStaff(actor: SystemActor | StaffActor): void {
-  const allowed = actor.type === 'system' || (actor.type === 'staff' && actor.staffRole === 'admin');
-  if (!allowed) throw new HduError('forbidden');
+/**
+ * Эти функции только для команды консоли (актор system). Администратор на странице работает через staff-manage.ts:
+ * там свежий вход и запрет сбросить себя (план HDU1, К2; решение 0019).
+ */
+function assertSystem(actor: SystemActor): void {
+  if (actor?.type !== 'system') throw new HduError('forbidden');
 }
 
 /**
@@ -29,11 +31,11 @@ function assertCanManageStaff(actor: SystemActor | StaffActor): void {
  * через консоль и журнал пароль не проходит (решение 0015). Возвращает токен ссылки, в базе лежит его хеш.
  */
 export async function inviteStaff(
-  actor: SystemActor | StaffActor,
+  actor: SystemActor,
   input: unknown,
   ip: string | null = null,
 ): Promise<{ token: string; expiresOn: Date }> {
-  assertCanManageStaff(actor);
+  assertSystem(actor);
   const data = parseInput(inviteInput, input);
   return createStaffInvitation(actor, data, { ip });
 }
@@ -43,11 +45,11 @@ export async function inviteStaff(
  * сотрудник получает новую ссылку. Так восстанавливается доступ при потере телефона с кодами.
  */
 export async function resetStaff(
-  actor: SystemActor | StaffActor,
+  actor: SystemActor,
   input: unknown,
   ip: string | null = null,
 ): Promise<{ token: string; expiresOn: Date }> {
-  assertCanManageStaff(actor);
+  assertSystem(actor);
   const { email } = parseInput(resetInput, input);
   const target = await findStaffByEmail(email);
   if (!target || target.role === 'agent_bot') throw new HduError('not_found');
@@ -63,11 +65,16 @@ export async function resetStaff(
  * администратор (политики RLS), поэтому консоль действует от его имени, и журнал аудита называет его.
  */
 export async function adminActorByEmail(actor: SystemActor, email: unknown): Promise<StaffActor> {
-  if (actor.type !== 'system') throw new HduError('forbidden');
+  return (await activeAdminByEmail(actor, email)).actor;
+}
+
+/** Действующий администратор по адресу: одно чтение для актора и контекста консоли. */
+async function activeAdminByEmail(actor: SystemActor, email: unknown): Promise<{ actor: StaffActor; name: string; email: string }> {
+  assertSystem(actor);
   const { email: address } = parseInput(resetInput, { email });
   const found = await findStaffByEmail(address);
   if (!found || found.state !== 'active' || found.role !== 'admin') throw new HduError('not_found');
-  return { type: 'staff', userId: found.userId, staffRole: 'admin' };
+  return { actor: { type: 'staff', userId: found.userId, staffRole: 'admin' }, name: found.name, email: address };
 }
 
 /**
@@ -76,7 +83,6 @@ export async function adminActorByEmail(actor: SystemActor, email: unknown): Pro
  * сейчас. Журнал аудита называет администратора с этим адресом.
  */
 export async function adminContextByEmail(actor: SystemActor, email: unknown): Promise<StaffContext> {
-  const admin = await adminActorByEmail(actor, email);
-  const found = await findStaffByEmail(parseInput(resetInput, { email }).email);
-  return { actor: admin, user: { id: admin.userId, name: found?.name ?? '', email: parseInput(resetInput, { email }).email }, isLead: false, freshAuthAt: new Date() };
+  const admin = await activeAdminByEmail(actor, email);
+  return { actor: admin.actor, user: { id: admin.actor.userId, name: admin.name, email: admin.email }, isLead: false, freshAuthAt: new Date() };
 }

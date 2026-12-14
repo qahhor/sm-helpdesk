@@ -28,6 +28,7 @@ export {
   addOrgDomain,
   type ClientContext,
   getOrganization,
+  isBlockedByDisabledServer,
   listMyOrganizations,
   listOrgDomains,
   removeOrgDomain,
@@ -137,7 +138,7 @@ export {
 export { HduError, type HduErrorCode, isHduError } from './error';
 export { needsPolicyNotice, safeReturnPath } from './util';
 // Имена людей для других модулей (обращения): только те, кого актор вправе видеть.
-export { namesOf } from './core/members';
+export { namesOf } from './api/members';
 export { exportAuditNamed, listAuditNamed, type NamedAuditRow } from './api/audit-view';
 export { BILLING_SYNC_BATCH, linkOrgBilling, type OrgBillingSnapshot, type OrgBillingView, orgBillingView, refreshOrgBilling, searchBillingInstances, syncOrgBilling, unlinkOrgBilling } from './api/billing';
 export { type OrgClientTasks, orgClientTasks } from './api/client-tasks';

@@ -13,7 +13,8 @@ test('адрес посетителя берётся из первого зна�
 
 test('пределы частоты взяты из раздела 14.5 ТЗ', () => {
   expect(RATE_RULES.loginLinkPerAddress).toEqual({ limit: 5, windowSec: 3600 });
-  expect(RATE_RULES.loginLinkPerIp).toEqual({ limit: 20, windowSec: 3600 });
+  // 200 в час на IP: офис или мобильный оператор дают одному адресу много людей (решение 0560).
+  expect(RATE_RULES.loginLinkPerIp).toEqual({ limit: 200, windowSec: 3600 });
   expect(RATE_RULES.staffLoginPerAccount).toEqual({ limit: 10, windowSec: 900 });
 });
 

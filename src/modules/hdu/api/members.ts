@@ -2,7 +2,8 @@ import 'server-only';
 import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '@/db/client';
-import { changeMemberRoleTx, changeMemberState, findOrgMember, findVerifiedEmails, type MemberKey, pageOrgMembers } from '../core/members';
+import type { Actor } from '@/db/with-actor';
+import { changeMemberRoleTx, changeMemberState, findOrgMember, findVerifiedEmails, type MemberKey, namesOf as namesOfCore, pageOrgMembers } from '../core/members';
 import { HduError } from '../error';
 import { parseInput, uuidInput } from '../input';
 import { CLIENT_ROLES, type ClientRole, ORG_MANAGER_ROLES, type MembershipSource, RECORD_STATES, type RecordState, SERVICE_ORG_ID } from '../pref';
@@ -11,6 +12,20 @@ import { manageScope, type OrgScope, requireHumanStaff } from './scope';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
 
 // Участники организации: список и отключение (FR-ID-13, пункт 12 таблицы решений M1, решение 0014).
+
+/** Сколько разных пользователей принимает namesOf за вызов. */
+export const NAMES_MAX = 5000;
+const namesInput = z.array(uuidInput).max(NAMES_MAX);
+
+/**
+ * Имена пользователей по идентификаторам глазами актора (раздел 10.3): чужих представление не отдаёт. Вход
+ * проверяется схемой (план HDU1, К1): не uuid или больше NAMES_MAX разных идентификаторов дают invalid_input, а не
+ * ошибку базы. Повторы допускаются и схлопываются.
+ */
+export async function namesOf(actor: Actor, userIds: readonly unknown[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  return namesOfCore(actor, parseInput(namesInput, [...new Set(userIds)]));
+}
 
 export type MemberView = { userId: string; name: string; role: ClientRole; source: MembershipSource; state: RecordState; isSelf: boolean };
 

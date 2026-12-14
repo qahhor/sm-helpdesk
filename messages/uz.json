@@ -142,10 +142,7 @@
       "intro": "Kiriş amalga oşirilgan qurilmalar. Agar qurilma sizga notaniş bõlsa, uning seansini yakunlang.",
       "device": "{browser}, {os}",
       "current": "Şu qurilma",
-      "ip": "IP manzil",
       "unknownIp": "noma'lum",
-      "signedIn": "Kiriş",
-      "lastSeen": "Sõnggi amal",
       "revoke": "Yakunlaş",
       "done": "Seans yakunlandi.",
       "notFound": "Seans allaqaçon yakunlangan.",
@@ -165,6 +162,18 @@
         "other": "boşqa tizim"
       },
       "revokeOthers": "Boşqa barça seanslarni yakunlaş",
+      "ipLine": "IP manzil: {ip}",
+      "timeLine": "Kiriş: {signedIn}. Oxirgi harakat: {lastSeen}.",
+      "signOut": "Çiqiş",
+      "revokeLabel": "Sessiyani yakunlaş: {device}",
+      "signOutLabel": "Bu qurilmada çiqiş: {device}",
+      "confirmOthers": {
+        "title": "Boşqa barça sessiyalar yakunlansinmi?",
+        "text": "Boşqa qurilmalarda qayta kiriş kerak bõladi. Bu qurilma tizimda qoladi.",
+        "confirm": "Boşqa sessiyalarni yakunlaş",
+        "cancel": "Bekor qiliş",
+        "close": "Yopiş"
+      },
       "othersDone": "Boşqa barça seanslar yakunlandi.",
       "hiddenNote": "Sõnggi seanslar kõrsatilgan. Yana {count} ta seans quyidagi tugma bilan boşqalari bilan birga yakunlanadi.",
       "stale": "Seanslarni yakunlaş uçun bu siz ekaningizni tasdiqlang: qaytadan kiring va takrorlang. Tasdiq 15 daqiqa amal qiladi."
@@ -814,7 +823,11 @@
         "accepted": "Qabul qilindi",
         "revoked": "Bekor qilindi",
         "expired": "Muddati õtdi",
-        "revoke": "Bekor qiliş"
+        "revoke": "Bekor qiliş",
+        "confirmTitle": "{email} uçun taklif bekor qilinsinmi?",
+        "confirmText": "Xatdagi havola işlamay qoladi. Qayta taklif qiliş mumkin.",
+        "confirm": "Taklifni bekor qiliş",
+        "close": "Yopiş"
       },
       "done": {
         "invited": "Taklif poçtaga yuborilmoqda. Havola 7 kun amal qiladi. Xat kelmasa, qayta taklif qiling.",
@@ -824,6 +837,8 @@
       },
       "errors": {
         "already_member": "Bu odam allaqaçon taşkilot a'zosi.",
+        "member_disabled": "Bu odam taşkilotda õçirilgan. Uni a'zolar rõyxatida yoqing.",
+        "email_taken": "Bu manzil Smartup xodimiga tegişli. Boşqa manzilni taklif qiling.",
         "invalid_input": "Email manzili va rolni tekşiring.",
         "rate_limited": "Takliflar juda kõp. Bir soatdan keyin urinib kõring.",
         "forbidden": "Bu amal sizga mavjud emas.",
@@ -1347,6 +1362,9 @@
         "not_found": "Yozuv topilmadi. Sahifani yangilang.",
         "invalid_input": "Kiritilgan ma'lumotlarni tekşiring.",
         "already_member": "Bu odam allaqaçon taşkilot a'zosi.",
+        "member_disabled": "Bu odam taşkilotda õçirilgan. Uni a'zolar rõyxatida yoqing.",
+        "email_taken": "Bu manzil Smartup xodimiga tegişli. Boşqa manzilni taklif qiling.",
+        "staff_account": "Bu xodim hisobi. U şaxssizlantirilmaydi: \"Xodimlar\" bõlimida kirişni tiklang yoki xodimni bloklang.",
         "rate_limited": "Bu taşkilotga takliflar juda kõp. Bir soatdan keyin urinib kõring.",
         "phone_taken": "Bu raqam boşqa foydalanuvçiga yozilgan.",
         "phone_invalid": "Telefon raqami: 5 dan 20 gaça raqam, masalan +998 90 123 45 67."
@@ -1424,7 +1442,7 @@
       "anonymize": {
         "button": "Şaxssizlantiriş",
         "confirmTitle": "Hisob şaxssizlantirilsinmi: {name}?",
-        "confirmText": "Ism va poçta manzili şaxssiz qiymatlar bilan almaştiriladi, kiriş yopiladi, kanal boğlanişlari õçiriladi. Murojaat matnlari taşkilotda qoladi. Buni bekor qilib bõlmaydi.",
+        "confirmText": "Ism va poçta manzili şaxssiz qiymatlar bilan almaştiriladi, kiriş yopiladi, kanal boğlanişlari õçiriladi. Murojaat matnlari taşkilotda qoladi. Buni bekor qilib bõlmaydi. Smartup orqali qayta kirsa, odam yangi hisob sifatida qayta paydo bõladi.",
         "confirm": "Hisobni şaxssizlantiriş"
       },
       "memberSearch": "A'zoni qidiriş",
@@ -1708,7 +1726,7 @@
         "disable": "Õçirib qõyiş",
         "enable": "Yoqiş",
         "confirmTitle": "{name} serverini õçirib qõyasizmi?",
-        "confirmText": "Server qayta yoqilmagunça bu server mijozlari portalga kira olmaydi. Oçiq sessiyalar işlaşda davom etadi.",
+        "confirmText": "Bu server mijozlari portalga kirişni darhol yõqotadi: oçiq sessiyalar ham, havola va bot orqali kiriş ham. Server qayta yoqilganda kiriş qaytadi.",
         "confirm": "Ha, õçirib qõyiş",
         "cancel": "Bekor qiliş",
         "done": {
@@ -1866,9 +1884,11 @@
           "invitationRevoked": "Taklif bekor qilindi, xatdagi havola endi işlamaydi",
           "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi",
           "secondFactorOn": "Ikkinçi omil yoqildi. Kodsiz xodimlar çiqdi.",
-          "secondFactorOff": "Ikkinçi omil õçirildi"
+          "secondFactorOff": "Ikkinçi omil õçirildi",
+          "invitedNoMail": "Xodim taklif qilindi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
+          "resetNoMail": "Kiriş tiklandi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
+          "invitationResentNoMail": "Yangi taklif yaratildi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}"
         },
-        "noMail": "Portal poçtasi ulanmagan, xat yuborilmadi. Havolani konsol buyruği bilan bering: {command}",
         "errors": {
           "invalid_input": "Maydonlarni tekşiring: manzil, ism va rol.",
           "stale_session": "Bu amal uçun 15 daqiqadan eski bõlmagan kiriş kerak.",
@@ -1876,6 +1896,7 @@
           "last_admin": "Bunday qilib bõlmaydi: portalda birorta ham faol administrator qolmaydi.",
           "not_found": "Xodim topilmadi.",
           "already_member": "Bu manzil allaqaçon xodimga tegişli. Quyidagi rõyxatda uning rolini õzgartiring yoki kirişini tiklang.",
+          "email_taken": "Bu manzil mijozga tegişli. Xodimni Smartup iş manziliga taklif qiling.",
           "invitation_gone": "Taklif allaqaçon qabul qilingan, bekor qilingan yoki muddati tugagan. Rõyxat yangilandi."
         },
         "reauth": "Qayta kiriş",
@@ -4247,8 +4268,7 @@
           "forbidden": "Bu amal sizga mavjud emas.",
           "not_found": "Xodim topilmadi. Sahifani yangilang.",
           "invalid_input": "Verifix identifikatori: faqat raqamlar.",
-          "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan.",
-          "hrm_unavailable": "Verifix ulanmagan yoki javob bermadi."
+          "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan."
         }
       }
     },
@@ -9277,6 +9297,7 @@
         "title": "Smartup Hub tizimiga kiriş",
         "text": "Kiriş uçun tugmani bosing.",
         "submit": "Kiriş",
+        "serverDisabled": "Kompaniyangiz uçun kiriş vaqtinça yopiq: Smartup administratori uning serverini õçirdi. Server qayta yoqilganda kiriş qaytadi.",
         "invalid": "Havola endi amal qilmaydi. Kiriş havolasi bir marta işlaydi va 15 daqiqa amal qiladi.",
         "again": "Yangi havola oliş"
       }

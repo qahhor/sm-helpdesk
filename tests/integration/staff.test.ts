@@ -52,16 +52,12 @@ test('приглашение сотрудника живёт 24 часа, в б�
   expect(JSON.stringify(audit)).not.toContain(token);
 });
 
-test('приглашать сотрудников может система и admin, но не care и не клиент', async () => {
+test('inviteStaff только для консоли (система): сотрудник любой роли и клиент получают forbidden (план HDU1, К2)', async () => {
   const f = await seedTwoOrgs();
   const input = (n: number) => ({ email: `x${n}@smartup.example`, name: 'x', role: 'agent_l1' });
-  await expect(inviteStaff(f.care.actor, input(1))).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(inviteStaff(f.l1.actor, input(2))).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(inviteStaff(f.aAdmin.actor as never, input(3))).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(inviteStaff(f.adminStaff.actor, input(4))).resolves.toHaveProperty('token');
-  expect((await pools.root.query(`select invited_by from hdu_invitations where email = 'x4@smartup.example'`)).rows[0].invited_by).toBe(
-    f.adminStaff.userId,
-  );
+  for (const [n, actor] of [f.care.actor, f.l1.actor, f.aAdmin.actor, f.adminStaff.actor].entries())
+    await expect(inviteStaff(actor as never, input(n))).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(inviteStaff(system, input(9))).resolves.toHaveProperty('token');
 });
 
 test('роль AI-сотрудника, роль клиента и неверный адрес в приглашении отклоняются', async () => {
@@ -118,10 +114,12 @@ test('новое приглашение на тот же адрес отменя
   expect((await pools.root.query(`select role from hdu_staff`)).rows).toEqual([{ role: 'admin' }]);
 });
 
-test('адрес клиента нельзя превратить в сотрудника', async () => {
+test('адрес клиента нельзя превратить в сотрудника: при создании и при принятии (план HDU1, А4)', async () => {
   const f = await seedTwoOrgs();
-  await pools.root.query(`update auth."user" set email = 'client@acme.example', "emailVerified" = true where id = $1`, [f.aUser.userId]);
+  // Адрес стал клиентским после отправки приглашения: отказывает принятие.
   const { token } = await inviteStaff(system, { email: 'client@acme.example', name: 'x', role: 'admin' });
+  await pools.root.query(`update auth."user" set email = 'client@acme.example', "emailVerified" = true where id = $1`, [f.aUser.userId]);
+  await expect(inviteStaff(system, { email: 'client@acme.example', name: 'x', role: 'admin' })).rejects.toMatchObject({ code: 'email_taken' });
   await expect(acceptStaffInvitation({ token, name: 'x', password: 'correct-horse-12' })).rejects.toMatchObject({ code: 'email_taken' });
   expect((await pools.root.query(`select 1 from hdu_staff where user_id = $1`, [f.aUser.userId])).rowCount).toBe(0);
   expect((await pools.root.query(`select 1 from auth.account where "userId" = $1`, [f.aUser.userId])).rowCount).toBe(0);
@@ -331,13 +329,14 @@ test('сброс сотрудника убирает пароль, второй 
   );
 });
 
-test('сбросить можно только сотрудника, и делает это система или admin', async () => {
+test('сбросить можно только сотрудника, и делает это только консоль (система)', async () => {
   const f = await seedTwoOrgs();
   const staff = await createStaffFixture({ role: 'agent_l1' });
-  await expect(resetStaff(f.care.actor, { email: staff.email })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(resetStaff(f.care.actor as never, { email: staff.email })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(resetStaff(f.adminStaff.actor as never, { email: staff.email })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(resetStaff(system, { email: 'nobody@smartup.example' })).rejects.toMatchObject({ code: 'not_found' });
   await expect(resetStaff(system, { email: 'не адрес' })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(resetStaff(f.adminStaff.actor, { email: staff.email })).resolves.toHaveProperty('token');
+  await expect(resetStaff(system, { email: staff.email })).resolves.toHaveProperty('token');
 });
 
 test('свежий вход: действие администратора доступно 15 минут после входа', async () => {

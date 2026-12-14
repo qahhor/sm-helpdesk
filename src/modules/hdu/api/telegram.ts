@@ -1,4 +1,5 @@
 import 'server-only';
+import { logEvent } from '@/lib/log';
 import { redeemAllowed } from './redeem-limit';
 import { getEnv } from '@/env';
 import { isLocale, type Locale } from '@/i18n/locales';
@@ -17,7 +18,7 @@ import {
 } from '@/modules/hdn/api';
 import { notifyTelegramLinked } from '@/modules/hdn/api/notifications';
 import { findStaff } from '../core/staff';
-import { createTrustedSession } from '../core/trusted';
+import { createTrustedSession } from './trusted';
 import {
   consumeLinkCode,
   consumeLoginCode,
@@ -158,7 +159,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     try {
       await bot.sendMessage(chatId, text, opts);
     } catch (error) {
-      console.error(`Ответ бота не отправлен: ${error instanceof Error ? error.message : 'ошибка'}`);
+      logEvent('error', 'identity.telegram_reply_failed', { error });
     }
   };
   const fallback = () => reply(botText(locale, 'fallback'), portalButton(locale));
@@ -204,7 +205,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     try {
       await notifyTelegramLinked(result.userId);
     } catch (error) {
-      console.error(`Уведомление о привязке Telegram не поставлено: ${error instanceof Error ? error.message : 'ошибка'}`);
+      logEvent('error', 'identity.telegram_link_notice_failed', { error });
     }
     if (staff)
       return reply(botText(replyLocale, 'linkedStaff', { name: result.userName }), {

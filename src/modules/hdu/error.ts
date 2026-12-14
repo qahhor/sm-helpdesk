@@ -13,6 +13,10 @@ export const HDU_ERROR_CODES = [
   'link_invalid',
   'email_taken',
   'already_member',
+  // Членство в организации отключено: приглашение его не включает, включает администратор в списке (план HDU1, А2).
+  'member_disabled',
+  // Учётная запись сотрудника: обезличивание клиента к ней не применяется (план HDU1, Б15).
+  'staff_account',
   'not_member',
   'stale_session',
   // Шаг входа устарел: между паролем и кодом прошло больше 10 минут. Нужно начать вход заново.
@@ -35,9 +39,8 @@ export const HDU_ERROR_CODES = [
   // Установка биллинга Smartup уже привязана к другой организации; биллинг не подключён или не ответил (план INT1, решение 0433).
   'billing_taken',
   'billing_unavailable',
-  // Сотрудник Verifix уже привязан к другому сотруднику портала; Verifix не подключён или не ответил (план INT1, решение 0436).
+  // Сотрудник Verifix уже привязан к другому сотруднику портала (план INT1, решение 0436).
   'hrm_taken',
-  'hrm_unavailable',
 ] as const;
 
 export type HduErrorCode = (typeof HDU_ERROR_CODES)[number];

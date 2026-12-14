@@ -142,10 +142,7 @@
       "intro": "Devices where you are signed in. If you do not recognize a device, end its session.",
       "device": "{browser}, {os}",
       "current": "This device",
-      "ip": "IP address",
       "unknownIp": "unknown",
-      "signedIn": "Signed in",
-      "lastSeen": "Last activity",
       "revoke": "End",
       "done": "Session ended.",
       "notFound": "The session has already ended.",
@@ -165,6 +162,18 @@
         "other": "other system"
       },
       "revokeOthers": "End all other sessions",
+      "ipLine": "IP address: {ip}",
+      "timeLine": "Signed in: {signedIn}. Last activity: {lastSeen}.",
+      "signOut": "Sign out",
+      "revokeLabel": "End session: {device}",
+      "signOutLabel": "Sign out on this device: {device}",
+      "confirmOthers": {
+        "title": "End all other sessions?",
+        "text": "You will need to sign in again on other devices. This device stays signed in.",
+        "confirm": "End other sessions",
+        "cancel": "Cancel",
+        "close": "Close"
+      },
       "othersDone": "All other sessions have ended.",
       "hiddenNote": "Recent sessions are shown. {count, plural, one {# more session ends} other {# more sessions end}} together with the others with the button below.",
       "stale": "To end sessions, confirm it is you: sign in again and repeat. The confirmation lasts 15 minutes."
@@ -814,7 +823,11 @@
         "accepted": "Accepted",
         "revoked": "Revoked",
         "expired": "Expired",
-        "revoke": "Revoke"
+        "revoke": "Revoke",
+        "confirmTitle": "Revoke the invitation for {email}?",
+        "confirmText": "The link in the email will stop working. You can invite again.",
+        "confirm": "Revoke invitation",
+        "close": "Close"
       },
       "done": {
         "invited": "The invitation is being emailed. The link is valid for 7 days. If the email does not arrive, invite again.",
@@ -824,6 +837,8 @@
       },
       "errors": {
         "already_member": "This person is already a member of the organization.",
+        "member_disabled": "This person is disabled in the organization. Enable them in the member list.",
+        "email_taken": "This address belongs to a Smartup staff member. Invite a different address.",
         "invalid_input": "Check the email address and role.",
         "rate_limited": "Too many invitations. Try again in an hour.",
         "forbidden": "This action is not available to you.",
@@ -1347,6 +1362,9 @@
         "not_found": "Record not found. Refresh the page.",
         "invalid_input": "Check the entered data.",
         "already_member": "This person is already a member of the organization.",
+        "member_disabled": "This person is disabled in the organization. Enable them in the member list.",
+        "email_taken": "This address belongs to a Smartup staff member. Invite a different address.",
+        "staff_account": "This is a staff account. It is not anonymized: reset access or block the staff member in the Staff section.",
         "rate_limited": "Too many invitations to this organization. Try again in an hour.",
         "phone_taken": "This number is already recorded for another user.",
         "phone_invalid": "Phone number: 5 to 20 digits, for example +998 90 123 45 67."
@@ -1424,7 +1442,7 @@
       "anonymize": {
         "button": "Anonymize",
         "confirmTitle": "Anonymize the account: {name}?",
-        "confirmText": "The name and email address are replaced with anonymized values, sign-in is closed, and channel links are removed. Request texts stay with the organization. This cannot be undone.",
+        "confirmText": "The name and email address are replaced with anonymized values, sign-in is closed, and channel links are removed. Request texts stay with the organization. This cannot be undone. If the person signs in through Smartup again, they appear as a new account.",
         "confirm": "Anonymize the account"
       },
       "memberSearch": "Find a member",
@@ -1708,7 +1726,7 @@
         "disable": "Disable",
         "enable": "Enable",
         "confirmTitle": "Disable server {name}?",
-        "confirmText": "Clients of this server cannot sign in to the portal until the server is enabled again. Open sessions keep working.",
+        "confirmText": "Clients of this server lose access to the portal at once: open sessions, sign-in by link and through the bot. Access returns when the server is enabled again.",
         "confirm": "Yes, disable",
         "cancel": "Cancel",
         "done": {
@@ -1866,9 +1884,11 @@
           "invitationRevoked": "Invitation revoked, the link in the email no longer works",
           "invitationResent": "A new invitation is being sent by email, the previous link no longer works",
           "secondFactorOn": "Second factor is on. Staff without a code were signed out.",
-          "secondFactorOff": "Second factor is off"
+          "secondFactorOff": "Second factor is off",
+          "invitedNoMail": "The staff member is invited, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
+          "resetNoMail": "Access is reset, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
+          "invitationResentNoMail": "A new invitation is created, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}"
         },
-        "noMail": "Portal mail is not connected, the email was not sent. Issue the link with the console command: {command}",
         "errors": {
           "invalid_input": "Check the fields: address, name and role.",
           "stale_session": "This action needs a sign-in no older than 15 minutes.",
@@ -1876,6 +1896,7 @@
           "last_admin": "Not allowed: the portal would be left without an active administrator.",
           "not_found": "Staff member not found.",
           "already_member": "This address already belongs to a staff member. Change their role or reset their access in the list below.",
+          "email_taken": "This address belongs to a client. Invite the staff member to their Smartup work address.",
           "invitation_gone": "The invitation was already accepted, revoked or has expired. The list is updated."
         },
         "reauth": "Sign in again",
@@ -4247,8 +4268,7 @@
           "forbidden": "This action is not available to you.",
           "not_found": "Staff member not found. Refresh the page.",
           "invalid_input": "Verifix ID: digits only.",
-          "hrm_taken": "This staff member or Verifix ID is already linked.",
-          "hrm_unavailable": "Verifix is not connected or did not respond."
+          "hrm_taken": "This staff member or Verifix ID is already linked."
         }
       }
     },
@@ -9277,6 +9297,7 @@
         "title": "Sign in to Smartup Hub",
         "text": "Press the button to sign in.",
         "submit": "Sign in",
+        "serverDisabled": "Sign-in for your company is closed for now: a Smartup administrator disabled its server. Access returns when the server is enabled again.",
         "invalid": "This link no longer works. A sign-in link works once and for 15 minutes.",
         "again": "Get a new link"
       }

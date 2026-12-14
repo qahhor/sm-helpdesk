@@ -92,13 +92,13 @@ test('существующий пользователь получает вто�
   expect((await listMyOrganizations(existing.userId)).map((o) => o.orgId).sort()).toEqual([f.orgA.orgId, f.orgB.orgId].sort());
 });
 
-test('отключённое членство приглашение не включает', async () => {
+test('отключённое членство приглашение не включает: членство отключили после приглашения', async () => {
   const f = await seedTwoOrgs();
-  const existing = await verifiedClientFixture('gone@acme.test', { orgId: f.orgA.orgId });
-  await inviteMember({ ctx: await clientCtx(f.aAdmin) }, { email: 'other@acme.test', role: 'client_user', locale: 'ru' });
-  await pools.root.query(`update hdu_memberships set state = 'passive' where user_id = $1`, [existing.userId]);
+  const existing = await verifiedClientFixture('gone@acme.test', { orgId: f.orgA.orgId, memberships: 0 });
+  // Приглашение создано, пока членства не было; затем членство появилось и его отключили (создание отклоняет сразу: invitations-hdu1).
   await inviteMember({ ctx: await clientCtx(f.aAdmin) }, { email: 'gone@acme.test', role: 'client_admin', locale: 'ru' });
-  expect(await acceptInvitation({ token: tokenFrom(box.mailer.sent[1]) }, noRequest)).toEqual({ ok: false, code: 'link_invalid' });
+  await pools.root.query(`insert into hdu_memberships (org_id, user_id, role, source, state) values ($1, $2, 'client_user', 'invite', 'passive')`, [f.orgA.orgId, existing.userId]);
+  expect(await acceptInvitation({ token: tokenFrom(box.mailer.sent[0]) }, noRequest)).toEqual({ ok: false, code: 'link_invalid' });
   expect((await pools.root.query(`select state, role from hdu_memberships where user_id = $1`, [existing.userId])).rows).toEqual([
     { state: 'passive', role: 'client_user' },
   ]);
@@ -123,7 +123,9 @@ test('адрес сотрудника не становится участник
   const f = await seedTwoOrgs();
   const { auth } = await buildTestAuth();
   const staff = await enrolledStaffFixture(auth, { role: 'agent_l1' });
-  await inviteMember({ ctx: await clientCtx(f.aAdmin) }, { email: staff.email, role: 'client_admin', locale: 'ru' });
+  // Создание на адрес сотрудника отклоняется сразу (invitations-hdu1); принятие страхует гонку: адрес поменяли в строке.
+  const { invitationId } = await inviteMember({ ctx: await clientCtx(f.aAdmin) }, { email: 'later-staff@acme.test', role: 'client_admin', locale: 'ru' });
+  await pools.root.query(`update hdu_invitations set email = $1 where invitation_id = $2`, [staff.email, invitationId]);
   expect(await acceptInvitation({ token: tokenFrom(box.mailer.sent[0]) }, noRequest)).toEqual({ ok: false, code: 'email_taken' });
   expect((await pools.root.query(`select 1 from hdu_memberships where user_id = $1`, [staff.userId])).rowCount).toBe(0);
 });

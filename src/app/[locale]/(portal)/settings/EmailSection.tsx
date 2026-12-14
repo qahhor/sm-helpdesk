@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import type { ClientContext } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { requestEmailConfirmationAction } from './actions';
@@ -40,9 +40,9 @@ export async function EmailSection({ user, status, reauth }: { user: ClientConte
               defaultValue={user.claimedEmail ?? ''}
               required
             />
-            <Button type="submit" variant="secondary" className="self-start">
+            <SubmitButton variant="secondary" className="self-start">
               {t('submit')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </CardContent>

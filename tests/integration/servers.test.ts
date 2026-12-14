@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { setLogSinkForTests } from '@/lib/log';
 import type { SystemActor } from '@/db/with-actor';
 import {
   addServer,
@@ -120,9 +121,8 @@ test('сервер с нерасшифровываемым секретом пр
   // Набор seedTwoOrgs кладёт в реестр сервер с поддельной зашифрованной строкой: так выглядит смена ключа.
   const f = await seedTwoOrgs();
   const lines: string[] = [];
-  const spy = vi.spyOn(console, 'error').mockImplementation((line) => void lines.push(String(line)));
-  const sso = await listSsoServers();
-  spy.mockRestore();
+  setLogSinkForTests((_level, event, fields) => void lines.push(`${event} ${JSON.stringify(fields)}`));
+  const sso = await listSsoServers().finally(() => setLogSinkForTests(null));
   expect(sso.map((s) => s.code)).toEqual(['srv-acme']);
   expect(lines.join('\n')).toContain(f.server.code);
   expect(lines.join('\n')).not.toContain('v1.');

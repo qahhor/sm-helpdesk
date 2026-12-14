@@ -19,7 +19,7 @@ export const generateMetadata = localizedTitle('agent.settings.hrm.title');
 // сотрудников портала к сотрудникам Verifix по идентификатору. Причины отсутствия портал не берёт.
 
 const DONE = new Set(['linked', 'unlinked', 'exportOn', 'exportOff']);
-const ERRORS = new Set(['forbidden', 'not_found', 'invalid_input', 'hrm_taken', 'hrm_unavailable']);
+const ERRORS = new Set(['forbidden', 'not_found', 'invalid_input', 'hrm_taken']);
 const CHECKS = new Set(['ok', 'not_connected', 'not_supported', 'unavailable', 'refused', 'bad_response']);
 
 export default async function HrmSettingsPage({ searchParams }: PageProps<'/[locale]/agent/settings/hrm'>) {

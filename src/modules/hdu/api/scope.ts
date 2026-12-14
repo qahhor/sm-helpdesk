@@ -4,6 +4,7 @@ import { HduError } from '../error';
 import { parseInput, uuidInput } from '../input';
 import type { ClientContext } from './orgs';
 import type { StaffContext } from './session';
+import { ORG_MANAGER_ROLES } from '../pref';
 
 // Область действия над организацией: кто действует и в какой организации.
 // Организация клиента берётся только из его актора (из членства). Сотрудник называет организацию сам,
@@ -22,7 +23,7 @@ export type ResolvedScope = {
   orgName: string | null;
 };
 
-const STAFF_MANAGERS = new Set(['care', 'admin']);
+const STAFF_MANAGERS: ReadonlySet<string> = new Set(ORG_MANAGER_ROLES);
 
 /** Управление участниками и приглашениями: администратор клиента в своей организации, care и admin в любой. */
 export function manageScope(scope: OrgScope): ResolvedScope {

@@ -5,11 +5,12 @@ import { logEvent } from '@/lib/log';
 import { readSetting, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { dropOldWorkdaysTx, linkStaffHrmTx, replaceWorkdaysTx, type StaffHrmLink, staffHrmLinksTx, staffOfEmployeeTx, unlinkStaffHrmTx, workdaysOfTx } from '../core/hrm';
 import { HduError } from '../error';
+import { mapUniqueViolation } from '../util';
 import { getHrm } from '../hrm';
 import { type HrmFailure, type HrmKpiRow, HrmUnavailableError } from '../hrm/types';
 import { parseInput, uuidInput } from '../input';
 import { listStaff } from './staff-manage';
-import type { StaffContext } from './session';
+import { requireStaffRole, type StaffContext } from './session';
 
 // Модуль hdu, слой api: HRM Verifix (план INT1, шаг INT1-6, решения 0430, 0436). Экран "Настройки > Verifix" только
 // администратору: привязка сотрудников, проверка подключения, выключатель выгрузки KPI (по умолчанию выключен, запись
@@ -23,9 +24,7 @@ export const HRM_SYNC_AHEAD_DAYS = 30;
 const HRM_KEEP_DAYS = 400;
 const DAY_MS = 86_400_000;
 
-const requireAdmin = (ctx: StaffContext): void => {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
-};
+const requireAdmin = (ctx: StaffContext): void => void requireStaffRole(ctx, ['admin']);
 
 export type HrmStaffRow = { userId: string; name: string; email: string; role: string; employeeId: number | null };
 export type HrmSettingsView = { enabled: boolean; kpiExportEnabled: boolean; staff: HrmStaffRow[] };
@@ -49,11 +48,12 @@ export async function linkStaffHrm(ctx: StaffContext, input: unknown): Promise<v
   const data = parseInput(linkInput, input);
   const staff = await listStaff(ctx);
   if (!staff.some((row) => row.userId === data.userId)) throw new HduError('not_found');
-  await withActor(ctx.actor, async (tx) => {
+  // Параллельная привязка: уникальный индекс hdu_staff_hrm_u1 даёт hrm_taken (план HDU1, К3).
+  await mapUniqueViolation(() => withActor(ctx.actor, async (tx) => {
     const links = await staffHrmLinksTx(tx);
     if (links.some((link) => link.userId === data.userId) || (await staffOfEmployeeTx(tx, data.employeeId))) throw new HduError('hrm_taken');
     await linkStaffHrmTx(tx, { userId: data.userId, employeeId: data.employeeId, linkedBy: ctx.actor.userId });
-  });
+  }), 'hrm_taken');
 }
 
 export async function unlinkStaffHrm(ctx: StaffContext, userIdInput: unknown): Promise<void> {

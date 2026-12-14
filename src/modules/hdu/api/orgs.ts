@@ -12,6 +12,7 @@ import {
   orgAiProfileOf,
   type OrgFacts,
   orgFactsOf,
+  hasDisabledServerMembership,
   loadClientAccess,
   type MyOrganization,
   type OrgRow,
@@ -30,12 +31,12 @@ import {
 } from '../core/orgs';
 import { addOrgDomainTx, listOrgDomainsTx, removeOrgDomainTx } from '../core/domains';
 import { HduError } from '../error';
-import { AI_CONSENT_REF_MAX, PUBLIC_MAIL_DOMAINS } from '../pref';
+import { AI_CONSENT_REF_MAX, ORG_MANAGER_ROLES, PUBLIC_MAIL_DOMAINS } from '../pref';
 import { parseInput, uuidInput } from '../input';
 import { requireHumanStaff } from './scope';
 import { isSyntheticEmail } from '../util';
 import type { SessionData } from './request';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
+import { FRESH_SIGN_IN_SEC, isFresh, requireStaffRole, type StaffContext } from './session';
 
 // Актор клиента из проверенной сессии (ТЗ 11.1, FR-ID-05). Функции этого файла не зависят от Next.js:
 // их вызывают страницы (через api/actor.ts) и тесты.
@@ -107,6 +108,14 @@ export async function resolveClient(session: SessionData | null): Promise<Client
   };
 }
 
+/**
+ * Закрыт ли доступ пользователя только отключением сервера Smartup его организации (решение 0560): экран
+ * "нет организации" называет эту причину вместо совета попросить приглашение.
+ */
+export async function isBlockedByDisabledServer(userId: string): Promise<boolean> {
+  return hasDisabledServerMembership(userId);
+}
+
 /** Организации, где пользователь действующий участник. Чужих и отключённых здесь нет. */
 export async function listMyOrganizations(userId: string): Promise<MyOrganization[]> {
   return (await loadClientAccess(userId)).orgs;
@@ -167,11 +176,8 @@ const settingsInput = z
   .strict();
 
 function requireOrgManager(ctx: StaffContext, now: Date): StaffActor {
-  const actor = ctx?.actor;
-  if (actor?.type !== 'staff' || (actor.staffRole !== 'care' && actor.staffRole !== 'admin')) throw new HduError('forbidden');
   // Категория и AI-обработка меняют, что уходит в AI и как обслуживается клиент: свежий вход (проверка main, Q18).
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
-  return actor;
+  return requireStaffRole(ctx, ORG_MANAGER_ROLES, { fresh: true, now });
 }
 
 /** Категория клиента (FR-ADM-02): care и admin. Запись org.updated в той же транзакции. */
@@ -268,7 +274,7 @@ export async function clientChatEnabled(actor: ClientActor): Promise<boolean> {
 /** Организации из перечня, которым чат включён (решение 0304). Только система: минутный шаг чата. */
 export async function chatEnabledOrgIds(actor: SystemActor, orgIds: readonly string[]): Promise<Set<string>> {
   if (actor?.type !== 'system') throw new HduError('forbidden');
-  return chatEnabledOrgIdsOf(actor, z.array(z.uuid()).max(10_000).parse([...new Set(orgIds)]));
+  return chatEnabledOrgIdsOf(actor, parseInput(z.array(z.uuid()).max(10_000), [...new Set(orgIds)]));
 }
 
 /**
@@ -326,8 +332,8 @@ export async function removeOrgDomain(ctx: StaffContext, input: unknown): Promis
  */
 export async function orgAiProfile(actor: SystemActor | StaffActor, input: { orgId: string; userIds: readonly string[] }): Promise<OrgAiProfile | null> {
   if (actor.type !== 'system' && actor.type !== 'staff') throw new HduError('forbidden');
-  const orgId = z.uuid().parse(input.orgId);
-  const userIds = z.array(z.uuid()).max(500).parse(input.userIds);
+  const orgId = parseInput(z.uuid(), input.orgId);
+  const userIds = parseInput(z.array(z.uuid()).max(500), input.userIds);
   return orgAiProfileOf(actor, orgId, userIds);
 }
 
@@ -338,8 +344,8 @@ export async function orgAiProfile(actor: SystemActor | StaffActor, input: { org
 export async function agentRedactionTerms(actor: SystemActor, input: { orgIds: readonly string[]; userIds?: readonly string[] }): Promise<AgentRedactionTerms> {
   if (actor.type !== 'system') throw new HduError('forbidden');
   return agentRedactionTermsOf(actor, {
-    orgIds: z.array(z.uuid()).max(200).parse([...new Set(input.orgIds)]),
-    userIds: z.array(z.uuid()).max(5000).parse([...new Set(input.userIds ?? [])]),
+    orgIds: parseInput(z.array(z.uuid()).max(200), [...new Set(input.orgIds)]),
+    userIds: parseInput(z.array(z.uuid()).max(5000), [...new Set(input.userIds ?? [])]),
   });
 }
 
@@ -349,7 +355,7 @@ export async function agentRedactionTerms(actor: SystemActor, input: { orgIds: r
  */
 export async function orgFacts(actor: SystemActor | StaffActor, orgIds: readonly string[]): Promise<OrgFacts[]> {
   if (actor.type !== 'system' && actor.type !== 'staff') throw new HduError('forbidden');
-  return orgFactsOf(actor, z.array(z.uuid()).max(10_000).parse(orgIds));
+  return orgFactsOf(actor, parseInput(z.array(z.uuid()).max(10_000), orgIds));
 }
 
 const contractEndInput = z.strictObject({
@@ -363,9 +369,7 @@ const contractEndInput = z.strictObject({
  * со свежим входом. От даты считается срок хранения обращений. Запись org.contract_end_set в той же транзакции.
  */
 export async function setOrgContractEnd(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
-  const actor = ctx?.actor;
-  if (actor?.type !== 'staff' || actor.staffRole !== 'admin') throw new HduError('forbidden');
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
+  const actor = requireStaffRole(ctx, ['admin'], { fresh: true, now });
   const data = parseInput(contractEndInput, input);
   if (!(await setOrgContractEndOf(actor, data.orgId, data.contractEndsOn))) throw new HduError('not_found');
 }
@@ -373,5 +377,5 @@ export async function setOrgContractEnd(ctx: StaffContext, input: unknown, now: 
 /** Организации, договор с которыми кончился раньше дня before: читает система для задачи сроков хранения. */
 export async function contractEndedOrgIds(actor: SystemActor, before: string): Promise<string[]> {
   if (actor.type !== 'system') throw new HduError('forbidden');
-  return orgsWithContractEndedBefore(actor, z.iso.date().parse(before));
+  return orgsWithContractEndedBefore(actor, parseInput(z.iso.date(), before));
 }

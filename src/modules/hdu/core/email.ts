@@ -10,6 +10,7 @@ import { staffSecondFactorRequired } from './second-factor';
 import { signInMemberships } from './access';
 import { recordGuestMergesTx } from './guests';
 import { newToken } from '../tokens';
+import { isUniqueViolation } from '../util';
 
 // Модуль hdu, слой core: адрес email клиента (FR-ID-06, FR-ID-07, решение 0016).
 // Адрес становится адресом для входа только после подтверждения ссылкой из письма.
@@ -72,8 +73,6 @@ export async function createEmailToken(actor: ClientActor, email: string): Promi
 
 export type ConfirmResult = 'ok' | 'link_invalid' | 'email_taken' | 'wrong_account';
 
-const UNIQUE_VIOLATION = '23505';
-
 /**
  * Подтверждение адреса по ссылке. Одна транзакция: адрес становится адресом для входа,
  * указанный адрес очищается, ссылка помечается использованной, запись в журнале аудита (без адреса).
@@ -113,7 +112,7 @@ export async function confirmEmailToken(tokenHash: string, userId: string, ip?: 
     });
   } catch (error) {
     // Тот же адрес подтвердили одновременно: уникальность в базе решает, кто первый.
-    if ((error as { code?: string }).code === UNIQUE_VIOLATION) return 'email_taken';
+    if (isUniqueViolation(error)) return 'email_taken';
     throw error;
   }
 }

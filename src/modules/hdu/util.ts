@@ -1,5 +1,6 @@
 // Модуль hdu, слой util: чистые функции без обращения к базе (docs/naming.md, раздел 5).
 import { randomUUID } from 'node:crypto';
+import { HduError, type HduErrorCode } from './error';
 import { CLIENT_ROLES, type ClientRole, SERVER_CODE_PATTERN } from './pref';
 
 const SSO_CALLBACK = /^\/api\/auth\/sso\/callback\/([^/]+)$/;
@@ -129,4 +130,26 @@ export function mapClientRole(roleMap: Record<string, ClientRole>, role: string 
  */
 export function policyNoticeUrl(locale: string, rawPath: string): string {
   return `/${locale}/welcome?next=${encodeURIComponent(safeReturnPath(rawPath, `/${locale}`))}`;
+}
+
+/** Код PostgreSQL нарушения уникальности. */
+const UNIQUE_VIOLATION = '23505';
+
+/** Нарушение уникального индекса: сама ошибка базы или ошибка-обёртка с ней в cause. */
+export function isUniqueViolation(error: unknown): boolean {
+  const code = (value: unknown) => (typeof value === 'object' && value !== null ? (value as { code?: unknown }).code : undefined);
+  return code(error) === UNIQUE_VIOLATION || code((error as { cause?: unknown } | null)?.cause) === UNIQUE_VIOLATION;
+}
+
+/**
+ * Работа, которую может опередить параллельный запрос с тем же значением: нарушение уникальности становится кодом
+ * модуля (domain_taken, billing_taken и другие), а не ответом 500 (план HDU1, К3). Остальные ошибки проходят как есть.
+ */
+export async function mapUniqueViolation<T>(work: () => Promise<T>, code: HduErrorCode): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new HduError(code);
+    throw error;
+  }
 }

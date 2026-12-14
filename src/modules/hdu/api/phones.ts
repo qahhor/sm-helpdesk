@@ -7,7 +7,8 @@ import { HduError } from '../error';
 import { parseInput, uuidInput } from '../input';
 import type { ClientContext } from './orgs';
 import { requireHumanStaff } from './scope';
-import type { StaffContext } from './session';
+import { requireStaffRole, type StaffContext } from './session';
+import { ORG_MANAGER_ROLES } from '../pref';
 
 // Модуль hdu, слой api: номера телефонов (веха C1, CH-08, CH-16; план C1, решение 5). Номер в карточке пользователя
 // меняет care или admin; клиент видит и удаляет свой номер в профиле. Номер хранится в виде +цифры.
@@ -23,7 +24,7 @@ const phoneInput = z.object({ orgId: uuidInput, userId: uuidInput, phone: z.stri
 /** Номер участника организации в карточке у сотрудника. Пустая строка снимает номер. */
 export async function setMemberPhone(ctx: StaffContext, input: unknown): Promise<void> {
   requireHumanStaff(ctx);
-  if (ctx.actor.staffRole !== 'care' && ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
+  requireStaffRole(ctx, ORG_MANAGER_ROLES);
   const data = parseInput(phoneInput, input);
   const member = await findOrgMember(ctx.actor, data.orgId, data.userId);
   if (!member) throw new HduError('not_found');
@@ -33,7 +34,7 @@ export async function setMemberPhone(ctx: StaffContext, input: unknown): Promise
 }
 
 /** Полный номер участника видят и меняют care и admin (план C7, решение 13). */
-const seesFullPhone = (ctx: StaffContext) => ctx.actor.staffRole === 'care' || ctx.actor.staffRole === 'admin';
+const seesFullPhone = (ctx: StaffContext) => (ORG_MANAGER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
 
 /**
  * Номера участников для таблицы карточки организации. Целиком только care и admin; остальным сотрудникам частично

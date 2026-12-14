@@ -83,12 +83,14 @@ export async function createStaffInvitation(
   await withIdentity(actor, async (tx) => {
     if (!opts.resetUserId) {
       const existing = await tx
-        .select({ userId: staff.userId })
-        .from(staff)
-        .innerJoin(authUser, eq(authUser.id, staff.userId))
+        .select({ staffId: staff.userId })
+        .from(authUser)
+        .leftJoin(staff, eq(staff.userId, authUser.id))
         .where(eq(authUser.email, input.email))
         .limit(1);
-      if (existing.length > 0) throw new HduError('already_member');
+      if (existing[0]?.staffId) throw new HduError('already_member');
+      // Адрес клиента сотрудником не станет (принятие отказывает так же): отказ сразу приглашающему (план HDU1, А2).
+      if (existing[0]) throw new HduError('email_taken');
     }
     if (opts.resetUserId) {
       await revokeUserSessions(tx, opts.resetUserId);

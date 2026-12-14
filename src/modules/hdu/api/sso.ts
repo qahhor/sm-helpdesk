@@ -1,4 +1,5 @@
 import 'server-only';
+import { logEvent } from '@/lib/log';
 import { isAPIError } from 'better-auth/api';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
@@ -84,7 +85,7 @@ export async function startSmartupSignIn(
     // Сервер Smartup не отдал документ discovery (не отвечает, ошибка, неверный ответ): человек видит
     // понятное сообщение на странице входа, а не ошибку портала (итоговая проверка M1).
     if (isAPIError(error)) {
-      console.error(`Вход через сервер ${server.code} не начат: ${error.message}`);
+      logEvent('error', 'identity.sso_start_failed', { server: server.code, error });
       return { error: 'server_unavailable' };
     }
     throw error;

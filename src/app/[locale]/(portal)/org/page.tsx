@@ -7,7 +7,9 @@ import { orgTicketSummary } from '@/modules/hdt/api';
 import { listInvitations, memberOfOrg, pageMembers, requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
@@ -19,7 +21,7 @@ import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.org.title');
 
-const ERRORS = new Set(['already_member', 'invalid_input', 'rate_limited', 'forbidden', 'not_found']);
+const ERRORS = new Set(['already_member', 'member_disabled', 'email_taken', 'invalid_input', 'rate_limited', 'forbidden', 'not_found']);
 const DONE = new Set(['invited', 'revoked', 'disabled', 'enabled']);
 
 /** Ячейка таблицы. На телефоне строка таблицы становится карточкой, подпись столбца видна рядом со значением. */
@@ -111,9 +113,9 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
               <form action={setMemberStateAction}>
                 <input type="hidden" name="userId" value={confirming.userId} />
                 <input type="hidden" name="state" value="passive" />
-                <Button type="submit" variant="danger" className="w-full">
+                <SubmitButton variant="danger" className="w-full">
                   {t('members.confirm')}
-                </Button>
+                </SubmitButton>
               </form>
               <a href="?" className={buttonVariants({ variant: 'secondary' })}>
                 {t('members.cancel')}
@@ -133,9 +135,9 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
                   {t('members.search')}
                 </label>
                 <Input id="field-member-q" name="mq" type="search" maxLength={100} defaultValue={memberQuery} placeholder={t('members.search')} className="min-w-0 flex-1 tablet:w-56" />
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   {t('members.searchSubmit')}
-                </Button>
+                </SubmitButton>
               </form>
             </div>
             {members.length === 0 && <p className="border-t border-border p-4 text-secondary-foreground">{t(memberQuery ? 'members.empty' : 'members.none')}</p>}
@@ -172,18 +174,18 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
                         // Отключение просит подтверждения: кнопка открывает его на этой же странице.
                         <form method="get">
                           <input type="hidden" name="confirm" value={member.userId} />
-                          <Button type="submit" variant="secondary">
+                          <SubmitButton variant="secondary">
                             {t('members.disable')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       )}
                       {!member.isSelf && member.state === 'passive' && (
                         <form action={setMemberStateAction}>
                           <input type="hidden" name="userId" value={member.userId} />
                           <input type="hidden" name="state" value="active" />
-                          <Button type="submit" variant="secondary">
+                          <SubmitButton variant="secondary">
                             {t('members.enable')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       )}
                     </td>
@@ -222,12 +224,21 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
                       </Cell>
                       <td role="cell" className="pt-1 tablet:px-4 tablet:py-2 tablet:text-end">
                         {invitation.status === 'pending' && (
-                          <form action={revokeInvitationAction}>
-                            <input type="hidden" name="invitationId" value={invitation.invitationId} />
-                            <Button type="submit" variant="secondary">
-                              {t('invitations.revoke')}
-                            </Button>
-                          </form>
+                          // Отзыв нельзя отменить: ссылка из письма перестаёт работать (план HDU1, часть В).
+                          <ConfirmDialog
+                            action={revokeInvitationAction}
+                            fields={{ invitationId: invitation.invitationId }}
+                            triggerVariant="secondary"
+                            size="small"
+                            labels={{
+                              open: t('invitations.revoke'),
+                              title: t('invitations.confirmTitle', { email: invitation.email }),
+                              text: t('invitations.confirmText'),
+                              confirm: t('invitations.confirm'),
+                              cancel: t('members.cancel'),
+                              close: t('invitations.close'),
+                            }}
+                          />
                         )}
                       </td>
                     </tr>

@@ -3,10 +3,10 @@ import { and, inArray, isNull } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
-import { FRESH_SIGN_IN_SEC, isFresh, lockSettingTx, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { lockSettingTx, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { requireStaffRole } from './session';
 import { authSession } from '../auth-schema';
 import { staffSecondFactorRequired } from '../core/second-factor';
-import { HduError } from '../error';
 import { parseInput } from '../input';
 import { STAFF_SECOND_FACTOR_SETTING } from '../pref';
 import { staff } from '../schema';
@@ -29,8 +29,7 @@ export async function getStaffSecondFactor(): Promise<boolean> {
  * нужно, чтобы при обратном выключении они не ожили. Себя администратор тоже выводит: дальше вход с кодом.
  */
 export async function setStaffSecondFactor(ctx: StaffContext, input: unknown): Promise<{ required: boolean; revoked: number }> {
-  if (ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
+  requireStaffRole(ctx, ['admin'], { fresh: true });
   const { required } = parseInput(setInput, input);
   const changed = await withActor(ctx.actor, async (tx) => {
     const current = (await lockSettingTx(tx, STAFF_SECOND_FACTOR_SETTING)) === true;

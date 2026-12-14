@@ -7,6 +7,12 @@ import { signInStaff, staffAccount } from './helpers/staff';
 
 const sessions = (page: Page) => page.getByRole('main').getByRole('listitem');
 
+/** "Завершить все другие сессии" спрашивает подтверждение в окне (план HDU1, часть В). */
+async function confirmRevokeOthers(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Завершить все другие сессии' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Завершить другие сессии' }).click();
+}
+
 test('клиент завершает сессию на другом устройстве', async ({ page, browser }, testInfo) => {
   test.skip(testInfo.project.name === 'narrow', 'кабинет клиента проверяется на телефоне и ноутбуке');
   const claims = { sub: uniqueSub(), name: 'Шахзод', company_id: '501', company_name: 'ACME Trade' };
@@ -27,8 +33,8 @@ test('клиент завершает сессию на другом устро�
   await expect(other).toHaveURL(/\/ru\/login/);
   await otherContext.close();
 
-  // Завершение своей сессии это выход.
-  await sessions(page).getByRole('button', { name: 'Завершить' }).click();
+  // Завершение своей сессии это выход: у текущего устройства кнопка "Выйти" (план HDU1, часть В).
+  await sessions(page).getByRole('button', { name: /^Выйти/ }).click();
   await expect(page).toHaveURL(/\/ru\/login$/);
   await page.goto('/ru');
   await expect(page).toHaveURL(/\/ru\/login/);
@@ -44,7 +50,7 @@ test('клиент после обычного входа через Smartup з�
   await signInAsCustom(await otherContext.newPage(), claims);
 
   await page.goto('/ru/settings');
-  await page.getByRole('button', { name: 'Завершить все другие сессии' }).click();
+  await confirmRevokeOthers(page);
   await expect(page).toHaveURL(/session=stale/);
   await expect(page.getByRole('main').getByRole('alert')).toContainText('подтвердите, что это вы');
   await expect(sessions(page)).toHaveCount(2);
@@ -52,7 +58,7 @@ test('клиент после обычного входа через Smartup з�
   await signInAgain(page, claims);
   await expect(page).toHaveURL(/\/ru\/settings$/);
 
-  await page.getByRole('button', { name: 'Завершить все другие сессии' }).click();
+  await confirmRevokeOthers(page);
   await expect(page.getByRole('main').getByRole('status')).toContainText('Все другие сессии завершены');
   await expect(sessions(page)).toHaveCount(1);
   await otherContext.close();
@@ -68,6 +74,6 @@ test('сотрудник видит свои сессии в рабочем ме
   const current = sessions(page).filter({ hasText: 'Это устройство' });
   await expect(current).toHaveCount(1);
   await expect(current).toContainText('Chrome');
-  await current.getByRole('button', { name: 'Завершить' }).click();
+  await current.getByRole('button', { name: /^Выйти/ }).click();
   await expect(page).toHaveURL(/\/ru\/staff\/login$/);
 });

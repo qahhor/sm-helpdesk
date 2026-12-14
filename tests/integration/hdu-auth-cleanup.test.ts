@@ -61,3 +61,15 @@ test('приглашение не удаляет сотрудник, а сист
   const bySystem = await asActor(pools.auth, system, (c) => c.query(`delete from hdu_invitations where invitation_id = any($1)`, [[fresh, old]]));
   expect(bySystem.rowCount).toBe(1);
 });
+
+test('очистка идёт пачками: 12 000 просроченных сессий удаляются все, счёт точный, свежая цела (план HDU1, часть Д)', async () => {
+  await pools.root.query(
+    `insert into auth.session (token, "userId", "expiresAt", "createdAt", "updatedAt")
+     select 'hdu1-bulk-' || g, $1, now() - interval '2 days', now() - interval '3 days', now() from generate_series(1, 12000) g`,
+    [f.aUser.userId],
+  );
+  await pools.root.query(`insert into auth.session (token, "userId", "expiresAt", "createdAt", "updatedAt") values ('hdu1-live', $1, now() + interval '1 day', now(), now())`, [f.aUser.userId]);
+  const result = await cleanupAuthRows(system);
+  expect(result.sessions).toBeGreaterThanOrEqual(12000);
+  expect((await pools.root.query(`select token from auth.session where token like 'hdu1-%'`)).rows).toEqual([{ token: 'hdu1-live' }]);
+});

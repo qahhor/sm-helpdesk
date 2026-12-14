@@ -1,7 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { completeTelegramLoginAction } from './actions';
 import { firstParam } from '@/lib/search-params';
@@ -32,9 +32,9 @@ export default async function TelegramLoginPage({ searchParams }: PageProps<'/[l
             {firstParam(params.error) === 'rate_limited' && <Alert tone="danger">{tAuth('tooOften')}</Alert>}
           <form action={completeTelegramLoginAction}>
             <input type="hidden" name="token" value={token} />
-            <Button type="submit" className="w-full">
+            <SubmitButton className="w-full">
               {t('submit')}
-            </Button>
+            </SubmitButton>
           </form>
           </>
         )}

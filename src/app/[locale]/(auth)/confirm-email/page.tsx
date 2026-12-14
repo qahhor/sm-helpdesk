@@ -3,7 +3,8 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { currentClientName } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { confirmEmailAction } from './actions';
 import { firstParam } from '@/lib/search-params';
@@ -65,9 +66,9 @@ export default async function ConfirmEmailPage({ searchParams }: PageProps<'/[lo
         {canConfirm && (
           <form action={confirmEmailAction}>
             <input type="hidden" name="token" value={token} />
-            <Button type="submit" className="w-full">
+            <SubmitButton className="w-full">
               {t('submit')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </CardContent>

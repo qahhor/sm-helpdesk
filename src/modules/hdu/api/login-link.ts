@@ -18,11 +18,14 @@ import type { RequestInfo } from './request';
 // Ответ на запрос ссылки один и тот же для любого адреса: по нему нельзя узнать, есть ли такая учётная запись.
 // Ссылка ведёт на страницу портала с кнопкой "Войти": почтовый сканер, открывший ссылку, её не тратит.
 
+/** Запись об отказе по IP: не чаще раза в час на IP. */
+const IP_LIMIT_NOTE = { limit: 1, windowSec: 3600 } as const;
+
 const localeOf = (value: unknown): Locale => (typeof value === 'string' && isLocale(value) ? value : DEFAULT_LOCALE);
 
 /**
  * Запрос ссылки для входа. Письмо уходит, только если адрес подтверждён, это не сотрудник
- * и у человека есть действующее членство. Счётчики (5 в час на адрес, 20 в час на IP) считаются
+ * и у человека есть действующее членство. Счётчики (5 в час на адрес, 200 в час на IP) считаются
  * для любого адреса. С defer (действие формы передаёт after) письмо уходит после ответа.
  */
 export async function requestLoginLink(input: unknown, request: Pick<RequestInfo, 'headers'>, defer?: (task: () => Promise<void>) => void): Promise<{ ok: true }> {
@@ -38,6 +41,9 @@ export async function requestLoginLink(input: unknown, request: Pick<RequestInfo
   if (check.enabled && (await check.verify(raw.botToken, ip)) === 'failed') return { ok: true };
 
   const byIp = await consumeRateLimit(ipRateKey('login-link:ip', request.headers), RATE_RULES.loginLinkPerIp);
+  // Отказ по IP: одна запись журнала процесса на IP в час, без адреса и IP (план HDU1, Г2; решение 0560).
+  if (!byIp.allowed && (await consumeRateLimit(ipRateKey('login-link:ip-noted', request.headers), IP_LIMIT_NOTE)).allowed)
+    logEvent('warn', 'identity.login_link_ip_limited', { retryAfterSec: byIp.retryAfterSec });
   // Сверх предела IP счётчик адреса не расходуется: поток с одного адреса не лишает человека его ссылок.
   if (!byIp.allowed || !email.success) return { ok: true };
   const byAddress = await consumeRateLimit(rateKey('login-link:email', email.data), RATE_RULES.loginLinkPerAddress);

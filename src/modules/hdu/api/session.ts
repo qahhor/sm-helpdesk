@@ -1,5 +1,7 @@
 import 'server-only';
-import { FRESH_SIGN_IN_SEC, type StaffContext } from '@/modules/hdc/api';
+import type { StaffActor } from '@/db/with-actor';
+import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { HduError } from '../error';
 import { markSessionActive, revokeSessionById } from '../core/sessions';
 import { staffSecondFactorRequired } from '../core/second-factor';
 import { findStaff } from '../core/staff';
@@ -19,7 +21,19 @@ export { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api
  * Время берётся из freshAuthAt, а не из создания сессии (решение 0083): обычный вход через Smartup его не ставит.
  */
 export function isRecentSignIn(freshAuthAt: Date | null, now: Date): boolean {
-  return freshAuthAt !== null && now.getTime() - freshAuthAt.getTime() <= FRESH_SIGN_IN_SEC * 1000;
+  // То же правило, что у сотрудников: одна функция свежести (план HDU1, К4).
+  return isFresh({ freshAuthAt } as StaffContext, now, FRESH_SIGN_IN_SEC);
+}
+
+/**
+ * Сотрудник с одной из ролей; fresh: вход не старше FRESH_SIGN_IN_SEC (решение 0014), иначе stale_session.
+ * Одна проверка вместо копий в файлах модуля (план HDU1, К4). Возвращает актора сотрудника.
+ */
+export function requireStaffRole(ctx: StaffContext, roles: readonly StaffRole[], opts: { fresh?: boolean; now?: Date } = {}): StaffActor {
+  const actor = ctx?.actor;
+  if (actor?.type !== 'staff' || !roles.includes(actor.staffRole)) throw new HduError('forbidden');
+  if (opts.fresh && !isFresh(ctx, opts.now ?? new Date(), FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
+  return actor;
 }
 
 export type StaffDenial = { denied: 'no_session' | 'not_staff' | 'no_second_factor' | 'expired' | 'idle' };

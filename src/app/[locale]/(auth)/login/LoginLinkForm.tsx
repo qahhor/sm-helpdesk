@@ -3,7 +3,7 @@ import {
   type BotCheckProps,
 } from "@/ui/components/BotCheckField";
 import { BotCheckRefresh } from "@/ui/components/BotCheckRefresh";
-import { Button } from "@/ui/components/button";
+import { SubmitButton } from "@/ui/components/SubmitButton";
 import { FormField } from "@/ui/components/form-field";
 import { requestLoginLinkAction } from "./actions";
 
@@ -40,9 +40,9 @@ export function LoginLinkForm({
       <BotCheckField {...botCheck} />
       {/* Одноразовый код страницы новый после каждого ответа: виджет получает свежий токен. */}
       {botCheck.siteKey && <BotCheckRefresh resetKey={botCheck.nonce} />}
-      <Button type="submit" variant="secondary">
+      <SubmitButton variant="secondary">
         {labels.submit}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

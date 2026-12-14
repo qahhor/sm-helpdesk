@@ -1,4 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { setLogSinkForTests } from '@/lib/log';
+import { ipRateKey } from '@/modules/hdc/api';
+import { RATE_RULES } from '@/modules/hdc/pref';
 import { setMailerForTests } from '@/modules/hdn/testing';
 import { completeLoginLink, requestLoginLink } from '@/modules/hdu/api/login-link';
 import { rememberServer } from '@/modules/hdu/api/sso';
@@ -90,19 +93,36 @@ test('шестой запрос ссылки на адрес за час пис�
   expect(box.mailer.sent).toHaveLength(5);
 });
 
-test('двадцать первый запрос с одного IP за час письма не даёт', async () => {
+/** Счётчик IP уже набрал hits попыток в текущем окне: так тест не делает 200 запросов. */
+async function ipHits(headers: Headers, hits: number): Promise<void> {
+  await pools.root.query(`insert into hdc_rate_limits (code, window_on, hits) values ($1, now(), $2) on conflict (code) do update set window_on = now(), hits = $2`, [
+    ipRateKey('login-link:ip', headers),
+    hits,
+  ]);
+}
+
+test('с одного IP 200 ссылок в час: двести первая письма не даёт, первый отказ пишется в журнал (решение 0560)', async () => {
+  expect(RATE_RULES.loginLinkPerIp).toEqual({ limit: 200, windowSec: 3600 });
   const request = { headers: new Headers({ 'x-forwarded-for': '203.0.113.50' }) };
-  for (let i = 0; i < 21; i++) {
-    await verifiedClientFixture(`u${i}@acme.test`);
-    await requestLoginLink({ email: `u${i}@acme.test`, locale: 'ru' }, request);
+  await ipHits(request.headers, 199);
+  const events: string[] = [];
+  setLogSinkForTests((_level, event) => void events.push(event));
+  try {
+    for (const i of [1, 2, 3]) {
+      await verifiedClientFixture(`u${i}@acme.test`);
+      await requestLoginLink({ email: `u${i}@acme.test`, locale: 'ru' }, request);
+    }
+  } finally {
+    setLogSinkForTests(null);
   }
-  expect(box.mailer.sent).toHaveLength(20);
+  expect(box.mailer.sent.map((m) => m.to)).toEqual(['u1@acme.test']);
+  expect(events.filter((e) => e === 'identity.login_link_ip_limited')).toHaveLength(1);
 });
 
 test('запросы сверх предела IP не тратят счётчик адреса (итоговая проверка M1, мелкое 2)', async () => {
   await verifiedClientFixture('anvar@acme.test');
   const flood = { headers: new Headers({ 'x-forwarded-for': '203.0.113.51' }) };
-  for (let i = 0; i < 20; i++) await requestLoginLink({ email: `nobody${i}@acme.test`, locale: 'ru' }, flood);
+  await ipHits(flood.headers, RATE_RULES.loginLinkPerIp.limit);
   // Предел IP исчерпан: дальше эти запросы адрес человека не расходуют.
   for (let i = 0; i < 10; i++) await requestLoginLink({ email: 'anvar@acme.test', locale: 'ru' }, flood);
   expect(box.mailer.sent).toHaveLength(0);

@@ -7,7 +7,8 @@ import { relocalize, signedInPath } from '@/i18n/resolve-locale';
 import { getPolicyVersion } from '@/modules/hdc/api';
 import { needsPolicyNotice, requireClientActor, safeReturnPath, telegramEnabled } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { ReauthNotice } from '@/ui/components/ReauthNotice';
@@ -58,9 +59,9 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
         <CardContent>
           <form action={acknowledgePolicyAction}>
             <input type="hidden" name="next" value={next} />
-            <Button type="submit" className="w-full">
+            <SubmitButton className="w-full">
               {t('policyAcknowledge')}
-            </Button>
+            </SubmitButton>
           </form>
         </CardContent>
       </Card>
@@ -98,9 +99,9 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
                 maxLength={254}
                 defaultValue={client.user.claimedEmail ?? ''}
               />
-              <Button type="submit" formAction={sendWelcomeLinkAction}>
+              <SubmitButton formAction={sendWelcomeLinkAction}>
                 {t('send')}
-              </Button>
+              </SubmitButton>
               {telegramEnabled() && (
                 // Бот открывается в новой вкладке: шаг остаётся открытым, его можно завершить после привязки.
                 <a href={`/${locale}/settings/telegram`} target="_blank" rel="noopener" className={buttonVariants({ variant: 'secondary' })}>
@@ -108,9 +109,9 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
                 </a>
               )}
               {/* Пропуск не требует адреса: проверка поля браузером здесь не нужна. */}
-              <Button type="submit" variant="secondary" formAction={skipWelcomeAction} formNoValidate>
+              <SubmitButton variant="secondary" formAction={skipWelcomeAction} formNoValidate>
                 {t('skip')}
-              </Button>
+              </SubmitButton>
             </form>
           </>
         )}

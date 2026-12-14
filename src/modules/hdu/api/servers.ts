@@ -1,4 +1,5 @@
 import 'server-only';
+import { logEvent } from '@/lib/log';
 import * as z from 'zod';
 import type { StaffActor, SystemActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
@@ -82,7 +83,7 @@ function managingActor(who: ServerManager, now: Date): SystemActor | StaffActor 
  * Замена ключа шифрования: секреты серверов перешифровываются текущим ключом. Только команда консоли.
  * Возвращает число перешифрованных и коды серверов, секрет которых не открылся ни одним ключом.
  */
-export function resealServerSecrets(actor: SystemActor): Promise<{ resealed: number; failed: string[] }> {
+export async function resealServerSecrets(actor: SystemActor): Promise<{ resealed: number; failed: string[] }> {
   if (actor.type !== 'system') throw new HduError('forbidden');
   return resealCore(actor);
 }
@@ -92,7 +93,7 @@ export function resealServerSecrets(actor: SystemActor): Promise<{ resealed: num
  * Другие процессы обновят его сами не позже чем через 60 секунд. Сбой загрузки не мешает правке: прежний список остаётся.
  */
 function afterRegistryChange(): void {
-  void refreshEmbedOrigins().catch(() => {});
+  void refreshEmbedOrigins().catch((error: unknown) => logEvent('warn', 'identity.embed_origins_refresh_failed', { error }));
 }
 
 /** Адреса встраивания по ключу встраивания действующих серверов: загрузчик для прокси (src/wiring.ts). */
@@ -154,7 +155,7 @@ export async function updateServer(ctx: StaffContext, input: unknown, now: Date 
   afterRegistryChange();
 }
 
-/** Отключает сервер: начать вход через него нельзя. */
+/** Отключает сервер: его клиенты сразу теряют доступ всеми путями, и открытые сессии тоже (core/access.ts, решение 0560). */
 export async function disableServer(who: ServerManager, code: unknown, ip: string | null = null): Promise<void> {
   const actor = managingActor(who, new Date());
   if (!(await setServerState(actor, parseInput(codeInput, code), 'passive', ip))) throw new HduError('not_found');

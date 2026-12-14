@@ -101,8 +101,6 @@ export type ContextPlatform = (typeof CONTEXT_PLATFORMS)[number];
 
 /** Дополнительных адресов встраивания у сервера не больше пяти (решение 6). */
 export const EMBED_ORIGINS_MAX = 5;
-/** Ключ встраивания: 32 шестнадцатеричных знака (128 бит), как в hdu_servers_c15. */
-export const EMBED_KEY_PATTERN = /^[0-9a-f]{32}$/;
 
 /** Токен виджета (решение 16): получатель и срок. */
 export const EMBED_AUDIENCE = 'hub-embed';

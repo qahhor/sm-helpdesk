@@ -134,13 +134,15 @@ export async function changeMemberRoleTx(actor: StaffActor, orgId: string, userI
   await withIdentity(actor, async (tx) => {
     const current = (
       await tx
-        .select({ role: memberships.role })
+        .select({ role: memberships.role, source: memberships.source })
         .from(memberships)
         .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId)))
         .limit(1)
         .for('update')
     )[0];
     if (!current) throw new HduError('not_found');
+    // Гость из письма и участник группы Telegram входа не имеют: роль им не выдаётся, сначала приглашение (план HDU1, Б12).
+    if (current.source === 'guest' || current.source === 'channel') throw new HduError('invalid_input');
     if (current.role === role) return;
     await tx
       .update(memberships)

@@ -504,8 +504,9 @@ export type RateRule = { limit: number; windowSec: number };
 export const RATE_RULES = {
   /** Запрос ссылки для входа: 5 в час на адрес. */
   loginLinkPerAddress: { limit: 5, windowSec: 3600 },
-  /** Запрос ссылки для входа: 20 в час на IP. */
-  loginLinkPerIp: { limit: 20, windowSec: 3600 },
+  /** Запрос ссылки для входа: 200 в час на IP. Офис и мобильный оператор дают одному IP десятки клиентов; защиту адреса
+   *  держит предел на адрес (план HDU1, Г2; решение владельца 14.12.2026). */
+  loginLinkPerIp: { limit: 200, windowSec: 3600 },
   /** Попытка входа сотрудника: 10 в 15 минут на учётную запись, затем блокировка на 15 минут. */
   staffLoginPerAccount: { limit: 10, windowSec: 900 },
   /**

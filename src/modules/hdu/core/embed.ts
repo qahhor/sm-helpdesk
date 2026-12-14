@@ -5,13 +5,13 @@ import { writeAudit } from '@/modules/hdc/api';
 import { authAccount, authUser } from '../auth-schema';
 import type { ClientRole, ContextPlatform } from '../pref';
 import { contextTokenUses, memberships, organizations, servers, staff } from '../schema';
-import { syntheticEmail } from '../util';
+import { signInMembership } from './access';
+import { isUniqueViolation, syntheticEmail } from '../util';
 
 // Модуль hdu, слой core: данные сессии виджета (план M6, задача 2; решения 4, 5, 15 и 16). Таблицы идентичности,
 // поэтому под ролью hub_auth (withIdentity) от имени системы: человек ещё не опознан, опознаёт его этот код.
 
 const SYSTEM = { type: 'system', job: 'embed.session' } as const;
-const UNIQUE_VIOLATION = '23505';
 
 /**
  * Запоминает использованный токен контекста. false: токен с этим jti от этого сервера уже был (повтор). Строка живёт
@@ -57,7 +57,7 @@ export async function findOrCreateSmartupUser(serverCode: string, sub: string, n
       return { userId: user.id, isStaff: false };
     });
   } catch (error) {
-    if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error;
+    if (!isUniqueViolation(error)) throw error;
     const winner = await find();
     if (!winner) throw error;
     return winner;
@@ -80,13 +80,13 @@ export async function embedMembership(userId: string, orgId: string, serverId: s
       .innerJoin(servers, eq(servers.serverId, organizations.serverId))
       .where(
         and(
+          // Общее условие входа клиента (core/access.ts): действующее не гостевое членство, действующие организация и
+          // сервер, не сотрудник (план HDU1, Б14). Ниже только условия виджета.
+          signInMembership,
           eq(memberships.userId, userId),
           eq(memberships.orgId, orgId),
-          eq(memberships.state, 'active'),
-          eq(organizations.state, 'active'),
           eq(organizations.kind, 'client'),
           eq(organizations.serverId, serverId),
-          eq(servers.state, 'active'),
           // Виджет у сервера выключен: живые токены виджета перестают действовать сразу (замечание M3 проверки M6).
           isNotNull(servers.contextKeyMode),
         ),

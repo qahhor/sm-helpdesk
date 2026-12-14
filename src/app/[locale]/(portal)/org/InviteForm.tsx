@@ -1,4 +1,4 @@
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { FormField } from '@/ui/components/form-field';
 import { inviteMemberAction } from './actions';
 
@@ -20,9 +20,9 @@ export function InviteForm({ labels }: { labels: InviteFormLabels }) {
           {labels.admin}
         </label>
       </fieldset>
-      <Button type="submit" className="self-start">
+      <SubmitButton className="self-start">
         {labels.submit}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

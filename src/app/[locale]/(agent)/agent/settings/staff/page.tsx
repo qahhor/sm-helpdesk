@@ -38,10 +38,11 @@ function RecordCell({ label, children }: { label?: string; children: ReactNode }
 const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats', 'invitationRevoked', 'invitationResent', 'secondFactorOn', 'secondFactorOff']);
 /** Значение ячейки таблицы прав: текстом и цветом (решение 0318). */
 const ACCESS_TONE: Record<RoleAccess, 'green' | 'blue' | 'orange' | 'gray'> = { yes: 'green', read: 'blue', partial: 'orange', no: 'gray' };
-const NO_MAIL: Record<string, { done: string; command: string }> = {
-  invitedNoMail: { done: 'invited', command: 'hub staff:create --email <email> --name <name> --role <role>' },
-  resetNoMail: { done: 'reset', command: 'hub staff:reset --email <email>' },
-  invitationResentNoMail: { done: 'invitationResent', command: 'hub staff:create --email <email> --name <name> --role <role>' },
+// Почта не подключена: свой итог, а не "письмо отправляется" плюс "письмо не ушло" (план HDU1, часть В).
+const NO_MAIL: Record<string, string> = {
+  invitedNoMail: 'hub staff:create --email <email> --name <name> --role <role>',
+  resetNoMail: 'hub staff:reset --email <email>',
+  invitationResentNoMail: 'hub staff:create --email <email> --name <name> --role <role>',
 };
 
 // Сотрудники (FR-ADM-03): список, приглашения, роль, блокировка и сброс доступа.
@@ -123,7 +124,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
         {done && DONE.has(done) && <Alert tone="success">{ts(`done.${done}`)}</Alert>}
         {done && NO_MAIL[done] && (
           <Alert tone="info">
-            {ts(`done.${NO_MAIL[done].done}`)}. {ts('noMail', { command: NO_MAIL[done].command })}
+            {ts(`done.${done}`, { command: NO_MAIL[done] })}
           </Alert>
         )}
 

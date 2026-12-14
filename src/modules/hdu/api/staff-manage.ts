@@ -17,7 +17,7 @@ import {
 import { HduError } from '../error';
 import { emailInput, nameInput, parseInput, staffRoleInput, uuidInput } from '../input';
 import type { HumanStaffRole } from '../pref';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
+import { requireStaffRole, type StaffContext } from './session';
 
 // Сотрудники в разделе "Настройки" рабочего места (FR-ADM-03, решение 0019). Только admin, изменения
 // только со входом не старше 15 минут, запись аудита в той же транзакции. Ссылки уходят письмом:
@@ -26,11 +26,7 @@ import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
 export type StaffRow = StaffListRow & { isSelf: boolean };
 export type StaffInvitationRow = { invitationId: string; email: string; role: HumanStaffRole; expiresOn: Date };
 
-function adminOf(ctx: StaffContext, now: Date, opts: { fresh: boolean }): StaffActor {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
-  if (opts.fresh && !isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
-  return ctx.actor;
-}
+const adminOf = (ctx: StaffContext, now: Date, opts: { fresh: boolean }): StaffActor => requireStaffRole(ctx, ['admin'], { fresh: opts.fresh, now });
 
 /** Ссылка задания пароля сотрудника на языке письма. */
 const setupUrl = (locale: string, token: string) => {
@@ -111,11 +107,14 @@ function applied(result: 'ok' | 'not_found' | 'last_admin'): void {
   if (result === 'last_admin') throw new HduError('last_admin');
 }
 
-/** Роль и признак руководителя линии. Свою роль изменить нельзя, роль agent_bot не выдаётся. */
+/**
+ * Роль и признак руководителя линии. Свою роль изменить нельзя, свой признак руководителя можно (ТЗ запрещает только
+ * понижение себя; план HDU1, Б15). Роль agent_bot не выдаётся.
+ */
 export async function changeStaffRole(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
   const actor = adminOf(ctx, now, { fresh: true });
   const { userId, role, isLead } = parseInput(roleInput, input);
-  if (userId === ctx.user.id) throw new HduError('forbidden');
+  if (userId === ctx.user.id && role !== ctx.actor.staffRole) throw new HduError('forbidden');
   applied(await changeStaffRow(actor, userId, { role, isLead }));
 }
 

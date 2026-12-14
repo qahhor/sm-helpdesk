@@ -10,8 +10,9 @@ import { forgetMailTraces } from '@/modules/hdn/api/anonymize';
 import { authAccount, authSession, authTwoFactor, authUser, authVerification } from '../auth-schema';
 import { HduError } from '../error';
 import { uuidInput } from '../input';
-import { contactIdentities, emailTokens, invitations, linkCodes, loginCodes, memberships, staff } from '../schema';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
+import type { Tx } from '@/db/client';
+import { contactIdentities, emailTokens, guestMerges, invitations, linkCodes, loginCodes, memberships, staff } from '../schema';
+import { requireStaffRole, type StaffContext } from './session';
 
 // Модуль hdu, слой api: обезличивание учётной записи по запросу (ТЗ 14.6, решение 78: "имя и email заменяются на
 // обезличенные значения, тексты обращений остаются у организации"; волна 7, T2; решение 0162). Действие
@@ -58,12 +59,32 @@ async function recordedInvitationIds(actor: StaffContext['actor'], userId: strin
   return parsed.success ? parsed.data : [];
 }
 
+/** Обезличенное имя: знак "#" и восемь знаков случайного идентификатора. */
+const anonName = (marker: string) => `#${marker.replace(/-/g, '').slice(0, 8)}`;
+
+/**
+ * Гостевые учётные записи человека (гость из письма хранит адрес в claimedEmail и имя из поля From, решение 0017):
+ * имя и адрес заменяются так же, как у самого человека. Уже обезличенные не трогаются. Число изменённых.
+ */
+async function anonymizeGuestsTx(tx: Tx, guestIds: string[], now: Date): Promise<number> {
+  let changed = 0;
+  for (const id of new Set(guestIds)) {
+    const marker = randomUUID();
+    const rows = await tx
+      .update(authUser)
+      .set({ name: anonName(marker), email: `anon-${marker}@anonymized.invalid`, emailVerified: false, image: null, claimedEmail: null, updatedAt: now })
+      // Только гостевая запись: адрес не подтверждён. Учётная запись со своим входом так не обезличивается.
+      .where(and(eq(authUser.id, id), eq(authUser.emailVerified, false), sql`${authUser.email} not like 'anon-%@anonymized.invalid'`))
+      .returning({ id: authUser.id });
+    changed += rows.length;
+  }
+  return changed;
+}
+
 export type AnonymizeResult = { alreadyDone: boolean; name: string };
 
 export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Date = new Date()): Promise<AnonymizeResult> {
-  const actor = ctx?.actor;
-  if (actor?.type !== 'staff' || actor.staffRole !== 'admin') throw new HduError('forbidden');
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
+  const actor = requireStaffRole(ctx, ['admin'], { fresh: true, now });
   const parsed = input.safeParse(raw);
   if (!parsed.success) throw new HduError('invalid_input');
   const { userId } = parsed.data;
@@ -71,7 +92,8 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
     const [user] = await tx.select({ email: authUser.email, name: authUser.name, claimedEmail: authUser.claimedEmail }).from(authUser).where(eq(authUser.id, userId)).limit(1).for('update');
     if (!user) throw new HduError('not_found');
     const [staffRow] = await tx.select({ userId: staff.userId }).from(staff).where(eq(staff.userId, userId)).limit(1);
-    if (staffRow) throw new HduError('invalid_input');
+    // Сотрудник так не обезличивается (свой порядок: сброс и отключение): свой код, а не "проверьте данные" (план HDU1, Б15).
+    if (staffRow) throw new HduError('staff_account');
     // Повтор: учётная запись уже обезличена, второй записи журнала нет.
     if (ANON_EMAIL.test(user.email)) return { alreadyDone: true, name: user.name, addresses: [], invitationIds: [] };
     const addresses = [...new Set([user.email, user.claimedEmail].filter((value): value is string => Boolean(value)).map((value) => value.trim().toLowerCase()))];
@@ -86,7 +108,7 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
     const marker = randomUUID();
     // Имя: знак "#" и восемь знаков случайного идентификатора. Не слово ни одного языка портала: страницы
     // показывают его как есть, а где имени автора нет, пишут "коллега" на языке читателя.
-    const name = `#${marker.replace(/-/g, '').slice(0, 8)}`;
+    const name = anonName(marker);
     await tx
       .update(authUser)
       .set({ name, email: `anon-${marker}@anonymized.invalid`, emailVerified: false, image: null, claimedEmail: null, twoFactorEnabled: false, updatedAt: now })
@@ -105,6 +127,13 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
       .delete(authVerification)
       .where(sql`pg_input_is_valid(${authVerification.value}, 'jsonb') and lower(${authVerification.value}::jsonb ->> 'email') = any(${sql.param(addresses)}::text[])`)
       .returning({ id: authVerification.id });
+    // Гости с адресом человека (план HDU1, Г3): гостевое членство и адрес только в claimedEmail.
+    const guestRows = await tx
+      .select({ id: authUser.id })
+      .from(authUser)
+      .innerJoin(memberships, and(eq(memberships.userId, authUser.id), eq(memberships.source, 'guest')))
+      .where(and(inArray(authUser.claimedEmail, addresses), eq(authUser.emailVerified, false), ne(authUser.id, userId)));
+    const guests = await anonymizeGuestsTx(tx, guestRows.map((row) => row.id), now);
     const left = await tx.update(memberships).set({ state: 'passive' }).where(eq(memberships.userId, userId)).returning({ orgId: memberships.orgId });
     await writeAudit(tx, {
       action: 'user.anonymized',
@@ -116,6 +145,7 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
         signIns: accounts.length,
         channels: identities.length,
         memberships: left.length,
+        guests,
         invitations: invited.length,
         invitationsRevoked: open.length,
         // Только идентификаторы строк: по ним повтор действия дочищает адрес и имя после обрыва процесса.
@@ -138,6 +168,12 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
           .where(and(inArray(invitations.invitationId, invitationIds), or(isNotNull(invitations.name), ne(invitations.email, anonEmail)))),
       );
     }
+    // Гости, уже слитые с человеком (hdu_guest_merges читает только система): их имя и адрес тоже стираются.
+    // Повтор находит их снова: поиск идёт по пользователю, а не по адресу (план HDU1, Г3).
+    await withIdentity(SYSTEM, async (tx) => {
+      const merged = await tx.select({ id: guestMerges.guestUserId }).from(guestMerges).where(eq(guestMerges.userId, userId));
+      if (merged.length > 0) await anonymizeGuestsTx(tx, merged.map((row) => row.id), now);
+    });
     // Повтор по уже обезличенной записи адресов не знает: дочищается очередь исходящих (она ищется по пользователю).
     await forgetMailTraces(SYSTEM, { userId, addresses });
   } catch (error) {

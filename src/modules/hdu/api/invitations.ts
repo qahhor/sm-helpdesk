@@ -11,7 +11,7 @@ import { guestSendersTx } from '../core/guests';
 import { getOrgRow } from '../core/orgs';
 import type { StaffContext } from './session';
 import { findActiveOrgName } from '../core/members';
-import { createTrustedSession } from '../core/trusted';
+import { createTrustedSession } from './trusted';
 import { HduError } from '../error';
 import { emailInput, nameInput, parseInput, tokenInput, uuidInput } from '../input';
 import { CLIENT_ROLES, type ClientRole } from '../pref';

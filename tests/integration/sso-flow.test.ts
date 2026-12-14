@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
+import { setLogSinkForTests } from '@/lib/log';
 import { addServer, checkServer, disableServer } from '@/modules/hdu/api/servers';
 import { startSmartupSignIn } from '@/modules/hdu/api/sso';
 import { isSyntheticEmail } from '@/modules/hdu/util';
@@ -87,12 +88,16 @@ test('email сотрудника в сведениях Smartup не даёт п�
 });
 
 test('пользователь без сведений о компании входит, но членства не получает', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const s = await ssoSignIn(mock, { sub: '3001', name: 'Без компании' });
-  expect((await pools.root.query(`select 1 from hdu_memberships where user_id = $1`, [s.user.id])).rowCount).toBe(0);
-  // Журнал называет поля без значений (проверка main, Q1).
-  expect(warn).toHaveBeenCalledWith('Вход через Smartup без организации: причина no_company, сервер mock, поля companyId, companyName');
-  warn.mockRestore();
+  const events: [string, unknown][] = [];
+  setLogSinkForTests((_level, event, fields) => void events.push([event, fields]));
+  try {
+    const s = await ssoSignIn(mock, { sub: '3001', name: 'Без компании' });
+    expect((await pools.root.query(`select 1 from hdu_memberships where user_id = $1`, [s.user.id])).rowCount).toBe(0);
+  } finally {
+    setLogSinkForTests(null);
+  }
+  // Журнал называет поля без значений (проверка main, Q1); событие журнала процесса (план HDU1, К8).
+  expect(events).toContainEqual(['identity.provision_failed', { reason: 'no_company', server: 'mock', fields: 'companyId, companyName' }]);
 });
 
 test('неверная роль из Smartup не лишает организации (проверка main, Q1)', async () => {

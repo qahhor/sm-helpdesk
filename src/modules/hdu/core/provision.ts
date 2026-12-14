@@ -1,4 +1,5 @@
 import 'server-only';
+import { logEvent } from '@/lib/log';
 import { and, eq, sql } from 'drizzle-orm';
 import { withIdentity } from '@/db/with-identity';
 import { isLocale, type Locale } from '@/i18n/locales';
@@ -63,8 +64,7 @@ function localeOf(value: string | undefined): Locale | null {
 
 /** Что известно о входе, без личных данных: для журнала приложения. */
 function logFailure(reason: string, serverCode: string, fields: string[] = []): void {
-  const named = fields.length > 0 ? `, поля ${fields.join(', ')}` : '';
-  console.warn(`Вход через Smartup без организации: причина ${reason}, сервер ${serverCode.slice(0, 31)}${named}`);
+  logEvent('warn', 'identity.provision_failed', { reason, server: serverCode.slice(0, 31), ...(fields.length > 0 ? { fields: fields.join(', ') } : {}) });
 }
 
 /**
@@ -96,7 +96,13 @@ export async function provisionFromSmartup(
     const aiByDefault = (await readSetting(AI_NEW_ORG_DEFAULT_SETTING)) === true;
     return await withIdentity(SYSTEM, async (tx) => {
       const server = (
-        await tx.select({ serverId: servers.serverId, roleMap: servers.roleMap }).from(servers).where(eq(servers.code, serverCode)).limit(1)
+        // Только действующий сервер: экземпляр библиотеки сверяет реестр раз в 15 секунд, и вход, начатый до
+        // отключения сервера, организацию уже не создаёт (план HDU1, А4).
+        await tx
+          .select({ serverId: servers.serverId, roleMap: servers.roleMap })
+          .from(servers)
+          .where(and(eq(servers.code, serverCode), eq(servers.state, 'active')))
+          .limit(1)
       )[0];
       if (!server) {
         logFailure('unknown_server', serverCode);

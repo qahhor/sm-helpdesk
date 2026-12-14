@@ -2,7 +2,8 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { completeLoginLinkAction } from './actions';
 import { firstParam } from '@/lib/search-params';
@@ -39,9 +40,9 @@ export default async function LoginLinkPage({ searchParams }: PageProps<'/[local
           <form action={completeLoginLinkAction}>
             <input type="hidden" name="token" value={token} />
             <input type="hidden" name="next" value={firstParam(params.next) ?? ''} />
-            <Button type="submit" className="w-full">
+            <SubmitButton className="w-full">
               {t('page.submit')}
-            </Button>
+            </SubmitButton>
           </form>
           </>
         )}

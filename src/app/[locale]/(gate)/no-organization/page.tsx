@@ -3,10 +3,10 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutAction } from '@/app/[locale]/session-actions';
 import { SignOutForm } from '@/ui/shell/SignOutForm';
-import { listMyOrganizations, requireSignedInClient } from '@/modules/hdu/api';
+import { isBlockedByDisabledServer, listMyOrganizations, requireSignedInClient } from '@/modules/hdu/api';
 import { shownSupportAddress } from '@/modules/hdn/api/mail-settings';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageTitle } from '@/ui/components/typography';
 
@@ -20,13 +20,15 @@ export default async function NoOrganizationPage() {
   if ((await listMyOrganizations(user.userId)).length > 0) redirect(`/${await getLocale()}`);
 
   const t = await getTranslations('auth.gate');
+  // Доступ закрыт отключением сервера Smartup (решение 0560): своя причина вместо совета попросить приглашение.
+  const serverDisabled = await isBlockedByDisabledServer(user.userId);
   // Путь дальше (UX6, К6): открытая справка и показанный адрес поддержки, если он задан в настройках почты.
   const support = await shownSupportAddress();
   return (
     <Card>
       <CardHeader>
         <PageTitle>{t('noOrganization.title')}</PageTitle>
-        <p className="text-secondary-foreground">{t('noOrganization.text')}</p>
+        <p className="text-secondary-foreground">{t(serverDisabled ? 'noOrganization.serverDisabled' : 'noOrganization.text')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {support && (
@@ -45,9 +47,9 @@ export default async function NoOrganizationPage() {
         </Link>
         <p className="text-sm text-secondary-foreground">{t('signedInAs', { name: user.name })}</p>
         <SignOutForm action={signOutAction}>
-          <Button type="submit" variant="secondary" className="w-full">
+          <SubmitButton variant="secondary" className="w-full">
             {t('signOut')}
-          </Button>
+          </SubmitButton>
         </SignOutForm>
       </CardContent>
     </Card>

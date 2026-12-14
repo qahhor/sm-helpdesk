@@ -1,5 +1,6 @@
 import 'server-only';
-import { and, desc, eq, gt, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
@@ -18,40 +19,66 @@ import { recordGuestMergeTx } from './guests';
 
 const SYSTEM = { type: 'system', job: 'identity.invitation' } as const;
 
+/**
+ * Адрес уже у сотрудника портала. Таблицу сотрудников видит только система (миграция 0005): читает она, ответ
+ * только да или нет. Принятие проверяет то же самое ещё раз в своей транзакции.
+ */
+async function isStaffEmail(email: string): Promise<boolean> {
+  const rows = await withIdentity(SYSTEM, (tx) =>
+    tx.select({ userId: staff.userId }).from(staff).innerJoin(authUser, eq(authUser.id, staff.userId)).where(eq(authUser.email, email)).limit(1),
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Прежние ждущие приглашения на тот же адрес в ту же организацию отменяются: действует только последняя ссылка.
+ * Каждый отзыв пишется в журнал в той же транзакции (план HDU1, А3).
+ */
+async function revokeReplacedTx(tx: Tx, orgId: string, email: string): Promise<void> {
+  const replaced = await tx
+    .update(invitations)
+    .set({ revokedOn: sql`now()` })
+    .where(and(eq(invitations.orgId, orgId), eq(invitations.email, email), isNull(invitations.acceptedOn), isNull(invitations.revokedOn)))
+    .returning({ invitationId: invitations.invitationId });
+  for (const row of replaced)
+    await writeAudit(tx, { action: 'invitation.revoked', objectType: 'invitation', objectId: row.invitationId, orgId, diff: { reason: 'replaced' } });
+}
+
 /** Действует: не принято, не отозвано, срок не вышел. */
 const pending = () =>
   and(isNull(invitations.acceptedOn), isNull(invitations.revokedOn), gt(invitations.expiresOn, sql`now()`));
 
 /**
- * Новое приглашение одной транзакцией с записью аудита. Действующий участник с этим подтверждённым адресом
- * приглашению не подлежит. Прежнее ждущее приглашение на тот же адрес в ту же организацию отменяется.
+ * Новое приглашение одной транзакцией с записью аудита. Действующий участник с этим адресом (подтверждённым или
+ * адресом из Smartup) приглашению не подлежит, отключённый тоже (member_disabled), адрес сотрудника тоже (email_taken).
+ * Прежнее ждущее приглашение на тот же адрес в ту же организацию отменяется.
  */
 export async function createInvitation(
   actor: ClientActor | StaffActor,
   input: { orgId: string; email: string; role: ClientRole },
 ): Promise<{ invitationId: string; token: string }> {
   const { token, hash } = newToken();
+  // Адрес сотрудника участником клиента не станет: отказ сразу приглашающему, а не получателю (план HDU1, А2).
+  if (await isStaffEmail(input.email)) throw new HduError('email_taken');
   const invitationId = await withIdentity(actor, async (tx) => {
+    // Членство человека с этим адресом: подтверждённым или адресом из Smartup, который ещё не подтверждён
+    // (участник Smartup, решение 0013; план HDU1, А1). Гость и участник группы Telegram (веха C2) приглашаются:
+    // принятие сделает его обычным участником.
     const member = await tx
-      .select({ userId: memberships.userId })
+      .select({ state: memberships.state })
       .from(memberships)
       .innerJoin(authUser, eq(authUser.id, memberships.userId))
       .where(
         and(
           eq(memberships.orgId, input.orgId),
-          eq(memberships.state, 'active'),
-          // Гостя и участника группы Telegram (веха C2) приглашают: принятие сделает его обычным участником.
           notInArray(memberships.source, ['guest', 'channel']),
-          eq(authUser.email, input.email),
-          eq(authUser.emailVerified, true),
+          or(and(eq(authUser.email, input.email), eq(authUser.emailVerified, true)), and(eq(authUser.claimedEmail, input.email), eq(authUser.emailVerified, false))),
         ),
-      )
-      .limit(1);
-    if (member.length > 0) throw new HduError('already_member');
-    await tx
-      .update(invitations)
-      .set({ revokedOn: sql`now()` })
-      .where(and(eq(invitations.orgId, input.orgId), eq(invitations.email, input.email), isNull(invitations.acceptedOn), isNull(invitations.revokedOn)));
+      );
+    if (member.some((row) => row.state === 'active')) throw new HduError('already_member');
+    // Отключённое членство приглашение не включает (решение 0014 §8а): включает администратор в списке участников.
+    if (member.length > 0) throw new HduError('member_disabled');
+    await revokeReplacedTx(tx, input.orgId, input.email);
     const row = (
       await tx
         .insert(invitations)
@@ -84,10 +111,7 @@ export async function createGuestInvitation(
 ): Promise<{ invitationId: string; token: string }> {
   const { token, hash } = newToken();
   const invitationId = await withIdentity(SYSTEM, async (tx) => {
-    await tx
-      .update(invitations)
-      .set({ revokedOn: sql`now()` })
-      .where(and(eq(invitations.orgId, input.orgId), eq(invitations.email, input.email), isNull(invitations.acceptedOn), isNull(invitations.revokedOn)));
+    await revokeReplacedTx(tx, input.orgId, input.email);
     const [row] = await tx
       .insert(invitations)
       .values({
@@ -207,6 +231,21 @@ export async function acceptInvitationTx(tokenHash: string, name: string, sessio
 
     let trusted = false;
     let user = (await tx.select({ id: authUser.id, emailVerified: authUser.emailVerified }).from(authUser).where(eq(authUser.email, invitation.email)).limit(1))[0];
+    if (!user && sessionUserId) {
+      // Участник Smartup без подтверждённого адреса открыл ссылку в своей сессии: приглашение его, адрес из письма
+      // становится его подтверждённым адресом. Вторая учётная запись того же человека не создаётся (план HDU1, А1).
+      const own = (await tx.select({ id: authUser.id, emailVerified: authUser.emailVerified }).from(authUser).where(eq(authUser.id, sessionUserId)).limit(1))[0];
+      if (own && !own.emailVerified) user = own;
+    }
+    if (!user && !sessionUserId) {
+      // Без сессии: адрес записан у участника Smartup неподтверждённым, и ему есть чем войти. Сначала вход, потом
+      // принятие в его сессии; иначе ссылка создала бы ему вторую учётную запись (план HDU1, А1).
+      const claimed = await tx
+        .select({ id: authUser.id })
+        .from(authUser)
+        .where(and(eq(authUser.claimedEmail, invitation.email), eq(authUser.emailVerified, false)));
+      if (claimed.length > 0 && (await signInMemberships(tx, inArray(memberships.userId, claimed.map((row) => row.id))).limit(1)).length > 0) return 'sign_in_required';
+    }
     if (user && (await tx.select({ userId: staff.userId }).from(staff).where(eq(staff.userId, user.id)).limit(1)).length > 0) return 'email_taken';
     if (user) {
       // Отключённое членство приглашение не включает: ответ тот же, что у недействительной ссылки.
@@ -232,12 +271,13 @@ export async function acceptInvitationTx(tokenHash: string, name: string, sessio
           .returning({ id: authUser.id, emailVerified: authUser.emailVerified })
       )[0] as { id: string; emailVerified: boolean };
     } else if (!user.emailVerified) {
-      await tx.update(authUser).set({ emailVerified: true, claimedEmail: null, updatedAt: sql`now()` }).where(eq(authUser.id, user.id));
+      // Адрес из письма подтверждён ссылкой. У участника Smartup он заменяет служебный адрес.
+      await tx.update(authUser).set({ email: invitation.email, emailVerified: true, claimedEmail: null, updatedAt: sql`now()` }).where(eq(authUser.id, user.id));
     }
 
     const current = (
       await tx
-        .select({ state: memberships.state, source: memberships.source })
+        .select({ state: memberships.state, source: memberships.source, role: memberships.role })
         .from(memberships)
         .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, user.id)))
         .limit(1)
@@ -266,9 +306,16 @@ export async function acceptInvitationTx(tokenHash: string, name: string, sessio
       await writeAudit(tx, { action: 'invitation.accepted', objectType: 'invitation', objectId: invitation.invitationId, orgId });
       await writeAudit(tx, { action: 'member.joined', objectType: 'membership', objectId: user.id, orgId, diff: { role: invitation.role, source, from: 'guest' } });
     } else {
-      // Уже действующий участник: приглашение принято, членство не меняется.
+      // Уже действующий участник: приглашение принято, членство не меняется. Роль из приглашения, если она другая,
+      // не применяется молча: журнал называет её, решение за администратором (план HDU1, А3).
       await tx.update(invitations).set({ acceptedOn: sql`now()` }).where(eq(invitations.invitationId, invitation.invitationId));
-      await writeAudit(tx, { action: 'invitation.accepted', objectType: 'invitation', objectId: invitation.invitationId, orgId });
+      await writeAudit(tx, {
+        action: 'invitation.accepted',
+        objectType: 'invitation',
+        objectId: invitation.invitationId,
+        orgId,
+        ...(current.role !== invitation.role ? { diff: { roleIgnored: invitation.role } } : {}),
+      });
     }
     await tx.update(authUser).set({ lastOrgId: orgId, updatedAt: sql`now()` }).where(eq(authUser.id, user.id));
     // Ссылка доказала владение адресом: обращения гостя, которому привязка послала это приглашение, перейдут

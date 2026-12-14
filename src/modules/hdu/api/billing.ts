@@ -8,6 +8,7 @@ import { getBilling } from '../billing';
 import { type BillingInstanceSummary, BillingUnavailableError } from '../billing/types';
 import { linkOrgBillingTx, linksForSyncTx, markSyncErrorTx, type OrgBillingRow, orgBillingTx, orgOfInstanceTx, orgTinTx, saveSnapshotTx, unlinkOrgBillingTx } from '../core/billing';
 import { HduError } from '../error';
+import { mapUniqueViolation } from '../util';
 import { parseInput, uuidInput } from '../input';
 import { ORG_MANAGER_ROLES } from '../pref';
 import { requireHumanStaff } from './scope';
@@ -91,11 +92,12 @@ export async function linkOrgBilling(ctx: StaffContext, input: unknown, now: Dat
   await spendLookup(ctx, now);
   const instance = await billing.read(data.instanceId).catch(unavailable);
   if (!instance) throw new HduError('not_found');
-  await withActor(ctx.actor, async (tx) => {
+  // Параллельная привязка той же установки: уникальный индекс hdu_org_billing_u1 даёт billing_taken (план HDU1, К3).
+  await mapUniqueViolation(() => withActor(ctx.actor, async (tx) => {
     if (!(await orgTinTx(tx, data.orgId))) throw new HduError('not_found');
     if ((await orgBillingTx(tx, data.orgId)) || (await orgOfInstanceTx(tx, data.instanceId))) throw new HduError('billing_taken');
     await linkOrgBillingTx(tx, { orgId: data.orgId, instance, linkedBy: ctx.actor.userId, now });
-  });
+  }), 'billing_taken');
 }
 
 /** Снятие привязки с записью в журнал. Привязки не было: not_found. */

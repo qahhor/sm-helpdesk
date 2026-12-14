@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
@@ -29,7 +29,7 @@ export async function revokeSessions(actor: SystemActor, input: unknown): Promis
     let revoked: number;
     let userId: string | undefined;
     if (data.scope === 'user') {
-      const user = (await tx.select({ id: authUser.id }).from(authUser).where(sql`lower(${authUser.email}) = ${data.email}`).limit(1))[0];
+      const user = (await tx.select({ id: authUser.id }).from(authUser).where(eq(authUser.email, data.email)).limit(1))[0];
       if (!user) throw new HduError('not_found');
       userId = user.id;
       revoked = (await tx.delete(authSession).where(eq(authSession.userId, user.id)).returning({ id: authSession.id })).length;

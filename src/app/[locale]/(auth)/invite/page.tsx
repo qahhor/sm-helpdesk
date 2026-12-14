@@ -1,7 +1,8 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { describeInvitation, signedInName } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { acceptInvitationAction, signOutForInvitationAction } from './actions';
@@ -28,8 +29,12 @@ export default async function InvitePage({ searchParams }: PageProps<'/[locale]/
         <CardHeader>
           <PageTitle>{t('invalidTitle')}</PageTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           <Alert tone="danger">{t(error === 'email_taken' ? 'taken' : 'invalid')}</Alert>
+          {/* Уже участник или приглашение принято: выход к входу, а не тупик (план HDU1, часть В). */}
+          <a href={`/${locale}/login`} className={buttonVariants({ variant: 'secondary' })}>
+            {t('signIn')}
+          </a>
         </CardContent>
       </Card>
     );
@@ -58,16 +63,16 @@ export default async function InvitePage({ searchParams }: PageProps<'/[locale]/
             </Alert>
             <form action={signOutForInvitationAction}>
               <input type="hidden" name="token" value={token} />
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {t('signOut')}
-              </Button>
+              </SubmitButton>
             </form>
           </>
         )}
         <form action={acceptInvitationAction} className="flex flex-col gap-4">
           <input type="hidden" name="token" value={token} />
           {invitation.needsName && <FormField name="name" label={t('name')} autoComplete="name" maxLength={120} required />}
-          <Button type="submit">{t('submit')}</Button>
+          <SubmitButton>{t('submit')}</SubmitButton>
         </form>
       </CardContent>
     </Card>

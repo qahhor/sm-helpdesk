@@ -1,6 +1,6 @@
 import 'server-only';
 import { getAuth } from '../auth/instance';
-import type { RequestInfo } from '../api/request';
+import type { RequestInfo } from './request';
 import type { TrustedSignInWay } from '../pref';
 
 /**

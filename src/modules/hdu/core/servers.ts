@@ -1,4 +1,5 @@
 import 'server-only';
+import { logEvent } from '@/lib/log';
 import { randomBytes } from 'node:crypto';
 import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { type Actor, type StaffActor, withActor } from '@/db/with-actor';
@@ -6,6 +7,7 @@ import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
 import { getSecretBox } from '@/security/secret-box';
 import { HduError } from '../error';
+import { mapUniqueViolation } from '../util';
 import type { SsoServer } from '../auth/sso-providers';
 import { CONTEXT_ALGORITHMS, type ClientRole, type ContextKeyMode, type RecordState, type ServerIssue } from '../pref';
 import { type OidcEndpoints, serverChecks, servers } from '../schema';
@@ -14,17 +16,8 @@ import { type OidcEndpoints, serverChecks, servers } from '../schema';
 
 const SYSTEM = { type: 'system', job: 'identity.servers' } as const;
 
-const UNIQUE_VIOLATION = '23505';
-
 /** Адрес Smartup или сервера входа уже у другого сервера: уникальность в базе (hdu_servers_u2, u3). */
-async function uniqueAddresses<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (error) {
-    if ((error as { code?: string }).code === UNIQUE_VIOLATION) throw new HduError('server_taken');
-    throw error;
-  }
-}
+const uniqueAddresses = <T>(work: Promise<T>): Promise<T> => mapUniqueViolation(() => work, 'server_taken');
 
 /** Место хранения секрета: входит в проверку подлинности зашифрованной строки. */
 export const secretContext = (code: string) => `hdu_servers:${code}`;
@@ -58,7 +51,7 @@ export async function listSsoServers(): Promise<SsoServer[]> {
     try {
       ready.push({ ...server, clientSecret: box.open(sealed, secretContext(server.code)) });
     } catch {
-      console.error(`Сервер Smartup ${server.code} пропущен: секрет не расшифровывается. Задайте секрет заново командой hub server:add`);
+      logEvent('error', 'identity.server_secret_unreadable', { server: server.code, hint: 'hub server:add' });
     }
   }
   return ready;
@@ -178,8 +171,11 @@ export async function saveServer(
 /** Отключает сервер: вход через него закрывается. Возвращает false, если сервера с таким кодом нет. */
 export async function setServerState(actor: Actor, code: string, state: RecordState, ip: string | null = null): Promise<boolean> {
   return withIdentity(actor, async (tx) => {
-    const updated = await tx.update(servers).set({ state }).where(eq(servers.code, code)).returning({ code: servers.code });
-    if (updated.length === 0) return false;
+    const [current] = await tx.select({ state: servers.state }).from(servers).where(eq(servers.code, code)).limit(1).for('update');
+    if (!current) return false;
+    // То же состояние ничего не меняет и в журнал не пишется (план HDU1, Б15).
+    if (current.state === state) return true;
+    await tx.update(servers).set({ state }).where(eq(servers.code, code));
     await writeAudit(tx, {
       action: state === 'passive' ? 'server.disabled' : 'server.enabled',
       objectType: 'server',
@@ -539,7 +535,7 @@ export async function readContextServer(contextIssuer: string): Promise<ContextS
     try {
       secret = getSecretBox().open(row.sealed, contextSecretContext(row.code));
     } catch {
-      console.error(`Сервер Smartup ${row.code}: секрет токена контекста не расшифровывается. Создайте новый секрет на карточке сервера`);
+      logEvent('error', 'identity.context_secret_unreadable', { server: row.code });
       return null;
     }
   }

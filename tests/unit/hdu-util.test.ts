@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { ClientRole } from '@/modules/hdu/pref';
-import { describeUserAgent, mapClientRole, policyNoticeUrl, safeReturnPath } from '@/modules/hdu/util';
+import { describeUserAgent, isUniqueViolation, mapClientRole, mapUniqueViolation, policyNoticeUrl, safeReturnPath } from '@/modules/hdu/util';
 
 test('адрес возврата: только путь внутри портала', () => {
   const fallback = '/ru/agent';
@@ -85,4 +85,16 @@ test('шаг о новой редакции политики возвращае�
   expect(policyNoticeUrl('ru', '/ru/tickets?status=open')).toBe('/ru/welcome?next=%2Fru%2Ftickets%3Fstatus%3Dopen');
   expect(policyNoticeUrl('uz', 'https://evil.example')).toBe('/uz/welcome?next=%2Fuz');
   expect(policyNoticeUrl('en', '')).toBe('/en/welcome?next=%2Fen');
+});
+
+test('нарушение уникальности становится кодом модуля, другие ошибки проходят как есть (план HDU1, К3)', async () => {
+  const unique = Object.assign(new Error('duplicate key'), { code: '23505' });
+  const wrapped = Object.assign(new Error('query failed'), { cause: unique });
+  expect(isUniqueViolation(unique)).toBe(true);
+  expect(isUniqueViolation(wrapped)).toBe(true);
+  expect(isUniqueViolation(new Error('x'))).toBe(false);
+  await expect(mapUniqueViolation(() => Promise.reject(unique), 'domain_taken')).rejects.toMatchObject({ code: 'domain_taken' });
+  const other = new Error('boom');
+  await expect(mapUniqueViolation(() => Promise.reject(other), 'domain_taken')).rejects.toBe(other);
+  await expect(mapUniqueViolation(async () => 7, 'domain_taken')).resolves.toBe(7);
 });

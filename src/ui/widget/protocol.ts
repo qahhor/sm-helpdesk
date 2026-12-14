@@ -76,7 +76,14 @@ export function parseHostMessage(data: unknown): HostMessage | null {
   return { type: 'hints', hints: cleanHints(message.hints) };
 }
 
-export type FrameMessage = { type: 'ready' } | { type: 'need-token' } | { type: 'close' } | { type: 'ticket-created'; number: number } | { type: 'unread-releases'; count: number };
+/** reply-preview: превью нового ответа у свёрнутой кнопки (план GAP1, CR-2; решение 0521). */
+export type FrameMessage =
+  | { type: 'ready' }
+  | { type: 'need-token' }
+  | { type: 'close' }
+  | { type: 'ticket-created'; number: number }
+  | { type: 'unread-releases'; count: number }
+  | { type: 'reply-preview'; count: number; number: number | null; text: string | null };
 
 /** Начало адреса (схема, узел, порт) или null. */
 function originOf(value: string | null | undefined): string | null {

@@ -283,6 +283,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/help/[number]/media/[fileId]', path: `/api/embed/help/1/media/${NO_ID}`, who: 'guest' },
   { route: 'api/embed/announcements', path: '/api/embed/announcements', who: 'guest' },
   { route: 'api/embed/problems/affected', path: '/api/embed/problems/affected', who: 'guest' },
+  { route: 'api/embed/replies', path: '/api/embed/replies', who: 'guest' },
   { route: 'api/embed/session', path: '/api/embed/session', who: 'guest' },
   { route: 'api/embed/solutions/[ref]', path: '/api/embed/solutions/{helpRef}', who: 'guest' },
   { route: 'api/embed/tickets', path: '/api/embed/tickets', who: 'guest' },

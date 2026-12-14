@@ -80,13 +80,13 @@ test('чужое обращение по номеру не открываетс�
   expect(await unreadCount(f.bUser.actor)).toBe(before);
 });
 
-test('в виджете Smartup Web открытое обращение уведомления не отмечает: там свой колокольчик портала', async () => {
+test('в виджете Smartup Web открытое обращение тоже отмечает свои уведомления: превью ответа у кнопки гаснет (решение 0521)', async () => {
   await notify(f.aUser, f.tickets.aOrg, f.orgA.orgId);
   const before = await unreadCount(f.aUser.actor);
   const web = await signEmbedToken({ userId: f.aUser.userId, orgId: f.orgA.orgId, serverId: f.server.serverId, platform: 'web' }, { secret: SECRET, issuer: HUB });
   const number = f.tickets.aOrg.number;
   expect((await handleEmbedTicket(get(`/api/embed/tickets/${number}`, web), String(number))).status).toBe(200);
-  expect(await unreadCount(f.aUser.actor)).toBe(before);
+  expect(await unreadCount(f.aUser.actor)).toBeLessThan(before);
 });
 
 // --- Push через сервер Smartup (план MOB1, задачи 3 и 4; решение 0410) ---

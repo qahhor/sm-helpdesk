@@ -21,7 +21,15 @@ type Listener = (event: Record<string, unknown>) => void;
 class FakeElement {
   tag: string;
   className = '';
-  textContent = '';
+  private text = '';
+  /** Как в DOM: запись текста убирает потомков. */
+  get textContent() {
+    return this.text;
+  }
+  set textContent(value: string) {
+    this.text = value;
+    this.children = [];
+  }
   hidden = false;
   title = '';
   src = '';
@@ -49,6 +57,9 @@ class FakeElement {
   removeChild(child: FakeElement) {
     this.children = this.children.filter((c) => c !== child);
     return child;
+  }
+  removeAttribute(name: string) {
+    this.attributes.delete(name);
   }
   addEventListener(type: string, fn: Listener) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
@@ -353,6 +364,60 @@ describe('режим B и уведомление об ошибке', () => {
     dispatch(env, { origin: HUB, source: (frameOf(env) as FakeElement).contentWindow, data: { hub: 1, type: 'ready' } });
     await flush();
     expect(posted(env)[0]?.[0]).toMatchObject({ type: 'init', hints: { errorCode: 'ORA-20001', errorText: '<b>нет</b> остатка' } });
+  });
+});
+
+describe('превью ответа у свёрнутой кнопки (план GAP1, CR-2; решение 0521)', () => {
+  const peekOf = (e: Env) => e.created.filter((el) => el.className === 'peek').at(-1) ?? null;
+  const badgeOf = (e: Env) => e.created.filter((el) => el.className === 'badge').at(-1) ?? null;
+  const reply = (e: Env, data: Record<string, unknown>, origin = HUB) => dispatch(e, { origin, source: frameOf(e)?.contentWindow, data: { hub: 1, type: 'reply-preview', ...data } });
+
+  test('replyPreview грузит фоновую страницу, без кнопки или без токена не грузит', () => {
+    initHub({ replyPreview: true });
+    expect(frameOf(env)?.src).toContain('/embed/whats-new?');
+    expect(panelOf(env)?.hidden).toBe(true);
+    const noButton = boot();
+    hub(noButton).init({ hubUrl: HUB, embedKey: KEY, replyPreview: true, button: false, getContextToken: async () => 't' });
+    expect(frameOf(noButton)).toBeNull();
+    const noToken = boot();
+    hub(noToken).init({ hubUrl: HUB, embedKey: KEY, replyPreview: true });
+    expect(frameOf(noToken)).toBeNull();
+  });
+
+  test('счётчик и превью: номер и первая строка, неверное и чужое отбрасывается, нажатие открывает обращение', () => {
+    initHub({ replyPreview: true });
+    for (const count of [-1, '2', 1.5]) reply(env, { count, number: 7, text: 'x' });
+    reply(env, { count: 2, number: 7, text: 'Чужой адрес' }, HOST);
+    expect(peekOf(env)).toBeNull();
+    reply(env, { count: 2, number: 7, text: 'Проверьте шаблон печати.\u0007' });
+    const peek = peekOf(env)!;
+    expect(peek.hidden).toBe(false);
+    expect(peek.attributes.get('role')).toBe('status');
+    expect(peek.all().map((el) => el.textContent)).toEqual(expect.arrayContaining(['Qõllab-quvvatlaş javobi · SUP-7', 'Проверьте шаблон печати.']));
+    expect(badgeOf(env)?.textContent).toBe('2');
+    const button = env.created.find((el) => el.className === 'btn')!;
+    expect(button.children.map((el) => el.textContent)).toEqual(['2', '. Yangi javoblar: 2']);
+    peek.all().find((el) => el.className === 'peek-open')!.click();
+    expect(peek.hidden).toBe(true);
+    expect(env.created.filter((el) => el.tag === 'iframe').at(-1)?.src).toBe(`${HUB}/uz/embed/tickets/7?key=${KEY}&origin=${encodeURIComponent(HOST)}`);
+    expect(panelOf(env)?.hidden).toBe(false);
+  });
+
+  test('крестик скрывает превью до следующего ответа, ноль убирает счётчик', () => {
+    initHub({ replyPreview: true });
+    reply(env, { count: 1, number: 9, text: 'Готово' });
+    const first = peekOf(env)!;
+    first.all().find((el) => el.className === 'peek-close')!.click();
+    expect(first.hidden).toBe(true);
+    reply(env, { count: 1, number: 9, text: 'Готово' });
+    expect(peekOf(env)).toBe(first);
+    reply(env, { count: 1, number: 9, text: 'Ещё один ответ' });
+    expect(peekOf(env)).not.toBe(first);
+    expect(peekOf(env)?.hidden).toBe(false);
+    reply(env, { count: 0 });
+    expect(peekOf(env)?.hidden).toBe(true);
+    const button = env.created.find((el) => el.className === 'btn')!;
+    expect(button.children).toEqual([]);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   savePrefsTx,
   type StaffPrefs,
   unreadCountTx,
+  unreadTicketRepliesTx,
 } from '../core/notifications';
 
 // Модуль hdn, слой api: уведомления в портале и каналы уведомлений (FR-NT-03, FR-NT-04, FR-NT-14; решение 5 вехи M4,
@@ -32,6 +33,11 @@ const ids = z.array(z.uuid()).max(100);
 
 export async function unreadCount(actor: PersonActor): Promise<number> {
   return unreadCountTx(actor);
+}
+
+/** Непрочитанные ответы по обращениям: число обращений и номер самого свежего (план GAP1, CR-2; решение 0521). */
+export async function unreadTicketReplies(actor: PersonActor): Promise<{ tickets: number; latest: number | null }> {
+  return unreadTicketRepliesTx(actor);
 }
 
 export async function listNotifications(actor: PersonActor, input: { before?: string; unread?: boolean }): Promise<NotificationRow[]> {

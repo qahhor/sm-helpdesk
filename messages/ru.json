@@ -9600,7 +9600,10 @@
       "toastReport": "Сообщить",
       "toastDismiss": "Скрыть",
       "portalTitle": "Не получилось открыть форму здесь. Откройте её в портале.",
-      "openPortal": "Открыть портал"
+      "openPortal": "Открыть портал",
+      "peekTitle": "Ответ поддержки",
+      "peekDismiss": "Скрыть ответ",
+      "repliesLabel": "Новые ответы"
     },
     "panel": {
       "title": "Поддержка Smartup",

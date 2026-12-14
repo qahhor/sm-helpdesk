@@ -9600,7 +9600,10 @@
       "toastReport": "Xabar beriş",
       "toastDismiss": "Yaşiriş",
       "portalTitle": "Formani bu yerda oçib bõlmadi. Uni portalda oçing.",
-      "openPortal": "Portalni oçiş"
+      "openPortal": "Portalni oçiş",
+      "peekTitle": "Qõllab-quvvatlaş javobi",
+      "peekDismiss": "Javobni yaşiriş",
+      "repliesLabel": "Yangi javoblar"
     },
     "panel": {
       "title": "Smartup qõllab-quvvatlaş",

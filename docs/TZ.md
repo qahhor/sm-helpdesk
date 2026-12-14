@@ -3056,6 +3056,8 @@ window.SmartupHub.init({
     firstValueFrom(http.post<{ token: string }>('/api/hub/context-token', {})).then(r => r.token),
   // Подсказки: где сейчас пользователь
   getHints: () => ({ module: router.moduleCode, form: router.formCode, appVersion: APP_VERSION }),
+  // Превью нового ответа поддержки и счётчик на свёрнутой кнопке (решение 0521)
+  replyPreview: true,
 });
 
 // в глобальном обработчике ошибок Angular

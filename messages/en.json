@@ -9600,7 +9600,10 @@
       "toastReport": "Report",
       "toastDismiss": "Dismiss",
       "portalTitle": "Could not open the form here. Open it in the portal.",
-      "openPortal": "Open portal"
+      "openPortal": "Open portal",
+      "peekTitle": "Support reply",
+      "peekDismiss": "Hide reply",
+      "repliesLabel": "New replies"
     },
     "panel": {
       "title": "Smartup support",

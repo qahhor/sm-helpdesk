@@ -2188,7 +2188,8 @@
             "updated": "Vebhuk manzili õzgartirildi",
             "deleted": "Vebhuk manzili õçirildi",
             "secret_rotated": "Vebhuk siri almaştirildi",
-            "test_sent": "Vebhukka sinov yuborildi"
+            "test_sent": "Vebhukka sinov yuborildi",
+            "delivery_retried": "Vebhuk yetkazişi takrorlandi"
           },
           "macro": {
             "created": "Makros yaratildi",
@@ -3225,7 +3226,7 @@
         },
         "deliveries": {
           "title": "Yetkazişlar jurnali",
-          "intro": "Yetkazişlar 30 kun saqlanadi. Muvaffaqiyatsizlikdan sõng portal sõrovni 1, 5, 15, 60 va 240 daqiqadan keyin takrorlaydi.",
+          "intro": "Yetkazişlar 30 kun saqlanadi. Muvaffaqiyatsizlikdan sõng portal sõrovni 1, 5, 15, 60 va 240 daqiqadan keyin takrorlaydi. Yetkazilmagan sõrovni qabul qiluvçi yana işlaganda qõlda takrorlaş mumkin.",
           "empty": "Hozirça yetkazişlar yõq.",
           "columns": {
             "event": "Hodisa",
@@ -3233,7 +3234,8 @@
             "status": "Natija",
             "attempts": "Urinişlar",
             "error": "Sabab",
-            "time": "Vaqt"
+            "time": "Vaqt",
+            "action": "Amal"
           },
           "statuses": {
             "queued": "Yuborişni kutmoqda",
@@ -3253,12 +3255,15 @@
             "endpoint_disabled": "manzil õçirib qõyilgan",
             "http": "javob {status}",
             "unknown": "sabab kõrsatilmagan"
-          }
+          },
+          "retry": "Takrorlaş",
+          "retryLabel": "{time} dagi yetkazişni takrorlaş"
         },
         "done": {
           "saved": "Manzil saqlandi",
           "deleted": "Manzil õçirildi",
-          "tested": "Sinov sõrovi navbatga qõyildi. Natija yetkazişlar jurnalida kõrinadi."
+          "tested": "Sinov sõrovi navbatga qõyildi. Natija yetkazişlar jurnalida kõrinadi.",
+          "retried": "Yetkaziş takrorlaşga qõyildi. Natija yetkazişlar jurnalida kõrinadi."
         },
         "errors": {
           "forbidden": "Vebhuklarni portal administratori sozlaydi.",
@@ -3267,7 +3272,8 @@
           "invalid_url": "Manzil qabul qilinmadi. Taşqi tugundagi https manzili kerak, login va parolsiz.",
           "not_found": "Manzil topilmadi. Ehtimol, u allaqaçon õçirilgan.",
           "endpoint_disabled": "Manzil õçirib qõyilgan. Sinov sõrovini yuboriş uçun uni yoqing.",
-          "too_many": "Rõyxatda 50 ta manzil bor. Keraksizini õçiring."
+          "too_many": "Rõyxatda 50 ta manzil bor. Keraksizini õçiring.",
+          "not_retryable": "Faqat yetkazilmagan sõrovni takrorlaş mumkin. Sahifani yangilang."
         }
       },
       "macros": {

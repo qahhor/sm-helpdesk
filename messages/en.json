@@ -2188,7 +2188,8 @@
             "updated": "Webhook address changed",
             "deleted": "Webhook address deleted",
             "secret_rotated": "Webhook secret rotated",
-            "test_sent": "Webhook test delivery"
+            "test_sent": "Webhook test delivery",
+            "delivery_retried": "Webhook delivery retried"
           },
           "macro": {
             "created": "Macro created",
@@ -3225,7 +3226,7 @@
         },
         "deliveries": {
           "title": "Delivery log",
-          "intro": "Deliveries are kept for 30 days. After a failure the portal retries in 1, 5, 15, 60 and 240 minutes.",
+          "intro": "Deliveries are kept for 30 days. After a failure the portal retries in 1, 5, 15, 60 and 240 minutes. An undelivered request can be retried by hand once the receiver works again.",
           "empty": "No deliveries yet.",
           "columns": {
             "event": "Event",
@@ -3233,7 +3234,8 @@
             "status": "Result",
             "attempts": "Attempts",
             "error": "Reason",
-            "time": "Time"
+            "time": "Time",
+            "action": "Action"
           },
           "statuses": {
             "queued": "Waiting to send",
@@ -3253,12 +3255,15 @@
             "endpoint_disabled": "the address is off",
             "http": "response {status}",
             "unknown": "no reason given"
-          }
+          },
+          "retry": "Retry",
+          "retryLabel": "Retry delivery from {time}"
         },
         "done": {
           "saved": "Address saved",
           "deleted": "Address deleted",
-          "tested": "The test request is queued. The result will appear in the delivery log."
+          "tested": "The test request is queued. The result will appear in the delivery log.",
+          "retried": "The delivery is queued again. The result will appear in the delivery log."
         },
         "errors": {
           "forbidden": "Webhooks are set up by the portal administrator.",
@@ -3267,7 +3272,8 @@
           "invalid_url": "The address was not accepted. It must be an https address on a public host, without a user name or password.",
           "not_found": "Address not found. It may have been deleted already.",
           "endpoint_disabled": "The address is off. Turn it on to send a test request.",
-          "too_many": "The list already has 50 addresses. Delete one you do not need."
+          "too_many": "The list already has 50 addresses. Delete one you do not need.",
+          "not_retryable": "Only an undelivered request can be retried. Refresh the page."
         }
       },
       "macros": {

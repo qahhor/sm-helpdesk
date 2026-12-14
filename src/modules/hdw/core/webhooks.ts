@@ -7,7 +7,7 @@ import { writeAudit } from '@/modules/hdc/api';
 import { ticketNumbersTx } from '@/modules/hdt/api/automation';
 import { getSecretBox } from '@/security/secret-box';
 import { HdwError } from '../error';
-import { DELIVERIES_PAGE, type DeliveryKind, type DeliveryStatus, MAX_WEBHOOKS, WEBHOOK_SECRET_BYTES, type WebhookEvent } from '../pref';
+import { DELIVERIES_PAGE, type DeliveryKind, type DeliveryStatus, MAX_WEBHOOKS, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_SECRET_BYTES, type WebhookEvent } from '../pref';
 import { type WebhookBody, webhookDeliveries, webhookEndpoints, webhookSecrets } from '../schema';
 
 // Модуль hdw, слой core: список адресов исходящих вебхуков (FR-AUTO-10, FR-ADM-11; план M8, задача 5, решение 9).
@@ -166,6 +166,28 @@ export async function sendTestTx(actor: StaffActor, endpointId: string, now: Dat
     if (!created) throw new Error('hdw: проверочная доставка не поставлена');
     await writeAudit(tx, { action: 'webhook.test_sent', objectType: 'webhook', objectId: endpointId, diff: { name: endpoint.name, by: actor.userId } });
     return created;
+  });
+}
+
+/**
+ * Повтор неуспешной доставки вручную (GAP1, А8, решение 0528): та же доставка тем же телом встаёт в очередь на одну
+ * попытку сейчас. Счётчик попыток ставится на последнюю: при новой неудаче доставка сразу снова failed, без серии
+ * повторов. Только доставка этого адреса в состоянии failed, адрес включён. Пишет система после проверки
+ * администратора, как проверочную отправку; запись в журнале аудита той же транзакцией.
+ */
+export async function retryDeliveryTx(actor: StaffActor, endpointId: string, deliveryId: string, now: Date): Promise<void> {
+  requireAdmin(actor);
+  await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
+    const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
+    if (!endpoint) throw new HdwError('not_found');
+    if (!endpoint.isEnabled) throw new HdwError('endpoint_disabled');
+    const retried = await tx
+      .update(webhookDeliveries)
+      .set({ status: 'queued', attempts: WEBHOOK_MAX_ATTEMPTS - 1, nextAttemptOn: now })
+      .where(and(eq(webhookDeliveries.deliveryId, deliveryId), eq(webhookDeliveries.endpointId, endpointId), eq(webhookDeliveries.status, 'failed')))
+      .returning({ deliveryId: webhookDeliveries.deliveryId });
+    if (retried.length === 0) throw new HdwError('not_found');
+    await writeAudit(tx, { action: 'webhook.delivery_retried', objectType: 'webhook', objectId: endpointId, diff: { name: endpoint.name, deliveryId, by: actor.userId } });
   });
 }
 

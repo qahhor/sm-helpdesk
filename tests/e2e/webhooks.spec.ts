@@ -145,6 +145,22 @@ test('администратор добавляет адрес: секрет в�
   await page.goto(endpointUrl);
   await expect(main(page).locator('tr[data-delivery="test"]')).toContainText('Доставлено');
 
+  // Повтор вручную (GAP1, А8, решение 0528): у недоставленного запроса кнопка "Повторить", запрос уходит ещё раз.
+  await dbRows(`update hdw_webhook_deliveries set status = 'failed', last_error = 'http_503' where endpoint_id = $1 and kind = 'test'`, [stored?.endpoint_id]);
+  await page.goto(endpointUrl);
+  const failedRow = main(page).locator('tr[data-delivery="test"]');
+  await expect(failedRow).toContainText('Не доставлено');
+  expect(await seriousAxe(page)).toEqual([]);
+  await failedRow.getByRole('button', { name: /^Повторить доставку от / }).click();
+  await expect(page).toHaveURL(/done=retried/);
+  await expect.poll(() => hook.received.length, { timeout: 90_000, intervals: [500] }).toBe(2);
+  expect(hook.received[1]?.body).toBe(test1.body);
+  await expect
+    .poll(async () => (await dbRows<{ status: string }>(`select status from hdw_webhook_deliveries where endpoint_id = $1 and kind = 'test'`, [stored?.endpoint_id]))[0]?.status, { timeout: 30_000, intervals: [500] })
+    .toBe('sent');
+  await page.goto(endpointUrl);
+  await expect(main(page).locator('[data-delivery-retry]')).toHaveCount(0);
+
   // Смена секрета: окно подтверждения, новый секрет показан один раз, прежний больше не действует.
   await page.getByRole('button', { name: 'Сменить секрет' }).click();
   const dialog = page.getByRole('dialog', { name: `Сменить секрет адреса ${name}?` });
@@ -174,8 +190,9 @@ test('администратор добавляет адрес: секрет в�
   await expect(page).toHaveURL(/done=enabled/);
 
   const number = await clientTicket(browser, `Не проводится ${word}, покупатель ждёт`);
-  await expect.poll(() => hook.received.length, { timeout: 120_000, intervals: [1000] }).toBe(2);
-  const called = hook.received[1] as Received;
+  // Первые два запроса: проверочный и его повтор вручную.
+  await expect.poll(() => hook.received.length, { timeout: 120_000, intervals: [1000] }).toBe(3);
+  const called = hook.received[2] as Received;
   expect(called.headers['x-hub-event']).toBe('ticket_created');
   // Подпись новым секретом; тело несёт поля обращения и ни слова из его текста.
   expect(signedBy(rotated, called)).toBe(true);

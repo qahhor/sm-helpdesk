@@ -93,6 +93,7 @@ export async function saveKbAnswerSettingsAction(form: FormData): Promise<void> 
   await run('kb_answer', () =>
     saveKbAnswerSettings(staff, {
       ...(form.get('enabled') ? { enabled: 'on' } : {}),
+      ...(form.get('clarify') ? { clarify: 'on' } : {}),
       publicBudgetUsd: String(form.get('publicBudgetUsd') ?? ''),
     }),
   );

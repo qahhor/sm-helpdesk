@@ -90,3 +90,18 @@ test('a result row shows the section and the update date of the copy (layout 18.
   // Без раздела и даты строки метаданных нет.
   expect(renderToStaticMarkup(<ResultRow card={card(8)} href="/ru/kb/a/8-a8" locale="ru" labels={labels} />)).not.toContain('kb-search-row-meta');
 });
+
+// MR12 часть Б (решение 0510): "Возможно, вы о..." с 2-3 вариантами кнопками; текст из подписей, заголовки из
+// карточек статей. Без подписей или обработчика выбора уточнение показывается строкой "ответа нет".
+test('уточнение: подпись и варианты кнопками, без обработчика выбора строка "ответа нет"', () => {
+  const clarify: AnswerState = { state: 'clarify', options: [card(2), card(1)] };
+  const withLabels = { ...labels, clarify: { title: 'Возможно, вы о...', hint: 'Выберите статью.' } };
+  const html = renderToStaticMarkup(<SearchResultsView q="касса" zone="site" locale="ru" labels={withLabels} results={done(3)} answer={clarify} rating="idle" onChoose={() => undefined} />);
+  expect(html).toContain('data-testid="kb-answer-clarify"');
+  expect(html).toContain('Возможно, вы о...');
+  expect([...html.matchAll(/data-clarify-option="(\d+)"/g)].map((m) => m[1])).toEqual(['2', '1']);
+  expect(status(html)).toBe('Возможно, вы о... Найдено 3 статьи.');
+  const bare = renderToStaticMarkup(<SearchResultsView q="касса" zone="site" locale="ru" labels={labels} results={done(3)} answer={clarify} rating="idle" />);
+  expect(bare).not.toContain('kb-answer-clarify');
+  expect(bare).toContain('data-testid="kb-answer-none"');
+});

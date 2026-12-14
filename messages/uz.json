@@ -3595,6 +3595,8 @@
           "intro": "Yordam qidiruvi natijalari ustida AI e'lon qilingan maqolalar bloklaridan javob yiğadi va manbani kõrsatadi. Model õz matnini yozmaydi.",
           "enabled": "Yordam qidiruvida AI javobini kõrsatiş",
           "enabledHint": "Õçirib qõyilgan: õquvçi faqat maqolalar rõyxatini kõradi, model çaqirilmaydi.",
+          "clarify": "Noaniq savolni aniqlaştiriş",
+          "clarifyHint": "Aniq javob bõlmasa, Tez topilgan 2-3 maqolani taklif qiladi: \"Balki, siz bu haqda sõrayapsiz...\". Production uçun savollar tõplamida tekşirgandan keyin yoqing.",
           "budget": "Taşrif buyuruvçilarga javoblarning oylik çegarasi, dollar",
           "budgetHint": "Xarajat çegaraga yetganda taşrif buyuruvçilarga javoblar oy oxirigaça õçirib qõyiladi, qidiruv işlaydi. Kabinetdagi mijozlarga javoblar umumiy çegarada hisoblanadi.",
           "spend": "Taşrif buyuruvçilarga javoblarga sarflangan: {spent} / {budget}.",
@@ -9917,6 +9919,10 @@
       "thinking": {
         "title": "Tez javob tayyorlamoqda",
         "hint": "Yordam maqolalarini õqiyapman. Quyidagi maqolalarni hozir oçiş mumkin."
+      },
+      "clarify": {
+        "title": "Balki, siz bu haqda sõrayapsiz...",
+        "hint": "Maqolani tanlang, Tez uning asosida javob beradi. Yoki quyidagi rõyxatdan maqolani oçing."
       }
     }
   },
@@ -10243,6 +10249,7 @@
         "preparing": "Yordamdan javob qidiryapman...",
         "noAnswer": "Yordamda tayyor javob yõq. Xodimni çaqiring, u yordam beradi.",
         "options": "Tayyor javob yõq. Balki şu maqolalardan biri mos keladi:",
+        "clarify": "Balki, siz bu haqda sõrayapsiz...",
         "limited": "Çat-botga savollar juda kõp bõldi. Xodimni çaqiring yoki keyinroq urinib kõring.",
         "handedOff": "Murojaatingiz SUP-{number}. Xodim şu yerda javob beradi.",
         "closed": "Suhbat yakunlandi. Savol qolgan bõlsa, yangi çat boşlang.",

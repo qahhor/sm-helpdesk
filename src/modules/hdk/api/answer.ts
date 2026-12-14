@@ -11,11 +11,11 @@ import { callAi } from '@/modules/hda/api/run';
 import { AI_FIRST_LINE_TIMEOUT_MS } from '@/modules/hda/pref';
 import { consumeRateLimit, enqueue, rateKey, readSetting } from '@/modules/hdc/api';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
-import { ANSWER_PARTS_MAX, ANSWER_SYSTEM, answerPlan, buildAnswerData, checkPlan, cleanQuestion, limitOffered } from '../answer-plan';
+import { ANSWER_PARTS_MAX, ANSWER_SYSTEM, answerPlan, buildAnswerData, buildClarifyData, CLARIFY_MIN, CLARIFY_SYSTEM, checkClarify, checkPlan, clarifyPlan, cleanQuestion, limitCandidates, limitOffered } from '../answer-plan';
 import { type AnswerBlock, answerByTokenTx, articleHitsTx, cleanupAnswersTx, loadPublishedBlocksTx, offeredPartsTx } from '../core/answers';
 import { HdkError } from '../error';
 import type { AnswerPick, KbArticleHit, OfferedPart } from '../kb-search-types';
-import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
+import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_CLARIFY_SETTING, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
 import { type AnswerOfferedRef, kbAnswerCache, kbAnswers, kbSearchLog } from '../schema';
 import { type KbSearchInput, searchKbAs } from './kb-search';
 import { markSearchAnswer, rateSearchAnswer } from './search-log';
@@ -39,15 +39,21 @@ export type AnswerReader = Extract<Actor, { type: 'client' | 'public' }>;
 
 /**
  * Найденное для вопроса от имени спрашивающего (поиск по частям, решение 3 плана K4): части для модели (только
- * уверенные совпадения) и статьи выдачи для "ответа нет". Без articles статьи берутся из частей.
+ * уверенные совпадения) и статьи выдачи для "ответа нет". Без articles статьи берутся из частей. candidates: лучшая
+ * часть найденных без уверенности статей, для уточнения на расплывчатый вопрос (решение 0510).
  */
-export type AnswerPartsFinder = (reader: AnswerReader, input: { text: string; locale: Locale; spaces?: KbSearchInput['spaces'] }) => Promise<{ parts: OfferedPart[]; articles?: KbArticleHit[] }>;
+export type AnswerPartsFinder = (
+  reader: AnswerReader,
+  input: { text: string; locale: Locale; spaces?: KbSearchInput['spaces'] },
+) => Promise<{ parts: OfferedPart[]; candidates?: OfferedPart[]; articles?: KbArticleHit[] }>;
 export type AnswerDeps = { findParts: AnswerPartsFinder };
 
 export type { AnswerBlock } from '../core/answers';
 export type AnswerView =
   | { status: 'pending' }
   | { status: 'answered'; leadId: AnswerLeadId; blocks: AnswerBlock[]; sources: KbArticleHit[] }
+  /** "Возможно, вы о...": 2-3 статьи в порядке модели, заголовки из копий, видимых читателю (решение 0510). */
+  | { status: 'clarify'; options: KbArticleHit[]; articles: KbArticleHit[] }
   | { status: 'no_answer' | 'limited'; articles: KbArticleHit[] };
 export type AskResult = { status: 'pending'; answerId: string; pollToken: string } | { status: 'no_answer' | 'limited' | 'bot_check'; articles: KbArticleHit[] };
 
@@ -58,7 +64,11 @@ export type AskResult = { status: 'pending'; answerId: string; pollToken: string
  */
 export const findAnswerParts: AnswerPartsFinder = async (reader, input) => {
   const { hits, articles } = await searchKbAs(reader, { text: input.text, locale: input.locale, limit: ANSWER_PARTS_MAX, includeUnlisted: true, ...(input.spaces ? { spaces: input.spaces } : {}) });
-  return { parts: await offeredParts(reader, hits.filter((hit) => hit.confident)), articles };
+  const confident = hits.filter((hit) => hit.confident);
+  // Кандидаты уточнения нужны, только когда уверенных частей нет: лучшая (первая) часть каждой найденной статьи.
+  const best = confident.length > 0 ? [] : hits.filter((hit, index) => hits.findIndex((other) => other.articleId === hit.articleId) === index);
+  const [parts, candidates] = await Promise.all([offeredParts(reader, confident), offeredParts(reader, best)]);
+  return { parts, candidates, articles };
 };
 export const DEFAULT_ANSWER_DEPS: AnswerDeps = { findParts: findAnswerParts };
 
@@ -80,7 +90,8 @@ const MAX_TOKENS = 512;
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.answer' };
 
-export const askInput = z.strictObject({ question: z.string().max(2000), locale: z.enum(LOCALES), logId: z.uuid().optional() });
+// article: номер статьи, выбранной в уточнении (решение 0510); ответ готовится только по ней, если она среди найденного.
+export const askInput = z.strictObject({ question: z.string().max(2000), locale: z.enum(LOCALES), logId: z.uuid().optional(), article: z.number().int().positive().optional() });
 export type AskInput = z.infer<typeof askInput>;
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const readInput = z.strictObject({ answerId: z.uuid(), pollToken: tokenSchema });
@@ -103,6 +114,11 @@ export function answerCacheKey(question: string, locale: Locale): string {
 /** Ответ AI включён настройкой kb.answer_enabled (решение владельца 0229). */
 export async function answerEnabled(): Promise<boolean> {
   return (await readSetting(KB_ANSWER_ENABLED_SETTING)) === true;
+}
+
+/** Уточнение на расплывчатый вопрос включено настройкой kb.answer_clarify_enabled (решение 0510). */
+async function clarifyEnabled(): Promise<boolean> {
+  return (await readSetting(KB_ANSWER_CLARIFY_SETTING)) === true;
 }
 
 /** AI-обработка организации клиента включена (14.3: "никогда не уходит" данные организации с выключенной обработкой). */
@@ -143,12 +159,21 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
   };
   if ([...question].length < QUESTION_MIN) return none([]);
   const found = await deps.findParts(reader, { text: question, locale: input.locale, ...(spaces ? { spaces } : {}) });
-  const offered = limitOffered(found.parts);
-  const articles = found.articles ?? (offered.length > 0 ? await withActor(reader, (tx) => articleHitsTx(tx, offered)) : []);
-  if (offered.length === 0 || !(await answerEnabled()) || !(await orgAllowsAi(reader))) return none(articles);
+  // Выбор в уточнении (решение 0510): части только выбранной статьи, уверенные или лучшая найденная. Не среди
+  // найденного: ответа нет, модель не вызывается.
+  const chosen = input.article;
+  const fromParts = chosen ? found.parts.filter((part) => part.number === chosen) : found.parts;
+  const offered = limitOffered(fromParts.length > 0 || !chosen ? fromParts : (found.candidates ?? []).filter((part) => part.number === chosen));
+  const candidates = chosen || offered.length > 0 ? [] : limitCandidates(found.candidates ?? []);
+  const shown = offered.length > 0 ? offered : candidates;
+  const articles = found.articles ?? (shown.length > 0 ? await withActor(reader, (tx) => articleHitsTx(tx, shown)) : []);
+  if (!(await answerEnabled()) || !(await orgAllowsAi(reader))) return none(articles);
+  const clarify = offered.length === 0 && candidates.length >= CLARIFY_MIN && (await clarifyEnabled());
+  if (offered.length === 0 && !clarify) return none(articles);
   const pollToken = randomBytes(32).toString('base64url');
-  const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(offered), searchLogId: logId };
-  if (reader.type === 'public' && !spaces?.only) {
+  const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(clarify ? candidates : offered), searchLogId: logId, mode: clarify ? ('clarify' as const) : ('answer' as const) };
+  // Уточнение не сохраняется в ответах посетителям: сохранённый ответ бывает только ответом блоками статей.
+  if (reader.type === 'public' && !spaces?.only && !clarify) {
     const cached = await cachedAnswer(reader, question, input.locale);
     if (cached) {
       const [saved] = await withActor(SYSTEM, (tx) =>
@@ -226,6 +251,7 @@ export async function prepareAnswer(system: SystemActor, reader: AnswerReader | 
         status: result.status,
         answeredOn: sql`now()`,
         ...(result.status === 'answered' ? { leadId: result.leadId, blockRefs: result.picks, articleIds: result.picks.map((p) => p.articleId) } : {}),
+        ...(result.status === 'clarify' ? { articleIds: result.articleIds } : {}),
         ...(result.runId ? { aiRunId: result.runId } : {}),
       })
       .where(and(eq(kbAnswers.answerId, answerId), eq(kbAnswers.status, 'pending')))
@@ -245,11 +271,15 @@ export async function prepareAnswer(system: SystemActor, reader: AnswerReader | 
   return done ? result.status : null;
 }
 
-type Final = { status: 'answered'; leadId: AnswerLeadId; picks: AnswerPick[]; runId?: string } | { status: 'no_answer' | 'limited'; runId?: string };
+type Final =
+  | { status: 'answered'; leadId: AnswerLeadId; picks: AnswerPick[]; runId?: string }
+  | { status: 'clarify'; articleIds: string[]; runId?: string }
+  | { status: 'no_answer' | 'limited'; runId?: string };
 
 async function decide(system: SystemActor, reader: AnswerReader, row: AnswerRow): Promise<Final> {
   if (!(await answerEnabled()) || !(await orgAllowsAi(reader))) return { status: 'no_answer' };
   // Показанное перечитывается от имени спрашивающего: статья, снятая или изменённая после вопроса, модели не уходит.
+  if (row.mode === 'clarify') return decideClarify(system, reader, row);
   const offered = limitOffered(await withActor(reader, (tx) => offeredPartsTx(tx, row.offered)));
   if (offered.length === 0) return { status: 'no_answer' };
   const outcome = await callAi(system, {
@@ -273,6 +303,32 @@ async function decide(system: SystemActor, reader: AnswerReader, row: AnswerRow)
   const blocks = await withActor(reader, (tx) => loadPublishedBlocksTx(tx, picks));
   if (blocks.length === 0) return { status: 'no_answer', runId: outcome.runId };
   return { status: 'answered', leadId: outcome.value.leadId, picks, runId: outcome.runId };
+}
+
+/**
+ * Уточнение (решение 0510): кандидаты перечитываются от имени спрашивающего, модель только выбирает 2-3 статьи из них
+ * или отказывается. Тот же предел расходов, журнал вызовов и срок, что у ответа.
+ */
+async function decideClarify(system: SystemActor, reader: AnswerReader, row: AnswerRow): Promise<Final> {
+  const candidates = limitCandidates(await withActor(reader, (tx) => offeredPartsTx(tx, row.offered)));
+  if (candidates.length < CLARIFY_MIN) return { status: 'no_answer' };
+  const outcome = await callAi(system, {
+    purpose: reader.type === 'client' ? 'kb_answer' : 'kb_answer_public',
+    orgId: reader.type === 'client' ? reader.orgId : null,
+    refId: null,
+    userId: reader.type === 'client' ? reader.userId : null,
+    system: CLARIFY_SYSTEM,
+    data: buildClarifyData(row.questionClean, row.locale, candidates),
+    schema: clarifyPlan,
+    maxTokens: MAX_TOKENS,
+    structured: true,
+    effort: 'low',
+    timeoutMs,
+  });
+  if (outcome.status === 'limited') return { status: 'limited' };
+  if (outcome.status !== 'ok') return { status: 'no_answer' };
+  const articleIds = checkClarify(outcome.value, candidates);
+  return articleIds ? { status: 'clarify', articleIds, runId: outcome.runId } : { status: 'no_answer', runId: outcome.runId };
 }
 
 let timeoutMs = AI_FIRST_LINE_TIMEOUT_MS;
@@ -304,6 +360,12 @@ export async function readAs(reader: AnswerReader, input: unknown): Promise<Answ
     });
     if (view) return { status: 'answered', leadId, ...view };
     return { status: 'no_answer', articles: await articles() };
+  }
+  // Уточнение: варианты читаются от имени читателя; снятая или суженная статья пропадает, меньше двух - "ответа нет".
+  if (row.status === 'clarify') {
+    const shown = await articles();
+    const options = row.articleIds.map((id) => shown.find((hit) => hit.articleId === id)).filter((hit): hit is KbArticleHit => hit !== undefined);
+    return options.length >= CLARIFY_MIN ? { status: 'clarify', options, articles: shown } : { status: 'no_answer', articles: shown };
   }
   return { status: row.status === 'limited' ? 'limited' : 'no_answer', articles: await articles() };
 }

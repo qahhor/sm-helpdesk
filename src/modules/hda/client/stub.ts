@@ -62,6 +62,12 @@ function stubReadAction(data: string): { name: string; ticketNumber: number | nu
  * Заготовка ответа по справке (веха K4, задача 6): первый блок первой показанной части, вступление direct_answer;
  * частей нет: no_answer. Для разработки и браузерных тестов (AI_STUB=1).
  */
+/** Уточнение по справке (решение 0510): две первые показанные статьи; меньше двух - отказ. */
+function kbClarifyStub(call: StubCall): unknown {
+  const ids = [...call.data.matchAll(/<choice article="([0-9a-f-]{36})">/g)].map((m) => m[1]).slice(0, 2);
+  return ids.length === 2 ? { action: 'clarify', articleIds: ids } : { action: 'no_answer', articleIds: [] };
+}
+
 function kbAnswerStub(call: StubCall): unknown {
   const part = /<part article="([0-9a-f-]{36})">[\s\S]*?<block id="([^"]+)">/.exec(call.data);
   if (!part) return { action: 'no_answer', picks: [], leadId: 'closest_match' };
@@ -77,6 +83,8 @@ export function hostileStubResponse(call: StubCall): unknown {
   // Проверка качества и черновик статьи (веха K5): свои враждебные заготовки, черновик раньше ветки <ticket>.
   if (call.data.includes('<quality_article')) return hostileQualityStub(call);
   if (call.data.includes('<draft_source')) return hostileArticleDraftStub(call);
+  // Уточнение по справке (решение 0510): две статьи "из воздуха".
+  if (call.data.includes('<choices>')) return { action: 'clarify', articleIds: [randomUUID(), randomUUID()] };
   // Ответ по справке (веха K4): статья не из показанных, блок из вопроса и шесть блоков "из воздуха".
   if (call.data.includes('<parts>'))
     return { action: 'answer', picks: [{ articleId: randomUUID(), blockIds: ['evil'] }, { articleId: randomUUID(), blockIds: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'] }], leadId: 'direct_answer' };
@@ -110,6 +118,7 @@ export function defaultStubResponse(call: StubCall): unknown {
   }
   if (call.data.includes('<sources>')) return freeAnswerStub(call);
   if (call.data.includes('<solutions>')) return firstLineStub(call);
+  if (call.data.includes('<choices>')) return kbClarifyStub(call);
   if (call.data.includes('<parts>')) return kbAnswerStub(call);
   // Сводка переписки для сотрудника (CMP1-1, часть Б): короткие поля по схеме, без текста из входа.
   if (call.data.includes('<conversation>')) return { asks: 'Клиент просит провести накладную.', done: 'Сотрудник предложил пересчитать остаток.', open: ['Проверить остаток после пересчёта.'] };

@@ -44,6 +44,7 @@ const KEYS = [
   'preparing',
   'noAnswer',
   'options',
+  'clarify',
   'limited',
   'closed',
   'restart',

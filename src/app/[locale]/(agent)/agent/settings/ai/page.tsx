@@ -241,6 +241,15 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 {a('kbAnswer.enabledHint')}
               </p>
             </div>
+            <div className="flex flex-col gap-1">
+              <label className="inline-flex min-h-control items-center gap-3">
+                <input type="checkbox" name="clarify" defaultChecked={kbAnswer.clarify} aria-describedby="kb-answer-clarify-hint" className="size-5 accent-primary" />
+                {a('kbAnswer.clarify')}
+              </label>
+              <p id="kb-answer-clarify-hint" className="text-sm text-secondary-foreground">
+                {a('kbAnswer.clarifyHint')}
+              </p>
+            </div>
             <div className="flex flex-col gap-1 tablet:max-w-sm">
               <Label htmlFor="kb-answer-budget">{a('kbAnswer.budget')}</Label>
               <Input id="kb-answer-budget" name="publicBudgetUsd" type="number" min={0} max={100000} step="any" required defaultValue={kbAnswer.publicBudgetUsd} aria-describedby="kb-answer-budget-hint" />

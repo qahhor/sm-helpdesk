@@ -117,3 +117,29 @@ test('results drawn by the server: no second search request, the answer flow goe
   expect(none).toEqual(['done/none']);
   expect(calls).toEqual([]);
 });
+
+// MR12 часть Б (решение 0510): уточнение приходит вариантами; выбор варианта задаёт тот же вопрос с номером статьи.
+test('уточнение: варианты из ответа, выбранная статья уходит в вопросе номером', async () => {
+  const other = { ...article, number: 13, slug: 'vozvrat', title: 'Возврат' };
+  const fetcher = fakeFetch(() => ({ status: 'clarify', options: [other, article], articles: [article, other] }));
+  const posts: unknown[] = [];
+  const spy = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'POST') posts.push(JSON.parse(String(init.body)));
+    return fetcher.impl(url, init);
+  }) as typeof fetch;
+  const states: [FlowResults, FlowAnswer][] = [];
+  const flow = searchFlow({ ...input, article: 13 }, { fetch: spy, signal: new AbortController().signal }, (results, answer) => states.push([results, answer]));
+  await vi.advanceTimersByTimeAsync(POLL_MS);
+  await flow;
+  const last = states.at(-1)?.[1];
+  expect(last?.state).toBe('clarify');
+  if (last?.state === 'clarify') expect(last.options.map((o) => o.number)).toEqual([13, 12]);
+  expect(posts[0]).toMatchObject({ question: 'как закрыть смену', article: 13 });
+  // Неполное уточнение (один вариант) недействительно: "ответа нет".
+  const broken = fakeFetch(() => ({ status: 'clarify', options: [article], articles: [article] }));
+  const after: [FlowResults, FlowAnswer][] = [];
+  const second = searchFlow(input, { fetch: broken.impl, signal: new AbortController().signal }, (results, answer) => after.push([results, answer]));
+  await vi.advanceTimersByTimeAsync(POLL_MS);
+  await second;
+  expect(after.at(-1)?.[1].state).toBe('missing');
+});

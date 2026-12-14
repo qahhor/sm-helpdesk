@@ -25,7 +25,7 @@ const BODY_LIMIT = 4096;
 const zoneQuery = z.strictObject({ zone: z.enum(KB_SEARCH_ZONES) });
 const readQuery = z.strictObject({ zone: z.enum(KB_SEARCH_ZONES), answerId: z.string().max(100), pollToken: z.string().max(100) });
 // site: отдельная справка (EXT1-4d, решение 0347), только zone=site; адрес проверяет схема функции ответа.
-const askBody = z.strictObject({ question: z.string().max(2000), locale: z.string().max(5), logId: z.string().max(100).optional(), botToken: z.string().max(4096).nullable().optional(), site: z.string().max(40).optional() });
+const askBody = z.strictObject({ question: z.string().max(2000), locale: z.string().max(5), logId: z.string().max(100).optional(), article: z.number().int().positive().optional(), botToken: z.string().max(4096).nullable().optional(), site: z.string().max(40).optional() });
 
 /** Параметры адреса объектом; повтор параметра схему не проходит. */
 function params(request: Request): Record<string, string | string[]> {
@@ -51,6 +51,8 @@ function viewed(view: AnswerView): Response {
       { headers: NO_CACHE },
     );
   }
+  // Уточнение (решение 0510): варианты карточками статей; текст "Возможно, вы о..." берёт страница из messages/*.json.
+  if (view.status === 'clarify') return Response.json({ status: 'clarify', options: view.options.map(card), articles: view.articles.map(card) }, { headers: NO_CACHE });
   return Response.json({ status: view.status, articles: view.articles.map(card) }, { headers: NO_CACHE });
 }
 
@@ -61,7 +63,7 @@ function failed(error: unknown): Response {
 }
 
 /** Тело вопроса без токена проверки: схема функции ответа проверит остальное. */
-const question = (body: z.infer<typeof askBody>) => ({ question: body.question, locale: body.locale, ...(body.logId ? { logId: body.logId } : {}) });
+const question = (body: z.infer<typeof askBody>) => ({ question: body.question, locale: body.locale, ...(body.logId ? { logId: body.logId } : {}), ...(body.article ? { article: body.article } : {}) });
 
 export type KbAnswerDeps = AnswerDeps & { currentClient: () => Promise<ClientContext | null> };
 

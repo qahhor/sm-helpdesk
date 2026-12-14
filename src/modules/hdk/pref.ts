@@ -395,15 +395,23 @@ export type AnswerLeadId = (typeof ANSWER_LEAD_IDS)[number];
 
 /**
  * Итог ответа (hdk_answers.status): готовится, готов (выбор прошёл сверку), ответа нет (показываются статьи), предел
- * частоты или расходов.
+ * частоты или расходов, уточнение (MR12, решение 0510: модель выбрала 2-3 статьи из найденных, "Возможно, вы о...").
  */
-export const ANSWER_STATUSES = ['pending', 'answered', 'no_answer', 'limited'] as const;
+export const ANSWER_STATUSES = ['pending', 'answered', 'clarify', 'no_answer', 'limited'] as const;
 export type AnswerStatus = (typeof ANSWER_STATUSES)[number];
 /**
  * Включение ответа AI (hdc_settings, решение владельца 0229): пока значение не true, ответ не готовится и модель не
  * вызывается, читатель получает статьи.
  */
 export const KB_ANSWER_ENABLED_SETTING = 'kb.answer_enabled';
+/** Режим строки ответа (миграция 0504): ответ блоками статей или уточнение между найденными статьями. */
+export const ANSWER_MODES = ['answer', 'clarify'] as const;
+export type AnswerMode = (typeof ANSWER_MODES)[number];
+/**
+ * Уточняющий вопрос на расплывчатый запрос (MR12, решение 0510): пока значение не true, при отсутствии уверенных частей
+ * читатель сразу получает "ответа нет" и статьи. На production включается после прогона eval:kb с ключом модели.
+ */
+export const KB_ANSWER_CLARIFY_SETTING = 'kb.answer_clarify_enabled';
 
 // --- Веха K5 "Переводы и качество", задача 0: договор потоков (решения 2, 4, 11-13, 17-20 плана K5; ТЗ 18.8). Потоки
 // берут перечни отсюда и не правят. Ограничения миграций 0226, 0230, 0231 и 0234 пишут те же значения (сверка в

@@ -33,6 +33,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     empty: { title: t('empty.title'), text: t('empty.text') },
     ask: { title: t('ask.title'), button: t('ask.button'), note: t('ask.note') },
     thinking: { title: a('thinking.title'), hint: a('thinking.hint') },
+    clarify: { title: a('clarify.title'), hint: a('clarify.hint') },
     status: {
       answerReady: t('status.answerReady'),
       noAnswer: t('status.noAnswer'),

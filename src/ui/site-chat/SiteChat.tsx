@@ -14,7 +14,7 @@ import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { AnswerCard, type AnswerCardData, type AnswerCardLabels } from '@/ui/kb/AnswerCard';
 import { useBotToken } from '@/ui/kb/bot-token';
-import { readAnswerPayload } from '@/ui/kb/search-client';
+import { type KbCard, readAnswerPayload } from '@/ui/kb/search-client';
 import { POLL_MS, POLL_TRIES } from '@/ui/kb/search-flow';
 import type { SearchResultsLabels } from '@/ui/kb/SearchResults';
 import { useLive } from '@/ui/realtime/live';
@@ -58,6 +58,8 @@ export type SiteChatLabels = {
   thanks: string;
   preparing: string;
   noAnswer: string;
+  /** "Возможно, вы о..." над вариантами уточнения (решение 0510): варианты ссылками на статьи. */
+  clarify: string;
   options: string;
   limited: string;
   handedOff: string;
@@ -98,7 +100,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-type Answer = { state: 'waiting' } | { state: 'answered'; data: AnswerCardData } | { state: 'none' };
+type Answer = { state: 'waiting' } | { state: 'answered'; data: AnswerCardData } | { state: 'clarify'; options: KbCard[] } | { state: 'none' };
 type BotTurn = Extract<VisitorTurn, { kind: 'bot' }>;
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
 /** Своё голосовое: тело сообщения - имя файла записи (visitorVoice), посетитель видит подпись, а не имя файла. */
@@ -242,6 +244,11 @@ export function SiteChat({
           const payload = response?.ok ? readAnswerPayload(await response.json().catch(() => null)) : null;
           if (payload?.status === 'answered') {
             setAnswers((all) => ({ ...all, [answerId]: { state: 'answered', data: { leadId: payload.leadId, blocks: payload.blocks, sources: payload.sources } } }));
+            return;
+          }
+          // Уточнение (решение 0510): варианты ссылками на статьи; новый вопрос посетитель задаёт сам.
+          if (payload?.status === 'clarify') {
+            setAnswers((all) => ({ ...all, [answerId]: { state: 'clarify', options: payload.options } }));
             return;
           }
           if (payload && payload.status !== 'pending') break;
@@ -480,6 +487,20 @@ export function SiteChat({
               )}
               {turn.status === 'pending' && (!answer || answer.state === 'waiting') && <p className="text-secondary-foreground">{labels.preparing}</p>}
               {((turn.status === 'pending' && answer?.state === 'none') || (turn.status === 'no_answer' && turn.articles.length === 0)) && <p>{labels.noAnswer}</p>}
+              {turn.status === 'pending' && answer?.state === 'clarify' && (
+                <div className="flex flex-col gap-2" data-testid="site-chat-clarify">
+                  <p>{labels.clarify}</p>
+                  <ul className="flex flex-col gap-1">
+                    {answer.options.map((a) => (
+                      <li key={a.number}>
+                        <a href={publicArticlePath(a.locale, a.number, a.slug)} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+                          {a.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {turn.status === 'no_answer' && turn.articles.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <p>{labels.options}</p>

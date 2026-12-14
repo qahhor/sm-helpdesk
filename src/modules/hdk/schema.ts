@@ -8,6 +8,7 @@ import type { AnswerPick } from './kb-search-types';
 import type { HelpSiteAccent, QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
 import type {
   AnswerLeadId,
+  AnswerMode,
   AnswerStatus,
   ArticleStatus,
   AiJobStatus,
@@ -852,6 +853,9 @@ export const kbAnswers = pgTable('hdk_answers', {
   rating: boolean('rating'),
   answeredOn: timestamp('answered_on', { withTimezone: true }),
   ...stampColumns,
+  // Колонка добавлена миграцией 0504 после штампов: порядок как в базе (проверка schema-drift).
+  /** Ответ блоками статей или уточнение между найденными статьями (решение 0510). */
+  mode: text('mode').$type<AnswerMode>().notNull().default('answer'),
 });
 
 /** Сохранённые ответы посетителям (ТЗ 18.8, kb_answer_cache): HMAC вопроса и язык, выбор с версиями копий. Только система. */

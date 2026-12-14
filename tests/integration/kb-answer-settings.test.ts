@@ -25,7 +25,7 @@ test('defaults: answers off, budget 100 dollars, spend of visitor answers this m
   await pools.root.query(`insert into hda_runs (purpose, model, visitor_cost_usd, cost_usd, outcome) values ('kb_answer_public', 'claude-haiku-5-5', 1.25, 0, 'ok'), ('first_line', 'claude-sonnet-5-5', 0, 7, 'ok')`);
   const view = await kbAnswerSettingsView(staffCtx(f.adminStaff));
   // Общий расход помощника в расход посетителей не входит.
-  expect(view).toEqual({ enabled: false, publicBudgetUsd: 100, publicSpentUsd: 1.25 });
+  expect(view).toEqual({ enabled: false, clarify: false, publicBudgetUsd: 100, publicSpentUsd: 1.25 });
 });
 
 test('only a fresh admin changes the settings, every change is audited, the answer path reads them', async () => {
@@ -61,4 +61,18 @@ test('the database itself lets only an admin write these settings', async () => 
     asActor(pools.app, f.care.actor, (c) => c.query(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb)`)),
   ).rejects.toThrow();
   expect(await answerEnabled()).toBe(false);
+});
+
+// MR12 часть Б (решение 0510): уточняющий вопрос включается отдельной отметкой, по умолчанию выключен; включение и
+// выключение пишут запись журнала аудита той же транзакцией.
+test('уточняющий вопрос: отдельная отметка, по умолчанию выключен, каждое изменение в журнале', async () => {
+  const admin = staffCtx(f.adminStaff);
+  const clarifyAudit = async () => (await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'kb.answer_clarify_enabled' order by created_on`)).rows;
+  await saveKbAnswerSettings(admin, { enabled: 'on', publicBudgetUsd: '100' });
+  expect(await kbAnswerSettingsView(admin)).toMatchObject({ enabled: true, clarify: false });
+  expect(await clarifyAudit()).toEqual([]);
+  await saveKbAnswerSettings(admin, { enabled: 'on', clarify: 'on', publicBudgetUsd: '100' });
+  expect(await kbAnswerSettingsView(admin)).toMatchObject({ clarify: true });
+  await saveKbAnswerSettings(admin, { enabled: 'on', publicBudgetUsd: '100' });
+  expect(await clarifyAudit()).toEqual([{ diff: { code: 'kb.answer_clarify_enabled', to: true } }, { diff: { code: 'kb.answer_clarify_enabled', to: false } }]);
 });

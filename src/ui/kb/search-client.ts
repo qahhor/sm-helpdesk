@@ -42,6 +42,8 @@ export type KbAskPayload = { status: 'pending'; answerId: string; pollToken: str
 export type KbAnswerPayload =
   | { status: 'pending' }
   | { status: 'answered'; leadId: AnswerLeadId; blocks: KbAnswerBlock[]; sources: KbCard[] }
+  /** Уточнение (решение 0510): 2-3 статьи на выбор, текст "Возможно, вы о..." страница берёт из messages/*.json. */
+  | { status: 'clarify'; options: KbCard[]; articles: KbCard[] }
   | { status: 'no_answer' | 'limited'; articles: KbCard[] };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -114,6 +116,11 @@ export function readAnswerPayload(json: unknown): KbAnswerPayload | null {
     const sources = cardsOf(json.sources);
     if (!sources || blocks.some((block) => block === null)) return null;
     return { status: 'answered', leadId: json.leadId as AnswerLeadId, blocks: blocks as KbAnswerBlock[], sources };
+  }
+  if (json.status === 'clarify') {
+    const options = cardsOf(json.options);
+    const articles = cardsOf(json.articles);
+    return options && articles && options.length >= 2 && options.length <= 3 ? { status: 'clarify', options, articles } : null;
   }
   if (json.status !== 'no_answer' && json.status !== 'limited') return null;
   const articles = cardsOf(json.articles);

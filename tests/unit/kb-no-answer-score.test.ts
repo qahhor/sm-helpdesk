@@ -15,3 +15,9 @@ test.each(['pending', 'limited', 'bot_check', 'answered'] as const)(
 test('18.15: пустая выборка не подтверждает 100% верных исходов', () => {
   expect(scoreNoAnswer([])).toEqual({ correct: 0, total: 0, passed: false });
 });
+
+// MR12 часть Б (решение 0510): уточнение показывает только заголовки опубликованных статей и не выдумывает ответ,
+// поэтому для вопроса без подходящей статьи оно засчитывается, как "ответа нет".
+test('18.15: уточнение на вопрос без источника не считается выдуманным ответом', () => {
+  expect(scoreNoAnswer(['no_answer', 'clarify'])).toEqual({ correct: 2, total: 2, passed: true });
+});

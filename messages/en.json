@@ -3595,6 +3595,8 @@
           "intro": "Above help search results, AI builds an answer from blocks of published articles and shows the source. The model does not write its own text.",
           "enabled": "Show the AI answer in help search",
           "enabledHint": "Off: readers see only the list of articles, the model is not called.",
+          "clarify": "Clarify vague questions",
+          "clarifyHint": "When there is no confident answer, Tez offers 2-3 found articles: \"Did you mean...\". Turn it on in production after a check on the question set.",
           "budget": "Monthly limit for visitor answers, dollars",
           "budgetHint": "When spending reaches the limit, visitor answers are off until the end of the month, search keeps working. Client answers in the cabinet count toward the general limit.",
           "spend": "Spent on visitor answers: {spent} of {budget}.",
@@ -9917,6 +9919,10 @@
       "thinking": {
         "title": "Tez is preparing an answer",
         "hint": "Reading the help articles. You can open the articles below right now."
+      },
+      "clarify": {
+        "title": "Did you mean...",
+        "hint": "Pick an article and Tez will answer from it. Or open an article from the list below."
       }
     }
   },
@@ -10243,6 +10249,7 @@
         "preparing": "Looking for the answer in the help...",
         "noAnswer": "The help has no ready answer. Call an agent, they will help.",
         "options": "There is no ready answer. One of these articles may fit:",
+        "clarify": "Did you mean...",
         "limited": "Too many questions to the chat bot. Call an agent or try again later.",
         "handedOff": "Your request SUP-{number}. An agent will answer here.",
         "closed": "The conversation is over. If you still have a question, start a new chat.",

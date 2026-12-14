@@ -56,6 +56,8 @@ export type SearchResultsLabels = {
   ask: { title: string; button: string; note: string };
   /** "Тез готовит ответ" и пояснение под ним. */
   thinking: { title: string; hint: string };
+  /** "Возможно, вы о..." и пояснение под вариантами (решение 0510). Без подписей уточнение показывается строкой "ответа нет". */
+  clarify?: { title: string; hint: string };
   status: { answerReady: string; noAnswer: string; found: Record<'one' | 'few' | 'many' | 'other', string> };
   rating: { question: string; yes: string; no: string; thanks: string; failed: string; limited: string };
   /** Подпись шага в view.step это шаблон с {n}: функция из серверной страницы в браузер не передаётся. */
@@ -93,6 +95,7 @@ export function liveStatus(view: { results: ResultsState; answer: AnswerState; r
   const found = foundText(results.articles.length, locale, labels.status.found);
   if (answer.state === 'waiting') return `${found} ${labels.preparing}`;
   if (answer.state === 'missing') return `${labels.status.noAnswer} ${found}`;
+  if (answer.state === 'clarify') return labels.clarify ? `${labels.clarify.title} ${found}` : `${labels.status.noAnswer} ${found}`;
   return found;
 }
 
@@ -159,10 +162,12 @@ export type SearchResultsViewProps = {
   /** Место виджета проверки "не робот" (только открытая справка с ключом сайта). */
   botSlot?: ReactNode;
   onOpen?: (logId: string | null, card: KbCard) => void;
+  /** Выбор варианта уточнения: тот же вопрос заново по этой статье. */
+  onChoose?: (card: KbCard) => void;
 };
 
 /** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
-export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, helped = false, onRate, botSlot, onOpen, embedded }: SearchResultsViewProps) {
+export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, helped = false, onRate, botSlot, onOpen, onChoose, embedded }: SearchResultsViewProps) {
   const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
   const logId = results.state === 'done' ? results.logId : null;
   const { view, ...answerLabels } = labels.answer;
@@ -172,15 +177,19 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
   // будет, места нет (KB-47).
   const asked = q.length >= KB_QUERY_MIN;
   const found = results.state === 'done' && results.articles.length > 0;
-  const slot: 'waiting' | 'missing' | 'answered' | null = !asked
+  const slot: 'waiting' | 'missing' | 'answered' | 'clarify' | null = !asked
     ? null
     : results.state === 'loading' || (found && answer.state === 'waiting')
       ? 'waiting'
       : found && answer.state === 'answered'
         ? 'answered'
-        : found && answer.state === 'missing'
-          ? 'missing'
-          : null;
+        : found && answer.state === 'clarify'
+          ? labels.clarify && onChoose
+            ? 'clarify'
+            : 'missing'
+          : found && answer.state === 'missing'
+            ? 'missing'
+            : null;
 
   return (
     <div className="flex flex-col gap-6" data-testid="kb-search-results" data-state={results.state} data-answer={answer.state}>
@@ -218,6 +227,23 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             <p className="flex min-h-11 items-center rounded-card bg-card px-4 py-2 text-sm text-secondary-foreground shadow-hairline" data-testid="kb-answer-none">
               {labels.status.noAnswer}
             </p>
+          )}
+          {slot === 'clarify' && answer.state === 'clarify' && labels.clarify && (
+            <section aria-labelledby="kb-clarify-title" className={cn(ANSWER_CARD_CLASS, ANSWER_PAD, 'flex flex-col gap-3')} data-testid="kb-answer-clarify">
+              <h2 id="kb-clarify-title" className="font-semibold">
+                {labels.clarify.title}
+              </h2>
+              <ul className="flex flex-wrap gap-2">
+                {answer.options.map((card) => (
+                  <li key={card.number}>
+                    <Button variant="secondary" onClick={() => onChoose?.(card)} data-clarify-option={card.number}>
+                      {card.title}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-secondary-foreground">{labels.clarify.hint}</p>
+            </section>
           )}
           {slot === 'answered' && answer.state === 'answered' && (
             <AnswerCard
@@ -352,6 +378,9 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
   const known = initial && initial.q === q ? initial.results : undefined;
   const [run, setRun] = useState<Run>(() => (initial ? initialRun(initial) : { q: '', results: { state: 'idle' }, answer: { state: 'none' } }));
   const [rating, setRating] = useState<{ answerId: string; state: RatingState; helpful: boolean } | null>(null);
+  // Статья, выбранная в уточнении для этого запроса (решение 0510): ход повторяется с ней.
+  const [chosen, setChosen] = useState<{ q: string; number: number } | null>(null);
+  const article = chosen?.q === q ? chosen.number : undefined;
   const credentials: RequestCredentials = zone === 'site' ? 'omit' : 'same-origin';
   const { request: botToken, setSlot: botSlot } = useBotToken(zone === 'site' ? botSiteKey : undefined, locale);
 
@@ -371,12 +400,12 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
     // Уход со страницы и новый запрос отменяют ход: запросы обрываются, опрос останавливается (находка U-I3).
     const controller = new AbortController();
     void searchFlow(
-      { q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null, ...(site ? { site } : {}), ...(known ? { known } : {}) },
+      { q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null, ...(site ? { site } : {}), ...(known ? { known } : {}), ...(article ? { article } : {}) },
       { fetch: window.fetch.bind(window), signal: controller.signal },
       (results, answer) => setRun({ q, results, answer }),
     );
     return () => controller.abort();
-  }, [q, locale, zone, credentials, botSiteKey, botToken, site, known]);
+  }, [q, locale, zone, credentials, botSiteKey, botToken, site, known, article]);
 
   /** "Ответ помог?": одна оценка на ответ по токену опроса, ветка answer маршрута POST /api/kb/feedback. */
   const rate = async (helpful: boolean) => {
@@ -409,6 +438,7 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
       onRate={(helpful) => void rate(helpful)}
       botSlot={zone === 'site' && botSiteKey ? <div ref={botSlot} data-testid="kb-bot-check" /> : undefined}
       onOpen={opened}
+      onChoose={(card) => setChosen({ q, number: card.number })}
     />
   );
 }

@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { orgFactsTx } from '@/modules/hdu/api/automation';
-import { KB_ANSWER_ENABLED_SETTING } from '@/modules/hdk/pref';
+import { KB_ANSWER_CLARIFY_SETTING, KB_ANSWER_ENABLED_SETTING } from '@/modules/hdk/pref';
 import { AI_REPLY_CHANNELS, AI_REPLY_LIMIT, AI_REPLY_LIMITS_SETTING, type AiReplyChannel, aiReplyLimitOf } from '@/modules/hdt/pref';
 import { currentMonth, monthSpendTx, publicAnswerSpendTx } from '../core/runs';
 import { HdaError } from '../error';
@@ -235,20 +235,23 @@ const KB_PUBLIC_BUDGET_MAX = 100_000;
 
 const kbAnswerInput = z.strictObject({
   enabled: flag,
+  // Уточняющий вопрос на расплывчатый запрос (решение 0510): на production включается после прогона eval:kb с ключом.
+  clarify: flag,
   publicBudgetUsd: z.coerce.number().min(0).max(KB_PUBLIC_BUDGET_MAX),
 });
 
-export type KbAnswerSettingsView = { enabled: boolean; publicBudgetUsd: number; publicSpentUsd: number };
+export type KbAnswerSettingsView = { enabled: boolean; clarify: boolean; publicBudgetUsd: number; publicSpentUsd: number };
 
 /** Экран настроек ответа AI по справке: включение, месячный предел посетителей и их расход за текущий месяц. */
 export async function kbAnswerSettingsView(ctx: StaffContext): Promise<KbAnswerSettingsView> {
   requireAdmin(ctx);
-  const [enabled, publicBudgetUsd, spent] = await Promise.all([
+  const [enabled, clarify, publicBudgetUsd, spent] = await Promise.all([
     readSetting(KB_ANSWER_ENABLED_SETTING),
+    readSetting(KB_ANSWER_CLARIFY_SETTING),
     kbPublicBudgetUsd(),
     withActor(ctx.actor, (tx) => publicAnswerSpendTx(tx)),
   ]);
-  return { enabled: enabled === true, publicBudgetUsd, publicSpentUsd: Math.round(spent * 100) / 100 };
+  return { enabled: enabled === true, clarify: clarify === true, publicBudgetUsd, publicSpentUsd: Math.round(spent * 100) / 100 };
 }
 
 /**
@@ -262,9 +265,11 @@ export async function saveKbAnswerSettings(ctx: StaffContext, input: unknown): P
   if (!parsed.success) throw new HdaError('invalid_input');
   const current = await kbAnswerSettingsView(ctx);
   const enabled = parsed.data.enabled !== undefined;
+  const clarify = parsed.data.clarify !== undefined;
   const budget = parsed.data.publicBudgetUsd;
   await withActor(ctx.actor, async (tx) => {
     if (budget !== current.publicBudgetUsd) await writeSettingTx(tx, AI_KB_PUBLIC_BUDGET_SETTING, budget);
     if (enabled !== current.enabled) await writeSettingTx(tx, KB_ANSWER_ENABLED_SETTING, enabled);
+    if (clarify !== current.clarify) await writeSettingTx(tx, KB_ANSWER_CLARIFY_SETTING, clarify);
   });
 }

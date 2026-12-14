@@ -12,13 +12,19 @@ export const POLL_TRIES = 60;
 
 export type FlowResults = { state: 'failed' } | { state: 'done'; articles: KbCard[]; logId: string | null };
 /** none: вопрос не задавался (статей нет); waiting: ответ готовится; missing: ответа нет; answered: готов. */
-export type FlowAnswer = { state: 'none' } | { state: 'waiting' } | { state: 'missing' } | { state: 'answered'; data: AnswerCardData; answerId: string; pollToken: string };
+export type FlowAnswer =
+  | { state: 'none' }
+  | { state: 'waiting' }
+  | { state: 'missing' }
+  | { state: 'answered'; data: AnswerCardData; answerId: string; pollToken: string }
+  /** "Возможно, вы о..." (решение 0510): выбор варианта задаёт тот же вопрос заново по одной статье (article). */
+  | { state: 'clarify'; options: KbCard[] };
 
 /**
  * site: отдельная справка (EXT1-4d, решение 0347): поиск и ответ только в ней. known: выдача, которую уже нарисовал
  * сервер (решение 0470); поиск тогда не запрашивается ещё раз.
  */
-export type FlowInput = { q: string; locale: Locale; zone: KbZone; credentials: RequestCredentials; botToken: (() => Promise<string | null>) | null; site?: string; known?: KbSearchPayload };
+export type FlowInput = { q: string; locale: Locale; zone: KbZone; credentials: RequestCredentials; botToken: (() => Promise<string | null>) | null; site?: string; known?: KbSearchPayload; article?: number };
 export type FlowEnv = { fetch: typeof fetch; signal: AbortSignal };
 
 const json = { 'content-type': 'application/json' };
@@ -62,7 +68,7 @@ export async function searchFlow(input: FlowInput, env: FlowEnv, report: (result
       headers: json,
       credentials,
       signal: env.signal,
-      body: JSON.stringify({ question: q, locale, ...(found.logId ? { logId: found.logId } : {}), ...(token ? { botToken: token } : {}), ...site }),
+      body: JSON.stringify({ question: q, locale, ...(found.logId ? { logId: found.logId } : {}), ...(input.article ? { article: input.article } : {}), ...(token ? { botToken: token } : {}), ...site }),
     });
     const ask = asked.ok ? readAskPayload(await asked.json()) : null;
     if (ask?.status !== 'pending') return emit(done, { state: 'missing' });
@@ -73,6 +79,7 @@ export async function searchFlow(input: FlowInput, env: FlowEnv, report: (result
       const view = polled.ok ? readAnswerPayload(await polled.json()) : null;
       if (view?.status === 'pending') continue;
       if (view?.status === 'answered') return emit(done, { state: 'answered', data: view, answerId: ask.answerId, pollToken: ask.pollToken });
+      if (view?.status === 'clarify') return emit(done, { state: 'clarify', options: view.options });
       return emit(done, { state: 'missing' });
     }
     emit(done, { state: 'missing' });

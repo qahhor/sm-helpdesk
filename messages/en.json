@@ -4676,7 +4676,7 @@
         "modeNote": "Internal note",
         "replyField": "Reply text",
         "noteField": "Note text",
-        "noteHint": "Only staff see the note. Mention a colleague: @Name.",
+        "noteHint": "Only staff see the note. Mention a colleague (@Name) or a whole team (@L1, @L2, @Product).",
         "waitForClient": "Waiting for the client",
         "send": "Send",
         "saveNote": "Save note",

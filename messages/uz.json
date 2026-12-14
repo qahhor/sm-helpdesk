@@ -4676,7 +4676,7 @@
         "modeNote": "Içki eslatma",
         "replyField": "Javob matni",
         "noteField": "Eslatma matni",
-        "noteHint": "Eslatmani faqat xodimlar kõradi. Hamkasbni belgilang: @Ism.",
+        "noteHint": "Eslatmani faqat xodimlar kõradi. Hamkasbni (@Ism) yoki butun liniyani (@L1, @L2) belgilang.",
         "waitForClient": "Mijoz javobini kutamiz",
         "send": "Yuboriş",
         "saveNote": "Eslatmani saqlaş",

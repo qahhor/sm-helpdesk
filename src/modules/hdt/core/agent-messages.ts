@@ -49,12 +49,12 @@ async function latestEntryTx(tx: Tx, ticketId: string): Promise<string> {
  * Ответ клиенту или заметка одной транзакцией. Если обращение изменили другие после seenVersion, ничего не
  * сохраняется и возвращается сводка. Ответ клиенту: первый останавливает срок первого ответа, снимает "клиент ждёт",
  * новое обращение берёт ответивший (если исполнителя нет) и ставит "В работе"; флажок ставит "Ждём вашего ответа".
- * Заметка сроки не трогает, её файлы внутренние, "@имя" создаёт упоминание. Черновик автора удаляется.
+ * Заметка сроки не трогает, её файлы внутренние, "@имя" и "@L2" (вся линия, решение 0530) создают упоминания. Черновик автора удаляется.
  */
 export async function postStaffMessageTx(
   actor: StaffActor,
   input: StaffMessage,
-  people: { myName: string; mentionable: readonly { userId: string; name: string }[] },
+  people: { myName: string; mentionable: readonly { userId: string; name: string; role?: string }[] },
 ): Promise<PostResult> {
   assertCanWrite(actor);
   // Получатели письма об ответе читаются до транзакции (проверка качества, Q2).

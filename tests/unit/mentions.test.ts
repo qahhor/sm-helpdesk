@@ -27,3 +27,32 @@ test('часть имени, адрес почты и повтор не созд
   expect(findMentions('@Камила и снова @Камила Юсупова', people)).toEqual(['kamila']);
   expect(findMentions('без упоминаний', people)).toEqual([]);
 });
+
+// CR-10 разбора Crisp (решение 0530): "@L2" и другие линии упоминают всех действующих сотрудников этой роли.
+const staff = [
+  { userId: 'l1-a', name: 'Камила Юсупова', role: 'agent_l1' },
+  { userId: 'l2-a', name: 'Азиз Каримов', role: 'agent_l2' },
+  { userId: 'l2-b', name: 'Rustam Aliev', role: 'agent_l2' },
+  { userId: 'prod', name: 'Лола Ахмедова', role: 'product' },
+  { userId: 'sale', name: 'Бобур Турсунов', role: 'sales' },
+  { userId: 'care', name: 'Нигора Саидова', role: 'care' },
+];
+
+test('упоминание линии: все сотрудники роли, без учёта регистра и в порядке появления', () => {
+  expect(findMentions('@L2 посмотрите логи', staff)).toEqual(['l2-a', 'l2-b']);
+  expect(findMentions('@l1, @продукт, взгляните', staff)).toEqual(['l1-a', 'prod']);
+  expect(findMentions('@Продажи и @Care', staff)).toEqual(['sale', 'care']);
+  expect(findMentions('@product @sales @забота', staff)).toEqual(['prod', 'sale', 'care']);
+  expect(findMentions('@Вторая линия и @первая  линия, гляньте', staff)).toEqual(['l2-a', 'l2-b', 'l1-a']);
+  expect(findMentions('@вторая проверь', staff)).toEqual([]);
+});
+
+test('линия и человек из неё вместе не дают повторов; часть слова и почта не считаются', () => {
+  expect(findMentions('@Rustam и @L2', staff)).toEqual(['l2-b', 'l2-a']);
+  expect(findMentions('@L22 и @l2x и l2@L2.uz', staff)).toEqual([]);
+  expect(findMentions('@продуктовый вопрос', staff)).toEqual([]);
+});
+
+test('без ролей в списке упоминание линии никого не находит', () => {
+  expect(findMentions('@L2 проверь', people)).toEqual([]);
+});

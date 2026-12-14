@@ -2,6 +2,8 @@ import 'server-only';
 import { z } from 'zod';
 import { ownTicketBriefs } from '@/modules/hdt/api/channel-intake';
 import type { ClientContext } from '@/modules/hdu/api';
+import { resolveClient } from '@/modules/hdu/api/orgs';
+import { readSession, type RequestInfo } from '@/modules/hdu/api/request';
 import { startTelegramContinue, telegramEnabled, whatsappLinked } from '@/modules/hdu/api/telegram';
 import { createWhatsAppLinkCode } from '@/modules/hdu/api/whatsapp';
 import { whatsappSupportNumber } from './whatsapp-link';
@@ -48,4 +50,14 @@ export async function continueLink(ctx: ClientContext, raw: { number: number; vi
     text = `SMARTUP ${created.code} #${number}`;
   }
   return { url: `https://wa.me/${phone}?text=${encodeURIComponent(text)}` };
+}
+
+/**
+ * То же по кукам запроса: для обработчика ссылки на странице обращения. Без входа no_session, а не перенаправление
+ * изнутри: обработчик сам отвечает со своим Cache-Control: no-store (kb-cache).
+ */
+export async function continueLinkOfRequest(request: Pick<RequestInfo, 'headers'>, raw: { number: number; via: string }): Promise<{ url: string } | { error: ContinueError | 'no_session' }> {
+  const client = await resolveClient(await readSession(request));
+  if ('denied' in client) return { error: 'no_session' };
+  return continueLink(client, raw);
 }

@@ -3,9 +3,8 @@ import { getEnv } from '@/env';
 import { isLocale } from '@/i18n/locales';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { isOwnNavigation } from '@/modules/hdc/api';
-import { continueLink } from '@/modules/hdh/api/continue';
+import { continueLinkOfRequest } from '@/modules/hdh/api/continue';
 import { parseNumber } from '@/modules/hdt/api';
-import { requireClientActor } from '@/modules/hdu/api';
 
 // "Продолжить в Telegram" и "Продолжить в WhatsApp" на странице обращения (CR-12, решение 0526): переход в бот или на
 // номер поддержки с номером обращения. Обычная ссылка, как "Привязать Telegram": форма не может уйти на чужой адрес
@@ -24,7 +23,9 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
     return response;
   };
   if (!isOwnNavigation(request.headers)) return done(page(''));
-  const client = await requireClientActor();
-  const result = await continueLink(client, { number, via: request.nextUrl.searchParams.get('via') ?? '' });
-  return done('url' in result ? result.url : page(`?continue=${result.error}#continue`));
+  const result = await continueLinkOfRequest({ headers: request.headers }, { number, via: request.nextUrl.searchParams.get('via') ?? '' });
+  if ('url' in result) return done(result.url);
+  // Без входа: на вход, после него на страницу обращения (код привязки создаётся только по нажатию на ней).
+  if (result.error === 'no_session') return done(new URL(`/${locale}/login?next=${encodeURIComponent(`/${locale}/tickets/${formatTicketRef(number)}`)}`, getEnv().HUB_URL).toString());
+  return done(page(`?continue=${result.error}#continue`));
 }

@@ -322,7 +322,9 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   const locale = await getLocale();
   const back = new URLSearchParams(context).toString();
   if (wantNext) {
-    await redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}` : `/${locale}/agent/queues?${back}&done=queue_done`);
+    // Режим разбора очереди (CR-9, решение 0529) остаётся включённым на следующем обращении.
+    const triage = new URLSearchParams((await ticketRequestPath()).split('?')[1] ?? '').get('triage') === '1' ? '&triage=1' : '';
+    await redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}${triage}` : `/${locale}/agent/queues?${back}&done=queue_done`);
     return { status: 'idle' };
   }
   // Та же страница: итог в cookie, страница перечитывается, поле ответа новой версии обращения пустое (UX8, П4).

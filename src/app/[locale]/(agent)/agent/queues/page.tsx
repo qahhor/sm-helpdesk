@@ -13,6 +13,7 @@ import {
   QUEUE_SORTS,
   queueHref,
   queueTicketHref,
+  triageTicketHref,
   readQueueLocation,
   queueSidebar,
   searchAllHref,
@@ -291,11 +292,17 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         breadcrumbs={[{ label: t('nav.groups.work') }, { label: t('queues.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={
-          canWrite ? (
-            <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })}>
-              {t('newTicket.open')}
-            </Link>
-          ) : undefined
+          <>
+            {/* Режим разбора очереди (CR-9, решение 0529): первое обращение списка с полосой разбора. */}
+            <Suspense key={listKey} fallback={null}>
+              <QueueTriage list={list} location={location} label={t('queues.triageStart')} />
+            </Suspense>
+            {canWrite && (
+              <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })}>
+                {t('newTicket.open')}
+              </Link>
+            )}
+          </>
         }
         aside={
           <Suspense fallback={<QueueNavSkeleton />}>
@@ -409,6 +416,17 @@ async function QueueCount({ list, status }: { list: Promise<List>; status: Locat
   const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
   const total = statusCounts && countsTotal !== null ? (status ? (statusCounts[status] ?? 0) : countsTotal) : null;
   return total !== null && items.length > 0 ? c('list.count', { shown: items.length, total }) : null;
+}
+
+/** "Разобрать по очереди" (CR-9, решение 0529): ведёт на первое обращение текущего списка в режиме разбора. */
+async function QueueTriage({ list, location, label }: { list: Promise<List>; location: Location; label: string }) {
+  const first = (await list).items[0];
+  if (!first) return null;
+  return (
+    <Link href={triageTicketHref(first.number, location)} className={buttonVariants({ variant: 'secondary' })} data-triage-start="">
+      {label}
+    </Link>
+  );
 }
 
 /** Поиск упёрся в предел строк: плашка над списком. */

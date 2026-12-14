@@ -155,6 +155,7 @@ export {
   queueActionHref,
   queueReturnHref,
   queueTicketHref,
+  triageTicketHref,
   readQueueLocation,
   searchAllHref,
   ticketQueueLocation,

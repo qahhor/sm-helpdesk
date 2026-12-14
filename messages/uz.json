@@ -4393,7 +4393,8 @@
         "title": "\"{name}\" rõyxati õçirilsinmi?",
         "text": "Rõyxat sizda va uni umumiy sifatida kõradiganlarda yõqoladi. Murojaatlar õzgarmaydi.",
         "cancel": "Bekor qiliş"
-      }
+      },
+      "triageStart": "Navbat bõyiça kõrib çiqiş"
     },
     "ticket": {
       "files": "Fayllar",
@@ -5209,6 +5210,13 @@
           "language": "boşqa til"
         },
         "action": "Portal ma'lumotlari: {title}"
+      },
+      "triage": {
+        "label": "Navbatni kõrib çiqiş",
+        "title": "«{queue}» navbatini kõrib çiqiş",
+        "remaining": "{count, plural, =0 {navbatda boşqa murojaat yõq} other {navbatda # ta murojaat}}",
+        "skip": "Õtkazib yuboriş",
+        "exit": "Kõrib çiqişni tugatiş"
       }
     },
     "playbooks": {

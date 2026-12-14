@@ -4393,7 +4393,8 @@
         "title": "Delete list \"{name}\"?",
         "text": "The list disappears for you and for everyone who sees it as shared. Tickets do not change.",
         "cancel": "Cancel"
-      }
+      },
+      "triageStart": "Triage one by one"
     },
     "ticket": {
       "files": "Files",
@@ -5209,6 +5210,13 @@
           "language": "other language"
         },
         "action": "Portal data: {title}"
+      },
+      "triage": {
+        "label": "Queue triage",
+        "title": "Triaging queue \"{queue}\"",
+        "remaining": "{count, plural, =0 {no requests left in the queue} one {# request in the queue} other {# requests in the queue}}",
+        "skip": "Skip",
+        "exit": "Finish triage"
       }
     },
     "playbooks": {

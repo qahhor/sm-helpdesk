@@ -3,7 +3,7 @@ import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
-import { canHandleLine, DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
+import { canHandleLine, DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, nextInQueue, queueSidebar, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
 import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
@@ -23,7 +23,19 @@ const SOLUTION_ERROR_CODES = ['solution_not_resolved', 'solution_forbidden', 'so
 /** Отказы действий с известной проблемой (план M5c): код модуля проблем с приставкой problem_. */
 const PROBLEM_ERROR_CODES = HDP_ERROR_CODES.map((code) => `problem_${code}` as const);
 
-export type TicketPageSearch = { done?: string; error?: string; call?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string };
+export type TicketPageSearch = { done?: string; error?: string; call?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string; triage?: string };
+
+/**
+ * Режим разбора очереди (CR-9 разбора Crisp, решение 0529): обращения очереди одно за другим. Следующее по той же
+ * очереди, сортировке и отбору, что "Отправить и к следующему"; сколько осталось в очереди (без отбора, как в списке
+ * очередей слева). Нет очереди в адресе: режима нет.
+ */
+async function triageOf(staff: StaffContext, search: TicketPageSearch, number: number) {
+  if (search.triage !== '1' || !search.queue) return null;
+  const location = readQueueLocation(search, 'mine');
+  const [next, sidebar] = await Promise.all([nextInQueue(staff, { ...location, afterNumber: number }).catch(() => null), queueSidebar(staff)]);
+  return { queue: location.queue, next, remaining: sidebar.counts[location.queue] ?? null };
+}
 
 // Метаданные и экран делят запрос только в пределах текущего рендера и актора.
 export const readAgentTicket = cache((staff: StaffContext, raw: string | null, shown: string | undefined) =>
@@ -83,7 +95,9 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
   const canHandOver = canDevelop && !devTask && ticket.mergedInto === null && (ticket.status === 'in_progress' || ticket.status === 'in_development');
   const { queue: fromQueue, sort: fromSort } = readQueueLocation(search, 'mine');
+  const triage = await triageOf(staff, search, ticket.number);
   return {
+    triage,
     ticket,
     canWrite,
     assignable,

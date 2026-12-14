@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, SAVED_QUERY_KEYS, savedQueueHref, searchAllHref } from '@/modules/hdt/queue-href';
+import { describe, expect, test } from 'vitest';
+import { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, SAVED_QUERY_KEYS, savedQueueHref, searchAllHref, triageTicketHref } from '@/modules/hdt/queue-href';
 
 // Ссылки страницы очередей (итоговая проверка волны 1, замечание F2). У очереди "Все" своя сортировка по умолчанию
 // (по последнему изменению), у остальных по сроку: ссылка не должна терять выбранную сортировку и не должна
@@ -137,4 +137,22 @@ test('сохранённый список открывается с тегом �
 
 test('поля сохранённого списка: очередь, сортировка, поиск, тег и весь отбор', () => {
   expect([...SAVED_QUERY_KEYS]).toEqual(['queue', 'sort', 'q', 'tag', 'priority', 'status', 'assignee', 'channel', 'org']);
+});
+
+describe('triageTicketHref (CR-9, решение 0529)', () => {
+  test('адрес обращения из очереди с отметкой разбора; отбор и сортировка сохраняются', () => {
+    const location = readQueueLocation({ queue: 'new', sort: 'updated', priority: 'p1' });
+    const href = triageTicketHref(42, location);
+    expect(href.startsWith('/agent/tickets/SUP-42?')).toBe(true);
+    const query = new URLSearchParams(href.split('?')[1]);
+    expect(query.get('queue')).toBe('new');
+    expect(query.get('sort')).toBe('updated');
+    expect(query.get('priority')).toBe('p1');
+    expect(query.get('triage')).toBe('1');
+  });
+  test('действие на странице разбора сохраняет отметку в адресе следующего обращения', () => {
+    const source = '/ru/agent/tickets/SUP-42?queue=new&sort=updated&triage=1';
+    const href = queueActionHref('/ru/agent/tickets/SUP-43?queue=new&triage=1', source);
+    expect(new URLSearchParams(href.split('?')[1]).get('triage')).toBe('1');
+  });
 });

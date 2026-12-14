@@ -49,6 +49,7 @@ import { loadTicketPage, readAgentTicket, type TicketPageSearch } from './loader
 import { TicketHeaderActions } from './TicketHeaderActions';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
+import { TriageBar } from './TriageBar';
 import { TicketTimeline } from './Timeline';
 import { assigneeChoice, canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey, ticketContextLines } from './ticket-layout';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -404,6 +405,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               пересоздаёт сообщение, чтобы второй одинаковый итог подряд снова получил фокус. */}
           {notice && <NoticeCookieClear id={notice.id} />}
           <EarlyNotice />
+          {data.triage && <TriageBar triage={data.triage} search={search} />}
           {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
           {done === 'status' ? (
             // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).

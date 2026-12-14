@@ -159,6 +159,24 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
     return modulesLoader.current();
   }, [request, locale]);
 
+  // Превью ответа у свёрнутой кнопки (план GAP1, CR-2; решение 0521): раз в 2 минуты и при возврате на вкладку.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const pull = () => {
+      if (document.visibilityState === 'visible')
+        void request('/api/embed/replies')
+          .then(async (r) => r.ok && sendToHost(window.parent, hostOrigin.current, { type: 'reply-preview', ...((await r.json()) as { count: number; number: number | null; text: string | null }) }))
+          .catch(() => {});
+    };
+    pull();
+    const timer = setInterval(pull, 120_000);
+    document.addEventListener('visibilitychange', pull);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', pull);
+    };
+  }, [status, request]);
+
   const session = useMemo<WidgetSession>(
     () => ({
       status,

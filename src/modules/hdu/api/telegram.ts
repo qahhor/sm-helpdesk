@@ -24,6 +24,7 @@ import {
   createLinkCode,
   createLoginCode,
   findOwnIdentity,
+  ownLinkVerified,
   clearTelegramBlock,
   findTelegramIdentity,
   setUserLocale,
@@ -57,6 +58,31 @@ export async function startTelegramLink(
   if (!limit.allowed) return { error: 'rate_limited' };
   const code = await createLinkCode(ctx.actor);
   return { url: `https://t.me/${username}?start=${code}` };
+}
+
+/**
+ * Переход в бот с номером обращения (CR-12, решение 0526): /start t<номер>, если аккаунт привязан кодом; иначе код
+ * привязки и номер одним параметром (тот же предел 5 ссылок в час). Обращение связывает с диалогом модуль каналов.
+ */
+export async function startTelegramContinue(ctx: ClientContext, number: number): Promise<{ url: string } | { error: 'disabled' | 'rate_limited' | 'unavailable' }> {
+  if (await ownLinkVerified(ctx.actor, 'telegram')) {
+    const bot = getTelegramBot();
+    if (!bot.enabled) return { error: 'disabled' };
+    try {
+      const { username } = await bot.getMe();
+      return { url: `https://t.me/${username}?start=t${number}` };
+    } catch (error) {
+      if (error instanceof TelegramError) return { error: 'unavailable' };
+      throw error;
+    }
+  }
+  const link = await startTelegramLink(ctx);
+  return 'url' in link ? { url: `${link.url}t${number}` } : link;
+}
+
+/** Привязан ли WhatsApp клиента кодом: тогда переход "Продолжить в WhatsApp" идёт без кода (CR-12). */
+export async function whatsappLinked(ctx: ClientContext): Promise<boolean> {
+  return ownLinkVerified(ctx.actor, 'whatsapp');
 }
 
 /** То же по кукам запроса: для обработчика кнопки "Привязать Telegram". Только клиент с организацией. */

@@ -1,5 +1,6 @@
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
+import { ticketAiTrace } from '@/modules/hda/api/trace';
 import { triageBlock } from '@/modules/hda/api/triage';
 import { listActiveModules, type ModuleOption } from '@/modules/hdr/api';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
@@ -8,6 +9,7 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptTriageAction } from './actions';
+import { AiTrace } from './AiTrace';
 import { FreeAnswerBlock } from './FreeAnswerBlock';
 import { ReplyFromSolution } from './ReplyFromSolution';
 import { SideBlock } from './SideBlock';
@@ -23,8 +25,9 @@ const APPLIED = ['module', 'type', 'title'] as const;
 // перечитывает обращение. Справочник загрузчик читает тем, кто ведёт обращения; у product его нет, блок читает сам.
 export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { staff: StaffContext; facts: TicketFacts; modules: ModuleOption[] | null; canWrite: boolean }) {
   const { ticketId, number, locale } = facts;
-  const [state, block] = await Promise.all([ticketAiStateFor(staff, facts), triageBlock(staff, { ticketId }, { locale })]);
-  if (state.aiState === 'none' && block.suggestions.length === 0 && block.found.length === 0) return null;
+  // Шкала "Ход ответа Теза" (CR-5, решение 0522) читается вместе с состоянием: тот же журнал hda_runs.
+  const [state, block, trace] = await Promise.all([ticketAiStateFor(staff, facts), triageBlock(staff, { ticketId }, { locale }), ticketAiTrace(staff, { ticketId })]);
+  if (state.aiState === 'none' && block.suggestions.length === 0 && block.found.length === 0 && trace.steps.length === 0) return null;
   const t = await getTranslations('agent.ticket');
   const format = await getFormatter();
   const modules = block.suggestions.some((s) => s.field === 'module') ? (loaded ?? (await listActiveModules(staff.actor, locale))) : [];
@@ -145,6 +148,7 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
           )}
         </section>
       )}
+      <AiTrace trace={trace} />
       {/* Свободный ответ в режиме "тень" (решение 0450, HG1-3): только сотруднику. */}
       <FreeAnswerBlock staff={staff} ticketId={ticketId} number={number} canWrite={canWrite} />
     </SideBlock>

@@ -48,15 +48,19 @@ test('сотрудник видит заметки, внутренние соб�
   expect(await getAgentTicket(staff, 'SUP-999999999')).toBeNull();
 });
 
-test('картинку и PDF сотрудник открывает в просмотре, клиент PDF скачивает', async () => {
+test('картинку и PDF открывают в браузере сотрудник и клиент (CR-8, решение 0525), прочее клиент скачивает', async () => {
   const f = await seedTwoOrgs();
   const pdf = await file(f, { name: 'отчёт.pdf', mime: 'application/pdf', status: 'clean' });
   const png = await file(f, { name: 'shot.png', mime: 'image/png', status: 'clean' });
+  const heic = await file(f, { name: 'фото.heic', mime: 'image/heic', status: 'clean' });
   const disposition = (url: string | null) => new URL(url ?? 'https://x.test').searchParams.get('disposition') ?? '';
   const staff = staffCtx(f.l1);
   expect(disposition(await staffAttachmentRedirect(staff, pdf, { inline: true }))).toMatch(/^inline; /);
   expect(disposition(await staffAttachmentRedirect(staff, png, { inline: true }))).toMatch(/^inline; /);
-  expect(disposition(await attachmentRedirect(await clientCtx(f.aUser), pdf, { inline: true }))).toMatch(/^attachment; /);
+  const client = await clientCtx(f.aUser);
+  expect(disposition(await attachmentRedirect(client, pdf, { inline: true }))).toMatch(/^inline; /);
+  expect(disposition(await attachmentRedirect(client, heic, { inline: true }))).toMatch(/^attachment; /);
+  expect(disposition(await attachmentRedirect(client, pdf, { inline: false }))).toMatch(/^attachment; /);
 });
 
 test('голосовое сотрудник слушает на странице, клиент скачивает (VC1-1)', async () => {
@@ -92,7 +96,7 @@ test('карточка клиента: организация, ИНН, серв�
   await pools.root.query(`update auth."user" set email = 'alisher@acme.example', "emailVerified" = true where id = $1`, [f.aUser.userId]);
   await pools.root.query(`update hdt_tickets set assignee_id = $2, queue = 'l2' where ticket_id = $1`, [f.tickets.aOrg.ticketId, f.l1.userId]);
   const view = await getAgentTicket(staffCtx(f.care), String(f.tickets.aOrg.number));
-  expect(view?.org).toEqual({ orgId: f.orgA.orgId, name: f.orgA.name, inn: '305001122', category: 'B', serverName: 'Облако' });
+  expect(view?.org).toEqual({ orgId: f.orgA.orgId, name: f.orgA.name, inn: '305001122', category: 'B', serverName: 'Облако', smartupVersion: null });
   expect(view?.author).toEqual({ id: f.aUser.userId, name: f.aUser.name, email: 'alisher@acme.example' });
   expect(view?.assignee).toEqual({ id: f.l1.userId, name: f.l1.name });
   expect(view?.line).toBe('l2');

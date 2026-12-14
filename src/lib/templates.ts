@@ -28,3 +28,13 @@ export function slashQuery(text: string, caret: number): { start: number; query:
   return { start: match.index + (match[1]?.length ?? 0), query: match[2] ?? '' };
 }
 
+
+/**
+ * "?" в начале слова прямо перед кареткой (план GAP1, пункт CR-4; решение 0520): место знака, иначе null. Знак в конце
+ * фразы ("Проверили?"), внутри адреса и второй подряд окно вставки статьи не открывают.
+ */
+export function questionTrigger(text: string, caret: number): number | null {
+  const at = caret - 1;
+  if (at < 0 || text[at] !== '?') return null;
+  return at === 0 || /\s/.test(text[at - 1] ?? '') ? at : null;
+}

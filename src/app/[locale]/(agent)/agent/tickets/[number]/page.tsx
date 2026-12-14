@@ -10,6 +10,7 @@ import { parseTicketNotice, TICKET_NOTICE_COOKIE, withTicketNotice } from './not
 import { notFound } from 'next/navigation';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { ARTICLE_TYPES } from '@/modules/hdk/api/constants';
 import { renderTemplate } from '@/modules/hdr/api';
 import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, ORG_PULSE_DAYS, orgTicketPulse, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -27,6 +28,7 @@ import { acceptOf, priorityText } from '@/ui/ticket-status';
 import { assignAction, closeOnRequestAction, moduleAction, priorityAction, typeAction } from './actions';
 import { AiBlock } from './AiBlock';
 import { AutoSaveSelect, type FieldLabels } from './AutoSaveSelect';
+import type { ArticlePickerLabels } from './ArticlePicker';
 import { Composer } from './Composer';
 import { DevTaskBlock } from './DevTaskBlock';
 import { MacroMenu } from './MacroMenu';
@@ -47,6 +49,7 @@ import { loadTicketPage, readAgentTicket, type TicketPageSearch } from './loader
 import { TicketHeaderActions } from './TicketHeaderActions';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
+import { TriageBar } from './TriageBar';
 import { TicketTimeline } from './Timeline';
 import { assigneeChoice, canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey, ticketContextLines } from './ticket-layout';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -421,6 +424,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               пересоздаёт сообщение, чтобы второй одинаковый итог подряд снова получил фокус. */}
           {notice && <NoticeCookieClear id={notice.id} />}
           <EarlyNotice />
+          {data.triage && <TriageBar triage={data.triage} search={search} />}
           {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
           {done === 'status' ? (
             // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
@@ -558,6 +562,16 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                       }
                     : undefined
                 }
+                // Вставка статьи или решения по "?" (план GAP1, пункт CR-4; решение 0520): поиск на языке обращения.
+                articles={{
+                  locale: ticket.locale,
+                  labels: {
+                    ...(Object.fromEntries(
+                      ['open', 'title', 'search', 'hint', 'busy', 'empty', 'list', 'preview', 'otherLanguage', 'insertLink', 'fromSolution', 'keys', 'close'].map((key) => [key, t(`ticket.composer.articles.${key}`)]),
+                    ) as Omit<ArticlePickerLabels, 'types'>),
+                    types: Object.fromEntries(ARTICLE_TYPES.map((type) => [type, t(`kb.types.${type}`)])),
+                  },
+                }}
                 labels={{
                   templates: {
                     open: t('ticket.composer.templates.open'),
@@ -591,6 +605,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                     close: t('ticket.composer.confirm.close'),
                   },
                   keyNote: t('ticket.composer.keyNote'),
+                  size: { expand: t('ticket.composer.size.expand'), collapse: t('ticket.composer.size.collapse') },
                   more: t('ticket.composer.more'),
                   errors: Object.fromEntries(
                     ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),

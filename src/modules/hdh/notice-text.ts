@@ -28,6 +28,8 @@ export type ChannelNotice =
   | { notice: 'not_found' }
   | { notice: 'my'; tickets: { number: number; title: string; status: string }[] }
   | { notice: 'status'; number: number; title: string; status: string }
+  // Обращение продолжается в этом диалоге по кнопке портала (CR-12, решение 0526).
+  | { notice: 'continued'; number: number; title: string }
   // Веха C1 (CH-22; план C1, решение 6): меню, справка, приглашение привязаться, кнопка номера, новое обращение.
   | { notice: 'menu' }
   | { notice: 'help' }
@@ -172,6 +174,8 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       return { text: [t('myTitle'), ...notice.tickets.map((x) => t('myLine', { number: x.number, title: shortTitle(x.title), status: status(x.status) }))].join('\n') };
     case 'status':
       return { text: t('status', { number: notice.number, title: shortTitle(notice.title), status: status(notice.status) }) };
+    case 'continued':
+      return { text: t('continued', { number: notice.number, title: shortTitle(notice.title) }), link: portal(notice.number) };
     case 'menu':
       return { text: t('menuReady'), keyboard: mainMenu(locale) };
     case 'help':

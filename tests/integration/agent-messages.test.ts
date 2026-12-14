@@ -157,6 +157,19 @@ test('заметка и её файлы клиенту не видны, упом
   expect(visible).toBe(0);
 });
 
+test('упоминание линии @L2: строка и уведомление каждому сотруднику второй линии, автору нет (CR-10, решение 0530)', async () => {
+  const f = await seedTwoOrgs();
+  const l2a = await staffWithRole('agent_l2');
+  const l2b = await staffWithRole('agent_l2');
+  const t = f.tickets.aOrg;
+  const author = staffCtx(l2a);
+  await postStaffMessage(author, { number: t.number, body: '@L2 гляньте, похоже на ошибку сервера', internal: true, seenVersion: await versionOf(author, t.number) });
+  const note = (await messages(t.ticketId)).find((m) => m.is_internal && m.body.startsWith('@L2'));
+  expect(note).toBeDefined();
+  const rows = await pools.root.query(`select user_id from hdt_mentions where message_id = $1`, [note.message_id]);
+  expect(rows.rows.map((r) => r.user_id)).toEqual([l2b.userId]);
+});
+
 test('черновик: виден только автору, с другого устройства, удаляется после отправки', async () => {
   const f = await seedTwoOrgs();
   const t = f.tickets.aOrg;

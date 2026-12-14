@@ -14,7 +14,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../../sections';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
-import { deleteWebhookAction, sendTestAction } from '../actions';
+import { deleteWebhookAction, retryDeliveryAction, sendTestAction } from '../actions';
 import { secretLabels, webhookFormProps } from '../form-labels';
 import { RotateSecret } from '../RotateSecret';
 import { WebhookForm } from '../WebhookForm';
@@ -27,8 +27,8 @@ export const generateMetadata = localizedTitle('agent.settings.webhooks.form.edi
 // Адрес вебхука (FR-AUTO-10, FR-ADM-11; план M8, задача 5): правка, смена секрета, проверочная отправка и журнал
 // доставок. Секрет на страницу не выводится: только сразу после смены, из ответа на действие.
 
-const DONE = new Set(['saved', 'tested']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_url', 'not_found', 'endpoint_disabled']);
+const DONE = new Set(['saved', 'tested', 'retried']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_url', 'not_found', 'endpoint_disabled', 'not_retryable']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KNOWN_REASONS = new Set(['timeout', 'unreachable', 'blocked_address', 'secret_unreadable', 'endpoint_disabled']);
 
@@ -155,7 +155,7 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
                 <Table aria-label={w('deliveries.title')}>
                   <THead>
                     <tr>
-                      {(['event', 'ticket', 'status', 'attempts', 'error', 'time'] as const).map((column) => (
+                      {(['event', 'ticket', 'status', 'attempts', 'error', 'time', 'action'] as const).map((column) => (
                         <th key={column} scope="col" className="px-2 py-2 text-start font-medium">
                           {w(`deliveries.columns.${column}`)}
                         </th>
@@ -179,6 +179,18 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
                         <td className="px-2 py-2 tabular-nums">{item.attempts}</td>
                         <td className="px-2 py-2">{reason(item.lastError)}</td>
                         <td className="whitespace-nowrap px-2 py-2">{time(item.createdOn)}</td>
+                        <td className="px-2 py-2">
+                          {/* Повтор вручную недоставленного запроса (GAP1, А8, решение 0528): одна попытка тем же телом. */}
+                          {item.status === 'failed' && endpoint.isEnabled && (
+                            <form action={retryDeliveryAction}>
+                              <input type="hidden" name="endpointId" value={endpoint.endpointId} />
+                              <input type="hidden" name="deliveryId" value={item.deliveryId} />
+                              <SubmitButton variant="secondary" size="small" aria-label={w('deliveries.retryLabel', { time: time(item.createdOn) })} data-delivery-retry="">
+                                {w('deliveries.retry')}
+                              </SubmitButton>
+                            </form>
+                          )}
+                        </td>
                       </Tr>
                     ))}
                   </tbody>

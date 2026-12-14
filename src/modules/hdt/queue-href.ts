@@ -102,6 +102,14 @@ export function queueTicketHref(number: number, current: QueueLocation, paginati
   return `/agent/tickets/SUP-${number}?${query}`;
 }
 
+/**
+ * Обращение в режиме разбора очереди (CR-9, решение 0529): адрес обращения из очереди с отметкой triage=1. По ней
+ * страница обращения показывает полосу разбора, а "Отправить и к следующему" оставляет режим включённым.
+ */
+export function triageTicketHref(number: number, current: QueueView): string {
+  return `${queueTicketHref(number, current, current)}&triage=1`;
+}
+
 const TICKET_PATH = /^\/[a-z]{2}\/agent\/tickets\/(?:SUP-)?\d{1,12}$/i;
 const QUEUE_PATH = /^\/[a-z]{2}\/agent\/queues$/;
 const QUEUE_PARAMS = ['queue', 'sort', 'q', 'tag', ...QUEUE_FILTERS, 'page', 'after'] as const;

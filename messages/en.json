@@ -544,6 +544,23 @@
           "pending": "You asked to close this request. An agent will close it; a new message cancels the request."
         },
         "sending": "Sending your reply...",
+        "preview": {
+          "download": "Download",
+          "close": "Close preview",
+          "openPdf": "Open PDF"
+        },
+        "continue": {
+          "title": "Prefer a messenger?",
+          "text": "Continue this request in a messenger: write there, support replies will arrive there too, and the whole conversation stays here.",
+          "telegram": "Continue in Telegram",
+          "whatsapp": "Continue in WhatsApp",
+          "errors": {
+            "not_found": "Request not found.",
+            "closed": "The request is closed and cannot be continued in a messenger.",
+            "unavailable": "The channel is unavailable right now. Try later or reply here.",
+            "rate_limited": "Too many attempts. Wait an hour or reply here."
+          }
+        },
         "facts": {
           "title": "Details",
           "created": "Created",
@@ -2188,7 +2205,8 @@
             "updated": "Webhook address changed",
             "deleted": "Webhook address deleted",
             "secret_rotated": "Webhook secret rotated",
-            "test_sent": "Webhook test delivery"
+            "test_sent": "Webhook test delivery",
+            "delivery_retried": "Webhook delivery retried"
           },
           "macro": {
             "created": "Macro created",
@@ -3225,7 +3243,7 @@
         },
         "deliveries": {
           "title": "Delivery log",
-          "intro": "Deliveries are kept for 30 days. After a failure the portal retries in 1, 5, 15, 60 and 240 minutes.",
+          "intro": "Deliveries are kept for 30 days. After a failure the portal retries in 1, 5, 15, 60 and 240 minutes. An undelivered request can be retried by hand once the receiver works again.",
           "empty": "No deliveries yet.",
           "columns": {
             "event": "Event",
@@ -3233,7 +3251,8 @@
             "status": "Result",
             "attempts": "Attempts",
             "error": "Reason",
-            "time": "Time"
+            "time": "Time",
+            "action": "Action"
           },
           "statuses": {
             "queued": "Waiting to send",
@@ -3253,12 +3272,15 @@
             "endpoint_disabled": "the address is off",
             "http": "response {status}",
             "unknown": "no reason given"
-          }
+          },
+          "retry": "Retry",
+          "retryLabel": "Retry delivery from {time}"
         },
         "done": {
           "saved": "Address saved",
           "deleted": "Address deleted",
-          "tested": "The test request is queued. The result will appear in the delivery log."
+          "tested": "The test request is queued. The result will appear in the delivery log.",
+          "retried": "The delivery is queued again. The result will appear in the delivery log."
         },
         "errors": {
           "forbidden": "Webhooks are set up by the portal administrator.",
@@ -3267,7 +3289,8 @@
           "invalid_url": "The address was not accepted. It must be an https address on a public host, without a user name or password.",
           "not_found": "Address not found. It may have been deleted already.",
           "endpoint_disabled": "The address is off. Turn it on to send a test request.",
-          "too_many": "The list already has 50 addresses. Delete one you do not need."
+          "too_many": "The list already has 50 addresses. Delete one you do not need.",
+          "not_retryable": "Only an undelivered request can be retried. Refresh the page."
         }
       },
       "macros": {
@@ -4392,6 +4415,7 @@
         "text": "The list disappears for you and for everyone who sees it as shared. Tickets do not change.",
         "cancel": "Cancel"
       },
+      "triageStart": "Triage one by one",
       "soon": {
         "lead": "{count, plural, one {# ticket will breach} other {# tickets will breach}} the deadline in the next {minutes} minutes.",
         "start": "Start with",
@@ -4679,7 +4703,7 @@
         "modeNote": "Internal note",
         "replyField": "Reply text",
         "noteField": "Note text",
-        "noteHint": "Only staff see the note. Mention a colleague: @Name.",
+        "noteHint": "Only staff see the note. Mention a colleague (@Name) or a whole team (@L1, @L2, @Product).",
         "waitForClient": "Waiting for the client",
         "send": "Send",
         "saveNote": "Save note",
@@ -4738,7 +4762,26 @@
           "cancel": "Cancel",
           "close": "Close"
         },
-        "more": "Files and channel"
+        "more": "Files and channel",
+        "articles": {
+          "open": "Article",
+          "title": "Article or solution for the reply",
+          "search": "Search help",
+          "hint": "Type at least two characters. Only articles the client can open are listed here.",
+          "busy": "Searching...",
+          "empty": "Nothing found. Internal articles are not listed here, they are in \"Related solutions\".",
+          "list": "Found articles",
+          "preview": "Article preview",
+          "otherLanguage": "No copy in the ticket language: the client opens the closest one.",
+          "insertLink": "Insert link",
+          "fromSolution": "Reply from solution",
+          "keys": "Arrows select, Enter inserts the link",
+          "close": "Close"
+        },
+        "size": {
+          "expand": "Expand field",
+          "collapse": "Collapse field"
+        }
       },
       "transfer": {
         "open": "Transfer to the second line",
@@ -4894,7 +4937,31 @@
         "checkPriority": "Check the priority: the problem looks more serious than the client said",
         "titleNow": "Now",
         "titleProposed": "Proposed",
-        "acceptAllHint": "The title is accepted separately: the client will see it."
+        "acceptAllHint": "The title is accepted separately: the client will see it.",
+        "trace": {
+          "title": "How Tez answered",
+          "note": "The log keeps the result of each model call without the request or reply text.",
+          "total": "Calls: {count}, time {seconds} s, cost {cost}",
+          "more": "Showing the first {count} calls",
+          "confidence": "confidence {value}",
+          "found": "found",
+          "latency": "{seconds} s",
+          "error": "error {code}",
+          "flagged": "flagged as wrong",
+          "outcomes": {
+            "ok": "reply accepted",
+            "invalid_response": "reply failed the check",
+            "failed": "failure",
+            "limited": "spending limit",
+            "repeated": "repeat, no call"
+          },
+          "decisions": {
+            "answer": "answered the client",
+            "clarify": "asked to clarify",
+            "handoff": "handed to an agent",
+            "skipped": "skipped"
+          }
+        }
       },
       "aiReasons": {
         "customer_request": "the client asked for staff",
@@ -5171,6 +5238,13 @@
           "language": "other language"
         },
         "action": "Portal data: {title}"
+      },
+      "triage": {
+        "label": "Queue triage",
+        "title": "Triaging queue \"{queue}\"",
+        "remaining": "{count, plural, =0 {no requests left in the queue} one {# request in the queue} other {# requests in the queue}}",
+        "skip": "Skip",
+        "exit": "Finish triage"
       },
       "pulse": {
         "open": "Open",
@@ -9623,20 +9697,21 @@
   },
   "widget": {
     "loader": {
-      "button": "Report a problem",
+      "button": "Support",
       "panelTitle": "Smartup support",
       "toastTitle": "Something went wrong. Report it and I will look for a solution.",
       "toastReport": "Report",
       "toastDismiss": "Dismiss",
       "portalTitle": "Could not open the form here. Open it in the portal.",
-      "openPortal": "Open portal"
+      "openPortal": "Open portal",
+      "peekTitle": "Support reply",
+      "peekDismiss": "Hide reply",
+      "repliesLabel": "New replies"
     },
     "panel": {
       "title": "Smartup support",
       "close": "Close the panel",
       "tabs": "Support sections",
-      "tabHelp": "Help",
-      "tabReport": "Report",
       "tabTickets": "My requests",
       "tabChat": "Chat",
       "waiting": "Connecting to Smartup.",
@@ -9645,10 +9720,10 @@
       "denied": "Support is not available to you. Contact the administrator of your organization.",
       "expired": "The session has expired. Close the panel and open it again.",
       "unavailable": "Support is not available right now. Try again later.",
-      "openPortal": "Open in the portal"
+      "openPortal": "Open in the portal",
+      "tabHome": "Home"
     },
     "help": {
-      "title": "Help for this screen",
       "screen": "For this screen",
       "module": "For this module",
       "popular": "Popular articles",
@@ -9658,7 +9733,15 @@
       "articleUnavailable": "Could not open this article.",
       "back": "Back to articles",
       "previous": "Back to the previous article",
-      "report": "Still need help? Report a problem"
+      "report": "Still need help? Report a problem",
+      "home": "How can I help?",
+      "openTicket": "Your request",
+      "write": "Write in chat",
+      "reportError": "Report an error",
+      "searchLabel": "Search help",
+      "search": "Found in help",
+      "searching": "Searching help.",
+      "searchEmpty": "I found nothing. Write to us or report an error."
     },
     "report": {
       "title": "Report an error",
@@ -9990,6 +10073,7 @@
       "myTitle": "Your open requests:",
       "myLine": "SUP-{number} \"{title}\": {status}",
       "status": "SUP-{number} \"{title}\": {status}",
+      "continued": "Request SUP-{number} \"{title}\" now continues here. Write in this chat: your messages go to the request, and support replies will arrive here too.",
       "filesInPortal": "The files for this reply are in the portal.",
       "buttonPortal": "Open in portal",
       "menuNew": "New request",

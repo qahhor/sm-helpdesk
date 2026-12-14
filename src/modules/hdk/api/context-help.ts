@@ -13,6 +13,7 @@ import { readerLocales } from '../core/reader';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, READER_TYPES } from '../pref';
 import { kbContextLinks, kbPublished } from '../schema';
+import { searchKb } from './kb-search';
 import { CONTEXT_LINKS_MAX, CONTEXT_POSITION_MAX } from './constants';
 
 export type ContextLink = { moduleCode: string; screenCode: string | null; position: number };
@@ -112,4 +113,20 @@ export async function clientContextHelp(ctx: Pick<ClientContext, 'actor'>, input
     `);
     return result.rows;
   });
+}
+
+/** Строк поиска на главной виджета (план GAP1, CR-3; решение 0523). */
+export const HELP_SEARCH_LIMIT = 8;
+
+/**
+ * Поиск по справке с главной виджета (CR-3, решение 0523): тот же поиск клиента, что в кабинете (searchKb под актором
+ * клиента, только kb_published его аудитории), без внутренних видов. Строки в виде подборки справки с группой search.
+ */
+export async function clientHelpSearch(ctx: Pick<ClientContext, 'actor'>, input: { locale: Locale; q: string }): Promise<(Omit<ContextHelpItem, 'group'> & { group: 'search' })[]> {
+  if (ctx.actor.type !== 'client') throw new HdkError('forbidden');
+  const { articles } = await searchKb(ctx.actor, { text: input.q, locale: input.locale, limit: HELP_SEARCH_LIMIT * 2 });
+  return articles
+    .filter((a) => (READER_TYPES as readonly string[]).includes(a.type))
+    .slice(0, HELP_SEARCH_LIMIT)
+    .map((a) => ({ number: a.number, slug: a.slug, title: a.title, summary: a.summary, locale: a.locale, group: 'search' as const }));
 }

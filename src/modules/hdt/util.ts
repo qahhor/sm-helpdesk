@@ -84,10 +84,29 @@ export const isEncryptedOffice = (mime: string, detected: DetectedType): boolean
 const LETTER = /[\p{L}\p{N}_]/u;
 
 /**
- * Кого упомянули во внутренней заметке (UX-A-05): "@" в начале слова и полное имя сотрудника, или одно имя,
- * если такое имя у сотрудников одно. Регистр не важен, после имени не должно идти буквы. Порядок первого упоминания.
+ * Упоминание линии во внутренней заметке (CR-10 разбора Crisp, решение 0530): "@L2" зовёт всех действующих сотрудников
+ * роли. Русские слова и английские коды, регистр не важен. В текстах интерфейса по-русски "L1" и "L2" не пишут
+ * (проверка слов), поэтому подсказка называет "@Вторая линия", а "@L2" работает для привычки. Администратора отдельно не зовут: это не линия.
  */
-export function findMentions(body: string, people: readonly { userId: string; name: string }[]): string[] {
+export const TEAM_MENTIONS: Readonly<Record<string, string>> = {
+  l1: 'agent_l1',
+  'первая линия': 'agent_l1',
+  l2: 'agent_l2',
+  'вторая линия': 'agent_l2',
+  care: 'care',
+  забота: 'care',
+  product: 'product',
+  продукт: 'product',
+  sales: 'sales',
+  продажи: 'sales',
+};
+
+/**
+ * Кого упомянули во внутренней заметке (UX-A-05): "@" в начале слова и полное имя сотрудника, или одно имя,
+ * если такое имя у сотрудников одно, или линия из TEAM_MENTIONS (все сотрудники роли, если роль в списке есть).
+ * Регистр не важен, после имени не должно идти буквы. Порядок первого упоминания, без повторов.
+ */
+export function findMentions(body: string, people: readonly { userId: string; name: string; role?: string }[]): string[] {
   const firstNames = new Map<string, number>();
   for (const person of people) {
     const first = person.name.trim().split(/\s+/)[0]?.toLocaleLowerCase('ru') ?? '';
@@ -98,8 +117,11 @@ export function findMentions(body: string, people: readonly { userId: string; na
     .flatMap((person) => {
       const full = person.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru');
       const first = full.split(' ')[0] ?? '';
-      return [{ userId: person.userId, text: full }, ...(first !== full && firstNames.get(first) === 1 ? [{ userId: person.userId, text: first }] : [])];
+      return [{ userIds: [person.userId], text: full }, ...(first !== full && firstNames.get(first) === 1 ? [{ userIds: [person.userId], text: first }] : [])];
     })
+    .concat(
+      Object.entries(TEAM_MENTIONS).map(([text, role]) => ({ userIds: people.filter((person) => person.role === role).map((person) => person.userId), text })),
+    )
     .filter((variant) => variant.text.length > 0)
     .sort((a, b) => b.text.length - a.text.length);
   const lower = body.toLocaleLowerCase('ru');
@@ -108,7 +130,7 @@ export function findMentions(body: string, people: readonly { userId: string; na
     if (at > 0 && LETTER.test(lower[at - 1] ?? '')) continue;
     const rest = lower.slice(at + 1).replace(/^(\S+)\s+/, (_, word: string) => `${word} `);
     const hit = variants.find((variant) => rest.startsWith(variant.text) && !LETTER.test(rest[variant.text.length] ?? ''));
-    if (hit && !found.includes(hit.userId)) found.push(hit.userId);
+    for (const userId of hit?.userIds ?? []) if (!found.includes(userId)) found.push(userId);
   }
   return found;
 }

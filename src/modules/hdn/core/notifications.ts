@@ -65,6 +65,20 @@ export async function unreadCountTx(actor: PersonActor): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+/**
+ * Непрочитанные ответы по обращениям для превью у кнопки виджета (план GAP1, CR-2; решение 0521): число обращений с
+ * непрочитанным уведомлением ticket_reply и номер обращения самого свежего из них. Только свои уведомления актора.
+ */
+export async function unreadTicketRepliesTx(actor: PersonActor): Promise<{ tickets: number; latest: number | null }> {
+  return withActor(actor, async (tx) => {
+    const mine = and(eq(notifications.userId, actor.userId), isNull(notifications.readOn), eq(notifications.kind, 'ticket_reply'), isNotNull(notifications.ticketId));
+    const [count] = await tx.select({ n: sql<number>`count(distinct ${notifications.ticketId})::int` }).from(notifications).where(mine);
+    const [last] = await tx.select({ payload: notifications.payload }).from(notifications).where(mine).orderBy(desc(notifications.createdOn), desc(notifications.notificationId)).limit(1);
+    const number = last?.payload.number;
+    return { tickets: count?.n ?? 0, latest: typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? number : null };
+  });
+}
+
 /** Число непрочитанных человека для события push в приложении Smartup (план MOB1): читает система при отправке. */
 export async function unreadCountOfTx(actor: SystemActor, userId: string): Promise<number> {
   const rows = await withActor(actor, (tx) =>

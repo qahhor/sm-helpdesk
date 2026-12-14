@@ -6,7 +6,7 @@ import { problemResponse } from '@/modules/hdc/api';
 import { withEmbedRequest } from '@/modules/hdu/api/embed';
 import { articleByNumberTx, readerLocales } from '../core/reader';
 import { ARTICLE_NUMBER_MAX } from '../pref';
-import { clientContextHelp } from './context-help';
+import { clientContextHelp, clientHelpSearch } from './context-help';
 import { collectArticleLinks } from '../doc-schema';
 import { clientSolutionFileResponse } from './client';
 import { clientHelpArticleLinks } from './reader';
@@ -14,14 +14,16 @@ import { noteArticleView } from './article-metrics';
 
 const localeQuery = z.strictObject({ locale: z.enum(LOCALES).default('ru') });
 const code = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
-const contextQuery = localeQuery.extend({ module: code.optional(), form: code.optional() });
+// q: поиск с главной виджета (план GAP1, CR-3; решение 0523), от 2 до 200 знаков; без q подборка по экрану (KB-39).
+const contextQuery = localeQuery.extend({ module: code.optional(), form: code.optional(), q: z.string().trim().min(2).max(200).optional() });
 const articleNumber = z.string().regex(/^[1-9]\d{0,11}$/).transform(Number).pipe(z.int().max(ARTICLE_NUMBER_MAX));
 
 export function handleEmbedHelp(request: Request): Promise<Response> {
   return withEmbedRequest(request, async (ctx) => {
     const query = contextQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return problemResponse(400, 'invalid_input');
-    return Response.json({ items: await clientContextHelp(ctx, query.data) });
+    const { q, ...context } = query.data;
+    return Response.json({ items: q ? await clientHelpSearch(ctx, { locale: context.locale, q }) : await clientContextHelp(ctx, context) });
   });
 }
 

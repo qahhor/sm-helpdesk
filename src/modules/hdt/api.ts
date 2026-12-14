@@ -155,6 +155,7 @@ export {
   queueActionHref,
   queueReturnHref,
   queueTicketHref,
+  triageTicketHref,
   readQueueLocation,
   searchAllHref,
   ticketQueueLocation,
@@ -389,6 +390,8 @@ export type AttachmentView = {
   /** Почему файл не принят, если это можно назвать клиенту (решение 0027, пункт 20). */
   rejectReason: RejectReason | null;
   isImage: boolean;
+  /** PDF: открывается во встроенном просмотрщике браузера (CR-8, решение 0525). */
+  isPdf: boolean;
   isMine: boolean;
 };
 /** isAuto: автоматический ответ правила автоматизации (FR-AUTO-11): страница помечает его подписью. */
@@ -407,7 +410,8 @@ export type MessageView = {
   aiPayload: AiPayload | null;
 };
 export type EventView = { kind: EventKind; actorType: AuthorType; payload: Record<string, unknown>; createdOn: Date };
-export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean };
+/** continueIn: автор может продолжить своё незакрытое обращение в Telegram или WhatsApp (CR-12, решение 0526). */
+export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean; continueIn: boolean };
 export type TicketView = {
   number: number;
   /** Обращение начато в онлайн-чате (C3): страница показывает полосу состояния чата и "печатает". */
@@ -544,6 +548,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
     scanStatus: a.scanStatus,
     rejectReason: a.scanStatus === 'rejected' ? rejectReasonOf(a.scanSignature) : null,
     isImage: INLINE_IMAGE_TYPES.includes(a.mime),
+    isPdf: a.mime === 'application/pdf',
     isMine: a.uploaderId === me,
   });
   const isMine = ticket.authorId === me;
@@ -605,6 +610,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       requestClose: canRequestClose(ticket, ctx.actor),
       changeVisibility: isMine || ctx.actor.orgRole === 'client_admin',
       watch: ticket.visibility === 'org' && !isMine,
+      continueIn: isMine && ticket.status !== 'closed' && ticket.mergedIntoId === null,
     },
   };
 }

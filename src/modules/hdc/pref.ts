@@ -203,6 +203,8 @@ export const AUDIT_ACTIONS = [
   'webhook.deleted',
   'webhook.secret_rotated',
   'webhook.test_sent',
+  // Повтор неуспешной доставки вручную (GAP1, А8, решение 0528).
+  'webhook.delivery_retried',
   // Макросы (веха M8): настройка администратором и запуск сотрудником на обращении.
   'macro.created',
   'macro.updated',

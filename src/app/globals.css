@@ -44,6 +44,10 @@ main:has(> [data-print-article]) > :not([data-print-article]) {
 .widget-icon-help {
   mask-image: url("../ui/widget/icons/help.svg");
 }
+/* Главная виджета (план GAP1, CR-3; решение 0523): вкладка справки стала главной. */
+.widget-icon-home {
+  mask-image: url("../ui/widget/icons/home.svg");
+}
 .widget-icon-chat {
   mask-image: url("../ui/widget/icons/chat.svg");
 }

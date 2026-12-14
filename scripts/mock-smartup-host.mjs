@@ -19,6 +19,7 @@
 //   locale     ru, uz, en;  theme  light, dark
 //   mode       a (по умолчанию), b (без getContextToken), fail (getContextToken отвечает ошибкой)
 //   module, form, appVersion  подсказки хозяина (getHints)
+//   releases=1  счётчик релизов хозяина (onUnreadReleases);  replies=1  превью ответа у кнопки (replyPreview)
 import { createServer } from 'node:http';
 
 export const MOCK_HOST_PORT = Number(process.env.MOCK_HOST_PORT ?? 3195);
@@ -53,6 +54,7 @@ function configOf(/** @type {URL} */ url, /** @type {boolean} */ foreign) {
     foreign,
     siteSearch: query.get('site-search') === '1',
     releaseBadge: query.get('releases') === '1',
+    replyPreview: query.get('replies') === '1',
   };
 }
 
@@ -137,6 +139,8 @@ function hostPage(/** @type {ReturnType<typeof configOf>} */ config) {
       window.__tokens += 1;
       return Promise.reject(new Error('Smartup не выдал токен'));
     };
+  // Превью ответа у свёрнутой кнопки (план GAP1, CR-2; решение 0521).
+  if (config.replyPreview) options.replyPreview = true;
   if (config.releaseBadge) options.onUnreadReleases = (count) => {
     const badge = document.getElementById('release-count');
     badge.textContent = String(count);

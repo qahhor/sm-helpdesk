@@ -12,6 +12,7 @@ import {
   listDeliveriesTx,
   listWebhooksTx,
   readWebhookTx,
+  retryDeliveryTx,
   rotateWebhookSecretTx,
   sendTestTx,
   updateWebhookTx,
@@ -56,6 +57,7 @@ const createInput = z.strictObject({ ...fields, isEnabled: z.boolean().default(t
 const updateInput = z.strictObject({ endpointId: z.uuid(), ...fields, isEnabled: z.boolean() });
 const idInput = z.strictObject({ endpointId: z.uuid() });
 const deliveriesInput = z.strictObject({ endpointId: z.uuid(), cursor: z.uuid().nullable().optional() });
+const retryInput = z.strictObject({ endpointId: z.uuid(), deliveryId: z.uuid() });
 
 /**
  * Адрес приёмника в том виде, в каком он сохраняется. Отказ invalid_url: не https, с учётной записью, узел
@@ -113,6 +115,14 @@ export async function sendTestWebhook(ctx: StaffContext, input: unknown): Promis
   const result = await sendTestTx(ctx.actor, parse(idInput, input).endpointId, new Date());
   await wakeWebhooks();
   return result;
+}
+
+/** Повторить неуспешную доставку одной попыткой сейчас (GAP1, А8, решение 0528). Не failed или чужая: not_found. */
+export async function retryWebhookDelivery(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const data = parse(retryInput, input);
+  await retryDeliveryTx(ctx.actor, data.endpointId, data.deliveryId, new Date());
+  await wakeWebhooks();
 }
 
 /** Журнал доставок адреса, новые сверху, по 50. cursor: nextCursor предыдущей страницы. */

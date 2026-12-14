@@ -544,6 +544,23 @@
           "pending": "Siz murojaatni yopişni sõradingiz. Xodim uni yopadi, yangi xabar esa sõrovni bekor qiladi."
         },
         "sending": "Javob yuborilmoqda...",
+        "preview": {
+          "download": "Yuklab oliş",
+          "close": "Kõrişni yopiş",
+          "openPdf": "PDF'ni oçiş"
+        },
+        "continue": {
+          "title": "Messenjerda qulayroqmi?",
+          "text": "Bu murojaatni messenjerda davom ettiring: u yerda yozing, qõllab-quvvatlaş javoblari ham õşa yerga keladi, butun yoziş şu yerda saqlanadi.",
+          "telegram": "Telegramda davom ettiriş",
+          "whatsapp": "WhatsAppda davom ettiriş",
+          "errors": {
+            "not_found": "Murojaat topilmadi.",
+            "closed": "Murojaat yopilgan, uni messenjerda davom ettirib bõlmaydi.",
+            "unavailable": "Kanal hozir mavjud emas. Keyinroq urinib kõring yoki şu yerda javob bering.",
+            "rate_limited": "Urinişlar juda kõp. Bir soat kuting yoki şu yerda javob bering."
+          }
+        },
         "facts": {
           "title": "Ma'lumotlar",
           "created": "Yaratilgan",
@@ -2188,7 +2205,8 @@
             "updated": "Vebhuk manzili õzgartirildi",
             "deleted": "Vebhuk manzili õçirildi",
             "secret_rotated": "Vebhuk siri almaştirildi",
-            "test_sent": "Vebhukka sinov yuborildi"
+            "test_sent": "Vebhukka sinov yuborildi",
+            "delivery_retried": "Vebhuk yetkazişi takrorlandi"
           },
           "macro": {
             "created": "Makros yaratildi",
@@ -3225,7 +3243,7 @@
         },
         "deliveries": {
           "title": "Yetkazişlar jurnali",
-          "intro": "Yetkazişlar 30 kun saqlanadi. Muvaffaqiyatsizlikdan sõng portal sõrovni 1, 5, 15, 60 va 240 daqiqadan keyin takrorlaydi.",
+          "intro": "Yetkazişlar 30 kun saqlanadi. Muvaffaqiyatsizlikdan sõng portal sõrovni 1, 5, 15, 60 va 240 daqiqadan keyin takrorlaydi. Yetkazilmagan sõrovni qabul qiluvçi yana işlaganda qõlda takrorlaş mumkin.",
           "empty": "Hozirça yetkazişlar yõq.",
           "columns": {
             "event": "Hodisa",
@@ -3233,7 +3251,8 @@
             "status": "Natija",
             "attempts": "Urinişlar",
             "error": "Sabab",
-            "time": "Vaqt"
+            "time": "Vaqt",
+            "action": "Amal"
           },
           "statuses": {
             "queued": "Yuborişni kutmoqda",
@@ -3253,12 +3272,15 @@
             "endpoint_disabled": "manzil õçirib qõyilgan",
             "http": "javob {status}",
             "unknown": "sabab kõrsatilmagan"
-          }
+          },
+          "retry": "Takrorlaş",
+          "retryLabel": "{time} dagi yetkazişni takrorlaş"
         },
         "done": {
           "saved": "Manzil saqlandi",
           "deleted": "Manzil õçirildi",
-          "tested": "Sinov sõrovi navbatga qõyildi. Natija yetkazişlar jurnalida kõrinadi."
+          "tested": "Sinov sõrovi navbatga qõyildi. Natija yetkazişlar jurnalida kõrinadi.",
+          "retried": "Yetkaziş takrorlaşga qõyildi. Natija yetkazişlar jurnalida kõrinadi."
         },
         "errors": {
           "forbidden": "Vebhuklarni portal administratori sozlaydi.",
@@ -3267,7 +3289,8 @@
           "invalid_url": "Manzil qabul qilinmadi. Taşqi tugundagi https manzili kerak, login va parolsiz.",
           "not_found": "Manzil topilmadi. Ehtimol, u allaqaçon õçirilgan.",
           "endpoint_disabled": "Manzil õçirib qõyilgan. Sinov sõrovini yuboriş uçun uni yoqing.",
-          "too_many": "Rõyxatda 50 ta manzil bor. Keraksizini õçiring."
+          "too_many": "Rõyxatda 50 ta manzil bor. Keraksizini õçiring.",
+          "not_retryable": "Faqat yetkazilmagan sõrovni takrorlaş mumkin. Sahifani yangilang."
         }
       },
       "macros": {
@@ -4392,6 +4415,7 @@
         "text": "Rõyxat sizda va uni umumiy sifatida kõradiganlarda yõqoladi. Murojaatlar õzgarmaydi.",
         "cancel": "Bekor qiliş"
       },
+      "triageStart": "Navbat bõyiça kõrib çiqiş",
       "soon": {
         "lead": "{count, plural, other {# ta murojaat}} muddati keyingi {minutes} daqiqada õtib ketadi.",
         "start": "Boşlang:",
@@ -4679,7 +4703,7 @@
         "modeNote": "Içki eslatma",
         "replyField": "Javob matni",
         "noteField": "Eslatma matni",
-        "noteHint": "Eslatmani faqat xodimlar kõradi. Hamkasbni belgilang: @Ism.",
+        "noteHint": "Eslatmani faqat xodimlar kõradi. Hamkasbni (@Ism) yoki butun liniyani (@L1, @L2) belgilang.",
         "waitForClient": "Mijoz javobini kutamiz",
         "send": "Yuboriş",
         "saveNote": "Eslatmani saqlaş",
@@ -4738,7 +4762,26 @@
           "cancel": "Bekor qiliş",
           "close": "Yopiş"
         },
-        "more": "Fayllar va kanal"
+        "more": "Fayllar va kanal",
+        "articles": {
+          "open": "Maqola",
+          "title": "Javobga maqola yoki yeçim",
+          "search": "Ma'lumotnomadan qidiriş",
+          "hint": "Kamida ikkita belgi yozing. Bu yerda faqat mijoz oça oladigan maqolalar.",
+          "busy": "Qidirilmoqda...",
+          "empty": "Heç narsa topilmadi. Içki maqolalar bu yerga tuşmaydi, ular \"Tegişli yeçimlar\" blokida.",
+          "list": "Topilgan maqolalar",
+          "preview": "Maqolani kõriş",
+          "otherLanguage": "Murojaat tilida nusxa yõq: mijoz tilga eng yaqinini oçadi.",
+          "insertLink": "Havolani qõyiş",
+          "fromSolution": "Yeçimdan javob",
+          "keys": "Strelkalar tanlaydi, Enter havolani qõyadi",
+          "close": "Yopiş"
+        },
+        "size": {
+          "expand": "Maydonni kengaytiriş",
+          "collapse": "Maydonni yiğiş"
+        }
       },
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",
@@ -4894,7 +4937,31 @@
         "checkPriority": "Ustuvorlikni tekşiring: muammo mijoz kõrsatganidan jiddiyroqqa õxşaydi",
         "titleNow": "Hozir",
         "titleProposed": "Taklif",
-        "acceptAllHint": "Sarlavha alohida qabul qilinadi: uni mijoz kõradi."
+        "acceptAllHint": "Sarlavha alohida qabul qilinadi: uni mijoz kõradi.",
+        "trace": {
+          "title": "Tez qanday javob berdi",
+          "note": "Jurnal har bir model çaqiruvining natijasini sõrov va javob matnisiz saqlaydi.",
+          "total": "Çaqiruvlar: {count}, vaqt {seconds} s, narx {cost}",
+          "more": "Birinçi {count} ta çaqiruv kõrsatilgan",
+          "confidence": "işonç {value}",
+          "found": "topdi",
+          "latency": "{seconds} s",
+          "error": "xato {code}",
+          "flagged": "notõğri deb belgilangan",
+          "outcomes": {
+            "ok": "javob qabul qilindi",
+            "invalid_response": "javob tekşiruvdan õtmadi",
+            "failed": "nosozlik",
+            "limited": "xarajat çegarasi",
+            "repeated": "takror, çaqiruvsiz"
+          },
+          "decisions": {
+            "answer": "mijozga javob berdi",
+            "clarify": "savolni aniqladi",
+            "handoff": "xodimga õtkazdi",
+            "skipped": "õtkazib yubordi"
+          }
+        }
       },
       "aiReasons": {
         "customer_request": "mijoz xodimni sõradi",
@@ -5171,6 +5238,13 @@
           "language": "boşqa til"
         },
         "action": "Portal ma'lumotlari: {title}"
+      },
+      "triage": {
+        "label": "Navbatni kõrib çiqiş",
+        "title": "«{queue}» navbatini kõrib çiqiş",
+        "remaining": "{count, plural, =0 {navbatda boşqa murojaat yõq} other {navbatda # ta murojaat}}",
+        "skip": "Õtkazib yuboriş",
+        "exit": "Kõrib çiqişni tugatiş"
       },
       "pulse": {
         "open": "Oçiq",
@@ -9623,20 +9697,21 @@
   },
   "widget": {
     "loader": {
-      "button": "Muammo haqida xabar beriş",
+      "button": "Qõllab-quvvatlaş",
       "panelTitle": "Smartup qõllab-quvvatlaş",
       "toastTitle": "Xato yuz berdi. Xabar bering, yeçim qidiraman.",
       "toastReport": "Xabar beriş",
       "toastDismiss": "Yaşiriş",
       "portalTitle": "Formani bu yerda oçib bõlmadi. Uni portalda oçing.",
-      "openPortal": "Portalni oçiş"
+      "openPortal": "Portalni oçiş",
+      "peekTitle": "Qõllab-quvvatlaş javobi",
+      "peekDismiss": "Javobni yaşiriş",
+      "repliesLabel": "Yangi javoblar"
     },
     "panel": {
       "title": "Smartup qõllab-quvvatlaş",
       "close": "Panelni yopiş",
       "tabs": "Qõllab-quvvatlaş bõlimlari",
-      "tabHelp": "Yordam",
-      "tabReport": "Xabar beriş",
       "tabTickets": "Murojaatlarim",
       "tabChat": "Çat",
       "waiting": "Smartup bilan ulanmoqda.",
@@ -9645,10 +9720,10 @@
       "denied": "Qõllab-quvvatlaş siz uçun mavjud emas. Taşkilotingiz administratoriga murojaat qiling.",
       "expired": "Seans tugadi. Panelni yoping va qaytadan oçing.",
       "unavailable": "Qõllab-quvvatlaş hozir mavjud emas. Keyinroq urinib kõring.",
-      "openPortal": "Portalda oçiş"
+      "openPortal": "Portalda oçiş",
+      "tabHome": "Boş sahifa"
     },
     "help": {
-      "title": "Ekran bõyiça yordam",
       "screen": "Şu ekran uçun",
       "module": "Şu modul uçun",
       "popular": "Ommabop maqolalar",
@@ -9658,7 +9733,15 @@
       "articleUnavailable": "Maqolani oçib bõlmadi.",
       "back": "Maqolalar rõyxatiga",
       "previous": "Oldingi maqolaga qaytiş",
-      "report": "Yordam bermadi: muammo haqida xabar beriş"
+      "report": "Yordam bermadi: muammo haqida xabar beriş",
+      "home": "Qanday yordam beray?",
+      "openTicket": "Sizning murojaatingiz",
+      "write": "Çatga yoziş",
+      "reportError": "Xato haqida xabar beriş",
+      "searchLabel": "Yordam bõyiça qidiruv",
+      "search": "Yordamda topildi",
+      "searching": "Yordamdan qidiryapman.",
+      "searchEmpty": "Heç narsa topmadim. Bizga yozing yoki xato haqida xabar bering."
     },
     "report": {
       "title": "Xato haqida xabar beriş",
@@ -9990,6 +10073,7 @@
       "myTitle": "Sizning oçiq murojaatlaringiz:",
       "myLine": "SUP-{number} «{title}»: {status}",
       "status": "SUP-{number} «{title}»: {status}",
+      "continued": "SUP-{number} «{title}» murojaati endi şu yerda davom etadi. Şu çatga yozing: xabarlar murojaatga tuşadi, qõllab-quvvatlaş javoblari ham şu yerga keladi.",
       "filesInPortal": "Javobga ilova qilingan fayllar portalda.",
       "buttonPortal": "Portalda oçiş",
       "menuNew": "Yangi murojaat",

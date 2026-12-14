@@ -23,6 +23,7 @@ import { RichText } from './RichText';
 import { fill, useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
 import { cn } from '@/ui/cn';
+import { groupPositions } from '@/ui/message-groups';
 import { MessageBubble } from '@/ui/components/MessageBubble';
 import { WIDGET_RATE_REASONS } from './rate-reasons';
 import { unsentWidgetLabels } from './unsent-labels';
@@ -40,7 +41,7 @@ import { PageTitle } from '@/ui/components/typography';
 // UX6, К9 (решение 0319): срок ответа поддержки, даты сообщений, текст с форматированием деревом от сервера и
 // черновик ответа на устройстве, как в кабинете. Время в поясе устройства (решение 0313).
 
-type Attachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean };
+type Attachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean; isPdf: boolean };
 type Message = {
   messageId: string;
   authorType: 'client' | 'support' | 'ai';
@@ -196,9 +197,11 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
     setError(l[`errors.${code}`] ?? l['report.errors.failed'] ?? '');
   };
 
-  // Файл: ссылка хранилища на 60 секунд по токену виджета, открывается в новой вкладке.
+  // Файл: ссылка хранилища на 60 секунд по токену виджета, открывается в новой вкладке. Картинку и PDF браузер
+  // показывает сам, без скачивания (CR-8, решение 0525); остальное скачивается.
   const openFile = async (attachment: Attachment) => {
-    const response = await w.request(`/api/attachments/${attachment.attachmentId}`).catch(() => null);
+    const inline = attachment.isImage || attachment.isPdf ? '?inline=1' : '';
+    const response = await w.request(`/api/attachments/${attachment.attachmentId}${inline}`).catch(() => null);
     const url = response?.ok ? ((await response.json()) as { url?: string }).url : undefined;
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -265,6 +268,11 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       </section>
     );
 
+  // Группы сообщений одного автора (план GAP1, CR-7; решение 0524): Тез и автоматические ответы группу прерывают.
+  const groups = groupPositions(
+    ticket.messages.map((m) => ({ author: (m.authorType === 'ai' && m.ai) || m.isAuto ? null : m.isMine ? 'me' : `${m.authorType}:${m.authorName ?? ''}`, at: m.createdOn })),
+  );
+
   return (
     <article className="flex flex-col gap-4" data-testid="widget-ticket">
       {back}
@@ -311,15 +319,20 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
 
       {ticket.messages.length > 0 && (
         <section className="flex flex-col gap-3" aria-label={l['page.history']} {...(chat ? { role: 'log', 'aria-live': 'polite' as const } : {})}>
-          {ticket.messages.map((m) =>
+          {ticket.messages.map((m, index) =>
             // Вид Теза только у сообщения с автором ai и данными ответа: из данных проекции, а не из текста.
             m.authorType === 'ai' && m.ai ? (
               <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
             ) : (
             // Пузыри, как в кабинете (холст, метка В6; план U2, шаг U2-7д): своё справа, поддержка и коллеги слева.
-            <div key={m.messageId} data-author={m.authorType} className={cn('flex flex-col', m.isMine ? 'items-end' : 'items-start', chat && 'motion-safe:animate-message-in')}>
+            <div
+              key={m.messageId}
+              data-author={m.authorType}
+              className={cn('flex flex-col', m.isMine ? 'items-end' : 'items-start', chat && 'motion-safe:animate-message-in', (groups[index] === 'middle' || groups[index] === 'last') && '-mt-2')}
+            >
               <MessageBubble
                 own={m.isMine}
+                position={groups[index]}
                 meta={
                   <>
                     <span className="font-semibold text-foreground">

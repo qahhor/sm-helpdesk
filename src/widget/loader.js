@@ -28,7 +28,7 @@
   var LOCALES = ['ru', 'uz', 'en'];
   var EMBED_KEY = /^[0-9a-f]{32}$/;
   var HINT_CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
-  var FRAME_TYPES = ['ready', 'need-token', 'close', 'ticket-created', 'unread-releases'];
+  var FRAME_TYPES = ['ready', 'need-token', 'close', 'ticket-created', 'unread-releases', 'reply-preview'];
 
   /**
    * @typedef {{ module?: string, form?: string, appVersion?: string, errorCode?: string, errorText?: string }} Hints
@@ -42,6 +42,7 @@
    *   getHints?: () => Hints,
    *   onTicketCreated?: (number: number) => void,
    *   onUnreadReleases?: (count: number) => void,
+   *   replyPreview?: boolean,
    * }} InitOptions
    * @typedef {{ hubOrigin: string, embedKey: string, locale: string, opts: InitOptions }} Config
    */
@@ -108,7 +109,7 @@
   /**
    * Сообщение страницы виджета: { hub: 1, type, ... } из известного списка. Иначе null.
    * @param {unknown} data
-   * @returns {{ type: string, number?: number, count?: number } | null}
+   * @returns {{ type: string, number?: number, count?: number, text?: string } | null}
    */
   function parseFrameMessage(data) {
     if (typeof data !== 'object' || data === null) return null;
@@ -118,6 +119,19 @@
     if (message.type === 'unread-releases') {
       var count = message.count;
       return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { type: message.type, count: count } : null;
+    }
+    if (message.type === 'reply-preview') {
+      // Превью ответа у свёрнутой кнопки (план GAP1, CR-2; решение 0521): число обращений с непрочитанным ответом,
+      // номер и первая строка последнего ответа. Текст режется и чистится, как подсказка; неверное число: отказ.
+      var replies = message.count;
+      if (typeof replies !== 'number' || !Number.isSafeInteger(replies) || replies < 0) return null;
+      /** @type {{ type: string, count: number, number?: number, text?: string }} */
+      var preview = { type: message.type, count: replies };
+      var ref = message.number;
+      if (typeof ref === 'number' && Number.isSafeInteger(ref) && ref > 0) preview.number = ref;
+      var line = hint(message.text, 140);
+      if (line) preview.text = line;
+      return preview;
     }
     if (message.type === 'ticket-created') {
       var number = message.number;
@@ -165,6 +179,18 @@
       '.row{display:flex;gap:8px;flex-wrap:wrap}',
       '.row button{min-height:' + s.control + ';padding:0 12px;border-radius:' + s.radius + ';cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}',
       '.row .primary{border:0;background:var(--pri);color:var(--on-pri)}',
+      // Счётчик обращений с новым ответом на кнопке и превью ответа над ней (план GAP1, CR-2; решение 0521).
+      '.badge{display:inline-block;min-width:20px;margin-inline-start:8px;padding:0 6px;border-radius:' + s.chip + ';background:var(--on-pri);color:var(--pri);font-weight:600;text-align:center}',
+      '.peek{position:fixed;inset-block-end:calc(24px + ' + s.control + ');inset-inline-end:16px;z-index:2147483000;max-width:320px;border:1px solid var(--line);border-radius:' +
+        s.card + ';background:var(--card);color:var(--ink);box-shadow:0 8px 24px var(--shadow);display:flex;align-items:flex-start}',
+      '.peek[hidden]{display:none}',
+      '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}',
+      '.peek-open{flex:1;min-width:0;padding:12px 4px 12px 16px;border:0;background:transparent;color:var(--ink);text-align:start;cursor:pointer;border-radius:' + s.card + '}',
+      '.peek-open p{margin:0;overflow-wrap:anywhere}',
+      '.peek-open .muted{color:var(--ink2);font-weight:600}',
+      '.peek-close{min-width:' + s.control + ';min-height:' + s.control + ';border:0;background:transparent;color:var(--ink2);cursor:pointer;border-radius:' + s.radius + '}',
+      '.peek:not([hidden]){animation:hub-in .2s cubic-bezier(.2,.8,.2,1)}',
+      '@media (prefers-reduced-motion:reduce){.peek:not([hidden]){animation:none}}',
     ].join('\n');
   }
 
@@ -196,6 +222,13 @@
     var frameReady = false;
     var initFailed = false;
     var toastTimer = 0;
+    // Подпись кнопки с числом новых релизов и число обращений с новым ответом (CR-2).
+    var buttonLabel = '';
+    var replyCount = 0;
+    /** @type {HTMLElement | null} */
+    var peek = null;
+    // Скрытое превью не показывается снова, пока не придёт другой ответ. Только в памяти страницы.
+    var peekDismissed = '';
 
     /** @param {string} key */
     function t(key) {
@@ -340,8 +373,11 @@
         );
       } else if (message.type === 'close') {
         close();
+      } else if (message.type === 'reply-preview' && message.count !== undefined) {
+        showReplies(message.count, message.number, message.text);
       } else if (message.type === 'unread-releases' && message.count !== undefined) {
-        if (button) button.textContent = t('button') + (message.count ? ' (' + message.count + ')' : '');
+        buttonLabel = t('button') + (message.count ? ' (' + message.count + ')' : '');
+        renderButton();
         if (typeof config.opts.onUnreadReleases === 'function') {
           try { config.opts.onUnreadReleases(message.count); } catch { /* Ошибка интерфейса хозяина. */ }
         }
@@ -356,6 +392,57 @@
           }
         }
       }
+    }
+
+    /** Подпись кнопки и счётчик обращений с новым ответом; для экранного доступа число скрытым текстом кнопки. */
+    function renderButton() {
+      if (!button) return;
+      button.textContent = buttonLabel || t('button');
+      if (replyCount > 0) {
+        var badge = el('span', 'badge', String(replyCount > 99 ? '99+' : replyCount));
+        badge.setAttribute('aria-hidden', 'true');
+        button.appendChild(badge);
+        button.appendChild(el('span', 'sr', '. ' + t('repliesLabel') + ': ' + replyCount));
+      }
+    }
+
+    function hidePeek() {
+      if (peek) peek.hidden = true;
+    }
+
+    /**
+     * Новый ответ поддержки, пока панель свёрнута (план GAP1, CR-2; решение 0521): счётчик на кнопке и превью над ней.
+     * Нажатие на превью открывает это обращение в панели, крестик скрывает превью до следующего ответа.
+     * @param {number} count @param {number | undefined} number @param {string | undefined} text
+     */
+    function showReplies(count, number, text) {
+      replyCount = count;
+      renderButton();
+      var key = number ? number + ':' + (text || '') : '';
+      if (!count || !number || key === peekDismissed || (panel && !panel.hidden) || !button) return hidePeek();
+      var shadow = ensureRoot();
+      if (peek) shadow.removeChild(peek);
+      peek = el('div', 'peek');
+      peek.setAttribute('role', 'status');
+      var openPeek = el('button', 'peek-open');
+      openPeek.setAttribute('type', 'button');
+      openPeek.appendChild(el('p', 'muted', t('peekTitle') + ' · SUP-' + number));
+      if (text) openPeek.appendChild(el('p', '', text));
+      openPeek.addEventListener('click', function () {
+        peekDismissed = key;
+        hidePeek();
+        open({ mode: 'ticket', number: number });
+      });
+      var closePeek = el('button', 'peek-close', '\u00d7');
+      closePeek.setAttribute('type', 'button');
+      closePeek.setAttribute('aria-label', t('peekDismiss'));
+      closePeek.addEventListener('click', function () {
+        peekDismissed = key;
+        hidePeek();
+      });
+      peek.appendChild(openPeek);
+      peek.appendChild(closePeek);
+      shadow.appendChild(peek);
     }
 
     /** @param {KeyboardEvent} event */
@@ -373,10 +460,13 @@
       );
     }
 
-    /** @param {{ mode?: unknown }} [options] @param {boolean} [background] */
+    /** @param {{ mode?: unknown, number?: unknown }} [options] @param {boolean} [background] */
     function showPanel(options, background) {
       if (!config) return;
       var mode = options && (options.mode === 'tickets' || options.mode === 'help' || options.mode === 'whats-new') ? options.mode : 'report';
+      // Обращение из превью ответа (CR-2): страница обращения виджета по номеру.
+      var ticket = options && options.mode === 'ticket' ? options.number : undefined;
+      if (typeof ticket === 'number' && Number.isSafeInteger(ticket) && ticket > 0) mode = 'tickets/' + ticket;
       var hints = collectHints(config.opts, lastError);
       if (typeof config.opts.getContextToken !== 'function') return openModeB(hints);
       var shadow = ensureRoot();
@@ -408,13 +498,14 @@
         return;
       }
       if (!wasOpen) returnFocus = doc.activeElement;
+      hidePeek();
       panel.hidden = false;
       if (button) button.hidden = true;
       frame.focus();
       if (initFailed) initializeFrame();
     }
 
-    /** @param {{ mode?: unknown }} [options] */
+    /** @param {{ mode?: unknown, number?: unknown }} [options] */
     function open(options) { showPanel(options, false); }
 
     function close() {
@@ -492,12 +583,16 @@
         applyTheme();
         button = /** @type {HTMLButtonElement} */ (el('button', 'btn', t('button')));
         button.setAttribute('type', 'button');
+        // Кнопка открывает главную (план GAP1, CR-3; решение 0523): справка, открытое обращение, "Написать" и
+        // "Сообщить об ошибке". Уведомление об ошибке и open() без режима по-прежнему ведут сразу в форму.
         button.addEventListener('click', function () {
-          open({ mode: 'report' });
+          open({ mode: 'help' });
         });
         shadow.appendChild(button);
       }
-      if (typeof opts.onUnreadReleases === 'function' && typeof opts.getContextToken === 'function') showPanel({ mode: 'whats-new' }, true);
+      // Фоновая страница виджета: число новых релизов и превью ответов (CR-2) приходят, пока панель свёрнута.
+      var background = typeof opts.onUnreadReleases === 'function' || (opts.replyPreview === true && opts.button !== false);
+      if (background && typeof opts.getContextToken === 'function') showPanel({ mode: 'whats-new' }, true);
     }
 
     return { version: PROTOCOL, init: init, open: open, close: close, reportError: reportError };

@@ -5,10 +5,11 @@ import { embedRequestActor, hasBearer } from '@/modules/hdu/api/embed';
 import { findDownloadable } from '../core/attachments';
 import { findStaffDownloadableTx } from '../core/agent-ticket';
 import { attachmentIdInput } from '../input';
-import { INLINE_IMAGE_TYPES, VOICE_TYPES } from '../pref';
+import { CLIENT_INLINE_TYPES, INLINE_IMAGE_TYPES, VOICE_TYPES } from '../pref';
 
 // Выдача вложений (FR-TK-13, раздел 14.3): портал файл не отдаёт сам, а перенаправляет на ссылку хранилища
-// на 60 секунд. Показ на странице (inline) только у растровых картинок, всё остальное скачивается.
+// на 60 секунд. Показ в браузере (inline) у клиента только у растровых картинок и PDF (CR-8, решение 0525),
+// всё остальное скачивается.
 
 export const DOWNLOAD_LINK_TTL_SEC = 60;
 
@@ -21,7 +22,7 @@ export async function attachmentRedirect(ctx: Pick<ClientContext, 'actor'>, id: 
   if (!parsed.success) return null;
   const row = await findDownloadable(ctx.actor, parsed.data);
   if (!row) return null;
-  const inline = opts.inline && INLINE_IMAGE_TYPES.includes(row.mime);
+  const inline = opts.inline && CLIENT_INLINE_TYPES.includes(row.mime);
   return getStorage().presignDownload(row.storageKey, { filename: baseName(row.fileName), contentType: row.mime, ttlSeconds: DOWNLOAD_LINK_TTL_SEC, inline });
 }
 

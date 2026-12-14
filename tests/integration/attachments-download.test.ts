@@ -76,7 +76,7 @@ test('ссылка на 60 секунд, Content-Disposition: attachment, имя
   expect(response.headers.get('cache-control')).toBe('private, no-store');
 });
 
-test('inline только для растровых картинок; PDF, SVG и HTML всегда attachment', async () => {
+test('inline только для растровых картинок и PDF (решение 0525); SVG, HTML и HEIC всегда attachment', async () => {
   const f = await seedTwoOrgs();
   const ctx = await clientCtx(f.aUser);
   const dispositionOf = async (fileName: string, mime: string) =>
@@ -86,10 +86,10 @@ test('inline только для растровых картинок; PDF, SVG �
     ['a.jpg', 'image/jpeg'],
     ['a.gif', 'image/gif'],
     ['a.webp', 'image/webp'],
+    ['a.pdf', 'application/pdf'],
   ])
     expect(await dispositionOf(name, mime), mime).toMatch(/^inline; /);
   for (const [name, mime] of [
-    ['a.pdf', 'application/pdf'],
     ['a.svg', 'image/svg+xml'],
     ['a.html', 'text/html'],
     ['a.heic', 'image/heic'],

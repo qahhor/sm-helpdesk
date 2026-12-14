@@ -8,7 +8,7 @@ import { QUEUES } from '../../scripts/db/pgboss.mjs';
 import { handleRuleEvent, newRuleRun } from '@/modules/hdw/api/engine';
 import { saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
 import { cleanupWebhookDeliveries, dispatchWebhooks, handleWebhookEvent, hasDueDeliveries, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_RETRY_MINUTES } from '@/modules/hdw/api/webhook-jobs';
-import { createWebhook, deleteWebhook, listWebhookDeliveries, listWebhooks, readWebhook, rotateWebhookSecret, sendTestWebhook, updateWebhook } from '@/modules/hdw/api/webhooks';
+import { createWebhook, deleteWebhook, listWebhookDeliveries, listWebhooks, readWebhook, retryWebhookDelivery, rotateWebhookSecret, sendTestWebhook, updateWebhook } from '@/modules/hdw/api/webhooks';
 import { setDnsResolverForTests } from '@/security/outbound';
 import { createSecretBox, type SecretBox } from '@/security/secret-box';
 import { SCHEDULES } from '@/worker/main';
@@ -408,6 +408,7 @@ test('адреса и доставки видит и меняет только �
     ['правка', (ctx) => updateWebhook(ctx, { endpointId, ...input, isEnabled: true })],
     ['смена секрета', (ctx) => rotateWebhookSecret(ctx, { endpointId })],
     ['проверочная отправка', (ctx) => sendTestWebhook(ctx, { endpointId })],
+    ['повтор доставки', (ctx) => retryWebhookDelivery(ctx, { endpointId, deliveryId: ID })],
     ['удаление', (ctx) => deleteWebhook(ctx, { endpointId })],
   ];
   for (const [name, call] of writes) await expect(call(stale), name).rejects.toMatchObject({ code: 'stale_session' });
@@ -500,4 +501,37 @@ test('hub secrets:reseal перешифровывает секреты вебх�
   expect(await dispatchWebhooks(SYSTEM)).toMatchObject({ sent: 0, retried: 1 });
   expect((await deliveries(endpointId)).at(-1)).toMatchObject({ status: 'queued', last_error: 'secret_unreadable' });
   expect(hook.received).toHaveLength(1);
+});
+
+test('повтор неуспешной доставки вручную (А8, решение 0528): одна попытка тем же телом, запись в журнале; ждущую и чужую не повторить', async () => {
+  let code = 503;
+  const hook = await receiver(() => code);
+  const { endpointId } = await createWebhook(admin, { name: 'А', url: hook.url, events: [] });
+  const { deliveryId } = await sendTestWebhook(admin, { endpointId });
+  // Ждущую доставку повторять нечего.
+  await expect(retryWebhookDelivery(admin, { endpointId, deliveryId })).rejects.toMatchObject({ code: 'not_found' });
+  await pools.root.query(`update hdw_webhook_deliveries set status = 'failed', attempts = $2, last_error = 'http_503' where delivery_id = $1`, [deliveryId, WEBHOOK_MAX_ATTEMPTS]);
+  // Другой адрес: доставка не его.
+  const other = await createWebhook(admin, { name: 'Б', url: hook.url, events: [] });
+  await expect(retryWebhookDelivery(admin, { endpointId: other.endpointId, deliveryId })).rejects.toMatchObject({ code: 'not_found' });
+
+  await retryWebhookDelivery(admin, { endpointId, deliveryId });
+  expect((await deliveries(endpointId))[0]).toMatchObject({ status: 'queued', attempts: WEBHOOK_MAX_ATTEMPTS - 1 });
+  // Приёмник всё ещё падает: одна попытка, и доставка снова failed, без новой серии повторов.
+  expect(await dispatchWebhooks(SYSTEM)).toMatchObject({ failed: 1 });
+  expect((await deliveries(endpointId))[0]).toMatchObject({ status: 'failed', attempts: WEBHOOK_MAX_ATTEMPTS, last_error: 'http_503' });
+  code = 200;
+  await retryWebhookDelivery(admin, { endpointId, deliveryId });
+  expect(await dispatchWebhooks(SYSTEM)).toMatchObject({ sent: 1 });
+  expect((await deliveries(endpointId))[0]).toMatchObject({ status: 'sent', last_error: null });
+  expect(hook.received).toHaveLength(2);
+  expect(hook.received[1]?.body).toBe(hook.received[0]?.body);
+  const audit = await auditOf(endpointId);
+  expect(audit.filter((x) => x.action === 'webhook.delivery_retried')).toHaveLength(2);
+  expect(audit.at(-1)).toMatchObject({ actor_type: 'system', diff: { deliveryId, by: f.adminStaff.userId } });
+
+  // Выключенный адрес не повторяет.
+  await pools.root.query(`update hdw_webhook_deliveries set status = 'failed' where delivery_id = $1`, [deliveryId]);
+  await pools.root.query(`update hdw_webhook_endpoints set is_enabled = false where endpoint_id = $1`, [endpointId]);
+  await expect(retryWebhookDelivery(admin, { endpointId, deliveryId })).rejects.toMatchObject({ code: 'endpoint_disabled' });
 });

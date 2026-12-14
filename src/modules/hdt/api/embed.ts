@@ -11,6 +11,7 @@ import { CSAT_REASONS } from '../pref';
 import { isHdtError } from '../error';
 import { AI_FEEDBACK_CHOICES, aiFeedback } from './ai-feedback';
 import { embedAiView, type EmbedAiView } from './embed-ai';
+import { replyPeek } from './reply-peek';
 
 // Обращения в виджете (план M6, задачи 5 и 6; FR-WG-06; решения 12, 13 и 14). Обработчики /api/embed/form,
 // /api/embed/tickets и /api/embed/tickets/{номер}. Токен виджета в заголовке Authorization (withEmbedRequest),
@@ -126,9 +127,9 @@ export type EmbedMessage = {
   attachments: EmbedAttachment[];
   ai?: EmbedAiView & { actionable: boolean; canResolve: boolean };
 };
-type EmbedAttachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean };
+type EmbedAttachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean; isPdf: boolean };
 
-const attachmentOf = (a: TicketView['attachments'][number]): EmbedAttachment => ({ attachmentId: a.attachmentId, fileName: a.fileName, size: a.size, scanStatus: a.scanStatus, isImage: a.isImage });
+const attachmentOf = (a: TicketView['attachments'][number]): EmbedAttachment => ({ attachmentId: a.attachmentId, fileName: a.fileName, size: a.size, scanStatus: a.scanStatus, isImage: a.isImage, isPdf: a.isPdf });
 
 /**
  * Клиентская проекция страницы обращения для виджета. Ответ сотрудника подписан поддержкой, без имени (FR-LINE-07).
@@ -193,8 +194,9 @@ export function handleEmbedTicket(request: Request, numberRaw: string, opts: { r
       if (request.method === 'GET') {
         const view = await getTicket(ctx, numberRaw);
         if (!view) return problemResponse(404, 'not_found');
-        // На странице мобильного приложения открытое обращение прочитано: значок приложения уменьшается (план MOB1).
-        if (ctx.platform !== 'web') await markTicketNoticesRead(ctx.actor, view.number);
+        // Открытое в виджете обращение прочитано: значок приложения уменьшается (план MOB1), превью ответа у кнопки
+        // виджета Smartup Web гаснет (план GAP1, CR-2; решение 0521, раньше в Smartup Web отметки не было).
+        await markTicketNoticesRead(ctx.actor, view.number);
         return Response.json(await embedTicketView(ctx, view, locale, opts.richText));
       }
       const parsed = actionInput.safeParse(body);
@@ -216,6 +218,14 @@ export function handleEmbedTicket(request: Request, numberRaw: string, opts: { r
       return hdtProblem(error);
     }
   });
+}
+
+/**
+ * GET /api/embed/replies: превью нового ответа у свёрнутой кнопки виджета (план GAP1, CR-2; решение 0521). Число
+ * обращений с непрочитанным ответом, номер и первая строка последнего ответа. Пользователь только из токена.
+ */
+export function handleEmbedReplies(request: Request): Promise<Response> {
+  return withEmbedRequest(request, async (ctx) => Response.json(await replyPeek(ctx.actor)));
 }
 
 /**

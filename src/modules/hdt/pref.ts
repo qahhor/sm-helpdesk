@@ -277,6 +277,13 @@ export const TICKET_PAGE_SIZE = 20;
 export const INLINE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 /**
+ * Что клиент открывает в браузере без скачивания (план GAP1, CR-8; решение 0525, выбор владельца 14.12): картинки в
+ * окне просмотра поверх страницы, PDF во встроенном просмотрщике браузера на новой вкладке. Файл отдаёт хранилище со
+ * своего адреса по ссылке на 60 секунд, как сотруднику (решение 16 плана M3). Остальное только скачивается.
+ */
+export const CLIENT_INLINE_TYPES: readonly string[] = [...INLINE_IMAGE_TYPES, 'application/pdf'];
+
+/**
  * Типы голосовых сообщений (CH-30; VC1, решения 0441 и 0444): Telegram и WhatsApp присылают Ogg Opus, запись в чате
  * сайта даёт Opus в WebM (Chrome) или Ogg (Firefox) и AAC в MP4 (Safari). Сотрудник слушает их в плеере.
  */

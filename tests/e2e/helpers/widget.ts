@@ -77,6 +77,8 @@ type HostOptions = {
   mode?: 'a' | 'b' | 'fail';
   /** Адрес страницы хозяина: демонстрационная страница или посторонний сайт. */
   origin?: string;
+  /** Превью ответа у свёрнутой кнопки (replyPreview; план GAP1, CR-2). */
+  replies?: boolean;
 };
 
 /** Адрес выпуска токена контекста ложным сервером для персоны. */
@@ -91,6 +93,7 @@ export function hostUrl(opts: HostOptions): string {
   const query = new URLSearchParams({ key: opts.key, persona: 'custom', locale: opts.locale ?? 'ru', theme: opts.theme ?? 'light', platform: opts.platform ?? 'web', mode: opts.mode ?? 'a' });
   for (const [field, value] of Object.entries(opts.persona)) query.set(`claim_${field}`, value);
   for (const [field, value] of Object.entries(opts.hints ?? {})) query.set(field, value);
+  if (opts.replies) query.set('replies', '1');
   return `${opts.origin ?? HOST}/?${query}`;
 }
 

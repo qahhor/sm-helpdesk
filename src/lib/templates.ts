@@ -22,6 +22,16 @@ export function filterTemplates<T extends Searchable>(templates: readonly T[], q
 }
 
 /**
+ * Поиск на экране шаблонов (план HDR1, Е): подстрока кода или названия без учёта регистра, выключенные тоже, порядок
+ * списка прежний (по коду).
+ */
+export function searchTemplates<T extends Searchable>(templates: readonly T[], query: string): T[] {
+  const q = query.trim().toLocaleLowerCase('ru');
+  if (q === '') return [...templates];
+  return templates.filter((t) => t.shortcut.toLocaleLowerCase('ru').includes(q) || t.title.toLocaleLowerCase('ru').includes(q));
+}
+
+/**
  * "/" в начале слова перед кареткой: откуда начинается код и что набрано после "/". Иначе null. После "/" буквы
  * любого алфавита, цифры и дефис: поиск идёт и по названию шаблона ("/прив"; план HDR1, В).
  */

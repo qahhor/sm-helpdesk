@@ -5,8 +5,8 @@ import { tagUsage } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { TagChip } from '@/ui/agent/TagChip';
 import { Alert } from '@/ui/components/alert';
-
 import { Card, CardContent } from '@/ui/components/card';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -20,7 +20,8 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.tags.title');
 
 // "Теги" (FR-AUTO-13; план M8, задача 1, решение 8): тег создаёт сотрудник прямо на обращении, здесь администратор
-// переименовывает, перекрашивает и удаляет. Удаление снимает тег со всех обращений.
+// переименовывает, перекрашивает и удаляет. Удаление снимает тег со всех обращений, поэтому подтверждается окном с
+// числом обращений, как удаление макроса (план HDR1, Е).
 
 const DONE = new Set(['saved', 'deleted']);
 const ERRORS = new Set(['forbidden', 'invalid_input', 'tag_taken', 'not_found', 'stale_session']);
@@ -90,16 +91,21 @@ export default async function TagsSettingsPage({ searchParams }: { searchParams:
                     {t('settings.tags.save')}
                   </SubmitButton>
                 </form>
-                <details>
-                  <summary className="cursor-pointer text-sm text-link">{t('settings.tags.delete')}</summary>
-                  <form action={deleteTagAction} className="mt-2 flex flex-wrap items-center gap-3">
-                    <input type="hidden" name="tagId" value={tag.tagId} />
-                    <p className="text-sm text-secondary-foreground">{t('settings.tags.deleteText', { count })}</p>
-                    <SubmitButton variant="danger" size="small">
-                      {t('settings.tags.deleteConfirm')}
-                    </SubmitButton>
-                  </form>
-                </details>
+                <ConfirmDialog
+                  action={deleteTagAction}
+                  fields={{ tagId: tag.tagId }}
+                  size="small"
+                  triggerVariant="secondary"
+                  className="self-start"
+                  labels={{
+                    open: t('settings.tags.delete'),
+                    title: t('settings.tags.deleteTitle', { name: tag.name }),
+                    text: t('settings.tags.deleteText', { count }),
+                    confirm: t('settings.tags.deleteConfirm'),
+                    cancel: t('settings.tags.cancel'),
+                    close: t('settings.tags.close'),
+                  }}
+                />
               </CardContent>
             </Card>
           );

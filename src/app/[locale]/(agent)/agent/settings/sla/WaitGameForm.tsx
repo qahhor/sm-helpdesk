@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 import { saveWaitGameAction } from './actions';
 
 // Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0460): включение и порог в секундах. По
@@ -13,9 +14,9 @@ export async function WaitGameForm({ value }: { value: WaitGame }) {
   const t = await getTranslations('agent.settings.sla.waitGame');
   return (
     <section aria-labelledby="sla-wait-game" className="flex flex-col gap-3">
-      <h2 id="sla-wait-game" className="text-lg font-semibold">
+      <SectionTitle id="sla-wait-game">
         {t('title')}
-      </h2>
+      </SectionTitle>
       <p className="text-secondary-foreground">{t('intro')}</p>
       <Card>
         <CardContent className="pt-6">

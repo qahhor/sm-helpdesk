@@ -2689,6 +2689,21 @@
         "newTitle": "New template",
         "disabled": "off",
         "saved": "Template saved",
+        "newTemplate": "New template",
+        "listLabel": "Reply templates",
+        "search": "Code or title",
+        "find": "Find",
+        "nothing": "Nothing found. Change the search terms.",
+        "emptyTitle": "No templates yet",
+        "emptyText": "Add the first one: agents call it by its code after \"/\" in the reply field.",
+        "enabledState": "on",
+        "columns": {
+          "shortcut": "Code",
+          "title": "Title",
+          "module": "Module",
+          "languages": "Languages",
+          "state": "State"
+        },
         "hiddenModule": "{name} (hidden)",
         "reauth": "Sign in again",
         "errors": {
@@ -2869,6 +2884,9 @@
         "delete": "Delete tag",
         "deleteText": "{count, plural, =0 {The tag is not on any ticket.} one {The tag will be removed from # ticket.} other {The tag will be removed from # tickets.}} This cannot be undone.",
         "deleteConfirm": "Delete",
+        "deleteTitle": "Delete tag \"{name}\"?",
+        "cancel": "Cancel",
+        "close": "Close",
         "reauth": "Sign in again",
         "colors": {
           "gray": "Gray",

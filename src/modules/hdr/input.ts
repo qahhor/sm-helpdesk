@@ -125,6 +125,7 @@ export const templateInput = z.object({
   isEnabled: z.boolean().default(true),
 });
 
+export const templateIdInput = z.object({ templateId: z.uuid() });
 export const templateQueryInput = z.object({ q: z.string().trim().max(100).optional(), moduleId: z.uuid().nullable().optional() });
 
 // --- Теги обращений (FR-AUTO-13; план M8, задача 1) ---

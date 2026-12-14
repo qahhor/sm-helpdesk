@@ -58,6 +58,13 @@ export async function listAllTemplatesTx(actor: StaffActor): Promise<ReplyTempla
   return withActor(actor, (tx) => tx.select(columns).from(replyTemplates).orderBy(asc(replyTemplates.shortcut)));
 }
 
+/** Один шаблон для страницы правки (план HDR1, Е): только администратор, нет: null. */
+export async function readTemplateTx(actor: StaffActor, templateId: string): Promise<ReplyTemplate | null> {
+  if (actor.staffRole !== 'admin') throw new HdrError('forbidden');
+  const [row] = await withActor(actor, (tx) => tx.select(columns).from(replyTemplates).where(eq(replyTemplates.templateId, templateId)));
+  return row ?? null;
+}
+
 type TemplateFields = Pick<ReplyTemplate, 'title' | 'body' | 'moduleId' | 'isEnabled'>;
 const FIELDS = ['title', 'body', 'moduleId', 'isEnabled'] as const;
 

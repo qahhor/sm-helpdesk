@@ -17,6 +17,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindRegulationAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.playbooks.title');
 
@@ -69,9 +70,9 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
             return (
               <Card key={playbook.playbookId} data-playbook={playbook.playbookId}>
                 <CardContent className="flex flex-col gap-2 pt-6">
-                  <h2 className="font-semibold">
+                  <SectionTitle size="sub">
                     {moduleName(playbook.moduleId)} / {t(`ticket.types.${playbook.type}`)}
-                  </h2>
+                  </SectionTitle>
                   <ul className="list-disc ps-5 text-sm">
                     {/* Ключ по номеру пункта: два одинаковых пункта не путают перерисовку (план HDR1, Д). */}
                     {playbook.items.map((item, index) => (
@@ -96,7 +97,7 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
         )}
         <Card>
           <CardContent className="flex flex-col gap-3 pt-6">
-            <h2 className="text-lg font-semibold">{t('playbooks.regulationsTitle')}</h2>
+            <SectionTitle>{t('playbooks.regulationsTitle')}</SectionTitle>
             {regulations.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{t('playbooks.regulationsEmpty')}</p>
             ) : (
@@ -117,7 +118,7 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
           <Card>
             <CardContent className="pt-6">
               <form action={bindRegulationAction} className="flex flex-col gap-3">
-                <h2 className="text-lg font-semibold">{t('playbooks.bindTitle')}</h2>
+                <SectionTitle>{t('playbooks.bindTitle')}</SectionTitle>
                 <p className="text-sm text-secondary-foreground">{t('playbooks.bindHint')}</p>
                 <div className="grid gap-3 tablet:grid-cols-3">
                   <div className="flex flex-col gap-1">

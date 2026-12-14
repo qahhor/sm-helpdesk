@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { filterTemplates, slashQuery } from '@/modules/hdr/util';
+import { filterTemplates, searchTemplates, slashQuery } from '@/modules/hdr/util';
 
 // Шаблоны ответов (FR-AG-06, UX-A-05; план M3, задача 10): "/" в поле ответа открывает список с поиском.
 
@@ -37,4 +37,11 @@ test('после "/" ищется и название кириллицей и у
   // "/" внутри слова и пробел после запроса по-прежнему не открывают поиск.
   expect(slashQuery('и/или', 5)).toBeNull();
   expect(slashQuery('/прив дальше', 12)).toBeNull();
+});
+
+test('поиск на экране шаблонов: по коду и названию, выключенные тоже, порядок прежний (план HDR1, Е)', () => {
+  expect(searchTemplates(templates, '').map((t) => t.shortcut)).toEqual(['greet', 'logs', 'old-greet', 'screen']);
+  expect(searchTemplates(templates, ' ПРИВЕТ ').map((t) => t.shortcut)).toEqual(['greet', 'old-greet']);
+  expect(searchTemplates(templates, 'old').map((t) => t.shortcut)).toEqual(['old-greet']);
+  expect(searchTemplates(templates, 'нет такого')).toEqual([]);
 });

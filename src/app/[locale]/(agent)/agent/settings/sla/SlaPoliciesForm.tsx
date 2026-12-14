@@ -12,6 +12,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Сроки четырёх приоритетов одной формой с предпросмотром (аудит удобства 06.12.2026, С7; план UX3, решение 0316):
 // первый ответ часами и минутами, ошибка порядка сроков у поля приоритета, предпросмотр по несохранённым значениям,
@@ -175,7 +176,7 @@ export function SlaPoliciesForm({
               <CardContent className="pt-6">
                 {/* Столбиком до 1024 px, дальше две колонки (проверка интерфейса, второй проход, F2). */}
                 <div className="grid gap-3 laptop:grid-cols-2 laptop:items-start">
-                  <h3 className="font-semibold laptop:col-span-2">{name}</h3>
+                  <SectionTitle as="h3" size="sub" className="laptop:col-span-2">{name}</SectionTitle>
                   <fieldset className="flex flex-col gap-1">
                     <legend className="mb-1 text-sm font-medium">{labels.firstResponse}</legend>
                     {/* Поля часов и минут не сжимаются: на 600 px строка переносится (проверка раскладки agent-layout). */}
@@ -257,9 +258,9 @@ export function SlaPoliciesForm({
       </form>
 
       <section aria-labelledby="sla-preview" className="flex flex-col gap-2 rounded-card border border-border bg-card p-4">
-        <h3 id="sla-preview" className="font-semibold">
+        <SectionTitle as="h3" size="sub" id="sla-preview">
           {labels.previewTitle}
-        </h3>
+        </SectionTitle>
         <p className="text-sm text-secondary-foreground">{labels.previewIntro}</p>
         <div className="flex max-w-xs flex-col gap-1">
           <Label htmlFor="sla-preview-created">{labels.createdAt}</Label>

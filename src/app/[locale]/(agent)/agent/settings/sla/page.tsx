@@ -20,6 +20,7 @@ import { TimingsForm } from './TimingsForm';
 import { WaitGameForm } from './WaitGameForm';
 
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 // "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12, раздел 7.4): сроки по приоритету, режим отсчёта, график недели,
 // праздники и особые дни текущего и следующего года (прошлые годы под раскрытием, только для чтения), срок второй
 // линии, сроки напоминаний и автозакрытия. Новые значения действуют на новые расчёты (решение 0032). Третья очередь аудита удобства (план UX3, решение 0316): четыре
@@ -130,9 +131,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
         <p className="text-sm text-secondary-foreground">{t('settings.sla.appliesToNew')}</p>
 
         <section aria-labelledby="sla-policies" className="flex flex-col gap-3">
-          <h2 id="sla-policies" className="text-lg font-semibold">
+          <SectionTitle id="sla-policies">
             {t('settings.sla.policiesTitle')}
-          </h2>
+          </SectionTitle>
           <div className="grid grid-cols-2 gap-2 desktop:grid-cols-4">
             {PRIORITIES.map((priority) => {
               const policy = config.policies[priority];
@@ -201,9 +202,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
 
         {/* Сроки по категории клиента (план SQ1, решение 0424): пустые поля приоритета значат общий срок. */}
         <section aria-labelledby="sla-categories" className="flex flex-col gap-3" data-block="sla-categories">
-          <h2 id="sla-categories" className="text-lg font-semibold">
+          <SectionTitle id="sla-categories">
             {t('settings.sla.categories.title')}
-          </h2>
+          </SectionTitle>
           <p className="text-sm text-secondary-foreground">{t('settings.sla.categories.hint')}</p>
           {CLIENT_CATEGORIES.map((category) => {
             const targets = config.categories?.[category] ?? {};
@@ -212,9 +213,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                 <CardContent className="pt-4">
                   <form action={saveSlaCategoryAction} className="flex flex-col gap-3" aria-labelledby={`sla-category-${category}`}>
                     <input type="hidden" name="category" value={category} />
-                    <h3 id={`sla-category-${category}`} className="font-semibold">
+                    <SectionTitle as="h3" size="sub" id={`sla-category-${category}`}>
                       {t('settings.sla.categories.category', { category })}
-                    </h3>
+                    </SectionTitle>
                     <div className="grid gap-3 desktop:grid-cols-2">
                       {PRIORITIES.map((priority) => {
                         const target = targets[priority];
@@ -263,9 +264,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
         </section>
 
         <section aria-labelledby="sla-calendar" className="flex flex-col gap-3">
-          <h2 id="sla-calendar" className="text-lg font-semibold">
+          <SectionTitle id="sla-calendar">
             {t('settings.sla.calendarTitle')}
-          </h2>
+          </SectionTitle>
           <Card>
             <CardContent className="pt-6">
               <form action={saveCalendarAction} className="flex flex-col gap-4">
@@ -305,9 +306,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
         </section>
 
         <section aria-labelledby="sla-holidays" className="flex flex-col gap-3">
-          <h2 id="sla-holidays" className="text-lg font-semibold">
+          <SectionTitle id="sla-holidays">
             {t('settings.sla.holidaysTitle')}
-          </h2>
+          </SectionTitle>
           {years.map((y) => (
             <Card key={y}>
               <CardContent className="pt-6">
@@ -327,9 +328,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
               <div className="mt-3 flex flex-col gap-4">
                 {past.map((y) => (
                   <section key={y} aria-labelledby={`holidays-past-${y}`} data-past-year={y} className="flex flex-col gap-1">
-                    <h3 id={`holidays-past-${y}`} className="text-sm font-semibold">
+                    <SectionTitle as="h3" size="sub" id={`holidays-past-${y}`}>
                       {t('settings.sla.holidaysYear', { year: y })}
-                    </h3>
+                    </SectionTitle>
                     <ul className="flex flex-col gap-1 text-sm">
                       {yearLines(config.calendar, y)
                         .split('\n')
@@ -344,9 +345,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           )}
         </section>
         <section aria-labelledby="sla-pickup" className="flex flex-col gap-3">
-          <h2 id="sla-pickup" className="text-lg font-semibold">
+          <SectionTitle id="sla-pickup">
             {t('settings.sla.pickup.title')}
-          </h2>
+          </SectionTitle>
           <p className="text-secondary-foreground">{t('settings.sla.pickup.intro')}</p>
           <Card>
             <CardContent className="pt-6">
@@ -378,9 +379,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           </Card>
         </section>
         <section aria-labelledby="sla-sales" className="flex flex-col gap-3">
-          <h2 id="sla-sales" className="text-lg font-semibold">
+          <SectionTitle id="sla-sales">
             {t('settings.sla.sales.title')}
-          </h2>
+          </SectionTitle>
           <p className="text-secondary-foreground">{t('settings.sla.sales.intro')}</p>
           <Card>
             <CardContent className="pt-6">

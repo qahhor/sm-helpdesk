@@ -2689,6 +2689,21 @@
         "newTitle": "Yangi şablon",
         "disabled": "õçirib qõyilgan",
         "saved": "Şablon saqlandi",
+        "newTemplate": "Yangi şablon",
+        "listLabel": "Javob şablonlari",
+        "search": "Kod yoki nom",
+        "find": "Topiş",
+        "nothing": "Heç narsa topilmadi. Qidiruv şartlarini õzgartiring.",
+        "emptyTitle": "Hozirça şablonlar yõq",
+        "emptyText": "Birinçisini qõşing: agentlar uni javob maydonida \"/\" dan keyin kod bilan çaqiradi.",
+        "enabledState": "yoqilgan",
+        "columns": {
+          "shortcut": "Kod",
+          "title": "Nom",
+          "module": "Modul",
+          "languages": "Tillar",
+          "state": "Holat"
+        },
         "hiddenModule": "{name} (yaşirilgan)",
         "reauth": "Qayta kiriş",
         "errors": {
@@ -2869,6 +2884,9 @@
         "delete": "Tegni õçiriş",
         "deleteText": "{count, plural, =0 {Teg heç bir murojaatda yõq.} other {Teg # ta murojaatdan olib taşlanadi.}} Uni qaytarib bõlmaydi.",
         "deleteConfirm": "Õçiriş",
+        "deleteTitle": "«{name}» tegi õçirilsinmi?",
+        "cancel": "Bekor qiliş",
+        "close": "Yopiş",
         "reauth": "Qayta kiriş",
         "colors": {
           "gray": "Kulrang",

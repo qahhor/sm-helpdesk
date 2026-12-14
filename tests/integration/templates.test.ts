@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { listAllTemplates, listModuleOptions, listTemplates, renderTemplate, saveTemplate } from '@/modules/hdr/api';
+import { listAllTemplates, listModuleOptions, listTemplates, readTemplate, renderTemplate, saveTemplate } from '@/modules/hdr/api';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -103,4 +103,16 @@ test('модуль, скрытый загрузкой справочника, о
   const sales = { moduleId: salesId, code: 'sales', name: 'Продажи', passive: false };
   expect(await listModuleOptions(admin.actor, 'uz', [moduleId, null])).toEqual([sales, { moduleId, code: 'stock', name: 'Ombor', passive: true }]);
   expect(await listModuleOptions(admin.actor, 'uz', [])).toEqual([sales]);
+});
+
+test('шаблон для страницы правки читает только администратор, неизвестный: null (план HDR1, Е)', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await saveTemplate(admin, GREET);
+  const [saved] = await listAllTemplates(admin);
+  if (!saved) throw new Error('шаблона нет');
+  expect(await readTemplate(admin, saved.templateId)).toEqual(saved);
+  expect(await readTemplate(admin, '01930000-0000-7000-8000-000000000000')).toBeNull();
+  await expect(readTemplate(admin, 'не-идентификатор')).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(readTemplate(staffCtx(f.l1), saved.templateId)).rejects.toMatchObject({ code: 'forbidden' });
 });

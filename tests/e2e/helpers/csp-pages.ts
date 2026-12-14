@@ -113,6 +113,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/settings/staff`, path: '/ru/agent/settings/staff', who: 'admin' },
   { route: `${A}/settings/tags`, path: '/ru/agent/settings/tags', who: 'admin' },
   { route: `${A}/settings/templates`, path: '/ru/agent/settings/templates', who: 'admin' },
+  { route: `${A}/settings/templates/[templateId]`, path: '/ru/agent/settings/templates/{template}', who: 'admin' },
+  { route: `${A}/settings/templates/new`, path: '/ru/agent/settings/templates/new', who: 'admin', walk: true },
   { route: `${A}/settings/webhooks`, path: '/ru/agent/settings/webhooks', who: 'admin' },
   { route: `${A}/settings/webhooks/[endpointId]`, path: '/ru/agent/settings/webhooks/{webhook}', who: 'admin' },
   { route: `${A}/settings/webhooks/new`, path: '/ru/agent/settings/webhooks/new', who: 'admin' },

@@ -6,10 +6,10 @@ import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
 import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
-import { listAllTemplatesTx, listTemplatesTx, type ReplyTemplate, saveTemplateTx } from './core/templates';
+import { listAllTemplatesTx, listTemplatesTx, readTemplateTx, type ReplyTemplate, saveTemplateTx } from './core/templates';
 import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
 import { HdrError } from './error';
-import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateInput, templateQueryInput } from './input';
+import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateIdInput, templateInput, templateQueryInput } from './input';
 import { productModules } from './schema';
 
 // Модуль hdr (справочники), слой api: то, что могут вызывать страницы и другие модули.
@@ -252,7 +252,7 @@ export async function savePlaybook(ctx: StaffContext, input: unknown): Promise<v
 export type { ReplyTemplate } from './core/templates';
 // Для модуля правил: шаблон ответа по идентификатору в транзакции срабатывания.
 export { templatesByIdTx } from './core/templates';
-export { filterTemplates, renderTemplate, slashQuery } from './util';
+export { filterTemplates, renderTemplate, searchTemplates, slashQuery } from './util';
 
 /** Включённые шаблоны для поля ответа (FR-AG-06): общие и шаблоны модуля обращения. Читают сотрудники. */
 export function listTemplates(ctx: StaffContext, input: unknown): Promise<ReplyTemplate[]> {
@@ -264,6 +264,12 @@ export function listTemplates(ctx: StaffContext, input: unknown): Promise<ReplyT
 export function listAllTemplates(ctx: StaffContext): Promise<ReplyTemplate[]> {
   requireAdmin(ctx);
   return listAllTemplatesTx(ctx.actor);
+}
+
+/** Шаблон для страницы правки: только администратор, нет шаблона: null (план HDR1, Е). */
+export async function readTemplate(ctx: StaffContext, templateId: string): Promise<ReplyTemplate | null> {
+  requireAdmin(ctx);
+  return readTemplateTx(ctx.actor, parse(templateIdInput, { templateId }).templateId);
 }
 
 /** Новый шаблон или правка: только администратор (10.5). */

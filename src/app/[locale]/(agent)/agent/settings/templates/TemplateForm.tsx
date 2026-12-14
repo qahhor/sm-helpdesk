@@ -4,11 +4,12 @@ import { TemplateFields } from './TemplateFields';
 
 // Форма шаблона ответа (FR-AG-06): код после "/", название, текст на трёх языках портала, модуль, включён ли.
 // Новый шаблон и правка существующего одной формой: правка несёт идентификатор. Поля и сохранение в TemplateFields.
+// Повторный вход возвращает на ту же страницу формы (план HDR1, Е).
 
 export async function TemplateForm({ template, modules }: { template: ReplyTemplate | null; modules: ModuleChoice[] }) {
   const t = await getTranslations('agent.settings.templates');
   const locale = await getLocale();
-  const page = `/${locale}/agent/settings/templates`;
+  const page = `/${locale}/agent/settings/templates/${template ? template.templateId : 'new'}`;
   // Скрытый загрузкой справочника модуль виден только у шаблона, который на него ссылается, и с пометкой: иначе поле
   // выбора показало бы "Все модули" и сохранение молча сняло бы модуль (план HDR1, Б1).
   const options = modules

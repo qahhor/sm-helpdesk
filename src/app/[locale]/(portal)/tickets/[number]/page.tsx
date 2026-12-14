@@ -37,6 +37,8 @@ import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { MessageBubble, TimelineEvent } from '@/ui/components/MessageBubble';
+import { cn } from '@/ui/cn';
+import { type GroupPosition, groupPositions } from '@/ui/message-groups';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -143,7 +145,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       </ul>
     );
 
-  type Entry = { at: Date; key: string; node: ReactNode };
+  // author и position: группы сообщений одного автора (план GAP1, CR-7; решение 0524); null у Теза, событий и пометок.
+  type Entry = { at: Date; key: string; author: string | null; node: (position: GroupPosition) => ReactNode };
   const lastAiId = ticket.messages.filter((m) => m.authorType === 'ai').at(-1)?.messageId ?? null;
   // Последняя запись, которую видит клиент: поток после открытия сообщит, если появилось что-то новее (веха C0).
   const renderedAt = new Date(Math.max(ticket.createdOn.getTime(), ...ticket.messages.map((m) => m.createdOn.getTime()), ...ticket.events.map((e) => e.createdOn.getTime()))).toISOString();
@@ -153,9 +156,11 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
     {
       at: ticket.createdOn,
       key: 'description',
-      node: (
+      author: ticket.isMine ? 'me' : `client:${ticket.author.name ?? ''}`,
+      node: (position: GroupPosition) => (
         <MessageBubble
           own={ticket.isMine}
+          position={position}
           meta={
             <>
               <span className="font-semibold text-foreground">{ticket.isMine ? t('page.you') : (ticket.author.name ?? t('page.colleague'))}</span>, {when(ticket.createdOn)}
@@ -170,9 +175,10 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
     ...ticket.messages.map((m) => ({
       at: m.createdOn,
       key: m.messageId,
+      author: m.authorType === 'ai' || m.isAuto || m.isProblemUpdate ? null : m.isMine ? 'me' : `${m.authorType}:${m.authorName ?? ''}`,
       // Вид Теза только у сообщения с типом автора ai (FR-AI-08, пункт 9 проверки на AI-инъекции): подпись, знак и
       // кнопки рисуются из ссылок сообщения, а не из текста. Текст клиента такого вида не получает никогда.
-      node: m.authorType === 'ai' && m.aiPayload ? (
+      node: (position: GroupPosition) => m.authorType === 'ai' && m.aiPayload ? (
         <AiMessage
           client={client}
           number={ticket.number}
@@ -185,6 +191,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       ) : (
         <MessageBubble
           own={m.isMine}
+          position={position}
           meta={
             <>
               <span className="font-semibold text-foreground">{authorOf(m)}</span>, {when(m.createdOn)}
@@ -226,7 +233,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         return {
           at: e.createdOn,
           key: `event-${index}`,
-          node: text && (
+          author: null,
+          node: () => text && (
             <TimelineEvent>
               {text}, {when(e.createdOn)}
             </TimelineEvent>
@@ -234,6 +242,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         };
       }),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const groups = groupPositions(entries);
 
   return (
     <>
@@ -351,9 +360,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             </Link>
           )}
           {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('page.earlierLimit', { count: ticket.shown })}</p>}
-          {entries.map((entry) => (
-            <div key={entry.key} className="flex flex-col">
-              {entry.node}
+          {entries.map((entry, index) => (
+            <div key={entry.key} className={cn('flex flex-col', (groups[index] === 'middle' || groups[index] === 'last') && '-mt-4')}>
+              {entry.node(groups[index]!)}
             </div>
           ))}
           {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}

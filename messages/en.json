@@ -536,7 +536,12 @@
           "close": "Close the window",
           "pending": "You asked to close this request. An agent will close it; a new message cancels the request."
         },
-        "sending": "Sending your reply..."
+        "sending": "Sending your reply...",
+        "preview": {
+          "download": "Download",
+          "close": "Close preview",
+          "openPdf": "Open PDF"
+        }
       },
       "files": {
         "add": "File or screenshot",

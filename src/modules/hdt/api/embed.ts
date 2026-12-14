@@ -127,9 +127,9 @@ export type EmbedMessage = {
   attachments: EmbedAttachment[];
   ai?: EmbedAiView & { actionable: boolean; canResolve: boolean };
 };
-type EmbedAttachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean };
+type EmbedAttachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean; isPdf: boolean };
 
-const attachmentOf = (a: TicketView['attachments'][number]): EmbedAttachment => ({ attachmentId: a.attachmentId, fileName: a.fileName, size: a.size, scanStatus: a.scanStatus, isImage: a.isImage });
+const attachmentOf = (a: TicketView['attachments'][number]): EmbedAttachment => ({ attachmentId: a.attachmentId, fileName: a.fileName, size: a.size, scanStatus: a.scanStatus, isImage: a.isImage, isPdf: a.isPdf });
 
 /**
  * Клиентская проекция страницы обращения для виджета. Ответ сотрудника подписан поддержкой, без имени (FR-LINE-07).

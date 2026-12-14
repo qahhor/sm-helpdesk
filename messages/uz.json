@@ -536,7 +536,12 @@
           "close": "Oynani yopiş",
           "pending": "Siz murojaatni yopişni sõradingiz. Xodim uni yopadi, yangi xabar esa sõrovni bekor qiladi."
         },
-        "sending": "Javob yuborilmoqda..."
+        "sending": "Javob yuborilmoqda...",
+        "preview": {
+          "download": "Yuklab oliş",
+          "close": "Kõrişni yopiş",
+          "openPdf": "PDF'ni oçiş"
+        }
       },
       "files": {
         "add": "Fayl yoki skrinşot",

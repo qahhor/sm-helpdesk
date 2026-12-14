@@ -41,7 +41,7 @@ import { PageTitle } from '@/ui/components/typography';
 // UX6, К9 (решение 0319): срок ответа поддержки, даты сообщений, текст с форматированием деревом от сервера и
 // черновик ответа на устройстве, как в кабинете. Время в поясе устройства (решение 0313).
 
-type Attachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean };
+type Attachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean; isPdf: boolean };
 type Message = {
   messageId: string;
   authorType: 'client' | 'support' | 'ai';
@@ -197,9 +197,11 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
     setError(l[`errors.${code}`] ?? l['report.errors.failed'] ?? '');
   };
 
-  // Файл: ссылка хранилища на 60 секунд по токену виджета, открывается в новой вкладке.
+  // Файл: ссылка хранилища на 60 секунд по токену виджета, открывается в новой вкладке. Картинку и PDF браузер
+  // показывает сам, без скачивания (CR-8, решение 0525); остальное скачивается.
   const openFile = async (attachment: Attachment) => {
-    const response = await w.request(`/api/attachments/${attachment.attachmentId}`).catch(() => null);
+    const inline = attachment.isImage || attachment.isPdf ? '?inline=1' : '';
+    const response = await w.request(`/api/attachments/${attachment.attachmentId}${inline}`).catch(() => null);
     const url = response?.ok ? ((await response.json()) as { url?: string }).url : undefined;
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   };

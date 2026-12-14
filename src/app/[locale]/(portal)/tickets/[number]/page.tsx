@@ -37,6 +37,7 @@ import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { MessageBubble, TimelineEvent } from '@/ui/components/MessageBubble';
+import { AttachmentPreview } from './AttachmentPreview';
 import { cn } from '@/ui/cn';
 import { type GroupPosition, groupPositions } from '@/ui/message-groups';
 import { StatusLine } from './StatusLine';
@@ -60,7 +61,7 @@ function safeDecode(value: string): string | null {
   }
 }
 
-type Attachment = Pick<AttachmentView, 'attachmentId' | 'fileName' | 'scanStatus' | 'rejectReason' | 'isImage'>;
+type Attachment = Pick<AttachmentView, 'attachmentId' | 'fileName' | 'scanStatus' | 'rejectReason' | 'isImage' | 'isPdf'>;
 
 type TicketProps = {
   params: Promise<{ number: string }>;
@@ -122,19 +123,27 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   const label = formatTicketRef(ticket.number);
   const fileErrors = Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, t(`errors.${code}`)]));
 
+  const previewLabels = { download: t('page.preview.download'), close: t('page.preview.close') };
   const files = (list: Attachment[]) =>
     list.length > 0 && (
       <ul className="flex flex-wrap gap-3" aria-label={t('page.files')}>
         {list.map((file) => (
           <li key={file.attachmentId} className="flex max-w-full flex-col gap-1 text-sm">
-            {file.scanStatus === 'clean' ? (
-              <a href={`/api/attachments/${file.attachmentId}`} className="flex max-w-full flex-col gap-1 text-link underline-offset-2 hover:underline">
-                {file.isImage && (
-                  // eslint-disable-next-line @next/next/no-img-element -- картинка приходит перенаправлением на ссылку хранилища на 60 секунд
-                  <img src={`/api/attachments/${file.attachmentId}?inline=1`} alt={file.fileName} className="max-h-40 max-w-full rounded-control border border-border object-contain" />
+            {file.scanStatus === 'clean' && file.isImage ? (
+              // Картинка открывается в окне поверх страницы (CR-8, решение 0525).
+              <AttachmentPreview attachmentId={file.attachmentId} fileName={file.fileName} labels={previewLabels} />
+            ) : file.scanStatus === 'clean' ? (
+              <span className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+                <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
+                  {file.fileName}
+                </a>
+                {/* PDF во встроенном просмотрщике браузера на новой вкладке, без скачивания (CR-8, решение 0525). */}
+                {file.isPdf && (
+                  <a href={`/api/attachments/${file.attachmentId}?inline=1`} target="_blank" rel="noopener noreferrer" data-pdf-open="" className="text-link underline underline-offset-2">
+                    {t('page.preview.openPdf')}
+                  </a>
                 )}
-                <span className="break-all">{file.fileName}</span>
-              </a>
+              </span>
             ) : (
               <span className="break-all" data-scan={file.scanStatus}>
                 {file.fileName} <span className="text-muted-foreground">({t(`page.scan.${clientScanLabel(file)}`)})</span>

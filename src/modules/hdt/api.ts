@@ -389,6 +389,8 @@ export type AttachmentView = {
   /** Почему файл не принят, если это можно назвать клиенту (решение 0027, пункт 20). */
   rejectReason: RejectReason | null;
   isImage: boolean;
+  /** PDF: открывается во встроенном просмотрщике браузера (CR-8, решение 0525). */
+  isPdf: boolean;
   isMine: boolean;
 };
 /** isAuto: автоматический ответ правила автоматизации (FR-AUTO-11): страница помечает его подписью. */
@@ -544,6 +546,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
     scanStatus: a.scanStatus,
     rejectReason: a.scanStatus === 'rejected' ? rejectReasonOf(a.scanSignature) : null,
     isImage: INLINE_IMAGE_TYPES.includes(a.mime),
+    isPdf: a.mime === 'application/pdf',
     isMine: a.uploaderId === me,
   });
   const isMine = ticket.authorId === me;

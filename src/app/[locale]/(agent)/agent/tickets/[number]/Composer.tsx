@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert } from '@/ui/components/alert';
@@ -10,9 +11,10 @@ import { Label } from '@/ui/components/label';
 import { ChoiceGroup } from '@/ui/components/choice-group';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
-import { filterTemplates, slashQuery } from '@/lib/templates';
+import { filterTemplates, questionTrigger, slashQuery } from '@/lib/templates';
 import { cn } from '@/ui/cn';
 import { type ComposerState, saveDraftAction, staffMessageAction } from './actions';
+import type { ArticlePickerLabels } from './ArticlePicker';
 import { ChangedWarning, type ChangedLabels } from './ChangedWarning';
 import { TYPING_EVENT } from './PresenceBar';
 import { ReplyTranslationField, type ReplyTranslationLabels } from './ReplyTranslationField';
@@ -76,6 +78,8 @@ type Props = {
   channels?: { options: ComposerChannel[]; defaultThreadId: string | null };
   /** Перевод ответа на язык клиента (CMP1-1, часть В): только если язык обращения другой и AI-обработка разрешена. */
   translate?: ReplyTranslationLabels;
+  /** Вставка статьи или решения по "?" и кнопкой "Статья" (план GAP1, CR-4): язык обращения и подписи окна. */
+  articles?: { locale: string; labels: ArticlePickerLabels };
   labels: ComposerLabels;
 };
 
@@ -84,10 +88,12 @@ export const COMPOSER_FOCUS = 'hub:composer-focus';
 export const COMPOSER_INSERT = 'hub:composer-insert';
 
 const DRAFT_DELAY_MS = 1000;
+// Окно вставки статьи грузится только при первом открытии (план GAP1, CR-4): бюджет скриптов страницы не растёт.
+const ArticlePicker = dynamic(() => import('./ArticlePicker').then((m) => m.ArticlePicker), { ssr: false });
 const INITIAL: ComposerState = { status: 'idle' };
 const noop = () => () => undefined;
 
-export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, translate, labels }: Props) {
+export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, translate, articles, labels }: Props) {
   const router = useRouter();
   const [state, action, pending] = useActionState(staffMessageAction, INITIAL);
   const [internal, setInternal] = useState(draft?.internal ?? false);
@@ -118,8 +124,17 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   // WhatsApp (веха C5, CH-32): остаток суточного окна у выбранного канала; поле выбора ссылается на подсказку.
   const windowNote = channels?.options.find((option) => option.threadId === channelThreadId)?.note ?? null;
   const found = slash ? filterTemplates(templates, slash.query) : [];
+  // "?" в начале слова открывает окно вставки статьи (CR-4): где стоит знак (его заменит вставка) и открыто ли окно.
+  const [picker, setPicker] = useState<{ open: boolean; at: number | null; caret: number }>({ open: false, at: null, caret: 0 });
+  const [pickerLoaded, setPickerLoaded] = useState(false);
 
   const onBodyChange = (value: string, caret: number) => {
+    // Окно открывает только набранный знак, а не удаление текста перед ним.
+    const question = articles && value.length > body.length ? questionTrigger(value, caret) : null;
+    if (question !== null) {
+      setPickerLoaded(true);
+      setPicker({ open: true, at: question, caret });
+    }
     setBody(value);
     const next = internal ? null : slashQuery(value, caret);
     setSlash(next);
@@ -141,6 +156,37 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(at, at);
+    });
+  };
+
+  /** Кнопка "Статья": окно вставки у каретки, без знака "?" (CR-4). */
+  const openArticles = () => {
+    setPickerLoaded(true);
+    setPicker({ open: true, at: null, caret: field.current?.selectionStart ?? body.length });
+  };
+
+  /** Вставка из окна: вместо набранного "?" (если он ещё на месте) или у каретки; поле снова в фокусе. */
+  const insertArticle = (text: string) => {
+    const el = field.current;
+    const at = picker.at !== null && body[picker.at] === '?' ? picker.at : null;
+    const start = at ?? Math.min(picker.caret, body.length);
+    const end = at !== null ? at + 1 : start;
+    setBody(`${body.slice(0, start)}${text}${body.slice(end)}`);
+    setPicker({ open: false, at: null, caret: start + text.length });
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + text.length, start + text.length);
+    });
+  };
+
+  /** Закрытие без вставки: набранный "?" остаётся, каретка там же. */
+  const closeArticles = (open: boolean) => {
+    if (open) return;
+    const caret = picker.caret;
+    setPicker({ open: false, at: null, caret });
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(caret, caret);
     });
   };
 
@@ -335,6 +381,11 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {labels.templates.open}
           </Button>
         )}
+        {articles && (
+          <Button type="button" variant="secondary" size="small" onClick={openArticles} aria-haspopup="dialog" data-article-open="">
+            {articles.labels.open}
+          </Button>
+        )}
         <Button type="button" variant="secondary" size="small" className="laptop:hidden" aria-expanded={more} aria-controls="composer-extras" onClick={() => setMore((open) => !open)} data-composer-more="">
           {labels.more}
         </Button>
@@ -411,6 +462,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           {internal ? labels.saveNote : labels.send}
         </SubmitButton>
       </div>
+      {articles && pickerLoaded && (
+        <ArticlePicker open={picker.open} onOpenChange={closeArticles} number={number} locale={articles.locale} labels={articles.labels} onInsert={insertArticle} />
+      )}
       {labels.confirm && (
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent closeLabel={labels.confirm.close} data-reply-confirm="">

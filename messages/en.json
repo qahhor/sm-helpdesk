@@ -4703,7 +4703,22 @@
           "cancel": "Cancel",
           "close": "Close"
         },
-        "more": "Files and channel"
+        "more": "Files and channel",
+        "articles": {
+          "open": "Article",
+          "title": "Article or solution for the reply",
+          "search": "Search help",
+          "hint": "Type at least two characters. Only articles the client can open are listed here.",
+          "busy": "Searching...",
+          "empty": "Nothing found. Internal articles are not listed here, they are in \"Related solutions\".",
+          "list": "Found articles",
+          "preview": "Article preview",
+          "otherLanguage": "No copy in the ticket language: the client opens the closest one.",
+          "insertLink": "Insert link",
+          "fromSolution": "Reply from solution",
+          "keys": "Arrows select, Enter inserts the link",
+          "close": "Close"
+        }
       },
       "transfer": {
         "open": "Transfer to the second line",

@@ -4703,7 +4703,22 @@
           "cancel": "Bekor qiliş",
           "close": "Yopiş"
         },
-        "more": "Fayllar va kanal"
+        "more": "Fayllar va kanal",
+        "articles": {
+          "open": "Maqola",
+          "title": "Javobga maqola yoki yeçim",
+          "search": "Ma'lumotnomadan qidiriş",
+          "hint": "Kamida ikkita belgi yozing. Bu yerda faqat mijoz oça oladigan maqolalar.",
+          "busy": "Qidirilmoqda...",
+          "empty": "Heç narsa topilmadi. Içki maqolalar bu yerga tuşmaydi, ular \"Tegişli yeçimlar\" blokida.",
+          "list": "Topilgan maqolalar",
+          "preview": "Maqolani kõriş",
+          "otherLanguage": "Murojaat tilida nusxa yõq: mijoz tilga eng yaqinini oçadi.",
+          "insertLink": "Havolani qõyiş",
+          "fromSolution": "Yeçimdan javob",
+          "keys": "Strelkalar tanlaydi, Enter havolani qõyadi",
+          "close": "Yopiş"
+        }
       },
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",

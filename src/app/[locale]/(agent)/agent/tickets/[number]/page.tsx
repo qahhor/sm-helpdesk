@@ -10,6 +10,7 @@ import { parseTicketNotice, TICKET_NOTICE_COOKIE, withTicketNotice } from './not
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { ARTICLE_TYPES } from '@/modules/hdk/api/constants';
 import { renderTemplate } from '@/modules/hdr/api';
 import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -27,6 +28,7 @@ import { acceptOf, priorityText } from '@/ui/ticket-status';
 import { assignAction, closeOnRequestAction, moduleAction, priorityAction, typeAction } from './actions';
 import { AiBlock } from './AiBlock';
 import { AutoSaveSelect, type FieldLabels } from './AutoSaveSelect';
+import type { ArticlePickerLabels } from './ArticlePicker';
 import { Composer } from './Composer';
 import { DevTaskBlock } from './DevTaskBlock';
 import { MacroMenu } from './MacroMenu';
@@ -539,6 +541,16 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                       }
                     : undefined
                 }
+                // Вставка статьи или решения по "?" (план GAP1, пункт CR-4; решение 0520): поиск на языке обращения.
+                articles={{
+                  locale: ticket.locale,
+                  labels: {
+                    ...(Object.fromEntries(
+                      ['open', 'title', 'search', 'hint', 'busy', 'empty', 'list', 'preview', 'otherLanguage', 'insertLink', 'fromSolution', 'keys', 'close'].map((key) => [key, t(`ticket.composer.articles.${key}`)]),
+                    ) as Omit<ArticlePickerLabels, 'types'>),
+                    types: Object.fromEntries(ARTICLE_TYPES.map((type) => [type, t(`kb.types.${type}`)])),
+                  },
+                }}
                 labels={{
                   templates: {
                     open: t('ticket.composer.templates.open'),

@@ -96,7 +96,7 @@ test('карточка клиента: организация, ИНН, серв�
   await pools.root.query(`update auth."user" set email = 'alisher@acme.example', "emailVerified" = true where id = $1`, [f.aUser.userId]);
   await pools.root.query(`update hdt_tickets set assignee_id = $2, queue = 'l2' where ticket_id = $1`, [f.tickets.aOrg.ticketId, f.l1.userId]);
   const view = await getAgentTicket(staffCtx(f.care), String(f.tickets.aOrg.number));
-  expect(view?.org).toEqual({ orgId: f.orgA.orgId, name: f.orgA.name, inn: '305001122', category: 'B', serverName: 'Облако' });
+  expect(view?.org).toEqual({ orgId: f.orgA.orgId, name: f.orgA.name, inn: '305001122', category: 'B', serverName: 'Облако', smartupVersion: null });
   expect(view?.author).toEqual({ id: f.aUser.userId, name: f.aUser.name, email: 'alisher@acme.example' });
   expect(view?.assignee).toEqual({ id: f.l1.userId, name: f.l1.name });
   expect(view?.line).toBe('l2');

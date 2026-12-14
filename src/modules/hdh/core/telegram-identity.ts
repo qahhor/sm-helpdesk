@@ -5,6 +5,7 @@ import { type SystemActor, withActor } from '@/db/with-actor';
 import { voiceAttachmentIdsOf } from '@/modules/hdt/api/voice';
 import { channelOwnerInTx } from '@/modules/hdu/api/channel-senders';
 import type { InboundEvent } from '../adapter';
+import { continueStartArg } from '../pref';
 import { forgetVoiceTx } from './recordings';
 
 // Модуль hdh, слой core: команды привязки и входа клиентского бота (веха C1, план C1, решение 3). /start с кодом,
@@ -19,7 +20,8 @@ const IDENTITY_BUTTONS = new Set(['login', 'unlink', 'lang']);
 /** Событие привязки, входа или языка: его разбирает прежний обработчик бота (решение 3). */
 export function isIdentityEvent(ev: InboundEvent): boolean {
   if (ev.threadKind !== 'private') return false;
-  if (ev.kind === 'command') return (ev.command?.name === 'start' && Boolean(ev.command.arg)) || IDENTITY_COMMANDS.has(ev.command?.name ?? '');
+  // /start t<номер> без кода (CR-12, решение 0526): продолжение обращения, его разбирает модуль каналов.
+  if (ev.kind === 'command') return (ev.command?.name === 'start' && Boolean(ev.command.arg) && continueStartArg(ev.command.arg)?.code !== null) || IDENTITY_COMMANDS.has(ev.command?.name ?? '');
   if (ev.kind === 'button') {
     const data = ev.button?.data ?? '';
     return IDENTITY_BUTTONS.has(data) || data.startsWith('lang:') || data.startsWith('tz:') || data.startsWith('cs:');

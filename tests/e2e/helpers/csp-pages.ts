@@ -255,6 +255,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(portal)/ideas/[number]/files/[id]', path: `/ru/ideas/{idea}/files/${NO_ID}`, who: 'client' },
   // Код привязки Telegram создаётся только по переходу со страницы портала: без входа здесь перенаправление.
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },
+  // "Продолжить в Telegram или WhatsApp" (CR-12, решение 0526): код привязки только по переходу со страницы обращения.
+  { route: '[locale]/(portal)/tickets/[number]/continue', path: '/ru/tickets/SUP-1/continue?via=telegram', who: 'guest' },
   // Код привязки Telegram сотрудника для пересылки (веха C1, CH-29): без входа перенаправление на вход сотрудника.
   { route: `${A}/account/telegram`, path: '/ru/agent/account/telegram', who: 'guest' },
   // Служебные запросы рабочего места (план IMP2, решение 3): без сессии сотрудника 401, POST только JSON со своей страницы.

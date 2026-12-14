@@ -120,6 +120,35 @@ export const COMMANDS = ['my', 'status', 'new', 'help', 'start'] as const;
 export const NEW_PROMPT_MS = 30 * 60_000;
 export type ChannelCommand = (typeof COMMANDS)[number];
 
+/**
+ * "Продолжить в Telegram или WhatsApp" (CR-12, решение 0526): кнопка в портале ведёт в бот с номером обращения.
+ * Telegram: /start t<номер> (аккаунт привязан) или /start <код привязки>t<номер> (привязка и обращение одним
+ * переходом). WhatsApp: "SMARTUP #<номер>" или "SMARTUP <код> #<номер>". Номер не секрет: обращение связывается с
+ * диалогом, только если пишет привязанный аккаунт автора открытого обращения.
+ */
+export const CONTINUE_FOCUS_MS = 24 * 60 * 60_000;
+const LINK_CODE_LENGTH = 43;
+const TICKET_TAIL = /^t([1-9][0-9]{0,8})$/;
+const LINK_CODE = /^[A-Za-z0-9_-]{43}$/;
+
+export type ContinueArg = { code: string | null; number: number };
+
+/** Параметр /start: номер обращения и, если есть, код привязки перед ним. Обычный код привязки: null. */
+export function continueStartArg(arg: string | null | undefined): ContinueArg | null {
+  if (!arg) return null;
+  const only = TICKET_TAIL.exec(arg);
+  if (only) return { code: null, number: Number(only[1]) };
+  const code = arg.slice(0, LINK_CODE_LENGTH);
+  const tail = TICKET_TAIL.exec(arg.slice(LINK_CODE_LENGTH));
+  return tail && LINK_CODE.test(code) ? { code, number: Number(tail[1]) } : null;
+}
+
+/** Текст WhatsApp "SMARTUP #<номер>" (аккаунт привязан): номер обращения. Иначе null. */
+export function continueWhatsAppText(text: string): number | null {
+  const found = /^SMARTUP\s+#([1-9][0-9]{0,8})$/i.exec(text.trim());
+  return found ? Number(found[1]) : null;
+}
+
 /** Состояния доставки сообщения в канал, которые видит сотрудник (CH-17). */
 export const DELIVERY_STATES = ['queued', 'sent', 'delivered', 'read', 'failed'] as const;
 export type DeliveryState = (typeof DELIVERY_STATES)[number];

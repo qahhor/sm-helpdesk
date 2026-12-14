@@ -409,7 +409,8 @@ export type MessageView = {
   aiPayload: AiPayload | null;
 };
 export type EventView = { kind: EventKind; actorType: AuthorType; payload: Record<string, unknown>; createdOn: Date };
-export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean };
+/** continueIn: автор может продолжить своё незакрытое обращение в Telegram или WhatsApp (CR-12, решение 0526). */
+export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean; continueIn: boolean };
 export type TicketView = {
   number: number;
   /** Обращение начато в онлайн-чате (C3): страница показывает полосу состояния чата и "печатает". */
@@ -608,6 +609,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       requestClose: canRequestClose(ticket, ctx.actor),
       changeVisibility: isMine || ctx.actor.orgRole === 'client_admin',
       watch: ticket.visibility === 'org' && !isMine,
+      continueIn: isMine && ticket.status !== 'closed' && ticket.mergedIntoId === null,
     },
   };
 }

@@ -38,6 +38,9 @@ import { adapterFor } from '../adapters';
 import { type ChannelNotice, fileLostNote, menuCommandOf } from '../notice-text';
 import {
   ACTIVE_WITHIN_MS,
+  CONTINUE_FOCUS_MS,
+  continueStartArg,
+  continueWhatsAppText,
   AI_PREFIX,
   ASK_TICKETS_MAX,
   CHANNEL_OF_KIND,
@@ -200,8 +203,8 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   if (ev.kind === 'contact') return runContact(ctx);
   // Код привязки из профиля (веха C5, план C5, решение 2): "SMARTUP <код>" со своего WhatsApp.
   if (messaging.kind === 'whatsapp_number' && ev.kind === 'text') {
-    const code = WA_LINK_RE.exec((ev.text ?? '').trim())?.[1];
-    if (code) return runWhatsAppLink(ctx, code);
+    const found = WA_LINK_RE.exec((ev.text ?? '').trim());
+    if (found?.[1]) return runWhatsAppLink(ctx, found[1], found[2] ? Number(found[2]) : null);
   }
   // WhatsApp сам называет номер отправителя (веха C5, ТЗ 19.8, CH-15): аккаунт без привязки сверяется с номерами
   // пользователей при каждом сообщении. Совпадение даёт только "опознан предварительно" (C-T4).
@@ -232,6 +235,9 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   // Кнопка клавиатуры меню приходит текстом на языке человека: это команда (CH-22).
   const menu = ev.kind === 'text' && !ev.forwarded ? menuCommandOf(ev.text ?? '') : null;
   if (menu) ctx.ev = { ...ev, kind: 'command', command: { name: menu } };
+  // "SMARTUP #<номер>" из кнопки портала (CR-12, решение 0526): то же, что /start t<номер> в Telegram.
+  const waContinue = messaging.kind === 'whatsapp_number' && ev.kind === 'text' ? continueWhatsAppText(ev.text ?? '') : null;
+  if (waContinue !== null) ctx.ev = { ...ev, kind: 'command', command: { name: 'start', arg: `t${waContinue}` } };
   if (ctx.ev.kind === 'command') return runCommand(ctx, sender);
   if (ev.kind === 'button') return runChoice(ctx, sender);
   return intoTicket(ctx, sender, null);
@@ -255,32 +261,48 @@ async function runIdentity(system: SystemActor, row: Row, account: Ctx['account'
   if (!claimed) return 'command';
   const kind = IDENTITY_OF_KIND[account.kind];
   const before = await channelVerified(kind, ev.sender.externalId);
+  // Код привязки и номер обращения одним параметром (CR-12, решение 0526): прежний обработчик получает только код.
+  const cont = ev.command?.name === 'start' ? continueStartArg(ev.command.arg) : null;
   try {
-    await runIdentityEvent(row.raw);
+    await runIdentityEvent(cont?.code ? withStartCode(row.raw, cont.code) : row.raw);
   } catch (error) {
     logEvent('error', 'channel.identity_failed', { accountId: account.accountId, error: error instanceof Error ? error.name : 'error' });
     return 'command';
   }
-  if (before !== 'linked' && (await channelVerified(kind, ev.sender.externalId)) === 'linked') {
+  const linkedNow = (await channelVerified(kind, ev.sender.externalId)) === 'linked';
+  if (linkedNow && (before !== 'linked' || cont)) {
     const thread = await ensureThread(system, account.accountId, ev);
     const sender = await resolveChannelSender({ kind, externalId: ev.sender.externalId });
     if (thread.userId !== sender.userId) await setThreadUser(system, thread.threadId, sender.userId);
     // Сотрудник привязал Telegram для пересылки (CH-29): подсказка вместо меню клиента.
     const staff = await staffContextOfTelegram(ev.sender.externalId);
-    await withActor(system, (tx) => enqueueNoticesTx(tx, { account, thread }, [{ notice: staff ? 'staff_help' : 'menu' }], sender.locale ?? 'ru'));
+    if (before !== 'linked') await withActor(system, (tx) => enqueueNoticesTx(tx, { account, thread }, [{ notice: staff ? 'staff_help' : 'menu' }], sender.locale ?? 'ru'));
+    if (cont && !staff && sender.state !== 'none') {
+      const refused = await continueInThread(system, { account, thread: { ...thread, userId: sender.userId } }, sender, cont.number);
+      if (refused.length > 0) await withActor(system, (tx) => enqueueNoticesTx(tx, { account, thread }, refused, sender.locale ?? 'ru'));
+    }
     await wakeOutbox();
   }
   return 'command';
 }
 
-/** Сообщение с кодом привязки WhatsApp: "SMARTUP" и код из профиля (43 знака base64url). */
-const WA_LINK_RE = /^SMARTUP\s+([A-Za-z0-9_-]{43})$/i;
+/** Сырое событие /start с одним кодом привязки, без номера обращения: так его ждёт прежний обработчик бота. */
+function withStartCode(raw: unknown, code: string): unknown {
+  const update = raw as { message?: Record<string, unknown> };
+  return update.message ? { ...update, message: { ...update.message, text: `/start ${code}` } } : raw;
+}
+
+/**
+ * Сообщение с кодом привязки WhatsApp: "SMARTUP" и код из профиля (43 знака base64url). После кода может стоять
+ * номер обращения "#<номер>": привязка и продолжение обращения одним сообщением (CR-12, решение 0526).
+ */
+const WA_LINK_RE = /^SMARTUP\s+([A-Za-z0-9_-]{43})(?:\s+#([1-9][0-9]{0,8}))?$/i;
 
 /**
  * Привязка WhatsApp кодом (веха C5, CH-16, C-T3). Код не остаётся в сыром событии на 30 дней; строка отмечается
  * разобранной до вызова, повтор задачи код не тратит повторно. Ответ на языке привязанного пользователя.
  */
-async function runWhatsAppLink(ctx: Ctx, code: string): Promise<InboundResult> {
+async function runWhatsAppLink(ctx: Ctx, code: string, number: number | null): Promise<InboundResult> {
   const claimed = await withActor(ctx.system, async (tx) => {
     const done = await tx
       .update(channelInbound)
@@ -310,6 +332,14 @@ async function runWhatsAppLink(ctx: Ctx, code: string): Promise<InboundResult> {
   }
   const notice: ChannelNotice = result.status === 'linked' ? { notice: 'wa_linked', name: result.userName } : { notice: result.status === 'taken' ? 'wa_link_taken' : 'wa_link_invalid' };
   await withActor(ctx.system, (tx) => enqueueNoticesTx(tx, { account: ctx.account, thread: ctx.thread }, [notice], result.status === 'linked' ? (result.locale ?? 'ru') : 'ru'));
+  // Привязка с номером обращения (CR-12): обращение продолжается в этом диалоге.
+  if (result.status === 'linked' && number !== null) {
+    const sender = await resolveChannelSender({ kind: 'whatsapp', externalId: ctx.ev.sender.externalId });
+    if (sender.state !== 'none') {
+      const refused = await continueInThread(ctx.system, { account: ctx.account, thread: { ...ctx.thread, userId: sender.userId } }, sender, number);
+      if (refused.length > 0) await withActor(ctx.system, (tx) => enqueueNoticesTx(tx, { account: ctx.account, thread: ctx.thread }, refused, sender.locale ?? 'ru'));
+    }
+  }
   await wakeOutbox();
   return 'command';
 }
@@ -378,7 +408,7 @@ const GROUP_RAW = sql`case when coalesce(${channelInbound.raw} #>> '{message,cha
  */
 const scrubWaCode = (raw: SQL) =>
   sql`case when ${raw} ->> 'wa' = 'message' and ${raw} #>> '{message,text,body}' ~* ${WA_LINK_SQL} then jsonb_set(${raw}, '{message,text,body}', '"SMARTUP"'::jsonb, false) else ${raw} end`;
-const WA_LINK_SQL = '^\\s*SMARTUP\\s+[A-Za-z0-9_-]{43}\\s*$';
+const WA_LINK_SQL = '^\\s*SMARTUP\\s+[A-Za-z0-9_-]{43}(\\s+#[0-9]{1,9})?\\s*$';
 
 async function finishRow(system: SystemActor, row: Row, result: InboundResult): Promise<InboundResult> {
   await withActor(system, (tx) =>
@@ -573,6 +603,10 @@ export async function resolveTicket(system: SystemActor, thread: Thread, ev: Inb
   // После /new или кнопки "Новое обращение": новое обращение (CH-22).
   if (wantsNew(thread)) return { kind: 'create' };
   const open = await openTicketsOfThread(system, thread.threadId, userId);
+  // Обращение, выбранное кнопкой "Продолжить в Telegram/WhatsApp" (CR-12): сутки сообщения идут в него без вопроса.
+  const focused = focusOf(thread);
+  const chosen = focused ? open.find((t) => t.ticketId === focused) : undefined;
+  if (chosen) return { kind: 'ticket', ticket: chosen };
   const only = open[0];
   // 3. Одно открытое с активностью за сутки: в него. 3а и 5: вопрос кнопками. 4: новое обращение.
   if (open.length === 1 && only && Date.now() - only.modifiedOn.getTime() <= ACTIVE_WITHIN_MS) return { kind: 'ticket', ticket: only };
@@ -1402,6 +1436,41 @@ async function startNew(ctx: Ctx, sender: Sender): Promise<InboundResult> {
   return finish(ctx, 'command', [{ notice: 'new_prompt' }], sender);
 }
 
+/** Обращение, выбранное кнопкой портала (CR-12), пока выбор действует. */
+const focusOf = (thread: Thread): string | null => {
+  const focus = (thread.settings as { focus?: { ticketId?: unknown; until?: unknown } }).focus;
+  return focus && typeof focus.ticketId === 'string' && typeof focus.until === 'string' && Date.parse(focus.until) > Date.now() ? focus.ticketId : null;
+};
+
+/**
+ * "Продолжить в Telegram или WhatsApp" (CR-12, решение 0526): обращение по номеру связывается с личным диалогом и
+ * сутки получает сообщения диалога без вопроса "к какому обращению". Только полностью привязанный аккаунт автора
+ * открытого обращения с правом ответа: номер не секрет, опознанный по номеру и гость обращения портала не получают
+ * (C-T4). Связь, выбор и сообщение бота одной транзакцией. Итог: пусто при успехе, иначе сообщение об отказе.
+ */
+async function continueInThread(system: SystemActor, c: Pick<Ctx, 'account' | 'thread'>, sender: Sender, number: number): Promise<ChannelNotice[]> {
+  if (sender.state !== 'linked' || c.thread.kind !== 'private') return [{ notice: 'not_found' }];
+  const role = await replyRole(sender.userId, sender.orgId);
+  if (!role) return [{ notice: 'no_access' }];
+  const client: ClientActor = { type: 'client', userId: sender.userId, orgId: sender.orgId, orgRole: role };
+  const ticket = (await ownOpen(await ownTicketBriefs(client, { number, limit: 1 }), sender.userId))[0];
+  if (!ticket) return [{ notice: 'not_found' }];
+  const focus = { ticketId: ticket.ticketId, until: new Date(Date.now() + CONTINUE_FOCUS_MS).toISOString() };
+  await withActor(system, async (tx) => {
+    await tx
+      .insert(ticketChannelLinks)
+      .values({ ticketId: ticket.ticketId, threadId: c.thread.threadId })
+      .onConflictDoUpdate({ target: [ticketChannelLinks.ticketId, ticketChannelLinks.threadId], set: { isActive: true } });
+    await tx
+      .update(channelThreads)
+      .set({ settings: sql`(${channelThreads.settings} - 'newUntil') || ${JSON.stringify({ focus })}::jsonb` })
+      .where(eq(channelThreads.threadId, c.thread.threadId));
+    await enqueueNoticesTx(tx, c, [{ notice: 'continued', number: ticket.number, title: ticket.title }], localeOf(sender), ticket.ticketId);
+  });
+  await wakeOutbox();
+  return [];
+}
+
 /** Отметка "следующее сообщение начинает новое обращение" действует. */
 const wantsNew = (thread: Thread) => {
   const until = (thread.settings as { newUntil?: unknown }).newUntil;
@@ -1409,7 +1478,8 @@ const wantsNew = (thread: Thread) => {
 };
 
 async function clearNewTx(tx: Tx, threadId: string): Promise<void> {
-  await tx.update(channelThreads).set({ settings: sql`${channelThreads.settings} - 'newUntil'` }).where(eq(channelThreads.threadId, threadId));
+  // Новое обращение снимает и выбор обращения кнопкой портала (CR-12): следующие сообщения идут в новое.
+  await tx.update(channelThreads).set({ settings: sql`${channelThreads.settings} - 'newUntil' - 'focus'` }).where(eq(channelThreads.threadId, threadId));
 }
 
 async function runCommand(ctx: Ctx, sender: Sender): Promise<InboundResult> {
@@ -1417,6 +1487,11 @@ async function runCommand(ctx: Ctx, sender: Sender): Promise<InboundResult> {
   // Неизвестная команда: справка с перечнем команд (CH-22).
   if (!(COMMANDS as readonly string[]).includes(name) || name === 'help') return finish(ctx, 'command', [{ notice: 'help' }], sender);
   // /start без кода: первое открытие бота. Привязанному меню, гостю приглашение привязаться (19.7).
+  const cont = name === 'start' ? continueStartArg(ctx.ev.command?.arg) : null;
+  if (cont && cont.code === null) {
+    if (sender.state === 'guest') return finish(ctx, 'command', linkPrompt(ctx), sender);
+    return finish(ctx, 'command', await continueInThread(ctx.system, ctx, sender, cont.number), sender);
+  }
   if (name === 'start') return finish(ctx, 'command', sender.state === 'guest' ? linkPrompt(ctx) : [{ notice: 'menu' }], sender);
   if (name === 'new') return startNew(ctx, sender);
   const role = await replyRole(sender.userId, sender.orgId);

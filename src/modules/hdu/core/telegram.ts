@@ -218,6 +218,18 @@ export async function findOwnIdentity(actor: ClientActor): Promise<{ displayName
   return rows[0] ?? null;
 }
 
+/** Аккаунт мессенджера привязан к клиенту полностью (кодом), а не только опознан по номеру (CR-12, решение 0526). */
+export async function ownLinkVerified(actor: ClientActor, kind: LinkKind): Promise<boolean> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ verified: contactIdentities.verified })
+      .from(contactIdentities)
+      .where(and(eq(contactIdentities.userId, actor.userId), eq(contactIdentities.kind, kind), eq(contactIdentities.verified, 'linked')))
+      .limit(1),
+  );
+  return rows.length > 0;
+}
+
 /** Язык писем и сообщений бота в учётной записи. */
 export async function setUserLocale(userId: string, locale: Locale): Promise<void> {
   await withIdentity(SYSTEM, (tx) => tx.update(authUser).set({ locale }).where(eq(authUser.id, userId)));

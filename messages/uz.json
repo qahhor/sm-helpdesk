@@ -541,6 +541,18 @@
           "download": "Yuklab oliş",
           "close": "Kõrişni yopiş",
           "openPdf": "PDF'ni oçiş"
+        },
+        "continue": {
+          "title": "Messenjerda qulayroqmi?",
+          "text": "Bu murojaatni messenjerda davom ettiring: u yerda yozing, qõllab-quvvatlaş javoblari ham õşa yerga keladi, butun yoziş şu yerda saqlanadi.",
+          "telegram": "Telegramda davom ettiriş",
+          "whatsapp": "WhatsAppda davom ettiriş",
+          "errors": {
+            "not_found": "Murojaat topilmadi.",
+            "closed": "Murojaat yopilgan, uni messenjerda davom ettirib bõlmaydi.",
+            "unavailable": "Kanal hozir mavjud emas. Keyinroq urinib kõring yoki şu yerda javob bering.",
+            "rate_limited": "Urinişlar juda kõp. Bir soat kuting yoki şu yerda javob bering."
+          }
         }
       },
       "files": {
@@ -9998,6 +10010,7 @@
       "myTitle": "Sizning oçiq murojaatlaringiz:",
       "myLine": "SUP-{number} «{title}»: {status}",
       "status": "SUP-{number} «{title}»: {status}",
+      "continued": "SUP-{number} «{title}» murojaati endi şu yerda davom etadi. Şu çatga yozing: xabarlar murojaatga tuşadi, qõllab-quvvatlaş javoblari ham şu yerga keladi.",
       "filesInPortal": "Javobga ilova qilingan fayllar portalda.",
       "buttonPortal": "Portalda oçiş",
       "menuNew": "Yangi murojaat",

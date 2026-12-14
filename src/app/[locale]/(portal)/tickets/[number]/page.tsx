@@ -19,7 +19,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { getClientDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { CopyButton } from '@/ui/components/copy-button';
 import { DraftCleaner } from '@/ui/components/draft-cleaner';
@@ -47,6 +47,7 @@ import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { PageTitle } from '@/ui/components/typography';
 import { offHoursText } from '../../expect-view';
+import { CONTINUE_CHANNELS, continueChannels } from '@/modules/hdh/api/continue';
 
 // Страница обращения (ТЗ 8.3, FR-TK-07, FR-TK-17): номер копируется одним нажатием, линейка состояния и чей ход,
 // переписка в Markdown, файлы с миниатюрами, история статусов в ленте, действия по правам. Невидимое клиенту
@@ -65,7 +66,7 @@ type Attachment = Pick<AttachmentView, 'attachmentId' | 'fileName' | 'scanStatus
 
 type TicketProps = {
   params: Promise<{ number: string }>;
-  searchParams: Promise<{ done?: string; error?: string; created?: string; shown?: string }>;
+  searchParams: Promise<{ done?: string; error?: string; created?: string; shown?: string; continue?: string }>;
 };
 
 // Метаданные читают тот же результат в пределах запроса и не раскрывают недоступные обращения.
@@ -454,6 +455,37 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           }}
         />
       )}
+
+      {ticket.can.continueIn && <ContinueIn number={ticket.number} locale={locale} error={query.continue} />}
     </>
+  );
+}
+
+const CONTINUE_ERRORS = new Set(['not_found', 'closed', 'unavailable', 'rate_limited']);
+
+/**
+ * "Продолжить в Telegram или WhatsApp" (CR-12, решение 0526): только каналы, которые подключены. Переход идёт через
+ * обработчик continue: код привязки создаётся по нажатию, бот связывает обращение с диалогом.
+ */
+async function ContinueIn({ number, locale, error }: { number: number; locale: Locale; error: string | undefined }) {
+  const channels = await continueChannels();
+  if (channels.length === 0) return null;
+  const t = await getTranslations('client.tickets.page.continue');
+  const base = `/${locale}${ticketPath(number, 'client')}/continue`;
+  return (
+    <section id="continue" aria-labelledby="continue-title" data-continue className="flex flex-col gap-2 text-sm">
+      <h2 id="continue-title" className="font-medium">
+        {t('title')}
+      </h2>
+      <p className="text-muted-foreground">{t('text')}</p>
+      {error && CONTINUE_ERRORS.has(error) && <Alert tone="danger">{t(`errors.${error as 'closed'}`)}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        {CONTINUE_CHANNELS.filter((via) => channels.includes(via)).map((via) => (
+          <a key={via} href={`${base}?via=${via}`} target="_blank" rel="noopener" data-continue-via={via} className={buttonVariants({ variant: 'secondary' })}>
+            {t(via)}
+          </a>
+        ))}
+      </div>
+    </section>
   );
 }

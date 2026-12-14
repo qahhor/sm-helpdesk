@@ -125,12 +125,13 @@ test('разрешённые действия зависят от статуса
     );
     return (await getTicket(await clientCtx(member), String(t.number)))?.can;
   };
-  expect(await can(f.aUser, 'in_progress')).toEqual({ reply: true, confirm: false, reopen: false, rate: false, changeVisibility: true, watch: false, requestClose: true });
+  expect(await can(f.aUser, 'in_progress')).toEqual({ reply: true, confirm: false, reopen: false, rate: false, changeVisibility: true, watch: false, requestClose: true, continueIn: true });
   expect(await can(f.aUser, 'resolved')).toMatchObject({ reply: true, confirm: true, reopen: true, requestClose: false });
-  expect(await can(f.aUser, 'closed', 3)).toMatchObject({ reply: false, reopen: true, rate: true });
+  expect(await can(f.aUser, 'closed', 3)).toMatchObject({ reply: false, reopen: true, rate: true, continueIn: false });
   expect(await can(f.aUser, 'closed', 15)).toMatchObject({ reopen: false, rate: true });
   // Администратор клиента меняет видимость чужого обращения и может подписаться.
-  expect(await can(f.aAdmin, 'in_progress')).toMatchObject({ changeVisibility: true, watch: true });
+  // Продолжить в мессенджере (CR-12) может только автор.
+  expect(await can(f.aAdmin, 'in_progress')).toMatchObject({ changeVisibility: true, watch: true, continueIn: false });
 });
 
 test('обращение другой своей организации: страница не находит его в текущей, но подсказывает организацию (UX-C-06)', async () => {

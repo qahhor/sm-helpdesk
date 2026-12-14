@@ -541,6 +541,18 @@
           "download": "Download",
           "close": "Close preview",
           "openPdf": "Open PDF"
+        },
+        "continue": {
+          "title": "Prefer a messenger?",
+          "text": "Continue this request in a messenger: write there, support replies will arrive there too, and the whole conversation stays here.",
+          "telegram": "Continue in Telegram",
+          "whatsapp": "Continue in WhatsApp",
+          "errors": {
+            "not_found": "Request not found.",
+            "closed": "The request is closed and cannot be continued in a messenger.",
+            "unavailable": "The channel is unavailable right now. Try later or reply here.",
+            "rate_limited": "Too many attempts. Wait an hour or reply here."
+          }
         }
       },
       "files": {
@@ -9998,6 +10010,7 @@
       "myTitle": "Your open requests:",
       "myLine": "SUP-{number} \"{title}\": {status}",
       "status": "SUP-{number} \"{title}\": {status}",
+      "continued": "Request SUP-{number} \"{title}\" now continues here. Write in this chat: your messages go to the request, and support replies will arrive here too.",
       "filesInPortal": "The files for this reply are in the portal.",
       "buttonPortal": "Open in portal",
       "menuNew": "New request",

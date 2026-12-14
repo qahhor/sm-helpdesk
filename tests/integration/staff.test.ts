@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
 import { getAuth } from '@/modules/hdu/auth/instance';
 import { readSession } from '@/modules/hdu/api/request';
@@ -8,9 +8,12 @@ import { inviteStaff, resetStaff } from '@/modules/hdu/api/staff-admin';
 import { hashToken } from '@/modules/hdu/tokens';
 import { type BotCheck, type BotVerdict, setBotCheckForTests } from '@/security/bot-check';
 import { freshTotp, totp } from '../helpers/totp';
-import { clientSession, createStaffFixture, enrolledStaffFixture, newJar, noRequest, type StaffFixture } from './helpers/auth';
+import { clientSession, createStaffFixture, enrolledStaffFixture, newJar, noRequest, type StaffFixture, setStaffSecondFactorForTest } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
+
+// Здесь проверяется вход с кодом второго фактора: общая настройка включена (решение 0512, по умолчанию выключена).
+beforeEach(() => setStaffSecondFactorForTest(true));
 
 const system: SystemActor = { type: 'system', job: 'test' };
 const HOUR = 3600 * 1000;
@@ -203,14 +206,14 @@ test('вход с подключённым вторым фактором: пар
   expect(audit).toEqual([{ actor_type: 'staff', actor_id: staff.userId, ip: '203.0.113.20' }]);
 });
 
-test('через 12 часов сессия сотрудника не действует и отзывается', async () => {
+test('через 7 дней сессия сотрудника не действует и отзывается (решение 0512)', async () => {
   const staff = await enrolledStaffFixture(await getAuth(), { role: 'care' });
   const jar = await signInWithCode(staff);
-  // Сотрудник действует весь день: без отметок через 30 минут сессию закрыл бы срок бездействия (план M9, решение 8).
-  await pools.root.query(`update auth.session set "staffActiveAt" = now() + interval '11 hours 55 minutes' where "userId" = $1`, [staff.userId]);
+  // Сотрудник действует всю неделю: без отметок через 24 часа сессию закрыл бы срок бездействия (план M9, решение 8).
+  await pools.root.query(`update auth.session set "staffActiveAt" = now() + interval '6 days 23 hours 55 minutes' where "userId" = $1`, [staff.userId]);
   const session = await readSession(jar.request);
-  expect(await resolveStaff(session, new Date(Date.now() + 12 * HOUR - 60_000))).toHaveProperty('actor');
-  expect(await resolveStaff(session, new Date(Date.now() + 12 * HOUR + 1000))).toEqual({ denied: 'expired' });
+  expect(await resolveStaff(session, new Date(Date.now() + 7 * 24 * HOUR - 60_000))).toHaveProperty('actor');
+  expect(await resolveStaff(session, new Date(Date.now() + 7 * 24 * HOUR + 1000))).toEqual({ denied: 'expired' });
   expect((await pools.root.query(`select 1 from auth.session where id = $1`, [session!.session.id])).rowCount).toBe(0);
   expect(await readSession(jar.request)).toBeNull();
 });

@@ -352,3 +352,14 @@ export async function staffWithRole(role: StaffRole): Promise<{ userId: string; 
   // Роль agent_bot тип актора сотрудника не допускает: тест проверяет, что сервис отказывает и в этом случае.
   return { userId, name: 'Сотрудник', actor: { type: 'staff', userId, staffRole: role as StaffActor['staffRole'] } };
 }
+
+/**
+ * Общая настройка "Второй фактор для сотрудников" (решение 0512). По умолчанию строки нет и второй фактор выключен.
+ * Тесты, которые проверяют вход с кодом, включают её в начале теста: база очищается перед каждым тестом.
+ */
+export async function setStaffSecondFactorForTest(required: boolean): Promise<void> {
+  await pools.root.query(
+    `insert into hdc_settings (code, value) values ('staff.second_factor', $1::jsonb) on conflict (code) do update set value = excluded.value`,
+    [JSON.stringify(required)],
+  );
+}

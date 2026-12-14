@@ -1,8 +1,9 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { type HduErrorCode, nextRequest, safeReturnPath, signInStaff, verifyStaffCode } from '@/modules/hdu/api';
+import { type HduErrorCode, nextRequest, requestLoginLink, safeReturnPath, signInStaff, verifyStaffCode } from '@/modules/hdu/api';
 import { BOT_TOKEN_FIELD } from '@/ui/components/BotCheckField';
 
 /** Состояние формы входа сотрудника. Текст ошибки приходит с сервера уже на языке страницы. */
@@ -46,6 +47,8 @@ export async function staffLoginAction(_previous: StaffLoginState, formData: For
     if (result.step === 'error')
       return { step: 'credentials', error: await errorText(result.code, result.retryAfterSec) };
     if (result.step === 'enroll') return { step: 'enroll', secret: result.secret, qr: result.qr };
+    // Второй фактор выключен общей настройкой (решение 0512): сессия уже открыта.
+    if (result.step === 'done') redirect(safeReturnPath(formData.get('next'), `/${await getLocale()}/agent`));
     return { step: 'code' };
   }
 
@@ -58,4 +61,16 @@ export async function staffLoginAction(_previous: StaffLoginState, formData: For
   // Шаг пароля устарел: вход начинается заново.
   if (result.code === 'sign_in_expired') return { step: 'credentials', error: await errorText(result.code) };
   return { step: shown, error: await errorText(result.code) };
+}
+
+/**
+ * Ссылка для входа сотрудника на почту (решение 0512). Ответ один и тот же для любого адреса; письмо уходит, только если
+ * второй фактор выключен, а адрес принадлежит действующему сотруднику с заданным паролем (это решает модуль).
+ */
+export async function requestStaffLoginLinkAction(formData: FormData): Promise<void> {
+  const locale = await getLocale();
+  const next = safeReturnPath(formData.get('next'), `/${locale}/agent`);
+  // Письмо уходит после ответа (решение 0501): время ответа одинаковое для любого адреса.
+  await requestLoginLink({ email: formData.get('email'), locale, next, botToken: formData.get(BOT_TOKEN_FIELD) }, await nextRequest(), (task) => after(task));
+  redirect(`/${locale}/staff/login?mode=link&sent=1&next=${encodeURIComponent(next)}`);
 }

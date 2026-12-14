@@ -3,7 +3,7 @@ import { setMailerForTests } from '@/modules/hdn/testing';
 import { completeLoginLink, requestLoginLink } from '@/modules/hdu/api/login-link';
 import { rememberServer } from '@/modules/hdu/api/sso';
 import { type BotCheck, type BotVerdict, setBotCheckForTests } from '@/security/bot-check';
-import { addMembership, buildTestAuth, enrolledStaffFixture, ensureOrg, noRequest, verifiedClientFixture } from './helpers/auth';
+import { addMembership, buildTestAuth, enrolledStaffFixture, ensureOrg, noRequest, setStaffSecondFactorForTest, verifiedClientFixture } from './helpers/auth';
 import { pools } from './helpers/db';
 import { linkFrom, sleep, tokenFrom, memoryMailerPerTest } from './helpers/mail';
 import { type MockServer, registerMock, ssoSignIn, startMockOidc } from './helpers/sso';
@@ -30,7 +30,9 @@ test('подтверждённый клиент получает одно пис
   expect(box.mailer.sent[0]?.text).not.toContain('/api/auth/');
 });
 
-test('неизвестный адрес, неподтверждённый адрес, сотрудник и участник без членства получают тот же ответ и ни одного письма', async () => {
+test('неизвестный адрес, неподтверждённый адрес, сотрудник при включённом втором факторе и участник без членства получают тот же ответ и ни одного письма', async () => {
+  // Сотруднику при выключенном втором факторе ссылка уходит (решение 0512, staff-second-factor.test.ts).
+  await setStaffSecondFactorForTest(true);
   const { auth } = await buildTestAuth();
   const staff = await enrolledStaffFixture(auth, { role: 'care' });
   const sso = await ssoSignIn(mock, { sub: '1002', name: 'Дильноза', email: 'dilnoza@acme.test', company_id: '501', company_name: 'ACME Trade' });

@@ -10,17 +10,19 @@ import { cookieValue } from '@/lib/cookies';
 import { getBotCheck } from '@/security/bot-check';
 import { getAuth } from '../auth/instance';
 import { revokeOtherOwnSessions, revokeSessionById } from '../core/sessions';
-import { acceptStaffInvitationTx, changeStaffPasswordTx, findPendingStaffUserId, findStaff, findStaffByEmail, findStaffInvitation } from '../core/staff';
+import { staffSecondFactorRequired } from '../core/second-factor';
+import { acceptStaffInvitationTx, changeStaffPasswordTx, dropPendingTwoFactor, findPendingStaffUserId, findStaff, findStaffByEmail, findStaffInvitation } from '../core/staff';
 import { HduError, type HduErrorCode } from '../error';
 import { emailInput, nameInput, parseInput, passwordInput, tokenInput, totpCodeInput } from '../input';
 import { isCommonPassword } from '../password-rules';
-import { AUTH_COOKIE_PREFIX } from '../pref';
+import { AUTH_COOKIE_PREFIX, STAFF_PASSWORD_WAY } from '../pref';
 import { hashToken } from '../tokens';
 import { readSession, type RequestInfo } from './request';
 import type { StaffContext } from './session';
 
-// Вход сотрудника: пароль и обязательный второй фактор TOTP (FR-ID-09).
-// Вход по ссылке и через Smartup сотрудникам закрыт перехватчиками библиотеки входа.
+// Вход сотрудника: пароль и второй фактор TOTP, когда его включает общая настройка (FR-ID-09, решение 0512).
+// При выключенной настройке вход паролем без кода, ещё открыт вход по ссылке (api/login-link.ts).
+// Вход через Smartup сотрудникам закрыт перехватчиками библиотеки входа.
 
 const acceptInput = z.object({ token: tokenInput, name: nameInput, password: passwordInput });
 // При входе длина пароля не проверяется по правилу "не короче 12": неверный пароль просто не подойдёт.
@@ -32,6 +34,8 @@ const changeInput = z
   .refine((data) => data.currentPassword !== data.newPassword, { path: ['newPassword'] });
 
 export type StaffSignInResult =
+  // Второй фактор выключен общей настройкой: сессия уже открыта.
+  | { step: 'done' }
   | { step: 'code' }
   // Второй фактор ещё не подключён: ключ для приложения с кодами и рисунок QR.
   | { step: 'enroll'; secret: string; qr: boolean[][] }
@@ -67,9 +71,9 @@ async function recordFailedSignIn(email: string, step: 'password' | 'rate_limite
 
 const TWO_FACTOR_COOKIES = [`__Host-${AUTH_COOKIE_PREFIX}.two_factor`, `${AUTH_COOKIE_PREFIX}.two_factor`];
 
-/** Сотрудник, ждущий шага кода в этом браузере, по куке библиотеки (значение до подписи). */
-async function pendingStaffUserId(request: Pick<RequestInfo, 'headers'>): Promise<string | null> {
-  const header = request.headers.get('cookie');
+/** Идентификатор шага кода из куки библиотеки (значение до подписи). Пусто, если куки нет или она не того вида. */
+function twoFactorIdentifier(headers: Headers): string | null {
+  const header = headers.get('cookie');
   for (const name of TWO_FACTOR_COOKIES) {
     const raw = cookieValue(header, name);
     if (!raw) continue;
@@ -81,9 +85,47 @@ async function pendingStaffUserId(request: Pick<RequestInfo, 'headers'>): Promis
     }
     const dot = value.lastIndexOf('.');
     const identifier = dot > 0 ? value.slice(0, dot) : '';
-    return /^2fa-[A-Za-z0-9_-]{10,64}$/.test(identifier) ? findPendingStaffUserId(identifier) : null;
+    return /^2fa-[A-Za-z0-9_-]{10,64}$/.test(identifier) ? identifier : null;
   }
   return null;
+}
+
+/** Сотрудник, ждущий шага кода в этом браузере, по куке библиотеки. */
+async function pendingStaffUserId(request: Pick<RequestInfo, 'headers'>): Promise<string | null> {
+  const identifier = twoFactorIdentifier(request.headers);
+  return identifier ? findPendingStaffUserId(identifier) : null;
+}
+
+/** Успешный вход сотрудника: счётчик попыток адреса обнулён, запись staff.signed_in с адресом и способом. */
+async function noteStaffSignedIn(userId: string, email: string, request: Pick<RequestInfo, 'headers'>, via?: 'password'): Promise<void> {
+  const staff = await findStaff(userId);
+  if (!staff || staff.role === 'agent_bot') return;
+  await resetRateLimit(accountKey(email));
+  await withIdentity({ type: 'staff', userId, staffRole: staff.role }, (tx) =>
+    writeAudit(tx, { action: 'staff.signed_in', objectType: 'staff', objectId: userId, ...(via ? { diff: { via } } : {}), ip: clientIp(request.headers) }),
+  );
+}
+
+/**
+ * Вход без кода при выключенной настройке у сотрудника с подключённым вторым фактором (решение 0512). Пароль уже проверила
+ * библиотека и ответила шагом кода: в Better Auth 1.7 этот шаг настройкой не пропустить. Сотрудник берётся из только что
+ * выданной куки шага кода, запись шага удаляется, кука браузеру не отдаётся, а сессию выдаёт закрытый путь входа портала
+ * со способом staff_password. Перехватчик создания сессии пускает этот способ только при выключенной настройке.
+ */
+async function signInWithoutCode(request: RequestInfo, libraryHeaders: Headers): Promise<string | null> {
+  const identifier = twoFactorIdentifier(withNewCookies(request, libraryHeaders));
+  const userId = identifier ? await findPendingStaffUserId(identifier) : null;
+  if (!identifier || !userId) return null;
+  await dropPendingTwoFactor(identifier);
+  const auth = await getAuth();
+  try {
+    const trusted = await auth.api.signInTrusted({ body: { userId, via: STAFF_PASSWORD_WAY }, headers: request.headers, returnHeaders: true });
+    request.setCookies(trusted.headers);
+  } catch {
+    // Настройку включили между проверкой и созданием сессии: вход начинается заново.
+    return null;
+  }
+  return userId;
 }
 
 /** Приглашение сотрудника по токену ссылки: чей это адрес. Пусто, если ссылка не действует. */
@@ -178,11 +220,29 @@ export async function signInStaff(input: unknown, request: RequestInfo): Promise
     await recordFailedSignIn(email, 'password', request);
     return { step: 'error', code: 'invalid_credentials' };
   }
+  const required = await staffSecondFactorRequired();
+  const codeStep = 'twoFactorRedirect' in result.response && result.response.twoFactorRedirect;
+
+  if (codeStep && !required) {
+    const userId = await signInWithoutCode(request, result.headers);
+    if (!userId) return { step: 'error', code: 'sign_in_expired' };
+    if (previous) await revokeSessionById(previous.session.id);
+    await noteStaffSignedIn(userId, email, request, 'password');
+    return { step: 'done' };
+  }
+
   request.setCookies(result.headers);
   // Повторный вход в том же браузере: прежняя сессия больше не нужна.
   if (previous) await revokeSessionById(previous.session.id);
 
-  if ('twoFactorRedirect' in result.response && result.response.twoFactorRedirect) return { step: 'code' };
+  if (codeStep) return { step: 'code' };
+
+  // Второй фактор выключен и не подключён: сессия уже создана путём пароля, подключение не начинается.
+  if (!required) {
+    const userId = 'user' in result.response ? (result.response.user as { id?: string } | undefined)?.id : undefined;
+    if (userId) await noteStaffSignedIn(userId, email, request, 'password');
+    return { step: 'done' };
+  }
 
   // Второй фактор ещё не подключён. Пароль у действия в руках, поэтому подключение начинается сразу:
   // спрашивать пароль второй раз и где-то его хранить не нужно.
@@ -220,6 +280,8 @@ export async function verifyStaffCode(
 ): Promise<{ ok: true } | { ok: false; code: HduErrorCode }> {
   const parsed = codeInput.safeParse(input);
   if (!parsed.success) return { ok: false, code: 'invalid_input' };
+  // Второй фактор выключен общей настройкой: шага кода нет (решение 0512).
+  if (!(await staffSecondFactorRequired())) return { ok: false, code: 'sign_in_expired' };
   const current = await readSession(request);
   if (current?.user.twoFactorEnabled) {
     if (!current.session.secondFactorAt) await revokeSessionById(current.session.id);
@@ -260,9 +322,6 @@ export async function verifyStaffCode(
   request.setCookies(result.headers);
   // Второй фактор только что подключён: сессии, открытые до этого одним паролем, больше не нужны.
   if (current) await revokeOtherOwnSessions(session.user.id, session.session.id, clientIp(request.headers));
-  await resetRateLimit(accountKey(session.user.email));
-  await withIdentity({ type: 'staff', userId: session.user.id, staffRole: staff.role }, (tx) =>
-    writeAudit(tx, { action: 'staff.signed_in', objectType: 'staff', objectId: session.user.id, ip: clientIp(request.headers) }),
-  );
+  await noteStaffSignedIn(session.user.id, session.user.email, request);
   return { ok: true };
 }

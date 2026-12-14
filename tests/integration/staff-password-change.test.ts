@@ -1,11 +1,14 @@
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import { getAuth } from '@/modules/hdu/auth/instance';
 import { readSession } from '@/modules/hdu/api/request';
 import { resolveStaff, type StaffContext } from '@/modules/hdu/api/session';
 import { changeStaffPassword, signInStaff, verifyStaffCode } from '@/modules/hdu/api/staff';
 import { freshTotp } from '../helpers/totp';
-import { enrolledStaffFixture, newJar, type StaffFixture } from './helpers/auth';
+import { enrolledStaffFixture, newJar, type StaffFixture, setStaffSecondFactorForTest } from './helpers/auth';
 import { pools } from './helpers/db';
+
+// Здесь проверяется вход с кодом второго фактора: общая настройка включена (решение 0512, по умолчанию выключена).
+beforeEach(() => setStaffSecondFactorForTest(true));
 
 // Сотрудник сам меняет пароль (ASVS 5.0.0, требования 6.2.2, 6.2.3 и 7.4.3; план подготовки M9, задача 1). Нужны
 // текущий и новый пароль; новый проверяется теми же правилами, что при приглашении. После смены завершаются все

@@ -4,9 +4,9 @@ import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
 import { chooseImpact } from './helpers/tickets';
 
-// Срок бездействия сотрудника 30 минут (план M9, задача 4, решение 8; ASVS V7.3.1): после простоя страница ведёт на
+// Срок бездействия сотрудника 24 часа (план M9, задача 4, решение 8, решение 0512; ASVS V7.3.1): после простоя страница ведёт на
 // вход с возвратом на ту же страницу, черновик ответа после повторного входа на месте. Время на сервере не
-// подменить, поэтому простой задаётся в базе: последнее действие сессии 31 минуту назад.
+// подменить, поэтому простой задаётся в базе: последнее действие сессии больше 24 часов назад.
 
 test.beforeEach(({}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке');
@@ -39,10 +39,10 @@ test('31 минута без действий: вход с возвратом н
   await composer.getByLabel('Текст ответа').fill('Черновик до перерыва на обед');
   await expect(composer.getByText('Черновик сохранён')).toBeVisible();
 
-  // Простой: последнее действие этой сессии 31 минуту назад (сессии из файлов .auth не трогаются).
+  // Простой: последнее действие этой сессии больше 24 часов назад (сессии из файлов .auth не трогаются).
   const cookies = await context.cookies();
   const token = decodeURIComponent(cookies.find((c) => c.name.endsWith('session_token'))?.value ?? '').split('.')[0];
-  await dbRows(`update auth.session set "staffActiveAt" = now() - interval '31 minutes', "secondFactorAt" = now() - interval '40 minutes' where token = $1`, [token]);
+  await dbRows(`update auth.session set "staffActiveAt" = now() - interval '24 hours 1 minute', "secondFactorAt" = now() - interval '25 hours' where token = $1`, [token]);
 
   await page.reload();
   await expect(page).toHaveURL(/\/ru\/staff\/login\?next=/);

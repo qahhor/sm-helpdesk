@@ -39,13 +39,13 @@ export const AUTH_COOKIE_PREFIX = 'hub';
 export const AUTH_COOKIE_NAMES = ['session_token', 'session_data', 'dont_remember', 'account_data', 'state', 'oauth_state', 'two_factor', 'trust_device'] as const;
 /** Как часто библиотека продлевает сессию при активности. */
 export const SESSION_UPDATE_AGE_SEC = 24 * 3600;
-/** Сессия сотрудника: 12 часов без продления (FR-ID-10). */
-export const STAFF_SESSION_TTL_SEC = 12 * 3600;
+/** Сессия сотрудника: 7 дней от входа без продления дальше этого срока (FR-ID-10, решение 0512; было 12 часов). */
+export const STAFF_SESSION_TTL_SEC = 7 * 24 * 3600;
 /**
  * Срок бездействия сессии сотрудника (план M9, решение 8; ASVS V7.3.1): без действий человека столько секунд сессия
- * закрывается. Отметка действия пишется в базу не чаще раза в STAFF_ACTIVITY_STEP_SEC.
+ * закрывается. 24 часа по решению 0512 (было 30 минут). Отметка действия пишется в базу не чаще раза в STAFF_ACTIVITY_STEP_SEC.
  */
-export const STAFF_IDLE_SEC = 30 * 60;
+export const STAFF_IDLE_SEC = 24 * 3600;
 export const STAFF_ACTIVITY_STEP_SEC = 60;
 /** Приглашение сотрудника и ссылка после сброса живут 24 часа (решение 0015): ссылка даёт права в рабочем месте. */
 export const STAFF_INVITATION_TTL_SEC = 24 * 3600;
@@ -129,6 +129,13 @@ export type ServerIssue = (typeof SERVER_ISSUES)[number];
 /** Способы входа, которыми портал сам выдаёт сессию по своей одноразовой ссылке. */
 export const TRUSTED_SIGN_IN_WAYS = ['invitation', 'telegram'] as const;
 export type TrustedSignInWay = (typeof TRUSTED_SIGN_IN_WAYS)[number];
+/**
+ * Способ закрытого пути входа для сотрудника: пароль уже проверила библиотека, а код второго фактора не нужен, потому что
+ * общая настройка его выключила (решение 0512). Клиенту этот способ закрыт, сотруднику только при выключенной настройке.
+ */
+export const STAFF_PASSWORD_WAY = 'staff_password' as const;
+/** Код общей настройки "Второй фактор для сотрудников" (hdc_settings): true включён, нет строки или false выключен. */
+export const STAFF_SECOND_FACTOR_SETTING = 'staff.second_factor';
 
 /** Служебная организация "Неопознанные" (раздел 10.1, решение 12 вехи M4): идентификатор закреплён миграцией 0035. */
 export const SERVICE_ORG_ID = '00000000-0000-7000-8000-000000000001';

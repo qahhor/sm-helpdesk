@@ -1864,7 +1864,9 @@
           "reset": "Kiriş tiklandi. Havola xodimning poçtasiga yuborilmoqda. Xat kelmasa, kirişni qayta tiklang.",
           "maxChats": "Çatlar çegarasi saqlandi",
           "invitationRevoked": "Taklif bekor qilindi, xatdagi havola endi işlamaydi",
-          "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi"
+          "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi",
+          "secondFactorOn": "Ikkinçi omil yoqildi. Kodsiz xodimlar çiqdi.",
+          "secondFactorOff": "Ikkinçi omil õçirildi"
         },
         "noMail": "Portal poçtasi ulanmagan, xat yuborilmadi. Havolani konsol buyruği bilan bering: {command}",
         "errors": {
@@ -1919,6 +1921,21 @@
             "leads": "Yana istalgan roldagi liniya rahbarlari.",
             "channelsOnly": "Customer Care faqat \"Kanallar\" bõlimini kõradi."
           }
+        },
+        "secondFactorPolicy": {
+          "title": "Xodimlar uçun ikkinçi omil",
+          "on": "Yoqilgan",
+          "off": "Õçirilgan",
+          "textOn": "Kirişda xodim ilovadagi kodni kiritadi. Poçtaga havola orqali kiriş yopiq.",
+          "textOff": "Xodimlar email va parol yoki poçtaga havola orqali kiradi, kod sõralmaydi. Ulangan kodlar ilovalari saqlanadi va yoqilgandan keyin yana işlaydi.",
+          "enable": "Yoqiş",
+          "disable": "Õçiriş",
+          "confirmEnableTitle": "Ikkinçi omil yoqilsinmi?",
+          "confirmEnableText": "Kodsiz kirgan barça xodimlar darhol çiqadi, siz ham. Keyingi kirişda kod kerak bõladi, kodlar ilovasi yõqlar uni ulaydi.",
+          "confirmDisableTitle": "Ikkinçi omil õçirilsinmi?",
+          "confirmDisableText": "Kirişda kod sõralmaydi, poçtaga havola orqali kiriş oçiladi. Xodimlar hisoblari himoyasi zaiflaşadi.",
+          "confirmEnable": "Ikkinçi omilni yoqiş",
+          "confirmDisable": "Ikkinçi omilni õçiriş"
         }
       },
       "audit": {
@@ -9158,7 +9175,13 @@
           "invalid_input": "Kod olti raqamdan iborat.",
           "generic": "Amalga oşmadi. Qayta urinib kõring.",
           "bot_check": "Robot emasligingizni tasdiqlab bõlmadi. Sahifani yangilang va qayta urinib kõring."
-        }
+        },
+        "linkOpen": "Poçtaga havola orqali kiriş",
+        "linkIntro": "Iş emailingizga kiriş havolasini yuboramiz. Havola 15 daqiqa amal qiladi va bir marta işlaydi.",
+        "linkEmail": "Iş emaili",
+        "linkSubmit": "Havola yuboriş",
+        "linkSent": "Agar manzil xodimga tegişli bõlsa, havola yõlda. Poçtangizni tekşiring.",
+        "passwordOpen": "Parol bilan kiriş"
       },
       "setup": {
         "title": "Parol õrnating",

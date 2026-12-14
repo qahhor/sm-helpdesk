@@ -26,7 +26,7 @@ export const generateMetadata = localizedTitle('agent.account.title');
 
 // Учётная запись сотрудника: какие письма получать (решение 7 вехи M4), смена пароля (план подготовки M9, задача 1)
 // и сессии, где выполнен вход.
-// Сессия сотрудника живёт 12 часов (FR-ID-10).
+// Сессия сотрудника живёт 7 дней от входа (FR-ID-10, решение 0512).
 export default async function AccountPage({ searchParams }: PageProps<'/[locale]/agent/account'>) {
   const staff = await requireStaffActor();
   const params = await searchParams;

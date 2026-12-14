@@ -2,16 +2,18 @@ import 'server-only';
 import { APIError, createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import * as z from 'zod';
-import { TRUSTED_SIGN_IN_WAYS } from '../pref';
+import { STAFF_PASSWORD_WAY, TRUSTED_SIGN_IN_WAYS } from '../pref';
 
 // Свой способ входа библиотеки: сессия для пользователя, которого портал уже проверил сам
-// одноразовой ссылкой (приглашение, ссылка из бота Telegram). Решение 0012, пункт 6.
+// одноразовой ссылкой (приглашение, ссылка из бота Telegram) или паролем сотрудника. Решение 0012, пункт 6.
 //
 // Точка входа закрытая (SERVER_ONLY): снаружи адрес отвечает 404, вызвать её можно только как функцию
-// auth.api.signInTrusted(...). Вызывает её одна функция портала, createTrustedSession.
-// Сотрудникам этот путь закрыт перехватчиком создания сессии (hooks.ts): ctx.path равен /sign-in/trusted.
+// auth.api.signInTrusted(...). Вызывают её createTrustedSession и вход сотрудника signInStaff.
+// Сотрудникам клиентские способы закрыты перехватчиком создания сессии (hooks.ts): ctx.path равен /sign-in/trusted.
+// Способ staff_password вызывает только вход сотрудника паролем при выключенном втором факторе (api/staff.ts,
+// решение 0512): пароль к этому моменту уже проверила библиотека. Клиенту этот способ закрыт тем же перехватчиком.
 
-const body = z.object({ userId: z.uuid(), via: z.enum(TRUSTED_SIGN_IN_WAYS) });
+const body = z.object({ userId: z.uuid(), via: z.enum([...TRUSTED_SIGN_IN_WAYS, STAFF_PASSWORD_WAY]) });
 
 export const hubTrusted = () => ({
   id: 'hub-trusted' as const,

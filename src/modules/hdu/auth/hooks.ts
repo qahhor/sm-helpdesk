@@ -1,16 +1,19 @@
 import 'server-only';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
-import { clientIp } from '@/modules/hdc/api';
+import { clientIp, writeAudit } from '@/modules/hdc/api';
+import { withIdentity } from '@/db/with-identity';
 import { type ClientSignInMethod, noteClientSignIn, TRUSTED_SIGN_IN_WAYS } from '../core/sign-in-audit';
-import { CLIENT_SESSION_MAX_SEC, STAFF_SESSION_TTL_SEC } from '../pref';
+import { CLIENT_SESSION_MAX_SEC, STAFF_PASSWORD_WAY, STAFF_SESSION_TTL_SEC } from '../pref';
+import { staffSecondFactorRequired } from '../core/second-factor';
 import type { StaffInfo } from '../core/staff';
 import { currentReauth } from './reauth';
 
 // Перехватчики библиотеки входа. Они срабатывают и при вызове библиотеки как функции (решение 0012).
 //
 // Библиотека не обеспечивает сама три правила ТЗ, их держат эти перехватчики:
-//   1. сотрудник входит только по паролю с кодом второго фактора (FR-ID-09);
-//   2. сессия сотрудника живёт 12 часов и не продлевается (FR-ID-10), сессия клиента продлевается
+//   1. сотрудник входит только по паролю с кодом второго фактора, а при выключенной общей настройке второго фактора
+//      ещё по паролю без кода и по ссылке на почту (FR-ID-09, решение 0512);
+//   2. сессия сотрудника живёт 7 дней от входа и дальше не продлевается (FR-ID-10, решение 0512), сессия клиента продлевается
 //      при активности, но не дальше 90 суток от входа (ASVS 7.3.2, решение 0067);
 //   3. "доверенное устройство" обходит второй фактор и поэтому запрещено;
 //   4. время проверки личности (freshAuthAt) ставится только при создании сессии и только тем входом, где человек
@@ -21,6 +24,8 @@ export type StaffLookup = (userId: string) => Promise<StaffInfo | null>;
 /** Пути, которыми сессию может получить сотрудник: пароль и код второго фактора. */
 const STAFF_SIGN_IN_PATHS = new Set(['/sign-in/email', '/two-factor/verify-totp']);
 const PASSWORD_PATH = '/sign-in/email';
+const TRUSTED_PATH = '/sign-in/trusted';
+const LINK_PATH = '/magic-link/verify';
 /** Путь проверки кода: только сессия, созданная здесь, получает отметку второго фактора. */
 const TOTP_PATH = '/two-factor/verify-totp';
 
@@ -33,6 +38,27 @@ type HookContext = {
 } | null;
 
 export type SignInNote = (userId: string, method: ClientSignInMethod, ip: string | null) => Promise<void>;
+export type SecondFactorCheck = () => Promise<boolean>;
+
+/** Способ закрытого пути входа из тела запроса. */
+const trustedVia = (ctx: HookContext): unknown => (ctx?.body as { via?: unknown } | undefined)?.via;
+
+/**
+ * Путь, которым сотрудник получает сессию без кода второго фактора: пароль без кода (закрытый путь со способом
+ * staff_password, его вызывает только api/staff.ts после проверки пароля библиотекой) и ссылка на почту. Открыт только при
+ * выключенной общей настройке (решение 0512): вход по ссылке в библиотеке второй фактор не проверяет (ТЗ 7.1).
+ */
+function isNoCodeStaffPath(path: string, ctx: HookContext): boolean {
+  return (path === TRUSTED_PATH && trustedVia(ctx) === STAFF_PASSWORD_WAY) || path === LINK_PATH;
+}
+
+/** Вход сотрудника по ссылке в журнал аудита (решение 0512). Вход паролем пишет api/staff.ts. */
+async function noteStaffLinkSignIn(staff: StaffInfo, userId: string, ip: string | null): Promise<void> {
+  if (staff.role === 'agent_bot') return;
+  await withIdentity({ type: 'staff', userId, staffRole: staff.role }, (tx) =>
+    writeAudit(tx, { action: 'staff.signed_in', objectType: 'staff', objectId: userId, diff: { via: 'email_link' }, ip }),
+  );
+}
 
 /** Способ входа клиента по пути точки входа библиотеки. Свой способ (sign-in/trusted) называет его сам в теле запроса. */
 function clientMethod(ctx: HookContext): ClientSignInMethod {
@@ -59,18 +85,28 @@ function clientAuthenticated(method: ClientSignInMethod, reauth: ReauthCheck): b
   return method !== 'other';
 }
 
-export function createSessionHooks(findStaff: StaffLookup, noteSignIn: SignInNote = noteClientSignIn, reauth: ReauthCheck = reauthInProgress) {
+export function createSessionHooks(
+  findStaff: StaffLookup,
+  noteSignIn: SignInNote = noteClientSignIn,
+  reauth: ReauthCheck = reauthInProgress,
+  secondFactorRequired: SecondFactorCheck = staffSecondFactorRequired,
+) {
   return {
     create: {
       /**
        * Вход клиента пишется в журнал аудита (аудит 23.11.2026, находка S8): кто, каким способом, с какого адреса.
-       * Вход сотрудника пишет staff.signed_in после кода второго фактора (api/staff.ts). Сбой записи вход не отменяет:
-       * сессия уже создана, об ошибке говорит журнал процесса.
+       * Вход сотрудника паролем пишет staff.signed_in api/staff.ts, вход сотрудника по ссылке пишется здесь (решение 0512).
+       * Сбой записи вход не отменяет: сессия уже создана, об ошибке говорит журнал процесса.
        */
       async after(session: SessionDraft, ctx: HookContext) {
         try {
-          if (await findStaff(session.userId)) return;
-          await noteSignIn(session.userId, clientMethod(ctx), ctx?.headers ? clientIp(ctx.headers) : null);
+          const ip = ctx?.headers ? clientIp(ctx.headers) : null;
+          const staff = await findStaff(session.userId);
+          if (staff) {
+            if (ctx?.path === LINK_PATH) await noteStaffLinkSignIn(staff, session.userId, ip);
+            return;
+          }
+          await noteSignIn(session.userId, clientMethod(ctx), ip);
         } catch (error) {
           console.error('Журнал аудита: вход клиента не записан', error instanceof Error ? error.message : '');
         }
@@ -82,14 +118,17 @@ export function createSessionHooks(findStaff: StaffLookup, noteSignIn: SignInNot
         if (!staff) {
           // Пароль есть только у сотрудников. Клиент с паролем это ошибка в данных: не пускаем.
           if (path === PASSWORD_PATH) return false;
+          // Способ сотрудника клиенту закрыт.
+          if (path === TRUSTED_PATH && trustedVia(ctx) === STAFF_PASSWORD_WAY) return false;
           // Библиотека добавляет поля результата к своим данным сессии.
           return { data: { freshAuthAt: clientAuthenticated(clientMethod(ctx), reauth) ? new Date() : null } };
         }
         if (staff.state !== 'active' || staff.role === 'agent_bot') return false;
-        if (!STAFF_SIGN_IN_PATHS.has(path)) return false;
-        // Сессия после одного пароля нужна только для подключения второго фактора: отметки у неё нет,
-        // и рабочее место она не откроет, даже если второй фактор потом подключат в другом браузере.
-        // Пароль (с кодом) это проверка личности: от неё считается свежий вход для настроек (решение 0083).
+        if (!STAFF_SIGN_IN_PATHS.has(path) && !(isNoCodeStaffPath(path, ctx) && !(await secondFactorRequired()))) return false;
+        // Отметку второго фактора ставит только путь кода. При включённой настройке сессия после одного пароля нужна
+        // только для подключения второго фактора: рабочее место она не откроет, даже если второй фактор потом подключат
+        // в другом браузере. Пароль (с кодом или без) и ссылка на почту это проверка личности: от неё считается свежий
+        // вход для настроек (решения 0083 и 0512).
         const now = new Date();
         return {
           data: {
@@ -103,7 +142,7 @@ export function createSessionHooks(findStaff: StaffLookup, noteSignIn: SignInNot
     },
     update: {
       /**
-       * Библиотека продлевает сессию при активности. Сессию сотрудника продлить дальше 12 часов от входа нельзя,
+       * Библиотека продлевает сессию при активности. Сессию сотрудника продлить дальше 7 дней от входа нельзя,
        * сессию клиента дальше 90 суток от входа. Время проверки личности продление не трогает: его пишет только
        * создание сессии, снаружи поле не задать (input: false в auth/options.ts).
        */

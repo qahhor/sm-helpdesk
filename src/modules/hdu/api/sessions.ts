@@ -39,7 +39,7 @@ export async function listMySessions(session: SessionData): Promise<{ items: Ses
 /**
  * Клиент завершает другие свои сессии только при входе не старше 15 минут (ASVS 7.5.2; ответ владельца
  * 26.11.2026, решение 0067): иначе stale_session, страница просит войти заново. Правило сотрудников не менялось:
- * их сессия и так живёт 12 часов и открыта паролем с кодом второго фактора.
+ * сотрудник входит паролем или ссылкой, сессия живёт не больше 7 дней (решение 0512).
  */
 async function requireRecentClientSignIn(session: SessionData): Promise<void> {
   if (isRecentSignIn(session.session.freshAuthAt, new Date())) return;

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 import type { StaffActor } from '@/db/with-actor';
 import type { StaffRole } from '@/modules/hdu/pref';
 import { createMailer, setMailerForTests } from '@/modules/hdn/mailer';
@@ -16,10 +16,13 @@ import {
   setStaffState,
 } from '@/modules/hdu/api/staff-manage';
 import { freshTotp, totp } from '../helpers/totp';
-import { createStaffFixture, enrolledStaffFixture, newJar, noRequest, reload, type StaffFixture, staffCtx } from './helpers/auth';
+import { createStaffFixture, enrolledStaffFixture, newJar, noRequest, reload, type StaffFixture, staffCtx, setStaffSecondFactorForTest } from './helpers/auth';
 import { pools } from './helpers/db';
 import { memoryMailerPerTest, tokenFrom } from './helpers/mail';
 import { seedTwoOrgs } from './isolation/fixture';
+
+// Здесь проверяется вход с кодом второго фактора: общая настройка включена (решение 0512, по умолчанию выключена).
+beforeEach(() => setStaffSecondFactorForTest(true));
 
 // Сотрудники в разделе "Настройки" (задача 19, FR-ADM-03): только admin со свежим входом, аудит в той же транзакции.
 

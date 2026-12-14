@@ -1864,7 +1864,9 @@
           "reset": "Access reset. The link is being emailed to the staff member. If the email does not arrive, reset access again.",
           "maxChats": "Chats limit saved",
           "invitationRevoked": "Invitation revoked, the link in the email no longer works",
-          "invitationResent": "A new invitation is being sent by email, the previous link no longer works"
+          "invitationResent": "A new invitation is being sent by email, the previous link no longer works",
+          "secondFactorOn": "Second factor is on. Staff without a code were signed out.",
+          "secondFactorOff": "Second factor is off"
         },
         "noMail": "Portal mail is not connected, the email was not sent. Issue the link with the console command: {command}",
         "errors": {
@@ -1919,6 +1921,21 @@
             "leads": "Also line leads of any role.",
             "channelsOnly": "Customer Care sees only the \"Channels\" section."
           }
+        },
+        "secondFactorPolicy": {
+          "title": "Second factor for staff",
+          "on": "On",
+          "off": "Off",
+          "textOn": "Staff members enter a code from the app when signing in. Sign-in with an email link is closed.",
+          "textOff": "Staff members sign in with email and password or with an email link, no code is asked. Connected code apps are kept and work again once this is turned on.",
+          "enable": "Turn on",
+          "disable": "Turn off",
+          "confirmEnableTitle": "Turn on the second factor?",
+          "confirmEnableText": "Every staff member signed in without a code is signed out right away, you too. The next sign-in needs a code, and those without a code app will set one up.",
+          "confirmDisableTitle": "Turn off the second factor?",
+          "confirmDisableText": "No code will be asked at sign-in, and sign-in with an email link opens. Staff accounts become less protected.",
+          "confirmEnable": "Turn on the second factor",
+          "confirmDisable": "Turn off the second factor"
         }
       },
       "audit": {
@@ -9158,7 +9175,13 @@
           "invalid_input": "The code has six digits.",
           "generic": "That did not work. Try again.",
           "bot_check": "We could not confirm that you are not a robot. Refresh the page and try again."
-        }
+        },
+        "linkOpen": "Sign in with an email link",
+        "linkIntro": "We will send a sign-in link to your work email. The link works for 15 minutes and only once.",
+        "linkEmail": "Work email",
+        "linkSubmit": "Send link",
+        "linkSent": "If the address belongs to a staff member, the link is on its way. Check your email.",
+        "passwordOpen": "Sign in with password"
       },
       "setup": {
         "title": "Set your password",

@@ -1,6 +1,7 @@
 import 'server-only';
 import { FRESH_SIGN_IN_SEC, type StaffContext } from '@/modules/hdc/api';
 import { markSessionActive, revokeSessionById } from '../core/sessions';
+import { staffSecondFactorRequired } from '../core/second-factor';
 import { findStaff } from '../core/staff';
 import { logEvent } from '@/lib/log';
 import { STAFF_ACTIVITY_STEP_SEC, STAFF_IDLE_SEC, STAFF_SESSION_TTL_SEC, type StaffRole } from '../pref';
@@ -41,22 +42,23 @@ export function staffAccess(result: StaffContext | StaffDenial, roles?: readonly
   return 'ok';
 }
 
-/** Последнее действие человека в сессии сотрудника: отметка активности, иначе вход с кодом второго фактора. */
+/** Последнее действие человека в сессии сотрудника: отметка активности, иначе вход (с кодом второго фактора или без). */
 const lastActiveOf = (session: SessionData): Date => session.session.staffActiveAt ?? session.session.secondFactorAt ?? session.session.createdAt;
 
 /**
- * Актор сотрудника по сессии. Допуск получает только действующий сотрудник с подключённым
- * вторым фактором, вошедший не более 12 часов назад (FR-ID-09, FR-ID-10) и действовавший не позже 30 минут назад
- * (план M9, решение 8). Проверка срока сама срок не продлевает: продлевает только markStaffActivity. Истёкшая и
+ * Актор сотрудника по сессии. Допуск получает только действующий сотрудник, вошедший не более 7 дней назад и
+ * действовавший не позже 24 часов назад (FR-ID-10, план M9, решение 0512). Код второго фактора в этой сессии нужен,
+ * только когда общая настройка его включила (FR-ID-09, решение 0512). Проверка срока сама срок не продлевает: продлевает только markStaffActivity. Истёкшая и
  * простоявшая сессия завершается, вход ведёт обратно на ту же страницу.
  */
 export async function resolveStaff(session: SessionData | null, now: Date): Promise<StaffContext | StaffDenial> {
   if (!session) return { denied: 'no_session' };
   const staff = await findStaff(session.user.id);
   if (!staff || staff.state !== 'active' || staff.role === 'agent_bot') return { denied: 'not_staff' };
-  // Сессия после одного пароля годится только для подключения второго фактора. Проверяется сама сессия:
-  // признак учётной записи появляется и у сессии, открытой паролем до подключения в другом браузере.
-  if (!session.user.twoFactorEnabled || !session.session.secondFactorAt) return { denied: 'no_second_factor' };
+  // При включённой настройке сессия после одного пароля годится только для подключения второго фактора. Проверяется
+  // сама сессия: признак учётной записи появляется и у сессии, открытой паролем до подключения в другом браузере.
+  // Сессии, открытые без кода при выключенной настройке, после включения рабочее место тоже не открывают.
+  if ((!session.user.twoFactorEnabled || !session.session.secondFactorAt) && (await staffSecondFactorRequired())) return { denied: 'no_second_factor' };
   if (now.getTime() - session.session.createdAt.getTime() > STAFF_SESSION_TTL_SEC * 1000) {
     await revokeSessionById(session.session.id);
     return { denied: 'expired' };

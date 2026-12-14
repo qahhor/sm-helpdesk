@@ -80,14 +80,14 @@ test('сессия клиента старше 90 суток с дальним �
   expect(await sessionRows(client.userId)).toEqual([]);
 });
 
-test('сессия сотрудника по-прежнему живёт 12 часов: предел клиента её не продлевает', async () => {
+test('сессия сотрудника живёт 7 дней (решение 0512): предел клиента её не продлевает', async () => {
   const start = Date.UTC(2027, 4, 1, 9);
   vi.useFakeTimers({ toFake: ['Date'], now: start });
   const { auth } = await buildTestAuth();
   const staff = await enrolledStaffFixture(auth, { role: 'care' });
   const headers = await staffHeaders(auth, staff);
   const session = await auth.api.getSession({ headers });
-  expect(new Date(session!.session.expiresAt).getTime() - start).toBeLessThanOrEqual(12 * 3600 * 1000 + 1000);
-  at(start + 13 * 3600 * 1000);
+  expect(new Date(session!.session.expiresAt).getTime() - start).toBeLessThanOrEqual(7 * 24 * 3600 * 1000 + 1000);
+  at(start + (7 * 24 + 1) * 3600 * 1000);
   expect(await auth.api.getSession({ headers })).toBeNull();
 });

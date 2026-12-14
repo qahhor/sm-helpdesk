@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
-import { HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, ROLE_MATRIX, type RoleAccess, type StaffRow } from '@/modules/hdu/api';
+import { getStaffSecondFactor, HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, ROLE_MATRIX, type RoleAccess, type StaffRow } from '@/modules/hdu/api';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -16,7 +16,7 @@ import { TableFrame } from '@/ui/components/DataTable';
 import { wholeListFooter } from '@/ui/components/list-footer';
 import { cn } from '@/ui/cn';
 import { settingsNav } from '../sections';
-import { changeStaffRoleAction, resendInvitationAction, resetStaffAction, revokeInvitationAction, setMaxLiveChatsAction, setStaffStateAction } from './actions';
+import { changeStaffRoleAction, resendInvitationAction, resetStaffAction, revokeInvitationAction, setMaxLiveChatsAction, setStaffSecondFactorAction, setStaffStateAction } from './actions';
 import { listAvailability, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '@/modules/hdt/api/availability';
 import { InviteStaffForm } from './InviteStaffForm';
 import { STAFF_PAGE_ERRORS } from './errors';
@@ -35,7 +35,7 @@ function RecordCell({ label, children }: { label?: string; children: ReactNode }
     </td>
   );
 }
-const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats', 'invitationRevoked', 'invitationResent']);
+const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats', 'invitationRevoked', 'invitationResent', 'secondFactorOn', 'secondFactorOff']);
 /** Значение ячейки таблицы прав: текстом и цветом (решение 0318). */
 const ACCESS_TONE: Record<RoleAccess, 'green' | 'blue' | 'orange' | 'gray'> = { yes: 'green', read: 'blue', partial: 'orange', no: 'gray' };
 const NO_MAIL: Record<string, { done: string; command: string }> = {
@@ -53,7 +53,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('agent');
   const ts = await getTranslations('agent.settings.staff');
-  const [rows, invitations, availability] = await Promise.all([listStaff(staff), listStaffInvitations(staff), listAvailability(staff)]);
+  const [rows, invitations, availability, secondFactorRequired] = await Promise.all([listStaff(staff), listStaffInvitations(staff), listAvailability(staff), getStaffSecondFactor()]);
 
   const error = firstParam(query.error);
   const done = firstParam(query.done);
@@ -62,6 +62,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   // Отзыв приглашения идёт через подтверждение (аудит 06.12.2026, Н5): параметр revoke с номером приглашения.
   const revoking = invitations.find((invitation) => invitation.invitationId === firstParam(query.revoke)) ?? null;
   const confirm = firstParam(query.confirm);
+  // Подтверждение переключения второго фактора: параметр secondFactor с новым положением, отличным от текущего.
+  const wantedSecondFactor = firstParam(query.secondFactor);
+  const confirmSecondFactor = (wantedSecondFactor === 'on' && !secondFactorRequired) || (wantedSecondFactor === 'off' && secondFactorRequired) ? wantedSecondFactor : null;
   // Новая роль на подтверждении: только из перечня ролей и отличная от текущей.
   const wantedRole = firstParam(query.role);
   const confirmRole = HUMAN_STAFF_ROLES.find((role) => role === wantedRole && role !== selected?.role) ?? null;
@@ -275,6 +278,41 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
             </CardContent>
           </Card>
         )}
+
+        {/* Второй фактор для всех сотрудников (FR-ID-09, решение 0512): общая настройка, по умолчанию выключена. */}
+        <Card data-second-factor-policy={secondFactorRequired ? 'on' : 'off'}>
+          <CardHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold">{ts('secondFactorPolicy.title')}</h2>
+              <StatusLabel tone={secondFactorRequired ? 'green' : 'gray'}>{ts(`secondFactorPolicy.${secondFactorRequired ? 'on' : 'off'}`)}</StatusLabel>
+            </div>
+            <p className="text-sm text-secondary-foreground">{ts(secondFactorRequired ? 'secondFactorPolicy.textOn' : 'secondFactorPolicy.textOff')}</p>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {confirmSecondFactor ? (
+              <>
+                <h3 className="text-sm font-semibold">{ts(confirmSecondFactor === 'on' ? 'secondFactorPolicy.confirmEnableTitle' : 'secondFactorPolicy.confirmDisableTitle')}</h3>
+                <p className="text-sm text-secondary-foreground">{ts(confirmSecondFactor === 'on' ? 'secondFactorPolicy.confirmEnableText' : 'secondFactorPolicy.confirmDisableText')}</p>
+                <div className="flex flex-wrap gap-2">
+                  <form action={setStaffSecondFactorAction}>
+                    {confirmSecondFactor === 'on' && <input type="hidden" name="required" value="on" />}
+                    <SubmitButton variant={confirmSecondFactor === 'on' ? 'primary' : 'danger'}>
+                      {ts(confirmSecondFactor === 'on' ? 'secondFactorPolicy.confirmEnable' : 'secondFactorPolicy.confirmDisable')}
+                    </SubmitButton>
+                  </form>
+                  {cancel}
+                </div>
+              </>
+            ) : (
+              <form method="get">
+                <input type="hidden" name="secondFactor" value={secondFactorRequired ? 'off' : 'on'} />
+                <SubmitButton variant="secondary" size="small">
+                  {ts(secondFactorRequired ? 'secondFactorPolicy.disable' : 'secondFactorPolicy.enable')}
+                </SubmitButton>
+              </form>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Что может каждая роль (аудит 06.12.2026, Н7, решение 0318): из тех же перечней, по которым проверяет код. */}
         <CollapsibleSection id="role-matrix" title={ts('matrix.title')} defaultOpen={false} storageKey="hub:staff:role-matrix">

@@ -3,9 +3,10 @@ import { and, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import type { ClientActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
-import { authUser } from '../auth-schema';
+import { authAccount, authUser } from '../auth-schema';
 import { EMAIL_TOKEN_TTL_SEC } from '../pref';
-import { emailTokens, memberships } from '../schema';
+import { emailTokens, memberships, staff } from '../schema';
+import { staffSecondFactorRequired } from './second-factor';
 import { signInMemberships } from './access';
 import { recordGuestMergesTx } from './guests';
 import { newToken } from '../tokens';
@@ -14,10 +15,14 @@ import { newToken } from '../tokens';
 // Адрес становится адресом для входа только после подтверждения ссылкой из письма.
 
 /**
- * Кому можно отправить ссылку для входа: учётная запись с этим подтверждённым адресом, не сотрудник,
- * действующий участник хотя бы одной действующей организации.
+ * Кому можно отправить ссылку для входа: учётная запись с этим подтверждённым адресом и
+ * - клиент: действующий участник хотя бы одной действующей организации;
+ * - сотрудник: второй фактор выключен общей настройкой, сотрудник действующий, не AI-сотрудник и пароль задан
+ *   (после сброса администратором ссылки нет, пока не задан новый пароль). Решение 0512.
  */
 export async function isLoginLinkRecipient(email: string): Promise<boolean> {
+  // Настройка читается до транзакции: её читает другое подключение.
+  const secondFactorRequired = await staffSecondFactorRequired();
   return withIdentity({ type: 'system', job: 'identity.login-link' }, async (tx) => {
     const account = (
       await tx
@@ -27,6 +32,16 @@ export async function isLoginLinkRecipient(email: string): Promise<boolean> {
         .limit(1)
     )[0];
     if (!account) return false;
+    const staffRow = (await tx.select({ role: staff.role, state: staff.state }).from(staff).where(eq(staff.userId, account.id)).limit(1))[0];
+    if (staffRow) {
+      if (secondFactorRequired || staffRow.state !== 'active' || staffRow.role === 'agent_bot') return false;
+      const password = await tx
+        .select({ id: authAccount.id })
+        .from(authAccount)
+        .where(and(eq(authAccount.userId, account.id), eq(authAccount.providerId, 'credential'), sql`${authAccount.password} is not null`))
+        .limit(1);
+      return password.length > 0;
+    }
     // Общее условие входа клиента (core/access.ts): гостю, сотруднику и клиенту отключённого сервера ссылка не уходит.
     return (await signInMemberships(tx, eq(memberships.userId, account.id)).limit(1)).length > 0;
   });

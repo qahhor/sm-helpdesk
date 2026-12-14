@@ -20,6 +20,10 @@ export default async function globalSetup(config: FullConfig) {
   // U-I8): раньше их включали отдельные тесты и не выключали, и состав страниц редактора и формы "Новая статья" в
   // проверках других файлов зависел от порядка. Модель в прогоне только заглушка (AI_STUB=1).
   await dbRows(`insert into hdc_settings (code, value) values ('kb.ai_authoring_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
+  // Второй фактор сотрудников по умолчанию выключен (решение 0512). Браузерные тесты проходят путь сотрудника с кодом
+  // (staff.setup.ts, helpers/staff.ts), поэтому на весь прогон он включён одной записью. Вход без кода и по ссылке
+  // проверяют интеграционные тесты (tests/integration/staff-second-factor.test.ts).
+  await dbRows(`insert into hdc_settings (code, value) values ('staff.second_factor', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
   // Чат с поддержкой по умолчанию выключен всем организациям (решение 0304). Общим клиентам ACME Trade (Алишер,
   // персона виджета) и Globex (Тимур) его включают до первого теста: на них идут проверки шапки, главной и виджета.
   // Выключенный чат проверяет org-chat-enabled.spec.ts на своей организации.
@@ -27,7 +31,7 @@ export default async function globalSetup(config: FullConfig) {
   await enableChatForCompany('502', 'Globex');
   await dropLeftoversOfPastRuns();
   await waitForEmbedOrigins(config.projects[0]?.use.baseURL ?? 'http://localhost:3100');
-  // Срок бездействия сотрудника 30 минут (план M9, решение 8): сохранённые сессии ролей живут весь прогон.
+  // Срок бездействия сотрудника (план M9, решение 8; 24 часа по решению 0512): сохранённые сессии ролей живут весь прогон.
   keepStoredStaffSessionsActive();
 }
 

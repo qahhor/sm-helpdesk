@@ -10,6 +10,7 @@ import {
   resetStaffByMail,
   resendStaffInvitation,
   revokeStaffInvitation,
+  setStaffSecondFactor,
   setStaffState,
   type StaffContext,
 } from '@/modules/hdu/api';
@@ -107,4 +108,16 @@ export async function setMaxLiveChatsAction(formData: FormData): Promise<void> {
     redirect(`${page}?error=invalid_input`);
   }
   redirect(`${page}?done=maxChats`);
+}
+
+/**
+ * Второй фактор для всех сотрудников (решение 0512): включить или выключить после подтверждения. Права и свежесть входа
+ * проверяет модуль. После включения сессия самого администратора завершена: страница ведёт на вход с кодом.
+ */
+export async function setStaffSecondFactorAction(formData: FormData): Promise<void> {
+  await run(async (staff) => {
+    const required = formData.get('required') === 'on';
+    await setStaffSecondFactor(staff, { required });
+    return required ? 'secondFactorOn' : 'secondFactorOff';
+  });
 }

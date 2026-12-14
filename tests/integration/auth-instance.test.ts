@@ -3,6 +3,7 @@ import { createCookieGetter } from 'better-auth/cookies';
 import { getMigrations } from 'better-auth/db/migration';
 import { Pool } from 'pg';
 import { expect, test } from 'vitest';
+import { STAFF_SESSION_TTL_SEC } from '@/modules/hdu/pref';
 import { buildAuthOptions } from '@/modules/hdu/auth/options';
 import { getAuth, resetAuth } from '@/modules/hdu/auth/instance';
 import { handleAuthRequest } from '@/modules/hdu/api/auth-route';
@@ -15,6 +16,7 @@ import {
   createStaffFixture,
   enrolledStaffFixture,
   passwordStep,
+  setStaffSecondFactorForTest,
   staffHeaders,
   verifiedClientFixture,
 } from './helpers/auth';
@@ -84,22 +86,22 @@ test('саморегистрация закрыта', async () => {
   expect((await pools.root.query(`select 1 from auth."user" where email = 'new@example.test'`)).rowCount).toBe(0);
 });
 
-test('сессия сотрудника живёт не дольше 12 часов и не продлевается', async () => {
+test('сессия сотрудника живёт не дольше 7 дней от входа и дальше не продлевается (решение 0512)', async () => {
   const { auth } = await buildTestAuth();
   const staff = await enrolledStaffFixture(auth, { role: 'care' });
   const headers = await staffHeaders(auth, staff);
   const first = await auth.api.getSession({ headers });
   expect(first?.user.id).toBe(staff.userId);
   const created = new Date(first!.session.createdAt).getTime();
-  expect(new Date(first!.session.expiresAt).getTime() - created).toBeLessThanOrEqual(12 * HOUR + 1000);
-  expect(new Date(first!.session.expiresAt).getTime() - created).toBeGreaterThan(11 * HOUR);
+  expect(new Date(first!.session.expiresAt).getTime() - created).toBeLessThanOrEqual(STAFF_SESSION_TTL_SEC * 1000 + 1000);
+  expect(new Date(first!.session.expiresAt).getTime() - created).toBeGreaterThan(STAFF_SESSION_TTL_SEC * 1000 - HOUR);
   // Библиотека продлевает сессию, когда с последнего обновления прошло больше суток.
   await pools.root.query(`update auth.session set "updatedAt" = now() - interval '2 days', "expiresAt" = now() + interval '1 hour' where id = $1`, [
     first!.session.id,
   ]);
   await auth.api.getSession({ headers });
   const row = (await pools.root.query(`select "expiresAt", "createdAt" from auth.session where id = $1`, [first!.session.id])).rows[0];
-  expect(new Date(row.expiresAt).getTime()).toBeLessThanOrEqual(new Date(row.createdAt).getTime() + 12 * HOUR + 1000);
+  expect(new Date(row.expiresAt).getTime()).toBeLessThanOrEqual(new Date(row.createdAt).getTime() + STAFF_SESSION_TTL_SEC * 1000 + 1000);
 });
 
 test('сессия клиента живёт 30 дней', async () => {
@@ -116,7 +118,9 @@ test('сессия клиента живёт 30 дней', async () => {
   expect(Math.abs(row.ttl - 30 * 24 * 3600)).toBeLessThan(60);
 });
 
-test('сотрудник не получает сессию по ссылке, его пароль остаётся на месте', async () => {
+test('при включённом втором факторе сотрудник не получает сессию по ссылке, его пароль остаётся на месте', async () => {
+  // При выключенном вход по ссылке сотруднику открыт (решение 0512, staff-second-factor.test.ts).
+  await setStaffSecondFactorForTest(true);
   const { auth, lastToken } = await buildTestAuth();
   const staff = await createStaffFixture({ role: 'admin' });
   await auth.api.signInMagicLink({ body: { email: staff.email }, headers: new Headers() });

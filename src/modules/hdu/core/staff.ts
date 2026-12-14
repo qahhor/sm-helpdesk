@@ -39,6 +39,16 @@ export async function findPendingStaffUserId(identifier: string): Promise<string
   });
 }
 
+/**
+ * Удаляет запись шага кода библиотеки и её счётчик попыток: вход без кода при выключенном втором факторе (решение 0512)
+ * не оставляет действующего шага кода.
+ */
+export async function dropPendingTwoFactor(identifier: string): Promise<void> {
+  await withIdentity(SYSTEM, (tx) =>
+    tx.delete(authVerification).where(sql`${authVerification.identifier} in (${identifier}, ${`2fa-attempts-${identifier}`})`),
+  );
+}
+
 /** Строка сотрудника по идентификатору пользователя. Пусто, если пользователь не сотрудник. */
 export async function findStaff(userId: string): Promise<StaffInfo | null> {
   const rows = await withIdentity(SYSTEM, (tx) =>

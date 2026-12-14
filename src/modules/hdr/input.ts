@@ -5,7 +5,8 @@ import { TICKET_TYPES } from '@/modules/hdt/pref';
 import { TAG_COLORS, TAG_NAME_MAX } from './pref';
 import { DAY_NAME_MAX, SHORTCUT_PATTERN } from './util';
 
-// Модуль hdr: схема файла выгрузки модулей Smartup для команды hub modules:import (план M2, задача 10).
+// Модуль hdr: схемы Zod всего ввода модуля. Файл выгрузки модулей Smartup для команды hub modules:import (план M2,
+// задача 10), сроки и календарь, памятки, шаблоны ответов, теги.
 
 const text = z.string().trim().min(1, { error: 'пустое значение' }).max(200, { error: 'длиннее 200 знаков' });
 

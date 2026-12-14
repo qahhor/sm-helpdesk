@@ -21,13 +21,15 @@ export function filterTemplates<T extends Searchable>(templates: readonly T[], q
     .map((x) => x.t);
 }
 
-/** "/" в начале слова перед кареткой: откуда начинается код и что набрано после "/". Иначе null. */
+/**
+ * "/" в начале слова перед кареткой: откуда начинается код и что набрано после "/". Иначе null. После "/" буквы
+ * любого алфавита, цифры и дефис: поиск идёт и по названию шаблона ("/прив"; план HDR1, В).
+ */
 export function slashQuery(text: string, caret: number): { start: number; query: string } | null {
-  const match = /(^|\s)\/([a-z0-9-]*)$/i.exec(text.slice(0, caret));
+  const match = /(^|\s)\/([\p{L}\p{M}\p{N}-]*)$/u.exec(text.slice(0, caret));
   if (!match) return null;
   return { start: match.index + (match[1]?.length ?? 0), query: match[2] ?? '' };
 }
-
 
 /**
  * "?" в начале слова прямо перед кареткой (план GAP1, пункт CR-4; решение 0520): место знака, иначе null. Знак в конце

@@ -1,6 +1,6 @@
 import 'server-only';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { cache } from 'react';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
@@ -46,6 +46,25 @@ export async function listActiveModules(actor: Actor, locale: string): Promise<M
       .orderBy(asc(productModules.code)),
   );
   return rows.map((row) => ({ moduleId: row.moduleId, code: row.code, name: row.name[locale] ?? row.name.ru }));
+}
+
+export type ModuleChoice = ModuleOption & { passive: boolean };
+
+/**
+ * Модули для поля выбора у записи справочника: действующие и те скрытые, на которые запись уже ссылается (passive:
+ * true). Иначе поле выбора не находит скрытый модуль, показывает "Все модули", и сохранение молча снимает модуль
+ * (план HDR1, Б1). Порядок по коду, название на языке страницы.
+ */
+export async function listModuleOptions(actor: Actor, locale: string, keepIds: readonly (string | null)[]): Promise<ModuleChoice[]> {
+  const keep = [...new Set(keepIds.filter((id): id is string => typeof id === 'string'))];
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ moduleId: productModules.moduleId, code: productModules.code, name: productModules.name, state: productModules.state })
+      .from(productModules)
+      .where(keep.length > 0 ? or(eq(productModules.state, 'active'), inArray(productModules.moduleId, keep)) : eq(productModules.state, 'active'))
+      .orderBy(asc(productModules.code)),
+  );
+  return rows.map((row) => ({ moduleId: row.moduleId, code: row.code, name: row.name[locale] ?? row.name.ru, passive: row.state !== 'active' }));
 }
 
 export type ModuleCatalogRow = { moduleId: string; code: string; parentCode: string | null; name: Record<string, string>; screens: { code: string; name: Record<string, string> }[]; state: 'active' | 'passive' };
@@ -137,9 +156,13 @@ function requireFreshAdmin(ctx: StaffContext): void {
   if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdrError('stale_session');
 }
 
-function parse<T>(schema: { safeParse: (value: unknown) => { success: true; data: T } | { success: false } }, input: unknown): T {
+/** Разбор ввода схемой: ошибка invalid_input называет поля верхнего уровня, не прошедшие схему. */
+function parse<T>(
+  schema: { safeParse: (value: unknown) => { success: true; data: T } | { success: false; error: { issues: readonly { path: readonly PropertyKey[] }[] } } },
+  input: unknown,
+): T {
   const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdrError('invalid_input');
+  if (!parsed.success) throw new HdrError('invalid_input', [...new Set(parsed.error.issues.map((issue) => issue.path[0]).filter((key): key is string => typeof key === 'string'))]);
   return parsed.data;
 }
 

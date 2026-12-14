@@ -28,3 +28,13 @@ test('"/" открывает поиск только в начале слова 
   expect(slashQuery('1/2', 3)).toBeNull();
   expect(slashQuery('/gr и дальше', 12)).toBeNull();
 });
+
+test('после "/" ищется и название кириллицей и узбекской латиницей (план HDR1, В; UX-A-05)', () => {
+  expect(slashQuery('/прив', 5)).toEqual({ start: 0, query: 'прив' });
+  expect(slashQuery('Здравствуйте! /Попросить', 24)).toEqual({ start: 14, query: 'Попросить' });
+  expect(slashQuery('/qõşiş', 6)).toEqual({ start: 0, query: 'qõşiş' });
+  expect(filterTemplates(templates, slashQuery('/прив', 5)?.query ?? '').map((t) => t.shortcut)).toEqual(['greet']);
+  // "/" внутри слова и пробел после запроса по-прежнему не открывают поиск.
+  expect(slashQuery('и/или', 5)).toBeNull();
+  expect(slashQuery('/прив дальше', 12)).toBeNull();
+});

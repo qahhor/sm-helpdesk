@@ -4,7 +4,9 @@ import { stampColumns } from '@/db/columns';
 import type { TagColor } from './pref';
 
 // Модуль hdr: справочники. Таблицы, ограничения и политики RLS создают миграции drizzle/0002_hdr_hdc_tables.sql
-// и drizzle/0019_sla_calendar.sql. Здесь только описание колонок для запросов.
+// (модули), 0019_sla_calendar.sql (сроки и календарь), 0025_line_transfers.sql (памятки), 0026_reply_templates.sql,
+// 0055_hdr_hdt_tags.sql, 0302_hdr_calendar_special_days.sql и 0371_hdr_sla_category_policies.sql. Здесь только
+// описание колонок для запросов.
 
 /** Текст по языкам. Русский вариант обязателен: он запасной для остальных языков. */
 export type LocalizedText = { ru: string; uz?: string; en?: string } & Record<string, string | undefined>;

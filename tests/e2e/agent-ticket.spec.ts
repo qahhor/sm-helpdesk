@@ -252,9 +252,24 @@ test('шаблоны: администратор добавляет, агент 
   await field.pressSequentially(`Добрый день! /${code.slice(0, 8)}`);
   const list = composer.getByRole('listbox', { name: 'Шаблоны ответов' });
   await expect(list.getByRole('option', { name: new RegExp(code) })).toBeVisible();
+  // Поле связано со списком подсказок (план HDR1, В; WCAG 4.1.2). Роль combobox у textarea не допускается (ARIA in
+  // HTML), поэтому связь держат aria-autocomplete и aria-controls, а состав списка объявляет живая область.
+  await expect(field).toHaveAttribute('aria-autocomplete', 'list');
+  await expect(field).toHaveAttribute('aria-controls', 'composer-templates');
   await field.press('Enter');
   await expect(field).toHaveValue('Добрый день! Пришлите, пожалуйста, снимок экрана с ошибкой.');
   await expect(list).toHaveCount(0);
+  await expect(field).not.toHaveAttribute('aria-controls');
+  // Поиск по названию кириллицей и озвученный пустой результат.
+  await field.pressSequentially(' /Попросить сни');
+  await expect(list).toHaveCount(0);
+  await field.press('Backspace');
+  await field.press('Backspace');
+  await field.press('Backspace');
+  await field.press('Backspace');
+  await expect(list.getByRole('option', { name: new RegExp(code) })).toBeVisible();
+  await field.pressSequentially('ничегоподобного');
+  await expect(composer.getByRole('status').filter({ hasText: 'Шаблона с таким кодом или названием нет' })).toBeVisible();
 });
 
 test('обращение рядом со списком: последняя запись, если это заметка, помечена "Заметка" (M3, мелкое 8)', async ({ page, browser }) => {

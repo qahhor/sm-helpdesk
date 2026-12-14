@@ -416,6 +416,10 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         data-tall={tall ? '' : undefined}
         aria-describedby={internal ? 'composer-note-hint' : undefined}
         aria-activedescendant={slash && found[active] ? `composer-templates-${found[active].shortcut}` : undefined}
+        // Связь поля со списком "/" (план HDR1, В): роль combobox у textarea не допускается, поэтому подсказки
+        // объявлены aria-autocomplete, а открытый список aria-controls.
+        aria-autocomplete={internal ? undefined : 'list'}
+        aria-controls={slash && found.length > 0 ? 'composer-templates' : undefined}
       />
       {slash && <TemplatePicker id="composer-templates" items={found} active={active} label={labels.templates.list} empty={labels.templates.empty} onPick={pick} />}
       {fallbackNote && <p className="text-sm text-muted-foreground">{labels.templates.fallback}</p>}

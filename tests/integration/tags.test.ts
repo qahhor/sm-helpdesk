@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { deleteTag, listTags, updateTag } from '@/modules/hdr/api';
+import { createTag, deleteTag, listTags, updateTag } from '@/modules/hdr/api';
 import { addTicketTag, getAgentTicket, getTicket, listQueue, removeTicketTag, tagUsage } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { captureQueries, plansFor, seedBulkTickets } from './helpers/bulk';
@@ -222,3 +222,11 @@ test('фильтр по тегу на 50 тысячах обращений ид�
   expect(next.items).toHaveLength(50);
   expect(next.items.some((row) => result.items.some((first) => first.number === row.number))).toBe(false);
 }, 120_000);
+
+test('два администратора одновременно дают двум тегам одно название: второй получает tag_taken, а не ошибку базы (HDR1, К1)', async () => {
+  const admin = staffCtx(f.adminStaff);
+  const [a, b] = await Promise.all([createTag(admin, { name: 'Первый', color: 'gray' }), createTag(admin, { name: 'Второй', color: 'gray' })]);
+  const results = await Promise.allSettled([updateTag(admin, { tagId: a.tagId, name: 'Общий', color: 'gray' }), updateTag(admin, { tagId: b.tagId, name: 'общий', color: 'blue' })]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  for (const r of results) if (r.status === 'rejected') expect(r.reason).toMatchObject({ code: 'tag_taken' });
+});

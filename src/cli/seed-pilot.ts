@@ -6,6 +6,7 @@ import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { listSolutions } from '@/modules/hdk/api/editor';
 import { listStaff, listStaffInvitations, inviteStaffByMail } from '@/modules/hdu/api/staff-manage';
 import { mailDelivers } from '@/modules/hdn/api';
+import { slaOrderProblems } from '@/modules/hdt/api/sla-settings';
 import { BUILTIN_RULES, inactiveBuiltinCodes, listRules } from '@/modules/hdw/api/rules';
 import { parseSeedFile, type SeedFile } from './seed-pilot-schema';
 
@@ -43,6 +44,24 @@ function moduleProblems(file: SeedFile, known: Set<string>): string[] {
   return problems;
 }
 
+/**
+ * Порядок сроков после загрузки файла: сроки файла поверх сохранённых, тем же правилом, что экран сроков (план HDR1,
+ * Д). Без сроков в файле проверять нечего.
+ */
+async function slaOrderOf(ctx: StaffContext, file: SeedFile): Promise<string[]> {
+  const wanted = file.sla?.policies;
+  if (!wanted) return [];
+  const current = (await loadSlaConfig(ctx.actor)).policies;
+  const merged = Object.fromEntries(
+    (['p1', 'p2', 'p3', 'p4'] as const).map((priority) => {
+      const from = wanted.find((policy) => policy.priority === priority) ?? current[priority];
+      const resolution = from.resolutionDays ? { resolutionDays: from.resolutionDays } : { resolutionMinutes: from.resolutionMinutes };
+      return [priority, { firstResponseMinutes: from.firstResponseMinutes, clock: from.clock, ...resolution }];
+    }),
+  );
+  return slaOrderProblems(ctx, merged, file.sla?.calendar);
+}
+
 export async function runSeedPilot(ctx: StaffContext, content: string, opts: { dryRun: boolean }): Promise<{ ok: true; report: SeedReport } | { ok: false; problems: string[] }> {
   const parsed = parseSeedFile(content);
   if (!parsed.ok) return parsed;
@@ -58,6 +77,8 @@ export async function runSeedPilot(ctx: StaffContext, content: string, opts: { d
   if (file.modules) for (const m of catalog) if (!file.modules.some((r) => r.code === m.code)) known.delete(m.code);
   const problems = moduleProblems(file, known);
   if (problems.length > 0) return { ok: false, problems };
+  const late = await slaOrderOf(ctx, file);
+  if (late.length > 0) return { ok: false, problems: late.map((priority) => `sla.policies: ${priority}: первый ответ позже срока решения`) };
 
   // Модули: загрузка целиком, как modules:import, но только если справочник отличается от файла.
   if (file.modules) {

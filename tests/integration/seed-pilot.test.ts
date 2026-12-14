@@ -246,3 +246,15 @@ test('невидимые знаки в тексте: база хранит оч�
   expect(second.lines.at(-1)).toBe('Изменений нет: база уже совпадает с файлом.');
   expect(await snapshot()).toEqual(after);
 });
+
+test('сроки, где первый ответ позже решения, отклоняются до записи, как на экране сроков (план HDR1, Д)', async () => {
+  const before = await snapshot();
+  const result = await seed(
+    seedFile((file) => {
+      (file as unknown as { sla: { policies: unknown[] } }).sla.policies = [{ priority: 'p2', firstResponseMinutes: 600, resolutionMinutes: 300, clock: 'business' }];
+    }),
+  );
+  expect(result.code).toBe(1);
+  expect(result.errors.join('\n')).toContain('sla.policies: p2: первый ответ позже срока решения');
+  expect(await snapshot()).toEqual(before);
+});

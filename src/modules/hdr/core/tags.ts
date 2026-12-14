@@ -3,7 +3,7 @@ import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
-import { HdrError } from '../error';
+import { HdrError, isUniqueViolation } from '../error';
 import { TAG_DEFAULT_COLOR, type TagColor } from '../pref';
 import { tags } from '../schema';
 
@@ -56,7 +56,10 @@ export async function createTagTx(actor: StaffActor, input: { name: string; colo
   });
 }
 
-/** Переименовать и перекрасить. Название занято другим тегом: tag_taken. Нет тега: not_found. */
+/**
+ * Переименовать и перекрасить. Название занято другим тегом: tag_taken, в том числе при одновременном переименовании
+ * двух тегов в одно название (уникальный индекс hdr_tags_u1; план HDR1, К1). Нет тега: not_found.
+ */
 export async function updateTagTx(actor: StaffActor, input: { tagId: string; name: string; color: TagColor }): Promise<void> {
   if (actor.staffRole !== 'admin') throw new HdrError('forbidden');
   await withActor(actor, async (tx) => {
@@ -72,6 +75,9 @@ export async function updateTagTx(actor: StaffActor, input: { tagId: string; nam
       objectId: input.tagId,
       diff: { name: { from: before.name, to: input.name }, color: { from: before.color, to: input.color } },
     });
+  }).catch((error: unknown) => {
+    if (isUniqueViolation(error, 'hdr_tags_u1')) throw new HdrError('tag_taken');
+    throw error;
   });
 }
 

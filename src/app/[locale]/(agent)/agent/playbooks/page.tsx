@@ -73,8 +73,9 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
                     {moduleName(playbook.moduleId)} / {t(`ticket.types.${playbook.type}`)}
                   </h2>
                   <ul className="list-disc ps-5 text-sm">
-                    {playbook.items.map((item) => (
-                      <li key={item}>{item}</li>
+                    {/* Ключ по номеру пункта: два одинаковых пункта не путают перерисовку (план HDR1, Д). */}
+                    {playbook.items.map((item, index) => (
+                      <li key={index}>{item}</li>
                     ))}
                   </ul>
                   <p className="text-xs text-muted-foreground">

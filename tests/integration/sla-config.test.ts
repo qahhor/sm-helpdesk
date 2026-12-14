@@ -1,9 +1,13 @@
 import { expect, test } from 'vitest';
-import { loadSlaConfig, saveCalendar, saveHolidays, saveSlaPolicies, saveSlaPolicy } from '@/modules/hdr/api';
+import { withActor } from '@/db/with-actor';
+import { loadSlaConfig, readSlaConfig, saveCalendar, saveHolidays, saveSlaPolicies, saveSlaPolicy } from '@/modules/hdr/api';
 import { previewSla, saveSlaSettings } from '@/modules/hdt/api';
+import { captureQueries } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { staffCtx } from './helpers/auth';
 import { seedTwoOrgs } from './isolation/fixture';
+
+const SYSTEM = { type: 'system', job: 'test:sla-config' } as const;
 
 // Сроки и рабочий календарь (ТЗ, раздел 7.4, FR-SLA-01, FR-SLA-12; план M3, задача 2).
 
@@ -194,5 +198,32 @@ test('предпросмотр считает сроки по несохранё
   expect((await pools.root.query(`select count(*)::int as n from hdr_sla_policies`)).rows[0].n).toBe(0);
   await expect(previewSla(staffCtx(f.l1), { createdAt: '2026-11-28T16:30', policies: POLICIES })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(previewSla(admin, { createdAt: '2026-02-30T16:30', policies: POLICIES })).rejects.toMatchObject({ code: 'invalid_input' });
+  await restoreDefaults();
+});
+
+test('настройки сроков читаются один раз на транзакцию, новая транзакция видит сохранённое (план HDR1, Г)', async () => {
+  await restoreDefaults();
+  const f = await seedTwoOrgs();
+  const hdrReads = (queries: { text: string }[]) => queries.filter((q) => /from "hdr_(sla_policies|sla_category_policies|business_calendars)"/.test(q.text)).length;
+  const { result, queries } = await captureQueries(() =>
+    withActor(SYSTEM, async (tx) => {
+      const first = await readSlaConfig(tx);
+      // Изменение копии вызывающим не портит запомненное.
+      first.policies.p1.firstResponseMinutes = 1;
+      return [first, await readSlaConfig(tx), await readSlaConfig(tx)] as const;
+    }),
+  );
+  expect(hdrReads(queries)).toBe(3);
+  expect(result[1].policies.p1.firstResponseMinutes).toBe(15);
+  expect(result[2]).toEqual(result[1]);
+  // Сохранённое администратором видит следующая транзакция.
+  const policies = { ...result[1].policies, p1: { ...result[1].policies.p1, firstResponseMinutes: 20 } };
+  await saveSlaPolicies(staffCtx(f.adminStaff), {
+    p1: { firstResponseMinutes: 20, resolutionMinutes: 180, clock: 'business' },
+    p2: { firstResponseMinutes: 60, resolutionMinutes: 480, clock: 'business' },
+    p3: { firstResponseMinutes: 240, resolutionDays: 2, clock: 'business' },
+    p4: { firstResponseMinutes: 480, resolutionDays: 5, clock: 'business' },
+  });
+  expect((await withActor(SYSTEM, (tx) => readSlaConfig(tx))).policies).toEqual(policies);
   await restoreDefaults();
 });

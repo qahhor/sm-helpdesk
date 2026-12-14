@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { listAllTemplates, listTemplates, renderTemplate, saveTemplate } from '@/modules/hdr/api';
+import { listAllTemplates, listModuleOptions, listTemplates, renderTemplate, saveTemplate } from '@/modules/hdr/api';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -50,4 +50,57 @@ test('вести шаблоны может только администрато
   expect(await asActor(pools.app, f.aUser.actor, (c) => c.query(`select count(*)::int as n from hdr_reply_templates`).then((r) => r.rows[0].n))).toBe(0);
   const audit = await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'template.saved'`);
   expect(audit.rows[0].n).toBe(2);
+});
+
+// План HDR1, часть А (разбор hdr-improve, Б1, Б2, К1, К2).
+
+const templateAudit = () =>
+  pools.root.query(`select diff from hdc_audit_log where action = 'template.saved' order by created_on, audit_id`).then((r) => r.rows.map((row) => row.diff));
+
+test('журнал шаблона: создание и правка с "было/стало" по изменённым полям, без изменений ни записи, ни правки строки', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await saveTemplate(admin, GREET);
+  const [saved] = await listAllTemplates(admin);
+  if (!saved) throw new Error('шаблона нет');
+  await saveTemplate(admin, { ...GREET, templateId: saved.templateId, title: 'Приветствие клиента', body: { ...GREET.body, en: 'Hello!' } });
+  const before = (await pools.root.query(`select modified_on from hdr_reply_templates`)).rows[0].modified_on;
+  await saveTemplate(admin, { ...GREET, templateId: saved.templateId, title: 'Приветствие клиента', body: { ...GREET.body, en: 'Hello!' } });
+  expect((await pools.root.query(`select modified_on from hdr_reply_templates`)).rows[0].modified_on).toEqual(before);
+  expect(await templateAudit()).toEqual([
+    { created: true, shortcut: 'greet', moduleId: null, isEnabled: true },
+    {
+      created: false,
+      shortcut: 'greet',
+      moduleId: null,
+      isEnabled: true,
+      changed: {
+        title: { from: 'Приветствие', to: 'Приветствие клиента' },
+        body: { from: GREET.body, to: { ...GREET.body, en: 'Hello!' } },
+      },
+    },
+  ]);
+});
+
+test('правка несуществующего шаблона: not_found; одновременное создание одного кода: shortcut_taken, а не ошибка базы', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await expect(saveTemplate(admin, { ...GREET, templateId: '01930000-0000-7000-8000-000000000000' })).rejects.toMatchObject({ code: 'not_found' });
+  const results = await Promise.allSettled([saveTemplate(admin, GREET), saveTemplate(admin, { ...GREET, title: 'Второе' }), saveTemplate(admin, { ...GREET, title: 'Третье' })]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  for (const r of results) if (r.status === 'rejected') expect(r.reason).toMatchObject({ code: 'shortcut_taken' });
+});
+
+test('модуль, скрытый загрузкой справочника, остаётся в выборе шаблона с пометкой', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('stock', '{"ru": "Склад", "uz": "Ombor"}') returning module_id`)).rows[0].module_id as string;
+  const salesId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('sales', '{"ru": "Продажи"}') returning module_id`)).rows[0].module_id as string;
+  await pools.root.query(`insert into hdr_product_modules (code, name, state) values ('old', '{"ru": "Старый"}', 'passive')`);
+  await saveTemplate(admin, { ...GREET, moduleId });
+  await pools.root.query(`update hdr_product_modules set state = 'passive' where module_id = $1`, [moduleId]);
+  // Скрытый модуль шаблона виден с пометкой (название без перевода: русское), другой скрытый модуль не виден.
+  const sales = { moduleId: salesId, code: 'sales', name: 'Продажи', passive: false };
+  expect(await listModuleOptions(admin.actor, 'uz', [moduleId, null])).toEqual([sales, { moduleId, code: 'stock', name: 'Ombor', passive: true }]);
+  expect(await listModuleOptions(admin.actor, 'uz', [])).toEqual([sales]);
 });

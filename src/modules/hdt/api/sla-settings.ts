@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { noProtoKeys } from '@/lib/no-proto';
-import { isHdrError, loadSlaConfig, parseSlaPolicies, type Priority, saveSlaPolicies, type SlaPolicy } from '@/modules/hdr/api';
+import { isHdrError, loadSlaConfig, parseSlaPolicies, type Priority, saveSlaPolicies, type SlaCalendar, type SlaPolicy } from '@/modules/hdr/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { FRESH_SIGN_IN_SEC, isFresh } from '@/modules/hdu/api/session';
 import { HdtError } from '../error';
@@ -63,6 +63,18 @@ export async function previewSla(ctx: StaffContext, input: unknown): Promise<Sla
     }),
   ) as SlaPreview['priorities'];
   return { timeZone: calendar.timeZone, priorities };
+}
+
+/**
+ * Приоритеты, у которых первый ответ позже срока решения, без записи: команда hub seed:pilot проверяет файл тем же
+ * правилом, что экран, до того как что-либо пишет (план HDR1, Д). Календарь сохранённый; часовой пояс и неделя из
+ * файла, если файл их задаёт. Только администратор.
+ */
+export async function slaOrderProblems(ctx: StaffContext, input: unknown, week?: Pick<SlaCalendar, 'timeZone' | 'week'>): Promise<Priority[]> {
+  requireAdmin(ctx);
+  const policies = policiesOf(input);
+  const { calendar } = await loadSlaConfig(ctx.actor);
+  return orderProblems(policies, week ? { ...calendar, ...week } : calendar);
 }
 
 /**

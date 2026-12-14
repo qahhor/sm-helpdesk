@@ -57,6 +57,7 @@ import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { problemErrorLabel } from '../../queues/bulk-labels';
 
 // Обращение у сотрудника (раздел 8.4 "Обращение у агента", FR-AG-04, FR-AG-05, UX-A-14, UX-A-15).
 // Шапка из двух строк с действиями (план U1, решение 5; решение 0300): номер и тема, под ними статус, приоритет,
@@ -128,6 +129,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
   const role = staff.actor.staffRole;
+  // Шаблоны на языке обращения одним массивом для поля ответа и палитры команд: один и тот же объект React передаёт
+  // в браузер один раз, а не дважды (план HDR1, Г; разбор hdr-improve, М2).
+  const pickerTemplates = templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }));
   const transitions = allowedStaffTransitions(ticket.status, role, { merged: ticket.mergedInto !== null });
   const canTake = canTakeTicket({ canWrite, me: staff.user.id, assigneeId: ticket.assignee?.id ?? null, line: ticket.line, role, developmentRoles: DEVELOPMENT_ROLES });
   const assigneeField = assigneeChoice({ canWrite, line: ticket.line, role, assignable, developmentRoles: DEVELOPMENT_ROLES });
@@ -456,7 +460,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           {error && (
             <Alert key={notice?.id} tone="danger">
               {error.startsWith('problem_')
-                ? t(`problems.errors.${error.slice('problem_'.length)}`, { kinds: '' })
+                ? problemErrorLabel(t, error.slice('problem_'.length))
                 : t.has(`ticket.controls.errors.${error}`)
                   ? t(`ticket.controls.errors.${error}`, { holder: ticket.assignee?.name ?? t('ticket.controls.someone') })
                   : t('ticket.controls.errors.other')}
@@ -495,7 +499,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             canWrite={canWrite}
             canTake={canTake}
             transitions={transitions.map((to) => ({ to, label: statusName(to) }))}
-            templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale) }))}
+            templates={pickerTemplates}
             labels={{
               group: t('keys.commands.group'),
               templates: t('keys.commands.templates'),
@@ -549,7 +553,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                       : {}),
                   })),
                 }}
-                templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}
+                templates={pickerTemplates}
                 // Перевод ответа на язык клиента (CMP1-1, часть В; решение 0350): язык обращения не язык сотрудника и
                 // AI-обработка организации включена.
                 translate={

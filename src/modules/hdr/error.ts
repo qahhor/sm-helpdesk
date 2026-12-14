@@ -9,14 +9,27 @@ export type HdrErrorCode = (typeof HDR_ERROR_CODES)[number];
 
 export class HdrError extends Error {
   readonly code: HdrErrorCode;
+  /** invalid_input: поля верхнего уровня ввода, которые не прошли схему (ошибка у поля формы; план HDR1, Б). */
+  readonly fields: readonly string[];
 
-  constructor(code: HdrErrorCode) {
+  constructor(code: HdrErrorCode, fields: readonly string[] = []) {
     super(`hdr: ${code}`);
     this.name = 'HdrError';
     this.code = code;
+    this.fields = fields;
   }
 }
 
 export function isHdrError(error: unknown): error is HdrError {
   return error instanceof HdrError;
+}
+
+/**
+ * Нарушение уникального ограничения базы с этим именем (код 23505): два администратора одновременно заняли один код
+ * или название. Проверка "занято" в коде идёт раньше и такие гонки не ловит (план HDR1, К1).
+ */
+export function isUniqueViolation(error: unknown, constraint: string): boolean {
+  const e = error as { code?: unknown; constraint?: unknown; cause?: { code?: unknown; constraint?: unknown } } | null;
+  const source = e?.code === '23505' ? e : e?.cause?.code === '23505' ? e.cause : null;
+  return source !== null && source !== undefined && source.constraint === constraint;
 }

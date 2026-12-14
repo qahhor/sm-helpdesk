@@ -57,9 +57,13 @@ test('особый день и название праздника сохран�
   await expect(main(page).getByRole('status').filter({ hasText: 'Праздники и особые дни сохранены' })).toBeVisible();
   await expect(main(page).getByLabel(`Праздники и особые дни ${year} года`)).toHaveValue(`${year}-03-07 09:00-17:00 Перенос\n${year}-03-21 Навруз`);
   // Ошибочная строка называется номером, ничего не сохраняется.
-  await main(page).getByLabel(`Праздники и особые дни ${year} года`).fill(`${year}-03-21 Навруз\n${year}-03-07 17:00-09:00`);
+  const wrong = `${year}-03-21 Навруз\n${year}-03-07 17:00-09:00`;
+  await main(page).getByLabel(`Праздники и особые дни ${year} года`).fill(wrong);
   await main(page).getByRole('button', { name: `Сохранить ${year} год` }).click();
   await expect(main(page).getByRole('alert').filter({ hasText: 'Строка 2' })).toBeVisible();
+  // Вставленный список остаётся в поле, поле отмечено ошибкой (план HDR1, Б).
+  await expect(main(page).getByLabel(`Праздники и особые дни ${year} года`)).toHaveValue(wrong);
+  await expect(main(page).getByLabel(`Праздники и особые дни ${year} года`)).toHaveAttribute('aria-invalid', 'true');
   // Прежнее содержимое года возвращается.
   await main(page).getByLabel(`Праздники и особые дни ${year} года`).fill(before);
   await main(page).getByRole('button', { name: `Сохранить ${year} год` }).click();

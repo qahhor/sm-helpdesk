@@ -1,5 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { listTags, TAG_COLORS, TAG_NAME_MAX } from '@/modules/hdr/api';
 import { tagUsage } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -29,6 +29,7 @@ export default async function TagsSettingsPage({ searchParams }: { searchParams:
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent');
   const { done, error } = await searchParams;
+  const locale = await getLocale();
   const [tags, usage] = await Promise.all([listTags(staff), tagUsage(staff)]);
   const nav = await settingsNav('tags');
   return (
@@ -40,7 +41,20 @@ export default async function TagsSettingsPage({ searchParams }: { searchParams:
       />
       <SettingsLayout {...nav}>
         {done && DONE.has(done) && <Alert tone="success">{t(`settings.tags.done.${done}`)}</Alert>}
-        {error && ERRORS.has(error) && <Alert tone="danger">{t(`settings.tags.errors.${error}`)}</Alert>}
+        {error && ERRORS.has(error) && (
+          <Alert tone="danger">
+            {t(`settings.tags.errors.${error}`)}
+            {/* Истёкший вход: кнопка входа с возвратом на экран, как на экране сроков (план HDR1, Б). */}
+            {error === 'stale_session' && (
+              <>
+                {' '}
+                <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/tags`)}`} className="font-semibold underline">
+                  {t('settings.tags.reauth')}
+                </a>
+              </>
+            )}
+          </Alert>
+        )}
         <p className="text-secondary-foreground">{t('settings.tags.intro')}</p>
         {tags.length === 0 && (
           <Card>

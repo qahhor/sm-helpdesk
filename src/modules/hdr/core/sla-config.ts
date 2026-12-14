@@ -65,8 +65,24 @@ function splitYear<T>(value: Record<string, T>, prefix: string): { year: Record<
   };
 }
 
+/**
+ * Прочитанные настройки по объекту транзакции (план HDR1, Г; решение 0540): досчёт сроков пересчитывает до сотни
+ * обращений в одной транзакции и без этого читал бы одни и те же три таблицы на каждое. Живёт не дольше транзакции
+ * (WeakMap по её объекту), между запросами ничего не хранится; данных клиентов здесь нет, это настройки поддержки.
+ * Функции записи настроек ниже сбрасывают запомненное своей транзакции.
+ */
+const readInTx = new WeakMap<Tx, SlaConfig>();
+
 /** Сроки и календарь внутри уже открытой транзакции: для пересчёта сроков обращения в той же транзакции. */
 export async function readSlaConfig(tx: Tx): Promise<SlaConfig> {
+  const known = readInTx.get(tx);
+  if (known) return structuredClone(known);
+  const config = await readSlaConfigFresh(tx);
+  readInTx.set(tx, config);
+  return structuredClone(config);
+}
+
+async function readSlaConfigFresh(tx: Tx): Promise<SlaConfig> {
   const [calendar] = await tx.select().from(businessCalendars).where(eq(businessCalendars.code, DEFAULT_CALENDAR_CODE)).limit(1);
   const rows = await tx.select().from(slaPolicies).orderBy(asc(slaPolicies.priority));
   const categoryRows = await tx.select().from(slaCategoryPolicies).orderBy(asc(slaCategoryPolicies.category), asc(slaCategoryPolicies.priority));
@@ -120,6 +136,7 @@ export async function saveSlaPolicyTx(staff: StaffActor, priority: Priority, pol
         set: { firstResponseMinutes: policy.firstResponseMinutes, resolutionMinutes: policy.resolutionMinutes, resolutionDays: policy.resolutionDays, clock: policy.clock },
       });
     await writeAudit(tx, { action: 'sla.policy_changed', objectType: 'sla_policy', objectId: priority, diff: { priority, from: before, to: policy } });
+    readInTx.delete(tx);
   });
 }
 
@@ -143,6 +160,7 @@ export async function saveSlaPoliciesTx(staff: StaffActor, policies: Record<Prio
         });
       await writeAudit(tx, { action: 'sla.policy_changed', objectType: 'sla_policy', objectId: priority, diff: { priority, from: before[priority], to: policy } });
     }
+    readInTx.delete(tx);
   });
 }
 
@@ -159,6 +177,7 @@ export async function saveCalendarTx(staff: StaffActor, calendar: Pick<SlaCalend
       objectId: before.calendarId,
       diff: { from: { timeZone: before.timezone, week: before.weekHours }, to: { timeZone: calendar.timeZone, week: fromWeek(calendar.week) } },
     });
+    readInTx.delete(tx);
   });
 }
 
@@ -189,6 +208,7 @@ export async function saveHolidaysTx(staff: StaffActor, year: number, dates: str
         names: { from: oldNames.year, to: sortedKeys(names) },
       },
     });
+    readInTx.delete(tx);
   });
 }
 
@@ -213,5 +233,6 @@ export async function saveSlaCategoryTx(staff: StaffActor, category: ClientCateg
           .onConflictDoUpdate({ target: [slaCategoryPolicies.category, slaCategoryPolicies.priority], set: { ...next } });
       await writeAudit(tx, { action: 'sla.category_policy_changed', objectType: 'sla_policy', objectId: `${category}:${priority}`, diff: { category, priority, from: prev, to: next } });
     }
+    readInTx.delete(tx);
   });
 }

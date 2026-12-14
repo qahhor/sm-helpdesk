@@ -106,18 +106,29 @@ export async function saveCalendarAction(form: FormData): Promise<void> {
   }, 'calendar');
 }
 
+/** Форма праздников года: вставленный список и ошибка остаются в форме (план HDR1, Б). */
+export type HolidaysFormState = { text?: string; error?: string; reauth?: boolean };
+
 /**
  * Праздники и особые дни года вставкой списка (решение 25 вехи M4; решение 0316): дата, при особом дне часы
- * "ЧЧ:ММ-ЧЧ:ММ", затем название. Ошибочная строка называется, ничего не сохраняется.
+ * "ЧЧ:ММ-ЧЧ:ММ", затем название. Ошибочная строка называется, ничего не сохраняется, а вставленный список остаётся в
+ * поле (план HDR1, Б). Удача: переход на экран с итогом.
  */
-export async function saveHolidaysAction(form: FormData): Promise<void> {
+export async function saveHolidaysAction(_previous: HolidaysFormState, form: FormData): Promise<HolidaysFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const t = await getTranslations('agent.settings.sla.errors');
   const year = Number(text(form, 'year'));
-  const parsed = parseHolidays(String(form.get('dates') ?? ''), year);
-  if (!parsed.ok) {
-    await requireStaffActor({ roles: ['admin'] });
-    redirect(`/${await getLocale()}/agent/settings/sla?error=holidaysLine&line=${parsed.line}`);
+  const dates = String(form.get('dates') ?? '');
+  const parsed = parseHolidays(dates, year);
+  if (!parsed.ok) return { text: dates, error: t('holidaysLine', { line: parsed.line }) };
+  try {
+    await saveHolidays(staff, { year, dates: parsed.dates, special: parsed.special, names: parsed.names });
+  } catch (error) {
+    if (!isHdrError(error)) throw error;
+    if (error.code === 'stale_session') return { text: dates, error: t('stale_session'), reauth: true };
+    return { text: dates, error: t(error.code === 'forbidden' ? 'forbidden' : 'invalid_input') };
   }
-  await run((staff) => saveHolidays(staff, { year, dates: parsed.dates, special: parsed.special, names: parsed.names }), 'holidays');
+  redirect(`/${await getLocale()}/agent/settings/sla?done=holidays`);
 }
 
 /** Срок "взять в работу" после передачи на вторую линию, рабочих минут по приоритетам (FR-LINE-06). */

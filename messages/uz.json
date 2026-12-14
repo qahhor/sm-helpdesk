@@ -2689,11 +2689,19 @@
         "newTitle": "Yangi şablon",
         "disabled": "õçirib qõyilgan",
         "saved": "Şablon saqlandi",
+        "hiddenModule": "{name} (yaşirilgan)",
+        "reauth": "Qayta kiriş",
         "errors": {
           "forbidden": "Şablonlarni portal administratori yuritadi.",
           "invalid_input": "Kod, nom va rus tilidagi matnni tekşiring.",
           "shortcut_taken": "Bu kod boşqa şablonda bor.",
-          "stale_session": "Şablonlarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak. Qayta kiring va takrorlang."
+          "stale_session": "Qayta kiring: şablonlarni kirgandan keyin 15 daqiqa içida õzgartiriş mumkin.",
+          "not_found": "Şablon topilmadi. Sahifani yangilang va takrorlang.",
+          "fields": {
+            "shortcut": "Kod: kiçik lotin harflari, raqamlar va çiziqça, 40 belgigaça.",
+            "title": "Nomini yozing, 120 belgigaça.",
+            "bodyRu": "Rus tilidagi matnni yozing: tarjima bõlmasa, u qõyiladi."
+          }
         }
       },
       "mail": {
@@ -2861,6 +2869,7 @@
         "delete": "Tegni õçiriş",
         "deleteText": "{count, plural, =0 {Teg heç bir murojaatda yõq.} other {Teg # ta murojaatdan olib taşlanadi.}} Uni qaytarib bõlmaydi.",
         "deleteConfirm": "Õçiriş",
+        "reauth": "Qayta kiriş",
         "colors": {
           "gray": "Kulrang",
           "green": "Yaşil",
@@ -2880,7 +2889,7 @@
           "invalid_input": "Nomni tekşiring: 1 dan 40 gaça belgi.",
           "tag_taken": "Bunday nomli teg allaqaçon bor.",
           "not_found": "Teg topilmadi. Balki u allaqaçon õçirilgan.",
-          "stale_session": "Teglarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak. Qayta kiring va takrorlang."
+          "stale_session": "Qayta kiring: teglarni kirgandan keyin 15 daqiqa içida õzgartiriş mumkin."
         }
       },
       "rules": {
@@ -4772,7 +4781,7 @@
         "templates": {
           "open": "Şablon",
           "list": "Javob şablonlari",
-          "empty": "Bunday kodli şablon yõq",
+          "empty": "Bunday kod yoki nomli şablon yõq",
           "fallback": "Şablon rus tilida qõyildi: murojaat tiliga tarjima yõq."
         },
         "sendNext": "Yuboriş va keyingisiga",
@@ -5316,17 +5325,8 @@
       "emptyTitle": "Hozirça eslatmalar yõq",
       "emptyText": "Qõllab-quvvatlaş reglamentlari \"Içki\" bõlimida yuritiladi.",
       "owner": "Mas'ul: {name}, õzgartirilgan: {time}",
-      "editTitle": "Yõriqnoma qõşiş yoki õzgartiriş",
-      "editHint": "Har qatorda bitta band. Xuddi şu modul va tur uçun yõriqnoma almaştiriladi.",
       "module": "Modul",
       "type": "Murojaat turi",
-      "body": "Yõriqnoma bandlari",
-      "save": "Yõriqnomani saqlaş",
-      "saved": "Yõriqnoma saqlandi",
-      "errors": {
-        "forbidden": "Yõriqnomalarni ikkinçi liniya, Customer Care va administrator yuritadi.",
-        "invalid_input": "Kamida bitta band yozing."
-      },
       "transferred": "Reglamentga kõçirildi:",
       "notTransferred": "Hali reglamentga kõçirilmagan.",
       "regulationsTitle": "Qõllab-quvvatlaş reglamentlari",

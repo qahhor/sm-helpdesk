@@ -11,10 +11,10 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
-import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAction, saveSalesSlaAction, saveSlaCategoryAction } from './actions';
+import { type PolicyValues, saveCalendarAction, savePickupAction, saveSalesSlaAction, saveSlaCategoryAction } from './actions';
 import { priorityText } from '@/ui/ticket-status';
+import { HolidaysForm } from './HolidaysForm';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
 import { WaitGameForm } from './WaitGameForm';
@@ -71,11 +71,11 @@ function pastYears(calendar: { holidays: string[]; specialDays: Record<string, [
   return [...new Set(all.filter((y) => y < year))].sort((a, b) => b - a);
 }
 
-export default async function SlaSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; line?: string }> }) {
+export default async function SlaSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent');
   const locale = await getLocale();
-  const { done, error, line: lineParam } = await searchParams;
+  const { done, error } = await searchParams;
   const config = await loadSlaConfig(staff.actor);
   const [pickup, timings, salesMinutes, waitGame] = await Promise.all([readPickup(staff), readTimings(staff), readSalesSla(staff), readWaitGame(staff)]);
   const nav = await settingsNav('sla');
@@ -108,7 +108,6 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
       />
       <SettingsLayout {...nav}>
         {done && DONE.has(done) && <Alert tone="success">{t(`settings.sla.done.${done}`)}</Alert>}
-        {error === 'holidaysLine' && <Alert tone="danger">{t('settings.sla.errors.holidaysLine', { line: Number(lineParam) || 1 })}</Alert>}
         {error === 'stale_session' && (
           <Alert tone="danger">
             {t('settings.sla.errors.stale_session')}{' '}
@@ -117,7 +116,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             </a>
           </Alert>
         )}
-        {error && error !== 'holidaysLine' && error !== 'stale_session' && (
+        {error && error !== 'stale_session' && (
           <Alert tone="danger">{t(error === 'forbidden' ? 'settings.sla.errors.forbidden' : 'settings.sla.errors.invalid_input')}</Alert>
         )}
         {nextYearMissing && (
@@ -312,17 +311,12 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           {years.map((y) => (
             <Card key={y}>
               <CardContent className="pt-6">
-                <form action={saveHolidaysAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="year" value={y} />
-                  <Label htmlFor={`holidays-${y}`}>{t('settings.sla.holidaysYear', { year: y })}</Label>
-                  <Textarea id={`holidays-${y}`} name="dates" data-year={y} rows={5} defaultValue={yearLines(config.calendar, y)} aria-describedby={`holidays-${y}-hint`} />
-                  <p id={`holidays-${y}-hint`} className="text-sm text-secondary-foreground">
-                    {t('settings.sla.holidaysHint')}
-                  </p>
-                  <SubmitButton variant="secondary" className="self-start">
-                    {t('settings.sla.saveHolidays', { year: y })}
-                  </SubmitButton>
-                </form>
+                <HolidaysForm
+                  year={y}
+                  defaultText={yearLines(config.calendar, y)}
+                  labels={{ field: t('settings.sla.holidaysYear', { year: y }), hint: t('settings.sla.holidaysHint'), submit: t('settings.sla.saveHolidays', { year: y }), reauth: t('settings.sla.reauth') }}
+                  reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/sla`)}`}
+                />
               </CardContent>
             </Card>
           ))}

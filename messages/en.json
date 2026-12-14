@@ -2689,11 +2689,19 @@
         "newTitle": "New template",
         "disabled": "off",
         "saved": "Template saved",
+        "hiddenModule": "{name} (hidden)",
+        "reauth": "Sign in again",
         "errors": {
           "forbidden": "Templates are kept by the portal administrator.",
           "invalid_input": "Check the code, name and Russian text.",
           "shortcut_taken": "Another template already has this code.",
-          "stale_session": "Changing templates needs a sign-in no older than 15 minutes. Sign in again and repeat."
+          "stale_session": "Sign in again: templates can be changed within 15 minutes of signing in.",
+          "not_found": "Template not found. Refresh the page and try again.",
+          "fields": {
+            "shortcut": "Code: lowercase Latin letters, digits and hyphens, up to 40 characters.",
+            "title": "Write a name, up to 120 characters.",
+            "bodyRu": "Write the Russian text: it is inserted when there is no translation."
+          }
         }
       },
       "mail": {
@@ -2861,6 +2869,7 @@
         "delete": "Delete tag",
         "deleteText": "{count, plural, =0 {The tag is not on any ticket.} one {The tag will be removed from # ticket.} other {The tag will be removed from # tickets.}} This cannot be undone.",
         "deleteConfirm": "Delete",
+        "reauth": "Sign in again",
         "colors": {
           "gray": "Gray",
           "green": "Green",
@@ -2880,7 +2889,7 @@
           "invalid_input": "Check the name: 1 to 40 characters.",
           "tag_taken": "A tag with this name already exists.",
           "not_found": "Tag not found. It may have been deleted already.",
-          "stale_session": "Changing tags needs a sign-in no older than 15 minutes. Sign in again and repeat."
+          "stale_session": "Sign in again: tags can be changed within 15 minutes of signing in."
         }
       },
       "rules": {
@@ -4772,7 +4781,7 @@
         "templates": {
           "open": "Template",
           "list": "Reply templates",
-          "empty": "No template with this code",
+          "empty": "No template with this code or name",
           "fallback": "The template was inserted in Russian: there is no translation for the ticket language."
         },
         "sendNext": "Send and next",
@@ -5316,17 +5325,8 @@
       "emptyTitle": "No playbooks yet",
       "emptyText": "Support regulations are kept in \"Internal\".",
       "owner": "Kept by {name}, changed {time}",
-      "editTitle": "Add or change a playbook",
-      "editHint": "One item per line. A playbook for the same module and type is replaced.",
       "module": "Module",
       "type": "Ticket type",
-      "body": "Playbook items",
-      "save": "Save playbook",
-      "saved": "Playbook saved",
-      "errors": {
-        "forbidden": "Playbooks are kept by the second line, Customer Care and the administrator.",
-        "invalid_input": "Write at least one item."
-      },
       "transferred": "Moved to the regulation:",
       "notTransferred": "Not moved to a regulation yet.",
       "regulationsTitle": "Support regulations",

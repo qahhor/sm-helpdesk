@@ -560,6 +560,14 @@
             "unavailable": "The channel is unavailable right now. Try later or reply here.",
             "rate_limited": "Too many attempts. Wait an hour or reply here."
           }
+        },
+        "facts": {
+          "title": "Details",
+          "created": "Created",
+          "type": "Type",
+          "impact": "Impact",
+          "visibility": "Who can see",
+          "due": "Reply by"
         }
       },
       "files": {
@@ -4394,7 +4402,13 @@
         "text": "The list disappears for you and for everyone who sees it as shared. Tickets do not change.",
         "cancel": "Cancel"
       },
-      "triageStart": "Triage one by one"
+      "triageStart": "Triage one by one",
+      "soon": {
+        "lead": "{count, plural, one {# ticket will breach} other {# tickets will breach}} the deadline in the next {minutes} minutes.",
+        "start": "Start with",
+        "and": "and",
+        "show": "Sort by deadline"
+      }
     },
     "ticket": {
       "files": "Files",
@@ -5111,7 +5125,8 @@
         "line": "Line",
         "mergedInto": "Merged with",
         "pickupDue": "Pick up by",
-        "source": "Source"
+        "source": "Source",
+        "smartupVersion": "Smartup version"
       },
       "contextLabels": {
         "moduleCode": "Module in Smartup",
@@ -5217,6 +5232,11 @@
         "remaining": "{count, plural, =0 {no requests left in the queue} one {# request in the queue} other {# requests in the queue}}",
         "skip": "Skip",
         "exit": "Finish triage"
+      },
+      "pulse": {
+        "open": "Open",
+        "rating": "Rating",
+        "recent": "Last {days} days"
       }
     },
     "playbooks": {

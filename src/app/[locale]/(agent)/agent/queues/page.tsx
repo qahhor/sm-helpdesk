@@ -18,6 +18,7 @@ import {
   queueSidebar,
   searchAllHref,
   QUEUE_KEYS,
+  QUEUE_PAGE_SIZE,
   queueKeysFor,
   type QueueRow,
   type QueueTarget,
@@ -30,7 +31,10 @@ import { getOrganization, listAssignableStaff, listStaffDirectory, requireStaffA
 import { KeysPending, KeysReady } from '@/ui/agent/KeysPending';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
-import { queueColumns, queueSortHeader, queueSummary, type QueueColumn } from '@/ui/agent/queue-list';
+import { queueColumns, queueSortHeader, queueSummary, SLA_SOON_MINUTES, slaSoon, type QueueColumn } from '@/ui/agent/queue-list';
+import { TezTip } from '@/ui/components/TezTip';
+import { listFooter } from '@/ui/components/list-footer';
+import { listRange } from '@/ui/hotkeys/rows';
 import { QueueNavSkeleton, QueuePreviewSkeleton, QueueRowsSkeleton } from '@/ui/agent/WorkspaceSkeletons';
 import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
@@ -471,6 +475,7 @@ async function QueueList({
   };
   const columns = queueColumns({ canWrite, compact: openNumber !== null });
   const summary = queueSummary(list.items);
+  const soon = slaSoon(list.items);
   const statusCounts = list.statusCounts;
   const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
   const sortHeader = (column: QueueColumn) => queueSortHeader(column, sort, (next) => href({ sort: next, page: 1 }));
@@ -606,9 +611,40 @@ async function QueueList({
     }
   };
 
+  // Подсказка Теза о сроках (холст, метка М2; решение 0389 п. 27): по строкам страницы, ссылки на два ближайших.
+  // "Показать" сортирует очередь по сроку, если сейчас сортировка другая.
+  const soonTip =
+    soon.count > 0 ? (
+      <TezTip
+        lead={t('queues.soon.lead', { count: soon.count, minutes: SLA_SOON_MINUTES })}
+        text={
+          <>
+            {t('queues.soon.start')}{' '}
+            {soon.first.map((number, index) => (
+              <span key={number}>
+                {index > 0 && ` ${t('queues.soon.and')} `}
+                <Link href={queueTicketHref(number, location, location)} className="font-semibold text-link underline underline-offset-2">
+                  {formatTicketRef(number)}
+                </Link>
+              </span>
+            ))}
+            .
+          </>
+        }
+        action={
+          sort !== 'sla' ? (
+            <Link href={href({ sort: 'sla', page: 1 })} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+              {t('queues.soon.show')}
+            </Link>
+          ) : undefined
+        }
+      />
+    ) : null;
+
   return (
     <>
       {counters}
+      {!empty && soonTip && <div data-testid="queue-sla-soon">{soonTip}</div>}
       {empty ? (
         <Card>{empty}</Card>
       ) : (
@@ -660,7 +696,13 @@ async function QueueList({
               />
             </div>
           )}
-          <TableFrame label={t(`queues.names.${queue}`)} className="max-laptop:hidden">
+          {/* Подвал "Показано" с клавишами строк (холст, метка М3; решение 0389 п. 28): клавиши ведёт QueueKeys. По курсору
+              номер первой строки неизвестен, тогда подвала нет. */}
+          <TableFrame
+            label={t(`queues.names.${queue}`)}
+            className="max-laptop:hidden"
+            footer={after ? undefined : await listFooter({ ...listRange(page, QUEUE_PAGE_SIZE, list.items.length), ...(statusCounts && countsTotal !== null ? { total: status ? (statusCounts[status] ?? 0) : countsTotal } : {}), select: canWrite, ownKeys: true })}
+          >
             <Table data-queue-table="">
               <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
               <THead>

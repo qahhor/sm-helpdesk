@@ -560,6 +560,14 @@
             "unavailable": "Kanal hozir mavjud emas. Keyinroq urinib kõring yoki şu yerda javob bering.",
             "rate_limited": "Urinişlar juda kõp. Bir soat kuting yoki şu yerda javob bering."
           }
+        },
+        "facts": {
+          "title": "Ma'lumotlar",
+          "created": "Yaratilgan",
+          "type": "Turi",
+          "impact": "Işga ta'siri",
+          "visibility": "Kim kõradi",
+          "due": "Javob muddati"
         }
       },
       "files": {
@@ -4394,7 +4402,13 @@
         "text": "Rõyxat sizda va uni umumiy sifatida kõradiganlarda yõqoladi. Murojaatlar õzgarmaydi.",
         "cancel": "Bekor qiliş"
       },
-      "triageStart": "Navbat bõyiça kõrib çiqiş"
+      "triageStart": "Navbat bõyiça kõrib çiqiş",
+      "soon": {
+        "lead": "{count, plural, other {# ta murojaat}} muddati keyingi {minutes} daqiqada õtib ketadi.",
+        "start": "Boşlang:",
+        "and": "va",
+        "show": "Muddat bõyiça kõrsatiş"
+      }
     },
     "ticket": {
       "files": "Fayllar",
@@ -5111,7 +5125,8 @@
         "line": "Liniya",
         "mergedInto": "Birlaştirilgan",
         "pickupDue": "Işga oliş muddati",
-        "source": "Manba"
+        "source": "Manba",
+        "smartupVersion": "Smartup versiyasi"
       },
       "contextLabels": {
         "moduleCode": "Smartup'dagi modul",
@@ -5217,6 +5232,11 @@
         "remaining": "{count, plural, =0 {navbatda boşqa murojaat yõq} other {navbatda # ta murojaat}}",
         "skip": "Õtkazib yuboriş",
         "exit": "Kõrib çiqişni tugatiş"
+      },
+      "pulse": {
+        "open": "Oçiq",
+        "rating": "Baho",
+        "recent": "{days} kunda"
       }
     },
     "playbooks": {

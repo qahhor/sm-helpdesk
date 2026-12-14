@@ -1,12 +1,14 @@
 import 'server-only';
-import { and, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import type { ClientActor, StaffActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
+import type { StaffContext } from '@/modules/hdu/api';
 import { HdtError } from '../error';
 import { z } from 'zod';
 import { parseInput } from '../input';
 import { TICKET_STATUSES, type TicketStatus } from '../pref';
 import { tickets } from '../schema';
+import { canSeeBreakdown } from './metrics';
 
 // Модуль hdt, слой api: сводка по обращениям организации для администратора клиента (ТЗ 5.1: client_admin видит все
 // обращения организации; волна 7, T8). Числа по статусам. Организация берётся из актора, а не из запроса; запрос
@@ -53,4 +55,41 @@ export async function orgTicketModules(ctx: { actor: StaffActor }, orgId: string
       .orderBy(desc(sql`count(*)`)),
   );
   return rows.flatMap((row) => (row.moduleId ? [{ moduleId: row.moduleId, count: row.count }] : []));
+}
+
+/** За сколько дней блок "Клиент" страницы обращения считает новые обращения и оценку (холст, метка М8). */
+export const ORG_PULSE_DAYS = 30;
+
+export type OrgTicketPulse = { open: number; recent: number; csatAverage: number | null; rated: number };
+
+/**
+ * Счётчики организации для блока "Клиент" на странице обращения (сверка с холстом 14.12, решение 0389 п. 26): открытые
+ * обращения, созданные за ORG_PULSE_DAYS дней и средняя оценка за тот же срок. Объединённые в другое не считаются.
+ * Сотрудник читает обращения своими правами (RLS). Оценку видят только те, кому открыт срез по организациям (решение
+ * 0426, как карточка организации): остальным csatAverage = null.
+ */
+export async function orgTicketPulse(ctx: StaffContext, orgId: string, now: Date = new Date()): Promise<OrgTicketPulse> {
+  const actor = ctx?.actor;
+  if (actor?.type !== 'staff') throw new HdtError('forbidden');
+  const id = parseInput(z.uuid(), orgId);
+  const since = new Date(now.getTime() - ORG_PULSE_DAYS * 86_400_000);
+  const recent = gte(tickets.createdOn, since);
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({
+        open: sql<number>`count(*) filter (where ${notInArray(tickets.status, [...CLOSED])})::int`,
+        recent: sql<number>`count(*) filter (where ${recent})::int`,
+        csatAverage: sql<number | null>`avg(${tickets.csatScore}) filter (where ${recent})::float8`,
+        rated: sql<number>`count(${tickets.csatScore}) filter (where ${recent})::int`,
+      })
+      .from(tickets)
+      .where(and(eq(tickets.orgId, id), isNull(tickets.mergedIntoId))),
+  );
+  const seeRating = canSeeBreakdown(ctx);
+  return {
+    open: row?.open ?? 0,
+    recent: row?.recent ?? 0,
+    csatAverage: seeRating && row?.csatAverage != null ? Math.round(row.csatAverage * 10) / 10 : null,
+    rated: seeRating ? (row?.rated ?? 0) : 0,
+  };
 }

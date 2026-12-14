@@ -13,6 +13,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { firstParam } from '@/lib/search-params';
 
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
+import { listFooter, wholeListFooter } from '@/ui/components/list-footer';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -161,7 +162,7 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
       }
     >
       {tab === 'comments' ? (
-        <TableFrame label={s('tabs.comments')}>
+        <TableFrame label={s('tabs.comments')} footer={await wholeListFooter(comments.length)}>
           <Table aria-label={s('tabs.comments')} data-testid="agent-idea-comments">
             <THead>
               <tr>
@@ -187,7 +188,8 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
           </Table>
         </TableFrame>
       ) : (
-        <TableFrame label={s(`tabs.${tab}`)}>
+        // Подвал "Показано" (решение 0389 п. 28): идеи идут по курсору, номер первой строки известен только на первой странице.
+        <TableFrame label={s(`tabs.${tab}`)} footer={after > 0 ? undefined : await listFooter({ from: 1, to: page.items.length })}>
           <Table aria-label={s(`tabs.${tab}`)} data-testid="agent-ideas">
             <THead>
               <tr>

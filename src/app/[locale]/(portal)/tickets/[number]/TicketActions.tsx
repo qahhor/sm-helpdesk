@@ -6,7 +6,8 @@ import { CloseRequestDialog, type CloseRequestLabels } from './CloseRequestDialo
 import { RateForm } from './RateForm';
 
 // Действия клиента по обращению (FR-TK-09 - FR-TK-12): видны только разрешённые (TicketView.can).
-// Обычные формы: работают и без скриптов.
+// Обычные формы: работают и без скриптов. part делит действия по местам страницы (сверка с холстом 14.12, решение
+// 0389 п. 25): side - "Следить" и "Сделать личным" в колонке "Сведения", main - остальное под перепиской; без part всё.
 
 export type TicketActionLabels = {
   confirm: string;
@@ -42,6 +43,7 @@ export function TicketActions({
   closeRequested,
   can,
   labels,
+  part,
 }: {
   number: number;
   status: string;
@@ -50,14 +52,42 @@ export function TicketActions({
   closeRequested: boolean;
   can: { confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean };
   labels: TicketActionLabels;
+  part?: 'main' | 'side';
 }) {
   const hidden = <input type="hidden" name="number" value={number} />;
   const closed = status === 'closed';
+  const visibilityForm = can.changeVisibility && (
+    <form action={visibilityAction}>
+      {hidden}
+      <input type="hidden" name="visibility" value={visibility === 'org' ? 'private' : 'org'} />
+      <Button type="submit" variant="secondary">
+        {visibility === 'org' ? labels.toPrivate : labels.toOrg}
+      </Button>
+    </form>
+  );
+  const watchForm = can.watch && (
+    <form action={watchAction}>
+      {hidden}
+      <input type="hidden" name="watch" value={watching ? '0' : '1'} />
+      <Button type="submit" variant="ghost">
+        {watching ? labels.unwatch : labels.watch}
+      </Button>
+    </form>
+  );
+  if (part === 'side') {
+    return can.changeVisibility || can.watch ? (
+      <div className="flex flex-wrap gap-2" data-ticket-side-actions="">
+        {watchForm}
+        {visibilityForm}
+      </div>
+    ) : null;
+  }
+  const own = part === 'main' ? { visibility: false, watch: false } : { visibility: can.changeVisibility, watch: can.watch };
   return (
     <div className="flex flex-col gap-4">
       {/* Просьба закрыть стоит: статус прежний, закроет сотрудник (решение 0317). */}
       {closeRequested && !closed && <Alert tone="info">{labels.closeRequested}</Alert>}
-      {(can.confirm || can.reopen || can.changeVisibility || can.watch) && (
+      {(can.confirm || can.reopen || own.visibility || own.watch) && (
         <div className="flex flex-wrap gap-2">
           {can.confirm && (
             <form action={confirmAction}>
@@ -75,24 +105,8 @@ export function TicketActions({
               </Button>
             </form>
           )}
-          {can.changeVisibility && (
-            <form action={visibilityAction}>
-              {hidden}
-              <input type="hidden" name="visibility" value={visibility === 'org' ? 'private' : 'org'} />
-              <Button type="submit" variant="secondary">
-                {visibility === 'org' ? labels.toPrivate : labels.toOrg}
-              </Button>
-            </form>
-          )}
-          {can.watch && (
-            <form action={watchAction}>
-              {hidden}
-              <input type="hidden" name="watch" value={watching ? '0' : '1'} />
-              <Button type="submit" variant="ghost">
-                {watching ? labels.unwatch : labels.watch}
-              </Button>
-            </form>
-          )}
+          {own.visibility && visibilityForm}
+          {own.watch && watchForm}
         </div>
       )}
       {can.requestClose && <CloseRequestDialog number={number} labels={labels.closeRequest} />}

@@ -31,6 +31,7 @@ import {
   type SnoozePreset,
   snoozeTarget,
   snoozeTicket,
+  STAFF_RESOLUTION_TYPES,
   takeTicket,
   ticketQueueLocation,
   transferToL2,
@@ -288,6 +289,13 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   const wantNext = text(form, 'next') === '1';
   const context = { queue: text(form, 'queue') || 'mine', sort: text(form, 'sort') || 'sla' };
   const from = wantNext ? ticketQueueLocation(await ticketRequestPath()) : null;
+  // "Отправить и решить" (холст, поле ответа; решение 0389 п.32): ответ, затем переход в "Решено" с итогом из окна.
+  // Итог проверяется до отправки, чтобы ответ не ушёл без решения из-за пустого поля; переход проверяет модуль
+  // обращений теми же правилами, что и кнопка "Решено" (права, переходы, итог, версия).
+  const resolve = !internal && !wantNext && text(form, 'resolve') === '1' ? { resolution: text(form, 'resolution'), version: text(form, 'resolutionVersion') } : null;
+  if (resolve && (!(STAFF_RESOLUTION_TYPES as readonly string[]).includes(resolve.resolution) || (resolve.resolution === 'fixed_in_version' && resolve.version === ''))) {
+    return { status: 'error', code: 'resolution_required' };
+  }
   // Перевод ответа на язык клиента (CMP1-1, часть В; решение 0350): клиенту уходит перевод, поле body остаётся
   // оригиналом сотрудника. Без отметки "Проверил" ответ не уходит. Пометку о переводе ставит код на языке обращения.
   const translatedBody = internal ? '' : String(form.get('translatedBody') ?? '').trim();
@@ -309,7 +317,7 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
       ...(translation ? { translation } : {}),
       internal,
       attachmentIds: form.getAll('attachmentIds').map(String),
-      waitForClient: !internal && form.get('waitForClient') === 'on',
+      waitForClient: !internal && !resolve && form.get('waitForClient') === 'on',
       seenVersion: text(form, 'acceptVersion') || text(form, 'seenVersion'),
       // Канал ответа (веха C0, CH-11): пусто значит "только портал". Проверяют схема и транзакция ответа.
       channelThreadId: internal ? null : text(form, 'channelThreadId') || null,
@@ -325,6 +333,18 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
     // Режим разбора очереди (CR-9, решение 0529) остаётся включённым на следующем обращении.
     const triage = new URLSearchParams((await ticketRequestPath()).split('?')[1] ?? '').get('triage') === '1' ? '&triage=1' : '';
     await redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}${triage}` : `/${locale}/agent/queues?${back}&done=queue_done`);
+    return { status: 'idle' };
+  }
+  if (resolve) {
+    // Ответ уже ушёл: отказ перехода (обращение успели закрыть, нет права) показывается итогом страницы.
+    let code: string | null = null;
+    try {
+      await setStatus(staff, { number, to: 'resolved', resolution: resolve.resolution, version: resolve.version || undefined });
+    } catch (error) {
+      if (!isHdtError(error)) throw error;
+      code = error.code;
+    }
+    await redirectAfterTicketAction(`/${locale}/agent/tickets/SUP-${number}?${code ? `done=sent&error=${code}` : 'done=sent_resolved'}&${back}`);
     return { status: 'idle' };
   }
   // Та же страница: итог в cookie, страница перечитывается, поле ответа новой версии обращения пустое (UX8, П4).

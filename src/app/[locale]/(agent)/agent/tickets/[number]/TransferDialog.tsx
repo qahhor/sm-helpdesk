@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { Button } from '@/ui/components/button';
@@ -10,6 +10,7 @@ import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { transferAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { TRANSFER_OPEN } from './transfer-event';
 
 // Передача на вторую линию (FR-LINE-03, 8.12): окно поверх обращения, три обязательных поля, без них кнопка
 // неактивна. Памятка первой линии для модуля и типа с флажками (FR-LINE-10), срок перед клиентом не меняется
@@ -54,8 +55,15 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
   const [checked, setChecked] = useState('');
   const [needed, setNeeded] = useState('');
   const complete = reason !== '' && checked.trim() !== '' && needed.trim() !== '';
+  // Окно открывает и кнопка "На вторую линию" у поля ответа (решение 0389 п.32): одно окно на странице.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(TRANSFER_OPEN, onOpen);
+    return () => window.removeEventListener(TRANSFER_OPEN, onOpen);
+  }, []);
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="secondary" className={triggerLabel ? undefined : 'w-full'} aria-label={triggerLabel ? labels.open : undefined}>
           {triggerLabel ?? labels.open}

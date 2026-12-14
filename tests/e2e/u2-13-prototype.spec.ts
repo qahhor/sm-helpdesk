@@ -90,6 +90,59 @@ test.describe('рабочее место', () => {
     expect(await seriousAxe(page)).toEqual([]);
   });
 
+  // Полоса разбора Теза над перепиской (холст, метка М4; решение 0389 п.31).
+  test('обращение: полоса разбора Теза над перепиской, "Принять" меняет тип', async ({ page, browser }) => {
+    const number = await createClientTicket(browser, mark());
+    await dbRows(
+      `with r as (insert into hda_runs (org_id, ticket_id, purpose, outcome) select org_id, ticket_id, 'triage', 'ok' from hdt_tickets where number = $1 returning run_id, org_id, ticket_id)
+       insert into hda_triage_suggestions (org_id, ticket_id, run_id, field, value) select org_id, ticket_id, run_id, 'type', 'service_request' from r`,
+      [number],
+    );
+    await page.goto(`/ru/agent/tickets/SUP-${number}`);
+    const strip = page.getByTestId('triage-strip');
+    await expect(strip).toContainText('Тез предлагает разбор:');
+    await expect(strip).toContainText('тип Запрос на обслуживание');
+    // Полоса стоит над перепиской, подробности остаются в блоке AI справа.
+    const [top, timeline] = await Promise.all([strip.boundingBox(), page.locator('[data-timeline]').boundingBox()]);
+    expect(top?.y ?? 0).toBeLessThan(timeline?.y ?? 0);
+    await expect(page.getByTestId('ai-block').locator('[data-triage-field="type"]')).toBeVisible();
+    expect(await seriousAxe(page)).toEqual([]);
+    await strip.getByRole('button', { name: 'Принять', exact: true }).click();
+    await expect(page.getByText('Предложение разбора принято.')).toBeVisible();
+    await expect.poll(async () => (await dbRows<{ type: string }>(`select type from hdt_tickets where number = $1`, [number]))[0]?.type).toBe('service_request');
+    await expect(page.getByTestId('triage-strip').getByText('тип Запрос на обслуживание')).toHaveCount(0);
+  });
+
+  // "Отправить и решить" и "На вторую линию" у поля ответа (решение 0389 п.32).
+  test('поле ответа: "Отправить и решить" с итогом, "На вторую линию" открывает окно передачи', async ({ page, browser }) => {
+    const number = await createClientTicket(browser, mark());
+    await page.goto(`/ru/agent/tickets/SUP-${number}`);
+    // Из "Нового" в "Решено" сразу перейти нельзя: сначала обращение берут себе (как у кнопки "Решено" в шапке).
+    await expect(page.getByRole('button', { name: 'Отправить и решить', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Взять себе' }).click();
+    await expect(page.getByText('Обращение у вас')).toBeVisible();
+    await page.locator('form[data-mode][data-ready]').waitFor();
+    await page.getByRole('button', { name: 'На вторую линию', exact: true }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Передать на вторую линию' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const send = page.getByRole('button', { name: 'Отправить и решить', exact: true });
+    await expect(send).toBeDisabled();
+    await page.getByLabel('Текст ответа').fill('Период открыт, накладная проводится.');
+    await send.click();
+    const dialog = page.locator('[data-resolve-reply]');
+    await expect(dialog.getByRole('heading', { name: 'Отправить ответ и решить обращение' })).toBeVisible();
+    expect(await seriousAxe(page)).toEqual([]);
+    await dialog.getByLabel('Итог').selectOption('solved');
+    await dialog.getByRole('button', { name: 'Отправить и решить' }).click();
+    await expect(page.getByText('Ответ отправлен, обращение решено')).toBeVisible();
+    const [row] = await dbRows<{ status: string; resolution_type: string; replies: number }>(
+      `select t.status, t.resolution_type, (select count(*)::int from hdt_ticket_messages m where m.ticket_id = t.ticket_id and m.body = 'Период открыт, накладная проводится.' and not m.is_internal) as replies
+         from hdt_tickets t where t.number = $1`,
+      [number],
+    );
+    expect(row).toEqual({ status: 'resolved', resolution_type: 'solved', replies: 1 });
+  });
+
   test('идеи: подвал "Показано"', async ({ page }) => {
     await page.goto('/ru/agent/ideas?tab=all');
     const rows = await page.getByTestId('agent-ideas').locator('tbody tr').count();

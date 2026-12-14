@@ -4645,7 +4645,8 @@
           "closed_on_request": "The request is closed at the client request.",
           "freeMarked": "Mark saved.",
           "toSales": "Request transferred to sales",
-          "fromSales": "Request transferred to support"
+          "fromSales": "Request transferred to support",
+          "sent_resolved": "Reply sent, ticket resolved"
         },
         "errors": {
           "forbidden": "Your role does not allow this action.",
@@ -4717,7 +4718,8 @@
           "other": "Could not send. The text is saved, try again.",
           "merged": "The ticket is merged into the main one: reply to the client there. You can still leave a note here.",
           "channel_unavailable": "This channel is not available right now. Choose another channel or send the reply to the portal only.",
-          "translation_unreviewed": "Tick \"I checked the translation\" or remove the translation."
+          "translation_unreviewed": "Tick \"I checked the translation\" or remove the translation.",
+          "resolution_required": "Choose an outcome. For \"Fixed in version\", enter the version number."
         },
         "changed": {
           "title": "The ticket changed while you were writing. The reply was not sent.",
@@ -4781,7 +4783,14 @@
         "size": {
           "expand": "Expand field",
           "collapse": "Collapse field"
-        }
+        },
+        "resolve": {
+          "open": "Send and resolve",
+          "title": "Send the reply and resolve the ticket",
+          "text": "The reply goes to the client and the ticket becomes resolved. A sent reply cannot be withdrawn.",
+          "submit": "Send and resolve"
+        },
+        "transfer": "To second line"
       },
       "transfer": {
         "open": "Transfer to the second line",
@@ -4961,6 +4970,14 @@
             "handoff": "handed to an agent",
             "skipped": "skipped"
           }
+        },
+        "strip": {
+          "lead": "Tez suggests triage:",
+          "module": "module {value}",
+          "type": "type {value}",
+          "title": "title \"{value}\" instead of \"{now}\"",
+          "solution": "similar solution",
+          "acceptTitle": "Accept title"
         }
       },
       "aiReasons": {

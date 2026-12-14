@@ -12,7 +12,7 @@ import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { ARTICLE_TYPES } from '@/modules/hdk/api/constants';
 import { renderTemplate } from '@/modules/hdr/api';
-import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, ORG_PULSE_DAYS, orgTicketPulse, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
+import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, ORG_PULSE_DAYS, orgTicketPulse, PRIORITIES, queueReturnHref, STAFF_RESOLUTION_TYPES, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { firstResponseLine, SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -50,6 +50,7 @@ import { TicketHeaderActions } from './TicketHeaderActions';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
 import { TriageBar } from './TriageBar';
+import { TriageStrip } from './TriageStrip';
 import { TicketTimeline } from './Timeline';
 import { assigneeChoice, canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey, ticketContextLines } from './ticket-layout';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -426,11 +427,11 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           <EarlyNotice />
           {data.triage && <TriageBar triage={data.triage} search={search} />}
           {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
-          {done === 'status' ? (
-            // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
+          {done === 'status' || done === 'sent_resolved' ? (
+            // Смена статуса (и "Отправить и решить"): фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
             <FocusNotice key={notice?.id}>
               <div className="flex flex-col gap-2">
-                <Alert tone="success">{t('ticket.controls.done.status')}</Alert>
+                <Alert tone="success">{t(`ticket.controls.done.${done}`)}</Alert>
                 <KnowledgeMarkReminder staff={staff} facts={ticket.facts} canMark={markable} />
               </div>
             </FocusNotice>
@@ -485,6 +486,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string, live: t('chats.live'), clientTyping: t('chats.typing') }}
             />
           </div>
+          {/* Полоса разбора Теза над перепиской (холст, метка М4; решение 0389 п.31): без Suspense, иначе она появлялась бы
+              после переписки и сдвигала её. Чтение то же, что у блока AI (ticketTriage, один раз за запрос). */}
+          {canWrite && <TriageStrip staff={staff} facts={ticket.facts} modules={modules} />}
           <TicketKeys
             number={ticket.number}
             me={staff.user.id}
@@ -572,6 +576,27 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                     types: Object.fromEntries(ARTICLE_TYPES.map((type) => [type, t(`kb.types.${type}`)])),
                   },
                 }}
+                // "Отправить и решить" и "На вторую линию" у поля ответа (холст; решение 0389 п.32): те же права и переходы,
+                // что у "Решено" и "Передать" в шапке.
+                resolve={
+                  transitions.includes('resolved')
+                    ? {
+                        resolutions: STAFF_RESOLUTION_TYPES.map((type) => ({ value: type, label: t(`ticket.controls.resolutions.${type}`) })),
+                        labels: {
+                          open: t('ticket.composer.resolve.open'),
+                          title: t('ticket.composer.resolve.title'),
+                          text: t('ticket.composer.resolve.text'),
+                          resolution: t('ticket.controls.resolution'),
+                          resolutionHint: t('ticket.controls.resolutionHint'),
+                          version: t('ticket.controls.version'),
+                          submit: t('ticket.composer.resolve.submit'),
+                          cancel: t('ticket.composer.confirm.cancel'),
+                          close: t('ticket.composer.confirm.close'),
+                        },
+                      }
+                    : undefined
+                }
+                transfer={data.canTransfer ? t('ticket.composer.transfer') : undefined}
                 labels={{
                   templates: {
                     open: t('ticket.composer.templates.open'),
@@ -608,7 +633,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   size: { expand: t('ticket.composer.size.expand'), collapse: t('ticket.composer.size.collapse') },
                   more: t('ticket.composer.more'),
                   errors: Object.fromEntries(
-                    ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
+                    ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'resolution_required', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                   ),
                   changed: {
                     title: t('ticket.composer.changed.title'),

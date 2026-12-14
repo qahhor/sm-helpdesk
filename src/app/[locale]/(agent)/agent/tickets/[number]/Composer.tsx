@@ -2,11 +2,12 @@
 
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useActionState, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/components/dialog';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
+import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { ChoiceGroup } from '@/ui/components/choice-group';
 import { Select } from '@/ui/components/select';
@@ -17,6 +18,7 @@ import { type ComposerState, saveDraftAction, staffMessageAction } from './actio
 import type { ArticlePickerLabels } from './ArticlePicker';
 import { ChangedWarning, type ChangedLabels } from './ChangedWarning';
 import { TYPING_EVENT } from './PresenceBar';
+import { TRANSFER_OPEN } from './transfer-event';
 import { ReplyTranslationField, type ReplyTranslationLabels } from './ReplyTranslationField';
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
@@ -115,8 +117,14 @@ type Props = {
   translate?: ReplyTranslationLabels;
   /** Вставка статьи или решения по "?" и кнопкой "Статья" (план GAP1, CR-4): язык обращения и подписи окна. */
   articles?: { locale: string; labels: ArticlePickerLabels };
+  /** "Отправить и решить" (холст, поле ответа; решение 0389 п.32): итоги и подписи окна. Нет: "Решено" сейчас недоступно. */
+  resolve?: { resolutions: { value: string; label: string }[]; labels: ResolveLabels };
+  /** "На вторую линию": подпись кнопки, открывающей окно передачи из шапки. Нет: передать нельзя. */
+  transfer?: string;
   labels: ComposerLabels;
 };
+
+export type ResolveLabels = { open: string; title: string; text: string; resolution: string; resolutionHint: string; version: string; submit: string; cancel: string; close: string };
 
 /** События страницы для поля ответа: перейти в режим и в поле (клавиши R, N), вставить шаблон (палитра). */
 export const COMPOSER_FOCUS = 'hub:composer-focus';
@@ -128,7 +136,9 @@ const ArticlePicker = dynamic(() => import('./ArticlePicker').then((m) => m.Arti
 const INITIAL: ComposerState = { status: 'idle' };
 const noop = () => () => undefined;
 
-export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, translate, articles, labels }: Props) {
+export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, translate, articles, resolve, transfer, labels }: Props) {
+  const formId = useId();
+  const [resolveOpen, setResolveOpen] = useState(false);
   const router = useRouter();
   const [state, action, pending] = useActionState(staffMessageAction, INITIAL);
   const [internal, setInternal] = useState(draft?.internal ?? false);
@@ -325,12 +335,15 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   return (
     <form
       ref={formRef}
+      id={formId}
       action={action}
       // Отправка отменяет отложенное сохранение черновика: иначе оно вернуло бы уже отправленный текст (FR-AG-21).
       onSubmit={(event) => {
         // "Отправить всё равно" после предупреждения об изменениях: сотрудник уже подтвердил ответ, второго окна нет.
         const by = (event.nativeEvent as SubmitEvent).submitter;
-        if (!internal && labels.confirm && !confirmed.current && by?.getAttribute('name') !== 'acceptVersion') {
+        // "Отправить и решить": окно итога уже спросило, второго подтверждения нет.
+        if (by?.getAttribute('name') === 'resolve') setResolveOpen(false);
+        else if (!internal && labels.confirm && !confirmed.current && by?.getAttribute('name') !== 'acceptVersion') {
           event.preventDefault();
           submitter.current = by;
           setConfirmOpen(true);
@@ -423,6 +436,12 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {articles.labels.open}
           </Button>
         )}
+        {/* "На вторую линию" (холст, поле ответа): то же окно передачи, что в шапке, с теми же обязательными полями. */}
+        {transfer && !internal && (
+          <Button type="button" variant="secondary" size="small" className="max-laptop:hidden" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(TRANSFER_OPEN))} data-composer-transfer="">
+            {transfer}
+          </Button>
+        )}
         <Button type="button" variant="ghost" size="small" className="ms-auto max-laptop:hidden" aria-pressed={tall} aria-controls="composer-body" onClick={() => storeTall(!tall)} data-composer-size="">
           {tall ? labels.size.collapse : labels.size.expand}
         </Button>
@@ -498,10 +517,48 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" className="max-laptop:hidden" disabled={pending || uploading || blocked}>
           {internal ? labels.saveNoteNext : labels.sendNext}
         </SubmitButton>
+        {resolve && !internal && (
+          // Как "к следующему", от 1024 px: на телефоне поле ответа прилипает к низу и остаётся коротким (CMP1-2).
+          <Button type="button" variant="secondary" className="max-laptop:hidden" disabled={!canSend} aria-haspopup="dialog" onClick={() => setResolveOpen(true)} data-composer-resolve="">
+            {resolve.labels.open}
+          </Button>
+        )}
         <SubmitButton disabled={pending || uploading || blocked}>
           {internal ? labels.saveNote : labels.send}
         </SubmitButton>
       </div>
+      {resolve && !internal && (
+        // Поля окна относятся к форме ответа атрибутом form: окно рисуется поверх страницы, вне самой формы.
+        <Dialog open={resolveOpen} onOpenChange={setResolveOpen}>
+          <DialogContent closeLabel={resolve.labels.close} data-resolve-reply="">
+            <DialogTitle>{resolve.labels.title}</DialogTitle>
+            <DialogDescription>{resolve.labels.text}</DialogDescription>
+            <div className="mt-4 flex flex-col gap-2">
+              <Label htmlFor={`${formId}-resolution`}>{resolve.labels.resolution}</Label>
+              <Select id={`${formId}-resolution`} form={formId} name="resolution" defaultValue="" required>
+                <option value="" disabled>
+                  {resolve.labels.resolutionHint}
+                </option>
+                {resolve.resolutions.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+              <Label htmlFor={`${formId}-version`}>{resolve.labels.version}</Label>
+              <Input id={`${formId}-version`} form={formId} name="resolutionVersion" maxLength={50} placeholder="5.12.3" />
+            </div>
+            <div className="mt-4 flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="secondary" onClick={() => setResolveOpen(false)}>
+                {resolve.labels.cancel}
+              </Button>
+              <SubmitButton form={formId} name="resolve" value="1" disabled={!canSend}>
+                {resolve.labels.submit}
+              </SubmitButton>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {articles && pickerLoaded && (
         <ArticlePicker open={picker.open} onOpenChange={closeArticles} number={number} locale={articles.locale} labels={articles.labels} onInsert={insertArticle} />
       )}

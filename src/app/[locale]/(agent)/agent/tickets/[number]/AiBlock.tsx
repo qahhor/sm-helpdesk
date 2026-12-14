@@ -1,7 +1,6 @@
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { ticketAiTrace } from '@/modules/hda/api/trace';
-import { triageBlock } from '@/modules/hda/api/triage';
 import { listActiveModules, type ModuleOption } from '@/modules/hdr/api';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import { ticketAiStateFor } from '@/modules/hdt/api/triage';
@@ -13,6 +12,7 @@ import { AiTrace } from './AiTrace';
 import { FreeAnswerBlock } from './FreeAnswerBlock';
 import { ReplyFromSolution } from './ReplyFromSolution';
 import { SideBlock } from './SideBlock';
+import { ticketTriage } from './triage-strip';
 
 // Блок AI в правой колонке страницы обращения (экран 8.12 "Блок AI в обращении у сотрудника"; UX-A-12, FR-AI-13,
 // FR-TRI-02, FR-TRI-03; план M5b, задача 7). Состояние помощника и причина передачи, число ответов, резюме с пометкой
@@ -26,7 +26,7 @@ const APPLIED = ['module', 'type', 'title'] as const;
 export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { staff: StaffContext; facts: TicketFacts; modules: ModuleOption[] | null; canWrite: boolean }) {
   const { ticketId, number, locale } = facts;
   // Шкала "Ход ответа Теза" (CR-5, решение 0522) читается вместе с состоянием: тот же журнал hda_runs.
-  const [state, block, trace] = await Promise.all([ticketAiStateFor(staff, facts), triageBlock(staff, { ticketId }, { locale }), ticketAiTrace(staff, { ticketId })]);
+  const [state, block, trace] = await Promise.all([ticketAiStateFor(staff, facts), ticketTriage(staff, ticketId, locale), ticketAiTrace(staff, { ticketId })]);
   if (state.aiState === 'none' && block.suggestions.length === 0 && block.found.length === 0 && trace.steps.length === 0) return null;
   const t = await getTranslations('agent.ticket');
   const format = await getFormatter();

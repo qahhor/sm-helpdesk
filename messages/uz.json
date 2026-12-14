@@ -4645,7 +4645,8 @@
           "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi.",
           "freeMarked": "Belgi saqlandi.",
           "toSales": "Murojaat sotuvga õtkazildi",
-          "fromSales": "Murojaat qõllab-quvvatlaşga õtkazildi"
+          "fromSales": "Murojaat qõllab-quvvatlaşga õtkazildi",
+          "sent_resolved": "Javob yuborildi, murojaat hal qilindi"
         },
         "errors": {
           "forbidden": "Rolingiz bu amalga ruxsat bermaydi.",
@@ -4717,7 +4718,8 @@
           "other": "Yuborilmadi. Matn saqlandi, yana urinib kõring.",
           "merged": "Murojaat asosiysi bilan birlaştirilgan: mijozga õşa yerda javob bering. Bu yerda eslatma qoldiriş mumkin.",
           "channel_unavailable": "Bu kanal hozir mavjud emas. Boşqa kanalni tanlang yoki javobni faqat portalga yuboring.",
-          "translation_unreviewed": "«Tarjimani tekşirdim» deb belgilang yoki tarjimani olib taşlang."
+          "translation_unreviewed": "«Tarjimani tekşirdim» deb belgilang yoki tarjimani olib taşlang.",
+          "resolution_required": "Natijani tanlang. «Versiyada tuzatildi» natijasi uçun versiya raqamini kiriting."
         },
         "changed": {
           "title": "Siz yozayotganingizda murojaat õzgardi. Javob yuborilmadi.",
@@ -4781,7 +4783,14 @@
         "size": {
           "expand": "Maydonni kengaytiriş",
           "collapse": "Maydonni yiğiş"
-        }
+        },
+        "resolve": {
+          "open": "Yuborib hal qiliş",
+          "title": "Javobni yuboriş va murojaatni hal qiliş",
+          "text": "Javob mijozga yuboriladi, murojaat hal qilingan bõladi. Yuborilgan javobni qaytarib bõlmaydi.",
+          "submit": "Yuborib hal qiliş"
+        },
+        "transfer": "Ikkinçi liniyaga"
       },
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",
@@ -4961,6 +4970,14 @@
             "handoff": "xodimga õtkazdi",
             "skipped": "õtkazib yubordi"
           }
+        },
+        "strip": {
+          "lead": "Tez saralaşni taklif qiladi:",
+          "module": "modul {value}",
+          "type": "turi {value}",
+          "title": "«{now}» õrniga «{value}» sarlavhasi",
+          "solution": "õxşaş yeçim",
+          "acceptTitle": "Sarlavhani qabul qiliş"
         }
       },
       "aiReasons": {

@@ -274,7 +274,14 @@
     "loading": "Загружается",
     "list": {
       "count": "{shown} из {total}",
-      "resetFilters": "Сбросить фильтры"
+      "resetFilters": "Сбросить фильтры",
+      "shown": "Показано {from}-{to} из {total}",
+      "shownRange": "Показано {from}-{to}",
+      "keys": {
+        "rows": "строки",
+        "open": "открыть",
+        "select": "выбрать"
+      }
     },
     "pagination": {
       "label": "Страницы",
@@ -738,6 +745,7 @@
     "org": {
       "switch": "Сменить организацию",
       "title": "Организация",
+      "subtitle": "Организация · вы администратор",
       "roles": {
         "client_user": "Пользователь",
         "client_admin": "Администратор"
@@ -5249,7 +5257,10 @@
         "ticket_snooze": "Отложить",
         "list_next": "Следующее обращение",
         "list_prev": "Предыдущее обращение",
-        "table_refresh": "Обновить список"
+        "table_refresh": "Обновить список",
+        "rows_next": "Следующая строка списка",
+        "rows_prev": "Предыдущая строка списка",
+        "rows_toggle": "Отметить строку"
       },
       "commands": {
         "take": "Взять себе",

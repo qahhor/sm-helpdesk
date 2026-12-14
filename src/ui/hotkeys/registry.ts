@@ -28,6 +28,11 @@ export const HOTKEYS: readonly Hotkey[] = [
   { keys: 'S', action: 'ticket.snooze' },
   { keys: 'ArrowDown', action: 'list.next' },
   { keys: 'ArrowUp', action: 'list.prev' },
+  // Строки любого списка (план U2, шаг U2-12б; решение 0389, пункт 21): J и K как в почте и трекерах, X отмечает строку.
+  // Стрелки остаются за очередью: на других списках они прокручивают страницу.
+  { keys: 'J', action: 'rows.next' },
+  { keys: 'K', action: 'rows.prev' },
+  { keys: 'X', action: 'rows.toggle' },
   { keys: '?', action: 'help.open' },
 ];
 

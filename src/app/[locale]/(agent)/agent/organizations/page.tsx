@@ -1,9 +1,11 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
-import { isHduError, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
+import { isHduError, ORG_PAGE_SIZE, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
+import { listFooter } from '@/ui/components/list-footer';
+import { listRange } from '@/ui/hotkeys/rows';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -86,7 +88,7 @@ export default async function OrganizationsPage({ searchParams }: PageProps<'/[l
       }
     >
       {result && (
-        <TableFrame label={t('orgs.title')}>
+        <TableFrame label={t('orgs.title')} footer={await listFooter(listRange(Number.isFinite(page) ? page : 1, ORG_PAGE_SIZE, result.items.length))}>
           <Table data-orgs-table="">
             <caption className="sr-only">{t('orgs.title')}</caption>
             <THead>

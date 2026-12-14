@@ -2,11 +2,13 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Link } from '@/i18n/navigation';
-import { type CallFilter, listCalls } from '@/modules/hdh/api/calls';
+import { CALLS_PAGE_SIZE, type CallFilter, listCalls } from '@/modules/hdh/api/calls';
 import { callMediaOf, type CallMediaView, mediaAccess } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
+import { listFooter } from '@/ui/components/list-footer';
+import { listRange } from '@/ui/hotkeys/rows';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { FilterChips } from '@/ui/components/FilterChips';
 import { Input } from '@/ui/components/input';
@@ -77,7 +79,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
         />
       }
     >
-      <TableFrame label={t('caption')}>
+      <TableFrame label={t('caption')} footer={await listFooter(listRange(page, CALLS_PAGE_SIZE, rows.length))}>
         <Table data-calls-table="">
           <caption className="sr-only">{t('caption')}</caption>
           <THead>

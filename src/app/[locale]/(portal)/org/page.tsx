@@ -10,7 +10,7 @@ import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
-import { Label } from '@/ui/components/label';
+import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { cn } from '@/ui/cn';
 import { revokeInvitationAction, setMemberStateAction } from './actions';
 import { InviteForm } from './InviteForm';
@@ -32,8 +32,19 @@ function Cell({ label, children, className }: { label: string; children: ReactNo
   );
 }
 
-const rowClass = 'flex flex-col gap-1 border-b border-border py-3 last:border-b-0 tablet:table-row tablet:py-0';
-const headClass = 'px-3 py-2 text-start text-sm font-medium text-secondary-foreground';
+const rowClass = 'flex flex-col gap-1 border-t border-border px-4 py-3 tablet:table-row tablet:h-row tablet:px-0 tablet:py-0';
+/** Метка состояния приглашения: ждёт ответа оранжевым, принято зелёным, остальное серым (холст, ОР3). */
+const INVITATION_TONE: Record<string, StatusTone> = { pending: 'orange', accepted: 'green', revoked: 'gray', expired: 'gray' };
+
+/** Буквы аватара участника: первые буквы двух первых слов имени. */
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toLocaleUpperCase())
+    .join('');
+}
 
 // Организация клиента (FR-ID-08, FR-ID-13): участники, приглашения, приглашение коллеги.
 // Только администратору клиента: остальным страницы нет (404). Данные строго своей организации из актора.
@@ -60,36 +71,36 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
   const confirmMember = confirmId ? await memberOfOrg({ ctx: client }, confirmId) : null;
   const confirming = confirmMember && confirmMember.state === 'active' && !confirmMember.isSelf ? confirmMember : null;
 
+  const membersPaging = (membersNext || memberAfter) && (
+    <div className="flex flex-wrap gap-4 px-4 pb-3">
+      {memberAfter && (
+        <Link href={memberQuery ? `/org?mq=${encodeURIComponent(memberQuery)}` : '/org'} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
+          {t('members.first')}
+        </Link>
+      )}
+      {membersNext && (
+        <Link
+          href={`/org?${new URLSearchParams({ ...(memberQuery ? { mq: memberQuery } : {}), after: membersNext }).toString()}`}
+          className="inline-flex min-h-11 items-center text-link underline underline-offset-2"
+          data-testid="members-next"
+        >
+          {t('members.next')}
+        </Link>
+      )}
+    </div>
+  );
+
+  // Раскладка по холсту (ОР1-ОР4; план U2, шаг U2-12д; решение 0389, пункт 23): заголовок названием организации, слева
+  // участники и приглашения, справа приглашение коллеги и сводка обращений; до 1024 px одной колонкой, сначала участники.
   return (
-    <>
+    <div data-wide className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <PageTitle>{t('title')}</PageTitle>
-        <p className="text-secondary-foreground">{client.org.name}</p>
+        <PageTitle className="wrap-anywhere">{client.org.name}</PageTitle>
+        <p className="text-secondary-foreground">{t('subtitle')}</p>
       </div>
 
       {error && ERRORS.has(error) && <Alert tone="danger">{t(`errors.${error}`)}</Alert>}
       {done && DONE.has(done) && <Alert tone="success">{t(`done.${done}`)}</Alert>}
-
-      {/* Сводка по обращениям организации (ТЗ 5.1; волна 7, T8): числа по статусам, только своя организация. */}
-      <Card data-testid="org-summary">
-        <CardHeader>
-          <h2 className="text-lg font-semibold">{t('summary.title')}</h2>
-          <p className="text-secondary-foreground">{t('summary.total', { total: summary.total, open: summary.open })}</p>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <dl className="grid grid-cols-2 gap-3 tablet:grid-cols-3">
-            {(Object.keys(summary.byStatus) as (keyof typeof summary.byStatus)[]).map((status) => (
-              <div key={status} className="flex flex-col gap-1 rounded-card border border-border p-3" data-status={status}>
-                <dt className="text-sm text-secondary-foreground">{ts(status)}</dt>
-                <dd className="text-figure font-semibold tabular-nums">{format.number(summary.byStatus[status])}</dd>
-              </div>
-            ))}
-          </dl>
-          <Link href="/tickets?scope=org" className="self-start text-link underline underline-offset-2">
-            {t('summary.open')}
-          </Link>
-        </CardContent>
-      </Card>
 
       {confirming && (
         <Card>
@@ -112,138 +123,66 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <h2 className="text-lg font-semibold">{t('invite.title')}</h2>
-        </CardHeader>
-        <CardContent>
-          <InviteForm
-            labels={{
-              email: t('invite.email'),
-              role: t('invite.role'),
-              user: t('roles.client_user'),
-              admin: t('roles.client_admin'),
-              submit: t('invite.submit'),
-            }}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <h2 className="text-lg font-semibold">{t('members.title')}</h2>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3" data-testid="org-members">
-          <form method="get" role="search" className="flex flex-col gap-2 tablet:flex-row tablet:items-end">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Label htmlFor="field-member-q">{t('members.search')}</Label>
-              <Input id="field-member-q" name="mq" type="search" maxLength={100} defaultValue={memberQuery} />
+      <div className="grid grid-cols-1 items-start gap-6 laptop:grid-cols-[minmax(0,1fr)_var(--spacing-home-side)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Card className="overflow-hidden" data-testid="org-members">
+            <div className="flex flex-col gap-3 p-4 tablet:flex-row tablet:items-center">
+              <h2 className="flex-1 text-lg font-semibold">{t('members.title')}</h2>
+              <form method="get" role="search" className="flex gap-2">
+                <label htmlFor="field-member-q" className="sr-only">
+                  {t('members.search')}
+                </label>
+                <Input id="field-member-q" name="mq" type="search" maxLength={100} defaultValue={memberQuery} placeholder={t('members.search')} className="min-w-0 flex-1 tablet:w-56" />
+                <Button type="submit" variant="secondary">
+                  {t('members.searchSubmit')}
+                </Button>
+              </form>
             </div>
-            <Button type="submit" variant="secondary">
-              {t('members.searchSubmit')}
-            </Button>
-          </form>
-          {members.length === 0 && <p className="text-secondary-foreground">{t(memberQuery ? 'members.empty' : 'members.none')}</p>}
-          <table role="table" className="block w-full tablet:table" hidden={members.length === 0}>
-            <thead className="max-tablet:sr-only">
-              <tr role="row">
-                <th role="columnheader" scope="col" className={headClass}>{t('members.name')}</th>
-                <th role="columnheader" scope="col" className={headClass}>{t('members.role')}</th>
-                <th role="columnheader" scope="col" className={headClass}>{t('members.state')}</th>
-                <th role="columnheader" scope="col" className={headClass}>
-                  <span className="sr-only">{t('members.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="block tablet:table-row-group">
-              {members.map((member) => (
-                <tr role="row" key={member.userId} className={rowClass}>
-                  <Cell label={t('members.name')} className="font-medium">
-                    {member.name}
-                    {member.isSelf && <span className="ms-2 text-sm font-normal text-secondary-foreground">{t('members.self')}</span>}
-                  </Cell>
-                  <Cell label={t('members.role')}>{t(`roles.${member.role}`)}</Cell>
-                  <Cell label={t('members.state')}>{t(`members.${member.state}`)}</Cell>
-                  <td role="cell" className="pt-1 tablet:px-3 tablet:py-2 tablet:text-end">
-                    {!member.isSelf && member.state === 'active' && (
-                      // Отключение просит подтверждения: кнопка открывает его на этой же странице.
-                      <form method="get">
-                        <input type="hidden" name="confirm" value={member.userId} />
-                        <Button type="submit" variant="secondary">
-                          {t('members.disable')}
-                        </Button>
-                      </form>
-                    )}
-                    {!member.isSelf && member.state === 'passive' && (
-                      <form action={setMemberStateAction}>
-                        <input type="hidden" name="userId" value={member.userId} />
-                        <input type="hidden" name="state" value="active" />
-                        <Button type="submit" variant="secondary">
-                          {t('members.enable')}
-                        </Button>
-                      </form>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {(membersNext || memberAfter) && (
-            <div className="flex flex-wrap gap-4">
-              {memberAfter && (
-                <Link href={memberQuery ? `/org?mq=${encodeURIComponent(memberQuery)}` : '/org'} className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
-                  {t('members.first')}
-                </Link>
-              )}
-              {membersNext && (
-                <Link
-                  href={`/org?${new URLSearchParams({ ...(memberQuery ? { mq: memberQuery } : {}), after: membersNext }).toString()}`}
-                  className="inline-flex min-h-11 items-center text-link underline underline-offset-2"
-                  data-testid="members-next"
-                >
-                  {t('members.next')}
-                </Link>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <h2 className="text-lg font-semibold">{t('invitations.title')}</h2>
-        </CardHeader>
-        <CardContent>
-          {invitations.length === 0 ? (
-            <p className="text-secondary-foreground">{t('invitations.empty')}</p>
-          ) : (
-            <table role="table" className="block w-full tablet:table">
-              <thead className="max-tablet:sr-only">
+            {members.length === 0 && <p className="border-t border-border p-4 text-secondary-foreground">{t(memberQuery ? 'members.empty' : 'members.none')}</p>}
+            <table role="table" className="block w-full tablet:table" hidden={members.length === 0}>
+              <thead className="sr-only">
                 <tr role="row">
-                  <th role="columnheader" scope="col" className={headClass}>{t('invitations.email')}</th>
-                  <th role="columnheader" scope="col" className={headClass}>{t('invitations.role')}</th>
-                  <th role="columnheader" scope="col" className={headClass}>{t('invitations.expires')}</th>
-                  <th role="columnheader" scope="col" className={headClass}>{t('invitations.status')}</th>
-                  <th role="columnheader" scope="col" className={headClass}>
-                    <span className="sr-only">{t('members.actions')}</span>
-                  </th>
+                  <th role="columnheader" scope="col">{t('members.name')}</th>
+                  <th role="columnheader" scope="col">{t('members.state')}</th>
+                  <th role="columnheader" scope="col">{t('members.actions')}</th>
                 </tr>
               </thead>
               <tbody className="block tablet:table-row-group">
-                {invitations.map((invitation) => (
-                  <tr role="row" key={invitation.invitationId} className={rowClass}>
-                    <Cell label={t('invitations.email')} className="font-medium wrap-anywhere">
-                      {invitation.email}
-                    </Cell>
-                    <Cell label={t('invitations.role')}>{t(`roles.${invitation.role}`)}</Cell>
-                    <Cell label={t('invitations.expires')}>{d.date(invitation.expiresOn)}</Cell>
-                    <Cell label={t('invitations.status')}>{t(`invitations.${invitation.status}`)}</Cell>
-                    <td role="cell" className="pt-1 tablet:px-3 tablet:py-2 tablet:text-end">
-                      {invitation.status === 'pending' && (
-                        <form action={revokeInvitationAction}>
-                          <input type="hidden" name="invitationId" value={invitation.invitationId} />
+                {members.map((member) => (
+                  <tr role="row" key={member.userId} className={rowClass}>
+                    <td role="cell" className="tablet:py-2 tablet:ps-4">
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span aria-hidden className="inline-flex size-section-icon shrink-0 items-center justify-center rounded-chip bg-selected text-sm font-semibold text-selected-foreground">
+                          {initials(member.name)}
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="font-semibold wrap-anywhere">{member.name}</span>
+                          <span className="text-sm text-secondary-foreground">
+                            {t(`roles.${member.role}`)}
+                            {member.isSelf && ` · ${t('members.self')}`}
+                          </span>
+                        </span>
+                      </span>
+                    </td>
+                    <td role="cell" className="ps-12 tablet:px-3 tablet:py-2">
+                      <StatusLabel tone={member.state === 'active' ? 'green' : 'gray'}>{t(`members.${member.state}`)}</StatusLabel>
+                    </td>
+                    <td role="cell" className="ps-12 pt-1 tablet:px-4 tablet:py-2 tablet:text-end">
+                      {!member.isSelf && member.state === 'active' && (
+                        // Отключение просит подтверждения: кнопка открывает его на этой же странице.
+                        <form method="get">
+                          <input type="hidden" name="confirm" value={member.userId} />
                           <Button type="submit" variant="secondary">
-                            {t('invitations.revoke')}
+                            {t('members.disable')}
+                          </Button>
+                        </form>
+                      )}
+                      {!member.isSelf && member.state === 'passive' && (
+                        <form action={setMemberStateAction}>
+                          <input type="hidden" name="userId" value={member.userId} />
+                          <input type="hidden" name="state" value="active" />
+                          <Button type="submit" variant="secondary">
+                            {t('members.enable')}
                           </Button>
                         </form>
                       )}
@@ -252,9 +191,93 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
                 ))}
               </tbody>
             </table>
-          )}
-        </CardContent>
-      </Card>
-    </>
+            {membersPaging}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <h2 className="p-4 text-lg font-semibold">{t('invitations.title')}</h2>
+            {invitations.length === 0 ? (
+              <p className="border-t border-border p-4 text-secondary-foreground">{t('invitations.empty')}</p>
+            ) : (
+              <table role="table" className="block w-full tablet:table">
+                <thead className="sr-only">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">{t('invitations.email')}</th>
+                    <th role="columnheader" scope="col">{t('invitations.role')}</th>
+                    <th role="columnheader" scope="col">{t('invitations.expires')}</th>
+                    <th role="columnheader" scope="col">{t('invitations.status')}</th>
+                    <th role="columnheader" scope="col">{t('members.actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="block tablet:table-row-group">
+                  {invitations.map((invitation) => (
+                    <tr role="row" key={invitation.invitationId} className={rowClass}>
+                      <Cell label={t('invitations.email')} className="font-medium wrap-anywhere tablet:ps-4">
+                        {invitation.email}
+                      </Cell>
+                      <Cell label={t('invitations.role')} className="text-secondary-foreground">{t(`roles.${invitation.role}`)}</Cell>
+                      <Cell label={t('invitations.expires')} className="whitespace-nowrap text-secondary-foreground">{d.date(invitation.expiresOn)}</Cell>
+                      <Cell label={t('invitations.status')}>
+                        <StatusLabel tone={INVITATION_TONE[invitation.status]}>{t(`invitations.${invitation.status}`)}</StatusLabel>
+                      </Cell>
+                      <td role="cell" className="pt-1 tablet:px-4 tablet:py-2 tablet:text-end">
+                        {invitation.status === 'pending' && (
+                          <form action={revokeInvitationAction}>
+                            <input type="hidden" name="invitationId" value={invitation.invitationId} />
+                            <Button type="submit" variant="secondary">
+                              {t('invitations.revoke')}
+                            </Button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+        </div>
+
+        <aside className="flex min-w-0 flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <h2 className="text-lg font-semibold">{t('invite.title')}</h2>
+            </CardHeader>
+            <CardContent>
+              <InviteForm
+                labels={{
+                  email: t('invite.email'),
+                  role: t('invite.role'),
+                  user: t('roles.client_user'),
+                  admin: t('roles.client_admin'),
+                  submit: t('invite.submit'),
+                }}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Сводка по обращениям организации (ТЗ 5.1; волна 7, T8): числа по статусам, только своя организация. */}
+          <Card data-testid="org-summary">
+            <CardHeader>
+              <h2 className="text-lg font-semibold">{t('summary.title')}</h2>
+              <p className="text-secondary-foreground">{t('summary.total', { total: summary.total, open: summary.open })}</p>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <dl className="grid grid-cols-2 gap-3">
+                {(Object.keys(summary.byStatus) as (keyof typeof summary.byStatus)[]).map((status) => (
+                  <div key={status} className="flex flex-col gap-1 rounded-card border border-border p-3" data-status={status}>
+                    <dt className="text-sm text-secondary-foreground">{ts(status)}</dt>
+                    <dd className="text-figure font-semibold tabular-nums">{format.number(summary.byStatus[status])}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Link href="/tickets?scope=org" className="self-start font-semibold text-link underline-offset-2 hover:underline">
+                {t('summary.open')}
+              </Link>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
+    </div>
   );
 }

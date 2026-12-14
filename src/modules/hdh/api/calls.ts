@@ -146,10 +146,13 @@ export type CallRowView = {
 };
 
 /** Раздел "Звонки" (план C6, решение 9): за 30 дней, отборы "пропущенные", "не разобраны", "мои". */
+/** Звонков на странице раздела "Звонки": по нему страница считает строку "Показано" (план U2, шаг U2-12а). */
+export const CALLS_PAGE_SIZE = 50;
+
 export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ rows: CallRowView[]; hasMore: boolean }> {
   const actor = requireLine(ctx);
   const data = parse(z.object({ filter: z.enum(['all', 'missed', 'unbound', 'mine']).default('all'), page: z.coerce.number().int().min(1).max(100).default(1) }).strict(), input);
-  const size = 50;
+  const size = CALLS_PAGE_SIZE;
   const rows = await listCallsOf(actor, { filter: data.filter, days: CALLS_LIST_DAYS, page: data.page, size: size + 1 });
   const page = rows.slice(0, size);
   const numbers = await ticketNumbers(actor, [...new Set(page.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))]);

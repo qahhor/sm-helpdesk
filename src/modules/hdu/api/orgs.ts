@@ -127,7 +127,8 @@ export async function switchOrganization(session: SessionData, orgId: unknown): 
 
 export type { OrgRow };
 
-const ORG_PAGE_SIZE = 50;
+/** Организаций на странице списка: по нему страница считает строку "Показано" (план U2, шаг U2-12а). */
+export const ORG_PAGE_SIZE = 50;
 const searchInput = z.object({
   query: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).max(10_000).optional(),

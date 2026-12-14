@@ -8,13 +8,27 @@ import { cn } from '@/ui/cn';
 // TableFrame даёт рамку карточки и горизонтальную прокрутку: широкая таблица прокручивается внутри, а не страница.
 // Набор заменяет ручные <table className="w-full text-sm"> по шагам U1-4 и далее.
 
-/** Рамка таблицы с прокруткой. Область прокрутки доступна с клавиатуры, поэтому у неё есть подпись. */
-export function TableFrame({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+/**
+ * Рамка таблицы с прокруткой. Область прокрутки доступна с клавиатуры, поэтому у неё есть подпись. footer: подвал
+ * списка (TableFooter, план U2, шаг U2-12а): стоит в той же рамке под таблицей и не прокручивается вместе с ней.
+ */
+export function TableFrame({ label, className, footer, children }: { label: string; className?: string; footer?: ReactNode; children: ReactNode }) {
+  // Прокручиваемая область получает фокус, чтобы её можно было листать клавишами (WCAG 2.1.1). relative: скрытые
+  // подписи (sr-only, absolute) остаются внутри прокрутки и не раздвигают страницу (план TQ1, задача Г; решение 0390).
+  const scroll = 'relative overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  if (!footer) {
+    return (
+      <div role="region" aria-label={label} tabIndex={0} data-table-frame="" className={cn(scroll, 'rounded-card border border-border bg-card', className)}>
+        {children}
+      </div>
+    );
+  }
   return (
-    // Прокручиваемая область получает фокус, чтобы её можно было листать клавишами (WCAG 2.1.1). relative: скрытые
-    // подписи (sr-only, absolute) остаются внутри прокрутки и не раздвигают страницу (план TQ1, задача Г; решение 0390).
-    <div role="region" aria-label={label} tabIndex={0} className={cn('relative overflow-x-auto rounded-card border border-border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
-      {children}
+    <div data-table-frame="" className={cn('min-w-0 overflow-hidden rounded-card border border-border bg-card', className)}>
+      <div role="region" aria-label={label} tabIndex={0} className={scroll}>
+        {children}
+      </div>
+      {footer}
     </div>
   );
 }

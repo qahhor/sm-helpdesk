@@ -274,7 +274,14 @@
     "loading": "Yuklanmoqda",
     "list": {
       "count": "{total} tadan {shown} tasi",
-      "resetFilters": "Filtrlarni tozalaş"
+      "resetFilters": "Filtrlarni tozalaş",
+      "shown": "{total} tadan {from}-{to} kõrsatilgan",
+      "shownRange": "{from}-{to} kõrsatilgan",
+      "keys": {
+        "rows": "qatorlar",
+        "open": "oçiş",
+        "select": "tanlaş"
+      }
     },
     "pagination": {
       "label": "Sahifalar",
@@ -738,6 +745,7 @@
     "org": {
       "switch": "Taşkilotni almaştiriş",
       "title": "Taşkilot",
+      "subtitle": "Taşkilot · siz administratorsiz",
       "roles": {
         "client_user": "Foydalanuvçi",
         "client_admin": "Administrator"
@@ -5249,7 +5257,10 @@
         "ticket_snooze": "Keyinga qoldiriş",
         "list_next": "Keyingi murojaat",
         "list_prev": "Oldingi murojaat",
-        "table_refresh": "Rõyxatni yangilaş"
+        "table_refresh": "Rõyxatni yangilaş",
+        "rows_next": "Rõyxatning keyingi qatori",
+        "rows_prev": "Rõyxatning oldingi qatori",
+        "rows_toggle": "Qatorni belgilaş"
       },
       "commands": {
         "take": "Õzimga oliş",

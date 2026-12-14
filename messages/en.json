@@ -274,7 +274,14 @@
     "loading": "Loading",
     "list": {
       "count": "{shown} of {total}",
-      "resetFilters": "Reset filters"
+      "resetFilters": "Reset filters",
+      "shown": "Showing {from}-{to} of {total}",
+      "shownRange": "Showing {from}-{to}",
+      "keys": {
+        "rows": "rows",
+        "open": "open",
+        "select": "select"
+      }
     },
     "pagination": {
       "label": "Pages",
@@ -738,6 +745,7 @@
     "org": {
       "switch": "Switch organization",
       "title": "Organization",
+      "subtitle": "Organization · you are an administrator",
       "roles": {
         "client_user": "User",
         "client_admin": "Administrator"
@@ -5249,7 +5257,10 @@
         "ticket_snooze": "Snooze",
         "list_next": "Next ticket",
         "list_prev": "Previous ticket",
-        "table_refresh": "Refresh list"
+        "table_refresh": "Refresh list",
+        "rows_next": "Next row in list",
+        "rows_prev": "Previous row in list",
+        "rows_toggle": "Select row"
       },
       "commands": {
         "take": "Take it",

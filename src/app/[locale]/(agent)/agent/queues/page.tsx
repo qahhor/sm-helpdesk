@@ -1,7 +1,7 @@
 import { Search as SearchIcon, X } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { type ReactNode, Suspense } from 'react';
+import { Suspense } from 'react';
 import { getDates } from '@/i18n/dates';
 import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
@@ -38,6 +38,7 @@ import { buttonVariants } from '@/ui/components/button';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
+import { FilterPill, PILL, PILL_OFF, PILL_ON, PILL_SELECT } from '@/ui/components/FilterPill';
 import { ListPage } from '@/ui/components/ListPage';
 import { ListToolbar } from '@/ui/components/ListToolbar';
 import { Pagination } from '@/ui/components/Pagination';
@@ -92,23 +93,6 @@ type Search = {
   open?: string;
   from?: string;
 };
-
-// Пилюля фильтра очереди (холст, метка М2): подпись скрыта или стоит внутри, выбранный фильтр подсвечен.
-const PILL = 'flex h-control-small items-center rounded-chip border text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
-const PILL_OFF = 'border-input bg-card text-secondary-foreground';
-const PILL_ON = 'border-transparent bg-selected text-selected-foreground';
-const PILL_SELECT = 'field-sizing-content h-full w-auto cursor-pointer border-0 bg-transparent ps-3 pe-2 text-sm font-semibold text-inherit focus-visible:border-0 focus-visible:ring-0';
-
-function FilterPill({ id, label, active, shownLabel = false, children }: { id: string; label: string; active: boolean; shownLabel?: boolean; children: ReactNode }) {
-  return (
-    <span className={cn(PILL, active ? PILL_ON : PILL_OFF)}>
-      <label htmlFor={id} className={shownLabel ? 'ps-3 text-secondary-foreground' : 'sr-only'}>
-        {label}
-      </label>
-      {children}
-    </span>
-  );
-}
 
 type Location = ReturnType<typeof readQueueLocation>;
 type List = Awaited<ReturnType<typeof listQueue>>;

@@ -100,7 +100,7 @@ export async function publishSolution(ctx: StaffContext, input: unknown): Promis
     result = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number, { lock: true });
       if (!article) return { outcome: { status: 'not_found' } as const, articleId: null };
-      if ((await levelTx(tx, article.spaceId)) < 4) throw new HdkError('forbidden');
+      if ((await levelTx(tx, article.spaceId)) < KB_LEVELS.publisher) throw new HdkError('forbidden');
       const base = { locale: data.locale, versionId: data.versionId, revision: data.revision, confirmFindings: data.confirmFindings, untrustedConfirmed: data.untrustedConfirmed, allowedDomains };
       if (data.mode === 'schedule') return { outcome: await scheduleTx(tx, article, { ...base, scheduledAt: data.scheduledAt! }), articleId: null };
       let revision = data.revision;
@@ -146,7 +146,7 @@ export async function cancelSchedule(ctx: StaffContext, input: unknown): Promise
   const outcome = await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
     if (!article) throw new HdkError('not_found');
-    if ((await levelTx(tx, article.spaceId)) < 4) throw new HdkError('forbidden');
+    if ((await levelTx(tx, article.spaceId)) < KB_LEVELS.publisher) throw new HdkError('forbidden');
     return cancelScheduleTx(tx, article, data);
   }).catch((error: unknown) => {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
@@ -166,7 +166,7 @@ export async function scheduleArchive(ctx: StaffContext, input: unknown): Promis
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
     if (!article || article.status !== 'active') throw new HdkError('not_found');
-    if ((await levelTx(tx, article.spaceId)) < 4) throw new HdkError('forbidden');
+    if ((await levelTx(tx, article.spaceId)) < KB_LEVELS.publisher) throw new HdkError('forbidden');
     const replacement = data.replacedBy ? await articleByNumberTx(tx, data.replacedBy) : null;
     if (data.replacedBy && (!replacement || replacement.articleId === article.articleId)) throw new HdkError('invalid_input');
     await scheduleArchiveTx(tx, article, { archiveAt: data.archiveAt, replacedById: replacement?.articleId ?? null, replacedByNumber: replacement?.number ?? null });
@@ -184,7 +184,7 @@ export async function closeFollowUp(ctx: StaffContext, input: unknown): Promise<
   const outcome = await withActor(ctx.actor, async (tx) => {
     const scope = await reviewScopeTx(tx, data.reviewId);
     if (!scope) return 'not_found' as const;
-    if ((await levelTx(tx, scope.spaceId)) < 3) throw new HdkError('forbidden');
+    if ((await levelTx(tx, scope.spaceId)) < KB_LEVELS.reviewer) throw new HdkError('forbidden');
     return closeFollowUpTx(tx, { reviewId: data.reviewId, userId });
   }).catch((error: unknown) => {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');

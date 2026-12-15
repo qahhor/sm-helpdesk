@@ -17,6 +17,7 @@ import { Select } from '@/ui/components/select';
 import { spaceName } from '../../kb/spaces/names';
 import { createSolutionAction } from '../actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.solutions.newTitle');
 
@@ -112,7 +113,7 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
               </span>
             </div>
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" name="internal" className="mt-1 size-4 accent-primary" />
+              <Checkbox name="internal" className="mt-0.5" />
               <span>
                 <span className="font-medium">{s('fields.internal')}</span>
                 <span className="block text-secondary-foreground">{s('fields.internalHint')}</span>

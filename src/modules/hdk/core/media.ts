@@ -4,6 +4,7 @@ import type { Tx } from '@/db/client';
 import { type FileMime, type FileScanStatus, type KbAudience, type MediaAlt, mediaQuarantineKey, type OcrFinding, type OcrStatus } from '../pref';
 import type { SolutionDoc } from '../doc-schema';
 import { kbMedia } from '../schema';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: медиатека (веха K1, задача 4; KB-41; решение 0204). Работает внутри withActor; права
 // проверяет слой api и ещё раз база (политики и триггеры 0150). Использования изображений в версиях статей пишет сама
@@ -140,7 +141,7 @@ export async function unusableMediaIdsTx(tx: Tx, articleId: string, ids: readonl
   const usable = await tx.execute<{ media_id: string }>(sql`
     select m.media_id from hdk_media m
      where m.media_id = any(${sql.param([...ids])}::uuid[])
-       and (app.kb_level(m.space_id) >= 1
+       and (app.kb_level(m.space_id) >= ${KB_LEVELS.reader}
             or exists (select 1 from hdk_media_usages u where u.media_id = m.media_id and u.article_id = ${articleId}::uuid))`);
   const known = new Set(usable.rows.map((row) => row.media_id.toLowerCase()));
   return ids.filter((id) => !known.has(id.toLowerCase()));

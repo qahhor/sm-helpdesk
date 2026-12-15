@@ -9,6 +9,7 @@ import { isHdkError } from '@/modules/hdk/api/errors';
 import { type SectionArticles, sectionArticles } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { Card } from '@/ui/components/card';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -83,7 +84,8 @@ export default async function KbSectionOrderPage({ params, searchParams }: { par
             {data.articles.map((article, index) => {
               const title = article.title || k('order.untitled');
               return (
-                <li key={article.articleId} data-article={article.number} className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card p-3">
+                <Card asChild key={article.articleId} className="flex flex-wrap items-center gap-2 p-3">
+                <li data-article={article.number}>
                   {/* На узком экране заголовок занимает строку, кнопки идут ниже одной группой (как у разделов). */}
                   <Link href={`/agent/solutions/${article.number}`} className="min-w-0 flex-1 break-words font-medium text-link underline-offset-2 hover:underline max-tablet:basis-full">
                     {title}
@@ -104,6 +106,7 @@ export default async function KbSectionOrderPage({ params, searchParams }: { par
                     </SubmitButton>
                   </form>
                 </li>
+                </Card>
               );
             })}
           </ol>

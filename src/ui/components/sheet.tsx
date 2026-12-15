@@ -15,10 +15,10 @@ export const SheetClose = Primitive.Close;
 export function SheetContent({ className, children, closeLabel, ...props }: ComponentProps<typeof Primitive.Content> & { closeLabel: string }) {
   return (
     <Primitive.Portal>
-      <Primitive.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
+      <Primitive.Overlay className="fixed inset-0 z-overlay bg-foreground/40" />
       <Primitive.Content
         className={cn(
-          'fixed inset-x-0 bottom-0 z-50 flex max-h-sheet flex-col gap-4 overflow-y-auto rounded-t-card border-t border-border bg-card p-4 text-card-foreground outline-none',
+          'fixed inset-x-0 bottom-0 z-modal flex max-h-sheet flex-col gap-4 overflow-y-auto rounded-t-card border-t border-border bg-card p-4 text-card-foreground outline-none',
           className,
         )}
         {...props}

@@ -49,11 +49,11 @@ export async function ClientShell({
     <div data-zone="client" className="flex min-h-dvh flex-col bg-background text-base text-foreground">
       <a
         href="#main"
-        className="sr-only z-50 rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2"
+        className="sr-only z-skip-link rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2"
       >
         {t('common.skipToContent')}
       </a>
-      <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-2 bg-header px-4 text-header-foreground">
+      <header className="sticky top-0 z-header flex h-header shrink-0 items-center gap-2 bg-header px-4 text-header-foreground">
         <Link href="/" className="inline-flex min-h-11 min-w-11 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {/* С организацией в шапке на телефоне не хватает места: название продукта читает программа экранного доступа. */}
           <Logo onDark live withProductName hideProductNameOnPhone={Boolean(org)} />

@@ -7,7 +7,7 @@ import { withActor } from '@/db/with-actor';
 import { getStorage, writeAudit } from '@/modules/hdc/api';
 import { resolveExportReader } from '@/modules/hdu/api/export-reader';
 import { fileKey, formats } from '../core/export-file-info';
-import { exportSource, type ExportTarget, readExportImage } from '../core/export-source';
+import { exportSource, type ExportTarget, readExportImage } from './export-source';
 import { isHdkError } from '../error';
 import { prepareTransferFile } from '../transfer/export-file';
 import { renderExportPdf } from './export-pdf';

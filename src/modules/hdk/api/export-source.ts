@@ -1,4 +1,6 @@
 import 'server-only';
+// Модуль hdk, слой api: источник выгрузки статьи и раздела (перенесён из core, HDK1 К9: транзакции читателя и системы
+// открываются здесь, в слое api).
 import { createHash } from 'node:crypto';
 import { inArray } from 'drizzle-orm';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
@@ -12,7 +14,7 @@ import { kbMedia } from '../schema';
 import { parseSolutionRef } from '../slug';
 import type { TransferExportDocument } from '../transfer/model';
 import { absoluteUrl, helpArticlePath, publicArticlePath } from '../urls';
-import { exportCopiesTx, readerLinkTargetsTx } from './reader';
+import { exportCopiesTx, readerLinkTargetsTx } from '../core/reader';
 
 export type ExportReader = ClientActor | StaffActor;
 export type ExportTarget = { target: 'section' | 'article'; targetNumber: number; locale: Locale };

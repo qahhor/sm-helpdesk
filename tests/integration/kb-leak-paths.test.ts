@@ -186,7 +186,7 @@ test('every read function of the public and help api has a row in the registry',
 // HDK1 К1: точки входа клиента, виджета и встраивания в модулях api, которые читают опубликованную копию.
 const API_DIR = fileURLToPath(new URL('../../src/modules/hdk/api/', import.meta.url));
 // Модуль читает копию сам (таблица hdk_published, kbPublished) или через чтение ядра для читателя.
-const READS_PUBLISHED = /kbPublished|hdk_published|from '\.\.\/core\/(reader|search|release-reader|article-links|answers|reader-pages|export-source|word-search)'/;
+const READS_PUBLISHED = /kbPublished|hdk_published|from '\.\.\/core\/(reader|search|release-reader|article-links|answers|word-search)'/;
 // Параметр функции говорит, что её вызывают для клиента или посетителя: контекст или актор клиента, читатель ответа,
 // актор public, запрос маршрута (виджет и встраивание читают актора из токена в запросе).
 const READER_PARAM = /\b(ClientContext|ClientActor|PublicActor|AnswerReader|Client|Actor)\b|\bRequest\b/;

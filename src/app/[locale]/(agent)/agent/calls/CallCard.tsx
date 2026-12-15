@@ -92,7 +92,7 @@ function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCa
     <section
       aria-label={labels.region}
       data-call-card={card.status}
-      className="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-h-sheet max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-border bg-card p-4 text-card-foreground shadow-card tablet:inset-x-auto tablet:end-4"
+      className="fixed inset-x-4 bottom-4 z-floating mx-auto flex max-h-sheet max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-border bg-card p-4 text-card-foreground shadow-card tablet:inset-x-auto tablet:end-4"
     >
       {/* Объявление для программ экранного доступа: один раз на звонок, фокус не переносится. */}
       <p role="status" className="sr-only">

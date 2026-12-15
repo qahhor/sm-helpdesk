@@ -2,12 +2,12 @@ import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { enqueue, problemResponse, type StaffContext, sweepPendingScans } from '@/modules/hdc/api';
+import { enqueue, getStorage, problemResponse, type StaffContext, sweepPendingScans } from '@/modules/hdc/api';
 import { articleByNumberTx } from '../core/editor';
-import { pendingFiles, rejectStuckFiles, removeReplacedMedia } from '../core/files';
+import { pendingFilesTx, rejectStuckFilesTx, removeReplacedMediaTx } from '../core/files';
 import { mediaByIdTx } from '../core/media';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, type FileScanStatus, MEDIA_REPLACED_TTL_MS, mediaQuarantineKey } from '../pref';
+import { ARTICLE_NUMBER_MAX, type FileScanStatus, MEDIA_REPLACED_TTL_MS, mediaQuarantineKey, ownMediaKeys } from '../pref';
 import { completeMedia, mediaStatus, presignMedia, scanMedia, streamMediaResponse } from './media';
 
 // Модуль hdk, слой api: изображения решения в редакторе (UX-W-03; план M5, решения 13 и 16). С вехи K1 (задача 4,
@@ -97,8 +97,8 @@ export async function sweepSolutionFiles(actor: SystemActor, now: Date = new Dat
   return sweepPendingScans(
     {
       name: 'kb',
-      rejectStuck: (before, limit) => rejectStuckFiles(actor, before, limit),
-      listPending: (before, limit) => pendingFiles(actor, before, limit),
+      rejectStuck: (before, limit) => withActor(actor, (tx) => rejectStuckFilesTx(tx, before, limit)),
+      listPending: (before, limit) => withActor(actor, (tx) => pendingFilesTx(tx, before, limit)),
       quarantineKey: mediaQuarantineKey,
       enqueue: (fileId) => enqueue('kb.scan', { fileId }),
     },
@@ -112,5 +112,8 @@ export async function sweepSolutionFiles(actor: SystemActor, now: Date = new Dat
  */
 export async function sweepReplacedMedia(actor: SystemActor, now: Date = new Date()): Promise<number> {
   if (actor.type !== 'system') throw new HdkError('forbidden');
-  return removeReplacedMedia(actor, new Date(now.getTime() - MEDIA_REPLACED_TTL_MS), 100);
+  const removed = await withActor(actor, (tx) => removeReplacedMediaTx(tx, new Date(now.getTime() - MEDIA_REPLACED_TTL_MS), 100));
+  // Строка ушла первой: файл без строки никто не отдаст, а сбой удаления файла не возвращает строку.
+  for (const row of removed) for (const key of ownMediaKeys(row.mediaId, row.storageKey)) await getStorage().remove(key);
+  return removed.length;
 }

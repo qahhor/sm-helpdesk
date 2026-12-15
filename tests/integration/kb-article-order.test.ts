@@ -5,7 +5,7 @@ import { saveSolutionMeta } from '@/modules/hdk/api/editor';
 import { publicArticlePage, publicSection } from '@/modules/hdk/api/public';
 import { clientHelpArticle, clientHelpSection } from '@/modules/hdk/api/reader';
 import { moveArticle, saveSection, sectionArticles } from '@/modules/hdk/api/spaces';
-import { exportSource } from '@/modules/hdk/core/export-source';
+import { exportSource } from '@/modules/hdk/api/export-source';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { staffCtx } from './helpers/auth';

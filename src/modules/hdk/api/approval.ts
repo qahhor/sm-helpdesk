@@ -25,7 +25,7 @@ import { followUpCandidatesTx } from '../core/publish-modes';
 import { levelTx } from '../core/spaces';
 import { BLOCK_ID } from '../doc-rules';
 import { HdkError } from '../error';
-import { APPROVAL_STEPS_MAX, ARTICLE_NUMBER_MAX, REVIEW_COMMENT_MAX, REVISION_MAX, type VersionState } from '../pref';
+import { APPROVAL_STEPS_MAX, ARTICLE_NUMBER_MAX, KB_LEVELS, REVIEW_COMMENT_MAX, REVISION_MAX, type VersionState } from '../pref';
 import { readAllowedDomains } from './publish';
 
 // Модуль hdk, слой api: согласование версии (веха K2, задача 2; ТЗ 18.7, KB-20, KB-43, UX-W-14; решения 4-8 плана K2).
@@ -103,7 +103,7 @@ export async function decideReview(ctx: StaffContext, input: unknown): Promise<{
   const outcome = await run(ctx, async (tx) => {
     const scope = await reviewScopeTx(tx, data.reviewId);
     if (!scope) throw new HdkError('not_found');
-    if ((await levelTx(tx, scope.spaceId)) < 3) throw new HdkError('forbidden');
+    if ((await levelTx(tx, scope.spaceId)) < KB_LEVELS.reviewer) throw new HdkError('forbidden');
     return decideTx(tx, { ...data, userId: ctx.actor.userId });
   });
   if (outcome.status === 'not_found') throw new HdkError('not_found');

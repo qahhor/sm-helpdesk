@@ -6,6 +6,7 @@ import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
@@ -18,7 +19,7 @@ import { blockUnsaved } from '../../blocks/[id]/block-draft-state';
 
 const SolutionEditor = dynamic(() => import('@/ui/doc/editor/SolutionEditor').then((m) => m.SolutionEditor), {
   ssr: false,
-  loading: () => <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />,
+  loading: () => <Card className="min-h-row" aria-busy="true" />,
 });
 
 export type TemplateFormLabels = {

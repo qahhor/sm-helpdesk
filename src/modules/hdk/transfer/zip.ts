@@ -1,4 +1,5 @@
 import { crc32, inflateRawSync } from 'node:zlib';
+import { TransferError } from './errors';
 
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
@@ -9,7 +10,7 @@ const MAX_TOTAL = 128 * 1024 * 1024;
 const MAX_ENTRY = 5 * 1024 * 1024;
 
 function check(condition: unknown): asserts condition {
-  if (!condition) throw new Error('invalid_or_oversize_zip');
+  if (!condition) throw new TransferError('zip_invalid');
 }
 
 type Entry = { name: string; offset: number; compressed: number; size: number; checksum: number; method: number; flags: number };

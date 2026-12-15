@@ -1,16 +1,19 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
-import { saveTemplateAction, type TemplateField, type TemplateFormState, type TemplateValues } from './actions';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
+import { saveTemplateAction, type TemplateField, type TemplateFormState } from './actions';
+import { type TemplateValues, templateUnsaved, templateValuesOf } from './template-values';
 
 // Поля формы шаблона ответа (FR-AG-06; план HDR1, части А и Б). Ошибка сохранения не стирает введённое: действие
 // возвращает значения, форма открывается с ними заново, поле с ошибкой отмечено и ссылается на её текст.
+// Закрытие вкладки с несохранённой правкой спрашивает браузер (HDK1 часть Е), как в шаблоне статьи agent/kb/templates.
 
 export type TemplateFormLabels = {
   shortcut: string;
@@ -45,11 +48,19 @@ export function TemplateFields({
 }) {
   const [state, action] = useActionState<TemplateFormState, FormData>(saveTemplateAction, {});
   const values = state.values ?? defaults;
+  // Поля как сейчас в форме: правка сверяется с сохранённым шаблоном, после ошибки введённое остаётся несохранённым.
+  const [current, setCurrent] = useState<TemplateValues | null>(null);
+  useUnsavedGuard(templateUnsaved(current, defaults));
   const errorId = `tpl-${id}-error`;
   const invalid = (field: TemplateField) => (state.fields?.includes(field) ? { 'aria-invalid': true as const, 'aria-describedby': errorId } : {});
   return (
     // Ключ по ответу сервера: после ошибки поля показывают введённые значения.
-    <form key={JSON.stringify(state.values ?? null)} action={action} className="flex flex-col gap-3">
+    <form
+      key={JSON.stringify(state.values ?? null)}
+      action={action}
+      onChange={(event) => setCurrent(templateValuesOf(new FormData(event.currentTarget)))}
+      className="flex flex-col gap-3"
+    >
       {templateId && <input type="hidden" name="templateId" value={templateId} />}
       {state.error && (
         <Alert tone="danger">

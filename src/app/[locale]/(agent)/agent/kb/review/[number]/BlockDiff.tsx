@@ -8,6 +8,7 @@ import { InlineForm } from '../../_flow/InlineForm';
 import { addCommentAction } from '../actions';
 import { CommentThread } from './CommentThread';
 import { SectionTitle } from '@/ui/components/typography';
+import { KB_LEVELS } from '@/modules/hdk/api/constants';
 
 // "БЫЛО" и "СТАЛО" страницы рецензии (веха K2, задача 7; ТЗ 18.9 строки 4562-4580, UX-W-14; решение 0214). Сравнение
 // по блокам верхнего уровня и их attrs.id (changedBlockIds этапа 1, модуль hdk); каждый блок рисует общий компонент
@@ -20,7 +21,7 @@ export async function BlockDiff({ data, names, userId, imagePath }: { data: Revi
   const labels: DocViewLabels = { warning: s('view.warning'), info: s('view.info'), step: (n) => s('view.step', { n }) };
   const imageSrc = (fileId: string) => `${imagePath}/${fileId}`;
   const changed = new Set(data.changedBlockIds);
-  const canReply = data.level >= 2;
+  const canReply = data.level >= KB_LEVELS.author;
   const canResolve = (authorId: string | null) => data.isAuthor || authorId === userId;
   const lang = data.locale;
   return (

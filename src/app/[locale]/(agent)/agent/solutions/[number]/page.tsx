@@ -67,6 +67,7 @@ import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -768,7 +769,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             <p className="text-sm text-secondary-foreground">{s('archive.hint')}</p>
             {/* Снятие с портала необратимо для клиентов до новой публикации: отдельная отметка, браузер не отправит форму без неё. */}
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
+              <Checkbox name="confirm" required />
               {s('archive.confirm')}
             </label>
             <SubmitButton variant="danger" size="small">

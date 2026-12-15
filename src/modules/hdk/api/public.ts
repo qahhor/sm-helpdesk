@@ -19,7 +19,7 @@ import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
 import { mediaByIdTx } from '../core/media';
 import { homeTx, publicPopularIdsTx, publicPopularTx, type ReaderArticle, readerAddressByIdTx, readerHasFileTx, type ReaderHome, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
-import { type ReaderZone, resolveArticle, resolveSection } from '../core/reader-pages';
+import { type ReaderZone, resolveArticle, resolveSection } from './reader-pages';
 import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
@@ -284,7 +284,7 @@ export type ReaderMoved = { kind: 'moved'; to: string };
 
 /**
  * Система читает только то, чего посетитель не видит и что не является текстом статьи (общие ограничения плана K3):
- * строку перенаправления и файл после проверки видимой копии. Признак архивной статьи читает core/reader-pages.ts.
+ * строку перенаправления и файл после проверки видимой копии. Признак архивной статьи читает api/reader-pages.ts.
  * Порядок "Популярного" главной (план KB1, решение 7): только идентификаторы статей с копией для всех.
  */
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.public' };

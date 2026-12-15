@@ -5,6 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { LOCALES } from '@/i18n/locales';
 import { type ArticleStatus, type ArticleType, KB_LIST_LIMIT, type TranslationListKind, type TranslationStatus } from '../pref';
 import { type FlowListColumns, flowListColumns, flowListSelectSql, type FlowListSqlRow, needsVerificationSql } from './flow-list';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: список статей базы знаний /agent/kb внутри withActor (веха K1, задача 9; ТЗ 18.9 "Список
 // статей"; решение 18 плана K1). Какие статьи видны, решают политики hdk_articles (уровень 1 в пространстве статьи):
@@ -135,7 +136,7 @@ export async function translationWorkTx(tx: Tx, filters: TranslationWorkFilters)
   const where = [sql`a.status = 'active'`, sql`l.locale <> a.original_locale`];
   if (filters.locale) where.push(sql`l.locale = ${filters.locale}`);
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
-  if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid and app.kb_level(a.space_id) >= 2`);
+  if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid and app.kb_level(a.space_id) >= ${KB_LEVELS.author}`);
   const kinds = filters.kinds.map((kind) =>
     kind === 'missing'
       ? sql`t.published_version_id is null`

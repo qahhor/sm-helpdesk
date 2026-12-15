@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { env } from '@/env';
-import { exportSource } from '@/modules/hdk/core/export-source';
+import { exportSource } from '@/modules/hdk/api/export-source';
 import { serializeTransferMarkdown } from '@/modules/hdk/transfer/markdown';
 import { publicArticlePath } from '@/modules/hdk/urls';
 import { article, docWith, readerStaff, slugOf } from './helpers/kb-reader';

@@ -150,7 +150,7 @@ export function SectionsMenu({
       {(failed || pending !== null) && (
         <span
           role="status"
-          className={failed ? 'absolute start-0 top-full z-50 mt-2 w-max max-w-xs rounded-control border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-card' : 'sr-only'}
+          className={failed ? 'absolute start-0 top-full z-popover mt-2 w-max max-w-xs rounded-control border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-card' : 'sr-only'}
         >
           {failed ? failedLabel : loadingLabel}
         </span>

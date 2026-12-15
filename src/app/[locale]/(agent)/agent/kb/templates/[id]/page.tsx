@@ -17,6 +17,7 @@ import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { deleteTemplateAction } from '../actions';
 import { TemplateForm } from './TemplateForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
@@ -125,7 +126,7 @@ export default async function KbTemplatePage({ params, searchParams }: { params:
             <form action={deleteTemplateAction} className="flex flex-wrap items-center gap-3" data-testid="template-delete">
               <input type="hidden" name="templateId" value={template.templateId} />
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
+                <Checkbox name="confirm" required />
                 {m('edit.deleteConfirm')}
               </label>
               <SubmitButton variant="danger" size="small">

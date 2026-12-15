@@ -3,12 +3,12 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { consumeRateLimit, contentDisposition, enqueue, getStorage, problemResponse, rateKey, type StaffContext, StorageObjectMissingError, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, contentDisposition, enqueue, getStorage, problemResponse, rateKey, scanQuarantinedImage, type StaffContext, StorageObjectMissingError, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { articleByNumberTx } from '../core/editor';
-import { scanFile } from '../core/files';
+import { cleanImageSize, finishScanTx } from '../core/files';
 import { createMediaTx, deleteMediaTx, duplicateMediaTx, listMediaTx, markReplacedTx, mediaByIdTx, type MediaRow, updateMediaMetaTx } from '../core/media';
-import { recognizeMedia } from '../core/ocr';
+import { recognizeStored, saveOcrTx } from '../core/ocr';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { stripInvisible } from '../doc-rules';
 import { HdkError } from '../error';
@@ -24,6 +24,7 @@ import {
   MEDIA_STORED_PREFIXES,
   type MediaAlt,
   mediaQuarantineKey,
+  mediaStorageKey,
   ownMediaKeys,
   type OcrFinding,
   type OcrStatus,
@@ -358,6 +359,23 @@ export async function staffMediaFileResponse(ctx: StaffContext | null, input: { 
   return streamMediaResponse(row);
 }
 
+/**
+ * Проверка изображения медиатеки (задача kb.scan). Антивирус не ответил: исключение, файл остаётся pending, задача
+ * повторится. Тип по содержимому, антивирус и перенос делает общая проверка изображений модуля hdc (та же у
+ * изображений идей). Повтор по проверенному файлу только убирает карантин.
+ */
+async function scanFile(actor: SystemActor, mediaId: string): Promise<FileScanStatus | null> {
+  const row = await withActor(actor, (tx) => mediaByIdTx(tx, mediaId));
+  if (!row) return null;
+  if (row.scanStatus !== 'pending') {
+    await getStorage().remove(mediaQuarantineKey(row.mediaId));
+    return row.scanStatus;
+  }
+  const result = await scanQuarantinedImage({ quarantineKey: mediaQuarantineKey(row.mediaId), targetKey: mediaStorageKey(row.mediaId), mime: row.mime, size: row.size });
+  const size = await cleanImageSize(row, result);
+  return withActor(actor, (tx) => finishScanTx(tx, row, result, size));
+}
+
 /** Задача kb.scan фонового процесса; после "чист" ставится поиск персональных данных (kb.ocr). null: строки нет. */
 export async function scanMedia(actor: SystemActor, id: string): Promise<FileScanStatus | null> {
   const status = await scanFile(actor, id);
@@ -368,5 +386,10 @@ export async function scanMedia(actor: SystemActor, id: string): Promise<FileSca
 /** Задача kb.ocr фонового процесса (только система). */
 export async function recognizeMediaJob(actor: SystemActor, id: string): Promise<OcrStatus | null> {
   if (actor.type !== 'system') throw new HdkError('forbidden');
-  return recognizeMedia(actor, id);
+  const row = await withActor(actor, (tx) => mediaByIdTx(tx, id));
+  if (!row) return null;
+  if (row.ocrStatus !== 'pending' || row.scanStatus !== 'clean') return row.ocrStatus;
+  const { status, findings } = await recognizeStored(row);
+  await withActor(actor, (tx) => saveOcrTx(tx, id, status, findings));
+  return status;
 }

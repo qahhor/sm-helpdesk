@@ -13,6 +13,7 @@ import { cn } from '@/ui/cn';
 import { ComparisonView } from './workspace/panels/LazyComparisonView';
 import type { VersionLabels } from './workspace/version-labels';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Панель готовности и находки проверки (план M5, задача 4; UX-W-07, FR-SOL-04). Пункты: заголовок, модуль, шаги,
 // проверка текста, отметка "Текст прочитан" для текста модели и справочный пункт "переводы актуальны". Находки
@@ -247,9 +248,8 @@ export function ReviewPanel({
             {review.untrusted.findings.map((finding) => (
               <li key={finding.fingerprint} data-kind={finding.kind} className="flex flex-col gap-1 text-sm">
                 <label className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1 size-4 accent-primary"
+                  <Checkbox
+                    className="mt-0.5"
                     checked={checked.has(finding.fingerprint)}
                     onChange={(event) =>
                       setChecked((prev) => {
@@ -317,14 +317,14 @@ export function ReviewPanel({
         <div className="flex flex-col gap-2">
           {readiness.needsConfirm && (
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 size-4 accent-primary" />
+              <Checkbox checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5" />
               <span>{labels.confirm}</span>
             </label>
           )}
           {urgentOffered && labels.urgent && (
             <div className="flex flex-col gap-2" data-testid="publish-urgent">
               <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" checked={urgent} onChange={(event) => setUrgent(event.target.checked)} className="mt-1 size-4 accent-primary" aria-describedby="publish-urgent-hint" />
+                <Checkbox checked={urgent} onChange={(event) => setUrgent(event.target.checked)} className="mt-0.5" aria-describedby="publish-urgent-hint" />
                 <span>{labels.urgent.label}</span>
               </label>
               <p id="publish-urgent-hint" className="text-sm text-secondary-foreground">
@@ -363,7 +363,8 @@ export function ReviewPanel({
             </div>
           ) : (
             whatChanged && (
-              <section aria-labelledby="publish-changes" className="flex flex-col gap-3 rounded-card border border-border p-3" data-testid="publish-changes">
+              <Card asChild className="flex flex-col gap-3 p-3">
+              <section aria-labelledby="publish-changes" data-testid="publish-changes">
                 <h3 id="publish-changes" ref={changesTitle} tabIndex={-1} className="font-semibold">
                   {whatChanged.labels.publish.title}
                 </h3>
@@ -398,6 +399,7 @@ export function ReviewPanel({
                   </Button>
                 </div>
               </section>
+              </Card>
             )
           )}
         </div>

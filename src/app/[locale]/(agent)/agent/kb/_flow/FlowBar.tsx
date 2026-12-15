@@ -13,6 +13,7 @@ import { RejectForm } from './RejectForm';
 import { ScheduleFields } from './ScheduleFields';
 import { STATE_TONE } from './tones';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Панель согласования версии (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4537-4559 "[На проверку]"; решение 0214): состояние,
 // правило пространства и действия, доступные сотруднику по уровню. Стоит на странице рецензии; в редактор её
@@ -90,7 +91,7 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
             {ref}
             <input type="hidden" name="revision" value={data.version.revision} />
             <label className="flex min-h-control-small items-center gap-2 text-sm">
-              <input type="checkbox" name="confirmFindings" className="size-4 accent-primary" />
+              <Checkbox name="confirmFindings" />
               {f('publish.confirm')}
             </label>
             <ScheduleFields

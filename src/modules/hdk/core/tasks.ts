@@ -4,6 +4,7 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { type NeedsReviewReason, REVIEW_MIN_OUTCOMES, REVIEW_NOT_HELPED_PERCENT, TASKS_GROUP_LIMIT, TRANSLATION_LIST_KINDS, type TranslationListKind, type VersionState } from '../pref';
 import { translationWorkTx } from './kb-list';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: "Мои задачи" (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870;
 // решение 18 плана K2). Отдельной таблицы задач нет: группы строятся запросами из hdk_reviews, состояний версий и
@@ -122,7 +123,7 @@ export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
            coalesce((select max(r.decided_on) from hdk_reviews r where r.version_id = v.version_id and r.state = 'approved'), v.modified_on) as since
       from hdk_article_versions v
       join hdk_articles a on a.article_id = v.article_id
-     where v.state = 'approved' and a.status = 'active' and app.kb_level(a.space_id) >= 4
+     where v.state = 'approved' and a.status = 'active' and app.kb_level(a.space_id) >= ${KB_LEVELS.publisher}
      order by since
      limit ${TASKS_GROUP_LIMIT}`);
   // То же правило, что needsReview этапа 1 (review.ts, listArticlesTx): владелец, статья действует.
@@ -144,8 +145,8 @@ export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
       from hdk_articles a
       left join hdk_article_versions p on p.article_id = a.article_id and p.locale = a.original_locale and p.state = 'published'
      where a.status = 'active' and a.needs_review_reason is not null
-       and ((a.owner_id = ${userId}::uuid and app.kb_level(a.space_id) >= 2)
-            or ((a.review_escalated_on is not null or a.owner_id is null or app.kb_user_level(a.space_id, a.owner_id) < 2) and app.kb_level(a.space_id) >= 5))
+       and ((a.owner_id = ${userId}::uuid and app.kb_level(a.space_id) >= ${KB_LEVELS.author})
+            or ((a.review_escalated_on is not null or a.owner_id is null or app.kb_user_level(a.space_id, a.owner_id) < ${KB_LEVELS.author}) and app.kb_level(a.space_id) >= ${KB_LEVELS.manager}))
      order by a.needs_review_since
      limit ${TASKS_GROUP_LIMIT}`);
   const verification = verificationRows.rows.map((row) => ({ ...base(row), reason: row.reason, verifiedUntil: row.verified_until, escalated: row.escalated === true }));

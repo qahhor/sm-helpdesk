@@ -28,6 +28,7 @@ import { sectionPaths, spaceName } from '../kb/spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -312,11 +313,11 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                 </Select>
               </div>
               <label className="flex items-center gap-2 self-center text-sm">
-                <input type="checkbox" name="review" value="1" defaultChecked={review} className="size-4 accent-primary" />
+                <Checkbox name="review" value="1" defaultChecked={review} />
                 {s('filters.review')}
               </label>
               <label className="flex items-center gap-2 self-center text-sm">
-                <input type="checkbox" name="verify" value="1" defaultChecked={verify} className="size-4 accent-primary" />
+                <Checkbox name="verify" value="1" defaultChecked={verify} />
                 {s('filters.verification')}
               </label>
               <SubmitButton variant="secondary">

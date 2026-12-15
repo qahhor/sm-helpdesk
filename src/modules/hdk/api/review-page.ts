@@ -11,6 +11,7 @@ import { type Block, collectBlockIds, safeParseSolutionDoc, type SolutionDoc } f
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, type KbAudience, type SpaceAudience, type VersionState } from '../pref';
 import { changedBlockIds } from '../translation';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой api: данные страницы рецензии /agent/kb/review/{номер} (веха K2, задача 7; ТЗ 18.9 строки 4562-4580,
 // UX-W-14; решение 0214). Читает сотрудник с уровнем 1 в пространстве статьи (политики базы); что ему можно сделать,
@@ -97,11 +98,11 @@ export async function reviewPage(ctx: StaffContext, raw: unknown): Promise<Revie
       review,
       commentBlocks,
       myReview: mine ? { reviewId: mine.reviewId, step: mine.step, last, needsCustomerData: last && space.maxAudience === 'public' } : null,
-      canComment: state === 'in_review' && level >= 3,
-      canSubmit: state === 'draft' && level >= 2 && article.status === 'active',
-      canWithdraw: state === 'approved' && (isAuthor || level >= 4),
-      canPublish: state === 'approved' && level >= 4,
-      canReject: (state === 'draft' && level >= 2) || (['in_review', 'approved', 'scheduled'].includes(state) && level >= 5),
+      canComment: state === 'in_review' && level >= KB_LEVELS.reviewer,
+      canSubmit: state === 'draft' && level >= KB_LEVELS.author && article.status === 'active',
+      canWithdraw: state === 'approved' && (isAuthor || level >= KB_LEVELS.publisher),
+      canPublish: state === 'approved' && level >= KB_LEVELS.publisher,
+      canReject: (state === 'draft' && level >= KB_LEVELS.author) || (['in_review', 'approved', 'scheduled'].includes(state) && level >= KB_LEVELS.manager),
     };
   });
 }

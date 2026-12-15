@@ -15,6 +15,7 @@ import { docMeasures, DOC_IMAGES_MAX, DOC_TEXT_MAX_BYTES, stripInvisible } from 
 import { HdkError } from '../error';
 import { FILE_MIMES, type FileMime, KB_LEVELS, MEDIA_MAX_BYTES, mediaQuarantineKey, mediaStorageKey, SPACE_CODE_PATTERN, TITLE_MAX } from '../pref';
 import { importedDocument } from '../transfer/import-document';
+import { importFailureCode } from '../transfer/errors';
 import { parseTransferHtml, parseTransferInput, type ParsedTransferArticle } from '../transfer/input';
 import type { TransferImageAsset } from '../transfer/model';
 import { fetchImportResource, importSiteUrl, oldImportPath } from '../transfer/source-fetch';
@@ -189,8 +190,7 @@ async function sourceMaterials(run: RunWork, domains: string[], done: ReadonlySe
       const parsed = await parseTransferInput({ filename: run.filename!, bytes: run.upload!, locale: run.locale });
       return parsed.length ? parsed.map((article) => ({ key: article.sourceKey, article, warnings: new Set(article.warnings) })) : [skip(run.filename!, 'nothing_imported')];
     } catch (error) {
-      const known = error instanceof Error && ['article_text_limit', 'article_block_limit', 'input_size_limit', 'openapi_invalid'].includes(error.message);
-      return [skip(run.filename!, known ? error.message : 'file_invalid')];
+      return [skip(run.filename!, importFailureCode(error))];
     }
   }
   const materials: Material[] = [];

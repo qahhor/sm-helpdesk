@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { AnnouncementBanner, DismissIcon } from '@/ui/components/AnnouncementBanner';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
@@ -80,12 +81,8 @@ function HomeStatus() {
       {open && (
         <section aria-labelledby="home-open" className="flex flex-col gap-2">
           <h2 id="home-open" className="font-semibold">{l['help.openTicket']}</h2>
-          <button
-            type="button"
-            data-home-ticket={open.number}
-            onClick={() => w.nav.ticket(open.number)}
-            className="flex w-full flex-col items-start gap-1.5 rounded-card border border-border bg-card p-3 text-start hover:bg-card-soft"
-          >
+          <Card asChild className="flex w-full flex-col items-start gap-1.5 p-3 text-start hover:bg-card-soft">
+          <button type="button" data-home-ticket={open.number} onClick={() => w.nav.ticket(open.number)}>
             <span className="flex w-full flex-wrap items-center gap-x-2 text-sm">
               <span className="font-semibold text-link">{formatTicketRef(open.number)}</span>
               {open.status === 'waiting_customer' && <YourTurn label={l['page.turn.client'] ?? ''} />}
@@ -93,6 +90,7 @@ function HomeStatus() {
             <span className="font-semibold break-words">{open.title}</span>
             <TicketStatusLabel status={open.status} label={l[`statuses.${open.status}`] ?? ''} />
           </button>
+          </Card>
         </section>
       )}
     </>
@@ -152,6 +150,7 @@ function HelpContent({ path, searchPath }: { path: string; searchPath: (q: strin
                 <ul className="flex flex-col gap-2">
                   {items.map((item) => (
                     <li key={item.number}>
+                      <Card asChild className="flex min-h-control w-full flex-col items-start gap-1 p-3 text-start break-words hover:bg-card-soft">
                       <button
                         type="button"
                         lang={item.locale}
@@ -162,11 +161,11 @@ function HelpContent({ path, searchPath }: { path: string; searchPath: (q: strin
                           }
                         }}
                         onClick={() => setHistory([item.number])}
-                        className="flex min-h-control w-full flex-col items-start gap-1 rounded-card border border-border bg-card p-3 text-start break-words hover:bg-card-soft"
                       >
                         <span className="font-medium">{item.title}</span>
                         {item.summary && <span className="text-sm text-secondary-foreground">{item.summary}</span>}
                       </button>
+                      </Card>
                     </li>
                   ))}
                 </ul>

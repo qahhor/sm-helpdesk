@@ -29,7 +29,7 @@ export function OfflineNotice({ labels }: { labels: OfflineLabels }) {
   const view = offlineView(online, held);
   return (
     // Пустой блок не занимает высоты: отступы только у сообщения.
-    <div role="status" className="sticky top-header z-30 mx-auto w-full max-w-client px-4" data-offline={view === 'none' ? undefined : view}>
+    <div role="status" className="sticky top-header z-notice mx-auto w-full max-w-client px-4" data-offline={view === 'none' ? undefined : view}>
       {view !== 'none' && (
         <p className={cn('mt-3 rounded-control border px-3 py-2 text-sm shadow-card', view === 'back' ? 'border-success bg-success-bg text-foreground' : 'border-border bg-card font-medium text-foreground')}>
           {labels[view]}

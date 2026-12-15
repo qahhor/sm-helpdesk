@@ -3,6 +3,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import type { ReleaseSummary, ReleaseView } from '@/modules/hdk/api/release-reader';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { ReleaseContent } from '@/ui/reader/ReleaseContent';
 import { useWidget } from './session';
 import { ReleaseCountContext } from './WidgetFrame';
@@ -56,11 +57,11 @@ export function WhatsNewView() {
     {list && <>
       {!list.items.length && <p>{words.empty}</p>}
       <ul className="flex flex-col gap-2">{list.items.map((r) => <li key={r.version}>
-        <button type="button" className="min-h-control w-full rounded-card border border-border bg-card p-3 text-start" disabled={busy}
+        <Card asChild className="min-h-control w-full p-3 text-start"><button type="button" disabled={busy}
           onClick={() => void apply({ action: 'open', version: r.version })}>
           <span className="block text-sm text-secondary-foreground">{r.version} · {r.releasedAt}{!r.read && <> · {words.unread}</>}</span>
           <span lang={r.locale} className="font-semibold">{r.title}</span>
-        </button>
+        </button></Card>
       </li>)}</ul>
       <Button variant="secondary" disabled={busy} onClick={() => void apply({ action: 'subscribe', subscribed: !list.subscribed })}>{list.subscribed ? words.unsubscribe : words.subscribe}</Button>
     </>}

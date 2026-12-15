@@ -7,6 +7,7 @@ import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 import { bulkAction, type BulkState } from './bulk-actions';
 
 // Панель массовых действий списка статей (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531 "Выбрано: 0 [Перенести]
@@ -183,5 +184,5 @@ export function BulkBar({
 
 /** Флажок строки списка для панели: принадлежит её форме атрибутом form, подпись с номером статьи. */
 export function BulkCheckbox({ formId, number, label }: { formId: string; number: number; label: string }) {
-  return <input type="checkbox" name="numbers" value={number} form={formId} aria-label={label} className="size-4 accent-primary" />;
+  return <Checkbox name="numbers" value={number} form={formId} aria-label={label} />;
 }

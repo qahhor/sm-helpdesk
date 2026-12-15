@@ -105,7 +105,8 @@ export async function LevelsTable({
             {members.map((member) => {
               const name = nameOf.get(member.userId) ?? k('members.unknown');
               return (
-                <li key={member.userId} data-member={member.userId} className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card p-3">
+                <Card asChild key={member.userId} className="flex flex-wrap items-center gap-2 p-3">
+                <li data-member={member.userId}>
                   <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
                   <form action={setMemberLevelAction} className="flex flex-wrap items-center gap-2">
                     <input type="hidden" name="code" value={code} />
@@ -121,6 +122,7 @@ export async function LevelsTable({
                     </SubmitButton>
                   </form>
                 </li>
+                </Card>
               );
             })}
           </ul>

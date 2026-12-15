@@ -19,6 +19,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Td } from '@/ui/components/DataTable';
+import { KB_LEVELS } from '@/modules/hdk/api/constants';
 
 export const generateMetadata = localizedTitle('agent.kb.links.title');
 
@@ -37,7 +38,7 @@ export default async function KbLinksPage({ searchParams }: { searchParams: Prom
   const page = await getLocale();
   const place: Locale = isLocale(page) ? page : 'ru';
   const { space } = await searchParams;
-  const spaces = (await visibleSections(staff)).filter((row) => row.level >= 1);
+  const spaces = (await visibleSections(staff)).filter((row) => row.level >= KB_LEVELS.reader);
   const spaceCode = space && SPACE_CODE_PATTERN.test(space) && spaces.some((row) => row.code === space) ? space : undefined;
   const rows = spaces.length > 0 ? await listBrokenLinks(staff, spaceCode ? { spaceCode } : {}) : [];
 

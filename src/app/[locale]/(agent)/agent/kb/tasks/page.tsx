@@ -20,6 +20,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { STATE_TONE } from '../_flow/tones';
 import { confirmVerifiedAction } from './actions';
 import { SectionTitle } from '@/ui/components/typography';
+import { KB_LEVELS } from '@/modules/hdk/api/constants';
 
 export const generateMetadata = localizedTitle('agent.kb.tasks.title');
 
@@ -50,7 +51,7 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
   const pendingComments = (await listPendingComments(staff)).length;
   // Мои статьи, требующие внимания (веха K8, KB-53; план K8-2, решение 9): число и ссылка на список с фильтром "мои".
   // Без уровня 2 хотя бы в одном пространстве группы нет и запроса нет: список такому сотруднику не виден.
-  const canAttention = (await visibleSections(staff)).some((space) => space.level >= 2);
+  const canAttention = (await visibleSections(staff)).some((space) => space.level >= KB_LEVELS.author);
   const attention = canAttention ? (await listAttention(staff, { mine: true })).length : null;
 
   // Шаг рецензии, число открытых замечаний и язык строки одной строкой.

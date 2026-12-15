@@ -65,7 +65,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
           return (
             <li key={section.sectionId} data-section={section.sectionId} data-depth={section.depth}>
               {/* На узком экране название занимает строку, кнопки идут ниже одной группой (проверка K0, F10). */}
-              <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card p-3">
+              <Card className="flex flex-wrap items-center gap-2 p-3">
                 <span className="min-w-0 flex-1 break-words font-medium max-tablet:basis-full">{name}</span>
                 <span className="text-xs text-secondary-foreground">{k('sections.depth', { depth: section.depth })}</span>
                 <Link
@@ -93,7 +93,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
                   {hidden(section.sectionId)}
                   <ConfirmSubmit size="small" label={k('sections.delete')} ariaLabel={k('sections.deleteOf', { name })} question={k('sections.deleteQuestion', { name })} confirm={k('sections.deleteConfirm')} cancel={k('sections.cancel')} />
                 </form>
-              </div>
+              </Card>
               <SectionEditPanel
                 sectionId={section.sectionId}
                 parentId={section.parentId}

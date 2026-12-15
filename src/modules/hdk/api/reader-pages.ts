@@ -4,14 +4,14 @@ import type { Locale } from '@/i18n/locales';
 import type { KbAudience } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { parseSectionRef } from '../urls';
-import { articleByNumberTx, type ReaderArticle, readerAddressByIdTx, readerLocales, type ReaderSection, sectionByNumberTx } from './reader';
-import { archivedArticleTx } from './redirects';
+import { articleByNumberTx, type ReaderArticle, readerAddressByIdTx, readerLocales, type ReaderSection, sectionByNumberTx } from '../core/reader';
+import { archivedArticleTx } from '../core/redirects';
 
-// Модуль hdk, слой core: адрес страницы справки в действующую страницу (веха K3, задача А2; KB-42; решения 2-4 плана
+// Модуль hdk, слой api: адрес страницы справки в действующую страницу (веха K3, задача А2; KB-42; решения 2-4 плана
 // K3, решение 0230). Одно правило для открытой зоны и кабинета: статья и раздел ищутся по номеру актором читателя,
 // slug сверяется; не совпал: перенаправление на действующий адрес. Зоны различаются только актором, построителем
-// адресов и тем, архив какой аудитории зона признаёт. Актора сюда передаёт слой api: посетителя строит только
-// api/public.ts, клиента даёт сессия.
+// адресов и тем, архив какой аудитории зона признаёт. Актора сюда передаёт вызывающий: посетителя строит только
+// api/public.ts, клиента даёт сессия. Файл перенесён из core в api (HDK1 К9): здесь открываются транзакции.
 //
 // Признак архивной статьи и её замену читает система (клиент и посетитель не читают hdk_articles), а саму замену
 // читает актор читателя: замена ему не видна, значит её нет.

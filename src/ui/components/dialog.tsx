@@ -21,10 +21,10 @@ export const DialogDescription = ({ className, ...props }: ComponentProps<typeof
 export function DialogContent({ className, children, closeLabel, ...props }: ComponentProps<typeof Primitive.Content> & { closeLabel: string }) {
   return (
     <Primitive.Portal>
-      <Primitive.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
+      <Primitive.Overlay className="fixed inset-0 z-overlay bg-foreground/40" />
       <Primitive.Content
         className={cn(
-          'fixed inset-x-4 top-8 z-50 mx-auto flex max-h-sheet max-w-2xl flex-col gap-4 overflow-y-auto rounded-card border border-border bg-card p-6 text-card-foreground outline-none',
+          'fixed inset-x-4 top-8 z-modal mx-auto flex max-h-sheet max-w-2xl flex-col gap-4 overflow-y-auto rounded-card border border-border bg-card p-6 text-card-foreground outline-none',
           className,
         )}
         {...props}

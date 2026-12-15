@@ -10,6 +10,7 @@ import { type ArticleRow, lockArticleTx, versionByIdTx } from './editor';
 import { transitionTx } from './flow';
 import { notifyFlowTx } from './flow-notify';
 import { originalPublishedTx, type Review, reviewTx } from './publish';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: рецензии и замечания к абзацу (веха K2, задача 2; ТЗ 18.7, 18.8 строки 4376-4377; KB-20,
 // KB-43, UX-W-14; решения 4-8 плана K2). Работает внутри withActor. Код отвечает понятно (кого можно выбрать, почему
@@ -50,7 +51,7 @@ export async function allowedReviewersTx(
   const finalRoles = input.step === policy.steps && policy.final_roles ? policy.final_roles : null;
   const rows = await tx.execute<{ id: string }>(sql`
     select u::text as id from unnest(${`{${ids.join(',')}}`}::uuid[]) as u
-     where app.kb_user_level(${article.spaceId}::uuid, u) >= 3
+     where app.kb_user_level(${article.spaceId}::uuid, u) >= ${KB_LEVELS.reviewer}
        and (${policy.self_publish} or not (
              u = any (app.kb_version_authors(${input.versionId}::uuid)) or u = ${input.requestedBy}::uuid
              or (${input.step} = 1 and u::text = (select v.modified_by from hdk_article_versions v where v.version_id = ${input.versionId}::uuid))
@@ -286,7 +287,7 @@ export async function withdrawTx(tx: Tx, article: ArticleRow, input: { locale: L
   const version = await versionByIdTx(tx, article.articleId, input.locale, input.versionId, { lock: true });
   if (!version) return 'not_found';
   if (version.state !== 'approved') return 'conflict';
-  if (input.level < 4 && !(await authorsTx(tx, version.versionId)).includes(input.userId)) return 'not_allowed';
+  if (input.level < KB_LEVELS.publisher && !(await authorsTx(tx, version.versionId)).includes(input.userId)) return 'not_allowed';
   const round = await roundTx(tx, version.versionId);
   // Сначала версия уходит из утверждённых, потом сбрасываются строки: база сбрасывает утверждение только у версии,
   // которая уже не утверждена (находка B9, решение 0216).

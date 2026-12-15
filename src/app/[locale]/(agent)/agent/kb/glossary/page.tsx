@@ -22,6 +22,7 @@ import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.glossary.title');
 
@@ -180,7 +181,7 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
                 <form action={deleteGlossaryAction} className="flex flex-wrap items-center gap-3" data-testid="glossary-delete">
                   <input type="hidden" name="termId" value={editing.termId} />
                   <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
+                    <Checkbox name="confirm" required />
                     {g('form.deleteConfirm')}
                   </label>
                   <SubmitButton variant="danger" size="small">

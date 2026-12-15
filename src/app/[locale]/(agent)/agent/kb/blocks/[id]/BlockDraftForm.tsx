@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { saveBlockDraftAction } from '../actions';
@@ -16,7 +17,7 @@ import { blockUnsaved, type BlockDraftStatus } from './block-draft-state';
 
 const SolutionEditor = dynamic(() => import('@/ui/doc/editor/SolutionEditor').then((m) => m.SolutionEditor), {
   ssr: false,
-  loading: () => <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />,
+  loading: () => <Card className="min-h-row" aria-busy="true" />,
 });
 
 export type BlockDraftLabels = {

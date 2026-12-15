@@ -3,6 +3,7 @@ import type { ReviewPageData } from '@/modules/hdk/api/review-page';
 import { Card, CardContent } from '@/ui/components/card';
 import { CommentThread } from '../review/[number]/CommentThread';
 import { SectionTitle } from '@/ui/components/typography';
+import { KB_LEVELS } from '@/modules/hdk/api/constants';
 
 // Панель "ЗАМЕЧАНИЯ РЕЦЕНЗЕНТА" (веха K2, задача 7; ТЗ 18.9 строки 4537-4559, UX-W-14; решение 0214): открытые замечания
 // сверху, у каждого абзац по номеру или "Абзац удалён", ответить и закрыть по одному. На странице рецензии показывает
@@ -52,7 +53,7 @@ export async function ReviewNotes({
                 number={data.number}
                 locale={data.locale}
                 names={names}
-                canReply={data.level >= 2}
+                canReply={data.level >= KB_LEVELS.author}
                 canResolve={data.isAuthor || comment.authorId === userId}
                 {...(back ? { back } : {})}
               />

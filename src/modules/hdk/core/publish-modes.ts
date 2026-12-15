@@ -10,6 +10,7 @@ import { type ArticleRow, lockArticleTx, versionByIdTx } from './editor';
 import { assertPublishAllowedTx, transitionTx } from './flow';
 import { notifyFlowTx } from './flow-notify';
 import { archiveTx, originalPublishedTx, publishTx, type PublishOutcome, type Review, reviewTx } from './publish';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: публикация по дате, срочная правка, архив по дате (веха K2, задача 4; ТЗ 18.7 строки 4327-4342,
 // 18.10; KB-24, KB-44; решения 10-12 плана K2, решение 0212). Сама публикация всегда идёт через publishTx: и сотрудника,
@@ -35,14 +36,14 @@ async function userLevelTx(tx: Tx, spaceId: string, userId: string): Promise<num
 
 /** Второй сотрудник последующей проверки срочной правки: не сам публикующий и с уровнем рецензента в пространстве статьи. */
 export async function followUpReviewerOkTx(tx: Tx, article: Pick<ArticleRow, 'spaceId'>, input: { followUpReviewerId: string; userId: string }): Promise<boolean> {
-  return input.followUpReviewerId !== input.userId && (await userLevelTx(tx, article.spaceId, input.followUpReviewerId)) >= 3;
+  return input.followUpReviewerId !== input.userId && (await userLevelTx(tx, article.spaceId, input.followUpReviewerId)) >= KB_LEVELS.reviewer;
 }
 
 /** Кандидаты последующей проверки из перечня: уровень рецензента в пространстве статьи, не сам публикующий. */
 export async function followUpCandidatesTx(tx: Tx, article: Pick<ArticleRow, 'spaceId'>, input: { candidates: readonly string[]; userId: string }): Promise<Set<string>> {
   const ids = [...new Set(input.candidates)].filter((id) => UUID.test(id) && id !== input.userId);
   if (ids.length === 0) return new Set();
-  const rows = await tx.execute<{ id: string }>(sql`select u::text as id from unnest(${`{${ids.join(',')}}`}::uuid[]) as u where app.kb_user_level(${article.spaceId}::uuid, u) >= 3`);
+  const rows = await tx.execute<{ id: string }>(sql`select u::text as id from unnest(${`{${ids.join(',')}}`}::uuid[]) as u where app.kb_user_level(${article.spaceId}::uuid, u) >= ${KB_LEVELS.reviewer}`);
   return new Set(rows.rows.map((r) => r.id));
 }
 

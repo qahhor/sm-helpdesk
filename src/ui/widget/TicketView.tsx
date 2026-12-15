@@ -4,6 +4,7 @@ import { Paperclip } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { FilePicker } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
@@ -449,7 +450,8 @@ const SCORES = [1, 2, 3, 4, 5] as const;
 function WidgetRate({ busy, labels: l, onRate }: { busy: boolean; labels: Record<string, string>; onRate: (score: number, reason?: string) => void }) {
   const [low, setLow] = useState<number | null>(null);
   return (
-    <section className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-testid="widget-rate" aria-labelledby="widget-rate-title">
+    <Card asChild className="flex flex-col gap-2 p-3">
+    <section data-testid="widget-rate" aria-labelledby="widget-rate-title">
       <h3 id="widget-rate-title" className="text-sm font-semibold">
         {low === null ? l['page.rate.title'] : l['page.rate.reason']}
       </h3>
@@ -467,5 +469,6 @@ function WidgetRate({ busy, labels: l, onRate }: { busy: boolean; labels: Record
             ))}
       </div>
     </section>
+    </Card>
   );
 }

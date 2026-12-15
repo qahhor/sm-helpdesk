@@ -4,7 +4,7 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { homeTx, type ReaderArticle, type ReaderHome, readerLinkTargetsTx, type ReaderSection } from '../core/reader';
-import { type ReaderZone, resolveArticle, resolveSection } from '../core/reader-pages';
+import { type ReaderZone, resolveArticle, resolveSection } from './reader-pages';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { CLIENT_AUDIENCES } from '../pref';
@@ -12,7 +12,7 @@ import { helpArticlePath, helpSectionPath } from '../urls';
 import type { ReaderMoved } from './public';
 
 // Модуль hdk, слой api: справка в кабинете клиента (веха K3, задачи А1 и А2; KB-42, KB-64). То же ядро чтения, что у
-// открытой зоны (core/reader.ts, core/reader-pages.ts): зону задаёт актор клиента из сессии, политики hdk_published
+// открытой зоны (core/reader.ts, api/reader-pages.ts): зону задаёт актор клиента из сессии, политики hdk_published
 // отдают ему копии public и clients. Адреса кабинета /{locale}/help/... строит urls.ts. Перенаправление на действующий
 // адрес страница кабинета делает кодом 307, как на этапе 1.
 

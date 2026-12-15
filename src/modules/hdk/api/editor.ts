@@ -15,8 +15,8 @@ import { assertBlocksUsableTx } from '../core/reusable';
 import { assertArticleLinksVisibleTx, publishedLinkTargetsTx } from '../core/article-links';
 import { withImageSizesTx } from '../core/media';
 import { solutionNumbersTx } from './refs';
-import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
-import { levelIn, requireLevel } from '../core/levels';
+import { levelTx, spaceByCodeTx, spaceByIdTx } from '../core/spaces';
+import { requireLevel } from '../core/levels';
 import {
   ARTICLE_NUMBER_MAX,
   CHANGE_NOTE_MAX,
@@ -202,7 +202,7 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
     const current = currentVersion(versions);
     if (!current) return null;
     const doc = safeParseSolutionDoc(current.doc);
-    const level = await levelIn(tx, article.spaceId);
+    const level = await levelTx(tx, article.spaceId);
     // Документ в базе прошёл схему при записи; если схема с тех пор сузилась, редактор открывает пустой документ.
     const safeDoc: SolutionDoc = doc.success ? doc.data : { version: 1, blocks: [] };
     return {
@@ -407,7 +407,7 @@ export async function solutionLanguages(ctx: StaffContext, input: unknown): Prom
       originalLocale: article.originalLocale,
       archived: article.status === 'archived',
       originalPublished: (await originalPublishedTx(tx, article)) !== null,
-      canWrite: (await levelIn(tx, article.spaceId)) >= KB_LEVELS.author,
+      canWrite: (await levelTx(tx, article.spaceId)) >= KB_LEVELS.author,
       languages: await languagesTx(tx, article),
     };
   });

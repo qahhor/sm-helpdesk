@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { createTagAction, setTagsAction } from '../actions';
 import { Button } from '@/ui/components/button';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Теги статьи в редакторе (веха K0, задачи 4 и 5; KB-16; решения 0192, 0193): отметки сохраняются сразу, новый тег
 // создаётся по русскому названию и сразу ставится статье. Не больше 20 тегов (проверяет и модуль hdk). Права, журнал
@@ -142,9 +143,7 @@ export function TagsPicker({
             return (
               <li key={tag.tagId}>
                 <label className="flex items-center gap-2 rounded-chip border border-border bg-card px-3 py-1 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
+                  <Checkbox
                     checked={checked}
                     disabled={!editable || (!checked && selected.length >= MAX)}
                     onChange={() => void save(checked ? selected.filter((id) => id !== tag.tagId) : [...selected, tag.tagId])}

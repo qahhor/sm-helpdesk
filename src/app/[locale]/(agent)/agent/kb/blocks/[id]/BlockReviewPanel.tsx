@@ -2,11 +2,13 @@ import { getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import type { BlockReviewView } from '@/modules/hdk/api/reusable-reviews';
 import type { StaffMember } from '@/modules/hdu/api/staff-lookup';
+import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
+import { Checkbox } from '@/ui/components/checkbox';
 import { decideBlockReviewAction, requestBlockReviewAction } from '../actions';
 
 // Проверка черновика языка блока, который стоит в публичной статье (W15, строка A2.1; решение 0225): текст проходит
@@ -43,7 +45,8 @@ export async function BlockReviewPanel({
   const id = `block-review-${locale}`;
 
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-card border border-border p-4" data-testid={`block-review-${locale}`}>
+    <Card asChild className="flex flex-col gap-3 p-4">
+    <section aria-labelledby={id} data-testid={`block-review-${locale}`}>
       <h3 id={id} className="font-semibold">
         {r('title')}
       </h3>
@@ -100,7 +103,7 @@ export async function BlockReviewPanel({
                 )}
                 {review.finalSteps.includes(mine.step) && (
                   <label className="flex min-h-control-small items-center gap-2 text-sm">
-                    <input type="checkbox" name="customerDataChecked" required className="size-4 accent-primary" />
+                    <Checkbox name="customerDataChecked" required />
                     {r('decide.customerData')}
                   </label>
                 )}
@@ -147,5 +150,6 @@ export async function BlockReviewPanel({
         </>
       )}
     </section>
+    </Card>
   );
 }

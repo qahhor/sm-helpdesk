@@ -5,6 +5,7 @@ import { notifyTx } from '@/modules/hdn/api/notifications';
 import { enqueueTx } from '@/modules/hdn/api/outbox';
 import type { Locale } from '@/i18n/locales';
 import type { ApprovalPolicy } from '../schema';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: уведомления согласования (веха K2, задача 6; ТЗ 18.6 SK1 шаг 4, SK7; решение 19 плана K2,
 // решение 0210). Колокольчик в портале всегда, той же транзакцией, что действие; письмо сверх него, только если его
@@ -48,7 +49,7 @@ export async function notifyFlowTx(
   // письма с названием статьи.
   const rows = await tx.execute<{ policy: ApprovalPolicy | null; allowed: string[] | null }>(sql`
     select app.kb_article_policy(a.article_id) as policy,
-           array(select u::text from unnest(${`{${asked.join(',')}}`}::uuid[]) as u where app.kb_user_level(a.space_id, u) >= 1) as allowed
+           array(select u::text from unnest(${`{${asked.join(',')}}`}::uuid[]) as u where app.kb_user_level(a.space_id, u) >= ${KB_LEVELS.reader}) as allowed
       from hdk_articles a where a.article_id = ${notice.article.articleId}::uuid`);
   const allowed = new Set(rows.rows[0]?.allowed ?? []);
   const userIds = asked.filter((id) => allowed.has(id));
@@ -77,7 +78,7 @@ export async function flowMailAllowedTx(tx: Tx, input: { userId: string; payload
   const number = input.payload.number;
   if (typeof number !== 'number' || !Number.isSafeInteger(number) || !UUID.test(input.userId)) return false;
   const rows = await tx.execute<{ ok: boolean }>(sql`
-    select app.kb_user_level(a.space_id, ${input.userId}::uuid) >= 1 as ok from hdk_articles a where a.number = ${number}`);
+    select app.kb_user_level(a.space_id, ${input.userId}::uuid) >= ${KB_LEVELS.reader} as ok from hdk_articles a where a.number = ${number}`);
   return rows.rows[0]?.ok === true;
 }
 
@@ -99,8 +100,8 @@ export async function notifyBlockReviewTx(tx: Tx, notice: { kind: BlockNoticeKin
   if (asked.length === 0) return 0;
   const rows = await tx.execute<{ id: string }>(sql`
     select u::text as id from unnest(${`{${asked.join(',')}}`}::uuid[]) as u
-     where app.kb_block_reviewer_level(${notice.blockId}::uuid, u) >= 1
-        or exists (select 1 from hdk_reusable_blocks b where b.block_id = ${notice.blockId}::uuid and app.kb_user_level(b.space_id, u) >= 1)`);
+     where app.kb_block_reviewer_level(${notice.blockId}::uuid, u) >= ${KB_LEVELS.reader}
+        or exists (select 1 from hdk_reusable_blocks b where b.block_id = ${notice.blockId}::uuid and app.kb_user_level(b.space_id, u) >= ${KB_LEVELS.reader})`);
   for (const row of rows.rows) await notifyTx(tx, { userId: row.id, kind: notice.kind, payload: { block: notice.blockId, locale: notice.locale } });
   return rows.rows.length;
 }

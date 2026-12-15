@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/doc-schema';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { fill, useWidget } from './session';
@@ -46,11 +47,11 @@ export function TezMessage({ messageId, ai, createdOn, busy, onFeedback }: { mes
   // Подтверждение без помощника (FR-AI-15): без знака Теза и подписи.
   if (ai.kind === 'ack')
     return (
-      <div className="flex flex-col gap-1 rounded-card border border-border bg-card p-3" data-author="support" data-message-kind="ack">
+      <Card className="flex flex-col gap-1 p-3" data-author="support" data-message-kind="ack">
         <p className="text-sm text-secondary-foreground">{when}</p>
         <p>{text('ack.title')}</p>
         {due(ai, 'ack') && <p>{due(ai, 'ack')}</p>}
-      </div>
+      </Card>
     );
 
   const portalLink = (ref: string, label: string) => (

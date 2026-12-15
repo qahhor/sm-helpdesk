@@ -523,7 +523,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           {canWrite && (
             // Ниже 1024 px поле ответа прилипает к низу экрана, пока видна переписка: дежурный отвечает с телефона без
             // прокрутки к концу страницы (ТЗ UX-S-11; холст, метки М6 и М9; план CMP1-2, шаг 2b).
-            <div data-composer-dock="" className="max-laptop:sticky max-laptop:bottom-0 max-laptop:z-10 max-laptop:rounded-card max-laptop:shadow-card">
+            <div data-composer-dock="" className="max-laptop:sticky max-laptop:bottom-0 max-laptop:z-sticky max-laptop:rounded-card max-laptop:shadow-card">
               <Composer
                 key={`composer-${ticket.version}`}
                 number={ticket.number}

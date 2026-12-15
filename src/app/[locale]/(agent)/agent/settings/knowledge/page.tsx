@@ -17,6 +17,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, savePopularQueriesAction, saveProductVersionAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.settings.knowledge.title');
 
@@ -125,7 +126,7 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
             </p>
             <form action={saveAiAuthoringAction} className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="enabled" defaultChecked={aiAuthoring} className="size-4 accent-primary" aria-describedby="ai-authoring-intro" />
+                <Checkbox name="enabled" defaultChecked={aiAuthoring} aria-describedby="ai-authoring-intro" />
                 {k('aiAuthoring.label')}
               </label>
               <SubmitButton variant="secondary">

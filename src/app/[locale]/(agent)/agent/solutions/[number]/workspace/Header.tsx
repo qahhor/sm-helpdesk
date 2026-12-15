@@ -6,6 +6,7 @@ import { Button } from '@/ui/components/button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { Checkbox } from '@/ui/components/checkbox';
 import type { SpaceChoice, WorkspaceLabels } from '../SolutionWorkspace';
 
 // Шапка рабочей области решения (веха K1, задача 0): заголовок, модуль, флаг "только через сотрудника", вид,
@@ -69,13 +70,12 @@ export function Header(props: HeaderProps) {
           </Select>
         </div>
         <label className="flex items-start gap-2 text-sm laptop:col-span-2 laptop:self-end">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={internal}
             // Регламент только внутренний (KB-34): флаг у него не снимается. Новое пространство только для сотрудников
             // тоже не примет статью для клиентов; из "Внутреннего" база сама переносит решение в "Для клиентов".
             disabled={!editable || props.internalLocked}
-            className="mt-1 size-4 accent-primary"
+            className="mt-0.5"
             onChange={(event) => props.onInternal(event.target.checked)}
           />
           <span>

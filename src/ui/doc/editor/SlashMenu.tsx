@@ -56,7 +56,7 @@ export function SlashMenu({ editor, items, labels }: { editor: Editor; items: re
       role="listbox"
       aria-label={labels.slashMenu}
       data-testid="slash-menu"
-      className="absolute z-20 flex max-h-sheet min-w-48 flex-col overflow-y-auto rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-card"
+      className="absolute z-editor-menu flex max-h-sheet min-w-48 flex-col overflow-y-auto rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-card"
     >
       {shown.length === 0 && (
         <li role="option" aria-selected="false" aria-disabled="true" className="flex min-h-control items-center px-3 text-muted-foreground">

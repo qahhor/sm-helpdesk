@@ -8,6 +8,7 @@ import { type ArticleRow, articleByNumberTx, updateMetaTx } from './editor';
 import { levelTx } from './spaces';
 import { markNeedsReviewTx } from './freshness';
 import { addArticleTagsTx, articleTagIdsTx, syncPublishedTagsTx } from './tags';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: массовые действия со статьями (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531; решение 20 плана
 // K2, решение 0215). Одна транзакция на всё действие, каждая статья в своей точке сохранения: отказ базы по одной
@@ -93,9 +94,9 @@ export async function bulkSetOwnerTx(tx: Tx, input: { numbers: readonly number[]
   const result = await eachTx(tx, input.numbers, async (sp, article) => {
     if (article.status !== 'active') return 'forbidden';
     const level = await levelTx(sp, article.spaceId);
-    if (level < 4 && !(level >= 2 && article.ownerId === input.userId)) return 'forbidden';
+    if (level < KB_LEVELS.publisher && !(level >= KB_LEVELS.author && article.ownerId === input.userId)) return 'forbidden';
     const owner = await sp.execute<{ level: number }>(sql`select app.kb_user_level(${article.spaceId}::uuid, ${input.ownerId}::uuid) as level`);
-    if (Number(owner.rows[0]?.level ?? 0) < 2) return 'owner_level';
+    if (Number(owner.rows[0]?.level ?? 0) < KB_LEVELS.author) return 'owner_level';
     if (article.ownerId === input.ownerId) return 'unchanged';
     await sp.update(kbArticles).set({ ownerId: input.ownerId }).where(eq(kbArticles.articleId, article.articleId));
     await writeAudit(sp, { action: 'kb.owner_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.ownerId, to: input.ownerId } });
@@ -109,10 +110,10 @@ export async function bulkSetOwnerTx(tx: Tx, input: { numbers: readonly number[]
 export async function bulkAddTagTx(tx: Tx, input: { numbers: readonly number[]; tagId: string }): Promise<BulkResult> {
   const result = await eachTx(tx, input.numbers, async (sp, article) => {
     const level = await levelTx(sp, article.spaceId);
-    if (level < 2) return 'forbidden';
+    if (level < KB_LEVELS.author) return 'forbidden';
     if ((await articleTagIdsTx(sp, article.articleId)).includes(input.tagId)) return 'unchanged';
     await addArticleTagsTx(sp, article.articleId, [input.tagId]);
-    const published = level >= 4 && (await syncPublishedTagsTx(sp, article.articleId)) > 0;
+    const published = level >= KB_LEVELS.publisher && (await syncPublishedTagsTx(sp, article.articleId)) > 0;
     await writeAudit(sp, { action: 'kb.article_tagged', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, added: [input.tagId], removed: [], published } });
     return 'done';
   });
@@ -127,7 +128,7 @@ export async function bulkAddTagTx(tx: Tx, input: { numbers: readonly number[]; 
 export async function bulkSendToVerificationTx(tx: Tx, input: { numbers: readonly number[]; userId: string }): Promise<BulkResult> {
   const result = await eachTx(tx, input.numbers, async (sp, article) => {
     if (article.status !== 'active') return 'forbidden';
-    if ((await levelTx(sp, article.spaceId)) < 4) return 'forbidden';
+    if ((await levelTx(sp, article.spaceId)) < KB_LEVELS.publisher) return 'forbidden';
     return (await markNeedsReviewTx(sp, { reason: 'manual', articleIds: [article.articleId] }, input.userId)) > 0 ? 'done' : 'unchanged';
   });
   await summaryTx(tx, 'verify', input.numbers.length, result, {});

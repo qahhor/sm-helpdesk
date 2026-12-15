@@ -189,3 +189,48 @@ test('text-lg вне заголовков h1-h3, заголовки через S
   expect(findUiRuleViolations('src/app/x/page.tsx', text)).toEqual([]);
   expect(findUiRuleViolations('src/ui/components/Form.tsx', '<h2 className="text-lg">x</h2>')).toEqual([]);
 });
+
+// Слои только токенами (HDK1 часть Е): класс z-<число> в коде не пишется, слой берётся из --z-index-* слоя 3.
+test.each([
+  ['<div className="fixed inset-0 z-50" />'],
+  ['<div className="max-laptop:sticky max-laptop:z-10" />'],
+  ['<div className="focus-visible:z-20" />'],
+  ['<div className="-z-10" />'],
+  ['<div className="z-[60]" />'],
+])('класс слоя числом находится: %s', (text) => {
+  expect(findUiRuleViolations('src/ui/x.tsx', text).map((v) => v.rule)).toContain('z-number');
+});
+
+test.each([
+  ['<div className="z-popover z-sticky z-dropdown z-modal z-overlay" />'],
+  ['<div className="focus-visible:z-raised-focus" />'],
+  ['const s = "z-index: 2";'],
+  ['const id = "a-z-10"; const key = "kb_z-1x";'],
+])('токены слоя и похожие строки проходят: %s', (text) => {
+  expect(findUiRuleViolations('src/ui/x.tsx', text).map((v) => v.rule)).not.toContain('z-number');
+});
+
+// Одна идиома карточки в экранах модуля знаний (HDK1 Д3): карточка через Card, не рамкой border-border.
+const KB_CARD = '<li className="flex gap-2 rounded-card border border-border bg-card p-3">';
+test('карточка рамкой в экранах модуля знаний находится', () => {
+  for (const path of [
+    'src/ui/widget/x.tsx',
+    'src/ui/reader/x.tsx',
+    'src/ui/kb/x.tsx',
+    'src/app/[locale]/(agent)/agent/kb/x/page.tsx',
+    'src/app/[locale]/(agent)/agent/solutions/[number]/x.tsx',
+  ])
+    expect(findUiRuleViolations(path, KB_CARD).map((v) => v.rule), path).toContain('card-idiom');
+});
+
+test('вне модуля знаний, у полей, полос и всплывающих панелей правило карточки молчит', () => {
+  expect(findUiRuleViolations('src/ui/ticket/x.tsx', KB_CARD).map((v) => v.rule)).not.toContain('card-idiom');
+  for (const text of [
+    '<Card asChild><li className="flex gap-2 p-3">',
+    '<div className="rounded-control border border-border bg-popover p-1">',
+    '<div className="border-t border-border bg-card p-3">',
+    '<section className="rounded-card border border-transparent dark:border-current p-4">',
+    '<input className="rounded-control border border-input bg-card px-3" />',
+  ])
+    expect(findUiRuleViolations('src/ui/widget/x.tsx', text).map((v) => v.rule), text).not.toContain('card-idiom');
+});

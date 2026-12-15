@@ -4,6 +4,7 @@ import { FilterPill, PILL, PILL_OFF, PILL_ON, PILL_SELECT } from '@/ui/component
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Фильтры списка статей /agent/kb (веха K1, задача 9; ТЗ 18.9): обычная форма GET, работает и без скриптов. Значения
 // проверяет страница и ещё раз схема модуля hdk; раздел другого пространства фильтр просто не найдёт. Веха K2:
@@ -82,7 +83,7 @@ export function KbFilters({
         <Choice id="kb-owner" name="owner" label={labels.owner} value={values.ownerId} options={owners} />
         {labels.verify && (
           <label className={cn(PILL, values.verify ? PILL_ON : PILL_OFF, 'cursor-pointer gap-2 px-3 font-semibold')}>
-            <input type="checkbox" name="verify" value="1" defaultChecked={values.verify === true} className="size-4 accent-primary outline-none" />
+            <Checkbox name="verify" value="1" defaultChecked={values.verify === true} className="outline-none" />
             {labels.verify}
           </label>
         )}

@@ -53,7 +53,7 @@ import {
 } from '@/modules/hdk/api/public';
 import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
 import { exportPrintHtml } from '@/modules/hdk/api/export-print-view';
-import { exportSource, readExportImage } from '@/modules/hdk/core/export-source';
+import { exportSource, readExportImage } from '@/modules/hdk/api/export-source';
 import { prepareTransferFile } from '@/modules/hdk/transfer/export-file';
 import { readTransferZip } from '@/modules/hdk/transfer/zip';
 import { clientRelease, clientReleasePreview, clientReleases } from '@/modules/hdk/api/release-reader';

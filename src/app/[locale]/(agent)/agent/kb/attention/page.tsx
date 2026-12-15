@@ -19,6 +19,8 @@ import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { Checkbox } from '@/ui/components/checkbox';
+import { KB_LEVELS } from '@/modules/hdk/api/constants';
 
 export const generateMetadata = localizedTitle('agent.kb.attention.title');
 
@@ -44,7 +46,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
   const page = await getLocale();
   const place: Locale = isLocale(page) ? page : 'ru';
   const query = await searchParams;
-  const spaces = (await visibleSections(staff)).filter((row) => row.level >= 2);
+  const spaces = (await visibleSections(staff)).filter((row) => row.level >= KB_LEVELS.author);
   const spaceCode = query.space && SPACE_CODE_PATTERN.test(query.space) && spaces.some((row) => row.code === query.space) ? query.space : undefined;
   const reason = (ATTENTION_REASONS as readonly string[]).includes(query.reason ?? '') ? (query.reason as AttentionReason) : undefined;
   const mine = query.mine === '1';
@@ -87,7 +89,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                   </Select>
                 </div>
                 <label className="flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" name="mine" value="1" defaultChecked={mine} className="size-4 accent-primary" />
+                  <Checkbox name="mine" value="1" defaultChecked={mine} />
                   {at('mine')}
                 </label>
                 <SubmitButton variant="secondary">

@@ -5,6 +5,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 import { createKbArticleAction } from './actions';
 
 // Форма "Новая статья" (веха K1, задача 9; SK1, шаг 1). Разделы показываются только выбранного пространства, шаблоны
@@ -147,7 +148,7 @@ export function NewArticleForm({
       </div>
       <label className="flex items-start gap-2 text-sm">
         {/* Пространство только для сотрудников и регламент делают статью внутренней: отметку не снять, сервер ставит её сам. */}
-        <input type="checkbox" name="internal" className="mt-1 size-4 accent-primary" checked={forced || internal} disabled={forced} onChange={(event) => setInternal(event.target.checked)} />
+        <Checkbox name="internal" className="mt-0.5" checked={forced || internal} disabled={forced} onChange={(event) => setInternal(event.target.checked)} />
         <span>
           <span className="font-medium">{labels.internal}</span>
           <span className="block text-secondary-foreground">{forced ? labels.internalForced : labels.internalHint}</span>

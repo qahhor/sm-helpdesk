@@ -4,14 +4,14 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdrError, saveTemplate } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { type TemplateValues, templateValuesOf } from './template-values';
 
 // Сохранение шаблона ответа (FR-AG-06). Права и данные проверяет модуль hdr. Удача: переход на экран с итогом.
 // Ошибка: введённое возвращается в форму вместе с ошибкой у поля (план HDR1, Б): длинные тексты шаблона не пропадают.
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
-/** Введённые значения формы шаблона: остаются в полях после ошибки. */
-export type TemplateValues = { shortcut: string; title: string; bodyRu: string; bodyUz: string; bodyEn: string; moduleId: string; isEnabled: boolean };
+export type { TemplateValues };
 export type TemplateField = 'shortcut' | 'title' | 'bodyRu';
 export type TemplateFormState = {
   values?: TemplateValues;
@@ -23,16 +23,6 @@ export type TemplateFormState = {
   reauth?: boolean;
 };
 
-const valuesOf = (form: FormData): TemplateValues => ({
-  shortcut: text(form, 'shortcut'),
-  title: text(form, 'title'),
-  bodyRu: text(form, 'bodyRu'),
-  bodyUz: text(form, 'bodyUz'),
-  bodyEn: text(form, 'bodyEn'),
-  moduleId: text(form, 'moduleId').trim(),
-  isEnabled: form.get('isEnabled') === 'on',
-});
-
 /** Поле схемы модуля hdr в поле формы: у текста ошибку показывает поле русского текста, он обязателен. */
 const FIELD: Record<string, TemplateField> = { shortcut: 'shortcut', title: 'title', body: 'bodyRu' };
 
@@ -40,7 +30,7 @@ export async function saveTemplateAction(_previous: TemplateFormState, form: For
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent.settings.templates.errors');
   const page = `/${await getLocale()}/agent/settings/templates`;
-  const values = valuesOf(form);
+  const values = templateValuesOf(form);
   const templateId = text(form, 'templateId').trim();
   try {
     await saveTemplate(staff, {

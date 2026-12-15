@@ -221,3 +221,24 @@ test('HDK1 М5: одинаковые вопросы подряд дают оди
   expect(stub.calls).toHaveLength(1);
   expect((await pools.root.query(`select status from hdk_answers where answer_id = $1`, [late.answerId])).rows[0].status).toBe('no_answer');
 });
+
+test('HDK1 М6: попадание в сохранённый ответ не вызывает поиск, после смены версии "ответа нет" со статьями ответа', async () => {
+  const shift = await article(staff, { title: 'Закрытие смены', doc: docWith({ text: 'Смена закрывается в разделе Касса' }) });
+  const first = await ask('Как закрыть смену?', found(shift));
+  await runJobs();
+  expect(first.status).toBe('pending');
+  let searches = 0;
+  const counted: AnswerDeps = { findParts: async (reader, input) => { searches += 1; return found(shift).findParts(reader, input); } };
+  const again = await ask('Как закрыть смену?', counted);
+  expect(searches).toBe(0);
+  expect(stub.calls).toHaveLength(1);
+  if (again.status !== 'pending') throw new Error(again.status);
+  expect((await publicReadAnswer({ answerId: again.answerId, pollToken: again.pollToken })).status).toBe('answered');
+  // Строка ответа из кеша помнит статьи ответа: после новой версии читатель видит их в "ответа нет".
+  await republish(staff, shift, 'Закрытие смены', docWith({ text: 'Смена теперь закрывается в разделе Продажи' }));
+  const view = await publicReadAnswer({ answerId: again.answerId, pollToken: again.pollToken });
+  expect(view).toMatchObject({ status: 'no_answer', articles: [expect.objectContaining({ articleId: shift.articleId })] });
+  // Устаревший сохранённый ответ удалён, следующий вопрос снова ищет.
+  await ask('Как закрыть смену?', counted);
+  expect(searches).toBe(1);
+});

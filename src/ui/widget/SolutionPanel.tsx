@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/doc-schema';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
 import { fill, useWidget } from './session';
 import { PageTitle } from '@/ui/components/typography';
@@ -57,7 +58,8 @@ export function SolutionPanel({ reference, sessionId, onBack }: { reference: str
           <div lang={page.locale}>
             <DocView doc={page.doc} internalHref={w.nav.portalHref} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
           </div>
-          <section className="flex flex-col gap-2 rounded-card border border-border bg-card p-4" aria-live="polite">
+          <Card asChild className="flex flex-col gap-2 p-4">
+          <section aria-live="polite">
             {answer === 'helped' ? (
               <p>{l['feedback.thanks']}</p>
             ) : (
@@ -73,6 +75,7 @@ export function SolutionPanel({ reference, sessionId, onBack }: { reference: str
               </>
             )}
           </section>
+          </Card>
         </>
       )}
     </article>

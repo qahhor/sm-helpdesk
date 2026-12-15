@@ -158,6 +158,29 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
     return { status: 'no_answer', articles };
   };
   if ([...question].length < QUESTION_MIN) return none([]);
+  // Кеш только общей справки (решение 0347 п. 6, Б3 решения 0513): отдельная справка его не читает и не пишет.
+  const sharedHelp = reader.type === 'public' && !spaces?.only;
+  // Сохранённый ответ проверяется до поиска (HDK1 М6, решение 0513): попадание не тратит поиск и модель. Выбор в
+  // уточнении идёт мимо кеша. Блоки перечитываются от имени посетителя; offered строки это статьи сохранённого ответа,
+  // их читатель увидит в "ответа нет", если версия сменится до показа.
+  if (sharedHelp && !input.article && (await answerEnabled())) {
+    const cached = await cachedAnswer(reader, question, input.locale, spaces?.except ?? []);
+    if (cached) {
+      const pollToken = randomBytes(32).toString('base64url');
+      const offered: AnswerOfferedRef[] = cached.picks.slice(0, ANSWER_PARTS_MAX).map((pick) => ({ ...pick, part: 0 }));
+      const [saved] = await withActor(SYSTEM, (tx) =>
+        tx
+          .insert(kbAnswers)
+          .values({
+            pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered, searchLogId: logId, mode: 'answer',
+            status: 'answered', leadId: cached.leadId, blockRefs: cached.picks, articleIds: cached.picks.map((p) => p.articleId), fromCache: true, answeredOn: sql`now()`,
+          })
+          .returning({ answerId: kbAnswers.answerId }),
+      );
+      if (logId) await markSearchAnswer({ logId, answered: true });
+      return { status: 'pending', answerId: saved!.answerId, pollToken };
+    }
+  }
   const found = await deps.findParts(reader, { text: question, locale: input.locale, ...(spaces ? { spaces } : {}) });
   // Выбор в уточнении (решение 0510): части только выбранной статьи, уверенные или лучшая найденная. Не среди
   // найденного: ответа нет, модель не вызывается.
@@ -173,21 +196,7 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
   const pollToken = randomBytes(32).toString('base64url');
   const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(clarify ? candidates : offered), searchLogId: logId, mode: clarify ? ('clarify' as const) : ('answer' as const) };
   // Уточнение не сохраняется в ответах посетителям: сохранённый ответ бывает только ответом блоками статей.
-  // Кеш только общей справки (решение 0347 п. 6, Б3 решения 0513): отдельная справка его не читает и не пишет.
-  const shared = reader.type === 'public' && !spaces?.only && !clarify;
-  if (shared) {
-    const cached = await cachedAnswer(reader, question, input.locale, spaces?.except ?? []);
-    if (cached) {
-      const [saved] = await withActor(SYSTEM, (tx) =>
-        tx
-          .insert(kbAnswers)
-          .values({ ...row, status: 'answered', leadId: cached.leadId, blockRefs: cached.picks, articleIds: cached.picks.map((p) => p.articleId), fromCache: true, answeredOn: sql`now()` })
-          .returning({ answerId: kbAnswers.answerId }),
-      );
-      if (logId) await markSearchAnswer({ logId, answered: true });
-      return { status: 'pending', answerId: saved!.answerId, pollToken };
-    }
-  }
+  const shared = sharedHelp && !clarify;
   const [saved] = await withActor(SYSTEM, (tx) => tx.insert(kbAnswers).values(row).returning({ answerId: kbAnswers.answerId }));
   const answerId = saved!.answerId;
   // Идентификаторы клиента живут только в данных задачи (решение 11 плана K4): в строке ответа их нет.

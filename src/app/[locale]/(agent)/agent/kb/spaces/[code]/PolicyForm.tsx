@@ -11,6 +11,7 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { savePolicyAction } from '../actions';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Правило согласования пространства (веха K2, задача 7; KB-43, ТЗ 18.5; решения 5 и 19 плана K2, решения 0210 и 0214):
 // число шагов, самопубликация, роли последнего шага (final_roles) и письма о согласовании (notify_email). Меняет
@@ -65,7 +66,7 @@ export async function PolicyForm({ detail, result, reauth }: { detail: SpaceDeta
             </div>
             <div className="flex flex-col gap-1">
               <label className="flex min-h-control-small items-center gap-2">
-                <input type="checkbox" name="selfPublish" defaultChecked={policy.selfPublish} aria-describedby="policy-self-hint" className="size-4 shrink-0 accent-primary" />
+                <Checkbox name="selfPublish" defaultChecked={policy.selfPublish} aria-describedby="policy-self-hint" />
                 {p('selfPublish')}
               </label>
               <p id="policy-self-hint" className="text-sm text-secondary-foreground">
@@ -77,7 +78,7 @@ export async function PolicyForm({ detail, result, reauth }: { detail: SpaceDeta
               <div className="flex flex-wrap gap-x-4">
                 {KB_SPACE_ROLES.map((role) => (
                   <label key={role} className="flex min-h-control-small items-center gap-2">
-                    <input type="checkbox" name="finalRoles" value={role} defaultChecked={policy.finalRoles.includes(role)} className="size-4 shrink-0 accent-primary" />
+                    <Checkbox name="finalRoles" value={role} defaultChecked={policy.finalRoles.includes(role)} />
                     {roles(role)}
                   </label>
                 ))}
@@ -88,7 +89,7 @@ export async function PolicyForm({ detail, result, reauth }: { detail: SpaceDeta
             </fieldset>
             <div className="flex flex-col gap-1">
               <label className="flex min-h-control-small items-center gap-2">
-                <input type="checkbox" name="notifyEmail" defaultChecked={policy.notifyEmail} aria-describedby="policy-email-hint" className="size-4 shrink-0 accent-primary" />
+                <Checkbox name="notifyEmail" defaultChecked={policy.notifyEmail} aria-describedby="policy-email-hint" />
                 {p('notifyEmail')}
               </label>
               <p id="policy-email-hint" className="text-sm text-secondary-foreground">
@@ -97,7 +98,7 @@ export async function PolicyForm({ detail, result, reauth }: { detail: SpaceDeta
             </div>
             <div className="flex flex-col gap-1">
               <label className="flex min-h-control-small items-center gap-2">
-                <input type="checkbox" name="aiVisible" defaultChecked={detail.aiVisible} aria-describedby="policy-ai-hint" className="size-4 shrink-0 accent-primary" />
+                <Checkbox name="aiVisible" defaultChecked={detail.aiVisible} aria-describedby="policy-ai-hint" />
                 {p('aiVisible')}
               </label>
               <p id="policy-ai-hint" className="text-sm text-secondary-foreground">

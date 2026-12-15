@@ -263,6 +263,20 @@
   --z-index-sticky: 10;
   --z-index-dropdown: 40;
   --z-index-popover: 50;
+  /* Остальные слои портала (HDK1 часть Е): числа прежние, порядок наложения не менялся. Полоса связи над
+     закреплённой полосой, шапка и нижняя полоса оболочки, плавающая карточка звонка, меню редактора, окно и его
+     подложка, ссылка "к содержимому". */
+  --z-index-notice: 30;
+  --z-index-header: 40;
+  --z-index-floating: 40;
+  --z-index-editor-menu: 20;
+  --z-index-overlay: 50;
+  --z-index-modal: 50;
+  --z-index-skip-link: 50;
+  /* Слои внутри одного блока (доска игры ожидания): поднятая часть, рамка фокуса над ней, накрывающая панель. */
+  --z-index-raised: 10;
+  --z-index-raised-focus: 20;
+  --z-index-raised-cover: 30;
 
   --font-sans: "Montserrat", "Montserrat Fallback", system-ui, sans-serif;
 

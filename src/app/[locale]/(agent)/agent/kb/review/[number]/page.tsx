@@ -22,6 +22,7 @@ import { decideReviewAction } from '../actions';
 import { DECISION_ERRORS } from '../decision-error';
 import { BlockDiff } from './BlockDiff';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.review.title');
 
@@ -110,7 +111,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
                 )}
                 {data.myReview.needsCustomerData && (
                   <label className="flex min-h-control-small items-center gap-2 text-sm">
-                    <input type="checkbox" name="customerDataChecked" required className="size-4 accent-primary" />
+                    <Checkbox name="customerDataChecked" required />
                     {r('decide.customerData')}
                   </label>
                 )}

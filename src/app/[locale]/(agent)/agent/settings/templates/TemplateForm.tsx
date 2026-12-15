@@ -15,19 +15,22 @@ export async function TemplateForm({ template, modules }: { template: ReplyTempl
   const options = modules
     .filter((m) => !m.passive || m.moduleId === template?.moduleId)
     .map((m) => ({ moduleId: m.moduleId, label: m.passive ? t('hiddenModule', { name: m.name }) : m.name }));
+  const defaults = {
+    shortcut: template?.shortcut ?? '',
+    title: template?.title ?? '',
+    bodyRu: template?.body.ru ?? '',
+    bodyUz: template?.body.uz ?? '',
+    bodyEn: template?.body.en ?? '',
+    moduleId: template?.moduleId ?? '',
+    isEnabled: template?.isEnabled ?? true,
+  };
   return (
+    // Ключ по сохранённым значениям: после удачного сохранения поля открываются заново, правки нет (HDK1 часть Е).
     <TemplateFields
+      key={JSON.stringify(defaults)}
       id={template?.templateId ?? 'new'}
       templateId={template?.templateId ?? null}
-      defaults={{
-        shortcut: template?.shortcut ?? '',
-        title: template?.title ?? '',
-        bodyRu: template?.body.ru ?? '',
-        bodyUz: template?.body.uz ?? '',
-        bodyEn: template?.body.en ?? '',
-        moduleId: template?.moduleId ?? '',
-        isEnabled: template?.isEnabled ?? true,
-      }}
+      defaults={defaults}
       modules={options}
       labels={{
         shortcut: t('shortcut'),

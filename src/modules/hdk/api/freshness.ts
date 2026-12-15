@@ -11,6 +11,7 @@ import { HdkError } from '../error';
 import { processReleaseReviews } from './release-publication';
 import { ARTICLE_NUMBER_MAX, FRESHNESS_BATCH } from '../pref';
 import type { Tx } from '@/db/client';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой api: актуальность статьи (веха K2, задача 5; KB-21, SK7; решения 16, 17 плана K2, решение 0213).
 // Подтверждает владелец с уровнем автора или публикующий (уровень 4) пространства статьи; владельца меняет и на
@@ -48,7 +49,7 @@ async function onArticle<T>(ctx: StaffContext, articleNumber: number, fn: (tx: T
 export async function confirmVerified(ctx: StaffContext, input: unknown): Promise<{ verifiedUntil: string | null }> {
   const data = parse(z.strictObject({ number }), input);
   return onArticle(ctx, data.number, async (tx, article, level, userId) => {
-    if (level < 4 && !(article.ownerId === userId && level >= 2)) throw new HdkError('forbidden');
+    if (level < KB_LEVELS.publisher && !(article.ownerId === userId && level >= KB_LEVELS.author)) throw new HdkError('forbidden');
     return { verifiedUntil: await confirmVerifiedTx(tx, article) };
   });
 }
@@ -57,7 +58,7 @@ export async function confirmVerified(ctx: StaffContext, input: unknown): Promis
 export async function setOwner(ctx: StaffContext, input: unknown): Promise<void> {
   const data = parse(z.strictObject({ number, ownerId: z.uuid() }), input);
   const outcome = await onArticle(ctx, data.number, async (tx, article, level, userId) => {
-    if (level < 4 && !(level >= 2 && article.ownerId === userId)) throw new HdkError('forbidden');
+    if (level < KB_LEVELS.publisher && !(level >= KB_LEVELS.author && article.ownerId === userId)) throw new HdkError('forbidden');
     return setOwnerTx(tx, article, data.ownerId);
   });
   if (outcome === 'not_author') throw new HdkError('invalid_input');
@@ -67,7 +68,7 @@ export async function setOwner(ctx: StaffContext, input: unknown): Promise<void>
 export async function sendToVerification(ctx: StaffContext, input: unknown): Promise<{ marked: boolean }> {
   const data = parse(z.strictObject({ number }), input);
   return onArticle(ctx, data.number, async (tx, article, level, userId) => {
-    if (level < 4) throw new HdkError('forbidden');
+    if (level < KB_LEVELS.publisher) throw new HdkError('forbidden');
     return { marked: (await markNeedsReviewTx(tx, { reason: 'manual', articleIds: [article.articleId] }, userId)) > 0 };
   });
 }

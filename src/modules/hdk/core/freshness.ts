@@ -8,6 +8,7 @@ import { FOLLOW_UP_WORKING_DAYS, KB_DAY_TIME_ZONE, type NeedsReviewReason, VERIF
 import { kbArticles, kbArticleVersions, kbReviews } from '../schema';
 import type { ArticleRow } from './editor';
 import { notifyFlowTx } from './flow-notify';
+import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: актуальность статьи (веха K2, задача 5; KB-21, KB-09, SK7; решения 16, 17 плана K2, решение
 // 0213). Срок "проверена до" ставит публикация оригинала и подтверждение владельца; ежедневная задача kb.freshness
@@ -34,7 +35,7 @@ export async function refreshVerifiedTx(tx: Tx, articleId: string): Promise<stri
 export async function addresseesTx(tx: Tx, article: { spaceId: string; ownerId: string | null }): Promise<string[]> {
   if (article.ownerId) {
     const rows = await tx.execute<{ level: number }>(sql`select app.kb_user_level(${article.spaceId}::uuid, ${article.ownerId}::uuid) as level`);
-    if (Number(rows.rows[0]?.level ?? 0) >= 2) return [article.ownerId];
+    if (Number(rows.rows[0]?.level ?? 0) >= KB_LEVELS.author) return [article.ownerId];
   }
   return managersTx(tx, article.spaceId);
 }
@@ -104,7 +105,7 @@ export async function confirmVerifiedTx(tx: Tx, article: ArticleRow): Promise<st
 export async function setOwnerTx(tx: Tx, article: ArticleRow, ownerId: string): Promise<'changed' | 'same' | 'not_author'> {
   if (article.ownerId === ownerId) return 'same';
   const rows = await tx.execute<{ level: number }>(sql`select app.kb_user_level(${article.spaceId}::uuid, ${ownerId}::uuid) as level`);
-  if (Number(rows.rows[0]?.level ?? 0) < 2) return 'not_author';
+  if (Number(rows.rows[0]?.level ?? 0) < KB_LEVELS.author) return 'not_author';
   await tx.update(kbArticles).set({ ownerId }).where(eq(kbArticles.articleId, article.articleId));
   await writeAudit(tx, { action: 'kb.owner_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.ownerId, to: ownerId } });
   return 'changed';

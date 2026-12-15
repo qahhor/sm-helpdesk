@@ -39,7 +39,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
   const languageLabel = t('kbReader.language.label');
   return (
     <div data-zone="client" data-reader="public" className="group/reader flex min-h-dvh flex-col bg-background text-base text-foreground">
-      <a href="#main" className="sr-only z-popover rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2">
+      <a href="#main" className="sr-only z-skip-link rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2">
         {t('common.skipToContent')}
       </a>
       <header className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2 bg-header px-4 text-header-foreground print:hidden">

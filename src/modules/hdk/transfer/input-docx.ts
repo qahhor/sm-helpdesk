@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import { TransferError } from './errors';
 
 type XmlNode = { name: string; attrs: Record<string, string>; children: (XmlNode | string)[] };
 type ListSpec = { id: string; depth: number; list: 'ol' | 'ul'; start: number };
@@ -39,7 +40,7 @@ function readPart(bytes: Uint8Array | undefined): XmlNode {
   let count = 0;
   while (offset < data.length) {
     const match = tagPattern.exec(data);
-    if (!match || stack.length > 90 || ++count > 500_000) throw new Error('invalid_docx_xml');
+    if (!match || stack.length > 90 || ++count > 500_000) throw new TransferError('docx_invalid');
     offset = tagPattern.lastIndex;
     const token = match[0];
     const parent = stack.at(-1)!;
@@ -47,7 +48,7 @@ function readPart(bytes: Uint8Array | undefined): XmlNode {
     else if (token.startsWith('<![CDATA[')) parent.children.push(token.slice(9, -3));
     else if (token.startsWith('<?') || token.startsWith('<!--')) continue;
     else if (token.startsWith('</')) {
-      if (parent.name !== local(token.slice(2, -1).trim()) || stack.length === 1) throw new Error('invalid_docx_xml');
+      if (parent.name !== local(token.slice(2, -1).trim()) || stack.length === 1) throw new TransferError('docx_invalid');
       stack.pop();
     } else {
       const tag = /^<([^\s/>]+)/.exec(token)!;
@@ -57,7 +58,7 @@ function readPart(bytes: Uint8Array | undefined): XmlNode {
       if (!token.endsWith('/>')) stack.push(node);
     }
   }
-  if (stack.length !== 1) throw new Error('invalid_docx_xml');
+  if (stack.length !== 1) throw new TransferError('docx_invalid');
   return root;
 }
 
@@ -98,9 +99,9 @@ function imagePath(target: string): string | undefined {
 }
 
 export function extractDocxHtml(files: ReadonlyMap<string, Uint8Array>, oversized: ReadonlySet<string>): { html: string; warnings: string[] } {
-  if (!files.has('word/document.xml')) throw new Error('docx_missing_document');
+  if (!files.has('word/document.xml')) throw new TransferError('docx_invalid');
   const body = child(child(readPart(files.get('word/document.xml')), 'document'), 'body');
-  if (!body) throw new Error('docx_missing_body');
+  if (!body) throw new TransferError('docx_invalid');
   const relationships = new Map(nodes(child(readPart(files.get('word/_rels/document.xml.rels')), 'Relationships'), 'Relationship')
     .map((relation) => [relation.attrs.Id, relation]));
   const styles = new Map(nodes(child(readPart(files.get('word/styles.xml')), 'styles'), 'style')

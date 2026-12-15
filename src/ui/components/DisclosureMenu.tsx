@@ -73,7 +73,7 @@ export function DisclosureMenu({
       </summary>
       <div
         className={cn(
-          'absolute top-full z-40 mt-1 flex w-72 flex-col gap-1 rounded-card border border-border bg-popover p-2 text-sm text-popover-foreground shadow-card',
+          'absolute top-full z-dropdown mt-1 flex w-72 flex-col gap-1 rounded-card border border-border bg-popover p-2 text-sm text-popover-foreground shadow-card',
           align === 'end' ? 'end-0' : 'start-0',
           panelClassName,
         )}

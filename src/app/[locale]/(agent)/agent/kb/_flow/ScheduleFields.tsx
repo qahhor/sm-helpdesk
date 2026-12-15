@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Input } from '@/ui/components/input';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Когда опубликовать утверждённую версию (веха K2, поток В; проверка K1-K2, F1). Выбор и дата согласованы: ввод даты
 // сам выбирает "По дате", выбор "Сразу" очищает дату. Человек не видит на экране дату, которая не уйдёт. Точка входа
@@ -54,7 +55,7 @@ export function ScheduleFields({ labels, publicChoice }: { labels: ScheduleLabel
       </p>
       {publicChoice && (mode === 'now' ? (
         <label className="flex min-h-control-small items-center gap-2 text-sm">
-          <input type="checkbox" name="makePublic" className="size-4 accent-primary" />
+          <Checkbox name="makePublic" />
           {publicChoice.label}
         </label>
       ) : (

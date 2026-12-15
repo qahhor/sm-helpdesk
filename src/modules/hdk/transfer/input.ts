@@ -12,6 +12,7 @@ import { openApiArticles, readOpenApi } from './openapi';
 import { openApiLabels } from './openapi-labels';
 import { transferImageExtension, type TransferImageAsset } from './model';
 import { readTransferZip } from './zip';
+import { TransferError } from './errors';
 
 export type ParsedTransferArticle = {
   title: string;
@@ -365,10 +366,10 @@ function convertHtml(
         warning('unsupported:' + tag.slice(0, 40));
         result.push(...convert(node.childNodes, depth + 1));
       }
-      if (result.length > MAX_BLOCKS) throw new Error('article_block_limit');
+      if (result.length > MAX_BLOCKS) throw new TransferError('article_block_limit');
     }
     flush();
-    if (result.length > MAX_BLOCKS) throw new Error('article_block_limit');
+    if (result.length > MAX_BLOCKS) throw new TransferError('article_block_limit');
     return result;
   }
 
@@ -383,13 +384,13 @@ function convertHtml(
     }
     if (Array.isArray(node.content)) pending.push(...node.content);
   }
-  if (textBytes > DOC_TEXT_MAX_BYTES) throw new Error('article_text_limit');
+  if (textBytes > DOC_TEXT_MAX_BYTES) throw new TransferError('article_text_limit');
   const base = posix.basename(sourceKey).replace(/\.[^.]+$/, '');
   return { title: (title || clean(fallbackTitle ?? '').trim() || clean(base).trim() || 'Untitled').slice(0, 200), sourceKey, document, images, warnings: [...warningSet] };
 }
 
 export function parseTransferHtml(html: string, sourceKey: string): ParsedTransferArticle {
-  if (Buffer.byteLength(html) > MAX_SOURCE_BYTES) throw new Error('input_size_limit');
+  if (Buffer.byteLength(html) > MAX_SOURCE_BYTES) throw new TransferError('input_size_limit');
   const parsed = parse(html);
   const document = elements(parsed).find((node) => node.tagName === 'html');
   const head = document && elements(document).find((node) => node.tagName === 'head');
@@ -447,7 +448,7 @@ function markdownHtml(source: string): string {
 }
 
 function parseMarkdown(bytes: Uint8Array, sourceKey: string, resolveAsset?: AssetResolver): ParsedTransferArticle {
-  if (bytes.length > MAX_SOURCE_BYTES) throw new Error('input_size_limit');
+  if (bytes.length > MAX_SOURCE_BYTES) throw new TransferError('input_size_limit');
   const source = decoder.decode(bytes);
   return convertHtml(parseFragment(markdownHtml(source)), sourceKey, resolveAsset);
 }
@@ -459,7 +460,7 @@ export async function parseTransferInput({ filename, bytes, locale = 'ru' }: { f
   if (extension === '.json' || extension === '.yaml' || extension === '.yml') return openApiArticles(readOpenApi(bytes, sourceKey), sourceKey, openApiLabels(locale));
   if (extension === '.md' || extension === '.markdown') return [parseMarkdown(bytes, sourceKey)];
   if (extension === '.html' || extension === '.htm') {
-    if (bytes.length > MAX_SOURCE_BYTES) throw new Error('input_size_limit');
+    if (bytes.length > MAX_SOURCE_BYTES) throw new TransferError('input_size_limit');
     return [parseTransferHtml(decoder.decode(bytes), sourceKey)];
   }
   if (extension === '.docx') {
@@ -508,8 +509,8 @@ export async function parseTransferInput({ filename, bytes, locale = 'ru' }: { f
         });
       }
     }
-    if (!articles.length) throw new Error('zip_no_markdown');
+    if (!articles.length) throw new TransferError('zip_no_markdown');
     return articles;
   }
-  throw new Error('unsupported_input_type');
+  throw new TransferError('unsupported_input_type');
 }

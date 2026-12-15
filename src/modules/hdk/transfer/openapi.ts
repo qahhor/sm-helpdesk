@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 import { CODE_TEXT_MAX, CODE_TITLE_MAX, FORBIDDEN_TEXT_CHARS, stripInvisible, TEXT_NODE_MAX, type Block, type CodeLanguage, type SolutionDoc } from '../doc-schema';
 import type { ParsedTransferArticle } from './input';
+import { TransferError } from './errors';
 
 // DOC1-3 (план docs/plans/DOC1.md, решение 0490): API-справочник из спецификации OpenAPI 3.0 и 3.1 в черновики статей.
 // Статья собирается только из обычных блоков схемы документа (заголовок, абзац, таблица, код): новых видов блоков нет,
@@ -58,21 +59,21 @@ function clean(value: string, max: number): string {
 
 /** Разбор файла: JSON или YAML. Не OpenAPI 3: ошибка openapi_invalid. */
 export function readOpenApi(bytes: Uint8Array, filename: string): JsonObject {
-  if (bytes.length > OPENAPI_SOURCE_MAX) throw new Error('input_size_limit');
+  if (bytes.length > OPENAPI_SOURCE_MAX) throw new TransferError('input_size_limit');
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    throw new Error('openapi_invalid');
+    throw new TransferError('openapi_invalid');
   }
   let spec: unknown;
   try {
     // YAML: псевдонимы ограничены (защита от "бомбы псевдонимов"), повтор ключей не ошибка.
     spec = /\.json$/i.test(filename) ? JSON.parse(text) : parseYaml(text, { maxAliasCount: 50, uniqueKeys: false });
   } catch {
-    throw new Error('openapi_invalid');
+    throw new TransferError('openapi_invalid');
   }
-  if (!isObject(spec) || !/^3\.[01](?:\.\d+)?$/.test(str(spec.openapi)) || !isObject(spec.paths)) throw new Error('openapi_invalid');
+  if (!isObject(spec) || !/^3\.[01](?:\.\d+)?$/.test(str(spec.openapi)) || !isObject(spec.paths)) throw new TransferError('openapi_invalid');
   return spec;
 }
 

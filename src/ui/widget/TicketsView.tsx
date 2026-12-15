@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { STATUS_TONE } from '@/ui/ticket-status';
 import { formatDateTime } from '@/i18n/format';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
@@ -69,11 +70,8 @@ export function TicketsView() {
         <ul className="flex flex-col gap-2">
           {rows.map((row) => (
             <li key={row.number}>
-              <button
-                type="button"
-                onClick={() => w.nav.ticket(row.number)}
-                className="flex w-full flex-col items-start gap-1.5 rounded-card border border-border bg-card p-3 text-start hover:bg-card-soft"
-              >
+              <Card asChild className="flex w-full flex-col items-start gap-1.5 p-3 text-start hover:bg-card-soft">
+              <button type="button" onClick={() => w.nav.ticket(row.number)}>
                 {/* Строка номера по холсту (метка В4; план U2, шаг U2-7г): номер ссылкой, время, "Ваш ход" справа. */}
                 <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
                   <span className="font-semibold text-link">{formatTicketRef(row.number)}</span>
@@ -83,6 +81,7 @@ export function TicketsView() {
                 <span className="font-semibold break-words">{row.title}</span>
                 <TicketStatusLabel status={row.status} label={l[`statuses.${row.status}`] ?? ''} />
               </button>
+              </Card>
             </li>
           ))}
         </ul>

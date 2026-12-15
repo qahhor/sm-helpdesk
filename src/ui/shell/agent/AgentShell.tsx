@@ -53,7 +53,7 @@ export async function AgentShell({
     <AgentRoot keyHints={keyHints}>
       <a
         href="#main"
-        className="sr-only z-50 rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2"
+        className="sr-only z-skip-link rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2"
       >
         {t('skipToContent')}
       </a>

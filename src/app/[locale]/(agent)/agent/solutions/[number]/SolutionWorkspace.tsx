@@ -13,6 +13,7 @@ import type { DraftEditor } from '@/modules/hdk/api/coedit';
 import type { MergeSide } from '@/modules/hdk/api/coedit-merge';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { EditorGlossary, PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
@@ -61,7 +62,7 @@ import type { VersionLabels } from './workspace/version-labels';
 
 const SolutionEditor = dynamic(() => import('@/ui/doc/editor/SolutionEditor').then((m) => m.SolutionEditor), {
   ssr: false,
-  loading: () => <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />,
+  loading: () => <Card className="min-h-row" aria-busy="true" />,
 });
 const ScreenshotMarkup = dynamic(() => import('@/ui/doc/ScreenshotMarkup').then((m) => m.ScreenshotMarkup), { ssr: false });
 // Окна выбора блока и медиатеки, загрузка в медиатеку и ожидание находок нужны только по действию сотрудника: их файлы
@@ -182,7 +183,7 @@ export function SolutionWorkspace(props: ComponentProps<typeof WorkspaceBody>) {
     () => true,
     () => false,
   );
-  if (!client) return <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />;
+  if (!client) return <Card className="min-h-row" aria-busy="true" />;
   return <WorkspaceBody {...props} />;
 }
 
@@ -260,9 +261,9 @@ function StaleBackup({ storageKey, backup, labels }: { storageKey: string; backu
           </Button>
         </div>
         {open && (
-          <pre className="whitespace-pre-wrap break-words rounded-card border border-border bg-card p-3 text-sm" data-testid="stale-backup-text">
-            {text}
-          </pre>
+          <Card asChild className="whitespace-pre-wrap break-words p-3 text-sm">
+            <pre data-testid="stale-backup-text">{text}</pre>
+          </Card>
         )}
       </div>
     </Alert>

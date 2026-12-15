@@ -194,7 +194,7 @@ function Piece({ piece }: { piece: string }) {
   const line = 'fill-none stroke-piece-black';
   const detail = white ? 'fill-none stroke-piece-black text-piece-black' : 'fill-none stroke-piece-white text-piece-white';
   return (
-    <svg viewBox="0 0 45 45" aria-hidden strokeLinecap="round" strokeLinejoin="round" className="relative z-10 size-5/6 stroke-2 motion-safe:transition-transform">
+    <svg viewBox="0 0 45 45" aria-hidden strokeLinecap="round" strokeLinejoin="round" className="relative z-raised size-5/6 stroke-2 motion-safe:transition-transform">
       {PIECE_SHAPES[piece.toLowerCase()]?.(fill, line, detail)}
     </svg>
   );
@@ -466,7 +466,7 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
                 onClick={() => tap(square)}
                 onKeyDown={(event) => onKeyDown(event, square)}
                 className={cn(
-                  'relative grid aspect-square place-items-center outline-none focus-visible:z-20 focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring',
+                  'relative grid aspect-square place-items-center outline-none focus-visible:z-raised-focus focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring',
                   light ? 'bg-board-light' : 'bg-board-dark',
                   isLast && (light ? 'bg-board-last-light' : 'bg-board-last-dark'),
                   selected === square && 'bg-nav-active/60 [&>svg]:motion-safe:-translate-y-0.5',
@@ -478,12 +478,12 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
                 )}
               >
                 {file === 0 && (
-                  <span aria-hidden className={cn('absolute start-0.5 top-0.5 z-10 text-3xs font-semibold leading-none', light ? 'text-board-coord-light' : 'text-board-coord-dark')}>
+                  <span aria-hidden className={cn('absolute start-0.5 top-0.5 z-raised text-3xs font-semibold leading-none', light ? 'text-board-coord-light' : 'text-board-coord-dark')}>
                     {8 - rank}
                   </span>
                 )}
                 {rank === 7 && (
-                  <span aria-hidden className={cn('absolute bottom-0.5 end-0.5 z-10 text-3xs font-semibold leading-none', light ? 'text-board-coord-light' : 'text-board-coord-dark')}>
+                  <span aria-hidden className={cn('absolute bottom-0.5 end-0.5 z-raised text-3xs font-semibold leading-none', light ? 'text-board-coord-light' : 'text-board-coord-dark')}>
                     {'abcdefgh'[file]}
                   </span>
                 )}
@@ -528,7 +528,7 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
         )}
 
         {reply && (
-          <div role="alertdialog" aria-labelledby="wait-game-reply" aria-describedby="wait-game-reply-text" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded-card bg-card/95 p-4 text-center">
+          <div role="alertdialog" aria-labelledby="wait-game-reply" aria-describedby="wait-game-reply-text" className="absolute inset-0 z-raised-cover flex flex-col items-center justify-center gap-2 rounded-card bg-card/95 p-4 text-center">
             <p id="wait-game-reply" className="font-semibold">
               {labels.replyTitle}
             </p>

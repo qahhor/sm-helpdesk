@@ -17,7 +17,7 @@ export function BottomNav({ items, label }: { items: ClientNavItem[]; label: str
     <nav
       aria-label={label}
       data-nav="bottom"
-      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card pb-[env(safe-area-inset-bottom)] tablet:hidden"
+      className="fixed inset-x-0 bottom-0 z-header flex border-t border-border bg-card pb-[env(safe-area-inset-bottom)] tablet:hidden"
     >
       {items.map((item) => {
         const active = isActive(pathname, item.href);

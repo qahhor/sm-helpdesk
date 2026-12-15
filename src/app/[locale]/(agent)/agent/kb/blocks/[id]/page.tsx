@@ -26,6 +26,7 @@ import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../
 import { BlockDraftForm } from './BlockDraftForm';
 import { BlockReviewPanel } from './BlockReviewPanel';
 import { SectionTitle } from '@/ui/components/typography';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
@@ -243,7 +244,7 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
           <form action={archiveBlockAction} className="flex flex-wrap items-center gap-3" data-testid="block-archive">
             <input type="hidden" name="blockId" value={block.blockId} />
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
+              <Checkbox name="confirm" required />
               {r('archive.confirm')}
             </label>
             <SubmitButton variant="danger" size="small">

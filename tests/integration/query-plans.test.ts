@@ -324,3 +324,40 @@ test('похожие обращения по подписи ошибки и по
   expect(byModule, byModule).toContain('hdt_tickets_i31');
   expect(byModule, byModule).not.toMatch(/Seq Scan/);
 });
+
+// --- Отборы очереди, очереди продаж и ожидания AI, выгрузка (план HDT1, пункт М3) ---
+
+test.each([
+  ['priority', { priority: 'p1' }],
+  ['status', { status: 'in_progress' }],
+  ['assignee', { assignee: 'none' }],
+  ['channel', { channel: 'email' }],
+] as const)('очередь "Все" с отбором %s не просматривает таблицу обращений целиком', async (_name, filter) => {
+  const { queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue: 'all', ...filter }));
+  const plans = await plansFor(f.l1.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
+});
+
+test('очередь "Все" с отбором организации идёт по индексу организации', async () => {
+  const { queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue: 'all', org: f.orgA.orgId }));
+  const plans = await plansFor(f.l1.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
+});
+
+test.each(['sales', 'ai_waiting'] as const)('первая страница очереди %s идёт по индексу', async (queue) => {
+  const { queries } = await captureQueries(() => listQueue(staffCtx(f.care), { queue }));
+  const plans = await plansFor(f.care.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
+});
+
+test('выгрузка очереди "Новые" в CSV не просматривает таблицу обращений целиком', async () => {
+  const { exportQueue } = await import('@/modules/hdt/api');
+  const { result, queries } = await captureQueries(() => exportQueue(staffCtx(f.care), { queue: 'new' }));
+  expect(result.rows.length).toBeGreaterThan(0);
+  const plans = await plansFor(f.care.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
+});

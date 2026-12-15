@@ -30,6 +30,7 @@ type Locked = {
   mode: TicketMode;
   source: string;
   closeRequestedOn: Date | null;
+  resolutionType: string | null;
 };
 
 /** Видимое актору обращение по номеру с блокировкой строки. Невидимое и несуществующее: not_found. */
@@ -48,6 +49,7 @@ async function lockTicket(tx: Tx, actor: ClientActor, number: number): Promise<L
         mode: tickets.mode,
         source: tickets.source,
         closeRequestedOn: tickets.closeRequestedOn,
+        resolutionType: tickets.resolutionType,
       })
       .from(tickets)
       .where(clientTicketByNumber(actor, number))
@@ -235,6 +237,8 @@ export async function rateTx(
     // Оценка одна и отражает опыт автора: коллега не ставит её за него (решение 0026, пункт 21).
     if (ticket.authorId !== actor.userId) throw new HdtError('forbidden');
     if (ticket.status !== 'closed') throw new HdtError('transition_refused');
+    // Дубль и закрытое по просьбе клиента не оцениваются (FR-TK-11, решение 0317; план HDT1, Б4): ссылок и формы у них нет.
+    if (ticket.mergedIntoId || ticket.resolutionType === 'withdrawn') throw new HdtError('transition_refused');
     if (ticket.csatScore !== null) throw new HdtError('already_rated');
     await tx
       .update(tickets)
@@ -242,6 +246,8 @@ export async function rateTx(
       .where(eq(tickets.ticketId, ticket.ticketId));
     await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'rated', actorType: 'client', actorId: actor.userId, payload: { score: rating.score } });
     await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'rated', payload: { score: rating.score } });
+    // Оценка всегда в журнале аудита (FR-TK-11; план HDT1, Б4); по ссылке без входа отдельной записью с адресом.
+    if (!via) await writeAudit(tx, { action: 'ticket.rated', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { score: rating.score } });
     if (via) await writeAudit(tx, { action: 'ticket.rated_by_link', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { score: rating.score, ...(via.channel ? { channel: via.channel } : {}) }, ...(via.ip ? { ip: via.ip } : {}) });
   });
 }

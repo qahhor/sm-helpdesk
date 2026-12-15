@@ -12,6 +12,7 @@ import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { bulkQueueAction, type BulkState } from './actions';
 import { formatTicketRef } from '@/lib/ticket-ref';
+import { bulkOutcome } from './bulk-labels';
 
 // Массовые действия в очереди (FR-AG-20, UX-A-10): назначить, передать на вторую линию с запиской, вернуть на
 // первую с пояснением, закрыть как дубль, привязать к известной проблеме (веха M5c). Флажки строк принадлежат этой форме (атрибут form). Итог по каждому.
@@ -81,6 +82,8 @@ export type BulkLabels = {
   /** Подтверждение "Закрыть как дубль" для выбранных; в text подставляется {count}. */
   confirm: { title: string; text: string; confirm: string; cancel: string; close: string };
   done: string;
+  /** Ни одно обращение не изменено (план HDT1, И3). */
+  noneDone: string;
   refused: string;
   errors: Record<string, string>;
 };
@@ -228,8 +231,8 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
       )}
       {state.status === 'error' && <Alert tone="danger">{errorText(state.code)}</Alert>}
       {state.status === 'done' && (
-        <Alert tone={state.refused.length > 0 ? 'info' : 'success'}>
-          <p>{labels.done.replace('{count}', String(state.done.length))}</p>
+        <Alert tone={bulkOutcome(state).tone}>
+          <p>{bulkOutcome(state).none ? labels.noneDone : labels.done.replace('{count}', String(state.done.length))}</p>
           {state.refused.length > 0 && (
             <ul className="list-disc ps-5">
               {state.refused.map((item) => (

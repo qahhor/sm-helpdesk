@@ -147,7 +147,8 @@ export const AUDIT_ACTIONS = [
   'ticket.line_transferred',
   'ticket.line_returned',
   'ticket.merged',
-  // Оценка по ссылке из письма, без входа в портал (FR-TK-11; решение 0040).
+  // Оценка в портале (FR-TK-11; план HDT1, Б4) и по ссылке из письма без входа (решение 0040).
+  'ticket.rated',
   'ticket.rated_by_link',
   // Письма из "Неопознанных" (план M4, задача 11)
   'ticket.bound',

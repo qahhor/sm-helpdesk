@@ -122,13 +122,15 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
       <Card>
         {page.items.length === 0 ? (
           filtered ? (
-            // Путь назад из пустого результата (UX6, К6): сброс всех условий одной ссылкой.
-            <div className="flex flex-col items-start gap-2 p-4">
-              <p className="text-muted-foreground">{t(page.searchLimited ? 'tickets.list.limited' : page.searchTooShort ? 'tickets.list.tooShort' : 'tickets.list.nothing')}</p>
-              <Link href="/tickets" className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
-                {t('tickets.list.reset')}
-              </Link>
-            </div>
+            // Путь назад из пустого результата (UX6, К6): сброс всех условий одной ссылкой. Общий EmptyState, как у
+            // сотрудника (план HDT1, И8).
+            <EmptyState
+              kind="no-results"
+              size="compact"
+              className="p-4"
+              text={t(page.searchLimited ? 'tickets.list.limited' : page.searchTooShort ? 'tickets.list.tooShort' : 'tickets.list.nothing')}
+              reset={{ href: '/tickets', label: t('tickets.list.reset') }}
+            />
           ) : (
             <EmptyState withTez title={t('tickets.emptyTitle')} text={t('tickets.emptyText')} />
           )

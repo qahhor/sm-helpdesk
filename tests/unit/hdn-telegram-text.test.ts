@@ -22,6 +22,8 @@ test('каждый шаблон и статус даёт своё событие
   expect(event({ template: 'ticket_status', ...ref, status: 'closed' })).toBe('Обращение закрыто.');
   expect(event({ template: 'ticket_status', ...ref, status: 'closed', auto: true })).toBe('Обращение закрыто: мы не получили ответа.');
   expect(event({ template: 'ticket_status', ...ref, status: 'closed', mergedInto: 1050 })).toBe('Объединено с SUP-1050. Переписка продолжится там.');
+  // Основное получателю не видно (план HDT1, Б3): без номера.
+  expect(event({ template: 'ticket_status', ...ref, status: 'closed', mergedInto: null })).toBe('Объединено с другим обращением по той же теме. Переписка продолжится там.');
   expect(event({ template: 'ticket_resolved', ...ref })).toBe('Обращение решено. Оцените ответ или откройте обращение снова.');
   expect(event({ template: 'waiting_reminder', ...ref, closeInDays: 3 })).toBe('Ждём вашего ответа. Без ответа обращение закроется через 3 рабочих дня.');
   // Обновление по известной проблеме (веха M5c, FR-NT-14): только номер проблемы, текст рассылки в портале.

@@ -56,7 +56,11 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i4).toBeUndefined();
   expect(all.hdt_tickets_i21).toMatch(/gin \(title gin_trgm_ops\)$/);
   expect(all.hdt_tickets_i22).toMatch(/gin \(description gin_trgm_ops\)$/);
-  expect(Object.keys(all)).toHaveLength(30);
+  // Отборы очереди "Все" по редкому приоритету и каналу (миграция 0509, план HDT1, М3; решение 0550): частичные, обычное
+  // обращение (p2-p4 из портала) в них не входит.
+  expect(all.hdt_tickets_i35).toMatch(/\(priority\) WHERE \(priority = 'p1'::text\)$/);
+  expect(all.hdt_tickets_i36).toMatch(/\(source\) WHERE \(source <> 'portal'::text\)$/);
+  expect(Object.keys(all)).toHaveLength(32);
 });
 
 test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов: 11 прежних, два индекса поиска по тексту, индекс даты создания для показателей и два индекса сортировок очереди "Все" (было 18 до DB1, 17 из 20 до W2)', async () => {

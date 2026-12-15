@@ -197,6 +197,11 @@ test('письмо о закрытии автору несёт пять ссыл
   const merged = await renderMail('ticket_status', 'ru', { ...common, template: 'ticket_status', ...ticket, status: 'closed', mergedInto: 7, rateUrl });
   expect(merged.html).not.toContain('/rate?');
   expect(merged.text).not.toContain('/rate?');
+  // Основное получателю не видно (план HDT1, Б3): текст без номера основного и без оценки.
+  const hidden = await renderMail('ticket_status', 'ru', { ...common, template: 'ticket_status', ...ticket, status: 'closed', mergedInto: null, rateUrl });
+  expect(hidden.text).toContain('объединено с другим обращением');
+  expect(hidden.text).not.toContain('SUP-0');
+  expect(hidden.html).not.toContain('/rate?');
   const waiting = await renderMail('ticket_status', 'ru', { ...common, template: 'ticket_status', ...ticket, status: 'waiting_customer', rateUrl });
   expect(waiting.html).not.toContain('/rate?');
 });

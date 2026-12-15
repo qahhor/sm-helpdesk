@@ -74,7 +74,7 @@ export type MailPayload =
   | ({ template: 'ticket_reply'; body: string } & TicketRef)
   // rateUrl: страница оценки для автора закрытого обращения (FR-TK-11); оценка дописывается к адресу.
   // rateData: данные пяти кнопок оценки 1-5 в Telegram для автора (план SQ1, решение 0422); в письмо не идут.
-  | ({ template: 'ticket_status'; status: 'waiting_customer' | 'in_development' | 'closed'; auto?: boolean; mergedInto?: number; rateUrl?: string; rateData?: string[] } & TicketRef)
+  | ({ template: 'ticket_status'; status: 'waiting_customer' | 'in_development' | 'closed'; auto?: boolean; mergedInto?: number | null; rateUrl?: string; rateData?: string[] } & TicketRef)
   | ({ template: 'ticket_resolved' } & TicketRef)
   | ({ template: 'waiting_reminder'; closeInDays: number } & TicketRef)
   | { template: 'unidentified_ack'; number: number; title: string }
@@ -195,11 +195,14 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
     case 'ticket_status': {
       const values = { number: payload.number, title: noLinks(payload.title, TITLE_MAX), into: payload.mergedInto ?? 0 };
       const key =
-        payload.mergedInto !== undefined
-          ? 'ticketStatus.merged'
-          : payload.status === 'closed' && payload.auto
-            ? 'ticketStatus.autoClosed'
-            : (`ticketStatus.${payload.status}` as const);
+        // null: основное получателю не видно, номер не называется (FR-AG-07; план HDT1, Б3).
+        payload.mergedInto === null
+          ? 'ticketStatus.mergedHidden'
+          : payload.mergedInto !== undefined
+            ? 'ticketStatus.merged'
+            : payload.status === 'closed' && payload.auto
+              ? 'ticketStatus.autoClosed'
+              : (`ticketStatus.${payload.status}` as const);
       return {
         subject: ticketSubject(payload.number, payload.title),
         heading: t('ticketStatus.heading', { number: payload.number }),

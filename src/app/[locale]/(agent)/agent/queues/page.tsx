@@ -58,6 +58,7 @@ import { ticketStatusTone } from '@/ui/ticket-status';
 import { cn } from '@/ui/cn';
 import { saveFilterAction, saveQueueViewAction } from './actions';
 import { BULK_FORM_ID, BulkBar, SelectAllRows } from './BulkBar';
+import { bulkErrorLabels } from './bulk-labels';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { QueueNav } from './QueueNav';
 import { QueuePreview } from './QueuePreview';
@@ -217,7 +218,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 ))}
               </Select>
             </FilterPill>
-            <FilterPill id="queue-assignee" label={t('queues.filters.assignee')} active={Boolean(assignee)}>
+            <FilterPill id="queue-assignee" label={t('queues.filters.assignee')} active={Boolean(assignee)} shownLabel={Boolean(assignee)}>
               <Select id="queue-assignee" name="assignee" defaultValue={assignee ?? ''} className={PILL_SELECT}>
                 <option value="">{t('queues.filters.assignee')}</option>
                 <option value="me">{t('queues.filters.me')}</option>
@@ -231,7 +232,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   ))}
               </Select>
             </FilterPill>
-            <FilterPill id="queue-channel" label={t('queues.filters.channel')} active={Boolean(channel)}>
+            <FilterPill id="queue-channel" label={t('queues.filters.channel')} active={Boolean(channel)} shownLabel={Boolean(channel)}>
               <Select id="queue-channel" name="channel" defaultValue={channel ?? ''} className={PILL_SELECT}>
                 <option value="">{t('queues.filters.channel')}</option>
                 {TICKET_SOURCES.filter((value) => value !== 'test' || channel === 'test').map((value) => (
@@ -257,7 +258,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 </span>
               </>
             ) : (
-              <span className={cn(PILL, PILL_OFF, 'w-44')}>
+              <span className={cn(PILL, PILL_OFF, 'min-w-44')}>
                 <label htmlFor="queue-org" className="sr-only">
                   {t('queues.filters.org')}
                 </label>
@@ -268,7 +269,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   maxLength={100}
                   placeholder={t('queues.filters.orgSearch')}
                   title={t('queues.filters.org')}
-                  className="h-full w-full min-w-0 bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                  className="field-sizing-content h-full w-full min-w-0 bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
               </span>
             )}
@@ -548,7 +549,7 @@ async function QueueList({
   const emptyText = list.searchTooShort ? t('queues.searchTooShort') : filtered ? t('queues.emptyFiltered') : q ? t('queues.emptySearch') : t('queues.emptyText');
   const empty =
     list.items.length === 0 ? (
-      <EmptyState kind={searching ? 'no-results' : 'empty'} title={t('queues.emptyTitle')} text={emptyText} {...(searching ? { reset: { href: reset, label: c('list.resetFilters') } } : {})} />
+      <EmptyState kind={searching ? 'no-results' : 'empty'} title={t(searching ? 'queues.noResultsTitle' : 'queues.emptyTitle')} text={emptyText} {...(searching ? { reset: { href: reset, label: c('list.resetFilters') } } : {})} />
     ) : undefined;
 
   // Пометки под темой (вторая линия, отложено, причина передачи AI, метки, "вернулось", "просят закрыть"): в строке
@@ -726,12 +727,9 @@ async function QueueList({
                     close: c('close'),
                   },
                   done: t.raw('queues.bulk.done') as string,
+                  noneDone: t('queues.bulk.noneDone'),
                   refused: t.raw('queues.bulk.refused') as string,
-                  errors: Object.fromEntries([
-                    ...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]),
-                    ['invalid_input', t('queues.bulk.invalid')],
-                    ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })]),
-                  ]),
+                  errors: bulkErrorLabels(t, { hdt: HDT_ERROR_CODES, hdp: HDP_ERROR_CODES }),
                 }}
               />
             </div>

@@ -121,6 +121,15 @@ async function whoSees(ticket: TicketInfo, userIds: string[]): Promise<string[]>
   });
 }
 
+/** Автор и видимость основного обращения, в которое влит дубль (та же организация: слияние только внутри неё). */
+async function mainOf(tx: Tx, dupId: string): Promise<{ authorId: string; visibility: Visibility } | undefined> {
+  const rows = await tx.execute<{ author_id: string; visibility: Visibility }>(
+    sql`select m.author_id, m.visibility from ${tickets} d join ${tickets} m on m.ticket_id = d.merged_into_id where d.ticket_id = ${dupId}`,
+  );
+  const row = rows.rows[0];
+  return row ? { authorId: row.author_id, visibility: row.visibility } : undefined;
+}
+
 /**
  * Уведомление в портале каждому, кто видит обращение; письмо и сообщение в Telegram по его каналам (решения 3 и 4
  * вехи M4b): о своих обращениях хотя бы один внешний канал, об обращениях коллег по настройке.
@@ -350,13 +359,17 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
       });
     case 'resolved':
       return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, e.actorUserId), 'ticket_resolved', { template: 'ticket_resolved', ...ref });
-    case 'merged':
-      return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, e.actorUserId), 'ticket_status', {
-        template: 'ticket_status',
-        ...ref,
-        status: 'closed',
-        ...(e.mergedInto !== undefined ? { mergedInto: e.mergedInto } : {}),
-      });
+    case 'merged': {
+      const recipients = await people(tx, e.ticketId, ticket, e.actorUserId);
+      const mail = { template: 'ticket_status', ...ref, status: 'closed' } as const;
+      if (e.mergedInto === undefined) return tell(tx, e.ticketId, ticket, recipients, 'ticket_status', mail);
+      // Номер основного только тем, кому основное видно (FR-AG-07, решение 0031 п. 18; план HDT1, Б3). Остальные
+      // получают "объединено с другим обращением": mergedInto null, письмо без номера и без ссылки оценки.
+      const main = await mainOf(tx, e.ticketId);
+      const seesMain = new Set(main ? await whoSees({ ...ticket, authorId: main.authorId, visibility: main.visibility }, recipients) : []);
+      await tell(tx, e.ticketId, ticket, recipients.filter((userId) => seesMain.has(userId)), 'ticket_status', { ...mail, mergedInto: e.mergedInto });
+      return tell(tx, e.ticketId, ticket, recipients.filter((userId) => !seesMain.has(userId)), 'ticket_status', { ...mail, mergedInto: null });
+    }
     case 'auto_closed':
       return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, null), 'ticket_status', { template: 'ticket_status', ...ref, status: 'closed', auto: true });
     case 'ai_answer': {

@@ -614,8 +614,9 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       // оценивает только автор.
       confirm: ticket.status === 'resolved' && (isMine || ctx.actor.orgRole === 'client_admin'),
       reopen: ticket.mergedIntoId === null && (ticket.status === 'resolved' || (ticket.status === 'closed' && withinReopen(ticket.closedOn, days))),
-      // Закрытое по просьбе клиента (итог withdrawn) не оценивается: оценивать нечего (решение 0317).
-      rate: ticket.status === 'closed' && ticket.csatScore === null && isMine && ticket.resolutionType !== 'withdrawn',
+      // Закрытое по просьбе клиента (итог withdrawn) не оценивается: оценивать нечего (решение 0317). Дубль тоже
+      // (FR-TK-11; план HDT1, Б4): клиент оценивает основное.
+      rate: ticket.status === 'closed' && ticket.csatScore === null && isMine && ticket.resolutionType !== 'withdrawn' && ticket.mergedIntoId === null,
       requestClose: canRequestClose(ticket, ctx.actor),
       changeVisibility: isMine || ctx.actor.orgRole === 'client_admin',
       watch: ticket.visibility === 'org' && !isMine,

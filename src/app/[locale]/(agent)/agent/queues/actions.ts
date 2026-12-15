@@ -89,7 +89,9 @@ export async function bulkQueueAction(_prev: BulkState, form: FormData): Promise
   if (kind === 'link_problem') {
     try {
       const result = await bulkLinkProblem(staff, { numbers, problemNumber: parseProblemRef(text(form, 'problem')) ?? 0 });
-      return { status: 'done', ...result };
+      // Отказы модуля проблем с приставкой problem_, как и общий отказ ниже: иначе панель показывала бы сам код
+      // (план HDT1, К7).
+      return { status: 'done', done: result.done, refused: result.refused.map((item) => ({ number: item.number, code: `problem_${item.code}` })) };
     } catch (error) {
       if (!isHdpError(error)) throw error;
       return { status: 'error', code: `problem_${error.code}` };

@@ -1,7 +1,8 @@
 import 'server-only';
 import type { StaffContext } from '@/modules/hdu/api';
 import { mergeTx } from '../core/merge';
-import { isHdtError } from '../error';
+import { type HdtErrorCode, isHdtError } from '../error';
+import { logEvent, stripDbErrorValues } from '@/lib/log';
 import { bulkInput, mergeInput, parseInput } from '../input';
 import { assignTicket } from './agent';
 import { returnToL1, transferToL2 } from './lines';
@@ -21,27 +22,36 @@ export async function mergeTicket(ctx: StaffContext, input: unknown): Promise<{ 
   return { intoNumber };
 }
 
-export type BulkResult = { done: number[]; refused: { number: number; code: string }[] };
+/** Код отказа: код модуля или retry (сбой базы на этом обращении, можно повторить). */
+export type BulkResult = { done: number[]; refused: { number: number; code: HdtErrorCode | 'retry' }[] };
 
 /** Массовое действие: назначить, сменить линию (с запиской или пояснением), закрыть как дубль. Итог по каждому. */
 export async function bulkAction(ctx: StaffContext, input: unknown): Promise<BulkResult> {
   const data = parseInput(bulkInput, input);
   const result: BulkResult = { done: [], refused: [] };
-  for (const number of [...new Set(data.numbers)]) {
-    try {
-      if (data.action === 'assign') await assignTicket(ctx, { number, assigneeId: data.assigneeId });
-      else if (data.action === 'duplicate') await mergeTx(ctx.actor, number, data.intoNumber);
-      else if (data.to === 'l2') await transferToL2(ctx, { number, reason: data.reason, checked: data.checked, needed: data.needed });
-      else await returnToL1(ctx, { number, explanation: data.explanation });
-      result.done.push(number);
-    } catch (error) {
-      if (!isHdtError(error)) throw error;
-      result.refused.push({ number, code: error.code });
+  try {
+    for (const number of [...new Set(data.numbers)]) {
+      try {
+        if (data.action === 'assign') await assignTicket(ctx, { number, assigneeId: data.assigneeId });
+        else if (data.action === 'duplicate') await mergeTx(ctx.actor, number, data.intoNumber);
+        else if (data.to === 'l2') await transferToL2(ctx, { number, reason: data.reason, checked: data.checked, needed: data.needed });
+        else await returnToL1(ctx, { number, explanation: data.explanation });
+        result.done.push(number);
+      } catch (error) {
+        // Сбой базы на одном обращении (взаимная блокировка, предел времени) не обрывает пачку: сделанные уже
+        // зафиксированы, и итог должен их перечислить (FR-AG-20; план HDT1, Б11). Причина только в журнал работы.
+        if (isHdtError(error)) result.refused.push({ number, code: error.code });
+        else {
+          logEvent('error', 'hdt.bulk_failed', { action: data.action, error: stripDbErrorValues(error) });
+          result.refused.push({ number, code: 'retry' });
+        }
+      }
     }
-  }
-  if (result.done.length > 0) {
-    await wakeOutbox();
-    await wakeAutomation();
+  } finally {
+    if (result.done.length > 0) {
+      await wakeOutbox();
+      await wakeAutomation();
+    }
   }
   return result;
 }

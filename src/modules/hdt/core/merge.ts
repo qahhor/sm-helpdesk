@@ -3,6 +3,7 @@ import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor } from '@/db/with-actor';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
+import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { HdtError } from '../error';
 import { ticketEvents, tickets } from '../schema';
 import { assertCanWrite } from './agent-actions';
@@ -15,14 +16,14 @@ import { withActorForTicket } from './notice-identity';
 // основному обращению. Клиент дубля видит событие "объединено"; номер основного страница покажет, только если основное
 // ему видно, поэтому в событии дубля номера нет. В основном обращении событие внутреннее.
 
-type Node = { ticketId: string; orgId: string; number: number; status: string; mergedIntoId: string | null };
+type Node = { ticketId: string; orgId: string; authorId: string; number: number; status: string; mergedIntoId: string | null };
 
 const MAX_CHAIN = 20;
 
 async function lockByNumbers(tx: Tx, numbers: number[]): Promise<Node[]> {
   // Строки блокируются в одном порядке: два встречных объединения не ждут друг друга бесконечно.
   return tx
-    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, number: tickets.number, status: tickets.status, mergedIntoId: tickets.mergedIntoId })
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, authorId: tickets.authorId, number: tickets.number, status: tickets.status, mergedIntoId: tickets.mergedIntoId })
     .from(tickets)
     .where(inArray(tickets.number, numbers))
     .orderBy(asc(tickets.ticketId))
@@ -31,7 +32,7 @@ async function lockByNumbers(tx: Tx, numbers: number[]): Promise<Node[]> {
 
 async function lockById(tx: Tx, ticketId: string): Promise<Node | undefined> {
   const [row] = await tx
-    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, number: tickets.number, status: tickets.status, mergedIntoId: tickets.mergedIntoId })
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, authorId: tickets.authorId, number: tickets.number, status: tickets.status, mergedIntoId: tickets.mergedIntoId })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
     .for('update');
@@ -53,6 +54,8 @@ export async function mergeTx(actor: StaffActor, number: number, intoNumber: num
       main = next;
     }
     if (main.mergedIntoId || main.ticketId === dup.ticketId || main.orgId !== dup.orgId) throw new HdtError('merge_refused');
+    // "Неопознанные" - общая служебная организация разных гостей: сливаются только обращения одного гостя (план HDT1, Б3).
+    if (dup.orgId === SERVICE_ORG_ID && main.authorId !== dup.authorId) throw new HdtError('merge_refused');
     if (dup.status === 'closed' || main.status === 'closed') throw new HdtError('transition_refused');
     await tx
       .update(tickets)
@@ -71,6 +74,8 @@ export async function mergeTx(actor: StaffActor, number: number, intoNumber: num
       { orgId: main.orgId, ticketId: main.ticketId, kind: 'merge', actorType: 'staff', actorId: actor.userId, payload: { from: dup.number }, isInternal: true },
     ]);
     await emitEventTx(tx, { orgId: dup.orgId, ticketId: dup.ticketId, kind: 'status_changed', payload: { from: dup.status, to: 'closed' } });
+    // Смена статуса дубля в журнале, как любая смена статуса: отчёт по статусам из журнала полный (план HDT1).
+    await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: dup.ticketId, orgId: dup.orgId, diff: { from: dup.status, to: 'closed', reason: 'merged' } });
     await writeAudit(tx, { action: 'ticket.merged', objectType: 'ticket', objectId: dup.ticketId, orgId: dup.orgId, diff: { into: main.number } });
     await writeAudit(tx, { action: 'ticket.merged', objectType: 'ticket', objectId: main.ticketId, orgId: main.orgId, diff: { from: dup.number } });
     await refreshSla(tx, dup.ticketId, new Date());

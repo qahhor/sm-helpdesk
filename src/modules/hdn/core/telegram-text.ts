@@ -58,11 +58,13 @@ export function telegramNoticeText(payload: TicketPayload, locale: Locale, hubUr
       break;
     case 'ticket_status':
       event =
-        payload.mergedInto !== undefined
-          ? t('merged', { into: payload.mergedInto })
-          : payload.status === 'closed' && payload.auto
-            ? t('autoClosed')
-            : t(payload.status);
+        payload.mergedInto === null
+          ? t('mergedHidden')
+          : payload.mergedInto !== undefined
+            ? t('merged', { into: payload.mergedInto })
+            : payload.status === 'closed' && payload.auto
+              ? t('autoClosed')
+              : t(payload.status);
       break;
     case 'ticket_resolved':
       event = t('resolved');

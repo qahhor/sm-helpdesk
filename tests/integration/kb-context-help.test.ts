@@ -48,7 +48,8 @@ test('экран, модуль и популярные образуют одну
   await setContextLinks(editor, { number: moduleArticle.number, expectedLinks: [], links: [orders] });
   for (const item of [internal, hiddenType]) await setContextLinks(editor, { number: item.number, expectedLinks: [], links: [screen] });
   await pools.root.query('update hdk_articles set helped_count = 15 where number = any($1::bigint[])', [[popular.number, internal.number, draft.number, hiddenType.number]]);
-  const items = await clientContextHelp(reader, { locale: 'en', module: 'orders', form: 'new' });
+  // Читатель uz: у первой статьи свой перевод, у второй запасной ru (для en с решения 0513 первым идёт ru).
+  const items = await clientContextHelp(reader, { locale: 'uz', module: 'orders', form: 'new' });
   expect(items.map(({ number, group }) => [number, group])).toEqual([
     [first.number, 'screen'], [second.number, 'screen'], [moduleArticle.number, 'module'], [popular.number, 'popular'],
   ]);

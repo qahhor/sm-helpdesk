@@ -146,7 +146,11 @@ test('server:check печатает итог проверки связи, код
 
 test('maintenance:cleanup удаляет только просроченные служебные строки (проверка main, Q8)', async () => {
   const user = (await pools.root.query(`insert into auth."user" (name, email, "emailVerified") values ('Ч', 'c@acme.test', true) returning id`)).rows[0].id;
-  await pools.root.query(`insert into hdc_rate_limits (code, window_on, hits) values ('old:1', now() - interval '3 days', 1), ('new:1', now(), 1)`);
+  // Решение 0515 (HDC1 шаг 2): очистка смотрит на expires_on, а не на начало окна.
+  await pools.root.query(
+    `insert into hdc_rate_limits (code, window_on, hits, expires_on)
+     values ('old:1', now() - interval '3 days', 1, now() - interval '2 days'), ('new:1', now(), 1, now() + interval '1 hour')`,
+  );
   await pools.root.query(
     `insert into auth.session (token, "userId", "expiresAt", "updatedAt")
      values ('t-old', $1, now() - interval '2 days', now()), ('t-new', $1, now() + interval '1 day', now())`,

@@ -9,6 +9,11 @@ import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { PageTitle } from '@/ui/components/typography';
+import { Alert } from '@/ui/components/alert';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { firstParam } from '@/lib/search-params';
+import { isActiveProblem } from '@/modules/hdp/api';
+import { reportAffectedFromListAction } from './actions';
 
 export const generateMetadata = localizedTitle('client.problems.page.title');
 
@@ -16,17 +21,20 @@ export const generateMetadata = localizedTitle('client.problems.page.title');
 // исправленные за последние 30 суток, только публичные название, описание, статус и обходной путь. Без счётчиков и
 // организаций. Без кеша: данные читаются при каждом открытии от имени клиента.
 
-export default async function ProblemsPage() {
+export default async function ProblemsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const client = await requireClientActor();
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : 'ru';
   const t = await getTranslations('client.problems');
   const d = await getClientDates();
   const items = await listPublicProblems(client, { locale });
+  // Нажатие не удалось (предел, проблема уже исправлена): одна понятная строка, без кода ошибки.
+  const failed = Boolean(firstParam((await searchParams).error));
   return (
     <>
       <PageTitle>{t('page.title')}</PageTitle>
       <p className="text-secondary-foreground">{t('page.intro')}</p>
+      {failed && <Alert tone="danger">{t('page.affectedFailed')}</Alert>}
       {items.length === 0 ? (
         <Card>
           <EmptyState withTez title={t('page.empty')} text={t('page.emptyText')} />
@@ -44,6 +52,17 @@ export default async function ProblemsPage() {
                   <h2 className="break-words text-lg font-semibold">{item.publicTitle}</h2>
                   <p className="whitespace-pre-wrap break-words">{item.publicBody}</p>
                   {item.fixedOn && <p className="text-sm text-secondary-foreground">{t('page.fixedOn', { date: d.date(item.fixedOn) })}</p>}
+                  {isActiveProblem(item.status) && (
+                    <form action={reportAffectedFromListAction} className="flex flex-col gap-1">
+                      <input type="hidden" name="problemNumber" value={item.number} />
+                      <SubmitButton variant="secondary" className="self-start" aria-describedby={`problem-${item.number}-affected`}>
+                        {t('affected')}
+                      </SubmitButton>
+                      <p id={`problem-${item.number}-affected`} className="text-xs text-muted-foreground">
+                        {t('page.affectedHint')}
+                      </p>
+                    </form>
+                  )}
                   {item.workaround && (
                     <p className="flex flex-wrap gap-2 text-sm">
                       <span>{t('workaround')}</span>

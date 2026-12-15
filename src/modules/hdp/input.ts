@@ -42,3 +42,6 @@ export const listInput = z.strictObject({
   moduleId: z.uuid().optional(),
   q: z.string().trim().max(200).optional(),
 });
+
+/** Страница списка проблем (план HDP1, Г, М2): after номер последней строки прошлой страницы. */
+export const listPageInput = listInput.extend({ after: z.string().regex(/^\d{1,12}$/).optional() });

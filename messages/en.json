@@ -1064,7 +1064,9 @@
         "emptyText": "If something does not work, describe it in a request.",
         "fixedOn": "Fixed on {date}",
         "active": "In progress",
-        "fixed": "Fixed"
+        "fixed": "Fixed",
+        "affectedHint": "We will create a request about this problem for your organization and tell you there when it is fixed.",
+        "affectedFailed": "Could not report the problem. Try again in a minute."
       },
       "homeLink": "Known problems",
       "announcementsLink": "Announcements"
@@ -6858,7 +6860,13 @@
         "save": "Save text",
         "accept": "Accept translation",
         "translate": "Translate from the original language",
-        "empty": "No text in this language"
+        "empty": "No text in this language",
+        "states": {
+          "own": "Staff text",
+          "machine": "Machine translation, not accepted",
+          "accepted": "Translation accepted",
+          "empty": "No text"
+        }
       },
       "signatures": {
         "title": "Signatures",
@@ -6868,7 +6876,9 @@
         "remove": "Remove",
         "add": "Add signature",
         "addHint": "From signatures of linked tickets",
-        "manual": "Signature (32 characters)"
+        "manual": "Signature (32 characters)",
+        "removeTitle": "Remove signature {signature}?",
+        "removeText": "New requests with this error will stop linking to the problem on their own. Requests already linked stay linked."
       },
       "tickets": {
         "none": "No linked tickets",
@@ -6876,7 +6886,8 @@
         "title": "Subject",
         "status": "Status",
         "org": "Organization",
-        "created": "Created"
+        "created": "Created",
+        "pages": "Pages of problem requests"
       },
       "updates": {
         "none": "No updates yet"
@@ -6900,7 +6911,9 @@
         "too_many": "No more than 100 tickets at a time",
         "translation_required": "There is no text in the language of some recipients: write it or choose to send the original text",
         "broadcast_closed": "This broadcast is already confirmed",
-        "no_recipients": "There are no open linked tickets: nobody to send to"
+        "no_recipients": "There are no open linked tickets: nobody to send to",
+        "stale_session": "An announcement for all clients needs a sign-in no older than 15 minutes.",
+        "outage_fields_filled": "Changing the type to Product bug deletes the outage fields, and they cannot be restored. Tick Delete outage fields and save again."
       },
       "findings": {
         "phone": "phone number",
@@ -6934,7 +6947,8 @@
         "outage_saved": "Outage details saved",
         "outage_ended": "Restoration marked, outage announcements ended",
         "outage_active": "Restoration marked. Outage announcements are still showing: end them in \"Announcements\"",
-        "outage_announced": "Outage announcement published"
+        "outage_announced": "Outage announcement published",
+        "proposalsResult": "Requests linked: {linked}. Skipped: {skipped}."
       },
       "broadcast": {
         "title": "Write an update to everyone",
@@ -6961,7 +6975,12 @@
           "sending": "Sending",
           "done": "Sent",
           "partial": "Partially delivered"
-        }
+        },
+        "translating": "The translation is being prepared. It usually takes less than a minute.",
+        "refresh": "Refresh",
+        "editOriginal": "Edit the original text",
+        "editHint": "Saved in this same draft, translations are prepared again.",
+        "saveOriginal": "Save text"
       },
       "devTask": {
         "none": "No task",
@@ -7044,7 +7063,29 @@
           "create": "Publish announcement",
           "defaultTitle": "Smartup service disruption",
           "defaultBody": "We know about the disruption and are already restoring the service. We will let you know when everything works again."
-        }
+        },
+        "clearFields": "Delete outage fields",
+        "clearFieldsHint": "Only needed when you change the type to Product bug: severity, servers, times and the post-outage review will be deleted and cannot be restored."
+      },
+      "proposalSkip": {
+        "unchanged": "already on this problem",
+        "already_linked": "on another problem",
+        "ticket_closed": "closed",
+        "problem_closed": "problem closed",
+        "not_found": "not found"
+      },
+      "form": {
+        "findings": "What was found in the text:",
+        "reauth": "Sign in again"
+      },
+      "showConfirm": {
+        "title": "Show the problem to clients?",
+        "text": "Clients will see this text on the Known problems page and on their requests. Linked now: {tickets} requests, {orgs} organizations.",
+        "language": "{locale} language"
+      },
+      "confirm": {
+        "cancel": "Cancel",
+        "close": "Close"
       }
     },
     "announcements": {
@@ -7071,18 +7112,31 @@
         "server": "Server",
         "module": "Module",
         "none": "Not selected",
-        "audienceHint": "Pick a server for the \"Smartup server\" audience and a module for the \"Module\" audience",
         "startsOn": "Show from (Tashkent)",
         "endsOn": "Show until (Tashkent)",
         "periodHint": "No longer than 90 days",
         "title": "Title",
-        "body": "Text"
+        "body": "Text",
+        "audienceAllHint": "An announcement to all clients needs a recent sign-in: no older than 15 minutes."
       },
       "done": {
         "saved": "Announcement saved",
         "ended": "Announcement ended",
         "translation": "Text saved",
         "translating": "The translation is being prepared. Refresh the page in a minute"
+      },
+      "scopes": {
+        "label": "Announcement filter",
+        "current": "Active and scheduled",
+        "ended": "Ended",
+        "pages": "Pages of ended announcements"
+      },
+      "emptyEnded": "No ended announcements",
+      "edit": "Edit",
+      "saveChanges": "Save changes",
+      "endConfirm": {
+        "title": "End the announcement now?",
+        "text": "Clients stop seeing it at once. To show it again, create a new announcement."
       }
     },
     "candidates": {

@@ -13,13 +13,14 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { announceOutageAction, saveOutageAction } from '../actions';
+import { KeptForm, type KeptLabels } from '../KeptForm';
+import { toSupportInput } from '../../../../datetime-input';
 
 // Вкладка "Сбой сервиса" карточки проблемы (план SQ1, шаг SQ1-3, решение 0423): вид, важность, серверы, моменты и
 // разбор после сбоя ведут agent_l2, care и admin; объявление о сбое выпускают care и admin. Время полей: Ташкент
 // (время поддержки), как на странице объявлений. Клиент этих полей не видит.
 
 /** Значение поля datetime-local во времени Ташкента. */
-const local = (date: Date | null) => (date ? new Date(date.getTime() + 5 * 3_600_000).toISOString().slice(0, 16) : '');
 
 export async function OutageTab({
   number,
@@ -28,6 +29,7 @@ export async function OutageTab({
   canWrite,
   canAnnounce,
   locale,
+  kept,
 }: {
   number: number;
   outage: Outage;
@@ -35,6 +37,7 @@ export async function OutageTab({
   canWrite: boolean;
   canAnnounce: boolean;
   locale: string;
+  kept: KeptLabels;
 }) {
   const s = await getTranslations('agent.problems.outage');
   const d = await getDates();
@@ -42,6 +45,8 @@ export async function OutageTab({
   const hidden = <input type="hidden" name="number" value={number} />;
   const when = (value: Date | null) => (value ? d.dateTime(value) : s('none'));
   const isOutage = outage.kind === 'outage';
+  // Заполненные поля сбоя: смена вида на "ошибку" сотрёт их, поэтому нужна отметка (план HDP1, В, Б5).
+  const filled = isOutage && (outage.severity !== null || outage.serverIds.length > 0 || outage.startedOn !== null || outage.detectedOn !== null || outage.restoredOn !== null || outage.postmortem !== null);
   const now = new Date();
   const affected = outage.serverIds.length > 0 ? outage.serverIds.map((id) => serverName.get(id) ?? id).join(', ') : s('allServers');
 
@@ -51,7 +56,7 @@ export async function OutageTab({
         <CardContent className="flex flex-col gap-3 pt-6">
           <p className="text-sm text-secondary-foreground">{s('hint')}</p>
           {canWrite ? (
-            <form action={saveOutageAction} className="flex flex-col gap-2">
+            <KeptForm action={saveOutageAction} labels={kept} className="flex flex-col gap-2" testId="outage-form">
               {hidden}
               <Label htmlFor="outage-kind">{s('kind')}</Label>
               <Select id="outage-kind" name="kind" defaultValue={outage.kind}>
@@ -80,11 +85,11 @@ export async function OutageTab({
                 ))}
               </fieldset>
               <Label htmlFor="outage-started">{s('startedOn')}</Label>
-              <Input id="outage-started" name="startedOn" type="datetime-local" defaultValue={local(outage.startedOn)} />
+              <Input id="outage-started" name="startedOn" type="datetime-local" defaultValue={toSupportInput(outage.startedOn)} />
               <Label htmlFor="outage-detected">{s('detectedOn')}</Label>
-              <Input id="outage-detected" name="detectedOn" type="datetime-local" defaultValue={local(outage.detectedOn)} />
+              <Input id="outage-detected" name="detectedOn" type="datetime-local" defaultValue={toSupportInput(outage.detectedOn)} />
               <Label htmlFor="outage-restored">{s('restoredOn')}</Label>
-              <Input id="outage-restored" name="restoredOn" type="datetime-local" defaultValue={local(outage.restoredOn)} aria-describedby="outage-restored-hint" />
+              <Input id="outage-restored" name="restoredOn" type="datetime-local" defaultValue={toSupportInput(outage.restoredOn)} aria-describedby="outage-restored-hint" />
               <p id="outage-restored-hint" className="text-xs text-muted-foreground">
                 {s('restoredHint')}
               </p>
@@ -93,8 +98,19 @@ export async function OutageTab({
               <p id="outage-postmortem-hint" className="text-xs text-muted-foreground">
                 {s('postmortemHint')}
               </p>
+              {filled && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name="clearFields" className="mt-0.5 size-5 accent-primary" aria-describedby="outage-clear-hint" />
+                  <span>
+                    {s('clearFields')}
+                    <span id="outage-clear-hint" className="block text-xs text-muted-foreground">
+                      {s('clearFieldsHint')}
+                    </span>
+                  </span>
+                </label>
+              )}
               <SubmitButton className="self-start">{s('save')}</SubmitButton>
-            </form>
+            </KeptForm>
           ) : (
             <InfoList
               items={[
@@ -133,7 +149,7 @@ export async function OutageTab({
               {s('announcements.manage')}
             </a>
             {canAnnounce && !outage.restoredOn && (
-              <form action={announceOutageAction} className="flex flex-col gap-2 border-t border-border pt-3">
+              <KeptForm action={announceOutageAction} labels={kept} className="flex flex-col gap-2 border-t border-border pt-3" testId="outage-announce">
                 {hidden}
                 <input type="hidden" name="locale" value={locale} />
                 <Label htmlFor="outage-ann-server">{s('announcements.audience')}</Label>
@@ -150,12 +166,12 @@ export async function OutageTab({
                 <Label htmlFor="outage-ann-body">{s('announcements.body')}</Label>
                 <Textarea id="outage-ann-body" name="body" rows={3} maxLength={3000} defaultValue={s('announcements.defaultBody')} />
                 <Label htmlFor="outage-ann-ends">{s('announcements.endsOn')}</Label>
-                <Input id="outage-ann-ends" name="endsOn" type="datetime-local" required defaultValue={local(new Date(now.getTime() + 86_400_000))} />
-                <input type="hidden" name="startsOn" value={local(now)} />
+                <Input id="outage-ann-ends" name="endsOn" type="datetime-local" required defaultValue={toSupportInput(new Date(now.getTime() + 86_400_000))} />
+                <input type="hidden" name="startsOn" value={toSupportInput(now)} />
                 <SubmitButton variant="secondary" className="self-start">
                   {s('announcements.create')}
                 </SubmitButton>
-              </form>
+              </KeptForm>
             )}
           </div>
         </SectionCard>

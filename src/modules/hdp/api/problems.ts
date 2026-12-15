@@ -1,11 +1,13 @@
 import 'server-only';
+import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { enqueue, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { translationLimit } from './translate-limit';
 import { readAllowedDomains } from '@/modules/hdk/api/publish';
 import { solutionIdByNumberTx, solutionNumbersTx } from '@/modules/hdk/api/refs';
-import { lockProblemTicketTx, problemOrgIdsTx, problemTicketTx, problemTicketSignaturesTx, problemTicketsTx, signatureTicketCountsTx } from '@/modules/hdt/api/known-problems';
+import { lockProblemTicketTx, problemOrgIdsTx, problemTicketsByIdsTx, problemTicketTx, problemTicketSignaturesTx, problemTicketsPageTx, signatureTicketCountsTx } from '@/modules/hdt/api/known-problems';
 import { isTicketFacts, type TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import { proposalsTx } from './agent-drafts';
 import type { TicketStatus } from '@/modules/hdt/pref';
@@ -26,6 +28,8 @@ import {
   unacceptMachineTranslationsTx,
   updateProblemTx,
   upsertTranslationTx,
+  activeProblemOptionsTx,
+  problemHeadExtrasTx,
   problemTx,
 } from '../core/problems';
 import { HdpError } from '../error';
@@ -33,6 +37,7 @@ import {
   createProblemInput,
   fromTicketInput,
   listInput,
+  listPageInput,
   parseInput,
   problemNumberInput,
   requestTranslationInput,
@@ -42,9 +47,10 @@ import {
   statusInput,
   translationInput,
 } from '../input';
-import { PROBLEM_WRITER_ROLES, type ProblemStatus } from '../pref';
+import { type OutageSeverity, type ProblemKind, type ProblemStatus } from '../pref';
 import type { ProblemRow } from '../types';
 import { checkPublicText, pgErrorCode, type PublicTextFinding } from '../util';
+import { requireProblemWriter } from './roles';
 
 // Модуль hdp, слой api: ведение известной проблемы сотрудником (ТЗ 7.15, FR-KP-01..03, 10, FR-ADM-12; план M5c,
 // задача 2, решения 3-6, 17). Создают, меняют статус, признак показа, сигнатуры и публичный текст agent_l2, care,
@@ -54,10 +60,6 @@ import { checkPublicText, pgErrorCode, type PublicTextFinding } from '../util';
 
 export { type PublicTextFinding } from '../util';
 export { acceptProblemDraft, linkProposedTickets, type ProposalOutcome, rejectProblemDraft } from './agent-drafts';
-
-function requireWriter(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(PROBLEM_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdpError('forbidden');
-}
 
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdpError('forbidden');
@@ -80,7 +82,7 @@ export async function assertPublicText(actor: StaffActor | SystemActor, tx: Tx, 
 
 /** Новая проблема без обращения (кнопка "Создать" в списке). Владелец: создатель. */
 export async function createProblem(ctx: StaffContext, input: unknown): Promise<{ number: number }> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(createProblemInput, input);
   return withActor(ctx.actor, async (tx) => {
     const { number } = await insertProblemTx(tx, { internalTitle: data.internalTitle, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId });
@@ -95,7 +97,7 @@ export async function createProblem(ctx: StaffContext, input: unknown): Promise<
  * пусты, признак показа выключен: текст клиента не уходит другим клиентам (T23).
  */
 export async function createProblemFromTicket(ctx: StaffContext, input: unknown): Promise<{ number: number }> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(fromTicketInput, input);
   return withActor(ctx.actor, async (tx) => {
     const ticket = await lockProblemTicketTx(tx, { number: data.ticketNumber }).catch(() => {
@@ -115,7 +117,7 @@ export async function createProblemFromTicket(ctx: StaffContext, input: unknown)
 
 /** Внутреннее название, модуль и обходной путь (решение из базы знаний по номеру). */
 export async function saveProblem(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(saveProblemInput, input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
@@ -134,7 +136,7 @@ export async function saveProblem(ctx: StaffContext, input: unknown): Promise<vo
 
 /** Смена статуса карточкой (FR-KP-02). Закрытие только окном закрытия с итоговым текстом (решение 20). */
 export async function setProblemStatus(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(statusInput, input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
@@ -155,7 +157,7 @@ export async function setProblemStatus(ctx: StaffContext, input: unknown): Promi
 
 /** Признак показа (решения 5, 6): включается только с публичным текстом хотя бы на одном языке и без находок. */
 export async function setProblemShown(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(shownInput, input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
@@ -179,7 +181,7 @@ export async function setProblemShown(ctx: StaffContext, input: unknown): Promis
  * с правкой текст становится текстом сотрудника. Находка проверки: text_findings, ничего не сохраняется.
  */
 export async function saveProblemTranslation(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(translationInput, input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
@@ -215,16 +217,17 @@ export async function saveProblemTranslation(ctx: StaffContext, input: unknown):
 
 /** Машинный перевод публичного текста на язык задачей problems.translate (решение 17). */
 export async function requestProblemTranslation(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(requestTranslationInput, input);
   const problem = await withActor(ctx.actor, (tx) => requireProblemTx(tx, { number: data.number }));
   if (problem.status === 'closed') throw new HdpError('problem_closed');
   if (data.locale === problem.sourceLocale) throw new HdpError('invalid_input');
+  await translationLimit('problem', problem.problemId, data.locale);
   await enqueue('problems.translate', { problemId: problem.problemId, locale: data.locale });
 }
 
 export async function addProblemSignature(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(signatureInput, input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
@@ -235,10 +238,12 @@ export async function addProblemSignature(ctx: StaffContext, input: unknown): Pr
 }
 
 export async function removeProblemSignature(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(signatureInput, input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
+    // Закрытая проблема не меняется (план HDP1, А, Б4), как при добавлении сигнатуры.
+    if (problem.status === 'closed') throw new HdpError('problem_closed');
     if (await deleteSignatureTx(tx, problem.problemId, data.signature))
       await writeAudit(tx, { action: 'problem.signature_removed', objectType: 'problem', objectId: problem.problemId, diff: { number: problem.number, signature: data.signature } });
   });
@@ -250,6 +255,25 @@ export async function listProblems(ctx: StaffContext, input: unknown): Promise<P
   return withActor(ctx.actor, (tx) => listProblemsTx(tx, data));
 }
 
+const PROBLEMS_PAGE = 50;
+const optionsInput = z.strictObject({ moduleId: z.uuid().nullable().optional() });
+
+/** Подсказка привязки в обращении (план HDP1, Г, М5): номер и название до 200 действующих, модуль обращения первым. */
+export async function activeProblemOptions(ctx: StaffContext, input: unknown): Promise<{ number: number; internalTitle: string }[]> {
+  requireStaff(ctx);
+  const data = parseInput(optionsInput, input);
+  return withActor(ctx.actor, (tx) => activeProblemOptionsTx(tx, { moduleId: data.moduleId ?? null, limit: 200 }));
+}
+
+/** Страница списка проблем (план HDP1, Г, М2): по 50, next: номер последней строки или null. */
+export async function listProblemsPage(ctx: StaffContext, input: unknown): Promise<{ items: ProblemRow[]; next: string | null }> {
+  requireStaff(ctx);
+  const { after, ...filter } = parseInput(listPageInput, input);
+  const rows = await withActor(ctx.actor, (tx) => listProblemsTx(tx, { ...filter, ...(after ? { after: Number(after) } : {}), limit: PROBLEMS_PAGE + 1 }));
+  const items = rows.slice(0, PROBLEMS_PAGE);
+  return { items, next: rows.length > PROBLEMS_PAGE ? String(items.at(-1)!.number) : null };
+}
+
 export type ProblemCard = Omit<ProblemHead, 'workaroundSolutionId'> & {
   ownerName: string | null;
   workaround: { articleId: string; number: number } | null;
@@ -258,7 +282,11 @@ export type ProblemCard = Omit<ProblemHead, 'workaroundSolutionId'> & {
   signatures: { signature: string; ticketCount: number; isActive: boolean }[];
   /** Сигнатуры привязанных обращений, которых ещё нет у проблемы: "Добавить сигнатуру" (раздел 8.12). */
   suggestedSignatures: { signature: string; ticketCount: number }[];
-  tickets: { number: number; title: string; status: TicketStatus; orgName: string; createdOn: Date }[];
+  /** Вид, важность и восстановление сбоя для шапки; число рассылок для вкладки "Обновления" (М1). */
+  kind: ProblemKind;
+  severity: OutageSeverity | null;
+  restoredOn: Date | null;
+  broadcastCount: number;
   /** Черновик AI-сотрудника или всплеска (веха M8b, решение 20): обращения, которые он предлагает привязать. */
   proposals: { number: number; title: string; status: TicketStatus; orgName: string }[];
 };
@@ -281,16 +309,22 @@ export async function problemCard(ctx: StaffContext, numberValue: unknown): Prom
       translations: await translationsTx(tx, problem.problemId),
       signatures: signatures.map((s) => ({ ...s, ticketCount: counts.get(s.signature) ?? 0 })),
       suggested: ticketSignatures.filter((s) => !signatures.some((own) => own.signature === s.signature)),
-      tickets: await problemTicketsTx(tx, problem.problemId),
-      proposals: (await Promise.all((await proposalsTx(tx, problem.problemId)).map((p) => problemTicketTx(tx, { ticketId: p.ticketId })))).filter((t) => t !== null),
+      // Обращения не читаются (план HDP1, Г, М1): их показывает вкладка "Обращения" страницами. Категории считаются
+      // по всем организациям обращений одним запросом.
+      orgIds: await problemOrgIdsTx(tx, problem.problemId),
+      extras: await problemHeadExtrasTx(tx, problem.problemId),
+      proposals: await problemTicketsByIdsTx(tx, (await proposalsTx(tx, problem.problemId)).map((p) => p.ticketId)),
       workaround,
     };
   });
   if (!loaded) return null;
   const { problem } = loaded;
-  const facts = new Map((await orgFacts(ctx.actor, [...new Set([...loaded.tickets, ...loaded.proposals].map((t) => t.orgId))])).map((o) => [o.orgId, o]));
+  const facts = new Map((await orgFacts(ctx.actor, [...new Set([...loaded.orgIds, ...loaded.proposals.map((t) => t.orgId)])])).map((o) => [o.orgId, o]));
   const categories: ProblemCard['categories'] = {};
-  for (const org of facts.values()) categories[org.category ?? 'none'] = (categories[org.category ?? 'none'] ?? 0) + 1;
+  for (const orgId of loaded.orgIds) {
+    const category = facts.get(orgId)?.category ?? 'none';
+    categories[category] = (categories[category] ?? 0) + 1;
+  }
   const owner = problem.ownerId ? ((await namesOf(ctx.actor, [problem.ownerId])).get(problem.ownerId) ?? null) : null;
   const { workaroundSolutionId, ...rest } = problem;
   return {
@@ -301,8 +335,34 @@ export async function problemCard(ctx: StaffContext, numberValue: unknown): Prom
     translations: loaded.translations.map((t) => ({ locale: t.locale, publicTitle: t.publicTitle, publicBody: t.publicBody, isMachine: t.isMachine, accepted: t.acceptedBy !== null, shown: isPublishedText(t) })),
     signatures: loaded.signatures,
     suggestedSignatures: loaded.suggested,
-    tickets: loaded.tickets.map((t) => ({ number: t.number, title: t.title, status: t.status, orgName: facts.get(t.orgId)?.name ?? '', createdOn: t.createdOn })),
+    ...loaded.extras,
     proposals: loaded.proposals.map((t) => ({ number: t.number, title: t.title, status: t.status, orgName: facts.get(t.orgId)?.name ?? '' })),
+  };
+}
+
+const ticketsPageInput = z.strictObject({ number: problemNumberInput, after: z.string().optional() });
+const PROBLEM_TICKETS_PAGE = 50;
+
+/**
+ * Обращения проблемы для вкладки "Обращения" (план HDP1, часть Г, М1): по 50, новые сверху. after: номер последнего
+ * обращения прошлой страницы; испорченный даёт первую страницу. Нет проблемы: пустой список.
+ */
+export async function problemTickets(
+  ctx: StaffContext,
+  input: unknown,
+): Promise<{ items: { number: number; title: string; status: TicketStatus; orgName: string; createdOn: Date }[]; next: string | null }> {
+  requireStaff(ctx);
+  const data = parseInput(ticketsPageInput, input);
+  const after = data.after && /^\d{1,12}$/.test(data.after) ? Number(data.after) : null;
+  const rows = await withActor(ctx.actor, async (tx) => {
+    const problem = await problemTx(tx, { number: data.number });
+    return problem ? problemTicketsPageTx(tx, problem.problemId, { after, limit: PROBLEM_TICKETS_PAGE + 1 }) : [];
+  });
+  const page = rows.slice(0, PROBLEM_TICKETS_PAGE);
+  const names = new Map((await orgFacts(ctx.actor, [...new Set(page.map((t) => t.orgId))])).map((o) => [o.orgId, o.name]));
+  return {
+    items: page.map((t) => ({ number: t.number, title: t.title, status: t.status, orgName: names.get(t.orgId) ?? '', createdOn: t.createdOn })),
+    next: rows.length > PROBLEM_TICKETS_PAGE ? String(page.at(-1)!.number) : null,
   };
 }
 

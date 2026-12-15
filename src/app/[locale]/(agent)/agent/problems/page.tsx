@@ -3,8 +3,9 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { HDP_ERROR_CODES, PROBLEM_STATUSES, PROBLEM_WRITER_ROLES, type ProblemStatus, problemRef } from '@/modules/hdp/api';
-import { listProblems } from '@/modules/hdp/api/problems';
+import { HDP_ERROR_CODES, isProblemWriter, PROBLEM_STATUSES, type ProblemStatus, problemRef } from '@/modules/hdp/api';
+import { listProblemsPage } from '@/modules/hdp/api/problems';
+import { Pagination } from '@/ui/components/Pagination';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -34,7 +35,7 @@ export const generateMetadata = localizedTitle('agent.problems.title');
 // Шаблон списка ListPage (план U1; решение 0303): всплески над списком, отбор в панели, создание под списком.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Search = { status?: string; module?: string; q?: string };
+type Search = { status?: string; module?: string; q?: string; after?: string };
 
 export default async function AgentProblemsPage({ searchParams }: { searchParams: Promise<Search & { status?: string }> }) {
   const staff = await requireStaffActor();
@@ -49,10 +50,18 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
   const status = rawStatus === 'active' || (PROBLEM_STATUSES as readonly string[]).includes(rawStatus) ? (rawStatus as ProblemStatus | 'active') : undefined;
   const moduleId = UUID.test(firstParam(search.module) ?? '') ? firstParam(search.module) : undefined;
   const q = (firstParam(search.q) ?? '').trim().slice(0, 200);
-  const rows = await listProblems(staff, { ...(status ? { status } : {}), ...(moduleId ? { moduleId } : {}), ...(q ? { q } : {}) });
+  // Страницы по 50 по курсору (план HDP1, Г, М2); испорченный курсор: первая страница.
+  const rawAfter = firstParam(search.after) ?? '';
+  const after = /^\d{1,12}$/.test(rawAfter) ? rawAfter : undefined;
+  const filter = { ...(status ? { status } : {}), ...(moduleId ? { moduleId } : {}), ...(q ? { q } : {}) };
+  const { items: rows, next } = await listProblemsPage(staff, { ...filter, ...(after ? { after } : {}) });
+  const pageHref = (cursor?: string) => {
+    const query = new URLSearchParams({ ...(status ? { status } : {}), ...(moduleId ? { module: moduleId } : {}), ...(q ? { q } : {}), ...(cursor ? { after: cursor } : {}) }).toString();
+    return query ? `/agent/problems?${query}` : '/agent/problems';
+  };
   const modules = await listActiveModules(staff.actor, locale);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
-  const canWrite = (PROBLEM_WRITER_ROLES as readonly string[]).includes(staff.actor.staffRole);
+  const canWrite = isProblemWriter(staff);
   const spikes = (await listSpikes(staff)).map((row) => ({ ...row, detectedOn: row.detectedOn.toISOString(), problemRef: row.problemNumber !== null ? problemRef(row.problemNumber) : null }));
   const when = (iso: string) => d.dateTime(new Date(iso));
 
@@ -130,6 +139,16 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
           />
         </form>
       }
+      pagination={
+        next || after ? (
+          <Pagination
+            label={c('pagination.label')}
+            labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+            firstHref={after ? pageHref() : undefined}
+            nextHref={next ? pageHref(next) : undefined}
+          />
+        ) : undefined
+      }
       empty={
         rows.length === 0 ? (
           <EmptyState kind={filtered ? 'no-results' : 'empty'} title={s('empty')} text={s('emptyText')} {...(filtered ? { reset: { href: '/agent/problems', label: c('list.resetFilters') } } : {})} />
@@ -168,7 +187,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
         ) : undefined
       }
     >
-      <TableFrame label={s('title')} footer={await wholeListFooter(rows.length)}>
+      <TableFrame label={s('title')} footer={next || after ? undefined : await wholeListFooter(rows.length)}>
         <Table aria-label={s('title')} data-testid="agent-problems">
           <THead>
             <tr>

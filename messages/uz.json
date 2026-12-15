@@ -1064,7 +1064,9 @@
         "emptyText": "Agar biror narsa işlamasa, uni murojaatda tasvirlab bering.",
         "fixedOn": "{date} tuzatildi",
         "active": "Işda",
-        "fixed": "Tuzatildi"
+        "fixed": "Tuzatildi",
+        "affectedHint": "Taşkilotingiz nomidan bu muammo haqida murojaat yaratamiz va tuzatganimizda unda xabar beramiz.",
+        "affectedFailed": "Muammo haqida xabar beriş amalga oşmadi. Bir daqiqadan keyin yana urinib kõring."
       },
       "homeLink": "Ma'lum muammolar",
       "announcementsLink": "E'lonlar"
@@ -6858,7 +6860,13 @@
         "save": "Matnni saqlaş",
         "accept": "Tarjimani qabul qiliş",
         "translate": "Asl tildan tarjima qiliş",
-        "empty": "Bu tilda matn yõq"
+        "empty": "Bu tilda matn yõq",
+        "states": {
+          "own": "Xodim matni",
+          "machine": "Maşina tarjimasi, qabul qilinmagan",
+          "accepted": "Tarjima qabul qilindi",
+          "empty": "Matn yõq"
+        }
       },
       "signatures": {
         "title": "Signaturalar",
@@ -6868,7 +6876,9 @@
         "remove": "Olib taşlaş",
         "add": "Signatura qõşiş",
         "addHint": "Boğlangan murojaatlar signaturalaridan",
-        "manual": "Signatura (32 belgi)"
+        "manual": "Signatura (32 belgi)",
+        "removeTitle": "{signature} signaturasi olib taşlansinmi?",
+        "removeText": "Bu xatoli yangi murojaatlar muammoga õzi biriktirilmay qõyadi. Allaqaçon biriktirilganlari qoladi."
       },
       "tickets": {
         "none": "Boğlangan murojaatlar yõq",
@@ -6876,7 +6886,8 @@
         "title": "Mavzu",
         "status": "Holat",
         "org": "Taşkilot",
-        "created": "Yaratilgan"
+        "created": "Yaratilgan",
+        "pages": "Muammo murojaatlari sahifalari"
       },
       "updates": {
         "none": "Hali yangilanişlar bõlmagan"
@@ -6900,7 +6911,9 @@
         "too_many": "Bir martada 100 tadan kõp murojaat emas",
         "translation_required": "Oluvçilarning bir qismi tilida matn yõq: uni yozing yoki asl matnni yuborişni belgilang",
         "broadcast_closed": "Bu tarqatma allaqaçon tasdiqlangan",
-        "no_recipients": "Oçiq boğlangan murojaatlar yõq: yuboradigan kişi yõq"
+        "no_recipients": "Oçiq boğlangan murojaatlar yõq: yuboradigan kişi yõq",
+        "stale_session": "Barça mijozlar uçun e'lon uçun 15 daqiqadan eski bõlmagan kiriş kerak.",
+        "outage_fields_filled": "Turni «Mahsulot xatosi»ga õzgartirsangiz, uziliş maydonlari qaytarib bõlmaydigan qilib õçiriladi. «Uziliş maydonlarini õçiriş» belgisini qõyib, yana saqlang."
       },
       "findings": {
         "phone": "telefon raqami",
@@ -6934,7 +6947,8 @@
         "outage_saved": "Uziliş haqidagi ma'lumotlar saqlandi",
         "outage_ended": "Tiklaş belgilandi, uziliş haqidagi e'lonlar tugatildi",
         "outage_active": "Tiklaş belgilandi. Uziliş haqidagi e'lonlar hali kõrsatilmoqda: ularni \"E'lonlar\" bõlimida tugating",
-        "outage_announced": "Uziliş haqidagi e'lon saqlandi"
+        "outage_announced": "Uziliş haqidagi e'lon saqlandi",
+        "proposalsResult": "Biriktirilgan murojaatlar: {linked}. Õtkazib yuborilgan: {skipped}."
       },
       "broadcast": {
         "title": "Hammaga yangilaniş yoziş",
@@ -6961,7 +6975,12 @@
           "sending": "Yuborilmoqda",
           "done": "Tarqatildi",
           "partial": "Qisman yetkazildi"
-        }
+        },
+        "translating": "Tarjima tayyorlanmoqda. Odatda bir daqiqadan kam vaqt oladi.",
+        "refresh": "Yangilaş",
+        "editOriginal": "Asl matnni õzgartiriş",
+        "editHint": "Şu qoralamada saqlanadi, tarjimalar qaytadan tayyorlanadi.",
+        "saveOriginal": "Matnni saqlaş"
       },
       "devTask": {
         "none": "Vazifa yõq",
@@ -7044,7 +7063,29 @@
           "create": "E'lonni saqlaş",
           "defaultTitle": "Smartup işida uziliş",
           "defaultBody": "Uziliş haqida bilamiz va tiklaş ustida işlayapmiz. Hammasi işlaganda xabar beramiz."
-        }
+        },
+        "clearFields": "Uziliş maydonlarini õçiriş",
+        "clearFieldsHint": "Faqat turini «Mahsulot xatosi»ga õzgartirsangiz kerak: muhimlik, serverlar, vaqtlar va uzilişdan keyingi tahlil qaytarib bõlmaydigan qilib õçiriladi."
+      },
+      "proposalSkip": {
+        "unchanged": "allaqaçon şu muammoda",
+        "already_linked": "boşqa muammoda",
+        "ticket_closed": "yopilgan",
+        "problem_closed": "muammo yopilgan",
+        "not_found": "topilmadi"
+      },
+      "form": {
+        "findings": "Matnda topilgan narsalar:",
+        "reauth": "Qaytadan kiriş"
+      },
+      "showConfirm": {
+        "title": "Muammo mijozlarga kõrsatilsinmi?",
+        "text": "Mijozlar bu matnni «Ma'lum muammolar» sahifasida va õz murojaatlarida kõradi. Hozir biriktirilgan murojaatlar: {tickets}, taşkilotlar: {orgs}.",
+        "language": "{locale} tili"
+      },
+      "confirm": {
+        "cancel": "Bekor qiliş",
+        "close": "Yopiş"
       }
     },
     "announcements": {
@@ -7071,18 +7112,31 @@
         "server": "Server",
         "module": "Modul",
         "none": "Tanlanmagan",
-        "audienceHint": "Server \"Smartup serveri\" auditoriyasi uçun, modul \"Modul\" auditoriyasi uçun tanlanadi",
         "startsOn": "Kõrsatiş boşlanişi (Toşkent)",
         "endsOn": "Kõrsatiş tugaşi (Toşkent)",
         "periodHint": "90 kundan oşmasin",
         "title": "Sarlavha",
-        "body": "Matn"
+        "body": "Matn",
+        "audienceAllHint": "Barça mijozlarga e'lon uçun yaqinda kiriş kerak: 15 daqiqadan oşmagan."
       },
       "done": {
         "saved": "E'lon saqlandi",
         "ended": "E'lon tugatildi",
         "translation": "Matn saqlandi",
         "translating": "Tarjima tayyorlanmoqda. Bir daqiqadan sõng sahifani yangilang"
+      },
+      "scopes": {
+        "label": "E'lonlar saralaşi",
+        "current": "Amaldagi va rejalaştirilgan",
+        "ended": "Tugaganlar",
+        "pages": "Tugagan e'lonlar sahifalari"
+      },
+      "emptyEnded": "Tugagan e'lonlar yõq",
+      "edit": "Õzgartiriş",
+      "saveChanges": "Õzgarişlarni saqlaş",
+      "endConfirm": {
+        "title": "E'lon hozir tugatilsinmi?",
+        "text": "Mijozlar uni darhol kõrmay qõyadi. Qayta kõrsatiş faqat yangi e'lon bilan mumkin."
       }
     },
     "candidates": {

@@ -35,6 +35,8 @@ const runsOutsideTransaction = (sql) => sql.split('\n', 1)[0]?.trim() === NO_TRA
 const SUPERSEDED = new Map([
   // 0320: перенос данных под FORCE ROW LEVEL SECURITY видел 0 строк (досылка в 0322).
   ['0320_hdh_multi_accounts.sql', new Set(['66cba8c325cb706fb3fa7c8cefea8e4c17f38ec5f37005ac20cc1fb9186939c3'])],
+  // 0510: UPDATE под FORCE ROW LEVEL SECURITY видел 0 строк, правка в 21b3664. Схема после обеих версий одна.
+  ['0510_hdc_rate_limits_expires.sql', new Set(['5f75b3cfe62a02f6bc20e5aef1ac0e5576847bcf6ed1386fffce2800033a4666'])],
 ]);
 
 /**

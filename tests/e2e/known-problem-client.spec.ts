@@ -209,3 +209,24 @@ test('портал: "Меня это тоже затронуло" при выб�
   expect(row).toEqual({ title: publicTitle, type: 'bug', visibility: 'private', linked: true });
   await context.close();
 });
+
+// План HDP1, Ж, Б3 (ответ владельца на вопрос 3): "Меня это тоже затронуло" на странице проблем у активной проблемы
+// создаёт обращение или ведёт в уже созданное; второе нажатие ведёт в то же обращение.
+test('страница проблем: "Меня это тоже затронуло" ведёт в привязанное обращение, второе нажатие в то же', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'одна общая проблема на прогон');
+  const context = await browser.newContext({ storageState: CLIENT_STATE });
+  const page = await context.newPage();
+  await resetLimits();
+  await page.goto('/ru/problems');
+  const card = page.locator(`#problem-${problemNumber}`);
+  await expect(card.getByText('Создадим обращение', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: 'Меня это тоже затронуло' }).click();
+  await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
+  const first = /SUP-(\d+)/.exec(page.url())?.[1];
+  const [row] = await dbRows<{ problem: string }>(`select p.number as problem from hdt_tickets t join hdp_problems p on p.problem_id = t.known_problem_id where t.number = $1`, [first]);
+  expect(Number(row!.problem)).toBe(problemNumber);
+  await page.goto('/ru/problems');
+  await page.locator(`#problem-${problemNumber}`).getByRole('button', { name: 'Меня это тоже затронуло' }).click();
+  await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${first}\\?done=already_reported`));
+  await context.close();
+});

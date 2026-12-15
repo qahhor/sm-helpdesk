@@ -60,6 +60,12 @@ export async function problemTicketTx(tx: Tx, key: { number: number } | { ticket
   return row ?? null;
 }
 
+/** Те же поля по списку идентификаторов одним запросом (план HDP1, А, М4): предложенные обращения черновика. */
+export async function problemTicketsByIdsTx(tx: Tx, ticketIds: readonly string[]): Promise<ProblemTicket[]> {
+  if (ticketIds.length === 0) return [];
+  return tx.select(columns).from(tickets).where(inArray(tickets.ticketId, [...new Set(ticketIds)])).orderBy(asc(tickets.number));
+}
+
 export type ProblemLinkVia = 'created' | 'manual' | 'bulk' | 'signature' | 'rule' | 'affected';
 
 /**
@@ -94,6 +100,23 @@ export async function problemTicketsTx(tx: Tx, problemId: string, opts: { limit?
     .where(eq(tickets.knownProblemId, problemId))
     .orderBy(sql`${tickets.createdOn} desc`, asc(tickets.number))
     .limit(opts.limit ?? 5000);
+}
+
+/**
+ * Страница обращений проблемы для вкладки "Обращения" (план HDP1, часть Г, М1): новые сверху, по limit строк. after:
+ * номер последнего обращения прошлой страницы; ключ страницы (момент создания, номер) берётся из его строки, поэтому
+ * точность момента до микросекунд не теряется.
+ */
+export async function problemTicketsPageTx(tx: Tx, problemId: string, opts: { after: number | null; limit: number }): Promise<ProblemTicketRow[]> {
+  const where = [eq(tickets.knownProblemId, problemId)];
+  if (opts.after !== null)
+    where.push(sql`(${tickets.createdOn}, -${tickets.number}) < (select c.created_on, -c.number from hdt_tickets c where c.number = ${opts.after})`);
+  return tx
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, number: tickets.number, title: tickets.title, status: tickets.status, locale: tickets.locale, createdOn: tickets.createdOn, mergedIntoId: tickets.mergedIntoId })
+    .from(tickets)
+    .where(and(...where))
+    .orderBy(sql`${tickets.createdOn} desc`, asc(tickets.number))
+    .limit(opts.limit);
 }
 
 /**
@@ -141,6 +164,13 @@ export async function signatureTicketCountsTx(tx: Tx, problemId: string, signatu
 export async function problemOrgIdsTx(tx: Tx, problemId: string): Promise<string[]> {
   const rows = await tx.selectDistinct({ orgId: tickets.orgId }).from(tickets).where(eq(tickets.knownProblemId, problemId));
   return rows.map((r) => r.orgId);
+}
+
+/** Число разных организаций в обращениях проблем (план HDP1, З, Б6): показатели сбоев периода без двойного счёта. */
+export async function distinctOrgCountTx(tx: Tx, problemIds: readonly string[]): Promise<number> {
+  if (problemIds.length === 0) return 0;
+  const [row] = await tx.select({ n: sql<number>`count(distinct ${tickets.orgId})::int` }).from(tickets).where(inArray(tickets.knownProblemId, [...problemIds]));
+  return row?.n ?? 0;
 }
 
 /** Обращения без проблемы по идентификаторам (черновик проблемы AI-сотрудника): только существующие. */

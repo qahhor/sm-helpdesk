@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { getLocale } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdpError, parseProblemRef } from '@/modules/hdp/api';
 import {
   acceptProblemDraft,
@@ -28,11 +28,30 @@ import { isHdaError } from '@/modules/hda/api/agent-admin';
 import { isHdwError } from '@/modules/hdw/api';
 import { devTrackerMode, linkDevTaskToProblem, setDevTaskStatus, unlinkDevTaskFromProblem } from '@/modules/hdw/api/dev-tasks';
 import { redirectAfterTicketAction } from '../tickets/[number]/action-location';
+import { fromSupportInput } from '../../../datetime-input';
+import { keptFailure, type KeptState } from './kept-state';
 
 // Действия карточки известной проблемы (план M5c, задача 2). Права (agent_l2, care, admin), данные и проверку текста
 // делает модуль hdp и ещё раз база; страница получает итог отметкой в адресе. Формы обычные: работают без скриптов.
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
+
+/**
+ * Как run, но для форм с текстом (план HDP1, часть Б, У1): отказ возвращается форме состоянием, ввод остаётся в полях,
+ * найденные куски текста показываются у формы. Успех ведёт переходом с отметкой, как раньше.
+ */
+async function keptRun(form: FormData, action: (number: number) => Promise<unknown>, done: string | (() => string), tab = ''): Promise<KeptState> {
+  const locale = await getLocale();
+  const number = parseProblemRef(text(form, 'number'));
+  if (!number) redirect(`/${locale}/agent/problems`);
+  try {
+    await action(number);
+  } catch (error) {
+    if (!isHdpError(error)) throw error;
+    return keptFailure(error, await getTranslations('agent.problems'));
+  }
+  redirect(`/${locale}/agent/problems/${number}?status=${typeof done === 'string' ? done : done()}${tab ? `&tab=${tab}` : ''}`);
+}
 
 async function run(form: FormData, action: (number: number) => Promise<unknown>, done: string, tab = '', doneOf?: () => string): Promise<never> {
   const locale = await getLocale();
@@ -82,10 +101,10 @@ export async function createFromTicketAction(form: FormData): Promise<void> {
   return redirectAfterTicketAction(target);
 }
 
-export async function saveProblemAction(form: FormData): Promise<void> {
+export async function saveProblemAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
   const workaround = text(form, 'workaroundNumber').trim();
-  await run(
+  return keptRun(
     form,
     (number) => saveProblem(staff, { number, internalTitle: text(form, 'internalTitle'), moduleId: text(form, 'moduleId') || null, workaroundNumber: workaround ? Number(workaround) : null }),
     'saved',
@@ -103,9 +122,26 @@ export async function acceptDraftAction(form: FormData): Promise<void> {
   await run(form, (number) => acceptProblemDraft(staff, { number }), 'draft_accepted');
 }
 
+/**
+ * "Привязать предложенные" (план HDP1, Б, К4): итог в адресе числами, привязано и пропущено по причинам. Номера
+ * обращений в адрес не идут: пропущенные остаются видны в истории проблемы и на вкладке обращений.
+ */
 export async function linkProposedAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
-  await run(form, (number) => linkProposedTickets(staff, { number }), 'proposals_linked', 'tickets');
+  let summary = '';
+  await run(
+    form,
+    async (number) => {
+      const { items } = await linkProposedTickets(staff, { number });
+      const skipped = new Map<string, number>();
+      for (const item of items) if (item.outcome !== 'linked') skipped.set(item.outcome, (skipped.get(item.outcome) ?? 0) + 1);
+      const linked = items.length - [...skipped.values()].reduce((sum, n) => sum + n, 0);
+      summary = `&linked=${linked}${skipped.size > 0 ? `&skip=${[...skipped].map(([code, n]) => `${code}.${n}`).join(',')}` : ''}`;
+    },
+    'proposals_linked',
+    'tickets',
+    () => `proposals_linked${summary}`,
+  );
 }
 
 export async function rejectDraftAction(form: FormData): Promise<void> {
@@ -119,9 +155,9 @@ export async function problemShownAction(form: FormData): Promise<void> {
   await run(form, (number) => setProblemShown(staff, { number, shown }), shown ? 'shown' : 'hidden');
 }
 
-export async function problemTranslationAction(form: FormData): Promise<void> {
+export async function problemTranslationAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
-  await run(
+  return keptRun(
     form,
     (number) =>
       saveProblemTranslation(staff, {
@@ -198,7 +234,7 @@ export async function unlinkTicketAction(form: FormData): Promise<void> {
 // --- Рассылка и закрытие (задача 5, решения 17-20) ---
 
 /** "Написать обновление всем" и "Закрыть проблему": черновик рассылки и переход на экран подтверждения. */
-export async function prepareBroadcastAction(form: FormData): Promise<void> {
+export async function prepareBroadcastAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
   const number = parseProblemRef(text(form, 'number'));
@@ -210,29 +246,26 @@ export async function prepareBroadcastAction(form: FormData): Promise<void> {
     target = `/${locale}/agent/problems/${number}/broadcast/${broadcastId}`;
   } catch (error) {
     if (!isHdpError(error)) throw error;
-    const kinds = error.findings.length > 0 ? `&kinds=${[...new Set(error.findings.map((f) => f.kind))].join(',')}` : '';
-    target = `/${locale}/agent/problems/${number}?status=error-${error.code}${kinds}&tab=updates`;
+    return keptFailure(error, await getTranslations('agent.problems'));
   }
   redirect(target);
 }
 
 /** Подтверждение рассылки: тексты на языках получателей из формы, флажок "текстом оригинала". */
-export async function confirmBroadcastAction(form: FormData): Promise<void> {
+export async function confirmBroadcastAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
   const number = parseProblemRef(text(form, 'number'));
   const broadcastId = text(form, 'broadcastId');
   if (!number) redirect(`/${locale}/agent/problems`);
   const translations = Object.fromEntries(['ru', 'uz', 'en'].flatMap((lang) => (form.has(`text-${lang}`) ? [[lang, text(form, `text-${lang}`)]] : [])));
-  let target = `/${locale}/agent/problems/${number}?status=broadcast_sent&tab=updates`;
   try {
     await confirmBroadcast(staff, { broadcastId, translations, fallbackToOriginal: text(form, 'fallback') === 'on' });
   } catch (error) {
     if (!isHdpError(error)) throw error;
-    const kinds = error.findings.length > 0 ? `&kinds=${[...new Set(error.findings.map((f) => f.kind))].join(',')}` : '';
-    target = `/${locale}/agent/problems/${number}/broadcast/${broadcastId}?status=error-${error.code}${kinds}`;
+    return keptFailure(error, await getTranslations('agent.problems'));
   }
-  redirect(target);
+  redirect(`/${locale}/agent/problems/${number}?status=broadcast_sent&tab=updates`);
 }
 
 // --- Задача разработки у проблемы (план M5c, задача 8, решение 25) ---
@@ -292,13 +325,13 @@ export async function createFromSpikeAction(form: FormData): Promise<void> {
 }
 
 /** Поле datetime-local без пояса: время поддержки (Ташкент, UTC+5), как на странице объявлений. Пусто: null. */
-const tashkent = (value: string): string | null => (value === '' ? null : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? `${value}:00+05:00` : value);
+const tashkent = fromSupportInput;
 
 /** Вид и поля сбоя (план SQ1, решение 0423). Итог восстановления: объявления закончены или ещё показываются. */
-export async function saveOutageAction(form: FormData): Promise<void> {
+export async function saveOutageAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
   let done = 'outage_saved';
-  await run(
+  return keptRun(
     form,
     async (number) => {
       const result = await saveOutage(staff, {
@@ -310,21 +343,21 @@ export async function saveOutageAction(form: FormData): Promise<void> {
         detectedOn: tashkent(text(form, 'detectedOn')),
         restoredOn: tashkent(text(form, 'restoredOn')),
         postmortem: text(form, 'postmortem'),
+        clearFields: text(form, 'clearFields') === 'on',
       });
       if (result.endedAnnouncements > 0) done = 'outage_ended';
       else if (text(form, 'restoredOn') && result.activeAnnouncements > 0) done = 'outage_active';
     },
-    'outage_saved',
-    'outage',
     () => done,
+    'outage',
   );
 }
 
 /** Объявление о сбое со страницы сбоя: обычное объявление вида "сбой" со ссылкой на проблему (care и admin). */
-export async function announceOutageAction(form: FormData): Promise<void> {
+export async function announceOutageAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
   const serverId = text(form, 'serverId');
-  await run(
+  return keptRun(
     form,
     (number) =>
       saveAnnouncement(staff, {

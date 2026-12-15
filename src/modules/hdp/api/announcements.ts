@@ -4,7 +4,8 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { FALLBACKS, type Locale, LOCALES } from '@/i18n/locales';
-import { enqueue, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { enqueue, FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { translationLimit } from './translate-limit';
 import { readAllowedDomains } from '@/modules/hdk/api/publish';
 import { orgFacts } from '@/modules/hdu/api/orgs';
 import { HdpError } from '../error';
@@ -17,13 +18,14 @@ import {
   ANNOUNCEMENT_MAX_DAYS,
   ANNOUNCEMENT_SURFACES,
   ANNOUNCEMENT_TITLE_MAX,
-  ANNOUNCEMENT_WRITER_ROLES,
   type AnnouncementAudience,
   type AnnouncementKind,
   PROBLEM_NUMBER_MAX,
 } from '../pref';
 import { announcementDismissals, announcements, announcementTranslations, problems } from '../schema';
 import { checkPublicText, pgErrorCode } from '../util';
+import { requireAnnouncer } from './roles';
+import { staffAnnouncementsTx } from '../core/announcements';
 
 // Модуль hdp, слой api: объявления (ТЗ 7.18, FR-ANN-01, 02, 04, FR-ADM-12; план M5c, задача 6, решение 24). Пишут care и
 // admin с журналом аудита. Клиент видит начавшиеся объявления своей аудитории (политика базы): на страницах портала
@@ -33,10 +35,6 @@ import { checkPublicText, pgErrorCode } from '../util';
 // переводом.
 
 const DAY = 86_400_000;
-
-function requireWriter(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(ANNOUNCEMENT_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdpError('forbidden');
-}
 
 const saveInput = z
   .strictObject({
@@ -66,10 +64,16 @@ async function assertText(texts: readonly string[]): Promise<void> {
   if (findings.length > 0) throw new HdpError('text_findings', { findings });
 }
 
-/** Создать или изменить объявление: вид, период, аудитория и текст на языке автора (FR-ANN-01). */
-export async function saveAnnouncement(ctx: StaffContext, input: unknown): Promise<{ announcementId: string }> {
-  requireWriter(ctx);
+/**
+ * Создать или изменить объявление: вид, период, аудитория и текст на языке автора (FR-ANN-01). Закончившееся не
+ * правится (план HDP1, Е, Б2). Объявление всем клиентам при создании и при смене аудитории на "все" только при свежем
+ * входе (Б7, ответ владельца на вопрос 1): иначе stale_session.
+ */
+export async function saveAnnouncement(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<{ announcementId: string }> {
+  requireAnnouncer(ctx);
   const data = parseInput(saveInput, input);
+  const fresh = isFresh(ctx, now, FRESH_SIGN_IN_SEC);
+  if (!data.announcementId && data.audience === 'all' && !fresh) throw new HdpError('stale_session');
   await assertText([data.title, data.body]);
   const values = {
     kind: data.kind,
@@ -84,8 +88,16 @@ export async function saveAnnouncement(ctx: StaffContext, input: unknown): Promi
     return await withActor(ctx.actor, async (tx) => {
       let announcementId = data.announcementId;
       if (announcementId) {
-        const updated = await tx.update(announcements).set(values).where(eq(announcements.announcementId, announcementId)).returning({ id: announcements.announcementId });
-        if (updated.length === 0) throw new HdpError('not_found');
+        const [before] = await tx
+          .select({ audience: announcements.audience, endsOn: announcements.endsOn })
+          .from(announcements)
+          .where(eq(announcements.announcementId, announcementId))
+          .limit(1)
+          .for('update');
+        if (!before) throw new HdpError('not_found');
+        if (before.endsOn <= now) throw new HdpError('invalid_input');
+        if (data.audience === 'all' && before.audience !== 'all' && !fresh) throw new HdpError('stale_session');
+        await tx.update(announcements).set(values).where(eq(announcements.announcementId, announcementId));
       } else {
         // Сбой: проблема вида outage, не закрытая.
         let problemId: string | null = null;
@@ -143,7 +155,7 @@ const idInput = z.strictObject({ announcementId: z.uuid() });
 
 /** Досрочное окончание (FR-ADM-12): конец показа ставится на сейчас; не начавшееся заканчивается, не начавшись. */
 export async function endAnnouncement(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireAnnouncer(ctx);
   const { announcementId } = parseInput(idInput, input);
   await withActor(ctx.actor, async (tx) => {
     const [row] = await tx.select().from(announcements).where(eq(announcements.announcementId, announcementId)).limit(1).for('update');
@@ -166,7 +178,7 @@ const translationInput = z.strictObject({
 
 /** Текст на языке: правка сотрудника или принятие машинного перевода без правки (решение 24, как у проблем). */
 export async function saveAnnouncementTranslation(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireAnnouncer(ctx);
   const data = parseInput(translationInput, input);
   await assertText([data.title, data.body]);
   await withActor(ctx.actor, async (tx) => {
@@ -190,11 +202,12 @@ export async function saveAnnouncementTranslation(ctx: StaffContext, input: unkn
 
 /** Машинный перевод на язык задачей announcements.translate (решение 24). */
 export async function requestAnnouncementTranslation(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireAnnouncer(ctx);
   const data = parseInput(z.strictObject({ announcementId: z.uuid(), locale: z.enum(LOCALES) }), input);
   const row = await withActor(ctx.actor, async (tx) => (await tx.select({ sourceLocale: announcements.sourceLocale }).from(announcements).where(eq(announcements.announcementId, data.announcementId)).limit(1))[0]);
   if (!row) throw new HdpError('not_found');
   if (row.sourceLocale === data.locale) throw new HdpError('invalid_input');
+  await translationLimit('announcement', data.announcementId, data.locale);
   await enqueue('announcements.translate', { announcementId: data.announcementId, locale: data.locale });
 }
 
@@ -215,14 +228,24 @@ export type StaffAnnouncement = {
 
 const stateOf = (row: { startsOn: Date; endsOn: Date }, now: Date): AnnouncementState => (row.startsOn > now ? 'scheduled' : row.endsOn > now ? 'active' : 'ended');
 
-/** Список у сотрудника (FR-ADM-12): запланированные, действующие и закончившиеся, новые сверху. */
-export async function listStaffAnnouncements(ctx: StaffContext): Promise<StaffAnnouncement[]> {
+const staffListInput = z.strictObject({ scope: z.enum(['current', 'ended']).optional(), after: z.uuid().optional() });
+const STAFF_ANNOUNCEMENTS_PAGE = 50;
+
+/**
+ * Список у сотрудника (FR-ADM-12; план HDP1, Г, М2): по умолчанию действующие и запланированные, отдельно
+ * закончившиеся; по 50, новые сверху. next: идентификатор последнего на странице или null.
+ */
+export async function listStaffAnnouncements(ctx: StaffContext, input: unknown = {}): Promise<{ items: StaffAnnouncement[]; next: string | null }> {
   if (ctx.actor.type !== 'staff') throw new HdpError('forbidden');
+  const data = parseInput(staffListInput, input);
   const now = new Date();
-  return withActor(ctx.actor, async (tx) => {
-    const rows = await tx.select().from(announcements).orderBy(desc(announcements.startsOn)).limit(200);
-    const texts = rows.length === 0 ? [] : await tx.select().from(announcementTranslations).where(inArray(announcementTranslations.announcementId, rows.map((r) => r.announcementId)));
-    return rows.map((row) => ({
+  const { rows: found, texts } = await withActor(ctx.actor, (tx) =>
+    staffAnnouncementsTx(tx, { scope: data.scope ?? 'current', after: data.after ?? null, limit: STAFF_ANNOUNCEMENTS_PAGE + 1, now }),
+  );
+  const rows = found.slice(0, STAFF_ANNOUNCEMENTS_PAGE);
+  return {
+    next: found.length > STAFF_ANNOUNCEMENTS_PAGE ? rows.at(-1)!.announcementId : null,
+    items: rows.map((row) => ({
       announcementId: row.announcementId,
       kind: row.kind,
       audience: row.audience,
@@ -235,8 +258,8 @@ export async function listStaffAnnouncements(ctx: StaffContext): Promise<StaffAn
       texts: texts
         .filter((t) => t.announcementId === row.announcementId)
         .map((t) => ({ locale: t.locale, title: t.title, body: t.body, isMachine: t.isMachine, accepted: t.acceptedBy !== null })),
-    }));
-  });
+    })),
+  };
 }
 
 /** Объявление для клиента: только то, что написал сотрудник, на языке клиента или запасном. */

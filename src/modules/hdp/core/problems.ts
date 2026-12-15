@@ -4,8 +4,8 @@ import { containsText } from '@/db/contains';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { HdpError } from '../error';
-import { ACTIVE_PROBLEM_STATUSES, type ProblemStatus } from '../pref';
-import { problems, problemSignatures, problemTranslations } from '../schema';
+import { ACTIVE_PROBLEM_STATUSES, type OutageSeverity, type ProblemKind, type ProblemStatus } from '../pref';
+import { broadcasts, problems, problemSignatures, problemTranslations } from '../schema';
 import type { ProblemRow } from '../types';
 import { parseProblemRef, pgErrorCode } from '../util';
 
@@ -50,6 +50,46 @@ const head = {
   closedOn: problems.closedOn,
   internalDescription: problems.internalDescription,
 };
+
+/**
+ * Что шапке карточки нужно от вкладок "Сбой" и "Обновления" (план HDP1, часть Г, М1): вид и важность сбоя, момент
+ * восстановления и число рассылок. Сами поля сбоя и рассылки читает своя вкладка.
+ */
+export async function problemHeadExtrasTx(tx: Tx, problemId: string): Promise<{ kind: ProblemKind; severity: OutageSeverity | null; restoredOn: Date | null; broadcastCount: number }> {
+  const [row] = await tx
+    .select({
+      kind: problems.kind,
+      severity: problems.severity,
+      restoredOn: problems.restoredOn,
+      broadcastCount: sql<number>`(select count(*)::int from ${broadcasts} b where b.problem_id = ${problems.problemId})`,
+    })
+    .from(problems)
+    .where(eq(problems.problemId, problemId));
+  return row ?? { kind: 'bug', severity: null, restoredOn: null, broadcastCount: 0 };
+}
+
+/**
+ * Номер и название действующих проблем для подсказки привязки в обращении (план HDP1, Г, М5): без счётчиков и сроков,
+ * проблемы модуля обращения первыми, потом свежие.
+ */
+export async function activeProblemOptionsTx(tx: Tx, opts: { moduleId: string | null; limit: number }): Promise<{ number: number; internalTitle: string }[]> {
+  return tx
+    .select({ number: problems.number, internalTitle: problems.internalTitle })
+    .from(problems)
+    .where(inArray(problems.status, [...ACTIVE_PROBLEM_STATUSES]))
+    .orderBy(
+      sql`case when ${problems.moduleId} = ${opts.moduleId} then 0 else 1 end`,
+      desc(sql`coalesce(${problems.lastSeenOn}, ${problems.createdOn})`),
+      desc(problems.number),
+    )
+    .limit(opts.limit);
+}
+
+/** Номер и статус проблем из списка одним запросом (план HDP1, А, М4). */
+export async function problemsByNumbersTx(tx: Tx, numbers: readonly number[]): Promise<{ number: number; status: ProblemStatus }[]> {
+  if (numbers.length === 0) return [];
+  return tx.select({ number: problems.number, status: problems.status }).from(problems).where(inArray(problems.number, [...new Set(numbers)]));
+}
 
 /** Проблема по номеру или идентификатору; lock: под блокировкой строки (после блокировки обращения). */
 export async function problemTx(tx: Tx, key: { number: number } | { problemId: string }, opts: { lock?: boolean } = {}): Promise<ProblemHead | null> {
@@ -184,7 +224,18 @@ export async function activeProblemBySignatureTx(tx: Tx, signature: string): Pro
 const LIST_LIMIT = 200;
 
 /** Список проблем у сотрудника (FR-ADM-12): открытые сверху по последнему появлению; поиск по номеру и названию. */
-export async function listProblemsTx(tx: Tx, filter: { status?: ProblemStatus | 'active'; moduleId?: string; q?: string }): Promise<ProblemRow[]> {
+// Порядок списка проблем: действующие выше, потом по последнему обращению (или созданию), потом номер (план HDP1, Г, М2).
+const listRank = sql<number>`case when ${problems.status} in ('fixed', 'closed') then 1 else 0 end`;
+const listSeen = sql<Date>`coalesce(${problems.lastSeenOn}, ${problems.createdOn})`;
+
+/**
+ * Список проблем. after: номер последней проблемы прошлой страницы; ключ (ранг, момент, номер) берётся из её строки,
+ * поэтому страницы идут без пропусков и повторов и при равных моментах. limit по умолчанию 200.
+ */
+export async function listProblemsTx(
+  tx: Tx,
+  filter: { status?: ProblemStatus | 'active'; moduleId?: string; q?: string; after?: number; limit?: number },
+): Promise<ProblemRow[]> {
   const where: SQL[] = [];
   if (filter.status === 'active') where.push(inArray(problems.status, [...ACTIVE_PROBLEM_STATUSES]));
   else if (filter.status) where.push(eq(problems.status, filter.status));
@@ -194,6 +245,10 @@ export async function listProblemsTx(tx: Tx, filter: { status?: ProblemStatus | 
     const ref = parseProblemRef(q);
     where.push(ref ? or(eq(problems.number, ref), containsText(problems.internalTitle, q))! : containsText(problems.internalTitle, q));
   }
+  if (filter.after !== undefined)
+    where.push(sql`(${listRank}, -extract(epoch from ${listSeen}), -${problems.number}) > (
+      select case when c.status in ('fixed', 'closed') then 1 else 0 end, -extract(epoch from coalesce(c.last_seen_on, c.created_on)), -c.number
+      from hdp_problems c where c.number = ${filter.after})`);
   return tx
     .select({
       problemId: problems.problemId,
@@ -210,6 +265,6 @@ export async function listProblemsTx(tx: Tx, filter: { status?: ProblemStatus | 
     })
     .from(problems)
     .where(where.length > 0 ? and(...where) : undefined)
-    .orderBy(sql`case when ${problems.status} in ('fixed', 'closed') then 1 else 0 end`, desc(sql`coalesce(${problems.lastSeenOn}, ${problems.createdOn})`), desc(problems.number))
-    .limit(LIST_LIMIT);
+    .orderBy(listRank, desc(listSeen), desc(problems.number))
+    .limit(filter.limit ?? LIST_LIMIT);
 }

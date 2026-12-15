@@ -126,11 +126,14 @@ export async function publicProblemOfTicket(ctx: { actor: ClientActor }, input: 
   return problemId ? cardOf(ctx.actor, problemId, data.locale) : null;
 }
 
-/** Страница "Известные проблемы" (FR-KP-09, решение 16): активные и исправленные за 30 суток, по номеру. */
+/**
+ * Страница "Известные проблемы" (FR-KP-09, решение 16): активные и исправленные за 30 суток. Активные выше, в каждой
+ * группе новые сверху (план HDP1, Ж, У6): свежая проблема важнее давно известной.
+ */
 export async function listPublicProblems(ctx: { actor: ClientActor }, input: unknown): Promise<PublicProblemCard[]> {
   const { locale } = parseInput(z.strictObject({ locale: z.enum(LOCALES) }), input);
   const rows = await withActor(ctx.actor, (tx) => publicRowsTx(tx));
-  return (await cards(ctx.actor, rows, locale)).sort((a, b) => Number(isActiveProblem(b.status)) - Number(isActiveProblem(a.status)) || a.number - b.number);
+  return (await cards(ctx.actor, rows, locale)).sort((a, b) => Number(isActiveProblem(b.status)) - Number(isActiveProblem(a.status)) || b.number - a.number);
 }
 
 const affectedInput = z.strictObject({

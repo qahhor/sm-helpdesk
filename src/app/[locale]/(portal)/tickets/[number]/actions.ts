@@ -6,6 +6,7 @@ import { getLocale } from 'next-intl/server';
 import {
   confirmResolution,
   isHdtError,
+  markClientTicketNoticesRead,
   parseNumber,
   rateTicket,
   reopenTicket,
@@ -152,4 +153,10 @@ export async function aiFeedbackAction(formData: FormData): Promise<void> {
     redirect(`${page}?error=ai_feedback`);
   }
   redirect(`${page}?done=ai_${done}`);
+}
+
+/** Обращение показано: свои уведомления о нём прочитаны (план HDN1, часть Б). Число снятых отметок для колокольчика. */
+export async function markTicketNoticesReadAction(number: unknown): Promise<number> {
+  const client = await requireClientActor();
+  return markClientTicketNoticesRead(client, number);
 }

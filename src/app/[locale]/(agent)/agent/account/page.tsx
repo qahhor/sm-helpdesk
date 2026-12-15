@@ -18,7 +18,7 @@ import { cookies } from 'next/headers';
 import { KEY_HINTS_COOKIE, keyHintsCookieName, keyHintsOn } from '@/ui/key-hints';
 import { KeyHintsSwitch } from './KeyHintsSwitch';
 import { PasswordForm } from './PasswordForm';
-import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
+import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
 import { firstParam } from '@/lib/search-params';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
@@ -97,20 +97,13 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
         options={[
           { name: 'staffMention', label: t('common.notifications.settings.mention'), checked: prefs.staffMention },
           { name: 'staffBreach', label: t('common.notifications.settings.breach'), checked: prefs.staffBreach },
+          // Письма об идеях в той же форме (план HDN1, часть Г).
+          { name: 'ideasEmail', label: t('common.notifications.settings.ideas.label'), checked: ideaPref.email, hint: t('common.notifications.settings.ideas.intro') },
         ]}
         save={saveStaffPrefsAction}
         saveLabel={t('common.notifications.settings.save')}
         savedLabel={t('common.notifications.settings.saved')}
         saved={firstParam(params.prefs) === 'saved'}
-      />
-      <NotificationPrefsForm
-        title={t('common.notifications.settings.ideas.title')}
-        intro={t('common.notifications.settings.ideas.intro')}
-        options={[{ name: 'ideasEmail', label: t('common.notifications.settings.ideas.label'), checked: ideaPref.email }]}
-        save={saveStaffIdeaPrefAction}
-        saveLabel={t('common.notifications.settings.ideas.save')}
-        savedLabel={t('common.notifications.settings.saved')}
-        saved={firstParam(params.prefs) === 'ideas'}
       />
       {/* Подсказки клавиш (план U2, шаг U2-4б; решение 0384): видны всегда, здесь выключаются. */}
       <Card data-key-hints-pref="">

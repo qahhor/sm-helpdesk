@@ -8,7 +8,7 @@ import type { NotificationRow } from '@/modules/hdn/api/notifications';
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 const view = await import('@/app/[locale]/notifications-view');
 
-const row = (id: string): NotificationRow => ({ notificationId: id, kind: 'ticket_reply', ticketNumber: 1, payload: {}, readOn: null, createdOn: new Date() });
+const row = (id: string): NotificationRow => ({ notificationId: id, kind: 'ticket_reply', ticketNumber: 1, ticketId: null, payload: {}, readOn: null, createdOn: new Date() });
 const page = (n: number) => Array.from({ length: n }, (_, i) => row(`00000000-0000-4000-8000-00000000000${i % 10}`));
 
 test('show=unread включает отбор, остальное значит "Все"', () => {
@@ -67,11 +67,32 @@ test('"Прочитать все" в отборе "Непрочитанные" �
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { createElement } = await import('react');
   const { NotificationsList } = await import('@/ui/components/NotificationsList');
-  const labels = { empty: 'e', emptyText: 'et', markAll: 'Прочитать все', unread: 'Новое', more: 'Ещё' };
-  const items = [{ id: '1', text: 'Ответ', time: 'сейчас', unread: true }];
-  const props = { items, labels, open: async () => {}, markAll: async () => {}, moreHref: null };
+  const labels = { empty: 'e', emptyText: 'et', markAll: 'Прочитать все', unread: 'Новое', more: 'Ещё', days: { today: 'Сегодня', yesterday: 'Вчера', earlier: 'Раньше' } };
+  const items = [{ id: '1', href: '/ru/notifications/1', icon: 'reply' as const, day: 'today' as const, text: 'Ответ', time: 'сейчас', unread: true }];
+  const props = { items, labels, markAll: async () => {}, moreHref: null };
   expect(renderToStaticMarkup(createElement(NotificationsList, { ...props, unread: true }))).toContain('<input type="hidden" name="show" value="unread"/>');
   expect(renderToStaticMarkup(createElement(NotificationsList, props))).not.toContain('name="show"');
   for (const file of ['src/app/[locale]/(portal)/notifications/actions.ts', 'src/app/[locale]/(agent)/agent/notifications/actions.ts'])
     expect(readFileSync(file, 'utf8')).toContain("formData?.get('show') === 'unread' ? '?show=unread' : ''");
+});
+
+// План HDN1, часть В: строка списка - ссылка (открывается в новой вкладке), значок вида, заголовки дней.
+test('список уведомлений: ссылки, значки и дни', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { createElement } = await import('react');
+  const { NotificationsList } = await import('@/ui/components/NotificationsList');
+  const labels = { empty: 'e', emptyText: 'et', markAll: 'Прочитать все', unread: 'Новое', more: 'Ещё', days: { today: 'Сегодня', yesterday: 'Вчера', earlier: 'Раньше' } };
+  const items = [
+    { id: 'a', href: '/ru/notifications/a', icon: 'reply' as const, day: 'today' as const, text: 'Ответ', more: 'Ещё новых по этому обращению: 2', time: '10:00', unread: true },
+    { id: 'b', href: '/ru/notifications/b', icon: 'idea' as const, day: 'earlier' as const, text: 'Идея', time: '01.12.2026, 10:00', unread: false },
+  ];
+  const html = renderToStaticMarkup(createElement(NotificationsList, { items, labels, markAll: async () => {}, moreHref: null }));
+  expect(html).toContain('href="/ru/notifications/a"');
+  expect(html).toContain('data-notice-icon="idea"');
+  expect(html).toContain('Сегодня');
+  expect(html).toContain('Раньше');
+  expect(html).not.toContain('Вчера');
+  expect(html).toContain('Ещё новых по этому обращению: 2');
+  // Ссылка обычная, без предзагрузки: загрузка адреса отмечает уведомление прочитанным.
+  expect(readFileSync('src/ui/components/NotificationsList.tsx', 'utf8')).not.toMatch(/from '@\/i18n\/navigation'|from 'next\/link'/);
 });

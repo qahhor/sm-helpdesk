@@ -48,7 +48,13 @@ test('событие доставки email.bounced даёт delivery bounced с
     emailId: '56761188-7520-42d8-8898-ff6fc54ce618',
     status: 'bounced',
     reason: 'Mailbox does not exist',
+    permanent: true,
   });
+  // План HDN1, часть Е: постоянная недоставка отмечена, временная нет.
+  const permanent = JSON.stringify({ type: 'email.bounced', data: { email_id: 'x2', bounce: { message: 'No such user', type: 'Permanent', subType: 'General' } } });
+  expect(await make(vi.fn()).verifyWebhook(permanent, signed(permanent))).toMatchObject({ status: 'bounced', permanent: true });
+  const transient = JSON.stringify({ type: 'email.bounced', data: { email_id: 'x3', bounce: { message: 'Mailbox full', type: 'Transient', subType: 'MailboxFull' } } });
+  expect(await make(vi.fn()).verifyWebhook(transient, signed(transient))).toMatchObject({ status: 'bounced', permanent: false });
   const delivered = JSON.stringify({ type: 'email.delivered', created_at: '2026-11-22T10:00:00Z', data: { email_id: 'x1' } });
   expect(await make(vi.fn()).verifyWebhook(delivered, signed(delivered))).toEqual({ kind: 'delivery', emailId: 'x1', status: 'delivered', reason: null });
   const delayed = JSON.stringify({ type: 'email.delivery_delayed', created_at: '2026-11-22T10:00:00Z', data: { email_id: 'x2' } });

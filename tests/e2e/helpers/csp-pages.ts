@@ -80,6 +80,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/problems/[number]/broadcast/[id]`, path: '/ru/agent/problems/{problem}/broadcast/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   { route: `${A}/ai-review`, path: '/ru/agent/ai-review', who: 'admin', walk: true },
   { route: `${A}/notifications`, path: '/ru/agent/notifications', who: 'admin' },
+  // Переход из списка уведомлений (план HDN1, часть В): неизвестное уведомление ведёт в список.
+  { route: `${A}/notifications/[id]`, path: '/ru/agent/notifications/00000000-0000-7000-8000-000000000000', who: 'admin', status: 307 },
   { route: `${A}/organizations`, path: '/ru/agent/organizations', who: 'admin' },
   { route: `${A}/organizations/[orgId]`, path: '/ru/agent/organizations/{org}', who: 'admin' },
   // Карточка клиента (веха C7): человека с таким идентификатором в организации нет, страница "не найдено".
@@ -202,6 +204,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(portal)/ideas/cycles', path: '/ru/ideas/cycles', who: 'client' },
   { route: '[locale]/(portal)/ideas/new', path: '/ru/ideas/new', who: 'client', walk: true },
   { route: '[locale]/(portal)/notifications', path: '/ru/notifications', who: 'client' },
+  { route: '[locale]/(portal)/notifications/[id]', path: '/ru/notifications/00000000-0000-7000-8000-000000000000', who: 'client', status: 307 },
   // Страница организации открыта только её администратору, а клиент тестов обычный участник.
   { route: '[locale]/(portal)/org', path: '/ru/org', who: 'client', status: 404 },
   { route: '[locale]/(portal)/announcements', path: '/ru/announcements', who: 'client' },

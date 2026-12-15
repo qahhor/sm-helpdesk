@@ -51,7 +51,7 @@ export function formatDateTime(d: Date, locale: Locale, timeZone: string = TIME_
 }
 
 /** Номер дня по календарю пояса: разность двух номеров равна разности дней на стенных часах. */
-function dayNumber(d: Date, timeZone: string): number {
+export function dayNumber(d: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone })
     .formatToParts(d)
     .reduce<Record<string, number>>((acc, p) => (p.type === 'literal' ? acc : { ...acc, [p.type]: Number(p.value) }), {});

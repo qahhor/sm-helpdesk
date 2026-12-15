@@ -198,6 +198,12 @@
       "emptyUnread": "Õqilmagan bildirişnomalar yõq",
       "emptyUnreadText": "Barça bildirişnomalar õqilgan.",
       "notFound": "Bildirişnoma topilmadi",
+      "grouped": "Şu murojaat bõyiça yana yangilari: {count}",
+      "days": {
+        "today": "Bugun",
+        "yesterday": "Keça",
+        "earlier": "Avvalroq"
+      },
       "kinds": {
         "ticket_created": "SUP-{number} murojaati yaratildi",
         "ticket_reply": "SUP-{number} murojaati bõyiça javob",
@@ -2219,7 +2225,8 @@
           },
           "sender": {
             "blocked": "Manzil spam deb belgilandi",
-            "unblocked": "Manzil spamdan olib taşlandi"
+            "unblocked": "Manzil spamdan olib taşlandi",
+            "suppression_removed": "Manzil yana portal xatlarini oladi"
           },
           "guest": {
             "merge_recorded": "Xat yuboruvçisi manzilini tasdiqladi",
@@ -2806,12 +2813,24 @@
           "remove": "Spamdan olib taşlaş",
           "since": "{time} dan"
         },
+        "suppressed": {
+          "title": "Xatlarni qabul qilmaydigan manzillar",
+          "intro": "Manzil bu yerga qabul qiluvçi serverining doimiy rad etişidan yoki spam haqidagi şikoyatdan keyin tuşadi. Unga xatlar yuborilmaydi, murojaatdagi xabarlarda yetkazilmaganlik belgisi kõrinadi. Mijoz poçtasini tuzatganda yoki xatlarni yana yuborişni sõraganda manzilni olib taşlang.",
+          "empty": "Rõyxat bõş.",
+          "remove": "Xatlarni yana yuboriş",
+          "since": "{time} dan",
+          "reasons": {
+            "bounce": "Qabul qiluvçi serverining rad etişi",
+            "complaint": "Spam haqida şikoyat"
+          }
+        },
         "done": {
           "support": "Qõllab-quvvatlaş manzillari saqlandi.",
           "test": "Tekşiruv xati yuborildi. Bir daqiqadan keyin sahifani yangilang.",
           "oncall": "Navbatçilar sozlamalari saqlandi.",
           "oncallTest": "Tekşiruv xabari navbatçilar çatiga yuborildi.",
-          "unblocked": "Manzil spamdan olib taşlandi."
+          "unblocked": "Manzil spamdan olib taşlandi.",
+          "unsuppressed": "Manzil yana xatlarni oladi."
         },
         "errors": {
           "forbidden": "Bu sozlamalarni faqat administrator õzgartira oladi.",
@@ -2822,6 +2841,16 @@
         },
         "reauth": "Qayta kiriş",
         "queue": {
+          "search": {
+            "label": "Xatlarni qidiriş",
+            "q": "Qabul qiluvçining manzili yoki ismi",
+            "placeholder": "Masalan, ivanov@ yoki Ivanov",
+            "template": "Şablon",
+            "anyTemplate": "Istalgan",
+            "apply": "Topiş",
+            "reset": "Qidiruvni tozalaş",
+            "nothing": "Bu sõrov bõyiça xatlar yõq. Manzilni tekşiring yoki boşqa varaqni tanlang."
+          },
           "title": "Xatlar navbati",
           "intro": "Çiquvçi xatlar va Telegram xabarlari, yetkazişdagi xatolar va tahlil tõxtatgan kiruvçi xatlar. Xatlar matni va sarlavhalari bu yerda kõrsatilmaydi.",
           "link": "Xatlar navbati",
@@ -2873,6 +2902,7 @@
             "complained": "Qabul qiluvçi spam deb şikoyat qildi",
             "failed": "Poçta xizmati xatni yubormadi",
             "delayed": "Yetkaziş keçikmoqda",
+            "suppressed": "Manzil portal xatlarini qabul qilmaydi",
             "http": "Xizmat {status} kodi bilan javob berdi",
             "no_response": "Xizmat javob bermadi"
           },

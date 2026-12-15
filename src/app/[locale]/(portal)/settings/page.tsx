@@ -10,13 +10,12 @@ import { whatsappSupportNumber } from '@/modules/hdh/api/whatsapp-link';
 import { ownWhatsApp } from '@/modules/hdu/api/whatsapp';
 import { WhatsAppSection } from './WhatsAppSection';
 import { ClientChannelsForm } from '@/ui/components/ClientChannelsForm';
-import { NotificationPrefsForm } from '@/ui/components/NotificationPrefsForm';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { SessionsList } from '@/ui/components/SessionsList';
 import { sessionItems } from '../../sessions-view';
 import { ReauthNotice } from '@/ui/components/ReauthNotice';
-import { reauthAction, revokeOtherSessionsAction, revokeSessionAction, saveClientIdeaPrefAction, saveClientPrefsAction } from './actions';
+import { reauthAction, revokeOtherSessionsAction, revokeSessionAction, saveClientPrefsAction } from './actions';
 import { ChannelsSection } from './ChannelsSection';
 import { EmailSection } from './EmailSection';
 import { firstParam } from '@/lib/search-params';
@@ -88,16 +87,8 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
         status={prefsStatus === 'saved' || prefsStatus === 'need_telegram' ? prefsStatus : null}
         ownFallback={!prefs.own.email && !telegramActive}
         app={appPush}
+        ideas={{ label: t('common.notifications.settings.ideas.label'), hint: t('common.notifications.settings.ideas.intro'), checked: ideaPref.email }}
         save={saveClientPrefsAction}
-      />
-      <NotificationPrefsForm
-        title={t('common.notifications.settings.ideas.title')}
-        intro={t('common.notifications.settings.ideas.intro')}
-        options={[{ name: 'ideasEmail', label: t('common.notifications.settings.ideas.label'), checked: ideaPref.email }]}
-        save={saveClientIdeaPrefAction}
-        saveLabel={t('common.notifications.settings.ideas.save')}
-        savedLabel={t('common.notifications.settings.saved')}
-        saved={prefsStatus === 'ideas'}
       />
       <Card>
         <CardHeader>

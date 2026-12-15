@@ -372,3 +372,42 @@ test('retry is refused for a row older than 7 days and for Telegram whose fallba
   // Годные строки возвращаются: письмо моложе 7 суток и Telegram, запасное письмо которого ещё не ушло.
   expect(await retryOutbox(admin(), { ids: [recent, pending.telegram] })).toEqual({ retried: 2 });
 });
+
+// План HDN1, часть Д (У2): поиск по адресу или по получателю и отбор по шаблону. Адрес пользователя по-прежнему не
+// показывается: поиск находит строку, а не раскрывает адрес.
+test('search by address part, by recipient ids and by template', async () => {
+  const sent = await outbox({ status: 'sent' });
+  const failed = await outbox({ status: 'failed', lastError: 'bounced' });
+  const duty = await outbox({ status: 'sent', kind: 'oncall' });
+  await pools.root.query(`update hdn_outbox set template = 'staff_mention', payload = payload || '{"template": "staff_mention"}' where outbox_id = $1`, [duty]);
+  // Письмо пользователю, которое ещё не уходило: адреса в строке нет, находит его только поиск по получателю.
+  const unsent = await outbox({ status: 'failed', lastError: 'http' });
+  await pools.root.query(`update hdn_outbox set recipient = null where outbox_id = $1`, [unsent]);
+
+  const ids = (page: { rows: { outboxId: string }[] }) => page.rows.map((r) => r.outboxId).sort();
+  expect(ids(await listOutbox(admin(), { tab: 'sent', q: 'A-USER@example' }))).toEqual([sent]);
+  expect(ids(await listOutbox(admin(), { tab: 'failed', q: 'a-user' }))).toEqual([failed]);
+  expect(ids(await listOutbox(admin(), { tab: 'failed', q: 'a-user', userIds: [f.aUser.userId] }))).toEqual([failed, unsent].sort());
+  expect(ids(await listOutbox(admin(), { tab: 'sent', template: 'staff_mention' }))).toEqual([duty]);
+  expect(ids(await listOutbox(admin(), { tab: 'sent', q: 'duty@', template: 'ticket_reply' }))).toEqual([]);
+  // Знаки шаблона LIKE ищутся как текст, а не как подстановка.
+  expect(ids(await listOutbox(admin(), { tab: 'sent', q: '%' }))).toEqual([]);
+  // Неизвестный шаблон и слишком длинный запрос: invalid_input.
+  await expect(listOutbox(admin(), { tab: 'sent', template: 'нет такого' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(listOutbox(admin(), { tab: 'sent', q: 'x'.repeat(201) })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('search keeps keyset paging', async () => {
+  const made: string[] = [];
+  for (let i = 0; i < 55; i++) made.push(await outbox({ status: 'sent' }));
+  for (let i = 0; i < 5; i++) await outbox({ status: 'sent', kind: 'oncall' });
+  const seen: string[] = [];
+  let before: string | undefined;
+  for (let n = 0; n < 3; n++) {
+    const page = await listOutbox(admin(), { tab: 'sent', q: 'a-user@', ...(before ? { before } : {}) });
+    seen.push(...page.rows.map((r) => r.outboxId));
+    if (!page.next) break;
+    before = page.next;
+  }
+  expect(seen.sort()).toEqual(made.sort());
+});

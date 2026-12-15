@@ -86,7 +86,17 @@ test('изменение каналов пишется в журнал ауди�
   await linkTelegramFixture(f.aUser, 555005);
   await savePrefs(f.aUser.actor, { own: { email: false, telegram: true, whatsapp: false, app: true }, watched: { email: true, telegram: false, whatsapp: false, app: true } });
   const rows = (await pools.root.query(`select object_type, object_id, diff from hdc_audit_log where action = 'notify.channels_changed'`)).rows;
-  expect(rows).toEqual([{ object_type: 'user', object_id: f.aUser.userId, diff: { own: { email: false, telegram: true, whatsapp: false, app: true }, watched: { email: true, telegram: false, whatsapp: false, app: true } } }]);
+  // Было и стало по каждой изменённой строке (план HDN1, К4).
+  expect(rows).toEqual([
+    {
+      object_type: 'user',
+      object_id: f.aUser.userId,
+      diff: {
+        own: { from: { email: true, telegram: true, whatsapp: false, app: true }, to: { email: false, telegram: true, whatsapp: false, app: true } },
+        watched: { from: { email: true, telegram: true, whatsapp: false, app: true }, to: { email: true, telegram: false, whatsapp: false, app: true } },
+      },
+    },
+  ]);
   expect(JSON.stringify(rows)).not.toContain('555005');
   // Сохранение без изменений журнал не пополняет.
   await savePrefs(f.aUser.actor, { own: { email: false, telegram: true, whatsapp: false, app: true }, watched: { email: true, telegram: false, whatsapp: false, app: true } });
@@ -105,4 +115,23 @@ test('схема: прежний вид настроек, лишние поля 
   await rejectedAs(savePrefs(f.aUser.actor, { ...ALL_ON, extra: true }), 'invalid_input');
   await rejectedAs(savePrefs(f.aUser.actor, { staffMention: false, staffBreach: true }), 'invalid_input');
   await rejectedAs(savePrefs(f.l1.actor, ALL_ON), 'invalid_input');
+});
+
+// План HDN1, часть Г: каналы и письма об идеях сохраняются одной формой и одной записью журнала.
+test('каналы и письма об идеях одним сохранением: одна запись журнала с прежними значениями', async () => {
+  const { readIdeaMailPref } = await import('@/modules/hdn/api/notifications');
+  await savePrefs(f.aUser.actor, { ...ALL_ON, watched: { ...ALL_ON.watched, email: false }, ideas: false });
+  expect(await readIdeaMailPref(f.aUser.actor)).toEqual({ email: false });
+  expect((await readPrefs(f.aUser.actor)) as unknown).toEqual({ ...ALL_ON, watched: { ...ALL_ON.watched, email: false } });
+  const rows = (await pools.root.query(`select diff from hdc_audit_log where action = 'notify.channels_changed' and object_id = $1`, [f.aUser.userId])).rows;
+  expect(rows).toEqual([{ diff: { watched: { from: ALL_ON.watched, to: { ...ALL_ON.watched, email: false } }, ideas: { from: true, to: false } } }]);
+  // Только письма об идеях: запись с одной строкой. Без изменений: записи нет.
+  await savePrefs(f.aUser.actor, { ...ALL_ON, watched: { ...ALL_ON.watched, email: false }, ideas: true });
+  await savePrefs(f.aUser.actor, { ...ALL_ON, watched: { ...ALL_ON.watched, email: false }, ideas: true });
+  const last = (await pools.root.query(`select diff from hdc_audit_log where action = 'notify.channels_changed' and object_id = $1 order by created_on`, [f.aUser.userId])).rows;
+  expect(last.map((r) => r.diff)).toEqual([rows[0].diff, { ideas: { from: false, to: true } }]);
+  // Сотрудник: то же поле рядом с письмами об упоминаниях и сроках.
+  await savePrefs(f.l1.actor, { staffMention: true, staffBreach: false, ideas: false });
+  expect(await readIdeaMailPref(f.l1.actor)).toEqual({ email: false });
+  await rejectedAs(savePrefs(f.aUser.actor, { ...ALL_ON, ideas: 'да' }), 'invalid_input');
 });

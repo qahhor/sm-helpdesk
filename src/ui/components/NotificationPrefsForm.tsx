@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 
 // Какие письма получать сотруднику (FR-NT-04, решение 7 вехи M4). Каналы клиента: ClientChannelsForm.
 
-export type PrefOption = { name: string; label: string; checked: boolean };
+/** hint: пояснение под подписью (письма об идеях: колокольчик сообщает всегда, план HDN1, часть Г). */
+export type PrefOption = { name: string; label: string; checked: boolean; hint?: string };
 
 export function NotificationPrefsForm({
   title,
@@ -35,7 +36,10 @@ export function NotificationPrefsForm({
           {options.map((option) => (
             <label key={option.name} className="flex min-h-11 items-center gap-3">
               <input type="checkbox" name={option.name} defaultChecked={option.checked} className="size-5 shrink-0 accent-primary" />
-              <span>{option.label}</span>
+              <span className="flex flex-col">
+                <span>{option.label}</span>
+                {option.hint && <span className="text-sm text-secondary-foreground">{option.hint}</span>}
+              </span>
             </label>
           ))}
           <Button type="submit" variant="secondary" className="self-start">

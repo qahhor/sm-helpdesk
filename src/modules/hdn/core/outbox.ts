@@ -10,7 +10,7 @@ import { replyAddress, replyConfigOf } from '../inbound/reply-address';
 import { type MailData, type MailPayload, type MailTemplate, renderMail } from '../mail/render';
 import { type DeliveryEvent, type EmailProvider, getEmailProvider } from '../provider';
 import { MailError } from '../resend';
-import { outbox } from '../schema';
+import { outbox, suppressions } from '../schema';
 import { getAppPushSender } from '../app-push';
 import { getTelegramBot, TelegramError } from '../telegram';
 import { recordThreadTx } from './inbound';
@@ -329,6 +329,8 @@ type RunMemo = {
   oncall: () => Promise<OncallSender | null>;
   /** Число непрочитанных уведомлений портала для значка приложения (план MOB1): после отметок этого запуска. */
   unread: (userId: string) => Promise<number>;
+  /** Адрес в списке подавления (план HDN1, Е): читается один раз на адрес за запуск, как адрес получателя. */
+  suppressed: (address: string) => Promise<boolean>;
 };
 
 function runMemo(oncall: OncallSender | null | undefined): RunMemo {
@@ -341,6 +343,7 @@ function runMemo(oncall: OncallSender | null | undefined): RunMemo {
     oncall: once(async () => (oncall !== undefined ? oncall : (await import('./oncall')).oncallSender())),
     // Не запоминается: несколько событий одному человеку в запуске несут растущее число.
     unread: (userId) => unreadCountOfTx(OUTBOX_ACTOR, userId),
+    suppressed: oncePerKey(isSuppressed),
   };
 }
 
@@ -365,6 +368,11 @@ async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise
     targets = to ? [{ address: to.address, locale: to.locale ?? row.locale ?? 'ru' }] : [];
   } else targets = (await run.oncallEmails()).map((address) => ({ address, locale: row.locale ?? 'ru' }));
   if (targets.length === 0) return { kind: 'skipped' };
+  // Адреса, которые не принимают письма (план HDN1, Е): письмо на них не уходит. Все адреса строки в списке: строка
+  // в ошибках доставки с причиной suppressed, без повторов; сотрудник видит у сообщения "письмо не доставлено".
+  const blocked = await Promise.all(targets.map((t) => run.suppressed(t.address.toLowerCase())));
+  if (blocked.some(Boolean)) targets = targets.filter((_, i) => !blocked[i]);
+  if (targets.length === 0) return { kind: 'blocked', reason: 'suppressed' };
   const supportAddress = await run.supportAddress();
   const reply = replyConfigOf(env);
   const domain = reply?.domain ?? env.HUB_DOMAIN;
@@ -386,6 +394,10 @@ async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise
         supportAddress,
         settingsUrl: row.settingsPath ? `${env.HUB_URL}/${target.locale}${row.settingsPath}` : null,
       } as unknown as MailData;
+      // Ссылка "Отписаться" в почтовой программе (план HDN1, часть Ж; RFC 2369): письму пользователю - страница его
+      // настроек уведомлений (своя у письма, иначе профиль). Письмам дежурным и проверочным заголовок не нужен.
+      // Отписка в одно нажатие без входа (RFC 8058) не сделана: она меняет настройку не из сессии (вопрос владельцу).
+      const unsubscribe = row.recipientKind === 'user' ? `<${env.HUB_URL}/${target.locale}${row.settingsPath ?? (row.template.startsWith('staff_') ? '/agent/account' : '/settings')}>` : null;
       const mail = await renderMail(row.template as MailTemplate, target.locale, data);
       const key = index === 0 ? row.outboxId : `${row.outboxId}-${index}`;
       const result = await provider.send(
@@ -400,6 +412,7 @@ async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise
             'Auto-Submitted': 'auto-generated',
             'X-Auto-Response-Suppress': 'All',
             'Message-ID': `<${key}@${domain}>`,
+            ...(unsubscribe ? { 'List-Unsubscribe': unsubscribe } : {}),
           },
         },
         key,
@@ -420,7 +433,8 @@ export const OUTBOX_FAILED_WINDOW_MS = 60 * 60_000;
  * Сбой отправки самого портала: строка исчерпала повторы и не ушла (sent_on пуст). Отказ почтового сервера у уже
  * отправленного письма сюда не входит: его видно на обращении отметкой "Письмо не доставлено" (ТЗ 13.8).
  */
-const dispatchFailed = (since: Date) => and(eq(outbox.status, 'failed'), isNull(outbox.sentOn), gt(outbox.modifiedOn, since));
+// Письмо на адрес из списка подавления (план HDN1, Е) не сбой портала: сигнал дежурным о нём не растёт.
+const dispatchFailed = (since: Date) => and(eq(outbox.status, 'failed'), isNull(outbox.sentOn), gt(outbox.modifiedOn, since), sql`${outbox.lastError} is distinct from 'suppressed'`);
 
 /**
  * Состояние очереди для наблюдения (аудит 23.11.2026, O1): сколько строк ждёт, сколько не отправлено за последний час
@@ -612,6 +626,25 @@ async function sendRow(actor: SystemActor, now: Date, row: Row, email: EmailProv
   });
 }
 
+/** Адрес (строчными буквами) в списке подавления. Один запрос по первичному ключу. */
+async function isSuppressed(address: string): Promise<boolean> {
+  const rows = await withActor(OUTBOX_ACTOR, (tx) => tx.select({ address: suppressions.address }).from(suppressions).where(eq(suppressions.address, address)).limit(1));
+  return rows.length > 0;
+}
+
+/**
+ * Адрес письма в список подавления. Адрес берётся из строки очереди: у письма пользователю он один. Письмо дежурным с
+ * несколькими адресами в список не ставится: событие не говорит, какой адрес вернул письмо, а адреса дежурных задаёт
+ * администратор. Повторное событие обновляет причину и текст.
+ */
+async function suppressTx(tx: Tx, event: DeliveryEvent): Promise<void> {
+  const [row] = await tx.select({ outboxId: outbox.outboxId, recipient: outbox.recipient, kind: outbox.recipientKind }).from(outbox).where(eq(outbox.externalId, event.emailId)).limit(1);
+  const address = row?.recipient?.trim().toLowerCase();
+  if (!row || row.kind !== 'user' || !address || address.includes(',') || !address.includes('@') || address.length > 320) return;
+  const values = { reason: event.status === 'complained' ? ('complaint' as const) : ('bounce' as const), detail: event.reason?.slice(0, 500) ?? null, sourceOutboxId: row.outboxId };
+  await tx.insert(suppressions).values({ address, ...values }).onConflictDoUpdate({ target: suppressions.address, set: values });
+}
+
 /** События доставки (решение 21): статус строки по идентификатору письма у сервиса. */
 export async function recordDelivery(actor: SystemActor, event: DeliveryEvent): Promise<void> {
   await withActor(actor, async (tx) => {
@@ -626,6 +659,8 @@ export async function recordDelivery(actor: SystemActor, event: DeliveryEvent): 
         await tx.update(outbox).set({ lastError: 'delayed' }).where(and(byId, eq(outbox.status, 'sent')));
         return;
       default:
+        // Постоянная недоставка и жалоба: адрес в список подавления (план HDN1, Е). Временная недоставка нет.
+        if (event.status === 'complained' || (event.status === 'bounced' && event.permanent === true)) await suppressTx(tx, event);
         await tx
           .update(outbox)
           .set({ status: 'failed', lastError: `${event.status}${event.reason ? `: ${event.reason}` : ''}`.slice(0, 500) })

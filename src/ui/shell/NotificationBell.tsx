@@ -6,6 +6,7 @@ import { Link, usePathname } from '@/i18n/navigation';
 import { SETTLE_MS, workspaceGet } from '@/ui/agent/workspace-requests';
 import { ICON_TRIGGER } from '@/ui/menu-trigger';
 import { bellText } from './bell-text';
+import { NOTICES_READ_EVENT } from './notices-read';
 
 /**
  * Колокольчик в шапке (FR-NT-03, решение 5 вехи M4): счётчик непрочитанных уведомлений, ссылка на список.
@@ -40,9 +41,12 @@ export function NotificationBell({
     let timer: number | undefined;
     if (typeof refresh === 'string') timer = window.setTimeout(load, SETTLE_MS);
     else void load();
+    // Открытое обращение сняло отметки со своих уведомлений (план HDN1, часть Б): число запрашивается сразу.
+    window.addEventListener(NOTICES_READ_EVENT, load);
     return () => {
       active = false;
       window.clearTimeout(timer);
+      window.removeEventListener(NOTICES_READ_EVENT, load);
     };
   }, [pathname, refresh]);
   const { label, badge } = bellText(count, labels);

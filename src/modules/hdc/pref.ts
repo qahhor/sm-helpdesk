@@ -162,6 +162,8 @@ export const AUDIT_ACTIONS = [
   // Токен отдельного бота дежурных заменён: запись в одной транзакции с секретом (решение 0040).
   'settings.oncall_bot_replaced',
   'sender.unblocked',
+  // Адрес снят из списка тех, что не принимают письма (план HDN1, часть Е).
+  'sender.suppression_removed',
   'org.domain_added',
   'org.domain_removed',
   // Каналы уведомлений (план M4b, задача 1)

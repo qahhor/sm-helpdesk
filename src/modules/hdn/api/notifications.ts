@@ -43,18 +43,23 @@ export async function unreadTicketReplies(actor: PersonActor): Promise<{ tickets
 export async function listNotifications(actor: PersonActor, input: { before?: string; unread?: boolean }): Promise<NotificationRow[]> {
   const unread = input.unread === true;
   if (!input.before) return listNotificationsTx(actor, null, unread);
-  // Курсор: идентификатор последней показанной строки. Время принимается ради прежних ссылок.
-  const cursor = z.union([z.uuid(), z.iso.datetime()]).parse(input.before);
-  return listNotificationsTx(actor, z.uuid().safeParse(cursor).success ? { afterId: cursor } : new Date(cursor), unread);
+  // Курсор: идентификатор последней показанной строки. Время принимается ради прежних ссылок. Испорченный курсор
+  // даёт первую страницу, как в очереди писем (план HDN1, К2): раньше ошибка Zod роняла страницу.
+  if (z.uuid().safeParse(input.before).success) return listNotificationsTx(actor, { afterId: input.before }, unread);
+  if (z.iso.datetime().safeParse(input.before).success) return listNotificationsTx(actor, new Date(input.before), unread);
+  return listNotificationsTx(actor, null, unread);
 }
 
 export async function markRead(actor: PersonActor, input: string[] | 'all'): Promise<void> {
   await markReadTx(actor, input === 'all' ? 'all' : ids.parse(input));
 }
 
-/** Свои уведомления об обращении прочитаны: обращение открыто в приложении Smartup (план MOB1, задача 2). */
-export async function markTicketNoticesRead(actor: PersonActor, ticketNumber: number): Promise<void> {
-  await markTicketNoticesReadTx(actor, z.number().int().positive().parse(ticketNumber));
+/**
+ * Свои уведомления об обращении прочитаны: обращение открыто в приложении Smartup (план MOB1, задача 2), в портале или на
+ * рабочем месте (план HDN1, часть Б). Возвращает число снятых отметок: колокольчик обновляется, только если оно больше нуля.
+ */
+export async function markTicketNoticesRead(actor: PersonActor, ticketId: unknown): Promise<number> {
+  return markTicketNoticesReadTx(actor, z.uuid().parse(ticketId));
 }
 
 export async function openNotification(actor: PersonActor, id: unknown): Promise<NotificationRow | null> {

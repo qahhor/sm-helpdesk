@@ -8,7 +8,7 @@ import { refreshSlaAfterClient } from './api/jobs';
 import { assistantOnClientReply, startAssistant } from './api/ai';
 import { thanksOnClientReply } from './api/ai-messages';
 import { canRequestClose, confirmTx, rateTx, reopenDays, reopenTx, replyTx, requestCloseTx, unwatchTx, visibilityTx, watchTx } from './core/actions';
-import { createTicketTx, listTicketRows, readTicket, ticketExists } from './core/tickets';
+import { clientTicketId, createTicketTx, listTicketRows, readTicket, ticketExists } from './core/tickets';
 import { returnChatToLive } from './core/chat';
 import { sentWithKeyTx } from './core/client-key';
 import { recheckLiveAssignee } from './api/availability';
@@ -38,6 +38,7 @@ import {
 } from './pref';
 import { timelineLimit } from './core/timeline';
 import { parseNumber, parseSearch, rejectReasonOf, titleFromDescription } from './util';
+import { markTicketNoticesRead } from '@/modules/hdn/api/notifications';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 
 // Загрузка файлов (задача 5): ссылки в карантин и завершение загрузки.
@@ -532,6 +533,17 @@ export const withinReopen = (closedOn: Date | null, days: number, now: Date = ne
   closedOn !== null && now.getTime() - closedOn.getTime() <= days * 86_400_000;
 
 /** Страница обращения по номеру (SUP-1042 или 1042). Чужое, невидимое и несуществующее: пусто, без различия. */
+/**
+ * Клиент открыл своё обращение (страница портала, виджет Smartup Web, приложение Smartup): его уведомления об этом
+ * обращении прочитаны (план HDN1, часть Б). Чужое или несуществующее обращение: 0, ничего не меняется.
+ */
+export async function markClientTicketNoticesRead(ctx: ClientActorContext, numberRaw: unknown): Promise<number> {
+  const number = typeof numberRaw === 'string' ? parseNumber(numberRaw) : typeof numberRaw === 'number' && Number.isSafeInteger(numberRaw) && numberRaw > 0 ? numberRaw : null;
+  if (number === null) return 0;
+  const ticketId = await clientTicketId(ctx.actor, number);
+  return ticketId ? markTicketNoticesRead(ctx.actor, ticketId) : 0;
+}
+
 export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opts: { shown?: unknown } = {}): Promise<TicketView | null> {
   const number = typeof numberRaw === 'string' ? parseNumber(numberRaw) : typeof numberRaw === 'number' ? numberRaw : null;
   if (number === null) return null;

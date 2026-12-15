@@ -16,6 +16,8 @@ export async function seedEverything() {
     select space_id, 'markdown', 'ru', $1 from hdk_spaces where code = 'help' returning run_id
   ) insert into hdk_import_items (run_id, source_ref, status) select run_id, 'lesson.md', 'skipped' from run`, [f.l1.userId]);
   await pools.root.query(`insert into hdr_product_modules (code, name) values ('orders', '{"ru": "Заказы"}')`);
+  // Список подавления (план HDN1, часть Е, миграция 0522): адрес после постоянной недоставки.
+  await pools.root.query(`insert into hdn_suppressions (address, reason) values ('gone@bounce.test', 'bounce')`);
   await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true')`);
   await pools.root.query(`insert into hdr_business_calendars (code, timezone, week_hours) values ('default', 'Asia/Tashkent', '{"0": null}')`);
   await pools.root.query(`insert into hdt_saved_filters (owner_id, name, query) values ($1, 'Мои', '{"queue": "mine"}')`, [f.l1.userId]);

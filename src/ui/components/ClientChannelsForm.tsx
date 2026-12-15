@@ -35,6 +35,7 @@ export function ClientChannelsForm({
   status,
   ownFallback,
   app,
+  ideas = null,
   save,
 }: {
   rows: ChannelRow[];
@@ -47,6 +48,8 @@ export function ClientChannelsForm({
   ownFallback: boolean;
   /** Push в приложении Smartup доступен: сервер организации его отправляет и человек входит через Smartup (план MOB1). */
   app: boolean;
+  /** Письма об идеях в той же форме (план HDN1, часть Г): одна кнопка "Сохранить" на все настройки уведомлений. */
+  ideas?: { label: string; hint: string; checked: boolean } | null;
   save: (formData: FormData) => Promise<void>;
 }) {
   const cell = 'px-2 py-2 text-center';
@@ -146,6 +149,15 @@ export function ClientChannelsForm({
                 {labels.telegramLink}
               </a>
             </p>
+          )}
+          {ideas && (
+            <label className="flex min-h-11 items-center gap-3 border-t border-border pt-3" data-ideas-pref="">
+              <input type="checkbox" name="ideasEmail" defaultChecked={ideas.checked} className="size-5 shrink-0 accent-primary" />
+              <span className="flex flex-col">
+                <span>{ideas.label}</span>
+                <span className="text-sm text-secondary-foreground">{ideas.hint}</span>
+              </span>
+            </label>
           )}
           <Button type="submit" variant="secondary" className="self-start">
             {labels.save}

@@ -9,9 +9,10 @@ import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit,
 import { ONCALL_EMAILS_SETTING, oncallEmails, SUPPORT_ADDRESSES_SETTING, shownSupportAddress, supportAddresses } from '../core/mail-settings';
 import { BOT_TOKEN, ONCALL_BOT_SETTING, ONCALL_CHAT, ONCALL_CHAT_SETTING, oncallSender, oncallTokenSaved, saveOncallBotToken } from '../core/oncall';
 import { HdnError } from '../error';
+import { queueReason } from '../mail-queue';
 import { renderMail } from '../mail/render';
 import { getEmailProvider } from '../provider';
-import { blockedSenders, emailInbound } from '../schema';
+import { blockedSenders, emailInbound, type SuppressionReason, suppressions } from '../schema';
 import ru from '../../../../messages/ru.json';
 import { noProtoKeys } from '@/lib/no-proto';
 
@@ -201,5 +202,33 @@ export async function unblockSender(ctx: StaffContext, value: unknown): Promise<
   await withActor(ctx.actor, async (tx) => {
     const removed = await tx.delete(blockedSenders).where(eq(blockedSenders.address, target)).returning({ address: blockedSenders.address });
     if (removed.length > 0) await writeAudit(tx, { action: 'sender.unblocked', objectType: 'sender', objectId: target });
+  });
+}
+
+// --- Адреса, которые не принимают письма (план HDN1, часть Е; решение 0562) ---
+
+export type SuppressionRow = { address: string; reason: SuppressionReason; detail: string | null; createdOn: Date };
+
+/** Список для экрана "Уведомления и почта": новые сверху, не больше 500. Текст отказа экран выводит без адресов. */
+export async function listSuppressions(ctx: StaffContext): Promise<SuppressionRow[]> {
+  requireAdmin(ctx);
+  const rows = await withActor(ctx.actor, (tx) =>
+    tx
+      .select({ address: suppressions.address, reason: suppressions.reason, detail: suppressions.detail, createdOn: suppressions.createdOn })
+      .from(suppressions)
+      .orderBy(desc(suppressions.createdOn))
+      .limit(500),
+  );
+  // Текст отказа как в очереди писем: адреса скрыты, длина ограничена.
+  return rows.map((row) => ({ ...row, detail: row.detail ? (queueReason(row.detail)?.detail ?? null) || null : null }));
+}
+
+/** Снять адрес: следующие письма на него снова уходят. Свежий вход, запись в журнале в той же транзакции. */
+export async function removeSuppression(ctx: StaffContext, value: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const target = parse(address, value);
+  await withActor(ctx.actor, async (tx) => {
+    const removed = await tx.delete(suppressions).where(eq(suppressions.address, target)).returning({ reason: suppressions.reason });
+    if (removed[0]) await writeAudit(tx, { action: 'sender.suppression_removed', objectType: 'sender', objectId: target, diff: { reason: removed[0].reason } });
   });
 }

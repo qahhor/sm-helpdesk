@@ -198,6 +198,12 @@
       "emptyUnread": "No unread notifications",
       "emptyUnreadText": "You have read all notifications.",
       "notFound": "Notification not found",
+      "grouped": "More new on this request: {count}",
+      "days": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "earlier": "Earlier"
+      },
       "kinds": {
         "ticket_created": "Request SUP-{number} created",
         "ticket_reply": "Answer on request SUP-{number}",
@@ -2219,7 +2225,8 @@
           },
           "sender": {
             "blocked": "Address marked as spam",
-            "unblocked": "Address removed from spam"
+            "unblocked": "Address removed from spam",
+            "suppression_removed": "Address receives portal email again"
           },
           "guest": {
             "merge_recorded": "Email sender proved the address",
@@ -2806,12 +2813,24 @@
           "remove": "Remove from spam",
           "since": "since {time}"
         },
+        "suppressed": {
+          "title": "Addresses that do not accept email",
+          "intro": "An address lands here after a permanent rejection by the recipient server or a spam complaint. No email is sent to it, and messages in the request show a not delivered mark. Remove the address when the client fixed their mailbox or asked to receive email again.",
+          "empty": "The list is empty.",
+          "remove": "Send email again",
+          "since": "since {time}",
+          "reasons": {
+            "bounce": "Recipient server rejected it",
+            "complaint": "Spam complaint"
+          }
+        },
         "done": {
           "support": "Support addresses saved.",
           "test": "The test email is sent. Refresh the page in a minute.",
           "oncall": "On-call settings saved.",
           "oncallTest": "The test message is sent to the on-call chat.",
-          "unblocked": "The address is removed from spam."
+          "unblocked": "The address is removed from spam.",
+          "unsuppressed": "The address receives email again."
         },
         "errors": {
           "forbidden": "Only the administrator can change these settings.",
@@ -2822,6 +2841,16 @@
         },
         "reauth": "Sign in again",
         "queue": {
+          "search": {
+            "label": "Search messages",
+            "q": "Recipient address or name",
+            "placeholder": "For example, ivanov@ or Ivanov",
+            "template": "Template",
+            "anyTemplate": "Any",
+            "apply": "Search",
+            "reset": "Clear search",
+            "nothing": "No messages match this search. Check the address or open another tab."
+          },
           "title": "Mail queue",
           "intro": "Outgoing emails and Telegram messages, delivery problems and incoming emails held by parsing. Email text and headers are not shown here.",
           "link": "Mail queue",
@@ -2873,6 +2902,7 @@
             "complained": "Recipient marked it as spam",
             "failed": "The mail service did not send it",
             "delayed": "Delivery is delayed",
+            "suppressed": "Address does not accept portal email",
             "http": "The service answered with code {status}",
             "no_response": "The service did not respond"
           },

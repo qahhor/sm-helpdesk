@@ -23,6 +23,8 @@ export type NotificationRow = {
   notificationId: string;
   kind: NotificationKind;
   ticketNumber: number | null;
+  /** Обращение уведомления: свёртка однотипных в списке и отметка всех уведомлений обращения (план HDN1, часть В). */
+  ticketId: string | null;
   payload: Record<string, string | number>;
   readOn: Date | null;
   createdOn: Date;
@@ -114,14 +116,19 @@ export async function listNotificationsTx(
       .orderBy(desc(notifications.createdOn), desc(notifications.notificationId))
       .limit(PAGE),
   );
-  return rows.map((r) => ({
+  return rows.map(rowOf);
+}
+
+function rowOf(r: typeof notifications.$inferSelect): NotificationRow {
+  return {
     notificationId: r.notificationId,
     kind: r.kind,
     ticketNumber: typeof r.payload.number === 'number' ? r.payload.number : null,
+    ticketId: r.ticketId,
     payload: r.payload,
     readOn: r.readOn,
     createdOn: r.createdOn,
-  }));
+  };
 }
 
 export async function markReadTx(actor: PersonActor, ids: string[] | 'all'): Promise<void> {
@@ -134,16 +141,20 @@ export async function markReadTx(actor: PersonActor, ids: string[] | 'all'): Pro
 }
 
 /**
- * Обращение открыто на странице мобильного приложения (план MOB1, задача 2): свои непрочитанные уведомления о нём
- * становятся прочитанными, и значок приложения уменьшается. Номер берётся из уже проверенного доступа к обращению.
+ * Обращение открыто (приложение Smartup, план MOB1; страница обращения в портале и на рабочем месте, план HDN1,
+ * часть Б): свои непрочитанные уведомления о нём становятся прочитанными. Отбор по ticket_id с индексом, а не по номеру
+ * в payload (К3): номер есть не у всех видов. Идентификатор даёт модуль обращений после проверки доступа.
  */
-export async function markTicketNoticesReadTx(actor: PersonActor, ticketNumber: number): Promise<void> {
-  await withActor(actor, (tx) =>
-    tx
-      .update(notifications)
-      .set({ readOn: sql`now()` })
-      .where(and(eq(notifications.userId, actor.userId), isNull(notifications.readOn), isNotNull(notifications.ticketId), sql`${notifications.payload} ->> 'number' = ${String(ticketNumber)}`)),
-  );
+export async function markTicketNoticesReadTx(actor: PersonActor, ticketId: string): Promise<number> {
+  return withActor(actor, async (tx) => (await markTicketIn(tx, actor.userId, ticketId)).length);
+}
+
+function markTicketIn(tx: Tx, userId: string, ticketId: string) {
+  return tx
+    .update(notifications)
+    .set({ readOn: sql`now()` })
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readOn), eq(notifications.ticketId, ticketId)))
+    .returning({ notificationId: notifications.notificationId });
 }
 
 /** Открыть уведомление: отметка прочтения и данные для перехода. Чужое или несуществующее: null. */
@@ -152,7 +163,9 @@ export async function openNotificationTx(actor: PersonActor, id: string): Promis
     const row = (await tx.select().from(notifications).where(and(eq(notifications.notificationId, id), eq(notifications.userId, actor.userId))).limit(1))[0];
     if (!row) return null;
     if (!row.readOn) await tx.update(notifications).set({ readOn: sql`now()` }).where(eq(notifications.notificationId, id));
-    return { notificationId: row.notificationId, kind: row.kind, ticketNumber: typeof row.payload.number === 'number' ? row.payload.number : null, payload: row.payload, readOn: row.readOn, createdOn: row.createdOn };
+    // Переход ведёт на обращение: остальные его уведомления тоже прочитаны (свёртка в списке, план HDN1, часть В).
+    if (row.ticketId) await markTicketIn(tx, actor.userId, row.ticketId);
+    return rowOf(row);
   });
 }
 
@@ -185,6 +198,9 @@ const clientPrefs = z.object({ own: channel, watched: channel }).strict();
 const staffPrefs = z.object({ staffMention: z.boolean(), staffBreach: z.boolean() }).strict();
 export type ClientPrefs = z.infer<typeof clientPrefs>;
 export type StaffPrefs = z.infer<typeof staffPrefs>;
+// Письма об идеях сохраняются той же формой, что каналы (план HDN1, часть Г): поле необязательное, прежние вызовы без него.
+const clientPrefsInput = clientPrefs.extend({ ideas: z.boolean().optional() }).strict();
+const staffPrefsInput = staffPrefs.extend({ ideas: z.boolean().optional() }).strict();
 
 async function prefChannels(tx: Tx, userId: string, kind: PrefKind): Promise<Channels> {
   const row = (
@@ -267,20 +283,32 @@ async function upsertPref(tx: Tx, userId: string, kind: PrefKind, value: Channel
  * (решение 3 вехи M4b). Изменение пишется в журнал аудита без идентификатора Telegram.
  */
 export async function savePrefsTx(actor: PersonActor, input: unknown): Promise<void> {
-  const parsed = actor.type === 'client' ? clientPrefs.safeParse(input) : staffPrefs.safeParse(input);
+  const parsed = actor.type === 'client' ? clientPrefsInput.safeParse(input) : staffPrefsInput.safeParse(input);
   if (!parsed.success) throw new HdnError('invalid_input');
-  const values = parsed.data;
+  const { ideas, ...values } = parsed.data;
   if ('own' in values && !values.own.email && !(values.own.telegram && (await telegramActive(actor.userId)))) throw new HdnError('invalid_input');
   await withActor(actor, async (tx) => {
     const before = await readPrefsIn(tx, actor);
-    if (JSON.stringify(before) === JSON.stringify(values)) return;
-    if ('own' in values) {
+    const ideasBefore = ideas === undefined ? undefined : (await prefChannels(tx, actor.userId, 'ideas')).email;
+    const ideasChanged = ideas !== undefined && ideas !== ideasBefore;
+    if (ideasChanged) await upsertPref(tx, actor.userId, 'ideas', ideas);
+    const channelsChanged = JSON.stringify(before) !== JSON.stringify(values);
+    if (!channelsChanged && !ideasChanged) return;
+    // Изменились только письма об идеях: каналы не переписываются.
+    if (channelsChanged && 'own' in values) {
       await upsertPref(tx, actor.userId, 'own_tickets', values.own);
       await upsertPref(tx, actor.userId, 'watched_tickets', values.watched);
-    } else {
+    } else if (channelsChanged && 'staffMention' in values) {
       for (const key of ['staffMention', 'staffBreach'] as const) await upsertPref(tx, actor.userId, STAFF_KIND[key], values[key]);
     }
-    await writeAudit(tx, { action: 'notify.channels_changed', objectType: 'user', objectId: actor.userId, diff: values });
+    // Было и стало по каждой изменённой строке (план HDN1, К4), как в журнале других настроек после HDC1.
+    const diff = Object.fromEntries(
+      Object.entries(values)
+        .filter(([key, value]) => JSON.stringify((before as Record<string, unknown>)[key]) !== JSON.stringify(value))
+        .map(([key, value]) => [key, { from: (before as Record<string, unknown>)[key], to: value }]),
+    );
+    if (ideasChanged) diff.ideas = { from: ideasBefore, to: ideas };
+    await writeAudit(tx, { action: 'notify.channels_changed', objectType: 'user', objectId: actor.userId, diff });
   });
 }
 
@@ -299,6 +327,6 @@ export async function saveIdeaMailPrefTx(actor: PersonActor, input: unknown): Pr
   await withActor(actor, async (tx) => {
     if ((await prefChannels(tx, actor.userId, 'ideas')).email === parsed.data.email) return;
     await upsertPref(tx, actor.userId, 'ideas', parsed.data.email);
-    await writeAudit(tx, { action: 'notify.channels_changed', objectType: 'user', objectId: actor.userId, diff: { ideas: parsed.data.email } });
+    await writeAudit(tx, { action: 'notify.channels_changed', objectType: 'user', objectId: actor.userId, diff: { ideas: { from: !parsed.data.email, to: parsed.data.email } } });
   });
 }

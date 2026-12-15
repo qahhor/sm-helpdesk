@@ -3,14 +3,24 @@ import { getTranslations } from 'next-intl/server';
 import type { Dates } from '@/i18n/dates';
 import type { NotificationRow } from '@/modules/hdn/api/notifications';
 import type { NotificationItem } from '@/ui/components/NotificationsList';
+import { dayOf, groupNotices, noticeIcon } from './notification-groups';
 
 // Тексты списка уведомлений и колокольчика: общие для кабинета клиента и рабочего места.
 
-/** d: даты зоны страницы: в кабинете по поясу клиента (решение 0313), на рабочем месте по Ташкенту. */
-export async function notificationItems(rows: NotificationRow[], d: Dates): Promise<NotificationItem[]> {
+/**
+ * d: даты зоны страницы: в кабинете по поясу клиента (решение 0313), на рабочем месте по Ташкенту.
+ * base: адрес списка без языка. Строка списка - ссылка на base/[id]: отметка прочтения и переход на сервере, открывается
+ * в новой вкладке и без скриптов (план HDN1, часть В). Непрочитанные одного обращения и вида свёрнуты в одну строку.
+ */
+export async function notificationItems(rows: NotificationRow[], d: Dates, base: '/notifications' | '/agent/notifications'): Promise<NotificationItem[]> {
   const t = await getTranslations('common.notifications.kinds');
-  return rows.map((row) => ({
+  const tg = await getTranslations('common.notifications');
+  return groupNotices(rows).map(({ row, count }) => ({
     id: row.notificationId,
+    href: `/${d.locale}${base}/${row.notificationId}`,
+    icon: noticeIcon(row.kind),
+    day: dayOf(d.dayOffset(row.createdOn)),
+    more: count > 1 ? tg('grouped', { count: count - 1 }) : null,
     // rule: название правила автоматизации в уведомлениях правил (веха M8).
     // score: оценка клиента в уведомлении о низкой оценке (веха M8).
     // idea, into, status, count: номер идеи, цель объединения, статус идеи и число идей на модерации (веха M7).
@@ -26,14 +36,22 @@ export async function notificationItems(rows: NotificationRow[], d: Dates): Prom
     }),
     // Тема обращения из уведомления: её записала транзакция события вместе с номером.
     detail: row.ticketNumber !== null && typeof row.payload.title === 'string' && row.payload.title ? row.payload.title : null,
-    time: d.dateTime(row.createdOn),
+    // Под заголовком "Сегодня" и "Вчера" достаточно времени, в "Раньше" дата и время.
+    time: d.dayOffset(row.createdOn) >= -1 ? d.time(row.createdOn) : d.dateTime(row.createdOn),
     unread: row.readOn === null,
   }));
 }
 
 export async function notificationLabels() {
   const t = await getTranslations('common.notifications');
-  return { empty: t('empty'), emptyText: t('emptyText'), markAll: t('markAll'), unread: t('unread'), more: t('more') };
+  return {
+    empty: t('empty'),
+    emptyText: t('emptyText'),
+    markAll: t('markAll'),
+    unread: t('unread'),
+    more: t('more'),
+    days: { today: t('days.today'), yesterday: t('days.yesterday'), earlier: t('days.earlier') },
+  };
 }
 
 export async function bellLabels() {

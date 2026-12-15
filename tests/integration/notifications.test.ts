@@ -5,6 +5,8 @@ import {
   emailAllowed,
   listNotifications,
   markRead,
+  markTicketNoticesRead,
+  openNotification,
   notifyTx,
   readPrefs,
   savePrefs,
@@ -153,5 +155,34 @@ test('листание уведомлений не теряет строки с 
   expect(seen.size).toBe(total);
   // Прежняя ссылка с временем в адресе по-прежнему открывается.
   expect(Array.isArray(await listNotifications(f.aUser.actor, { before: new Date().toISOString() }))).toBe(true);
-  await expect(listNotifications(f.aUser.actor, { before: 'не курсор' })).rejects.toThrow();
+  // Испорченный курсор даёт первую страницу, а не ошибку страницы (план HDN1, К2).
+  const first = await listNotifications(f.aUser.actor, {});
+  expect((await listNotifications(f.aUser.actor, { before: 'не курсор' })).map((n) => n.notificationId)).toEqual(first.map((n) => n.notificationId));
+});
+
+// План HDN1, часть А (К3) и часть В: отметка по обращению идёт по ticket_id, а не по номеру в payload.
+test('отметка по обращению снимает все свои непрочитанные этого обращения и не трогает остальные', async () => {
+  await notifyAUser('ticket_reply');
+  // Уведомление об обращении без номера в payload тоже снимается.
+  await withActor(f.l1.actor, (tx) => notifyTx(tx, { userId: f.aUser.userId, kind: 'ticket_status', ticketId: f.tickets.aOrg.ticketId, orgId: f.orgA.orgId, payload: {} }));
+  await withActor(f.l1.actor, (tx) => notifyTx(tx, { userId: f.aUser.userId, kind: 'telegram_linked', payload: {} }));
+  await withActor(f.l1.actor, (tx) => notifyTx(tx, { userId: f.aAdmin.userId, kind: 'ticket_reply', ticketId: f.tickets.aOrg.ticketId, orgId: f.orgA.orgId, payload: { number: f.tickets.aOrg.number } }));
+  await markTicketNoticesRead(f.aUser.actor, f.tickets.aOrg.ticketId);
+  const mine = await listNotifications(f.aUser.actor, { unread: true });
+  expect(mine.map((n) => n.kind)).toEqual(['telegram_linked']);
+  // Чужие уведомления о том же обращении остаются непрочитанными.
+  expect((await listNotifications(f.aAdmin.actor, { unread: true })).some((n) => n.kind === 'ticket_reply')).toBe(true);
+  // Неверный идентификатор: ошибка входа, а не обновление всех строк.
+  await expect(markTicketNoticesRead(f.aUser.actor, 'x')).rejects.toThrow();
+});
+
+test('открытие уведомления об обращении снимает отметку со всех уведомлений этого обращения', async () => {
+  await notifyAUser('ticket_reply');
+  await notifyAUser('ticket_reply');
+  await notifyAUser('ticket_status');
+  await withActor(f.l1.actor, (tx) => notifyTx(tx, { userId: f.aUser.userId, kind: 'telegram_linked', payload: {} }));
+  const [, , oldest] = (await listNotifications(f.aUser.actor, { unread: true })).filter((n) => n.ticketId === f.tickets.aOrg.ticketId);
+  const opened = await openNotification(f.aUser.actor, oldest!.notificationId);
+  expect(opened?.ticketId).toBe(f.tickets.aOrg.ticketId);
+  expect((await listNotifications(f.aUser.actor, { unread: true })).map((n) => n.kind)).toEqual(['telegram_linked']);
 });

@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { containsText } from '@/db/contains';
 import { writeAudit } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
 import { HdnError } from '../error';
@@ -82,7 +83,17 @@ const fallbackSent = () =>
 const cursorMoment = (cursor: QueueCursor) => sql`(timestamptz 'epoch' + ${cursor.micros}::bigint * interval '1 microsecond')`;
 const micros = (column: SQL | typeof outbox.createdOn | typeof emailInbound.receivedOn) => sql<string>`(extract(epoch from ${column}) * 1000000)::bigint::text`;
 
-export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: QueueChannel; before: QueueCursor | null; limit: number }): Promise<QueuePage<OutboxQueueRow>> {
+/**
+ * search: часть адреса в колонке recipient (адрес, на который письмо ушло) или получатели из списка (имя или адрес
+ * человека нашла страница; так находятся и письма, которые ещё не уходили). Адрес пользователя на экран не выходит.
+ */
+export async function outboxPageTx(
+  tx: Tx,
+  input: { tab: OutboxTab; channel: QueueChannel; before: QueueCursor | null; limit: number; search?: { text: string; userIds: string[] } | null; template?: string | null },
+): Promise<QueuePage<OutboxQueueRow>> {
+  const search = input.search
+    ? or(containsText(outbox.recipient, input.search.text), input.search.userIds.length > 0 ? inArray(outbox.recipientUserId, input.search.userIds) : undefined)
+    : undefined;
   const rows = await tx
     .select({
       outboxId: outbox.outboxId,
@@ -106,6 +117,8 @@ export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: Que
       and(
         eq(outbox.channel, input.channel),
         input.tab === 'sent' ? sentWhere() : failedWhere(),
+        search,
+        input.template ? eq(outbox.template, input.template) : undefined,
         input.before ? sql`(${outbox.createdOn}, ${outbox.outboxId}) < (${cursorMoment(input.before)}, ${input.before.id}::uuid)` : undefined,
       ),
     )

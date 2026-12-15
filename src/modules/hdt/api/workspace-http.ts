@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { env } from '@/env';
 import { isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/api';
-import { unreadCount } from '@/modules/hdn/api/notifications';
+import { markTicketNoticesRead, unreadCount } from '@/modules/hdn/api/notifications';
 import type { StaffContext } from '@/modules/hdu/api';
 import { isHdtError } from '../error';
 import { numberInput } from '../input';
@@ -80,6 +80,9 @@ export async function staffSeenResponse(ctx: StaffContext | null, request: Reque
   if (!input.success) return problemResponse(400, 'invalid_input');
   try {
     await markTicketRead(ctx, input.data.ticketId);
+    // Открытое обращение снимает отметку "новое" со своих уведомлений о нём (план HDN1, часть Б). Свои строки и
+    // обращение, видимое сотруднику, проверяют политики: отметка выше уже прошла под тем же актором.
+    await markTicketNoticesRead(ctx.actor, input.data.ticketId);
   } catch (error) {
     return problem(error);
   }

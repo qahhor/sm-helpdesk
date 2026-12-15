@@ -46,12 +46,34 @@ test('колокольчик показывает уведомление об о
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 
-  await page.getByRole('button', { name: new RegExp(`Ответ по обращению SUP-${ticket.number}`) }).click();
+  await page.getByRole('link', { name: new RegExp(`Ответ по обращению SUP-${ticket.number}`) }).click();
   await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${ticket.number}$`));
   // Счётчик обновляется при переходе: раскладка не перерисовывается, число запрашивается заново.
   await expect(page.getByRole('link', { name: 'Уведомления, новых нет' })).toBeVisible();
   await page.goto('/ru/notifications');
   await expect(page.getByText('Новое', { exact: true })).toHaveCount(0);
+});
+
+// План HDN1, часть Б: обращение, открытое по прямой ссылке (из письма), снимает отметку "новое" с уведомлений о нём.
+test('открытое по прямой ссылке обращение снимает отметку с его уведомлений', async ({ page }) => {
+  const client = await freshClient(page);
+  const [ticket] = await dbRows<{ ticket_id: string; number: string }>(
+    `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source)
+     values (, , 'question', 'minor', 'p3', 'org', 'Колокольчик: прямая ссылка', 'Проверка отметки', 'ru', 'portal') returning ticket_id, number`,
+    [client.orgId, client.userId],
+  );
+  if (!ticket) throw new Error('обращение не создано');
+  const payload = JSON.stringify({ number: Number(ticket.number) });
+  await dbRows(
+    `insert into hdn_notifications (org_id, user_id, ticket_id, kind, payload) values (, , , 'ticket_reply', ), (, , , 'ticket_reply', )`,
+    [client.orgId, client.userId, ticket.ticket_id, payload],
+  );
+  await page.goto('/ru/notifications');
+  // Два ответа по одному обращению: одна строка со сводкой.
+  await expect(page.getByRole('link', { name: new RegExp(`Ответ по обращению SUP-${ticket.number}`) })).toHaveCount(1);
+  await expect(page.getByText('Ещё новых по этому обращению: 1')).toBeVisible();
+  await page.goto(`/ru/tickets/SUP-${ticket.number}`);
+  await expect(page.getByRole('link', { name: 'Уведомления, новых нет' })).toBeVisible();
 });
 
 test('каналы уведомлений: без Telegram почту о своих обращениях не выключить, об обращениях коллег переключается', async ({ page }) => {
@@ -90,8 +112,8 @@ test('отбор "Непрочитанные" скрывает прочитан�
   await page.goto('/ru/notifications');
   const filter = page.getByRole('navigation', { name: 'Какие уведомления показать' });
   await expect(filter.getByRole('link', { name: 'Все' })).toHaveAttribute('aria-current', 'page');
-  const reply = page.getByRole('button', { name: new RegExp(`Ответ по обращению SUP-${ticket.number}`) });
-  const status = page.getByRole('button', { name: new RegExp(`Новости по обращению SUP-${ticket.number}`) });
+  const reply = page.getByRole('link', { name: new RegExp(`Ответ по обращению SUP-${ticket.number}`) });
+  const status = page.getByRole('link', { name: new RegExp(`Новости по обращению SUP-${ticket.number}`) });
   await expect(status).toBeVisible();
   await filter.getByRole('link', { name: 'Непрочитанные' }).click();
   await expect(page).toHaveURL(/\/ru\/notifications\?show=unread$/);

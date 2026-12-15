@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdnError, readPrefs, saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
+import { isHdnError, readPrefs, savePrefs } from '@/modules/hdn/api/notifications';
 import { forgetOwnVoiceTranscripts } from '@/modules/hdh/api/recordings';
 import { startWhatsAppLink, unlinkOwnWhatsAppEverywhere } from '@/modules/hdh/api/whatsapp-link';
 import { removeOwnPhone } from '@/modules/hdu/api/phones';
@@ -98,19 +98,14 @@ export async function saveClientPrefsAction(formData: FormData): Promise<void> {
     await savePrefs(client.actor, {
       own: { email: on('ownEmail'), telegram: on('ownTelegram'), whatsapp, app: on('ownApp') },
       watched: { email: on('watchedEmail'), telegram: on('watchedTelegram'), whatsapp: false, app: on('watchedApp') },
+      // Письма об идеях в той же форме (план HDN1, часть Г): одна кнопка и одна запись журнала.
+      ideas: on('ideasEmail'),
     });
   } catch (error) {
     if (!isHdnError(error)) throw error;
     redirect(`/${locale}/settings?prefs=need_telegram`);
   }
   redirect(`/${locale}/settings?prefs=saved`);
-}
-
-/** Письма об идеях (план M7, задача 8, FR-NT-04): отключаются всегда, колокольчик остаётся. */
-export async function saveClientIdeaPrefAction(formData: FormData): Promise<void> {
-  const client = await requireClientActor();
-  await saveIdeaMailPref(client.actor, { email: formData.get('ideasEmail') === 'on' });
-  redirect(`/${await getLocale()}/settings?prefs=ideas`);
 }
 
 /** "Привязать WhatsApp" (веха C5, CH-16): новый код и переход по ссылке wa.me с готовым текстом. */

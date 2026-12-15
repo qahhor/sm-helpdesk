@@ -49,6 +49,7 @@ import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { PageTitle, SectionTitle } from '@/ui/components/typography';
 import { offHoursText } from '../../expect-view';
 import { CONTINUE_CHANNELS, continueChannels } from '@/modules/hdh/api/continue';
+import { NoticesRead } from './NoticesRead';
 
 // Страница обращения (ТЗ 8.3, FR-TK-07, FR-TK-17): номер копируется одним нажатием, линейка состояния и чей ход,
 // переписка в Markdown, файлы с миниатюрами, история статусов в ленте, действия по правам. Невидимое клиенту
@@ -296,6 +297,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   };
   return (
     <>
+      <NoticesRead number={ticket.number} />
       <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>

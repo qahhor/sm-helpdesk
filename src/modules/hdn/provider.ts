@@ -17,7 +17,8 @@ export type DeliveryStatus = 'sent' | 'delivered' | 'delayed' | 'bounced' | 'com
 
 export type WebhookEvent =
   | { kind: 'received'; emailId: string; from: string; to: string[]; cc: string[]; subject: string; messageId: string | null; receivedAt: Date }
-  | { kind: 'delivery'; emailId: string; status: DeliveryStatus; reason: string | null }
+  // permanent: недоставка постоянная (bounce.type Permanent у Resend): адрес попадает в список подавления (план HDN1, Е).
+  | { kind: 'delivery'; emailId: string; status: DeliveryStatus; reason: string | null; permanent?: boolean }
   | { kind: 'ignored'; type: string };
 
 export type ReceivedEvent = Extract<WebhookEvent, { kind: 'received' }>;
@@ -91,7 +92,8 @@ const receivedData = z.object({
 
 const deliveryData = z.object({
   email_id: z.string().regex(EMAIL_ID),
-  bounce: z.object({ message: z.string().nullish() }).partial().nullish(),
+  // type: Permanent, Transient или Undetermined (документация Resend, раздел Email Bounces, проверено 15.12.2026).
+  bounce: z.object({ message: z.string().nullish(), type: z.string().nullish() }).partial().nullish(),
   failed: z.object({ reason: z.string().nullish() }).partial().nullish(),
 });
 
@@ -125,7 +127,8 @@ export function parseWebhookEvent(rawBody: string): WebhookEvent {
   const status = DELIVERY_TYPES[event.type];
   if (status) {
     const data = deliveryData.parse(event.data);
-    return { kind: 'delivery', emailId: data.email_id, status, reason: data.bounce?.message ?? data.failed?.reason ?? null };
+    const reason = data.bounce?.message ?? data.failed?.reason ?? null;
+    return status === 'bounced' ? { kind: 'delivery', emailId: data.email_id, status, reason, permanent: data.bounce?.type === 'Permanent' } : { kind: 'delivery', emailId: data.email_id, status, reason };
   }
   return { kind: 'ignored', type: event.type };
 }

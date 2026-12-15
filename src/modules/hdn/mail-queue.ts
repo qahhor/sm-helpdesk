@@ -25,7 +25,8 @@ export const RETRY_MAX_AGE_DAYS = 7;
 export const REASON_MAX = 200;
 
 /** Причины, которые экран переводит строками messages: события доставки почтового сервиса (решение 21 вехи M4). */
-export const REASON_CODES = ['bounced', 'complained', 'failed', 'delayed'] as const;
+// suppressed: адрес в списке тех, что не принимают письма (план HDN1, часть Е), письмо не отправлялось.
+export const REASON_CODES = ['bounced', 'complained', 'failed', 'delayed', 'suppressed'] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
 
 /** Сбои отправки, которые фоновый процесс пишет в last_error по-русски (core/outbox.ts, errorCode): экран переводит их по языку. */

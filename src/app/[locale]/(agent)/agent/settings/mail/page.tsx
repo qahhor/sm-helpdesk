@@ -1,6 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { intakeAddress, listBlockedSenders, listSupportAddresses, readOncall } from '@/modules/hdn/api/mail-settings';
+import { intakeAddress, listBlockedSenders, listSupportAddresses, listSuppressions, readOncall } from '@/modules/hdn/api/mail-settings';
 import { mailQueueCounts } from '@/modules/hdn/api/mail-queue';
 import { telegramInfo } from '@/modules/hdn/api/telegram-admin';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -13,6 +13,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { BlockedSenders } from './BlockedSenders';
 import { OncallForm } from './OncallForm';
+import { Suppressions } from './Suppressions';
 import { SupportAddresses } from './SupportAddresses';
 
 export const generateMetadata = localizedTitle('agent.settings.mail.title');
@@ -21,7 +22,7 @@ export const generateMetadata = localizedTitle('agent.settings.mail.title');
 
 type Search = { done?: string; error?: string };
 
-const DONE = new Set(['support', 'test', 'oncall', 'oncallTest', 'unblocked']);
+const DONE = new Set(['support', 'test', 'oncall', 'oncallTest', 'unblocked', 'unsuppressed']);
 const ERRORS = new Set(['forbidden', 'invalid_input', 'oncallTest', 'stale_session']);
 
 /** Имя основного бота для подписи. Telegram недоступен или бот выключен: без имени, страница открывается. */
@@ -39,7 +40,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
   const t = await getTranslations('agent');
   const locale = await getLocale();
   const params = await searchParams;
-  const [addresses, oncall, senders, mainBot, nav, queueEmail, queueTelegram] = await Promise.all([
+  const [addresses, oncall, senders, mainBot, nav, queueEmail, queueTelegram, suppressed] = await Promise.all([
     listSupportAddresses(staff),
     readOncall(staff),
     listBlockedSenders(staff),
@@ -47,6 +48,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
     settingsNav('mail'),
     mailQueueCounts(staff, { channel: 'email' }),
     mailQueueCounts(staff, { channel: 'telegram' }),
+    listSuppressions(staff),
   ]);
   // Очередь показывает оба канала: счётчик ошибок на карточке складывает почту и Telegram.
   const failed = queueEmail.failed + queueTelegram.failed;
@@ -97,6 +99,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
             {t('settings.sla.timings.title')}
           </Link>
         </p>
+        <Suppressions rows={suppressed} />
         <BlockedSenders senders={senders} />
       </SettingsLayout>
     </>

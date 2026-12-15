@@ -3,6 +3,7 @@ import { cookies, headers } from 'next/headers';
 import { getLocale, getNow } from 'next-intl/server';
 import { getEnv } from '@/env';
 import {
+  dayNumber,
   formatCalendar,
   formatDate,
   formatDateRange,
@@ -96,5 +97,7 @@ async function datesIn(timeZone: string) {
       formatDateRange(at(start), at(end), locale, { timeZone, ...opts }),
     month: (w: When, tz: string = timeZone) => formatMonth(at(w), locale, tz),
     weekday: (w: When, tz: string = timeZone) => formatWeekday(at(w), locale, tz),
+    /** Дней от сегодня в поясе страницы: 0 сегодня, -1 вчера (деление списка уведомлений по дням, план HDN1). */
+    dayOffset: (w: When, tz: string = timeZone) => dayNumber(at(w), tz) - dayNumber(now, tz),
   };
 }

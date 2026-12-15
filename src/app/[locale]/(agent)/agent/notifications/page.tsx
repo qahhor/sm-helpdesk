@@ -8,7 +8,7 @@ import { NotificationsList } from '@/ui/components/NotificationsList';
 import { Segmented } from '@/ui/components/Segmented';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { isUnreadView, moreHrefOf, notificationFilter, notificationItems, notificationLabelsFor } from '../../../notifications-view';
-import { markAllStaffAction, openStaffNotificationAction } from './actions';
+import { markAllStaffAction } from './actions';
 
 export const generateMetadata = localizedTitle('common.notifications.title');
 
@@ -30,9 +30,8 @@ export default async function StaffNotificationsPage({ searchParams }: PageProps
       />
       <Segmented label={filter.label} items={filter.items} className="self-start" />
       <NotificationsList
-        items={await notificationItems(rows, await getDates())}
+        items={await notificationItems(rows, await getDates(), '/agent/notifications')}
         labels={await notificationLabelsFor(unread)}
-        open={openStaffNotificationAction}
         markAll={markAllStaffAction}
         moreHref={moreHrefOf('notifications', rows, 50, unread)}
         unread={unread}

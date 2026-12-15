@@ -396,6 +396,8 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdn_email_inbound: { client: 'none', app: IUD },
   hdn_email_threads: { client: 'none', app: ['insert', 'delete'] }, // удаление: только система и только обращения по сроку хранения (решение 0511)
   hdn_blocked_senders: { client: 'none', app: ['insert', 'delete'] },
+  // Адреса, которые не принимают письма (план HDN1, часть Е): ставит система, снимает администратор, клиент не видит.
+  hdn_suppressions: { client: 'none', app: IUD },
   // Каналы связи (веха C0, ТЗ 19.13; строки изоляции C-I5): пишет система, читают сотрудники, аккаунты меняет
   // администратор. Клиент, посетитель и AI-сотрудник не видят ни одной строки; сырые события читает только система.
   hdh_accounts: { client: 'none', app: IUD },

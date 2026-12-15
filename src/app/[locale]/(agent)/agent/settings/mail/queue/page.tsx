@@ -2,12 +2,16 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { listInboundReview, listOutbox, mailQueueCounts, QUEUE_CHANNELS, QUEUE_TABS, type QueueChannel, type QueueTab } from '@/modules/hdn/api/mail-queue';
+import { listInboundReview, listOutbox, MAIL_TEMPLATES, mailQueueCounts, QUEUE_CHANNELS, QUEUE_TABS, type QueueChannel, type QueueTab } from '@/modules/hdn/api/mail-queue';
 import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
-import { namesOf, requireStaffActor } from '@/modules/hdu/api';
+import { findUserIds, namesOf, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { FocusNotice } from '@/ui/components/FocusNotice';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../../sections';
@@ -21,7 +25,17 @@ export const generateMetadata = localizedTitle('agent.settings.mail.queue.title'
 // "Уведомления и почта", только администратор портала (решение 0019). Вкладки и канал ссылками, листание по ключу.
 // Во вкладке ошибок недоставленные письма можно отправить снова (задача 1b, решение 0186).
 
-type Search = { tab?: string | string[]; channel?: string | string[]; before?: string | string[]; done?: string; error?: string; count?: string; of?: string };
+type Search = {
+  tab?: string | string[];
+  channel?: string | string[];
+  before?: string | string[];
+  q?: string | string[];
+  template?: string | string[];
+  done?: string;
+  error?: string;
+  count?: string;
+  of?: string;
+};
 
 // Коды отказа повтора из модуля hdn (решение 0186 и правки после проверки W9). Неизвестный код: общий текст.
 const ERRORS = new Set(['forbidden', 'invalid_input', 'stale_session', 'retry_expired', 'retry_fallback_sent']);
@@ -44,6 +58,11 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
   const tab: QueueTab = (QUEUE_TABS as readonly string[]).includes(rawTab ?? '') ? (rawTab as QueueTab) : 'sent';
   const channel: QueueChannel = (QUEUE_CHANNELS as readonly string[]).includes(rawChannel ?? '') ? (rawChannel as QueueChannel) : 'email';
   const before = firstParam(params.before)?.slice(0, 100);
+  // Поиск и отбор по шаблону (план HDN1, часть Д): только во вкладках исходящих. Получателей по имени или адресу находит
+  // hdu под актором сотрудника; адрес пользователя на экран не выходит.
+  const q = tab === 'inbound' ? '' : (firstParam(params.q) ?? '').trim().slice(0, 200);
+  const rawTemplate = firstParam(params.template);
+  const template = tab !== 'inbound' && (MAIL_TEMPLATES as readonly string[]).includes(rawTemplate ?? '') ? rawTemplate : undefined;
   const locale = await getLocale();
   const done = firstParam(params.done) === 'retried' ? { count: count(firstParam(params.count)), of: count(firstParam(params.of)) } : null;
   const rawError = firstParam(params.error);
@@ -52,7 +71,9 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
   const [counts, nav, page] = await Promise.all([
     mailQueueCounts(staff, { channel }),
     settingsNav('mail'),
-    tab === 'inbound' ? listInboundReview(staff, { before }) : listOutbox(staff, { tab, channel, before }),
+    tab === 'inbound'
+      ? listInboundReview(staff, { before })
+      : (async () => listOutbox(staff, { tab, channel, before, ...(q ? { q, userIds: await findUserIds(staff, q) } : {}), ...(template ? { template } : {}) }))(),
   ]);
   const ticketIds = page.rows.flatMap((row) => (row.ticketId ? [row.ticketId] : []));
   const userIds = page.rows.flatMap((row) => ('recipientUserId' in row && row.recipientUserId ? [row.recipientUserId] : []));
@@ -61,11 +82,14 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
   // Повтор только во вкладке ошибок и только для писем, которые сервис не принял (решение 0186).
   const retryable = tab === 'failed' && page.rows.some((row) => 'retryable' in row && row.retryable);
 
+  // Поиск держится при листании и смене канала; смена вкладки его сбрасывает.
   const href = (changes: { tab?: QueueTab; channel?: QueueChannel; before?: string }) => {
     const next = { tab, channel, ...changes };
     const query = new URLSearchParams();
     if (next.tab !== 'sent') query.set('tab', next.tab);
     if (next.channel !== 'email' && next.tab !== 'inbound') query.set('channel', next.channel);
+    if (!changes.tab && q) query.set('q', q);
+    if (!changes.tab && template) query.set('template', template);
     if (changes.before) query.set('before', changes.before);
     const text = query.toString();
     return `/agent/settings/mail/queue${text ? `?${text}` : ''}`;
@@ -135,6 +159,34 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
           </nav>
         )}
 
+        {tab !== 'inbound' && (
+          <form method="get" role="search" aria-label={tq('search.label')} className="flex flex-wrap items-end gap-3" data-queue-search="">
+            {tab !== 'sent' && <input type="hidden" name="tab" value={tab} />}
+            {channel !== 'email' && <input type="hidden" name="channel" value={channel} />}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <Label htmlFor="queue-q">{tq('search.q')}</Label>
+              <Input id="queue-q" name="q" type="search" maxLength={200} defaultValue={q} placeholder={tq('search.placeholder')} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="queue-template">{tq('search.template')}</Label>
+              <Select id="queue-template" name="template" defaultValue={template ?? ''}>
+                <option value="">{tq('search.anyTemplate')}</option>
+                {MAIL_TEMPLATES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <SubmitButton variant="secondary">{tq('search.apply')}</SubmitButton>
+            {(q || template) && (
+              <Link href={href({ tab })} className={buttonVariants({ variant: 'ghost', size: 'small' })}>
+                {tq('search.reset')}
+              </Link>
+            )}
+          </form>
+        )}
+        {tab !== 'inbound' && (q || template) && page.rows.length === 0 && <Alert tone="info">{tq('search.nothing')}</Alert>}
         {tab === 'inbound' ? (
           <InboundTable rows={page.rows as Awaited<ReturnType<typeof listInboundReview>>['rows']} numbers={numbers} />
         ) : (

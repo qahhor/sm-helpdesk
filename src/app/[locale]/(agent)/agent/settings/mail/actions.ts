@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdnError, saveOncall, saveSupportAddresses, sendInboundTest, sendOncallTest, unblockSender } from '@/modules/hdn/api/mail-settings';
+import { isHdnError, saveOncall, saveSupportAddresses, sendInboundTest, sendOncallTest, removeSuppression, unblockSender } from '@/modules/hdn/api/mail-settings';
 import { isHdtError } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
@@ -66,4 +66,9 @@ export async function oncallTestAction(): Promise<void> {
 
 export async function unblockAction(form: FormData): Promise<void> {
   await run((staff) => unblockSender(staff, text(form, 'address')), 'unblocked');
+}
+
+/** Снять адрес из списка тех, что не принимают письма (план HDN1, часть Е): письма на него снова уходят. */
+export async function unsuppressAction(form: FormData): Promise<void> {
+  await run((staff) => removeSuppression(staff, text(form, 'address')), 'unsuppressed');
 }

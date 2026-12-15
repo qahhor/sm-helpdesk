@@ -3,10 +3,10 @@ import * as z from 'zod';
 import { type Locale, LOCALES } from '@/i18n/locales';
 import type { RichNode } from '@/lib/rich-text';
 import { problemResponse } from '@/modules/hdc/api';
-import { markTicketNoticesRead, unreadCount } from '@/modules/hdn/api/notifications';
+import { unreadCount } from '@/modules/hdn/api/notifications';
 import { listActiveModules } from '@/modules/hdr/api';
 import { type EmbedContext, withEmbedRequest } from '@/modules/hdu/api/embed';
-import { confirmResolution, createWidgetTicket, getTicket, listTickets, rateTicket, replyToTicket, type TicketView } from '../api';
+import { confirmResolution, createWidgetTicket, getTicket, listTickets, markClientTicketNoticesRead, rateTicket, replyToTicket, type TicketView } from '../api';
 import { CSAT_REASONS } from '../pref';
 import { isHdtError } from '../error';
 import { AI_FEEDBACK_CHOICES, aiFeedback } from './ai-feedback';
@@ -196,7 +196,7 @@ export function handleEmbedTicket(request: Request, numberRaw: string, opts: { r
         if (!view) return problemResponse(404, 'not_found');
         // Открытое в виджете обращение прочитано: значок приложения уменьшается (план MOB1), превью ответа у кнопки
         // виджета Smartup Web гаснет (план GAP1, CR-2; решение 0521, раньше в Smartup Web отметки не было).
-        await markTicketNoticesRead(ctx.actor, view.number);
+        await markClientTicketNoticesRead(ctx, view.number);
         return Response.json(await embedTicketView(ctx, view, locale, opts.richText));
       }
       const parsed = actionInput.safeParse(body);

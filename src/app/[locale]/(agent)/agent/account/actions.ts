@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
+import { savePrefs } from '@/modules/hdn/api/notifications';
 import { unlinkStaffTelegram } from '@/modules/hdu/api/forward';
 import { changeStaffPassword, isHduError, nextRequest, requireStaffActor, revokeMySessionOfRequest, revokeOtherSessionsOfRequest, signOut } from '@/modules/hdu/api';
 
@@ -34,15 +34,9 @@ export async function revokeOtherStaffSessionsAction(): Promise<void> {
 /** Письма сотруднику (решение 7 вехи M4): об упоминаниях и о нарушениях сроков. Уведомления в портале приходят всегда. */
 export async function saveStaffPrefsAction(formData: FormData): Promise<void> {
   const staff = await requireStaffActor();
-  await savePrefs(staff.actor, { staffMention: formData.get('staffMention') === 'on', staffBreach: formData.get('staffBreach') === 'on' });
+  // Письма об идеях в той же форме (план HDN1, часть Г): одна кнопка и одна запись журнала.
+  await savePrefs(staff.actor, { staffMention: formData.get('staffMention') === 'on', staffBreach: formData.get('staffBreach') === 'on', ideas: formData.get('ideasEmail') === 'on' });
   redirect(`/${await getLocale()}/agent/account?prefs=saved`);
-}
-
-/** Письма об идеях (план M7, задача 8, FR-NT-04): отключаются всегда. */
-export async function saveStaffIdeaPrefAction(formData: FormData): Promise<void> {
-  const staff = await requireStaffActor();
-  await saveIdeaMailPref(staff.actor, { email: formData.get('ideasEmail') === 'on' });
-  redirect(`/${await getLocale()}/agent/account?prefs=ideas`);
 }
 
 export type PasswordChangeState = { error?: string };

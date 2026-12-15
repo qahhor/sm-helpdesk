@@ -183,6 +183,18 @@ export const emailThreads = pgTable('hdn_email_threads', {
 });
 
 /** Отклонённые как спам (решение 14 вехи M4). */
+/** Адреса, которые не принимают письма (план HDN1, часть Е; миграция 0522): письма на них не отправляются. */
+export const SUPPRESSION_REASONS = ['bounce', 'complaint'] as const;
+export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number];
+
+export const suppressions = pgTable('hdn_suppressions', {
+  address: text('address').primaryKey(),
+  reason: text('reason').$type<SuppressionReason>().notNull(),
+  detail: text('detail'),
+  sourceOutboxId: uuid('source_outbox_id'),
+  ...stampColumns,
+});
+
 export const blockedSenders = pgTable('hdn_blocked_senders', {
   address: text('address').primaryKey(),
   blockedBy: uuid('blocked_by').notNull(),

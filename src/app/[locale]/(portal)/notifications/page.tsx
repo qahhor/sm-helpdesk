@@ -7,7 +7,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { NotificationsList } from '@/ui/components/NotificationsList';
 import { Segmented } from '@/ui/components/Segmented';
 import { isUnreadView, moreHrefOf, notificationFilter, notificationItems, notificationLabelsFor } from '../../notifications-view';
-import { markAllClientAction, openClientNotificationAction } from './actions';
+import { markAllClientAction } from './actions';
 import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('common.notifications.title');
@@ -26,9 +26,8 @@ export default async function ClientNotificationsPage({ searchParams }: PageProp
       <PageTitle>{t('title')}</PageTitle>
       <Segmented label={filter.label} items={filter.items} className="self-start" />
       <NotificationsList
-        items={await notificationItems(rows, await getClientDates())}
+        items={await notificationItems(rows, await getClientDates(), '/notifications')}
         labels={await notificationLabelsFor(unread)}
-        open={openClientNotificationAction}
         markAll={markAllClientAction}
         moreHref={moreHrefOf('notifications', rows, 50, unread)}
         unread={unread}

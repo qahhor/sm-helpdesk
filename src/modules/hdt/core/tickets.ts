@@ -302,8 +302,13 @@ export async function listTicketRows(actor: ClientActor, filters: ListFilters): 
 
 /** Видно ли актору обращение с этим номером (политики RLS). Одна строка без сообщений и файлов. */
 export async function ticketExists(actor: ClientActor, number: number): Promise<boolean> {
+  return (await clientTicketId(actor, number)) !== null;
+}
+
+/** Идентификатор своего обращения по номеру, под актором клиента (те же правила, что у чтения обращения). */
+export async function clientTicketId(actor: ClientActor, number: number): Promise<string | null> {
   const rows = await withActor(actor, (tx) => tx.select({ ticketId: tickets.ticketId }).from(tickets).where(clientTicketByNumber(actor, number)).limit(1));
-  return rows.length > 0;
+  return rows[0]?.ticketId ?? null;
 }
 
 /**

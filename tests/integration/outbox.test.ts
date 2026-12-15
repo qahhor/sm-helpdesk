@@ -159,6 +159,9 @@ test('письмо клиенту об обращении несёт подпи�
     expect(toClient?.message.replyTo).toBe(replyAddress(f.tickets.aOrg.number, f.aUser.userId, cfg));
     expect(toClient?.message.headers?.['Message-ID']).toMatch(/@reply\.example\.test>$/);
     expect(provider.sent.find((s) => s.message.to === 'duty@example.uz')?.message.replyTo).toBeUndefined();
+    // План HDN1, часть Ж: у письма пользователю ссылка на настройки уведомлений на его языке, у письма дежурным нет.
+    expect(toClient?.message.headers?.['List-Unsubscribe']).toMatch(/^<https?:\/\/[^>]+\/uz\/settings>$/);
+    expect(provider.sent.find((s) => s.message.to === 'duty@example.uz')?.message.headers?.['List-Unsubscribe']).toBeUndefined();
   } finally {
     setReplyConfigForTests(undefined);
   }

@@ -327,7 +327,7 @@ test('согласие (CH-35): без него ответ по обращени
   await reply('Ответ без согласия');
   expect(templates()).toHaveLength(0);
   await savePrefs((await clientCtx(f.aUser)).actor, { own: { email: true, telegram: true, whatsapp: true }, watched: { email: true, telegram: true, whatsapp: false } });
-  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'notify.channels_changed' and object_id = $1 order by created_on desc limit 1`, [f.aUser.userId])).rows[0].diff).toMatchObject({ own: { whatsapp: true } });
+  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'notify.channels_changed' and object_id = $1 order by created_on desc limit 1`, [f.aUser.userId])).rows[0].diff).toMatchObject({ own: { to: { whatsapp: true } } });
   await reply('Ответ с согласием');
   expect(templates()).toHaveLength(1);
 });

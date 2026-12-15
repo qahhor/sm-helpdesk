@@ -2167,6 +2167,7 @@
             "line_transferred": "Transferred to the second line",
             "line_returned": "Returned to the first line",
             "merged": "Tickets merged",
+            "rated": "Rating given",
             "rated_by_link": "Rating given through the email link",
             "bound": "Email linked to an organization",
             "author_moved": "Request author changed on guest hand-over",
@@ -4310,6 +4311,7 @@
       },
       "emptyTitle": "Nothing here",
       "emptyText": "There are no tickets in this queue right now.",
+      "noResultsTitle": "Nothing found",
       "emptySearch": "Nothing matches this search. Check the number or the text.",
       "searchTooShort": "Enter at least 3 characters: one or two are not enough to search. A ticket number can be entered in full.",
       "columns": {
@@ -4390,6 +4392,7 @@
         },
         "submit": "Apply to selected",
         "done": "Done: {count}",
+        "noneDone": "No tickets were changed.",
         "refused": "{number}: {reason}",
         "invalid": "Select tickets and fill in the action fields.",
         "select": "Select {number}",
@@ -6815,6 +6818,7 @@
         "signature_taken": "This signature already belongs to another active problem",
         "problem_closed": "The problem is closed and cannot be changed",
         "already_linked": "The request is already linked to a known problem",
+        "text_findings_short": "The text has something that must not be shown to clients.",
         "ticket_closed": "This request cannot be linked",
         "not_draft": "This is no longer a draft",
         "not_accepted": "Accept the draft first",
@@ -9472,6 +9476,7 @@
       "rate": "Rate how we helped (1 poor, 5 excellent):"
     },
     "ticketResolved": {
+      "mergedHidden": "Request SUP-{number} has been merged with another request on the same topic. The conversation continues there.",
       "heading": "Request SUP-{number} resolved",
       "text": "We consider the question \"{title}\" resolved. Please rate the answer: it takes a minute. If something is wrong, reply to this email.",
       "button": "Rate the answer"
@@ -9655,6 +9660,7 @@
       "resolved": "The request is resolved. Rate the answer or reopen the request.",
       "reminder": "We are waiting for your reply. Without a reply the request will be closed in {days, plural, one {# working day} other {# working days}}.",
       "tezAnswer": "Tez suggested a solution: {solution}",
+      "mergedHidden": "Merged with another request on the same topic. The conversation continues there.",
       "tezHelped": "Helped",
       "tezNeedStaff": "Need staff",
       "problemUpdate": "Update on known problem {problem}.",

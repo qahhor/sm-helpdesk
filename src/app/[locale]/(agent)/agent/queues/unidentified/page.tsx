@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { siteVisitors } from '@/modules/hdh/api/visitor-staff';
-import { listUnidentified } from '@/modules/hdt/api';
+import { canWriteTickets, listUnidentified } from '@/modules/hdt/api';
 import { requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -33,7 +33,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
   const { items, count, hasMore } = await listUnidentified(staff, { page });
   const visitors = await siteVisitors(staff, items.map((item) => item.authorId));
   const selected = items.find((item) => String(item.number) === params.number) ?? null;
-  const canWrite = staff.actor.staffRole !== 'product';
+  const canWrite = canWriteTickets(staff.actor.staffRole);
   const q = params.q?.trim().slice(0, 100) ?? '';
   const search = selected && canWrite && q ? await searchOrganizations(staff, { query: q }) : null;
   const found = search?.items ?? null;

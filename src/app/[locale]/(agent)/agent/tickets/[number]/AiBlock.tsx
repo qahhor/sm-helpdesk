@@ -7,7 +7,7 @@ import { ticketAiStateFor } from '@/modules/hdt/api/triage';
 import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { acceptTriageAction } from './actions';
+import { acceptTriageAction } from './property-actions';
 import { AiTrace } from './AiTrace';
 import { FreeAnswerBlock } from './FreeAnswerBlock';
 import { ReplyFromSolution } from './ReplyFromSolution';

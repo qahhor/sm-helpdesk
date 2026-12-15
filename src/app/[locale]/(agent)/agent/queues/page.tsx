@@ -28,6 +28,7 @@ import {
   TICKET_SOURCES,
   TICKET_STATUSES,
   TRANSFER_REASONS,
+  canWriteTickets,
 } from '@/modules/hdt/api';
 import { listTags } from '@/modules/hdr/api';
 import { getOrganization, listAssignableStaff, listStaffDirectory, requireStaffActor, searchOrganizations, type StaffContext } from '@/modules/hdu/api';
@@ -118,7 +119,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const { queue, sort, q, tag, priority, status, assignee, channel, org, page, after } = location;
   const orgQuery = org ? '' : (params.orgq?.trim().slice(0, 100) ?? '');
   const filtered = hasQueueFilters(location);
-  const canWrite = staff.actor.staffRole !== 'product';
+  const canWrite = canWriteTickets(staff.actor.staffRole);
   // Карточки статусов только у рабочих очередей: их строки ограничены открытыми обращениями и "Моими". У "Все" число по
   // статусам равно размеру базы, его не считаем (как и счётчик "Все" в колонке очередей, аудит 23.11.2026, P2).
   const withCounts = queue !== 'all';

@@ -3,7 +3,7 @@ import { freeAnswerView } from '@/modules/hda/api/free-answer';
 import type { StaffContext } from '@/modules/hdu/api';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { markFreeAnswerAction } from './actions';
+import { markFreeAnswerAction } from './ai-actions';
 
 // "Тез ответил бы так" в блоке AI страницы сотрудника (решение 0450, план HG1, шаг HG1-3). Режим "тень": свободный ответ
 // помощника по найденным статьям, который клиент не видит. Пометка "AI, не проверено", итог проверки кодом, источники,

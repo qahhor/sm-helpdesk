@@ -8,7 +8,7 @@ import { enqueueTx, TELEGRAM_TEMPLATES } from '@/modules/hdn/api/outbox';
 import { organizationName, replyRoles } from '@/modules/hdu/api/recipients';
 import { aiCallbackData, aiLinkToken } from '../ai-link';
 import { csatCallbackData, csatToken } from '../csat-link';
-import { CHANNEL_SOURCES, type TicketMode, type TicketStatus, type Visibility } from '../pref';
+import { CHANNEL_SOURCES, type TicketMode, type TicketStatus, UNSOLVED_RESOLUTIONS, type Visibility } from '../pref';
 import { ticketMessages, tickets, ticketWatchers } from '../schema';
 
 // Модуль hdt, слой core: кто получает письмо и уведомление по событию обращения (FR-NT-01, FR-NT-04, FR-NT-10;
@@ -143,7 +143,7 @@ function withRating(mail: Mail, ticket: TicketInfo): Mail {
   // Обращение уже оценено (закрыто, оценено, открыто снова и закрыто): вторая оценка не ставится, ссылки не нужны.
   if (ticket.csatScore !== null) return mail;
   // Закрыто по просьбе клиента (решение 0317): оценивать нечего, ссылки нет.
-  if (ticket.resolutionType === 'withdrawn') return mail;
+  if (UNSOLVED_RESOLUTIONS.includes(ticket.resolutionType ?? '')) return mail;
   // Ключ подписи общий с адресами ответа. Не задан: письмо уходит без ссылок, оценка остаётся на странице обращения.
   const cfg = replyConfig();
   return cfg ? { ...mail, rateUrl: `/rate?t=${csatToken(ticket.number, ticket.authorId, cfg.secret)}` } : mail;

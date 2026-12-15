@@ -6,7 +6,7 @@ import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TezTip } from '@/ui/components/TezTip';
-import { acceptTriageAction } from './actions';
+import { acceptTriageAction } from './property-actions';
 import { ticketTriage, triageStripParts } from './triage-strip';
 
 // Полоса разбора Теза над перепиской (холст, метка М4; решение 0389 п.31): одна фраза "Тез предлагает разбор: модуль,

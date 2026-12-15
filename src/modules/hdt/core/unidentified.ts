@@ -1,11 +1,12 @@
 import 'server-only';
 import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { emitEventTx, writeAudit } from '@/modules/hdc/api';
+import { writeAudit } from '@/modules/hdc/api';
 import { blockSenderTx } from '@/modules/hdn/api/inbound';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { HdtError } from '../error';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
+import { recordStatusAuditTx } from './status-change';
 import { lockAgentTicket } from './agent-actions';
 import { refreshSla } from './sla';
 
@@ -80,10 +81,7 @@ export async function closeUnidentifiedTx(actor: StaffActor, number: number, rea
       .update(tickets)
       .set({ status: 'closed', closedOn: sql`now()` })
       .where(and(eq(tickets.ticketId, ticket.ticketId), eq(tickets.status, ticket.status)));
-    const payload = { from: ticket.status, to: 'closed', reason };
-    await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status', actorType: 'staff', actorId: actor.userId, payload });
-    await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: payload });
-    await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: { from: ticket.status, to: 'closed' } });
+    await recordStatusAuditTx(tx, ticket, { from: ticket.status, to: 'closed', by: { type: 'staff', id: actor.userId }, details: { reason } });
     if (address) {
       await blockSenderTx(tx, address, actor.userId);
       await writeAudit(tx, { action: 'sender.blocked', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId });

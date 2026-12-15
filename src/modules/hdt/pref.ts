@@ -24,6 +24,10 @@ export const TICKET_MODES = ['async', 'live'] as const;
 export type TicketMode = (typeof TICKET_MODES)[number];
 /** Статусы, при которых чат продолжает обращение (план C3, решение 2): решённое и закрытое не продолжаются. */
 export const CHAT_OPEN_STATUSES = ['new', 'in_progress', 'waiting_customer', 'in_development'] as const;
+/** Открытые статусы: всё, кроме решённого и закрытого (HDT1, К2; решение 0554). Один источник вместо копий по модулю. */
+export const OPEN_STATUSES: readonly TicketStatus[] = CHAT_OPEN_STATUSES;
+/** Решённое и закрытое: итог есть, сроки на паузе, правила и передачи не действуют (HDT1, К2; решение 0554). */
+export const SETTLED_STATUSES: readonly TicketStatus[] = ['resolved', 'closed'];
 
 /** Доступность сотрудника для онлайн-чата (веха C3, CH-38; план C3, решение 4). */
 export const AVAILABILITY_STATUSES = ['online', 'away', 'offline'] as const;
@@ -92,6 +96,12 @@ export const EVENT_KINDS = ['created', 'status', 'visibility', 'rated', 'priorit
 export const CLIENT_VISIBLE_EVENT_KINDS: readonly EventKind[] = ['created', 'status', 'visibility', 'rated', 'merge'];
 /** Кто из сотрудников ведёт обращения: product только читает (ТЗ 5.2). */
 export const STAFF_WRITE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as const;
+/** Ведёт ли роль обращения: одна проверка для экранов и ядра (HDT1, К4; решение 0554). */
+export function canWriteTickets(role: string): boolean {
+  return (STAFF_WRITE_ROLES as readonly string[]).includes(role);
+}
+/** Кто смотрит отчёты и разборы (CSAT, NPS, проверка ответов): Customer Care и администратор (HDT1, К5; решение 0554). */
+export const REPORT_REVIEW_ROLES = ['care', 'admin'] as const;
 /** Кто ведёт обращения линии продаж (EXT1-5, решение 0348): роль продаж, Customer Care и администратор. */
 export const SALES_LINE_ROLES = ['sales', 'care', 'admin'] as const;
 /**
@@ -314,7 +324,10 @@ export const TRANSFERABLE_STATUSES: readonly TicketStatus[] = ['new', 'in_progre
 /** Итоги, которые сотрудник выбирает сам при "Решено". */
 export const STAFF_RESOLUTION_TYPES = ['solved', 'workaround', 'not_reproducible', 'duplicate', 'by_design', 'fixed_in_version'] as const;
 /** Все итоги: withdrawn ("Вопрос снят клиентом") ставит только закрытие по просьбе клиента (решение 0317). */
-export const RESOLUTION_TYPES = [...STAFF_RESOLUTION_TYPES, 'withdrawn'] as const;
+// no_response ("Клиент не ответил") ставит только автозакрытие из "Ждём вашего ответа" (HDT1, Б7; решение 0555).
+export const RESOLUTION_TYPES = [...STAFF_RESOLUTION_TYPES, 'withdrawn', 'no_response'] as const;
+/** Итоги без решения: не входят в "решено" и сроки решения, оценку не просят (решения 0317, 0555). */
+export const UNSOLVED_RESOLUTIONS: readonly string[] = ['withdrawn', 'no_response'];
 export type ResolutionType = (typeof RESOLUTION_TYPES)[number];
 
 /** Дальше этого обращение не откладывается: отложение не заменяет закрытие. */

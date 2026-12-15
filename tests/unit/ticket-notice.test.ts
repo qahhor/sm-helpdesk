@@ -38,7 +38,9 @@ test('страница читает итог из cookie, сообщения п�
   const page = read('page.tsx');
   expect(page).toMatch(/parseTicketNotice\(\(await cookies\(\)\)\.get\(TICKET_NOTICE_COOKIE\)/);
   expect(page).toMatch(/withTicketNotice\(await searchParams, notice\)/);
-  expect(page).toMatch(/<FocusNotice key=\{notice\?\.id\}>/);
+  // Итоги над перепиской вынесены в TicketNotices.tsx (план HDT1, К10); страница передаёт им notice.
+  expect(page).toMatch(/<TicketNotices [^>]*notice=\{notice\}/);
+  expect(read('TicketNotices.tsx')).toMatch(/<FocusNotice key=\{notice\?\.id\}>/);
   expect(page).toMatch(/<NoticeCookieClear id=\{notice\.id\} \/>/);
 });
 

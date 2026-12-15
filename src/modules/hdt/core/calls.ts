@@ -6,7 +6,7 @@ import { wakeAutomation, writeAudit } from '@/modules/hdc/api';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import type { Queue, TicketStatus } from '../pref';
+import { type Queue, SETTLED_STATUSES, type TicketStatus } from '../pref';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
 import { withActorForAuthor } from './notice-identity';
 import { refreshSla } from './sla';
@@ -20,7 +20,7 @@ import { createEmailTicketTx } from './tickets';
 /** Данные звонка в событии истории: направление, длительность разговора, внутренний номер. Без номера клиента. */
 export type CallEventPayload = { direction: 'in' | 'out'; durationS: number | null; extension: string | null };
 
-const CLOSED: TicketStatus[] = ['closed', 'resolved'];
+const CLOSED: TicketStatus[] = [...SETTLED_STATUSES];
 
 /**
  * Связь пропущенного звонка с обращением со стороны модуля каналов. claim: звонок ещё без обращения (строка звонка

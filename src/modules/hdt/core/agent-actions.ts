@@ -11,8 +11,9 @@ import {
   isDevelopmentRole,
   type EventKind,
   type Priority,
+  type Queue,
   type ResolutionType,
-  STAFF_WRITE_ROLES,
+  canWriteTickets,
   type TicketStatus,
   type TicketType,
 } from '../pref';
@@ -35,7 +36,7 @@ export type LockedTicket = {
   type: TicketType;
   moduleId: string | null;
   assigneeId: string | null;
-  queue: string;
+  queue: Queue;
   snoozedUntil: Date | null;
   snoozeReturnedOn: Date | null;
   mergedIntoId: string | null;
@@ -43,7 +44,7 @@ export type LockedTicket = {
 
 /** Роли, которые ведут обращения: product только читает (ТЗ 5.2, миграция 0021). */
 export function assertCanWrite(actor: StaffActor): void {
-  if (!(STAFF_WRITE_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdtError('forbidden');
+  if (!canWriteTickets(actor.staffRole)) throw new HdtError('forbidden');
 }
 
 /**

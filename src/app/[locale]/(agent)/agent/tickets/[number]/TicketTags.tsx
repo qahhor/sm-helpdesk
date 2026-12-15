@@ -5,7 +5,7 @@ import { TagChip } from '@/ui/agent/TagChip';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { addTagAction, removeTagAction } from './actions';
+import { addTagAction, removeTagAction } from './property-actions';
 import { SideBlock } from './SideBlock';
 
 // Теги обращения у сотрудника (FR-AUTO-13; план M8, задача 1): метки, снятие и постановка. Обычные формы без

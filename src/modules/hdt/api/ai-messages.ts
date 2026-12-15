@@ -2,12 +2,13 @@ import 'server-only';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { emitEventTx, enqueue, wakeAutomation, writeAudit } from '@/modules/hdc/api';
+import { enqueue, wakeAutomation } from '@/modules/hdc/api';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { aiReopenedTx } from '../core/ai';
 import { refreshSla } from '../core/sla';
 import { HdtError } from '../error';
-import { ticketEvents, ticketMessages, tickets } from '../schema';
+import { ticketMessages, tickets } from '../schema';
+import { recordStatusAuditTx } from '../core/status-change';
 
 // Модуль hdt, слой api: сообщение клиента для перевода и определения благодарности (план M5b, задача 9; FR-AG-11,
 // FR-TK-14, решение 24). Модулю hda отдаётся только текст одного публичного сообщения клиента: ни темы, ни описания,
@@ -79,10 +80,7 @@ export async function reopenAfterAiThanks(actor: SystemActor, messageId: string)
     if (!message?.isThanks) return false;
     const [ticket] = await tx.select({ ticketId: tickets.ticketId, orgId: tickets.orgId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, message.ticketId)).limit(1).for('update');
     if (!ticket || ticket.status !== 'resolved') return false;
-    const diff = { from: 'resolved', to: 'in_progress', reason: 'ai_thanks', messageId: id };
-    await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status', actorType: 'system', payload: diff });
-    await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff });
-    await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: { from: 'resolved', to: 'in_progress' } });
+    await recordStatusAuditTx(tx, ticket, { from: 'resolved', to: 'in_progress', by: { type: 'system' }, details: { reason: 'ai_thanks', messageId: id } });
     await refreshSla(tx, ticket.ticketId, new Date(), { status: 'in_progress', lastClientMessageOn: sql`now()`, clientWaitingSince: sql`coalesce(${tickets.clientWaitingSince}, now())` });
     // Решённое кнопкой "Помогло": в "После AI" (независимая проверка M5b, I3).
     await aiReopenedTx(tx, { ticketId: ticket.ticketId, now: new Date() });

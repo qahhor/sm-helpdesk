@@ -20,7 +20,7 @@ export function csatToken(number: number, userId: string, secret: string): strin
 export function parseCsatToken(token: string, secrets: readonly string[]): { number: number; userId: string } | null {
   const match = TOKEN.exec(token);
   if (!match) return null;
-  const [, digits, userHex, signature] = match as unknown as [string, string, string, string];
+  const [, digits = '', userHex = '', signature = ''] = match;
   const number = Number(digits);
   const given = Buffer.from(signature, 'hex');
   const valid = secrets.some((secret) => timingSafeEqual(given, Buffer.from(sign(number, userHex, secret), 'hex')));
@@ -59,7 +59,7 @@ export function csatCallbackData(input: { number: number; userId: string; score:
 export function parseCsatCallbackData(data: string, userId: string, secrets: readonly string[]): { number: number; score: number; reason: CallbackReason | null } | null {
   const match = CALLBACK.exec(data);
   if (!match || !UUID.test(userId)) return null;
-  const [, s, r, n, signature] = match as unknown as [string, string, string, string, string];
+  const [, s = '', r = '', n = '', signature = ''] = match;
   const number = parseInt(n, 36);
   const score = Number(s);
   const userHex = userId.replaceAll('-', '');

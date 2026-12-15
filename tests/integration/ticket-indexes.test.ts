@@ -60,7 +60,9 @@ test('лишний индекс по сроку решения убран, ин�
   // обращение (p2-p4 из портала) в них не входит.
   expect(all.hdt_tickets_i35).toMatch(/\(priority\) WHERE \(priority = 'p1'::text\)$/);
   expect(all.hdt_tickets_i36).toMatch(/\(source\) WHERE \(source <> 'portal'::text\)$/);
-  expect(Object.keys(all)).toHaveLength(32);
+  // Начало ожидания клиента (миграции 0516, 0517; HDT1, Б2; решение 0551): частичный, обычное обращение в него не входит.
+  expect(all.hdt_tickets_i37).toMatch(/\(waiting_customer_since\) WHERE \(status = 'waiting_customer'::text\)$/);
+  expect(Object.keys(all)).toHaveLength(33);
 });
 
 test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов: 11 прежних, два индекса поиска по тексту, индекс даты создания для показателей и два индекса сортировок очереди "Все" (было 18 до DB1, 17 из 20 до W2)', async () => {

@@ -36,7 +36,7 @@ export type AiLinkParsed = { ok: true; messageId: string; userId: string; choice
 export function parseAiLinkToken(token: string, secrets: readonly string[], now: Date): AiLinkParsed {
   const match = TOKEN.exec(token);
   if (!match) return { ok: false, code: 'link_invalid' };
-  const [, m, u, exp, c, signature] = match as unknown as [string, string, string, string, string, string];
+  const [, m = '', u = '', exp = '', c = '', signature = ''] = match;
   if (!secrets.some((secret) => same(signature, mac(`tez:${m}:${u}:${exp}:${c}`, secret, 32)))) return { ok: false, code: 'link_invalid' };
   if (parseInt(exp, 36) * 1000 < now.getTime()) return { ok: false, code: 'expired' };
   return { ok: true, messageId: uuidOf(m), userId: uuidOf(u), choice: CHOICES[c]! };
@@ -52,7 +52,7 @@ export function aiCallbackData(input: { messageId: string; userId: string; choic
 export function parseAiCallbackData(data: string, userId: string, secrets: readonly string[]): { messageId: string; choice: AiLinkChoice } | null {
   const match = CALLBACK.exec(data);
   if (!match || !UUID.test(userId)) return null;
-  const [, c, m, signature] = match as unknown as [string, string, string, string];
+  const [, c = '', m = '', signature = ''] = match;
   const u = hex(userId);
   if (!secrets.some((secret) => same(signature, mac(`tzc:${m}:${u}:${c}`, secret, 12)))) return null;
   return { messageId: uuidOf(m), choice: CHOICES[c]! };

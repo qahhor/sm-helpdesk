@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
-import { emitEventTx, readSetting, writeAudit } from '@/modules/hdc/api';
+import { emitEventTx, readSetting } from '@/modules/hdc/api';
 import { holidaysReminderSentTx, notifyTx } from '@/modules/hdn/api/notifications';
 import { enqueueTx } from '@/modules/hdn/api/outbox';
 import { adminIds } from '@/modules/hdu/api/recipients';
@@ -13,12 +13,14 @@ import {
   DAY_SETTING_MAX,
   DAY_SETTING_MIN,
   DAY_SETTINGS_DEFAULT,
+  SETTLED_STATUSES,
   SWEEP_BATCH,
   type TicketStatus,
   UPDATE_DUE_SETTING,
   WAITING_REMINDER_SETTING,
 } from '../pref';
 import { ticketEvents, ticketMessages, ticketPresence, tickets } from '../schema';
+import { recordStatusAuditTx } from './status-change';
 import { addWorkingDays, holidaysReminderYear } from '../sla';
 import { systemText, type SystemTextKey } from '../system-text';
 import { aiReopenedTx } from './ai';
@@ -50,7 +52,7 @@ export type MinuteResult = {
 
 type StepRunner = ReturnType<typeof jobStepRunner>;
 
-const SETTLED: TicketStatus[] = ['resolved', 'closed'];
+const SETTLED: TicketStatus[] = [...SETTLED_STATUSES];
 const DAY_MS = 86_400_000;
 
 type DaySetting = keyof typeof DAY_SETTINGS_DEFAULT;
@@ -279,11 +281,10 @@ async function closeBySystem(
   days: number,
   now: Date,
 ) {
-  await tx.update(tickets).set({ status: 'closed', closedOn: sql`now()` }).where(eq(tickets.ticketId, t.ticketId));
-  await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: t.ticketId, kind: 'status', actorType: 'system', payload: { from, to: 'closed' } });
+  // Молчание клиента в "Ждём вашего ответа" закрывает обращение с итогом "Клиент не ответил" (HDT1, Б7; решение 0555).
+  await tx.update(tickets).set({ status: 'closed', closedOn: sql`now()`, ...(from === 'waiting_customer' ? { resolutionType: 'no_response' as const } : {}) }).where(eq(tickets.ticketId, t.ticketId));
+  await recordStatusAuditTx(tx, t, { from, to: 'closed', by: { type: 'system' }, auditDetails: { auto: true } });
   await tx.insert(ticketMessages).values({ orgId: t.orgId, ticketId: t.ticketId, authorType: 'system', body: systemText(t.locale, text, { days }) });
-  await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: t.ticketId, orgId: t.orgId, diff: { from, to: 'closed', auto: true } });
-  await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'status_changed', payload: { from, to: 'closed' } });
   await refreshSla(tx, t.ticketId, now);
   await notifyTicketTx(tx, { ticketId: t.ticketId, kind: 'auto_closed', actorUserId: null });
 }
@@ -300,14 +301,14 @@ async function autoClose(actor: SystemActor, now: Date, failures: RowFailures): 
   const resolvedDue = and(eq(tickets.status, 'resolved'), lte(tickets.resolvedOn, new Date(now.getTime() - resolvedDays * DAY_MS)));
   const waitingDue = and(
     eq(tickets.status, 'waiting_customer'),
-    lte(tickets.slaPausedOn, new Date(now.getTime() - waitingDays * DAY_MS)),
-    or(isNull(tickets.lastClientMessageOn), lte(tickets.lastClientMessageOn, tickets.slaPausedOn)),
+    lte(tickets.waitingCustomerSince, new Date(now.getTime() - waitingDays * DAY_MS)),
+    or(isNull(tickets.lastClientMessageOn), lte(tickets.lastClientMessageOn, tickets.waitingCustomerSince)),
   );
   // Кандидаты читаются без блокировки, чтобы получатели писем о закрытии были прочитаны до транзакции (проверка
   // качества, Q2). Блокирует и перепроверяет строки сама транзакция.
   const candidates = await withActor(actor, async (tx) => [
     ...(await tx.select({ ticketId: tickets.ticketId }).from(tickets).where(resolvedDue).orderBy(asc(tickets.resolvedOn)).limit(SWEEP_BATCH)),
-    ...(await tx.select({ ticketId: tickets.ticketId }).from(tickets).where(waitingDue).orderBy(asc(tickets.slaPausedOn)).limit(SWEEP_BATCH)),
+    ...(await tx.select({ ticketId: tickets.ticketId }).from(tickets).where(waitingDue).orderBy(asc(tickets.waitingCustomerSince)).limit(SWEEP_BATCH)),
   ]);
   if (candidates.length === 0) return 0;
   return withTicketsPeople(actor, candidates.map((t) => t.ticketId), () => withActor(actor, async (tx) => {
@@ -320,10 +321,10 @@ async function autoClose(actor: SystemActor, now: Date, failures: RowFailures): 
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
     const waiting = await tx
-      .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, locale: tickets.locale, since: tickets.slaPausedOn })
+      .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, locale: tickets.locale, since: tickets.waitingCustomerSince })
       .from(tickets)
       .where(waitingDue)
-      .orderBy(asc(tickets.slaPausedOn))
+      .orderBy(asc(tickets.waitingCustomerSince))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
     const ripe = (since: Date | null, days: number) => since !== null && addWorkingDays(since, days, calendar).getTime() <= now.getTime();
@@ -348,20 +349,20 @@ async function remindWaiting(actor: SystemActor, now: Date, failures: RowFailure
   if (reminderDays >= waitingDays) return 0;
   const remindDue = and(
     eq(tickets.status, 'waiting_customer'),
-    lte(tickets.slaPausedOn, new Date(now.getTime() - reminderDays * DAY_MS)),
-    or(isNull(tickets.waitingRemindedOn), lt(tickets.waitingRemindedOn, tickets.slaPausedOn)),
-    or(isNull(tickets.lastClientMessageOn), lte(tickets.lastClientMessageOn, tickets.slaPausedOn)),
+    lte(tickets.waitingCustomerSince, new Date(now.getTime() - reminderDays * DAY_MS)),
+    or(isNull(tickets.waitingRemindedOn), lt(tickets.waitingRemindedOn, tickets.waitingCustomerSince)),
+    or(isNull(tickets.lastClientMessageOn), lte(tickets.lastClientMessageOn, tickets.waitingCustomerSince)),
   );
   // Кандидаты без блокировки: получатели напоминания читаются до транзакции (проверка качества, Q2).
-  const candidates = await withActor(actor, (tx) => tx.select({ ticketId: tickets.ticketId }).from(tickets).where(remindDue).orderBy(asc(tickets.slaPausedOn)).limit(SWEEP_BATCH));
+  const candidates = await withActor(actor, (tx) => tx.select({ ticketId: tickets.ticketId }).from(tickets).where(remindDue).orderBy(asc(tickets.waitingCustomerSince)).limit(SWEEP_BATCH));
   if (candidates.length === 0) return 0;
   return withTicketsPeople(actor, candidates.map((t) => t.ticketId), () => withActor(actor, async (tx) => {
     const calendar = (await readSlaConfig(tx)).calendar;
     const due = await tx
-      .select({ ticketId: tickets.ticketId, since: tickets.slaPausedOn })
+      .select({ ticketId: tickets.ticketId, since: tickets.waitingCustomerSince })
       .from(tickets)
       .where(remindDue)
-      .orderBy(asc(tickets.slaPausedOn))
+      .orderBy(asc(tickets.waitingCustomerSince))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
     const ready = due.filter(
@@ -387,7 +388,7 @@ async function remindWaiting(actor: SystemActor, now: Date, failures: RowFailure
  */
 async function remindUpdates(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   const days = await daySetting(UPDATE_DUE_SETTING);
-  return withActor(actor, async (tx) => {
+  const candidates = await withActor(actor, async (tx) => {
     const calendar = (await readSlaConfig(tx)).calendar;
     // Отбор в базе: только обращения, у которых напоминания за этот период ещё не было и которые по календарным дням
     // уже могут быть близки к сроку. Иначе первые 200 строк проверялись бы каждую минуту, а остальные не доходили бы
@@ -409,15 +410,27 @@ async function remindUpdates(actor: SystemActor, now: Date, failures: RowFailure
          and (c.reminded is null or c.reminded < c.since)
        order by c.since
        limit ${SWEEP_BATCH}`);
-    const ready: { ticketId: string }[] = [];
+    const due: { ticketId: string; since: string }[] = [];
     for (const row of result.rows) {
       const since = new Date(row.since);
       if (row.reminded && new Date(row.reminded).getTime() >= since.getTime()) continue;
       if (addWorkingDays(since, Math.max(days - 1, 0), calendar).getTime() > now.getTime()) continue;
-      // Строка блокируется перед отметкой: два параллельных запуска не напомнят дважды.
-      const locked = await tx.execute(sql`select 1 from hdt_tickets where ticket_id = ${row.ticket_id} and status = 'in_development' and (update_reminded_on is null or update_reminded_on < ${since.toISOString()}::timestamptz) for update skip locked`);
-      if (locked.rows.length > 0) ready.push({ ticketId: row.ticket_id });
+      due.push({ ticketId: row.ticket_id, since: since.toISOString() });
     }
+    return due;
+  });
+  if (candidates.length === 0) return 0;
+  // Получатели всей пачки читаются до транзакции двумя запросами (HDT1, М5), строки блокируются одним запросом:
+  // два параллельных запуска не напомнят дважды, а пачка не платит по транзакции и блокировке за строку.
+  return withTicketsPeople(actor, candidates.map((c) => c.ticketId), () => withActor(actor, async (tx) => {
+    const locked = await tx.execute<{ ticket_id: string }>(sql`
+      select t.ticket_id
+        from hdt_tickets t
+        join jsonb_to_recordset(${JSON.stringify(candidates.map((c) => ({ ticket_id: c.ticketId, since: c.since })))}::jsonb) as c(ticket_id uuid, since timestamptz) on c.ticket_id = t.ticket_id
+       where t.status = 'in_development' and (t.update_reminded_on is null or t.update_reminded_on < c.since)
+       order by t.ticket_id
+         for update of t skip locked`);
+    const ready = locked.rows.map((row) => ({ ticketId: row.ticket_id }));
     return rowsIsolated(tx, failures, 'update-due', ready, async (point, rows) => {
       for (const t of rows) {
         await point.update(tickets).set({ updateRemindedOn: now }).where(eq(tickets.ticketId, t.ticketId));
@@ -425,7 +438,7 @@ async function remindUpdates(actor: SystemActor, now: Date, failures: RowFailure
       }
       return rows.length;
     });
-  });
+  }));
 }
 
 /** Крайние пояса: декабрь хоть где-то на Земле наступает раньше всего в первом и кончается позже всего во втором. */

@@ -7,7 +7,7 @@ import { qaReviewsTx, qaSampleTx, qaTargetTx, saveQaReviewTx } from '../core/qa'
 import { HdtError } from '../error';
 import { parseInput } from '../input';
 import type { Period } from '../metrics-util';
-import { QA_COMMENT_MAX, QA_CRITERIA, QA_REVIEWS_MAX, type QaCriterion } from '../pref';
+import { QA_COMMENT_MAX, QA_CRITERIA, QA_REVIEWS_MAX, type QaCriterion, REPORT_REVIEW_ROLES } from '../pref';
 import { type QaAgentSummary, qaSummary } from '../qa';
 import { metricsPeriod } from './metrics';
 
@@ -16,7 +16,7 @@ import { metricsPeriod } from './metrics';
 // качества ответов, а не KPI сотрудника (KPI в треде INT1, решение 0431): без рейтинга, сводка по имени. Модели AI
 // ничего не передаётся (перечень 14.3 ТЗ не меняется).
 
-const REVIEWER_ROLES: readonly string[] = ['care', 'admin'];
+const REVIEWER_ROLES: readonly string[] = REPORT_REVIEW_ROLES;
 /** Ответов сотрудника на форме проверки. */
 export const QA_REPLIES_MAX = 30;
 export { QA_COMMENT_MAX, QA_CRITERIA };

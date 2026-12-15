@@ -3,7 +3,7 @@ import { Link } from '@/i18n/navigation';
 import { canCreateSolutionFromTicket, solutionOfTicket } from '@/modules/hdk/api/from-ticket';
 import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { createSolutionAction } from './actions';
+import { createSolutionAction } from './status-actions';
 import { SideBlock } from './SideBlock';
 
 // Решение из обращения на странице сотрудника (план M5, задача 7; UX-W-09, FR-SOL-02): ссылка на выросшее решение

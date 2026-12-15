@@ -20,12 +20,12 @@ export type SavedQueryLike = Partial<Record<(typeof SAVED_QUERY_KEYS)[number], s
 
 /** Где сотрудник сейчас. sortChosen: сортировка задана в адресе им самим, а не взята по умолчанию. */
 export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: boolean; q?: string; tag?: string } & QueueFilters;
-/** after: ключ листания (сортировка по последнему изменению); с ним номер страницы в адрес не пишется. */
+/** after: ключ листания (значение сортировки и ticket_id, план HDT1, М4); с ним номер страницы в адрес не пишется. */
 export type QueueTarget = { queue?: QueueKey; sort?: QueueSort; q?: string; tag?: string; page?: number; after?: string } & QueueFilters;
 
 export const defaultQueueSort = (queue: QueueKey): QueueSort => (queue === 'all' ? 'updated' : 'sla');
 
-const AFTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const AFTER = /^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z|-)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TAG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ORG = TAG;
 const ASSIGNEE = /^(?:me|none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -48,7 +48,8 @@ export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new
   const requestedPage = typeof params.page === 'string' ? Number(params.page) : 1;
   const page = Number.isInteger(requestedPage) ? Math.max(1, Math.min(1000, requestedPage)) : 1;
   const cursor = typeof params.after === 'string' ? params.after : '';
-  const after = sort === 'updated' && AFTER.test(cursor) && !Number.isNaN(Date.parse(`${cursor.slice(0, 23)}Z`)) ? cursor : undefined;
+  // Ключ листания у всех сортировок (план HDT1, М4); "-" вместо значения: срока или ожидания клиента нет.
+  const after = AFTER.test(cursor) && (cursor.startsWith('-_') || !Number.isNaN(Date.parse(`${cursor.slice(0, 23)}Z`))) ? cursor : undefined;
   return { queue, sort, sortChosen: Boolean(chosen), q, tag, priority, status, assignee, channel, org, page, after };
 }
 

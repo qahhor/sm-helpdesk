@@ -1,9 +1,9 @@
 import 'server-only';
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { type ResolutionType, type TicketStatus } from '../pref';
-import { ticketEvents, ticketMessages, tickets } from '../schema';
+import { ticketMessages, tickets } from '../schema';
+import { recordStatusAuditTx } from './status-change';
 import { lockRuleTicketTx } from './automation';
 import { notifyTicketTx } from './notify';
 import { refreshSla } from './sla';
@@ -33,11 +33,7 @@ export type ProblemMessageInput = {
 export type ProblemMessageResult = 'delivered' | 'exists' | 'skipped';
 
 async function statusTx(tx: Tx, ticket: { ticketId: string; orgId: string }, from: TicketStatus, to: TicketStatus, extra: Record<string, unknown> = {}): Promise<void> {
-  const payload = { from, to, ...extra, byProblem: true };
-  await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status', actorType: 'system', payload, isInternal: false });
-  await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: payload });
-  // Событие для правил автоматизации и вебхуков в той же транзакции (FR-AUTO-02; проверка качества, Q14).
-  await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: { from, to } });
+  await recordStatusAuditTx(tx, ticket, { from, to, by: { type: 'system' }, details: { ...extra, byProblem: true }, isInternal: false });
 }
 
 /**

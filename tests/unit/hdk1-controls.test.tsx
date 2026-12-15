@@ -84,6 +84,8 @@ const LAYER_FILES = [
   'src/ui/doc/editor/SlashMenu.tsx',
   'src/app/[locale]/(agent)/agent/calls/CallCard.tsx',
   'src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx',
+  'src/app/[locale]/(agent)/agent/tickets/[number]/TicketSidebar.tsx',
+  'src/app/[locale]/(agent)/agent/tickets/[number]/TicketNotices.tsx',
   'src/ui/chat/wait-game/ChessGame.tsx',
 ];
 

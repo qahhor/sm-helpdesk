@@ -176,8 +176,9 @@ export const queueInput = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),
   // Тег из справочника (FR-AUTO-13): в очереди остаются обращения с этим тегом.
   tag: optional(z.uuid()),
-  // Ключ последней строки прошлой страницы: время изменения с микросекундами и идентификатор обращения.
-  after: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).refine((value) => !Number.isNaN(Date.parse(value.slice(0, 23) + 'Z')))),
+  // Ключ последней строки прошлой страницы (план HDT1, М4): значение сортировки с микросекундами ("-", если его нет:
+  // срок или ожидание клиента пусты) и идентификатор обращения.
+  after: optional(z.string().regex(/^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z|-)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).refine((value) => value.startsWith('-_') || !Number.isNaN(Date.parse(value.slice(0, 23) + 'Z')))),
   ...queueFilterFields,
 });
 

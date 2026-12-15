@@ -3,7 +3,7 @@ import { ticketSummary } from '@/modules/hda/api/summary';
 import type { StaffContext } from '@/modules/hdu/api';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { summarizeAction } from './actions';
+import { summarizeAction } from './ai-actions';
 import { SideBlock } from './SideBlock';
 
 // "Сводка переписки" на странице сотрудника (веха CMP1-1, часть Б; решение 0350, поправка 14.3 ТЗ). Блок есть только

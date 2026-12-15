@@ -21,6 +21,7 @@ import { SERVICE_ORG_ID } from "@/modules/hdu/pref";
 import { HdtError } from "../error";
 import type { AdditiveCounters, Counters, LineEvent } from "../metrics-util";
 import { helpLinkNumbers } from "../knowledge-share";
+import { SETTLED_STATUSES } from "../pref";
 import { ticketEvents, ticketMessages, tickets } from "../schema";
 
 // Модуль hdt, слой core: запросы показателей (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решение 15;
@@ -71,8 +72,8 @@ export const inPeriod = (range: Range): SQL =>
     ofOrg(range),
   ) as SQL;
 
-/** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
-const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;
+/** Закрыто без решения: по просьбе клиента (withdrawn, решение 0317) или автозакрытием без ответа клиента (no_response, решение 0555). В "решено" и сроки решения не входит. */
+const WITHDRAWN = sql`coalesce(${tickets.resolutionType} in ('withdrawn', 'no_response'), false)`;
 
 /** Обращение решено: статус "Решено" или "Закрыто" с датой решения, не дубль и не снято клиентом. Открытое заново сюда не входит. */
 export const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null and not ${WITHDRAWN})`;
@@ -162,7 +163,7 @@ export async function finishedTx(tx: Tx, range: Range): Promise<number> {
       and(
         sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`,
         sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`,
-        inArray(tickets.status, ["resolved", "closed"]),
+        inArray(tickets.status, [...SETTLED_STATUSES]),
         isNull(tickets.mergedIntoId),
         noProblem(range),
         ofOrg(range),

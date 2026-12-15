@@ -9,7 +9,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { cn } from '@/ui/cn';
 import { FlagAiAnswer } from './FlagAiAnswer';
-import { translateMessageAction } from './actions';
+import { translateMessageAction } from './ai-actions';
 import type { TicketPageSearch } from './loader';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { priorityText } from '@/ui/ticket-status';

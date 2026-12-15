@@ -7,7 +7,7 @@ import { DisclosureMenu } from '@/ui/components/DisclosureMenu';
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
 import { callFromTicketAction } from '../../calls/actions';
-import { inviteSenderAction, snoozeAction, statusAction, takeAction } from './actions';
+import { inviteSenderAction, snoozeAction, statusAction, takeAction } from './status-actions';
 import type { loadTicketPage } from './loader';
 import { MergeDialog } from './MergeDialog';
 import { RegulationBlock } from './RegulationBlock';

@@ -1,11 +1,11 @@
 import 'server-only';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
-import { emitEventTx } from '@/modules/hdc/api';
+import { emitEventTx, readSettingTx } from '@/modules/hdc/api';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { HdtError } from '../error';
-import { DEVELOPMENT_ROLES, type Queue, TRANSFERABLE_STATUSES, type TransferReason } from '../pref';
+import { DEVELOPMENT_ROLES, PICKUP_SETTING, type Priority, type Queue, TRANSFERABLE_STATUSES, type TransferReason } from '../pref';
 import { lineTransfers, tickets } from '../schema';
 import { addWorkingMinutes } from '../sla';
 import { pickupMinutes } from '../util';
@@ -18,9 +18,24 @@ import { calendarFor, salesSlaMinutes } from './sla';
 
 export type TransferNote = { reason: TransferReason; checked: string; needed: string; checklist: string[] };
 
-async function dbNow(tx: Tx): Promise<Date> {
+export async function dbNowTx(tx: Tx): Promise<Date> {
   const result = await tx.execute<{ now: Date | string }>(sql`select now() as now`);
   return new Date(result.rows[0]?.now ?? Date.now());
+}
+
+/** Срок "взять в работу" передачи на вторую линию от момента передачи по приоритету обращения (FR-LINE-06). */
+export async function pickupDueTx(tx: Tx, priority: Priority, since: Date): Promise<Date> {
+  const config = await readSlaConfig(tx);
+  const minutes = pickupMinutes(priority, await readSettingTx(tx, PICKUP_SETTING), config.policies[priority].firstResponseMinutes);
+  return addWorkingMinutes(since, minutes, calendarFor(config, priority));
+}
+
+/** Срок "взять в работу" новой передачи на линию: продажи по своему сроку (решение 0348), вторая линия по приоритету, первая без срока. */
+export async function transferPickupTx(tx: Tx, priority: Priority, to: Queue): Promise<Date | null> {
+  if (to === 'l1') return null;
+  const now = await dbNowTx(tx);
+  if (to === 'sales') return addWorkingMinutes(now, await salesSlaMinutes(tx), (await readSlaConfig(tx)).calendar);
+  return pickupDueTx(tx, priority, now);
 }
 
 /**
@@ -34,7 +49,7 @@ export async function transferToL2Tx(actor: StaffActor, number: number, note: Tr
     if (ticket.queue !== 'l1' || !TRANSFERABLE_STATUSES.includes(ticket.status)) throw new HdtError('transition_refused');
     const config = await readSlaConfig(tx);
     const minutes = pickupMinutes(ticket.priority, pickupSetting, config.policies[ticket.priority].firstResponseMinutes);
-    const pickupDueOn = addWorkingMinutes(await dbNow(tx), minutes, calendarFor(config, ticket.priority));
+    const pickupDueOn = addWorkingMinutes(await dbNowTx(tx), minutes, calendarFor(config, ticket.priority));
     stageTicket(ticket, { queue: 'l2' });
     if (ticket.assigneeId) await changeAssigneeTx(tx, actor, ticket, null, null);
     await flushTicketTx(tx, ticket);
@@ -72,7 +87,7 @@ export async function lastL1SenderTx(actor: StaffActor, number: number): Promise
       .select({ byUser: lineTransfers.byUser })
       .from(lineTransfers)
       .innerJoin(tickets, eq(tickets.ticketId, lineTransfers.ticketId))
-      .where(and(eq(tickets.number, number), eq(lineTransfers.fromLine, 'l1')))
+      .where(and(eq(tickets.number, number), eq(lineTransfers.fromLine, 'l1'), isNotNull(lineTransfers.byUser)))
       .orderBy(desc(lineTransfers.createdOn))
       .limit(1),
   );
@@ -94,7 +109,7 @@ export async function returnToL1Tx(
     const [last] = await tx
       .select({ byUser: lineTransfers.byUser })
       .from(lineTransfers)
-      .where(and(eq(lineTransfers.ticketId, ticket.ticketId), eq(lineTransfers.fromLine, 'l1')))
+      .where(and(eq(lineTransfers.ticketId, ticket.ticketId), eq(lineTransfers.fromLine, 'l1'), isNotNull(lineTransfers.byUser)))
       .orderBy(desc(lineTransfers.createdOn))
       .limit(1);
     const from = ticket.queue as Queue;
@@ -121,7 +136,7 @@ export async function transferSalesTx(actor: StaffActor, number: number, to: 'sa
     const ticket = await lockAgentTicket(tx, number, actor);
     const from = ticket.queue as Queue;
     if ((to === 'sales') === (from === 'sales') || !TRANSFERABLE_STATUSES.includes(ticket.status)) throw new HdtError('transition_refused');
-    const pickupDueOn = to === 'sales' ? addWorkingMinutes(await dbNow(tx), await salesSlaMinutes(tx), (await readSlaConfig(tx)).calendar) : null;
+    const pickupDueOn = to === 'sales' ? addWorkingMinutes(await dbNowTx(tx), await salesSlaMinutes(tx), (await readSlaConfig(tx)).calendar) : null;
     stageTicket(ticket, { queue: to }, { sla: true });
     if (ticket.assigneeId) await changeAssigneeTx(tx, actor, ticket, null, null);
     await flushTicketTx(tx, ticket);

@@ -5,6 +5,7 @@ import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne } from 'dr
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { setErrorSignatureTx, type SolutionSource, solutionSourceOf, type TicketMissingSignature, type TicketSearchKey, ticketSearchKeyOf, ticketsMissingSignatureOf } from '../core/solution-source';
 import { HdtError } from '../error';
+import { SETTLED_STATUSES } from '../pref';
 import { tickets } from '../schema';
 import { isTicketFacts, type TicketFacts } from './ticket-facts';
 
@@ -82,7 +83,7 @@ export async function resolvedWithoutSolution(actor: SystemActor, input: unknown
     tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId })
       .from(tickets)
-      .where(and(inArray(tickets.status, ['resolved', 'closed']), inArray(tickets.resolutionType, resolutions), isNull(tickets.solutionId), isNull(tickets.mergedIntoId), gte(tickets.resolvedOn, since)))
+      .where(and(inArray(tickets.status, [...SETTLED_STATUSES]), inArray(tickets.resolutionType, resolutions), isNull(tickets.solutionId), isNull(tickets.mergedIntoId), gte(tickets.resolvedOn, since)))
       .orderBy(asc(tickets.resolvedOn))
       .limit(limit),
   );

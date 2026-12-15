@@ -6,7 +6,7 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { HdtError } from '../error';
 import { z } from 'zod';
 import { parseInput } from '../input';
-import { TICKET_STATUSES, type TicketStatus } from '../pref';
+import { SETTLED_STATUSES, TICKET_STATUSES, type TicketStatus } from '../pref';
 import { tickets } from '../schema';
 import { canSeeBreakdown } from './metrics';
 
@@ -16,7 +16,7 @@ import { canSeeBreakdown } from './metrics';
 
 export type OrgTicketSummary = { total: number; open: number; byStatus: Record<TicketStatus, number> };
 
-const CLOSED: readonly TicketStatus[] = ['resolved', 'closed'];
+const CLOSED = SETTLED_STATUSES;
 
 export async function orgTicketSummary(ctx: { actor: ClientActor }): Promise<OrgTicketSummary> {
   const actor = ctx.actor;

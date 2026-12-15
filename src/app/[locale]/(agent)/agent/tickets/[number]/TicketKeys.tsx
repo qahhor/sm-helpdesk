@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from 'react';
 import { type Command, useCommands, useHotkey } from '@/ui/hotkeys/bus';
 import { revealElement } from '@/ui/reveal';
-import { assignAction, statusAction, takeAction } from './actions';
+import { assignAction, statusAction, takeAction } from './status-actions';
 import { COMPOSER_FOCUS, COMPOSER_INSERT } from './Composer';
 import { useDeferredStatus } from './TicketActionForm';
 

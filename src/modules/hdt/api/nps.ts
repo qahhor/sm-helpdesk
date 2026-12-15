@@ -12,7 +12,7 @@ import { HdtError } from '../error';
 import { parseInput } from '../input';
 import { type CsvValue, localMinute, percent, type Period } from '../metrics-util';
 import { npsGroup, npsSummary, type NpsSummary } from '../nps';
-import { NPS_COMMENT_MAX, NPS_REVIEW_MAX, NPS_SURVEY_SETTING, NPS_WINDOW_DAYS, type NpsChannel, type NpsGroup } from '../pref';
+import { NPS_COMMENT_MAX, NPS_REVIEW_MAX, NPS_SURVEY_SETTING, NPS_WINDOW_DAYS, type NpsChannel, type NpsGroup, REPORT_REVIEW_ROLES } from '../pref';
 import { canSeeBreakdown, metricsPeriod } from './metrics';
 
 // Модуль hdt, слой api: опрос NPS (план SQ1, шаг SQ1-1; решение 0421). Клиент отвечает и откладывает только за себя в
@@ -70,7 +70,7 @@ export async function postponeNps(ctx: { actor: ClientActor }, now: Date = new D
   await postponeNpsTx(ctx.actor, now);
 }
 
-const REVIEW_ROLES: readonly string[] = ['care', 'admin'];
+const REVIEW_ROLES: readonly string[] = REPORT_REVIEW_ROLES;
 
 /** Заметку о разборе критика пишут Customer Care и администратор. */
 export function canReviewNps(ctx: StaffContext): boolean {

@@ -5,7 +5,7 @@ import { Button } from '@/ui/components/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/ui/components/dialog';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { mergeAction } from './actions';
+import { mergeAction } from './routing-actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Объединение дублей (FR-AG-07, решение 4): это обращение закрывается как дубль со ссылкой на основное.

@@ -15,7 +15,7 @@ vi.mock('@/env', () => ({ env: { HUB_URL: 'https://hub.test' } }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect ${url}`); } }));
 vi.mock('@/modules/hdt/api', async (importOriginal) => ({ ...(await importOriginal<object>()), takeTicket, setStatus }));
 
-const { takeAction, statusAction } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/actions');
+const { takeAction, statusAction } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/status-actions');
 const { HdtError } = await import('@/modules/hdt/error');
 const { noticeCookieValue, parseTicketNotice } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/notice-cookie');
 

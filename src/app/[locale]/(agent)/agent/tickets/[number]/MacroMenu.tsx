@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { type ComponentType, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
-import { type MacroRunState, runMacroAction } from './actions';
+import { type MacroRunState, runMacroAction } from './dev-actions';
 import type { MacroMenuContentProps } from './MacroMenuContent';
 
 // Меню "Макросы" на странице обращения (FR-AG-15, UX-A-16): несколько действий одним нажатием. Макрос выполняется

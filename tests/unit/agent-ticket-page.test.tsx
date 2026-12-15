@@ -139,7 +139,7 @@ test('блок "Контекст": поля Smartup в порядке показ
 });
 
 test('страница: поля контекста только в блоке "Контекст", в "Работе" их больше нет', () => {
-  const source = readFileSync(join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx'), 'utf8');
+  const source = readFileSync(join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]/TicketSidebar.tsx'), 'utf8');
   const work = source.slice(source.indexOf('work: ('), source.indexOf('// Боковые блоки берут'));
   expect(work).not.toContain('contextLabels');
   expect(work).not.toContain('data-context');

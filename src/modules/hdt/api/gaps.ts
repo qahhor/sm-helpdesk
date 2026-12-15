@@ -3,6 +3,7 @@ import { and, desc, gte, inArray, isNull } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { HdtError } from '../error';
+import { SETTLED_STATUSES } from '../pref';
 import { tickets } from '../schema';
 
 // Модуль hdt, слой api: темы обращений для пробелов в знаниях (веха K4, задача 5; KB-26; решение 9 плана K4; решение
@@ -33,7 +34,7 @@ export async function unsolvedTopics(system: SystemActor, since: Date): Promise<
       .where(
         and(
           gte(tickets.resolvedOn, since),
-          inArray(tickets.status, ['resolved', 'closed']),
+          inArray(tickets.status, [...SETTLED_STATUSES]),
           inArray(tickets.resolutionType, SOLVED),
           isNull(tickets.solutionId),
           isNull(tickets.knowledgeArticleId),

@@ -417,7 +417,7 @@
         "find": "Qidiriş",
         "more": "Yana kõrsatiş",
         "nothing": "Heç narsa topilmadi. Qidiruv şartlarini õzgartiring.",
-        "tooShort": "Kamida 3 ta belgi kiriting: bir-ikki belgi bõyiça qidiruv işlamaydi. Murojaat raqamini tõliq kiritiş mumkin.",
+        "tooShort": "Kamida 3 ta belgi kiriting. Murojaat raqamini tõliq kiritiş mumkin.",
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
         "private": "Şaxsiy",
         "filters": "Filtrlar",
@@ -3561,7 +3561,7 @@
           "title": "Yordamçi işi",
           "enabled": "Yordamçi birinçi javob beradi",
           "enabledHint": "Õçirib qõyilgan bõlsa, yangi murojaatlar darhol xodimlarga tuşadi. AI-işlov õçirib qõyilgan taşkilotlar yordamçi olmaydi.",
-          "triageEnabled": "Tahlil takliflari: modul, tur, sarlavha",
+          "triageEnabled": "Saralaş takliflari: modul, tur, sarlavha",
           "minScore": "Işonç çegarasi",
           "minScoreHint": "Çegaradan past yeçim javobga kirmaydi.",
           "budget": "Oylik çegara, dollar",
@@ -3569,7 +3569,7 @@
           "orgLimit": "Taşkilotga sutkalik çaqiruvlar",
           "cutoff": "Taşkilot uluşi, %",
           "cutoffHint": "Çegaraning 80% ida bu uluşdan kõp sarflagan taşkilotlar õçirib qõyiladi.",
-          "fieldsOff": "Õçirib qõyilgan tahlil takliflari",
+          "fieldsOff": "Õçirib qõyilgan saralaş takliflari",
           "fieldsOffHint": "Oy davomida takliflarning 70% dan kami qabul qilinsa, maydon õzi õçirib qõyiladi.",
           "newOrgDefault": "Yangi taşkilotlarni darhol AI orqali kõrib çiqiş",
           "newOrgDefaultHint": "Õçirib qõyilgan: Smartup orqali birinçi marta kirgan taşkilot Customer Care uning yozma roziligini belgilamagunça AI'siz işlaydi.",
@@ -3596,7 +3596,7 @@
         },
         "purposes": {
           "first_line": "Birinçi liniya javobi",
-          "triage": "Javobsiz tahlil",
+          "triage": "Javobsiz saralaş",
           "solution_draft": "Yeçim qoralamasi",
           "translation": "Yeçim tarjimasi",
           "idea_translation": "Ğoya tarjimasi",
@@ -3644,7 +3644,7 @@
           "row": "{field}: oy davomida {count} ta taklifdan {share} qabul qilindi",
           "lift": "Qayta yoqiş",
           "liftTitle": "Maydonni yana yoqasizmi?",
-          "liftText": "Tahlil bu maydon qiymatini yana taklif qiladi. Qabul qilinganlar uluşi past qolsa, tungi tekşiruv uni yana öçiradi.",
+          "liftText": "Saralaş bu maydon qiymatini yana taklif qiladi. Qabul qilinganlar uluşi past qolsa, tungi tekşiruv uni yana õçirib qõyadi.",
           "liftConfirm": "Yoqiş",
           "liftCancel": "Bekor qiliş",
           "liftClose": "Yopiş"
@@ -4313,7 +4313,7 @@
       "emptyText": "Bu navbatda hozir murojaat yõq.",
       "noResultsTitle": "Heç narsa topilmadi",
       "emptySearch": "Bu sõrov bõyiça heç narsa topilmadi. Raqam yoki matnni tekşiring.",
-      "searchTooShort": "Kamida 3 ta belgi kiriting: bir-ikki belgi bõyiça qidiruv işlamaydi. Murojaat raqamini tõliq kiritiş mumkin.",
+      "searchTooShort": "Kamida 3 ta belgi kiriting. Murojaat raqamini tõliq kiritiş mumkin.",
       "columns": {
         "number": "№",
         "title": "Mavzu",
@@ -4514,7 +4514,7 @@
         "text": "Rõyxat sizda va uni umumiy sifatida kõradiganlarda yõqoladi. Murojaatlar õzgarmaydi.",
         "cancel": "Bekor qiliş"
       },
-      "triageStart": "Navbat bõyiça kõrib çiqiş",
+      "triageStart": "Birma-bir saralaş",
       "soon": {
         "lead": "{count, plural, other {# ta murojaat}} muddati keyingi {minutes} daqiqada õtib ketadi.",
         "start": "Boşlang:",
@@ -4712,7 +4712,8 @@
           "duplicate": "Takroriy murojaat",
           "by_design": "Şunday õylangan",
           "fixed_in_version": "Versiyada tuzatildi",
-          "withdrawn": "Mijoz savolni olib taşladi"
+          "withdrawn": "Mijoz savolni olib taşladi",
+          "no_response": "Mijoz javob bermadi"
         },
         "done": {
           "taken": "Murojaat sizda",
@@ -4808,6 +4809,7 @@
         "send": "Yuboriş",
         "saveNote": "Eslatmani saqlaş",
         "draftSaved": "Qoralama saqlandi",
+        "draftFailed": "Qoralama saqlanmadi",
         "errors": {
           "invalid_input": "Matn yozing: 1 dan 20 000 belgigaça.",
           "forbidden": "Rolingiz javob berişga ruxsat bermaydi.",
@@ -5254,6 +5256,7 @@
         "line": "Liniya",
         "mergedInto": "Birlaştirilgan",
         "pickupDue": "Işga oliş muddati",
+        "pickupOverdue": "muddat õtdi",
         "source": "Manba",
         "smartupVersion": "Smartup versiyasi"
       },
@@ -5356,11 +5359,11 @@
         "action": "Portal ma'lumotlari: {title}"
       },
       "triage": {
-        "label": "Navbatni kõrib çiqiş",
-        "title": "«{queue}» navbatini kõrib çiqiş",
+        "label": "Navbat murojaatlarini saralaş",
+        "title": "«{queue}» navbatidagi murojaatlarni saralaş",
         "remaining": "{count, plural, =0 {navbatda boşqa murojaat yõq} other {navbatda # ta murojaat}}",
         "skip": "Õtkazib yuboriş",
-        "exit": "Kõrib çiqişni tugatiş"
+        "exit": "Saralaşni tugatiş"
       },
       "pulse": {
         "open": "Oçiq",
@@ -6815,10 +6818,10 @@
         "rate_limited": "Juda tez-tez. Keyinroq urinib kõring",
         "public_text_required": "Avval oçiq nom va tavsifni yozing",
         "text_findings": "Matnda mijozlarga kõrsatib bõlmaydigan narsa bor: {kinds}",
+        "text_findings_short": "Matnda mijozlarga kõrsatib bõlmaydigan narsa bor.",
         "signature_taken": "Bu signatura boşqa faol muammoda bor",
         "problem_closed": "Muammo yopilgan, uni õzgartirib bõlmaydi",
         "already_linked": "Murojaat allaqaçon ma'lum muammoga boğlangan",
-        "text_findings_short": "Matnda mijozlarga kõrsatib bõlmaydigan narsa bor.",
         "ticket_closed": "Bu murojaatni boğlab bõlmaydi",
         "not_draft": "Bu endi qoralama emas",
         "not_accepted": "Avval qoralamani qabul qiling",
@@ -9312,6 +9315,7 @@
       "noOrganization": {
         "title": "Taşkilot topilmadi",
         "text": "Siz tizimga kirdingiz, lekin hisobingiz hali heç bir taşkilotga boğlanmagan. Kompaniyangiz administratoridan sizni taklif qilişini sõrang yoki Smartup qõllab-quvvatlaş xizmatiga yozing.",
+        "serverDisabled": "Kompaniyangiz uçun kiriş vaqtinça yopiq: Smartup administratori uning serverini õçirdi. Server qayta yoqilganda kiriş qaytadi.",
         "help": "Yordamni oçiş",
         "support": "Smartup qõllab-quvvatlaş manzili: <mail></mail>"
       },
@@ -9336,8 +9340,7 @@
         "text": "Kiriş uçun tugmani bosing.",
         "submit": "Kiriş",
         "invalid": "Havola endi amal qilmaydi. Kiriş havolasi bir marta işlaydi va 15 daqiqa amal qiladi.",
-        "again": "Yangi havola oliş",
-        "serverDisabled": "Kompaniyangiz uçun kiriş vaqtinça yopiq: Smartup administratori uning serverini õçirdi. Server qayta yoqilganda kiriş qaytadi."
+        "again": "Yangi havola oliş"
       }
     },
     "confirmEmail": {
@@ -9473,10 +9476,10 @@
       "closed": "SUP-{number} «{title}» murojaati yopildi. Savol qolgan bõlsa, bizga yozing.",
       "autoClosed": "SUP-{number} «{title}» murojaati yopildi: javob olmadik. Savol qolgan bõlsa, bizga yozing.",
       "merged": "SUP-{number} murojaati SUP-{into} murojaati bilan birlaştirildi. Yozişmalar õşa yerda davom etadi.",
+      "mergedHidden": "SUP-{number} murojaati şu mavzudagi boşqa murojaat bilan birlaştirildi. Yozişmalar õşa yerda davom etadi.",
       "rate": "Yordamimizni baholang (1 yomon, 5 a'lo):"
     },
     "ticketResolved": {
-      "mergedHidden": "SUP-{number} murojaati şu mavzudagi boşqa murojaat bilan birlaştirildi. Yozişmalar õşa yerda davom etadi.",
       "heading": "SUP-{number} murojaati hal qilindi",
       "text": "«{title}» savolini hal qilingan deb hisoblaymiz. Iltimos, javobni baholang: bu bir daqiqa oladi. Agar biror narsa notõğri bõlsa, uşbu xatga javob yozing.",
       "button": "Javobni baholaş"
@@ -9657,10 +9660,10 @@
       "closed": "Murojaat yopildi.",
       "autoClosed": "Murojaat yopildi: javob olmadik.",
       "merged": "SUP-{into} bilan birlaştirildi. Yozişma õşa yerda davom etadi.",
+      "mergedHidden": "Şu mavzudagi boşqa murojaat bilan birlaştirildi. Yozişma õşa yerda davom etadi.",
       "resolved": "Murojaat hal qilindi. Javobni baholang yoki murojaatni qayta oçing.",
       "reminder": "Javobingizni kutyapmiz. Javob bõlmasa, murojaat {days, plural, other {# iş kunidan}} keyin yopiladi.",
       "tezAnswer": "Tez yeçim taklif qildi: {solution}",
-      "mergedHidden": "Şu mavzudagi boşqa murojaat bilan birlaştirildi. Yozişma õşa yerda davom etadi.",
       "tezHelped": "Yordam berdi",
       "tezNeedStaff": "Xodim kerak",
       "problemUpdate": "{problem} ma'lum muammo bõyiça yangilaniş.",

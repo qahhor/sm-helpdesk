@@ -1,9 +1,11 @@
 import 'server-only';
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { emitEventTx, writeAudit } from '@/modules/hdc/api';
+import { emitEventTx } from '@/modules/hdc/api';
 import type { TicketSource } from '../pref';
-import { ticketEvents, ticketMessages, tickets } from '../schema';
+import { HdtError } from '../error';
+import { ticketMessages, tickets } from '../schema';
+import { recordStatusAuditTx } from './status-change';
 import { aiReopenedTx } from './ai';
 import { notifyTicketTx } from './notify';
 import { refreshSla } from './sla';
@@ -29,7 +31,8 @@ export type ClientReplyInput = {
 /** Пишет сообщение и всё, что за ним следует. Строка обращения блокируется. Возвращает сообщение. */
 export async function clientReplyTx(tx: Tx, input: ClientReplyInput): Promise<{ messageId: string }> {
   const current = (await tx.select({ status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1).for('update'))[0];
-  if (!current) throw new Error('hdt: обращение не найдено');
+  // Обращение скрыто политикой или удалено: понятный отказ, а не ошибка 500 (HDT1, К8; решение 0554).
+  if (!current) throw new HdtError('not_found');
   // Благодарность на решённое (FR-TK-14): сообщение сохраняется, обращение остаётся решённым.
   const thanks = current.status === 'resolved' && !input.hasFiles && isThanks(input.body);
   const [message] = await tx
@@ -51,9 +54,8 @@ export async function clientReplyTx(tx: Tx, input: ClientReplyInput): Promise<{ 
     const waiting = { lastClientMessageOn: sql`now()`, clientWaitingSince: sql`coalesce(${tickets.clientWaitingSince}, now())` };
     const reopens = current.status === 'waiting_customer' || current.status === 'resolved' || current.status === 'closed';
     if (reopens) {
-      const diff = { from: current.status, to: 'in_progress', source: input.source };
-      await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: input.ticketId, kind: 'status', actorType: 'client', actorId: input.authorId, payload: diff });
-      await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: input.ticketId, orgId: input.orgId, diff });
+      // Событие status_changed пишется ниже, после client_replied: правила видят ответ раньше смены статуса.
+      await recordStatusAuditTx(tx, input, { from: current.status, to: 'in_progress', by: { type: 'client', id: input.authorId }, details: { source: input.source }, emit: false });
     }
     // События для правил автоматизации (FR-AUTO-02) в порядке действия: ответ клиента, затем смена статуса.
     await emitEventTx(tx, { orgId: input.orgId, ticketId: input.ticketId, kind: 'client_replied', payload: { source: input.source } });

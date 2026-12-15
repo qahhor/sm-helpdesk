@@ -5,7 +5,7 @@ import { Button } from '@/ui/components/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/ui/components/dialog';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { sendToDevAction } from './actions';
+import { sendToDevAction } from './dev-actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // "Передать в разработку" (раздел 8.4, FR-DEV-02, 03, сценарий S4; план M8, задачи 7 и 8): вторая линия, care и admin.

@@ -36,8 +36,11 @@ export type QueueRecord = {
   dueOn: Date | null;
   snoozedUntil: Date | null;
   snoozeReturnedOn: Date | null;
-  /** Время изменения с точностью базы (микросекунды): ключ листания по последнему изменению. */
-  modifiedKey: string;
+  /**
+   * Значение сортировки с точностью базы (микросекунды, UTC): ключ листания вместе с ticketId (решение 0040, пункт 5;
+   * план HDT1, М4). Время изменения, срок или начало ожидания клиента, смотря по сортировке; null, если значения нет.
+   */
+  sortKey: string | null;
   clientWaitingSince: Date | null;
   /** Причина передачи помощником (очередь "После AI", FR-AG-19). */
   aiHandoffReason: AiHandoffReason | null;
@@ -176,50 +179,101 @@ function orderOf(sort: QueueSort) {
   return [sql`${dueOn} asc nulls last`, asc(tickets.ticketId)];
 }
 
-/**
- * Продолжение после строки с этим ключом при сортировке по последнему изменению (решение 0040, пункт 5). Сравнение
- * пары значений становится границей индекса (modified_on DESC, ticket_id DESC): строки прошлых страниц не читаются.
- */
-function afterKey(after: { modifiedKey: string; ticketId: string } | undefined): SQL | undefined {
-  return after ? sql`(${tickets.modifiedOn}, ${tickets.ticketId}) < (${after.modifiedKey}::timestamptz, ${after.ticketId}::uuid)` : undefined;
+/** Значение, по которому идёт сортировка: время изменения, ожидание клиента или ближайший срок (как в orderOf). */
+function sortValueOf(sort: QueueSort): SQL {
+  if (sort === 'client_waiting') return sql`${tickets.clientWaitingSince}`;
+  if (sort === 'updated') return sql`${tickets.modifiedOn}`;
+  return sql`${dueOn}`;
 }
 
-type QueueRowsInput = {
-  queue: QueueKey;
-  sort: QueueSort;
-  search?: QueueSearch;
-  tagId?: string;
-  filter?: QueueFilter;
+/** Значение сортировки текстом с микросекундами в UTC: из него строится ключ листания. */
+const sortKeyOf = (sort: QueueSort) => sql<string | null>`to_char((${sortValueOf(sort)}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+/** Ключ строки, после которой продолжается список: значение сортировки (null, если его нет) и идентификатор. */
+export type QueueAfter = { key: string | null; ticketId: string };
+
+/**
+ * Строки после ключа (решение 0040, пункт 5; план HDT1, М4). Сравнение пары значений становится границей индекса
+ * (modified_on DESC, ticket_id DESC), i33 (срок, ticket_id) или i34 (client_waiting_since, ticket_id): строки прошлых
+ * страниц не читаются, смещения нет. У сортировок по сроку и ожиданию клиента пустые значения идут последними, а
+ * сравнение пары их не находит: после строк со значением список добирается строками без значения по ticket_id.
+ * run выполняет запрос с дополнительным условием и пределом; порядок задаёт сам запрос (orderOf).
+ */
+async function rowsAfter<T>(sort: QueueSort, after: QueueAfter | undefined, limit: number, run: (where: SQL | undefined, limit: number) => Promise<T[]>): Promise<T[]> {
+  if (!after) return run(undefined, limit);
+  if (sort === 'updated') {
+    // Время изменения есть у каждого обращения: ключ без значения при этой сортировке ничего не продолжает.
+    return after.key === null ? [] : run(sql`(${tickets.modifiedOn}, ${tickets.ticketId}) < (${after.key}::timestamptz, ${after.ticketId}::uuid)`, limit);
+  }
+  const value = sortValueOf(sort);
+  if (after.key === null) return run(sql`${value} is null and ${tickets.ticketId} > ${after.ticketId}::uuid`, limit);
+  const rows = await run(sql`(${value}, ${tickets.ticketId}) > (${after.key}::timestamptz, ${after.ticketId}::uuid)`, limit);
+  return rows.length < limit ? [...rows, ...(await run(sql`${value} is null`, limit - rows.length))] : rows;
+}
+
+/** Что входит в список: очередь, поиск, тег и отбор. Сортировка задаёт порядок и ключ листания. */
+type QueueScope = { queue: QueueKey; sort: QueueSort; search?: QueueSearch; tagId?: string; filter?: QueueFilter };
+
+type QueueRowsInput = QueueScope & {
   withTags?: boolean;
   offset: number;
   limit: number;
-  after?: { modifiedKey: string; ticketId: string };
+  after?: QueueAfter;
 };
+
+/** Условие списка без отбора: очередь с линией сотрудника, поиск и тег. */
+function scopeWhere(actor: StaffActor, scope: QueueScope): SQL | undefined {
+  return and(queueWhere(scope.queue, actor.userId, actor.staffRole), searchWhere(scope.search), tagWhere(scope.tagId));
+}
 
 export async function queueRowsTx(actor: StaffActor, input: QueueRowsInput): Promise<QueueRecord[]> {
   return withActor(actor, (tx) => queueRowsIn(tx, actor, input));
 }
 
 /**
+ * Сколько найденных обращений счётчики статусов берут из одного прохода поиска (план HDT1, М10). Больше: счётчики
+ * считаются отдельным запросом, как раньше, чтобы не возить в процесс тысячи идентификаторов.
+ */
+const FOUND_FOR_COUNTS = 2000;
+
+/**
  * Строки очереди и счётчики по статусам одной транзакцией (карточки статусов над списком, решение 0303). Счётчики в
  * пределах очереди, поиска, тега и остальных отборов, но без отбора по самому статусу: по карточке переходят на
  * соседний статус. В счётчики попадают только статусы, у которых есть строки.
+ * С поиском (план HDT1, М10) текст ищется один раз: найденные id и их статусы дают счётчики, а строки страницы
+ * берутся по этим id. Без Typesense поиск идёт по части текста темы и описания, и второй такой проход дорог.
  */
 export async function queueRowsWithCountsTx(actor: StaffActor, input: QueueRowsInput): Promise<{ rows: QueueRecord[]; statusCounts: Partial<Record<TicketStatus, number>> }> {
   return withActor(actor, async (tx) => {
+    if (input.search) {
+      const found = await tx
+        .select({ ticketId: tickets.ticketId, status: tickets.status })
+        .from(tickets)
+        .where(and(scopeWhere(actor, input), filterWhere(input.filter, false)))
+        .limit(FOUND_FOR_COUNTS + 1);
+      if (found.length <= FOUND_FOR_COUNTS) {
+        const statusCounts: Partial<Record<TicketStatus, number>> = {};
+        for (const row of found) statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1;
+        const ids = found.map((row) => row.ticketId);
+        const rows = ids.length === 0 ? [] : await queueRowsIn(tx, actor, input, sql`${tickets.ticketId} = any(${sql.param(ids)}::uuid[])`);
+        return { rows, statusCounts };
+      }
+    }
     const rows = await queueRowsIn(tx, actor, input);
     const counts = await tx
       .select({ status: tickets.status, n: sql<number>`count(*)::int` })
       .from(tickets)
-      .where(and(queueWhere(input.queue, actor.userId, actor.staffRole), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter, false)))
+      .where(and(scopeWhere(actor, input), filterWhere(input.filter, false)))
       .groupBy(tickets.status);
     return { rows, statusCounts: Object.fromEntries(counts.map((row) => [row.status, row.n])) };
   });
 }
 
-async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Promise<QueueRecord[]> {
-  {
-    const rows = await tx
+/** scope: готовое условие вместо очереди, поиска и тега (найденные id, М10); отбор и ключ листания добавляются всегда. */
+async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput, scope?: SQL): Promise<QueueRecord[]> {
+  const where = scope ?? scopeWhere(actor, input);
+  const rows = await rowsAfter(input.sort, input.after, input.limit, async (after, limit) => {
+    const query = tx
       .select({
         ticketId: tickets.ticketId,
         number: tickets.number,
@@ -234,7 +288,7 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         dueOn,
         snoozedUntil: tickets.snoozedUntil,
         snoozeReturnedOn: tickets.snoozeReturnedOn,
-        modifiedKey: sql<string>`to_char(${tickets.modifiedOn} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        sortKey: sortKeyOf(input.sort),
         clientWaitingSince: tickets.clientWaitingSince,
         aiHandoffReason: tickets.aiHandoffReason,
         closeRequestedOn: tickets.closeRequestedOn,
@@ -247,15 +301,82 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         callbackSlaOn: tickets.callbackSlaOn,
       })
       .from(tickets)
-      .where(and(queueWhere(input.queue, actor.userId, actor.staffRole), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))
+      .where(and(where, filterWhere(input.filter), after))
       .orderBy(...orderOf(input.sort))
-      .limit(input.limit)
-      // Листание по ключу смещения не несёт: далёкая страница стоит столько же, сколько первая.
-      .offset(input.after ? 0 : input.offset);
-    // Теги строк той же транзакцией: страница очередей не открывает ради них ещё одну (бюджет транзакций, находка A3).
-    const tags = input.withTags ? await ticketTagsTx(tx, rows.map((row) => row.ticketId)) : new Map<string, Tag[]>();
-    return rows.map((row) => ({ ...row, tags: tags.get(row.ticketId) ?? [] }));
-  }
+      .limit(limit);
+    // Листание по ключу смещения не несёт: далёкая страница стоит столько же, сколько первая.
+    return input.after || input.offset <= 0 ? await query : await query.offset(input.offset);
+  });
+  // Теги строк той же транзакцией: страница очередей не открывает ради них ещё одну (бюджет транзакций, находка A3).
+  const tags = input.withTags ? await ticketTagsTx(tx, rows.map((row) => row.ticketId)) : new Map<string, Tag[]>();
+  return rows.map((row) => ({ ...row, tags: tags.get(row.ticketId) ?? [] }));
+}
+
+// --- Выгрузка очереди пачками и следующее обращение по ключу (план HDT1, М2 и М4) ---
+
+/** Строка выгрузки: только поля файла и ключ листания, без темы и прочих полей экрана (решение 16). */
+export type QueueExportRecord = Pick<QueueRecord, 'ticketId' | 'number' | 'priority' | 'status' | 'dueOn' | 'assigneeId' | 'orgId' | 'source' | 'queue' | 'createdOn' | 'sortKey'>;
+
+/**
+ * Сколько обращений в списке, но не больше cap: выгрузка до первой строки файла знает, будет ли он усечён и сколько
+ * в нём строк. Подзапрос с пределом не считает всю таблицу, когда строк больше предела.
+ */
+export async function queueCountUpToTx(actor: StaffActor, scope: QueueScope, cap: number): Promise<number> {
+  return withActor(actor, async (tx) => {
+    const capped = tx.select({ one: sql`1`.as('one') }).from(tickets).where(and(scopeWhere(actor, scope), filterWhere(scope.filter))).limit(cap).as('capped');
+    const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(capped);
+    return row?.n ?? 0;
+  });
+}
+
+/**
+ * Пачка выгрузки после ключа (план HDT1, М2): своя короткая транзакция на каждую пачку, соединение пула не держится,
+ * пока файл уходит сотруднику. Порядок тот же, что на экране; темы нет.
+ */
+export async function queueExportBatchTx(actor: StaffActor, input: QueueScope & { after?: QueueAfter; limit: number }): Promise<QueueExportRecord[]> {
+  return withActor(actor, (tx) =>
+    rowsAfter(input.sort, input.after, input.limit, (after, limit) =>
+      tx
+        .select({
+          ticketId: tickets.ticketId,
+          number: tickets.number,
+          priority: tickets.priority,
+          status: tickets.status,
+          dueOn,
+          assigneeId: tickets.assigneeId,
+          orgId: tickets.orgId,
+          source: tickets.source,
+          queue: tickets.queue,
+          createdOn: tickets.createdOn,
+          sortKey: sortKeyOf(input.sort),
+        })
+        .from(tickets)
+        .where(and(scopeWhere(actor, input), filterWhere(input.filter), after))
+        .orderBy(...orderOf(input.sort))
+        .limit(limit),
+    ),
+  );
+}
+
+/**
+ * Следующее обращение списка после afterNumber (FR-AG-17; план HDT1, М4). Текущее в списке: следующая строка после
+ * его ключа, одна строка по индексу сортировки без смещения. Текущего в списке уже нет (ответ увёл его из "Новых"):
+ * первое другое с начала списка или после ключа страницы, с которой пришёл сотрудник. Нет такого: null.
+ */
+export async function nextInQueueTx(actor: StaffActor, input: QueueScope & { afterNumber: number; after?: QueueAfter }): Promise<number | null> {
+  return withActor(actor, async (tx) => {
+    const where = and(scopeWhere(actor, input), filterWhere(input.filter));
+    const run = (after: SQL | undefined, limit: number) =>
+      tx.select({ number: tickets.number }).from(tickets).where(and(where, after)).orderBy(...orderOf(input.sort)).limit(limit);
+    const [current] = await tx
+      .select({ ticketId: tickets.ticketId, key: sortKeyOf(input.sort) })
+      .from(tickets)
+      .where(and(where, eq(tickets.number, input.afterNumber)))
+      .limit(1);
+    if (current) return (await rowsAfter(input.sort, { key: current.key, ticketId: current.ticketId }, 1, run))[0]?.number ?? null;
+    const rows = await rowsAfter(input.sort, input.after, 2, run);
+    return rows.find((row) => row.number !== input.afterNumber)?.number ?? null;
+  });
 }
 
 const OPEN_QUEUES = ['new', 'after_ai', 'l2', 'sales', 'waiting', 'development', 'breached'] as const;

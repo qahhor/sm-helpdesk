@@ -179,8 +179,11 @@ test('смена очереди и снятие тега; повтор ниче�
     ['tag', 'removed'],
   ]);
   expect((await auditOf(t.ticketId)).map((a) => a.action)).toEqual(['ticket.assigned', 'ticket.line_transferred', 'ticket.tag_removed', 'rule.applied']);
-  // Строку передачи с автором и сроком "взять в работу" правило не пишет: у такой передачи нет сотрудника.
-  expect((await pools.root.query(`select 1 from hdt_ticket_line_transfers where ticket_id = $1`, [t.ticketId])).rowCount).toBe(0);
+  // Строка передачи правилом: причина "rule", без автора, со сроком "взять в работу" (HDT1, Б5; решение 0552).
+  const transfers = (await pools.root.query(`select from_line, to_line, reason_code, by_user, pickup_due_on from hdt_ticket_line_transfers where ticket_id = $1`, [t.ticketId])).rows;
+  expect(transfers).toMatchObject([{ from_line: 'l1', to_line: 'l2', reason_code: 'rule', by_user: null }]);
+  expect(transfers[0].pickup_due_on).not.toBeNull();
+  expect((await getAgentTicket(staffCtx(f.l1), t.number))?.pickup).not.toBeNull();
 
   await fire(t);
   const all = await runs(ruleId);

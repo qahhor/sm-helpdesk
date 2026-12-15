@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type Actor, withActor } from '@/db/with-actor';
 import { type IdentitySnapshot, readIdentitySnapshot, withIdentitySnapshot } from '@/modules/hdu/api/identity-snapshot';
@@ -30,6 +30,24 @@ async function ticketPeople(actor: Actor, ref: TicketRef): Promise<{ orgId: stri
   });
 }
 
+
+/**
+ * Автор и подписчики многих обращений двумя запросами одной транзакции (HDT1, М5): раньше на каждое обращение
+ * пачки шла своя транзакция. Люди собираются по организациям: снимок читается раз на организацию.
+ */
+async function ticketPeopleMany(actor: Actor, ticketIds: readonly string[]): Promise<Map<string, Set<string>>> {
+  const byOrg = new Map<string, Set<string>>();
+  if (ticketIds.length === 0) return byOrg;
+  await withActor(actor, async (tx) => {
+    const rows = await tx.select({ ticketId: tickets.ticketId, orgId: tickets.orgId, authorId: tickets.authorId }).from(tickets).where(inArray(tickets.ticketId, [...ticketIds]));
+    const watchers = rows.length === 0 ? [] : await tx.select({ ticketId: ticketWatchers.ticketId, userId: ticketWatchers.userId }).from(ticketWatchers).where(inArray(ticketWatchers.ticketId, rows.map((r) => r.ticketId)));
+    const orgOf = new Map(rows.map((r) => [r.ticketId, r.orgId]));
+    const add = (orgId: string, userId: string) => (byOrg.get(orgId) ?? byOrg.set(orgId, new Set()).get(orgId)!).add(userId);
+    for (const r of rows) add(r.orgId, r.authorId);
+    for (const w of watchers) add(orgOf.get(w.ticketId)!, w.userId);
+  });
+  return byOrg;
+}
 /** Снимок получателей обращения или null, если обращения для актора нет: транзакция сама ответит "не найдено". */
 export async function ticketPeopleSnapshot(actor: Actor, ref: TicketRef): Promise<IdentitySnapshot | null> {
   const people = await ticketPeople(actor, ref);
@@ -49,6 +67,6 @@ export async function withActorForAuthor<T>(actor: Actor, author: { orgId: strin
 /** Операция над несколькими обращениями (задачи фонового процесса): снимки всех читаются до неё. */
 export async function withTicketsPeople<T>(actor: Actor, ticketIds: readonly string[], fn: () => Promise<T>): Promise<T> {
   const snapshots: (IdentitySnapshot | null)[] = [];
-  for (const ticketId of ticketIds) snapshots.push(await ticketPeopleSnapshot(actor, { ticketId }));
+  for (const [orgId, userIds] of await ticketPeopleMany(actor, ticketIds)) snapshots.push(await readIdentitySnapshot(orgId, [...userIds]));
   return withIdentitySnapshot(snapshots, fn);
 }

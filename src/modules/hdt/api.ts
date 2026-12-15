@@ -34,6 +34,7 @@ import {
   type Impact,
   type Priority,
   type Visibility,
+  UNSOLVED_RESOLUTIONS,
 } from './pref';
 import { timelineLimit } from './core/timeline';
 import { parseNumber, parseSearch, rejectReasonOf, titleFromDescription } from './util';
@@ -172,6 +173,9 @@ export {
   queueSidebar,
   canExportQueue,
   exportQueue,
+  openQueueExport,
+  queueCsvStream,
+  type QueueExportStream,
   getQueueView,
   saveQueueView,
   type QueueExport,
@@ -202,6 +206,7 @@ export { clientScanLabel, earlierLink, formatNumber, parseNumber } from './util'
 export {
   allowedStaffTransitions,
   canHandleLine,
+  canWriteTickets,
   CHANNEL_SOURCES,
   CSAT_REASONS,
   DEVELOPMENT_ROLES,
@@ -616,7 +621,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       reopen: ticket.mergedIntoId === null && (ticket.status === 'resolved' || (ticket.status === 'closed' && withinReopen(ticket.closedOn, days))),
       // Закрытое по просьбе клиента (итог withdrawn) не оценивается: оценивать нечего (решение 0317). Дубль тоже
       // (FR-TK-11; план HDT1, Б4): клиент оценивает основное.
-      rate: ticket.status === 'closed' && ticket.csatScore === null && isMine && ticket.resolutionType !== 'withdrawn' && ticket.mergedIntoId === null,
+      rate: ticket.status === 'closed' && ticket.csatScore === null && isMine && !UNSOLVED_RESOLUTIONS.includes(ticket.resolutionType ?? '') && ticket.mergedIntoId === null,
       requestClose: canRequestClose(ticket, ctx.actor),
       changeVisibility: isMine || ctx.actor.orgRole === 'client_admin',
       watch: ticket.visibility === 'org' && !isMine,

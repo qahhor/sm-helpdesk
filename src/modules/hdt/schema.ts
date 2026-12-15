@@ -126,6 +126,8 @@ export const tickets = pgTable('hdt_tickets', {
   clientKey: uuid('client_key'),
   /** Миграция 0303 (решение 0317): когда клиент попросил закрыть открытое обращение. Снимается сменой статуса и новым сообщением клиента. */
   closeRequestedOn: moment('close_requested_on'),
+  /** Миграция 0516 (HDT1, Б2; решение 0551): с какого момента ждём клиента, от него напоминание и автозакрытие. Ставит база. */
+  waitingCustomerSince: moment('waiting_customer_since'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {
@@ -296,7 +298,8 @@ export const lineTransfers = pgTable('hdt_ticket_line_transfers', {
   needed: text('needed'),
   explanation: text('explanation'),
   checklist: jsonb('checklist').$type<string[]>().notNull().default([]),
-  byUser: uuid('by_user').notNull(),
+  /** Кто передал; у передачи правилом (reason_code = 'rule', миграция 0518) пусто. */
+  byUser: uuid('by_user'),
   pickupDueOn: moment('pickup_due_on'),
   pickedUpOn: moment('picked_up_on'),
   pickedUpBy: uuid('picked_up_by'),

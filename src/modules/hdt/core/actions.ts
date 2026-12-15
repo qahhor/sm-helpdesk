@@ -4,8 +4,9 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, readSetting, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
-import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, REOPEN_DAYS_DEFAULT, REOPEN_DAYS_SETTING, type TicketMode, type TicketStatus, type Visibility } from '../pref';
+import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, REOPEN_DAYS_DEFAULT, REOPEN_DAYS_SETTING, type TicketMode, type TicketStatus, UNSOLVED_RESOLUTIONS, type Visibility } from '../pref';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
+import { recordStatusAuditTx } from './status-change';
 import { sentWithKeyTx } from './client-key';
 import { isThanks } from './thanks';
 import { notifyTicketTx } from './notify';
@@ -69,10 +70,7 @@ async function changeStatus(tx: Tx, actor: ClientActor, ticket: Locked, to: Tick
     .where(and(eq(tickets.ticketId, ticket.ticketId), eq(tickets.status, ticket.status)))
     .returning({ ticketId: tickets.ticketId });
   if (changed.length === 0) throw new HdtError('transition_refused');
-  const diff = { from: ticket.status, to };
-  await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status', actorType: 'client', actorId: actor.userId, payload: diff });
-  await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff });
-  await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: diff });
+  await recordStatusAuditTx(tx, ticket, { from: ticket.status, to, by: { type: 'client', id: actor.userId } });
 }
 
 /** Сообщение клиента с прикреплением его загрузок. Чужая или уже прикреплённая загрузка: invalid_input. */
@@ -238,7 +236,7 @@ export async function rateTx(
     if (ticket.authorId !== actor.userId) throw new HdtError('forbidden');
     if (ticket.status !== 'closed') throw new HdtError('transition_refused');
     // Дубль и закрытое по просьбе клиента не оцениваются (FR-TK-11, решение 0317; план HDT1, Б4): ссылок и формы у них нет.
-    if (ticket.mergedIntoId || ticket.resolutionType === 'withdrawn') throw new HdtError('transition_refused');
+    if (ticket.mergedIntoId || UNSOLVED_RESOLUTIONS.includes(ticket.resolutionType ?? '')) throw new HdtError('transition_refused');
     if (ticket.csatScore !== null) throw new HdtError('already_rated');
     await tx
       .update(tickets)

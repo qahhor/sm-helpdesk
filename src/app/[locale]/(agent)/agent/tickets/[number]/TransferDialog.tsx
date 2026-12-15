@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
-import { transferAction } from './actions';
+import { transferAction } from './routing-actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TRANSFER_OPEN } from './transfer-event';
 

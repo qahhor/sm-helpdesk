@@ -11,7 +11,7 @@ import { solutionNumbersTx } from '@/modules/hdk/api/refs';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
 import { HdtError } from '../error';
 import { helpLinkNumbers } from '../knowledge-share';
-import { STAFF_WRITE_ROLES } from '../pref';
+import { canWriteTickets } from '../pref';
 import { tickets } from '../schema';
 import { ticketFactsTx } from '../core/ticket-facts';
 import { isTicketFacts, type TicketFacts } from './ticket-facts';
@@ -46,7 +46,7 @@ const markInput = z.strictObject({ number: z.number().int().positive(), solution
 const unmarkInput = z.strictObject({ number: z.number().int().positive() });
 
 function requireWriter(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || !(STAFF_WRITE_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdtError('forbidden');
+  if (ctx?.actor?.type !== 'staff' || !canWriteTickets(ctx.actor.staffRole)) throw new HdtError('forbidden');
 }
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {

@@ -51,7 +51,7 @@ export async function trendCreatedTx(tx: Tx, range: Range, unit: TrendUnit, time
 
 /** Решено в корзине: обращения с датой решения в корзине, когда бы они ни были созданы. */
 export async function trendResolvedTx(tx: Tx, range: Range, unit: TrendUnit, timeZone: string): Promise<{ bucket: string; resolved: number }[]> {
-  const bucket = bucketOf(tickets.resolvedOn as unknown as SQL, unit, timeZone);
+  const bucket = bucketOf(sql`${tickets.resolvedOn}`, unit, timeZone);
   return tx
     .select({ bucket, resolved: sql<number>`count(*)::int` })
     .from(tickets)

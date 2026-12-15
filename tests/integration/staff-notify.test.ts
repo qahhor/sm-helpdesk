@@ -8,6 +8,7 @@ import { createTicket, getAgentTicket, postStaffMessage, setPriority, setStatus,
 import { addWorkingDays, TASHKENT_DEFAULT } from '@/modules/hdt/sla';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { drainAutomation, seedBuiltinRules } from './helpers/automation';
+import { captureQueries } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -125,6 +126,23 @@ test.each([
   await ticketsMinute(SYSTEM, new Date(remindAt.getTime() + MINUTE));
   expect((await notices(f.care.userId, 'update_due')).map((n) => n.ticket_id)).toEqual([t.ticketId]);
   expect((await outbox(t.ticketId, 'staff_update_due')).map((m) => m.recipient_user_id)).toEqual([f.care.userId]);
+});
+
+test('напоминания "В разработке" пачкой: строки блокируются одним запросом, каждому исполнителю одно (HDT1, М5)', async () => {
+  const start = new Date('2026-11-17T05:00:00Z');
+  const list = [f.tickets.aOrg, f.tickets.aMine, f.tickets.aPrivate];
+  for (const t of list) {
+    await setStatus(staffCtx(f.care), { number: t.number, to: 'in_progress' });
+    await setStatus(staffCtx(f.care), { number: t.number, to: 'in_development' });
+    await setState(t.ticketId, `assignee_id = $2`, [f.care.userId]);
+    await startPeriodAt(t.ticketId, start);
+  }
+  const remindAt = new Date(addWorkingDays(start, 4, TASHKENT_DEFAULT).getTime() + MINUTE);
+  const { queries } = await captureQueries(() => ticketsMinute(SYSTEM, remindAt));
+  const locks = queries.map((q) => q.text.replace(/\s+/g, ' ')).filter((text) => /update_reminded_on/.test(text) && /for update/i.test(text));
+  expect(locks, locks.join('\n')).toHaveLength(1);
+  await ticketsMinute(SYSTEM, new Date(remindAt.getTime() + MINUTE));
+  expect((await notices(f.care.userId, 'update_due')).map((n) => n.ticket_id).sort()).toEqual(list.map((t) => t.ticketId).sort());
 });
 
 test('1 декабря без праздников следующего года: администраторам напоминание, с праздниками нет', async () => {

@@ -5,8 +5,9 @@ import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { HdtError } from '../error';
 import { readSettingTx } from '@/modules/hdc/api';
-import { AI_REPLY_LIMITS_SETTING, type AiHandoffReason, type AiPayload, aiReplyChannelOf, aiReplyLimitOf, canTransition, type TicketStatus } from '../pref';
+import { AI_REPLY_LIMITS_SETTING, type AiHandoffReason, type AiPayload, aiReplyChannelOf, aiReplyLimitOf, canTransition, type Priority, type Queue, type TicketStatus } from '../pref';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
+import { recordStatusAuditTx } from './status-change';
 import { nextWorkStart } from '../sla';
 import { type AiNoticeMail, notifyTicketTx } from './notify';
 import { calendarFor, refreshSla } from './sla';
@@ -28,7 +29,7 @@ const SERVICE_BODY: Record<AiPayload['kind'], string> = {
   outage: 'Тез: сообщение о сбое',
 };
 
-type Locked = { ticketId: string; orgId: string; status: TicketStatus; aiState: string; aiReplyCount: number; priority: string; firstRespondedOn: Date | null; queue: string };
+type Locked = { ticketId: string; orgId: string; status: TicketStatus; aiState: string; aiReplyCount: number; priority: Priority; firstRespondedOn: Date | null; queue: Queue };
 
 /** Куда помощник передаёт обращение: на первую линию, обращение продаж остаётся у продаж (EXT1-5, решение 0348). */
 const handoffQueue = (queue: string): 'l1' | 'sales' => (queue === 'sales' ? 'sales' : 'l1');
@@ -55,10 +56,7 @@ async function lockAi(tx: Tx, ticketId: string): Promise<Locked> {
 /** Смена статуса от имени помощника по таблице 7.2: событие истории, журнал, событие правил. */
 async function aiStatusTx(tx: Tx, t: Locked, to: TicketStatus): Promise<void> {
   if (!canTransition(t.status, to)) throw new HdtError('transition_refused');
-  const diff = { from: t.status, to };
-  await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: t.ticketId, kind: 'status', actorType: 'ai', payload: diff });
-  await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: t.ticketId, orgId: t.orgId, diff });
-  await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'status_changed', payload: diff });
+  await recordStatusAuditTx(tx, t, { from: t.status, to, by: { type: 'ai' } });
 }
 
 /** Помощник включается в обращении при создании (решение 4): внутреннее событие истории. Уже включён или передан: ничего. */
@@ -380,10 +378,7 @@ export async function aiFeedbackEventTx(tx: Tx, input: { ticketId: string; orgId
 export async function aiResolveTx(tx: Tx, input: { ticketId: string; articleId: string; userId: string; now: Date }): Promise<void> {
   const t = await lockAi(tx, input.ticketId);
   if (t.aiState !== 'active' || !canTransition(t.status, 'resolved')) throw new HdtError('transition_refused');
-  const diff = { from: t.status, to: 'resolved' };
-  await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: t.ticketId, kind: 'status', actorType: 'client', actorId: input.userId, payload: diff });
-  await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: t.ticketId, orgId: t.orgId, diff });
-  await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'status_changed', payload: diff });
+  await recordStatusAuditTx(tx, t, { from: t.status, to: 'resolved', by: { type: 'client', id: input.userId } });
   await refreshSla(tx, t.ticketId, input.now, { status: 'resolved', aiState: 'resolved_by_ai', resolvedOn: input.now, resolutionType: 'solved', solutionId: input.articleId });
 }
 

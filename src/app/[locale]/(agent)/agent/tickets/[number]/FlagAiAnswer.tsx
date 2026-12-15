@@ -4,7 +4,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
-import { flagAiAnswerAction } from './actions';
+import { flagAiAnswerAction } from './ai-actions';
 
 // "Отметить ответ как неверный" у сообщения помощника (план M5b, задача 8; FR-AI-16, экран 8.12). Раскрывающаяся форма
 // без скриптов: причина из закрытого списка и необязательный комментарий. Отметку видят только сотрудники.

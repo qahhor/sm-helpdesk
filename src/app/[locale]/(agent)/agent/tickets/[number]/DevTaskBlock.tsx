@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
-import { devTaskStatusAction, sendToDevAction, unlinkDevAction } from './actions';
+import { devTaskStatusAction, sendToDevAction, unlinkDevAction } from './dev-actions';
 import { DevTaskDialog } from './DevTaskDialog';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { SideBlock } from './SideBlock';

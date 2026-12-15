@@ -5,11 +5,12 @@ import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import type { DomainEventKind } from '@/modules/hdc/pref';
 import { readSlaConfig, tagsByIdTx } from '@/modules/hdr/api';
 import { lineLeads } from '@/modules/hdu/api/recipients';
-import { canTransition, type Impact, type Priority, type Queue, type TicketSource, type TicketStatus, type TicketType, TRANSFERABLE_STATUSES } from '../pref';
-import { ticketEvents, ticketMessages, tickets, ticketTags } from '../schema';
+import { canTransition, type Impact, type Priority, type Queue, SETTLED_STATUSES, type TicketSource, type TicketStatus, type TicketType, TRANSFERABLE_STATUSES } from '../pref';
+import { lineTransfers, ticketEvents, ticketMessages, tickets, ticketTags } from '../schema';
 import { isHdtError } from '../error';
 import { type LockedTicket } from './agent-actions';
 import { canAddTagTx } from './tags';
+import { transferPickupTx } from './lines';
 import { notifyTicketTx, oncallP1Tx } from './notify';
 import { calendarFor, refreshSla, soonMoment } from './sla';
 
@@ -25,7 +26,7 @@ import { calendarFor, refreshSla, soonMoment } from './sla';
 /** Итог действия правила. unchanged: менять было нечего, действие считается выполненным. */
 export type RuleActionResult = { ok: true; from?: string | null; to?: string | null; unchanged?: true } | { ok: false; detail: string };
 
-const SETTLED: readonly TicketStatus[] = ['resolved', 'closed'];
+const SETTLED = SETTLED_STATUSES;
 const done = (from?: string | null, to?: string | null): RuleActionResult => ({ ok: true, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) });
 const unchanged = (value?: string | null): RuleActionResult => ({ ok: true, unchanged: true, ...(value !== undefined ? { from: value, to: value } : {}) });
 const refused = (detail: string): RuleActionResult => ({ ok: false, detail });
@@ -75,8 +76,8 @@ async function unassign(tx: Tx, ticket: LockedTicket): Promise<void> {
 /**
  * Сменить очередь (линию). Как у сотрудника: решённое и закрытое не передаётся; с первой линии только из открытого
  * статуса; "В разработке" на первую линию не возвращается (разработка это вторая линия). Исполнитель снимается:
- * обращение ждёт в новой очереди. Строки передачи с записью сотрудника и сроком "взять в работу" правило не пишет:
- * у передачи правилом нет автора, а таблицу передач пишет только сотрудник (миграции 0025 и 0030).
+ * обращение ждёт в новой очереди. Строку передачи правило пишет с причиной "rule" и без автора, со сроком "взять в работу"
+ * (HDT1, Б5; миграция 0518, решение 0552).
  */
 export async function ruleSetQueueTx(tx: Tx, ticket: LockedTicket, queue: Queue): Promise<RuleActionResult> {
   const from = ticket.queue as Queue;
@@ -88,6 +89,16 @@ export async function ruleSetQueueTx(tx: Tx, ticket: LockedTicket, queue: Queue)
   await unassign(tx, ticket);
   await tx.update(tickets).set({ queue, assigneeId: null }).where(eq(tickets.ticketId, ticket.ticketId));
   await record(tx, ticket, { kind: 'queue', payload: { was: from, to: queue }, audit: queue === 'l1' ? 'ticket.line_returned' : 'ticket.line_transferred' });
+  // Строка передачи с причиной "правило" (HDT1, Б5; FR-LINE-06, решение 0552): срок "взять в работу" и отметка
+  // "взято" работают так же, как у передачи сотрудником. Автора нет, пишет системный актор (политика 0518).
+  await tx.insert(lineTransfers).values({
+    ticketId: ticket.ticketId,
+    fromLine: from,
+    toLine: queue,
+    reasonCode: 'rule',
+    byUser: null,
+    pickupDueOn: await transferPickupTx(tx, ticket.priority as Priority, queue),
+  });
   // Линия продаж со своим сроком первого ответа (EXT1-5, решение 0348): срок пересчитывается при входе и выходе.
   if (from === 'sales' || queue === 'sales') await refreshSla(tx, ticket.ticketId, new Date(), { queue });
   // Передача на вторую линию правилом: то же событие для AI-сотрудника, что у сотрудника (находка M6 независимой

@@ -98,7 +98,8 @@ test('вкладки идей на Tabs: список и страница цик
 });
 
 test('обращение сотрудника: блоки "Клиент", "Сроки", "Контекст", "Работа" парами InfoList, атрибуты для тестов на значениях', () => {
-  const source = read('src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx');
+  // Правая колонка вынесена из page.tsx в TicketSidebar.tsx (план HDT1, К10).
+  const source = read('src/app/[locale]/(agent)/agent/tickets/[number]/TicketSidebar.tsx');
   const block = (id: string, next: string) => source.slice(source.indexOf(`    ${id}: (`), source.indexOf(`    ${next}: (`));
   for (const [id, next] of [
     ['client', 'sla'],

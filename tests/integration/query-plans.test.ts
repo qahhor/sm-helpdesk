@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { listQueue, listTickets, queueCounts } from '@/modules/hdt/api';
+import { listQueue, listTickets, nextInQueue, queueCounts } from '@/modules/hdt/api';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
@@ -171,12 +171,87 @@ test('очередь "Все": следующая страница берётс�
   expect(plan, plan).not.toMatch(SEQ_SCAN);
 });
 
-test('негодный ключ листания отклоняется; у сортировки по сроку ключа нет, страницы идут номером', async () => {
+test('негодный ключ листания отклоняется; у сортировки по сроку ключ тоже есть (план HDT1, М4)', async () => {
   const l1 = staffCtx(f.l1);
   await expect(listQueue(l1, { queue: 'all', sort: 'updated', after: 'мусор' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(listQueue(l1, { queue: 'all', sort: 'sla', after: '+_00000000-0000-0000-0000-000000000000' })).rejects.toMatchObject({ code: 'invalid_input' });
   const bySla = await listQueue(l1, { queue: 'all', sort: 'sla' });
-  expect(bySla.nextCursor).toBeNull();
+  expect(bySla.nextCursor).toBeTruthy();
   expect(bySla.hasMore).toBe(true);
+});
+
+// Глубокая страница по сроку и по ожиданию клиента (план HDT1, М4): ключ листания становится границей индекса i33 или
+// i34, смещения нет, таблица не сортируется. Строки без значения (ожидание клиента у большинства пусто) добираются
+// вторым запросом по тому же индексу.
+test.each([
+  ['sla', 'hdt_tickets_i33'],
+  ['client_waiting', 'hdt_tickets_i34'],
+] as const)('глубокая страница очереди "Все" по сортировке %s идёт по ключу через %s', async (sort, index) => {
+  const l1 = staffCtx(f.l1);
+  let after: string | undefined;
+  for (let page = 0; page < 3; page++) after = (await listQueue(l1, { queue: 'all', sort, ...(after ? { after } : {}) })).nextCursor ?? undefined;
+  expect(after).toBeTruthy();
+  const { result, queries } = await captureQueries(() => listQueue(l1, { queue: 'all', sort, after }));
+  expect(result.items).toHaveLength(50);
+  const keyed = queries.filter((q) => /from "hdt_tickets"/.test(q.text) && /order by/i.test(q.text));
+  expect(keyed.length).toBeGreaterThan(0);
+  for (const q of keyed) {
+    expect(q.text).not.toMatch(/offset \$\d+/i);
+    const plan = await planOf(f.l1.actor, q);
+    expect(plan, plan).toContain(index);
+    expect(plan, plan).toMatch(/Index Cond/);
+    expect(plan, plan).not.toMatch(SEQ_SCAN);
+    // Строк с ожиданием клиента мало: после границы индекса планировщик может досортировать их сам (Bitmap и Sort по
+    // нескольким строкам). Таблица целиком при этом не читается, граница ключа стоит в Index Cond.
+    if (sort === 'sla') expect(plan, plan).not.toMatch(/Sort/);
+  }
+});
+
+test('следующее обращение по ключу: запросы без смещения и без полного просмотра (план HDT1, М4)', async () => {
+  const l1 = staffCtx(f.l1);
+  const list = await listQueue(l1, { queue: 'all', sort: 'sla', page: 20 });
+  const { result, queries } = await captureQueries(() => nextInQueue(l1, { queue: 'all', sort: 'sla', afterNumber: list.items[10]!.number }));
+  expect(result).toBe(list.items[11]!.number);
+  const plans = await plansFor(f.l1.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const q of queries.filter((x) => /from "hdt_tickets"/.test(x.text))) expect(q.text).not.toMatch(/offset \$\d+/i);
+  for (const plan of plans) {
+    expect(plan, plan).not.toMatch(SEQ_SCAN);
+    expect(plan, plan).not.toMatch(/Sort/);
+  }
+});
+
+test('выгрузка очереди "Все" пачками по ключу: пачки идут по индексу сортировки, без сортировки таблицы (план HDT1, М2)', async () => {
+  const { openQueueExport } = await import('@/modules/hdt/api');
+  const { result, queries } = await captureQueries(async () => {
+    const out = await openQueueExport(staffCtx(f.care), { queue: 'all', sort: 'updated' }, { batchSize: 500, maxRows: 1500 });
+    let rows = 0;
+    for await (const batch of out.batches()) rows += batch.length;
+    return { out, rows };
+  });
+  expect(result.out.truncated).toBe(true);
+  expect(result.rows).toBe(1500);
+  const batches = queries.filter((q) => /from "hdt_tickets"/.test(q.text) && /order by/i.test(q.text));
+  expect(batches).toHaveLength(3);
+  for (const q of batches) {
+    const plan = await planOf(f.care.actor, q);
+    expect(plan, plan).not.toMatch(SEQ_SCAN);
+    expect(plan, plan).not.toMatch(/Sort/);
+  }
+  // Подсчёт до первой строки файла останавливается на пределе + 1, а не считает всю таблицу.
+  const probe = queries.find((q) => /count\(\*\)/.test(q.text) && /"capped"/.test(q.text));
+  expect(probe, 'подсчёт с пределом не найден').toBeTruthy();
+  expect(await planOf(f.care.actor, probe!)).toMatch(/Limit/);
+});
+
+test('счётчики статусов при поиске считаются по найденным id: страница берёт строки по ключу обращения (план HDT1, М10)', async () => {
+  const l1 = staffCtx(f.l1);
+  const { result, queries } = await captureQueries(() => listQueue(l1, { queue: 'all', sort: 'updated', q: 'SUP-4242' }, { statusCounts: true }));
+  expect(result.items.map((item) => item.number)).toEqual([4242]);
+  expect(Object.values(result.statusCounts ?? {}).reduce((sum, n) => sum + n, 0)).toBe(1);
+  const plans = await plansFor(f.l1.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
 });
 
 test('ключ листания с негодной датой отклоняется как неверные данные, а не ошибкой базы (проверка волны 3)', async () => {

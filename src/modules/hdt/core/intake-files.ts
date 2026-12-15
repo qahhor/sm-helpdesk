@@ -3,6 +3,7 @@ import { and, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { getStorage } from '@/modules/hdc/api';
+import { HdtError } from '../error';
 import { attachments } from '../schema';
 import { quarantineKey } from '../util';
 
@@ -46,6 +47,7 @@ export async function attachStagedTx(tx: Tx, target: { ticketId: string; message
     .set({ ticketId: target.ticketId, messageId: target.messageId })
     .where(and(inArray(attachments.attachmentId, ids), isNull(attachments.ticketId)))
     .returning({ attachmentId: attachments.attachmentId });
-  if (attached.length !== ids.length) throw new Error('hdt: загрузка не найдена');
+  // Чужая или уже прикреплённая загрузка: отказ "не найдено" вместо ошибки 500 (HDT1, К8; решение 0554).
+  if (attached.length !== ids.length) throw new HdtError('not_found');
   return ids;
 }

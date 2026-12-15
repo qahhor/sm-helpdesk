@@ -417,7 +417,7 @@
         "find": "Search",
         "more": "Show more",
         "nothing": "Nothing found. Change the search conditions.",
-        "tooShort": "Enter at least 3 characters: one or two are not enough to search. A request number can be entered in full.",
+        "tooShort": "Enter at least 3 characters. A request number can be entered in full.",
         "limited": "Too many searches in a row. Wait a minute and try again. Search by request number is not limited.",
         "private": "Private",
         "filters": "Filters",
@@ -1286,7 +1286,7 @@
       "openPlaybooks": "First-line playbooks",
       "countersTitle": "What is waiting now",
       "dueTitle": "Closest to the deadline",
-      "dueEmpty": "No open requests in \"Mine\"."
+      "dueEmpty": "No open tickets in \"Mine\"."
     },
     "orgs": {
       "title": "Organizations",
@@ -1392,7 +1392,7 @@
       "settingsTitle": "Organization settings",
       "categoryLabel": "Client category",
       "categoryNone": "Not set",
-      "aiHint": "Turn off if the organization has declined AI handling of requests. The consent record is kept.",
+      "aiHint": "Turn off if the organization has declined AI handling of tickets. The consent record is kept.",
       "saveSettings": "Save settings",
       "ai": "AI handling",
       "aiOn": "on",
@@ -1400,7 +1400,7 @@
       "auditLink": "Organization audit log",
       "domains": {
         "title": "Email domains",
-        "intro": "An email from such a domain that passes DMARC becomes a request of this organization marked \"Sender not confirmed\".",
+        "intro": "An email from such a domain that passes DMARC becomes a ticket of this organization marked \"Sender not confirmed\".",
         "empty": "No domains.",
         "label": "Domain, for example company.uz",
         "add": "Add domain",
@@ -1420,7 +1420,7 @@
       "aiConsentOn": "Consent date",
       "aiConsentRef": "Basis",
       "aiConsentRefHint": "Letter or contract number, up to 200 characters.",
-      "aiEnableHint": "The AI assistant handles the organization's requests only after its written consent. Enter the date and the basis.",
+      "aiEnableHint": "The AI assistant handles the organization's tickets only after its written consent. Enter the date and the basis.",
       "aiEnable": "Turn on AI processing",
       "aiDisable": "Turn off AI processing",
       "pilot": {
@@ -1434,7 +1434,7 @@
         "title": "Contract and retention",
         "endsOn": "The contract ended on {date}.",
         "none": "No contract end date is set.",
-        "hint": "The retention period for requests is counted from this date: 3 years after the contract ends.",
+        "hint": "The retention period for tickets is counted from this date: 3 years after the contract ends.",
         "label": "Contract end date",
         "save": "Save date",
         "clear": "Clear date"
@@ -1442,7 +1442,7 @@
       "anonymize": {
         "button": "Anonymize",
         "confirmTitle": "Anonymize the account: {name}?",
-        "confirmText": "The name and email address are replaced with anonymized values, sign-in is closed, and channel links are removed. Request texts stay with the organization. This cannot be undone. If the person signs in through Smartup again, they appear as a new account.",
+        "confirmText": "The name and email address are replaced with anonymized values, sign-in is closed, and channel links are removed. Ticket texts stay with the organization. This cannot be undone. If the person signs in through Smartup again, they appear as a new account.",
         "confirm": "Anonymize the account"
       },
       "memberSearch": "Find a member",
@@ -1459,16 +1459,16 @@
       "phoneSaveOf": "Save the phone of {name}",
       "confirmRoleTitleAdmin": "Make {name} an organization administrator?",
       "confirmRoleTitleUser": "Remove organization administrator rights from {name}?",
-      "confirmRoleTextAdmin": "An organization administrator sees all its requests, including private ones, and invites and disables members.",
-      "confirmRoleTextUser": "The member will no longer see colleagues' private requests or manage the organization's members.",
+      "confirmRoleTextAdmin": "An organization administrator sees all its tickets, including private ones, and invites and disables members.",
+      "confirmRoleTextUser": "The member will no longer see colleagues' private tickets or manage the organization's members.",
       "confirmRoleAdmin": "Make administrator",
       "confirmRoleUser": "Remove rights",
       "chat": {
         "title": "Chat with support",
         "on": "on",
         "off": "off",
-        "enableHint": "Chat is off: the organization's clients create requests. Once it is on, \"Chat with support\" appears in the client area and the Smartup widget.",
-        "disableHint": "The organization's clients write to the chat from the client area and the Smartup widget. Once it is off, open chats become regular requests and clients reply in them.",
+        "enableHint": "Chat is off: the organization's clients create tickets. Once it is on, \"Chat with support\" appears in the client area and the Smartup widget.",
+        "disableHint": "The organization's clients write to the chat from the client area and the Smartup widget. Once it is off, open chats become regular tickets and clients reply in them.",
         "enable": "Turn chat on",
         "disable": "Turn chat off"
       },
@@ -1502,7 +1502,7 @@
       },
       "health": {
         "title": "Client over {days} days",
-        "summary": "Requests {created}, urgent {urgent}, low ratings {low}, reopened {reopened}",
+        "summary": "Tickets {created}, urgent {urgent}, low ratings {low}, reopened {reopened}",
         "ok": "No signs that attention is needed"
       },
       "billing": {
@@ -1624,11 +1624,11 @@
         },
         "webhooks": {
           "title": "Webhooks",
-          "text": "Addresses the portal notifies about request events: signing secret, test delivery, delivery log."
+          "text": "Addresses the portal notifies about ticket events: signing secret, test delivery, delivery log."
         },
         "macros": {
           "title": "Macros",
-          "text": "Several actions on a request in one click: reply template, status, tag, assignee."
+          "text": "Several actions on a ticket in one click: reply template, status, tag, assignee."
         },
         "knowledge": {
           "title": "Solutions",
@@ -2170,22 +2170,22 @@
             "rated": "Rating given",
             "rated_by_link": "Rating given through the email link",
             "bound": "Email linked to an organization",
-            "author_moved": "Request author changed on guest hand-over",
+            "author_moved": "Ticket author changed on guest hand-over",
             "viewed_by_staff": "Ticket opened by staff",
             "tag_added": "Tag added to a ticket",
             "tag_removed": "Tag removed from a ticket",
             "csat_reviewed": "Rating review note written",
-            "ai_handoff": "The AI assistant handed the request to staff",
+            "ai_handoff": "The AI assistant handed the ticket to staff",
             "ai_feedback": "The client answered the AI assistant's message",
             "triage_accepted": "AI triage suggestion accepted",
             "ai_answer_flagged": "AI assistant answer marked as wrong",
             "ai_answer_reviewed": "AI answer review result recorded",
-            "problem_linked": "Request linked to a known problem",
-            "problem_unlinked": "Request unlinked from a known problem",
+            "problem_linked": "Ticket linked to a known problem",
+            "problem_unlinked": "Ticket unlinked from a known problem",
             "knowledge_marked": "Marked: answer was already in the knowledge base",
             "knowledge_unmarked": "Mark \"answer was already in the knowledge base\" removed",
-            "call_added": "Call linked to a request",
-            "close_requested": "The client asked to close the request",
+            "call_added": "Call linked to a ticket",
+            "close_requested": "The client asked to close the ticket",
             "free_answer_marked": "Assistant free answer marked"
           },
           "attachment": {
@@ -2213,7 +2213,7 @@
           },
           "guest": {
             "merge_recorded": "Email sender proved the address",
-            "merged": "Guest requests handed over to the user"
+            "merged": "Guest tickets handed over to the user"
           },
           "settings": {
             "changed": "Setting changed",
@@ -2241,7 +2241,7 @@
             "restored": "Automation rule restored to default",
             "applied": "Automation rule fired",
             "disabled_loop": "Automation rule turned off by loop protection",
-            "paused_loop": "Automation rule paused on a request by loop protection",
+            "paused_loop": "Automation rule paused on a ticket by loop protection",
             "dry_run": "Automation rule dry run"
           },
           "webhook": {
@@ -2257,7 +2257,7 @@
             "updated": "Macro changed",
             "moved": "Macro order changed",
             "deleted": "Macro deleted",
-            "run": "Macro run on a request"
+            "run": "Macro run on a ticket"
           },
           "devtask": {
             "linked": "Ticket handed over to development",
@@ -2277,7 +2277,7 @@
             "version_restored": "Earlier solution version restored",
             "text_read": "Marked: AI solution text read",
             "file_infected": "Antivirus found an infected solution image",
-            "created_from_ticket": "Solution created from a request",
+            "created_from_ticket": "Solution created from a ticket",
             "signature_bound": "Solution linked to an error signature",
             "signature_unbound": "Solution unlinked from an error signature",
             "untrusted_confirmed": "Untrusted text findings marked as checked",
@@ -2325,7 +2325,7 @@
             "signature_removed": "Signature removed from problem",
             "translation_saved": "Problem public text saved",
             "draft_accepted": "Known problem draft accepted",
-            "proposals_linked": "Proposed requests linked to the known problem",
+            "proposals_linked": "Proposed tickets linked to the known problem",
             "draft_rejected": "Known problem draft rejected",
             "broadcast_confirmed": "Known problem broadcast confirmed",
             "broadcast_partial": "Known problem broadcast partially delivered",
@@ -2362,8 +2362,8 @@
             "entry_rejected": "Error catalog entry rejected",
             "module_approved": "Module note applied to the module list",
             "module_rejected": "Module note rejected",
-            "analysis_requested": "Code analysis of a request asked for",
-            "analysis_timed_out": "Code analysis of a request not done in time",
+            "analysis_requested": "Code analysis of a ticket asked for",
+            "analysis_timed_out": "Code analysis of a ticket not done in time",
             "analysis_done": "AI staff answered a code analysis request"
           },
           "retention": {
@@ -2427,8 +2427,8 @@
             "ocr_blurred": "Screenshot replaced with a blurred copy",
             "comment_published": "Client comment on an article published",
             "comment_rejected": "Client comment on an article declined",
-            "regulation_bound": "Regulation bound to a module and request type",
-            "flagged_from_ticket": "Article flagged from a request: needs a fix",
+            "regulation_bound": "Regulation bound to a module and ticket type",
+            "flagged_from_ticket": "Article flagged from a ticket: needs a fix",
             "glossary_term_saved": "Article glossary term saved",
             "glossary_term_deleted": "Article glossary term deleted",
             "glossary_imported": "Glossary imported from glossary.csv",
@@ -2472,11 +2472,11 @@
           "whatsapp": {
             "linked": "WhatsApp linked",
             "unlinked": "WhatsApp unlinked",
-            "guest_linked": "WhatsApp guest requests moved to the user"
+            "guest_linked": "WhatsApp guest tickets moved to the user"
           },
           "call": {
             "not_client": "Call marked \"not a client\"",
-            "originated": "Call to the client from a request",
+            "originated": "Call to the client from a ticket",
             "recording_listened": "Call recording listened to",
             "transcript_requested": "Transcript requested",
             "transcript_read": "Transcript text opened",
@@ -2619,7 +2619,7 @@
         },
         "sales": {
           "title": "Sales first response",
-          "intro": "How many working minutes sales have for the first response to a request in the sales line. Live chat and callbacks keep their own deadlines.",
+          "intro": "How many working minutes sales have for the first response to a ticket in the sales line. Live chat and callbacks keep their own deadlines.",
           "field": "Minutes, 1 to 480",
           "hint": "Default: {minutes} min.",
           "save": "Save sales deadline"
@@ -2675,8 +2675,8 @@
           "title": "Reminder and auto-close periods",
           "intro": "In working days, from 1 to 30.",
           "waitingReminderDays": "Remind the client about our question after",
-          "autocloseResolvedDays": "Close a resolved request without confirmation after",
-          "autocloseWaitingDays": "Close a request waiting for the client after",
+          "autocloseResolvedDays": "Close a resolved ticket without confirmation after",
+          "autocloseWaitingDays": "Close a ticket waiting for the client after",
           "updateIntervalDays": "Update the client on \"In development\" at least every",
           "default": "Default {days}",
           "save": "Save reminder deadlines"
@@ -2684,7 +2684,7 @@
         "pastYears": "Past years",
         "waitGame": {
           "title": "Mini game in chat",
-          "intro": "While a client waits for a reply in live chat, they can be offered the \"Pack the order\" puzzle. The game sends nothing and does not change the request.",
+          "intro": "While a client waits for a reply in live chat, they can be offered the \"Pack the order\" puzzle. The game sends nothing and does not change the ticket.",
           "enabled": "Offer the game to clients",
           "seconds": "Offer after this many seconds without a reply",
           "secondsHint": "From {min} to {max} seconds. Default {value}.",
@@ -2754,7 +2754,7 @@
         "title": "Notifications and email",
         "support": {
           "title": "Support addresses",
-          "intro": "An email to any of these addresses becomes a request. Clients see the marked address in the portal footer and in emails.",
+          "intro": "An email to any of these addresses becomes a ticket. Clients see the marked address in the portal footer and in emails.",
           "shown": "Show to clients",
           "remove": "Remove",
           "add": "New support address",
@@ -2791,7 +2791,7 @@
         },
         "blocked": {
           "title": "Rejected as spam",
-          "intro": "Emails from these addresses are stored without a request and without a reply.",
+          "intro": "Emails from these addresses are stored without a ticket and without a reply.",
           "empty": "The list is empty.",
           "remove": "Remove from spam",
           "since": "since {time}"
@@ -2834,7 +2834,7 @@
             "time": "Time",
             "template": "Template",
             "recipient": "Recipient",
-            "ticket": "Request",
+            "ticket": "Ticket",
             "status": "Status",
             "attempts": "Attempts",
             "reason": "Reason",
@@ -2991,7 +2991,7 @@
           "not_builtin": "Only a built-in rule has a default to restore."
         },
         "reauth": "Sign in again",
-        "loopNote": "Loop protection turned this rule off: within an hour it fired more than 10 times on one request in three organizations. Check the conditions and actions and turn the rule on again.",
+        "loopNote": "Loop protection turned this rule off: within an hour it fired more than 10 times on one ticket in three organizations. Check the conditions and actions and turn the rule on again.",
         "invalidNote": "The conditions or actions of this rule are out of date, so it does not apply. Set them again and save.",
         "events": {
           "ticket_created": "Ticket created",
@@ -3159,7 +3159,7 @@
           "merged": "the ticket is merged into another one",
           "no_candidates": "no staff in the queue",
           "tag_missing": "the tag is deleted",
-          "too_many_tags": "the request already has 20 tags",
+          "too_many_tags": "the ticket already has 20 tags",
           "template_disabled": "the template is off",
           "template_missing": "the template is missing or has no text",
           "transition_refused": "this transition is not allowed",
@@ -3170,7 +3170,7 @@
           "endpoint_missing": "webhook address deleted",
           "endpoint_disabled": "webhook address is off",
           "forbidden": "no rights for this action",
-          "changed": "the request was changed while the macro ran",
+          "changed": "the ticket was changed while the macro ran",
           "draft_is_note": "the template was not inserted: you are writing an internal note in the reply field. Save or clear it and run the macro again",
           "not_found": "not found",
           "invalid_input": "value not accepted",
@@ -3201,7 +3201,7 @@
           "no_match": "Conditions did not match",
           "partial": "Partly done",
           "failed": "Not done",
-          "skipped_loop": "Skipped: loop protection paused the rule on this request"
+          "skipped_loop": "Skipped: loop protection paused the rule on this ticket"
         },
         "delete": {
           "open": "Delete rule",
@@ -3237,26 +3237,26 @@
           "items": {
             "reminder": {
               "name": "Reminder to the client",
-              "text": "The request waits for the client: after {days} the client gets a reminder about our question."
+              "text": "The ticket waits for the client: after {days} the client gets a reminder about our question."
             },
             "autocloseResolved": {
-              "name": "Auto-close of a resolved request",
-              "text": "A resolved request without the client confirmation is closed after {days}."
+              "name": "Auto-close of a resolved ticket",
+              "text": "A resolved ticket without the client confirmation is closed after {days}."
             },
             "autocloseWaiting": {
-              "name": "Auto-close of a request waiting for the client",
-              "text": "A request waiting for the client is closed after {days} without a message from the client."
+              "name": "Auto-close of a ticket waiting for the client",
+              "text": "A ticket waiting for the client is closed after {days} without a message from the client."
             },
             "slaSoon": {
               "name": "Highlight before the deadline",
-              "text": "A request is highlighted in the queue when less than {percent}% of its working time is left before the response or resolution deadline."
+              "text": "A ticket is highlighted in the queue when less than {percent}% of its working time is left before the response or resolution deadline."
             }
           }
         }
       },
       "webhooks": {
         "title": "Webhooks",
-        "intro": "The portal sends a POST request to an address from this list when an event happens to a request or when an automation rule calls the webhook. The body carries the number, status, priority, type, queue, module and tags of the request. It has no subject, description or messages.",
+        "intro": "The portal sends a POST request to an address from this list when an event happens to a ticket or when an automation rule calls the webhook. The body carries the number, status, priority, type, queue, module and tags of the ticket. It has no subject, description or messages.",
         "newWebhook": "New address",
         "emptyTitle": "No addresses yet",
         "emptyText": "Add a receiver address. The portal shows the signing secret once, right after creation.",
@@ -3310,7 +3310,7 @@
         },
         "test": {
           "title": "Test delivery",
-          "text": "The portal sends the test event with a sample body. It carries no request data. The result appears in the delivery log.",
+          "text": "The portal sends the test event with a sample body. It carries no ticket data. The result appears in the delivery log.",
           "send": "Send test request"
         },
         "delete": {
@@ -3327,7 +3327,7 @@
           "empty": "No deliveries yet.",
           "columns": {
             "event": "Event",
-            "ticket": "Request",
+            "ticket": "Ticket",
             "status": "Result",
             "attempts": "Attempts",
             "error": "Reason",
@@ -3375,7 +3375,7 @@
       },
       "macros": {
         "title": "Macros",
-        "intro": "A macro performs several actions on a request in one click. A staff member runs it on the request page, and the macro acts with the rights of that staff member: an action they may not do is not performed. Clients never see macros.",
+        "intro": "A macro performs several actions on a ticket in one click. A staff member runs it on the ticket page, and the macro acts with the rights of that staff member: an action they may not do is not performed. Clients never see macros.",
         "newMacro": "New macro",
         "emptyTitle": "No macros yet",
         "emptyText": "Create the first macro, for example \"Ask for version and screenshot\": insert a template and set \"Waiting for client\".",
@@ -3407,7 +3407,7 @@
         "editor": {
           "newTitle": "New macro",
           "name": "Macro name",
-          "nameHint": "Staff see it in the \"Macros\" menu and in the request history.",
+          "nameHint": "Staff see it in the \"Macros\" menu and in the ticket history.",
           "actionsTitle": "Actions",
           "actionsHint": "One to ten actions, performed in order. A macro does not send the template: the text goes into the reply field, the staff member reads it and sends it.",
           "enabled": "Macro is on"
@@ -3415,7 +3415,7 @@
         "delete": {
           "open": "Delete macro",
           "title": "Delete macro \"{name}\"?",
-          "text": "The macro will disappear from the menu on the request page. Records of past runs stay in the request history.",
+          "text": "The macro will disappear from the menu on the ticket page. Records of past runs stay in the ticket history.",
           "confirm": "Delete",
           "cancel": "Cancel",
           "close": "Close"
@@ -3468,7 +3468,7 @@
         },
         "aiAuthoring": {
           "title": "Articles with Claude",
-          "intro": "Quality checks and article drafts with Claude. The model receives the article text without link addresses and images, and for a draft from requests the public conversation of organizations with AI processing enabled. A person always publishes.",
+          "intro": "Quality checks and article drafts with Claude. The model receives the article text without link addresses and images, and for a draft from tickets the public conversation of organizations with AI processing enabled. A person always publishes.",
           "label": "Turn on quality checks and drafts with Claude",
           "save": "Save setting",
           "saved": "Articles with Claude setting saved."
@@ -3523,7 +3523,7 @@
       },
       "ai": {
         "title": "AI assistant",
-        "intro": "Tez answers new requests first, using published solutions. Changes are written to the audit log.",
+        "intro": "Tez answers new tickets first, using published solutions. Changes are written to the audit log.",
         "reauth": "Sign in again",
         "save": "Save",
         "done": {
@@ -3560,7 +3560,7 @@
         "general": {
           "title": "Assistant",
           "enabled": "Assistant answers first",
-          "enabledHint": "Off: new requests go straight to staff. Organisations with AI processing off never get the assistant.",
+          "enabledHint": "Off: new tickets go straight to staff. Organisations with AI processing off never get the assistant.",
           "triageEnabled": "Triage suggestions: module, type, title",
           "minScore": "Confidence threshold",
           "minScoreHint": "A solution below the threshold is not used in an answer.",
@@ -3574,13 +3574,13 @@
           "newOrgDefault": "AI processing for new organizations right away",
           "newOrgDefaultHint": "Off: an organization that signs in through Smartup for the first time works without AI until Customer Care records its written consent.",
           "freeMode": "Answers in own words",
-          "freeModeHint": "In Shadow mode Tez writes an answer in its own words from articles, but the client does not see it. Staff see the answer in the request and mark whether it is right.",
+          "freeModeHint": "In Shadow mode Tez writes an answer in its own words from articles, but the client does not see it. Staff see the answer in the ticket and mark whether it is right.",
           "freeModes": {
             "off": "Off",
             "shadow": "Shadow: staff only"
           },
           "readActions": "Read actions in shadow",
-          "readActionsHint": "In shadow mode Tez can look up a request status by number, the client's open requests, known issues and support hours. It reads as the client and changes nothing; the client does not see the result."
+          "readActionsHint": "In shadow mode Tez can look up a ticket status by number, the client's open tickets, known issues and support hours. It reads as the client and changes nothing; the client does not see the result."
         },
         "fields": {
           "module": "Module",
@@ -3622,7 +3622,7 @@
         },
         "topics": {
           "title": "Mandatory topics",
-          "intro": "A request with these words goes straight to staff. One word or phrase per line. Uzbek in Latin or Cyrillic script: both are found.",
+          "intro": "A ticket with these words goes straight to staff. One word or phrase per line. Uzbek in Latin or Cyrillic script: both are found.",
           "save": "Save topics",
           "langs": {
             "ru": "Russian",
@@ -3651,7 +3651,7 @@
         },
         "candidates": {
           "title": "Solution candidates",
-          "intro": "AI prepares solution drafts from closed requests without a solution. Only staff see the draft; clients do not see it until a staff member publishes the solution.",
+          "intro": "AI prepares solution drafts from closed tickets without a solution. Only staff see the draft; clients do not see it until a staff member publishes the solution.",
           "enabled": "Prepare candidates",
           "dailyLimit": "Model calls per day",
           "published": "Similarity to a published solution, %",
@@ -3661,7 +3661,7 @@
         },
         "spikes": {
           "title": "Signature spike",
-          "intro": "The portal marks a spike when one error signature arrives in requests of several organizations within a short time. Staff see spikes on the known problems page, and the AI staff receives them.",
+          "intro": "The portal marks a spike when one error signature arrives in tickets of several organizations within a short time. Staff see spikes on the known problems page, and the AI staff receives them.",
           "orgCount": "At least organizations",
           "windowMinutes": "Within minutes",
           "save": "Save spike settings"
@@ -3680,7 +3680,7 @@
         },
         "replyLimits": {
           "title": "How many times Tez answers in a channel",
-          "intro": "The limit of AI assistant answers per request by the channel where the client wrote last. After it the request goes to a support agent. From 1 to 3.",
+          "intro": "The limit of AI assistant answers per ticket by the channel where the client wrote last. After it the ticket goes to a support agent. From 1 to 3.",
           "portal": "Portal, widget and email",
           "telegram": "Telegram",
           "whatsapp": "WhatsApp",
@@ -3766,10 +3766,10 @@
           "open": "Open the token"
         },
         "tools": {
-          "search_tickets": "Search requests by filters and subject",
-          "get_ticket": "A request with its messages, without contacts",
-          "similar_tickets": "Similar requests",
-          "sla_risk_tickets": "Requests at risk of missing a deadline",
+          "search_tickets": "Search tickets by filters and subject",
+          "get_ticket": "A ticket with its messages, without contacts",
+          "similar_tickets": "Similar tickets",
+          "sla_risk_tickets": "Tickets at risk of missing a deadline",
           "unsolved_signatures": "Frequent errors without a solution",
           "signature_spikes": "Error spikes",
           "search_solutions": "Search solutions",
@@ -3784,13 +3784,13 @@
           "create_report": "Digest in the «Digests» section",
           "code_catalog_upsert": "Code scan report into the error catalog",
           "search_code_catalog": "Saved conclusions from the code",
-          "list_kb_gaps": "Knowledge gaps without request examples",
+          "list_kb_gaps": "Knowledge gaps without ticket examples",
           "draft_article": "Article draft: solution, instruction, FAQ",
-          "submit_code_analysis": "Code analysis note for a request"
+          "submit_code_analysis": "Code analysis note for a ticket"
         },
         "eventParent": {
           "title": "Token for events",
-          "on": "The portal issues single-request tokens from this token when it sends the agent an event about a request.",
+          "on": "The portal issues single-request tokens from this token when it sends the agent an event about a ticket.",
           "off": "The portal issues single-request tokens in events only from the token chosen for events. There is one such token.",
           "set": "Choose for events",
           "clear": "Remove the mark",
@@ -3838,7 +3838,7 @@
         },
         "teamChat": {
           "title": "Team chat",
-          "text": "The portal sends a short message about an agent digest here: numbers, request numbers and links. The agent's text never goes to the chat. This is not the on-call chat.",
+          "text": "The portal sends a short message about an agent digest here: numbers, ticket numbers and links. The agent's text never goes to the chat. This is not the on-call chat.",
           "label": "Telegram chat ID",
           "hint": "For example, -1001234567890. Empty field: no messages, digests stay in the «Digests» section.",
           "save": "Save chat"
@@ -3846,7 +3846,7 @@
       },
       "channels": {
         "title": "Channels",
-        "intro": "Channels customers use to contact support. A disabled channel creates no requests and replies with a link to the portal. WhatsApp and chat appear here once connected.",
+        "intro": "Channels customers use to contact support. A disabled channel creates no tickets and replies with a link to the portal. WhatsApp and chat appear here once connected.",
         "tabs": {
           "label": "Channel types",
           "accounts": "All channels",
@@ -3931,7 +3931,7 @@
         },
         "telegram": {
           "title": "Telegram: customer bot",
-          "text": "Customers write to the bot, the bot creates requests and delivers replies. The bot token and the webhook secret are set in the server settings. Connecting sets the webhook to the portal address and the bot command menu.",
+          "text": "Customers write to the bot, the bot creates tickets and delivers replies. The bot token and the webhook secret are set in the server settings. Connecting sets the webhook to the portal address and the bot command menu.",
           "connect": "Connect Telegram",
           "reconnect": "Reconnect",
           "reconnectHint": "Reconnecting issues a new webhook address and sets the command menu again. Needed after the portal address changes.",
@@ -3972,7 +3972,7 @@
         },
         "groups": {
           "title": "Telegram: groups",
-          "intro": "Project groups the bot is added to. In a linked group, the organization's requests are created with the /ticket command or a bot mention. Support staff and the administrator link groups.",
+          "intro": "Project groups the bot is added to. In a linked group, the organization's tickets are created with the /ticket command or a bot mention. Support staff and the administrator link groups.",
           "empty": "The bot is not in any group yet. Add the bot to a project group, then send /connect there.",
           "columns": {
             "group": "Group",
@@ -3985,7 +3985,7 @@
           "unbound": "not linked",
           "removed": "bot removed from the group",
           "botAdmin": "the bot has admin rights: remove them",
-          "tickets": "{count, plural, one {# request} other {# requests}}",
+          "tickets": "{count, plural, one {# ticket} other {# tickets}}",
           "languages": {
             "ru": "Russian",
             "uz": "Uzbek",
@@ -4007,7 +4007,7 @@
           "inn": "Tax ID {inn}",
           "bindHere": "Link here",
           "bindTo": "Link the group to the organization {org}",
-          "summary": "{linked} of {total} linked, {count, plural, one {# request} other {# requests}} in 30 days",
+          "summary": "{linked} of {total} linked, {count, plural, one {# ticket} other {# tickets}} in 30 days",
           "pickGone": "This group is already linked or the bot was removed from it.",
           "firstTen": "The first 10 are shown, refine the search.",
           "done": {
@@ -4023,12 +4023,12 @@
           }
         },
         "confirmDisableTitle": "Turn off channel {name}?",
-        "confirmDisableText": "New messages from this channel will stop becoming requests. You can turn the channel on again.",
+        "confirmDisableText": "New messages from this channel will stop becoming tickets. You can turn the channel on again.",
         "confirmDisable": "Turn off",
         "cancel": "Cancel",
         "site": {
           "title": "Website chat",
-          "text": "Chat and help for company websites, without signing in. For each chat, set the site addresses and add the one-line code to the site. Visitor requests go to \"Unidentified\" and to the queue from the chat profile.",
+          "text": "Chat and help for company websites, without signing in. For each chat, set the site addresses and add the one-line code to the site. Visitor tickets go to \"Unidentified\" and to the queue from the chat profile.",
           "connect": "Connect website chat",
           "connected": "Website chat is connected. Turn it on or off in the channel list below.",
           "defaultName": "Smartup site",
@@ -4098,14 +4098,14 @@
         },
         "telephony": {
           "title": "Telephony",
-          "text": "OnlinePBX: calls to support come into the portal. The staff member whose extension rings sees a call card; a missed call creates a request with a callback deadline or is added to the client's open request. The portal does not store call recordings.",
-          "noKey": "The PBX API key (ONLINEPBX_API_KEY) is not set on the server: calls from requests are off, events are accepted only from PBX addresses.",
+          "text": "OnlinePBX: calls to support come into the portal. The staff member whose extension rings sees a call card; a missed call creates a ticket with a callback deadline or is added to the client's open ticket. The portal does not store call recordings.",
+          "noKey": "The PBX API key (ONLINEPBX_API_KEY) is not set on the server: calls from tickets are off, events are accepted only from PBX addresses.",
           "noCheck": "No PBX addresses and no API key: the portal cannot check calls and does not accept them. Enter the addresses OnlinePBX sends events from.",
           "connected": "PBX \"{name}\" is connected, domain {domain}.",
           "allowedIps": "PBX addresses",
           "allowedIpsHint": "IPv4 or IPv6 addresses separated by commas that OnlinePBX sends events from. Empty: the address is not checked (then the API key checks calls).",
-          "originate": "Call the client from a request",
-          "originateHint": "The \"Call the client\" button in a request for staff with an extension.",
+          "originate": "Call the client from a ticket",
+          "originateHint": "The \"Call the client\" button in a ticket for staff with an extension.",
           "originateUnavailable": "Calls from the portal are not yet verified with the OnlinePBX API: the button does not show even if the box is checked.",
           "save": "Save",
           "connect": {
@@ -4169,17 +4169,17 @@
         "makePrimaryOf": "Make primary: {name}",
         "profile": {
           "title": "Channel profile: {name}",
-          "text": "The profile sets which queue new requests from the channel go to, whether AI answers, and which greeting the customer sees. Deadlines and rights are the same for all channels.",
+          "text": "The profile sets which queue new tickets from the channel go to, whether AI answers, and which greeting the customer sees. Deadlines and rights are the same for all channels.",
           "purpose": "Purpose",
           "purposes": {
             "support": "Support",
             "sales": "Sales",
             "partners": "Partners"
           },
-          "queue": "Queue for new requests",
-          "queueHint": "Choosing the \"Sales\" purpose sends new requests to the Sales queue and turns AI off. You can change both afterwards.",
+          "queue": "Queue for new tickets",
+          "queueHint": "Choosing the \"Sales\" purpose sends new tickets to the Sales queue and turns AI off. You can change both afterwards.",
           "ai": "AI answers",
-          "aiHint": "When off, a messenger request waits for an agent right away, and the website chat bot only suggests help articles.",
+          "aiHint": "When off, a messenger ticket waits for an agent right away, and the website chat bot only suggests help articles.",
           "save": "Save profile",
           "edit": "Profile",
           "editOf": "Profile of channel {name}",
@@ -4313,7 +4313,7 @@
       "emptyText": "There are no tickets in this queue right now.",
       "noResultsTitle": "Nothing found",
       "emptySearch": "Nothing matches this search. Check the number or the text.",
-      "searchTooShort": "Enter at least 3 characters: one or two are not enough to search. A ticket number can be entered in full.",
+      "searchTooShort": "Enter at least 3 characters. A ticket number can be entered in full.",
       "columns": {
         "number": "No.",
         "title": "Subject",
@@ -4398,7 +4398,7 @@
         "select": "Select {number}",
         "selectColumn": "Select",
         "problem": "Problem number",
-        "selected": "Requests selected: {count} of {total}",
+        "selected": "Tickets selected: {count} of {total}",
         "selectPage": "Select all on the page",
         "selectAllButton": "Select all",
         "clearButton": "Clear selection",
@@ -4425,7 +4425,7 @@
       },
       "unidentified": {
         "title": "Unidentified",
-        "intro": "Emails from addresses the portal does not recognize. Link an email to a client organization, and the sender gets an invitation. Until then the sender received only the request number.",
+        "intro": "Emails from addresses the portal does not recognize. Link an email to a client organization, and the sender gets an invitation. Until then the sender received only the ticket number.",
         "listLabel": "Emails without an organization",
         "emptyTitle": "No unidentified emails",
         "emptyText": "Emails from addresses that do not belong to portal clients appear here.",
@@ -4433,7 +4433,7 @@
         "name": "Name in the email: {name}",
         "received": "Received: {time}",
         "choose": "Choose an email in the list to link it.",
-        "onlyNumber": "Until linking, the sender received only the request number.",
+        "onlyNumber": "Until linking, the sender received only the ticket number.",
         "hint": "The address domain belongs to {name}.",
         "bindHint": "Link to {name}",
         "orgSearch": "Organization: name or tax ID",
@@ -4444,14 +4444,14 @@
         "notClient": "Not a client",
         "spam": "Spam",
         "readOnly": "Your role allows viewing the list only.",
-        "open": "Open the request",
+        "open": "Open the ticket",
         "done": {
           "bound": "The email is linked, and the sender got an invitation.",
-          "boundNoInvite": "The email is linked, but the invitation was not sent. Retry it with \"Invite the sender\" in the request.",
-          "notClient": "The request is closed without an email to the sender.",
-          "spam": "The request is closed and the address is marked as spam: its next emails will not become requests.",
-          "boundVisitor": "The request is linked to the organization. The visitor chat has ended, contact by phone.",
-          "spamVisitor": "The request is closed as spam. New chats from the visitor address are blocked for 30 days."
+          "boundNoInvite": "The email is linked, but the invitation was not sent. Retry it with \"Invite the sender\" in the ticket.",
+          "notClient": "The ticket is closed without an email to the sender.",
+          "spam": "The ticket is closed and the address is marked as spam: its next emails will not become tickets.",
+          "boundVisitor": "The ticket is linked to the organization. The visitor chat has ended, contact by phone.",
+          "spamVisitor": "The ticket is closed as spam. New chats from the visitor address are blocked for 30 days."
         },
         "errors": {
           "forbidden": "Your role does not allow this action.",
@@ -4479,7 +4479,7 @@
         "fresh": "There are new tickets.",
         "refresh": "Refresh the list"
       },
-      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests.",
+      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all tickets.",
       "filters": {
         "label": "Queue filters",
         "priority": "Priority",
@@ -4712,7 +4712,8 @@
           "duplicate": "Duplicate",
           "by_design": "By design",
           "fixed_in_version": "Fixed in version",
-          "withdrawn": "Withdrawn by the client"
+          "withdrawn": "Withdrawn by the client",
+          "no_response": "No reply from client"
         },
         "done": {
           "taken": "The ticket is yours",
@@ -4738,13 +4739,13 @@
           "flagged": "The answer is marked as wrong.",
           "translating": "The translation is being prepared.",
           "summarizing": "The summary is being prepared.",
-          "problem_linked": "The request is linked to the known problem",
-          "problem_unlinked": "The request is unlinked from the known problem",
+          "problem_linked": "The ticket is linked to the known problem",
+          "problem_unlinked": "The ticket is unlinked from the known problem",
           "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
-          "closed_on_request": "The request is closed at the client request.",
+          "closed_on_request": "The ticket is closed at the client request.",
           "freeMarked": "Mark saved.",
-          "toSales": "Request transferred to sales",
-          "fromSales": "Request transferred to support",
+          "toSales": "Ticket transferred to sales",
+          "fromSales": "Ticket transferred to support",
           "sent_resolved": "Reply sent, ticket resolved"
         },
         "errors": {
@@ -4760,20 +4761,20 @@
           "other": "That did not work. Try again.",
           "merge_refused": "Cannot merge: it is the same ticket or a ticket of another organization.",
           "merged": "The ticket is already merged.",
-          "too_many_tags": "This request already has 20 tags. Remove one to add another.",
+          "too_many_tags": "This ticket already has 20 tags. Remove one to add another.",
           "invalid_url": "Check the task link: the address must start with https://",
           "already_linked": "The ticket already has a development task.",
           "task_closed": "The task with this number is already closed. Enter another task.",
           "not_manual": "The status of this task comes from the task manager: it cannot be changed by hand.",
           "task_not_found": "There is no task with this number in the task manager.",
           "tracker_unavailable": "The task manager did not respond. The ticket was not changed: try again later.",
-          "solution_not_resolved": "A solution is created only from a resolved or closed request.",
+          "solution_not_resolved": "A solution is created only from a resolved or closed ticket.",
           "solution_forbidden": "Solutions are created by the first and second line, Customer Care and admins.",
-          "solution_not_found": "Request not found.",
+          "solution_not_found": "Ticket not found.",
           "solution_invalid_input": "Could not create the solution. Try again.",
           "code_not_found": "The catalog entry was not found or is not approved yet.",
           "code_forbidden": "This code knowledge action is not available to you.",
-          "code_ai_disabled": "The organization opted out of AI processing: the request is not passed to the AI staff member.",
+          "code_ai_disabled": "The organization opted out of AI processing: the ticket is not passed to the AI staff member.",
           "code_invalid_input": "That did not work: reload the page and try again."
         },
         "publishSolution": "Publish as a solution",
@@ -4808,6 +4809,7 @@
         "send": "Send",
         "saveNote": "Save note",
         "draftSaved": "Draft saved",
+        "draftFailed": "Draft not saved",
         "errors": {
           "invalid_input": "Write the text: 1 to 20,000 characters.",
           "forbidden": "Your role does not allow replying.",
@@ -4846,7 +4848,7 @@
           "thread_blocked": "client is unreachable in this channel",
           "thread_closed": "conversation is closed",
           "window_closed": "the WhatsApp 24-hour window is closed",
-          "ticket_private": "the request is private and is not posted to the group",
+          "ticket_private": "the ticket is private and is not posted to the group",
           "spend_limit": "monthly WhatsApp spend limit reached, the reply goes by email"
         },
         "window": {
@@ -4930,12 +4932,12 @@
         "into": "Main ticket number",
         "submit": "Merge"
       },
-      "emailReview": "Email under review: it came from {address}, and this address is not confirmed as the client address. Nothing was shown or sent to the client. If the email is from the client, reply in the request.",
-      "emailHeld": "More than {limit} emails from unconfirmed addresses arrived for this request within an hour. The rest are held back and were not added here. If you expect an email from the client, ask them to write from an address confirmed in the portal.",
+      "emailReview": "Email under review: it came from {address}, and this address is not confirmed as the client address. Nothing was shown or sent to the client. If the email is from the client, reply in the ticket.",
+      "emailHeld": "More than {limit} emails from unconfirmed addresses arrived for this ticket within an hour. The rest are held back and were not added here. If you expect an email from the client, ask them to write from an address confirmed in the portal.",
       "linkRemoved": "[link removed: {host}]",
       "linkRemovedNoHost": "[link removed]",
       "senderUnconfirmed": "Sender not confirmed",
-      "senderUnconfirmedHint": "The email came from an organization address, but the person is not a portal member yet. Only staff see this request.",
+      "senderUnconfirmedHint": "The email came from an organization address, but the person is not a portal member yet. Only staff see this ticket.",
       "inviteSender": "Invite the sender",
       "undelivered": "Email not delivered",
       "tags": {
@@ -4956,9 +4958,9 @@
         "result": "Macro \"{name}\" done",
         "done": "Done: {actions}.",
         "template": "The template text is in the reply field. Check it and send.",
-        "templateFallback": "The template text is in the reply field. There is no translation into the request language: the Russian text was inserted. Check it and send.",
+        "templateFallback": "The template text is in the reply field. There is no translation into the ticket language: the Russian text was inserted. Check it and send.",
         "errors": {
-          "forbidden": "Macros are run by staff who handle requests.",
+          "forbidden": "Macros are run by staff who handle tickets.",
           "not_found": "Macro not found or turned off. Reload the page.",
           "invalid_input": "The macro did not start. Reload the page and try again.",
           "other": "The macro was not performed. Try again later."
@@ -5004,7 +5006,7 @@
       "solution": {
         "title": "Solution",
         "open": "Solution {number}",
-        "hint": "A solution draft from this request's conversation: AI removes client data, you review and publish it.",
+        "hint": "A solution draft from this ticket's conversation: AI removes client data, you review and publish it.",
         "create": "Create solution"
       },
       "related": {
@@ -5020,7 +5022,7 @@
         "title": "AI assistant",
         "states": {
           "none": "The assistant did not reply",
-          "active": "The assistant is handling the request",
+          "active": "The assistant is handling the ticket",
           "handed_off": "Handed to staff",
           "resolved_by_ai": "Resolved by the assistant"
         },
@@ -5029,7 +5031,7 @@
         "summary": "Summary",
         "unverified": "AI, not verified",
         "unverifiedHint": "Not a basis for actions with rights, data or payments. Check against the original text.",
-        "original": "Original request text",
+        "original": "Original ticket text",
         "found": "Solutions found",
         "triage": "Triage suggestions",
         "fields": {
@@ -5090,7 +5092,7 @@
         "ai_failure": "AI failure",
         "ai_disabled": "the assistant is off",
         "ai_limit": "AI spending limit",
-        "no_text": "request without text",
+        "no_text": "ticket without text",
         "language": "language not supported",
         "known_problem": "known problem",
         "outage": "outage in progress"
@@ -5138,15 +5140,15 @@
         "openEntry": "Open the entry",
         "solutionTaken": "Draft created. This error is already linked to another solution: check whether a new one is needed.",
         "analyze": "Analyze by code",
-        "analyzeHint": "The AI staff member gets the request without client contacts, reviews the code and leaves an internal note.",
+        "analyzeHint": "The AI staff member gets the ticket without client contacts, reviews the code and leaves an internal note.",
         "aiDisabled": "The organization opted out of AI processing: code analysis is not available.",
         "pending": "Analysis asked for {time}, waiting until {due}",
-        "timeout": "Analysis not done: the AI staff member did not answer within 10 minutes. Work with the request as usual or ask again.",
+        "timeout": "Analysis not done: the AI staff member did not answer within 10 minutes. Work with the ticket as usual or ask again.",
         "done": "Analysis ready {time}: the note is in the conversation with the AI staff mark.",
         "requested": "Code analysis asked for. The answer arrives as an internal note."
       },
       "similar": {
-        "title": "Similar requests",
+        "title": "Similar tickets",
         "sameError": "same error",
         "sameOrg": "same organization",
         "created": "created {date}"
@@ -5158,14 +5160,14 @@
         "someone": "a staff member",
         "open": "Open solution",
         "label": "Solution number or link",
-        "hint": "A solution for clients published before the request was created. The mark is used for the pilot result, the client does not see it.",
+        "hint": "A solution for clients published before the ticket was created. The mark is used for the pilot result, the client does not see it.",
         "submit": "Mark",
         "remove": "Remove mark",
         "errors": {
-          "not_found": "No such solution for clients published before the request was created.",
+          "not_found": "No such solution for clients published before the ticket was created.",
           "invalid_input": "Enter a solution number or a link to it.",
-          "forbidden": "The mark is set by staff who handle requests.",
-          "transition_refused": "The request is closed or merged: the mark cannot be changed.",
+          "forbidden": "The mark is set by staff who handle tickets.",
+          "transition_refused": "The ticket is closed or merged: the mark cannot be changed.",
           "other": "Could not save the mark. Please try again."
         },
         "reminder": {
@@ -5190,7 +5192,7 @@
         "doneNoMark": "The note is added. The article is already waiting for a check.",
         "errors": {
           "forbidden": "Staff with author rights in the article space can flag it.",
-          "not_found": "The article or the request was not found.",
+          "not_found": "The article or the ticket was not found.",
           "invalid_input": "Write what to fix: up to 1000 characters.",
           "other": "The article was not flagged. Try again."
         }
@@ -5254,6 +5256,7 @@
         "line": "Line",
         "mergedInto": "Merged with",
         "pickupDue": "Pick up by",
+        "pickupOverdue": "overdue",
         "source": "Source",
         "smartupVersion": "Smartup version"
       },
@@ -5267,7 +5270,7 @@
         "errorSignature": "Error signature"
       },
       "closeRequest": {
-        "text": "The client asks to close the request ({time}).",
+        "text": "The client asks to close the ticket ({time}).",
         "close": "Close at client request"
       },
       "doneLate": "given {time}, late",
@@ -5358,7 +5361,7 @@
       "triage": {
         "label": "Queue triage",
         "title": "Triaging queue \"{queue}\"",
-        "remaining": "{count, plural, =0 {no requests left in the queue} one {# request in the queue} other {# requests in the queue}}",
+        "remaining": "{count, plural, =0 {no tickets left in the queue} one {# ticket in the queue} other {# tickets in the queue}}",
         "skip": "Skip",
         "exit": "Finish triage"
       },
@@ -5386,13 +5389,13 @@
         "published": "published"
       },
       "bindTitle": "Bind a regulation",
-      "bindHint": "An article of the \"regulation\" type, a module and a request type. Staff who can publish in the regulation space change the binding. The same module and type pair moves to the new article.",
+      "bindHint": "An article of the \"regulation\" type, a module and a ticket type. Staff who can publish in the regulation space change the binding. The same module and type pair moves to the new article.",
       "articleNumber": "Article number",
       "bind": "Bind",
       "bound": "Regulation bound",
       "bindErrors": {
         "forbidden": "Staff who can publish in the regulation space change the binding.",
-        "invalid_input": "A \"regulation\" article and a request type are needed.",
+        "invalid_input": "A \"regulation\" article and a ticket type are needed.",
         "not_found": "No article with this number."
       }
     },
@@ -5432,7 +5435,7 @@
       },
       "intake": "Where it came from",
       "intakeChoose": "Choose a channel",
-      "intakeHint": "The request came outside the portal. The mark is needed for the pilot summary; the client does not see it.",
+      "intakeHint": "The ticket came outside the portal. The mark is needed for the pilot summary; the client does not see it.",
       "intakeChannels": {
         "telegram": "Telegram",
         "phone": "Phone call",
@@ -5443,7 +5446,7 @@
       "orgSearchHint": "Name, TIN, or a member's name or phone",
       "authorSearch": "Find a member",
       "authorChoose": "Choose a member",
-      "authorRequired": "Choose who the request is from.",
+      "authorRequired": "Choose who the ticket is from.",
       "authorFound": "Found: {count}",
       "required": "required",
       "more": "More details"
@@ -5504,11 +5507,11 @@
         "line": "{period}, {days, plural, one {# day} other {# days}}. Days follow the support calendar time ({zone}).",
         "invalid": "The period is not valid: the last 30 days are shown. A custom period is two dates, at most 366 days apart."
       },
-      "definition": "The numbers on this page count requests created in the selected period. A request created earlier and resolved in this period belongs to the period of its creation. There is one exception: \"Finished in the period\" counts requests resolved or closed in the period, whenever they were created.",
-      "capped": "Response time, resolution time and lines are computed on the first {count} requests of the period: there are more. Narrow the period to count them all.",
+      "definition": "The numbers on this page count tickets created in the selected period. A ticket created earlier and resolved in this period belongs to the period of its creation. There is one exception: \"Finished in the period\" counts tickets resolved or closed in the period, whenever they were created.",
+      "capped": "Response time, resolution time and lines are computed on the first {count} tickets of the period: there are more. Narrow the period to count them all.",
       "empty": {
-        "title": "No requests in this period",
-        "text": "Choose another period: metrics count the requests created in it."
+        "title": "No tickets in this period",
+        "text": "Choose another period: metrics count the tickets created in it."
       },
       "none": "no data",
       "duration": "{hours} h {minutes} min",
@@ -5523,12 +5526,12 @@
         "firstResponseSla": "First response on time",
         "resolutionSla": "Resolution on time",
         "slaOf": "{ok} of {total}",
-        "slaHint": "SLA compliance: the share of requests without a breach mark among those whose outcome is already known. First response: answered or the deadline has passed. Resolution: resolved or the deadline has passed; requests waiting for the client and merged duplicates are not counted.",
+        "slaHint": "SLA compliance: the share of tickets without a breach mark among those whose outcome is already known. First response: answered or the deadline has passed. Resolution: resolved or the deadline has passed; tickets waiting for the client and merged duplicates are not counted.",
         "firstResponseTime": "Time to first response",
         "resolutionTime": "Time to resolution",
         "average": "Average",
         "median": "Median",
-        "basedOn": "{count, plural, one {on # request} other {on # requests}}",
+        "basedOn": "{count, plural, one {on # ticket} other {on # tickets}}",
         "timeHint": "Time is counted in working hours of the SLA calendar. Time to resolution excludes waiting for the client.",
         "csat": "Client rating",
         "csatAverage": "Average rating",
@@ -5537,9 +5540,9 @@
         "slaTitle": "Deadlines and response time"
       },
       "sources": {
-        "title": "Request sources",
+        "title": "Ticket sources",
         "source": "Source",
-        "count": "Requests",
+        "count": "Tickets",
         "share": "Share",
         "shareOf": "Share of source {name}",
         "names": {
@@ -5557,12 +5560,12 @@
       },
       "channelReport": {
         "title": "Channel metrics",
-        "hint": "Messages are counted by message date in the requests of a channel: incoming from the client (the description of a new request is its first message), outgoing from staff, the AI assistant and the system, without internal notes. Requests, the AI assistant share and the first response are counted on requests created in the period. Requests created by staff are not in the report.",
+        "hint": "Messages are counted by message date in the tickets of a channel: incoming from the client (the description of a new ticket is its first message), outgoing from staff, the AI assistant and the system, without internal notes. Tickets, the AI assistant share and the first response are counted on tickets created in the period. Tickets created by staff are not in the report.",
         "liveHint": "In chat the first response is due in {minutes} min during working hours, at other times by priority.",
         "channel": "Channel",
         "messagesIn": "Incoming messages",
         "messagesOut": "Outgoing messages",
-        "tickets": "Requests",
+        "tickets": "Tickets",
         "aiResolved": "Resolved by the AI assistant",
         "firstResponse": "First response on time",
         "firstResponseTime": "Average first response time",
@@ -5598,12 +5601,12 @@
         },
         "empty": {
           "title": "Nothing in the channels for this period",
-          "text": "There are no messages, requests or calls. Choose another period."
+          "text": "There are no messages, tickets or calls. Choose another period."
         }
       },
       "channels": {
         "title": "Channels: portal, widget, email",
-        "hint": "The widget combines Smartup Web and the mobile app. Requests created by staff are shown separately so that shares add up to 100%.",
+        "hint": "The widget combines Smartup Web and the mobile app. Tickets created by staff are shown separately so that shares add up to 100%.",
         "channel": "Channel",
         "names": {
           "portal": "Portal",
@@ -5622,7 +5625,7 @@
         "shareOf": "Share of resolved: {name}",
         "averageTime": "Average time on the line",
         "returns": "Returns from the second line to the first: {count}",
-        "hint": "Resolved requests of the period are counted. A request is resolved on the line where it was right before it became \"Resolved\": the status \"In development\" means development, the first line queue means the first line, the second line and Customer Care queues mean the second line. Time on a line: working hours from creation to resolution, including waiting for the client; the average is over the requests that were on the line. The line is rebuilt from the request history, so a move made by an automation rule is counted too. AI assistant line: the request was resolved while the assistant handled it (the \"Helped\" button).",
+        "hint": "Resolved tickets of the period are counted. A ticket is resolved on the line where it was right before it became \"Resolved\": the status \"In development\" means development, the first line queue means the first line, the second line and Customer Care queues mean the second line. Time on a line: working hours from creation to resolution, including waiting for the client; the average is over the tickets that were on the line. The line is rebuilt from the ticket history, so a move made by an automation rule is counted too. AI assistant line: the ticket was resolved while the assistant handled it (the \"Helped\" button).",
         "names": {
           "first": "First line",
           "second": "Second line",
@@ -5645,13 +5648,13 @@
         "more": "Show more",
         "noModule": "No module",
         "unknown": "No name",
-        "hint": "Rows are sorted by the number of created requests. Deadlines are counted the same way as in the overview."
+        "hint": "Rows are sorted by the number of created tickets. Deadlines are counted the same way as in the overview."
       },
       "low": {
         "title": "Low ratings",
-        "hint": "Requests of the period rated 1 to 3. The review note is written by Customer Care and the administrator; the client never sees it.",
+        "hint": "Tickets of the period rated 1 to 3. The review note is written by Customer Care and the administrator; the client never sees it.",
         "empty": "No low ratings in this period.",
-        "number": "Request",
+        "number": "Ticket",
         "score": "Rating",
         "reason": "Client reason",
         "org": "Organization",
@@ -5663,9 +5666,9 @@
         "noteBy": "{name}, {date}",
         "write": "Write a note",
         "edit": "Edit the note",
-        "noteLabel": "Review note for request SUP-{number}",
+        "noteLabel": "Review note for ticket SUP-{number}",
         "save": "Save note",
-        "capped": "The latest {count} requests with a low rating are shown. The export has all rows.",
+        "capped": "The latest {count} tickets with a low rating are shown. The export has all rows.",
         "reasons": {
           "slow": "Waited too long for a reply",
           "not_solved": "The problem is not solved",
@@ -5675,11 +5678,11 @@
       },
       "export": {
         "title": "CSV export",
-        "hint": "The file opens in Excel. The request export has no title, description or messages. Every export is written to the audit log; at most 20 exports per hour.",
+        "hint": "The file opens in Excel. The ticket export has no title, description or messages. Every export is written to the audit log; at most 20 exports per hour.",
         "orgs": "Organizations",
         "modules": "Modules",
         "low_ratings": "Low ratings",
-        "requests": "Requests of the period",
+        "requests": "Tickets of the period",
         "channels": "Channels",
         "truncated": "The first {count} rows are shown, the period has more. Narrow the period.",
         "nps": "NPS answers"
@@ -5721,14 +5724,14 @@
           "firstResponseAverage": "Average first response, working minutes",
           "paidMessages": "Paid messages",
           "costUsd": "Costs, US dollars",
-          "tickets": "Requests",
+          "tickets": "Tickets",
           "answered": "Answered",
           "category": "Category",
           "user": "Member",
           "group": "Group",
           "staff": "Staff member",
           "staffRole": "Role",
-          "assigned": "Requests",
+          "assigned": "Tickets",
           "firstResponseCount": "First responses",
           "firstResponseMedianMinutes": "First response, median working minutes",
           "reopened": "Reopened",
@@ -5742,8 +5745,8 @@
       },
       "errors": {
         "forbidden": "The review note is written by Customer Care and the administrator.",
-        "invalid_input": "The note is not saved: it needs a text of up to 2000 characters for a request rated 1 to 3.",
-        "not_found": "Request not found."
+        "invalid_input": "The note is not saved: it needs a text of up to 2000 characters for a ticket rated 1 to 3.",
+        "not_found": "Ticket not found."
       },
       "knowledge": {
         "title": "Solution suggestions",
@@ -5752,9 +5755,9 @@
         "shown": "Suggestion views",
         "helped": "Helped",
         "notHelped": "Did not help",
-        "tickets": "Requests created",
+        "tickets": "Tickets created",
         "left": "Left without an answer",
-        "hint": "A view is counted once per opening of the request form. \"Left without an answer\": the suggestion was seen, but neither \"Helped\" nor \"Did not help\" was pressed and no request was created; they are not counted as solved.",
+        "hint": "A view is counted once per opening of the ticket form. \"Left without an answer\": the suggestion was seen, but neither \"Helped\" nor \"Did not help\" was pressed and no ticket was created; they are not counted as solved.",
         "byOrgTitle": "Suggestions by organization",
         "unsolvedTitle": "Frequent errors without a solution",
         "unsolvedHint": "What to describe first: errors seen in the period that have no active solution. Sample text has no customer data, organizations are counted without names.",
@@ -5768,7 +5771,7 @@
         "create": "Create a solution",
         "empty": "No solution suggestions were shown in this period.",
         "missesTitle": "What clients search for and do not find",
-        "missesHint": "The last suggestion query on the request form that found no solutions, for 7 days. Phones, addresses and numbers are hidden. Texts are kept for 90 days.",
+        "missesHint": "The last suggestion query on the ticket form that found no solutions, for 7 days. Phones, addresses and numbers are hidden. Texts are kept for 90 days.",
         "missesEmpty": "No such queries in recent days.",
         "missesWeek": "Queries without solutions for 7 days by module and language",
         "missesModule": "Module",
@@ -5780,19 +5783,19 @@
       "assistant": {
         "title": "AI assistant",
         "resolved": "Resolved without staff",
-        "resolvedOf": "{resolved} of {handled} assistant requests",
+        "resolvedOf": "{resolved} of {handled} assistant tickets",
         "firstReply": "Assistant first reply",
         "seconds": "{value} s",
         "median": "Median {value} s",
-        "csat": "Rating of requests resolved by the assistant",
+        "csat": "Rating of tickets resolved by the assistant",
         "csatCount": "Ratings: {count}",
         "reopened": "Reopened after \"Helped\"",
         "flagged": "Marked as wrong",
         "flaggedOf": "{flagged} of {answers} solution answers",
         "spend": "AI spending this month",
         "handoffs": "Handoffs to staff by reason",
-        "count": "Requests",
-        "hint": "Counts requests created in the period that the assistant handled. First reply time in seconds around the clock: the assistant replies at any time. Spending for the current calendar month in Tashkent time."
+        "count": "Tickets",
+        "hint": "Counts tickets created in the period that the assistant handled. First reply time in seconds around the clock: the assistant replies at any time. Spending for the current calendar month in Tashkent time."
       },
       "noProblems": "Without known problems",
       "line": {
@@ -5805,9 +5808,9 @@
         "title": "Known problems",
         "active": "Active now",
         "fixed": "Fixed in the period",
-        "toFix": "From first request to fix",
+        "toFix": "From first ticket to fix",
         "problem": "Problem",
-        "tickets": "Requests",
+        "tickets": "Tickets",
         "orgs": "Organizations"
       },
       "candidates": {
@@ -5820,7 +5823,7 @@
       },
       "pilot": {
         "title": "Pilot summary",
-        "intro": "Pilot metrics for the period across the pilot organizations, targets from the pilot plan. Numbers only, no request texts.",
+        "intro": "Pilot metrics for the period across the pilot organizations, targets from the pilot plan. Numbers only, no ticket texts.",
         "orgs": "Pilot organizations: {names}",
         "emptyTitle": "No pilot organizations marked",
         "emptyText": "The administrator marks a pilot organization on its card, in the «Pilot» block.",
@@ -5841,11 +5844,11 @@
         "aiReview": "Below 5% closed by the assistant without staff, the assistant is reviewed.",
         "export": "Export summary to CSV",
         "metrics": {
-          "portal_share": "Pilot client requests registered in the portal",
+          "portal_share": "Pilot client tickets registered in the portal",
           "first_response": "First response (assistant with a solution or staff) within SLA",
           "resolution": "Resolution within SLA",
-          "ai_resolved": "Requests closed by the assistant without staff, of requests the assistant handled",
-          "ai_resolved_all": "Requests closed by the assistant without staff, of all pilot client requests",
+          "ai_resolved": "Tickets closed by the assistant without staff, of tickets the assistant handled",
+          "ai_resolved_all": "Tickets closed by the assistant without staff, of all pilot client tickets",
           "ai_flagged": "Assistant answers marked as wrong by staff",
           "csat_high": "Client rating 4-5 out of 5",
           "leaks": "Data leaks between organizations",
@@ -5854,7 +5857,7 @@
           "knowledge_share": "Questions whose answer was already in the knowledge base"
         },
         "rule83": {
-          "parts": "Assistant answered with a solution: {ai}, staff replied with a solution link: {link}, candidate merged into a solution: {merged}, staff mark: {marked}. Counts a solution for clients published before the request and not made from it.",
+          "parts": "Assistant answered with a solution: {ai}, staff replied with a solution link: {link}, candidate merged into a solution: {merged}, staff mark: {marked}. Counts a solution for clients published before the ticket and not made from it.",
           "telegram": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, Telegram first (C0-C2).",
           "stage2": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, stage 2 first.",
           "owner": "The hint only names the result of the rule: the owner records the numbers and the choice in the decision log."
@@ -5864,7 +5867,7 @@
       "showAllRows": "Show all rows: {count}",
       "aiStaff": {
         "title": "AI staff",
-        "hint": "What AI staff wrote during the period: notes on requests and drafts. A solution draft is approved when an agent publishes it and rejected when the solution is archived without publishing. A known problem draft is approved when it is accepted and rejected when staff reject it on the known problems page. The approved share is counted over all drafts of the period, including those still waiting for a decision.",
+        "hint": "What AI staff wrote during the period: notes on tickets and drafts. A solution draft is approved when an agent publishes it and rejected when the solution is archived without publishing. A known problem draft is approved when it is accepted and rejected when staff reject it on the known problems page. The approved share is counted over all drafts of the period, including those still waiting for a decision.",
         "empty": "AI staff wrote nothing during the period",
         "notes": {
           "note": "Internal notes",
@@ -5885,9 +5888,9 @@
         "waiting": "Waiting for a decision",
         "code": {
           "title": "Value of code knowledge",
-          "hint": "Client requests with an error signature created during the period, and solutions created from error catalog entries during the period.",
+          "hint": "Client tickets with an error signature created during the period, and solutions created from error catalog entries during the period.",
           "share": "Signature from a catalog entry",
-          "shareOf": "{matched} of {total} requests with an error",
+          "shareOf": "{matched} of {total} tickets with an error",
           "solutions": "Solutions created from entries"
         }
       },
@@ -5909,11 +5912,11 @@
       "breaches": {
         "linesTitle": "Deadlines by line",
         "peopleTitle": "Deadlines by assignee",
-        "hint": "Requests of the period by their current line and current assignee, not at the time of the breach. The share in time is counted as in the overview; requests closed at the client request are not counted for resolution.",
-        "empty": "No requests with a known deadline outcome in this period.",
+        "hint": "Tickets of the period by their current line and current assignee, not at the time of the breach. The share in time is counted as in the overview; tickets closed at the client request are not counted for resolution.",
+        "empty": "No tickets with a known deadline outcome in this period.",
         "line": "Line",
         "assignee": "Assignee",
-        "created": "Requests",
+        "created": "Tickets",
         "firstResponse": "First response in time",
         "firstResponseBreached": "First response breached",
         "resolution": "Resolution in time",
@@ -5982,19 +5985,19 @@
       },
       "qa": {
         "title": "Checklist review of replies",
-        "hint": "A lead reviews a staff member's replies to the client in resolved requests on five points: 0 no, 1 partly, 2 yes. Score: sum of points x 10, from 0 to 100%. A critical error (wrong data given to the client, a security breach) sets the score to 0. The sample takes requests of the period where the staff member replied to the client: first those rated 1-3 by the client, then random ones, up to 5 per staff member. This is not a ranking or a KPI.",
+        "hint": "A lead reviews a staff member's replies to the client in resolved tickets on five points: 0 no, 1 partly, 2 yes. Score: sum of points x 10, from 0 to 100%. A critical error (wrong data given to the client, a security breach) sets the score to 0. The sample takes tickets of the period where the staff member replied to the client: first those rated 1-3 by the client, then random ones, up to 5 per staff member. This is not a ranking or a KPI.",
         "hintOwn": "Reviews of your replies to clients: a lead scores them on five points, 0 no, 1 partly, 2 yes. Score: sum of points x 10, from 0 to 100%. A critical error sets the score to 0.",
         "sample": "To review",
-        "sampleHint": "Resolved and closed requests of the period without a review: low client ratings first.",
-        "noSample": "No requests to review in this period.",
-        "ticket": "Request",
+        "sampleHint": "Resolved and closed tickets of the period without a review: low client ratings first.",
+        "noSample": "No tickets to review in this period.",
+        "ticket": "Ticket",
         "agent": "Staff member",
         "csat": "Client rating",
         "replies": "Replies",
         "resolved": "Resolved",
         "action": "Action",
         "review": "Review",
-        "reviewTicket": "Review replies of {name} in request {number}",
+        "reviewTicket": "Review replies of {name} in ticket {number}",
         "agents": "Summary by staff member",
         "own": "Your summary",
         "agentsHint": "Based on reviews of the period. Points as a percentage of the maximum. Staff listed by name, no ranking.",
@@ -6010,7 +6013,7 @@
         "comment": "Comment",
         "noComment": "No comment",
         "edit": "Edit",
-        "editTicket": "Edit review of {name} replies in request {number}",
+        "editTicket": "Edit review of {name} replies in ticket {number}",
         "capped": "Showing the last 300 reviews of the period.",
         "saved": "Review saved.",
         "formTitle": "Reply review",
@@ -6057,18 +6060,18 @@
         "cancel": "Back to list",
         "errors": {
           "forbidden": "Customer Care and administrators review replies; you cannot review your own.",
-          "invalid_input": "Review not saved: the request is not resolved yet or the points are invalid.",
-          "not_found": "The request or the staff member's replies were not found."
+          "invalid_input": "Review not saved: the ticket is not resolved yet or the points are invalid.",
+          "not_found": "The ticket or the staff member's replies were not found."
         }
       },
       "clients": {
         "title": "Clients who need attention",
-        "hint": "Organizations with requests in the last {days} days and NPS answers in the last {npsDays}. Signs come from data: at least {low} low ratings (1-3), an NPS detractor (0-6), at least {reopened} reopened requests, more than {percent}% of first response and resolution deadlines missed (with at least {min} deadlines decided). No labels are put on the client. The page period does not apply here.",
+        "hint": "Organizations with tickets in the last {days} days and NPS answers in the last {npsDays}. Signs come from data: at least {low} low ratings (1-3), an NPS detractor (0-6), at least {reopened} reopened tickets, more than {percent}% of first response and resolution deadlines missed (with at least {min} deadlines decided). No labels are put on the client. The page period does not apply here.",
         "attention": "{count, plural, =0 {No organizations with signs} one {# organization with signs} other {# organizations with signs}}",
         "none": "No organization shows any signs right now.",
         "org": "Organization",
         "flags": "Signs",
-        "created": "Requests",
+        "created": "Tickets",
         "urgent": "{count, plural, one {# urgent} other {# urgent}}",
         "low": "Low ratings",
         "reopened": "Reopened",
@@ -6080,7 +6083,7 @@
         "flag": {
           "low_ratings": "Low ratings",
           "nps_detractor": "NPS detractor",
-          "reopened": "Reopens requests",
+          "reopened": "Reopens tickets",
           "sla_breaches": "Missed deadlines"
         }
       },
@@ -6090,14 +6093,14 @@
           "line": "Your line metrics",
           "self": "Your metrics"
         },
-        "hint": "Requests created in the period, current assignee. A first response counts for whoever answered the customer first, in working minutes. Replies and notes count by message date. Fewer than 5 cases: share and median are hidden. This is not a ranking: rows go by name; read speed together with ratings and reopened requests.",
+        "hint": "Tickets created in the period, current assignee. A first response counts for whoever answered the customer first, in working minutes. Replies and notes count by message date. Fewer than 5 cases: share and median are hidden. This is not a ranking: rows go by name; read speed together with ratings and reopened tickets.",
         "empty": "No staff data for the period.",
         "lowSample": "too few cases",
         "formerStaff": "Former staff member",
         "export": "Download CSV",
         "columns": {
           "staff": "Staff member",
-          "assigned": "Requests",
+          "assigned": "Tickets",
           "resolved": "Resolved",
           "firstResponses": "First responses",
           "firstResponseMedian": "First response, median",
@@ -6397,18 +6400,18 @@
         }
       },
       "fromTicket": {
-        "created": "Solution created from the request.",
-        "pending": "AI is preparing a draft from the request conversation. The page will refresh by itself, and you can start writing now: then the AI draft will not replace your text.",
-        "machineHint": "AI prepared this text from the request conversation. Compare it with the conversation on the right, remove anything extra and mark \"Text read\".",
+        "created": "Solution created from the ticket.",
+        "pending": "AI is preparing a draft from the ticket conversation. The page will refresh by itself, and you can start writing now: then the AI draft will not replace your text.",
+        "machineHint": "AI prepared this text from the ticket conversation. Compare it with the conversation on the right, remove anything extra and mark \"Text read\".",
         "ai": {
           "not_confident": "AI is not sure about the solution: the conversation does not make it clear. Check every step.",
           "failed": "AI did not prepare a draft. The portal will try again, or you can write the solution yourself.",
           "limited": "The daily AI call limit is used up: write the solution yourself.",
           "unavailable": "AI is not connected: write the solution from the conversation yourself.",
-          "disabled": "This request is not sent to AI: processing is turned off for the organization. Write the solution from the conversation yourself.",
+          "disabled": "This ticket is not sent to AI: processing is turned off for the organization. Write the solution from the conversation yourself.",
           "skipped": "You started writing before AI: the AI draft did not replace your text."
         },
-        "sourceTitle": "Request conversation",
+        "sourceTitle": "Ticket conversation",
         "sourceHint": "Visible to staff only. Internal notes and attachments are not shown here.",
         "roles": {
           "client": "Client",
@@ -6676,13 +6679,13 @@
     },
     "aiReview": {
       "title": "AI answer review",
-      "intro": "Assistant answers worth checking: marked by staff, in requests rated below 4, and the latest answers for reviewing the first two weeks of the pilot.",
+      "intro": "Assistant answers worth checking: marked by staff, in tickets rated below 4, and the latest answers for reviewing the first two weeks of the pilot.",
       "flagged": "Marked as wrong",
       "lowRated": "Client rating below 4",
       "sample": "Latest answers in two weeks",
       "empty": "Nothing yet.",
       "columns": {
-        "ticket": "Request",
+        "ticket": "Ticket",
         "solution": "Assistant solution",
         "reason": "Mark reason",
         "rating": "Rating",
@@ -6724,12 +6727,12 @@
         "title": "Title",
         "status": "Status",
         "module": "Module",
-        "tickets": "Requests",
+        "tickets": "Tickets",
         "orgs": "Organizations",
         "lastSeen": "Last seen"
       },
       "empty": "No known problems",
-      "emptyText": "Create a problem from a request or with the button above.",
+      "emptyText": "Create a problem from a ticket or with the button above.",
       "statuses": {
         "draft": "AI staff draft",
         "investigating": "Investigating",
@@ -6743,13 +6746,13 @@
       "tabs": {
         "label": "Problem sections",
         "description": "Description",
-        "tickets": "Requests {count}",
+        "tickets": "Tickets {count}",
         "updates": "Updates {count}",
         "outage": "Service outage"
       },
       "info": {
         "title": "Details",
-        "tickets": "Requests",
+        "tickets": "Tickets",
         "orgs": "Organizations",
         "categories": "Categories",
         "categoryNone": "no category",
@@ -6790,16 +6793,16 @@
       "signatures": {
         "title": "Signatures",
         "none": "No signatures",
-        "tickets": "{count, plural, one {# request} other {# requests}}",
+        "tickets": "{count, plural, one {# ticket} other {# tickets}}",
         "inactive": "inactive",
         "remove": "Remove",
         "add": "Add signature",
-        "addHint": "From signatures of linked requests",
+        "addHint": "From signatures of linked tickets",
         "manual": "Signature (32 characters)"
       },
       "tickets": {
-        "none": "No linked requests",
-        "number": "Request",
+        "none": "No linked tickets",
+        "number": "Ticket",
         "title": "Subject",
         "status": "Status",
         "org": "Organization",
@@ -6815,19 +6818,19 @@
         "rate_limited": "Too often. Try again later",
         "public_text_required": "Write a public title and description first",
         "text_findings": "The text has something that must not be shown to clients: {kinds}",
+        "text_findings_short": "The text has something that must not be shown to clients.",
         "signature_taken": "This signature already belongs to another active problem",
         "problem_closed": "The problem is closed and cannot be changed",
-        "already_linked": "The request is already linked to a known problem",
-        "text_findings_short": "The text has something that must not be shown to clients.",
-        "ticket_closed": "This request cannot be linked",
+        "already_linked": "The ticket is already linked to a known problem",
+        "ticket_closed": "This ticket cannot be linked",
         "not_draft": "This is no longer a draft",
         "not_accepted": "Accept the draft first",
-        "problem_draft": "Requests cannot be linked to a draft: accept it first",
+        "problem_draft": "Tickets cannot be linked to a draft: accept it first",
         "problem_inactive": "The problem is not active",
-        "too_many": "No more than 100 requests at a time",
+        "too_many": "No more than 100 tickets at a time",
         "translation_required": "There is no text in the language of some recipients: write it or choose to send the original text",
         "broadcast_closed": "This broadcast is already confirmed",
-        "no_recipients": "There are no open linked requests: nobody to send to"
+        "no_recipients": "There are no open linked tickets: nobody to send to"
       },
       "findings": {
         "phone": "phone number",
@@ -6856,7 +6859,7 @@
         "dev_unlinked": "Development task unlinked",
         "dev_status": "Task status saved",
         "draft_accepted": "Draft accepted",
-        "proposals_linked": "Proposed requests processed",
+        "proposals_linked": "Proposed tickets processed",
         "draft_rejected": "Draft rejected",
         "outage_saved": "Outage details saved",
         "outage_ended": "Restoration marked, outage announcements ended",
@@ -6871,7 +6874,7 @@
         "prepare": "Check and prepare",
         "prepareClose": "Prepare closing",
         "recipients": "Will receive: {tickets, plural, one {# ticket} other {# tickets}}, {orgs, plural, one {# organization} other {# organizations}}",
-        "closeHint": "After you confirm, the problem closes and linked open requests move to \"Resolved\" with this text.",
+        "closeHint": "After you confirm, the problem closes and linked open tickets move to \"Resolved\" with this text.",
         "original": "Text in the author's language ({locale})",
         "translation": "Text for recipients in {locale}",
         "machineHint": "Machine translation: check and correct it. What is in the field is sent.",
@@ -6881,7 +6884,7 @@
         "confirmClose": "Confirm closing",
         "alreadySent": "This broadcast is already confirmed.",
         "delivered": "Delivered {delivered} of {tickets}, organizations: {orgs}",
-        "undelivered": "Not delivered: {failed, plural, one {# request} other {# requests}}. Retries stopped",
+        "undelivered": "Not delivered: {failed, plural, one {# ticket} other {# tickets}}. Retries stopped",
         "statuses": {
           "draft": "Draft",
           "queued": "Queued",
@@ -6895,7 +6898,7 @@
         "open": "Link a development task",
         "dialogTitle": "Development task of the problem",
         "dialogText": "The problem status will not change. Clients see neither the task number nor the link.",
-        "apiText": "The portal will create a task in the Smartup task manager with the internal problem title and a link to the card. Public text and client requests are not sent.",
+        "apiText": "The portal will create a task in the Smartup task manager with the internal problem title and a link to the card. Public text and client tickets are not sent.",
         "submit": "Link",
         "submitApi": "Create task and link",
         "refHint": "As in the task manager, for example DEV-501. If a task with this number exists, the problem is linked to it.",
@@ -6912,19 +6915,19 @@
       },
       "draft": {
         "title": "Known problem draft",
-        "hint": "Until the draft is accepted, clients do not see it, the signature is not in effect and no requests are linked.",
+        "hint": "Until the draft is accepted, clients do not see it, the signature is not in effect and no tickets are linked.",
         "description": "AI staff description",
-        "proposals": "Proposed requests",
-        "noProposals": "No requests proposed",
+        "proposals": "Proposed tickets",
+        "noProposals": "No tickets proposed",
         "accept": "Accept draft",
         "linkProposed": "Link proposed",
-        "linkHint": "Each request is checked separately: closed and already linked ones are skipped.",
+        "linkHint": "Each ticket is checked separately: closed and already linked ones are skipped.",
         "reject": "Reject draft",
         "reason": "Reason for rejection"
       },
       "spikes": {
         "title": "Signature spikes",
-        "intro": "One error signature in requests of several organizations within a short time. Check whether a known problem is needed.",
+        "intro": "One error signature in tickets of several organizations within a short time. Check whether a known problem is needed.",
         "counts": "{orgs} organizations, {tickets} tickets in {minutes} min, {when}",
         "problem": "Known problem",
         "create": "Create known problem",
@@ -7015,7 +7018,7 @@
     "candidates": {
       "title": "Solution candidates",
       "card": "Candidate",
-      "intro": "Solution drafts that AI prepared from closed requests without a solution. Clients do not see them and suggestions do not find them until a solution is published.",
+      "intro": "Solution drafts that AI prepared from closed tickets without a solution. Clients do not see them and suggestions do not find them until a solution is published.",
       "filters": {
         "label": "Filter candidates",
         "status": "Status",
@@ -7033,12 +7036,12 @@
       "columns": {
         "title": "Title",
         "module": "Module",
-        "sources": "Requests",
+        "sources": "Tickets",
         "orgs": "Organizations",
         "created": "Appeared"
       },
       "empty": "No candidates",
-      "emptyText": "They appear after requests close without a solution from the knowledge base.",
+      "emptyText": "They appear after tickets close without a solution from the knowledge base.",
       "aiDraft": "AI prepared this draft. Check the text.",
       "findings": "What to check",
       "kinds": {
@@ -7052,7 +7055,7 @@
         "link": "Link"
       },
       "toDraft": "Turn into a solution draft",
-      "toDraftHint": "The solution editor opens with this text and all source requests. The solution stays internal until you change the audience.",
+      "toDraftHint": "The solution editor opens with this text and all source tickets. The solution stays internal until you change the audience.",
       "mergeNumber": "Solution number",
       "merge": "Merge with a solution",
       "rejectReason": "Rejection reason",
@@ -7067,9 +7070,9 @@
       "rejectComment": "Comment",
       "reject": "Reject",
       "info": "Details",
-      "counts": "Requests: {sources}, organizations: {orgs}",
+      "counts": "Tickets: {sources}, organizations: {orgs}",
       "createdOn": "Appeared {date}",
-      "sources": "Source requests",
+      "sources": "Source tickets",
       "similar": "Similar solution",
       "similarValue": "A published solution exists, similarity {percent}%",
       "noSimilar": "No similar published solutions",
@@ -7099,12 +7102,12 @@
         "code_scan": "Code scan"
       },
       "numbers": {
-        "new_tickets": "New requests: {count}",
+        "new_tickets": "New tickets: {count}",
         "ai_resolved": "Resolved by the assistant: {count}",
         "handed_off": "Handed over to staff: {count}",
         "sla_risk": "Deadline at risk: {count}"
       },
-      "tickets": "Requests:",
+      "tickets": "Tickets:",
       "open": "Digest: {url}",
       "codeScan": {
         "title": "Code scan: {repository}, version {commit}",
@@ -7143,7 +7146,7 @@
       "error": "Could not mark the digest",
       "createdOn": "Saved {time}",
       "period": "Period: {period}",
-      "tickets": "Requests",
+      "tickets": "Tickets",
       "review": "Reviewed",
       "reviewedOn": "Reviewed {time}",
       "kinds": {
@@ -7153,7 +7156,7 @@
         "code_scan": "Code scan"
       },
       "numbers": {
-        "new_tickets": "New requests: {count}",
+        "new_tickets": "New tickets: {count}",
         "ai_resolved": "Resolved by the assistant: {count}",
         "handed_off": "Handed over to staff: {count}",
         "sla_risk": "Deadline at risk: {count}"
@@ -7161,7 +7164,7 @@
     },
     "codeKnowledge": {
       "title": "Code knowledge",
-      "intro": "Once a week the AI staff member reviews the Smartup code and sends conclusions: which errors exist, when they happen and what to check. The portal holds no code. Check the drafts: an approved entry recognizes the error in requests and tells what to check.",
+      "intro": "Once a week the AI staff member reviews the Smartup code and sends conclusions: which errors exist, when they happen and what to check. The portal holds no code. Check the drafts: an approved entry recognizes the error in tickets and tells what to check.",
       "tabs": {
         "label": "Code knowledge sections",
         "queue": "Approval queue",
@@ -7170,7 +7173,7 @@
       },
       "metrics": {
         "title": "Value over {days} days",
-        "share": "Signature from a catalog entry: {matched} of {total} requests with an error",
+        "share": "Signature from a catalog entry: {matched} of {total} tickets with an error",
         "solutions": "Solutions created from entries: {count}"
       },
       "filters": {
@@ -7228,7 +7231,7 @@
         "templateFor": "Template: {locale}",
         "save": "Save",
         "done": {
-          "approved": "Entry approved. Its template now recognizes the error in new requests.",
+          "approved": "Entry approved. Its template now recognizes the error in new tickets.",
           "rejected": "Entry rejected.",
           "edited": "Changes saved."
         }
@@ -7238,7 +7241,7 @@
         "forbidden": "This action is not available to you.",
         "stale_session": "Sign in again to change the module list.",
         "not_found": "The entry was not found or is gone from the code.",
-        "ai_disabled": "The organization opted out of AI processing: the request is not passed to the agent.",
+        "ai_disabled": "The organization opted out of AI processing: the ticket is not passed to the agent.",
         "conflict": "The entry changed while the page was open: a new scan or another staff member's edit. Nothing was saved. Reload the page, review the entry and try again."
       },
       "scans": {
@@ -8318,7 +8321,7 @@
       "gaps": {
         "title": "Knowledge gaps",
         "kb": "Knowledge base",
-        "intro": "Topics customers found no answer to: searches without results, requests solved without an article and questions the AI assistant handed over to staff. Counts cover the last 90 days, the list is updated once a day.",
+        "intro": "Topics customers found no answer to: searches without results, tickets solved without an article and questions the AI assistant handed over to staff. Counts cover the last 90 days, the list is updated once a day.",
         "filters": {
           "label": "Gap filters",
           "source": "Source",
@@ -8330,7 +8333,7 @@
         },
         "sources": {
           "search": "Search without results",
-          "ticket": "Requests",
+          "ticket": "Tickets",
           "ai_handoff": "AI handoff"
         },
         "statuses": {
@@ -8556,7 +8559,7 @@
             "failed": "Tez's answer was not accepted. Try again later.",
             "unavailable": "Tez is not available right now. Try again later.",
             "limited": "The check limit is used up. Try again later.",
-            "refused": "Checking with Tez is not available for this article: its sources include a request of an organization without AI processing."
+            "refused": "Checking with Tez is not available for this article: its sources include a ticket of an organization without AI processing."
           },
           "aiMark": "AI, not reviewed",
           "codeMark": "Glossary",
@@ -8607,7 +8610,7 @@
           "article": "Published article",
           "release": "Published Smartup release",
           "release_note": "Release note",
-          "tickets": "Resolved requests"
+          "tickets": "Resolved tickets"
         },
         "articleNumber": "Article number",
         "releaseVersion": "Smartup release version",
@@ -8615,8 +8618,8 @@
         "releaseSourceNote": "AI prepared this draft from Smartup release {version}",
         "articleHint": "The article is published and visible to you. An internal article gives a draft only in a staff-only space.",
         "releaseHint": "An article of the \"Release note\" type, published and visible to you.",
-        "tickets": "Request numbers",
-        "ticketsHint": "2 to 5 resolved or closed requests separated by commas, for example SUP-120, SUP-131. The organizations of the requests allow AI processing.",
+        "tickets": "Ticket numbers",
+        "ticketsHint": "2 to 5 resolved or closed tickets separated by commas, for example SUP-120, SUP-131. The organizations of the tickets allow AI processing.",
         "submit": "Create with Tez",
         "note": "Draft prepared by AI from article {number}",
         "pending": "Tez is preparing the article draft. The page will refresh by itself, and you can start writing now: then Tez's draft will not replace your text.",
@@ -8632,11 +8635,11 @@
         },
         "errors": {
           "disabled": "Creating articles with Tez is turned off in settings.",
-          "ai_disabled": "Requests {numbers} are not sent to AI: processing is turned off for the organization.",
-          "not_resolved": "Requests {numbers} are not resolved yet.",
+          "ai_disabled": "Tickets {numbers} are not sent to AI: processing is turned off for the organization.",
+          "not_resolved": "Tickets {numbers} are not resolved yet.",
           "not_found": "The source was not found or is not visible to you.",
-          "tickets_not_found": "Requests {numbers} were not found or are not visible to you.",
-          "invalid_input": "Enter an article number or 2 to 5 request numbers. A release note must be an article of that type.",
+          "tickets_not_found": "Tickets {numbers} were not found or are not visible to you.",
+          "invalid_input": "Enter an article number or 2 to 5 ticket numbers. A release note must be an article of that type.",
           "forbidden": "No rights: you need author rights, and an internal article gives a draft only in a staff-only space.",
           "conflict": "The space does not accept articles visible this widely.",
           "rate_limited": "No more than 10 drafts with Tez per hour. Try again later."
@@ -8888,7 +8891,7 @@
     "account": {
       "telegram": {
         "title": "Telegram for forwarding",
-        "intro": "Link your Telegram to forward customers' messages from private chats to the bot. The bot creates a request on the customer's behalf.",
+        "intro": "Link your Telegram to forward customers' messages from private chats to the bot. The bot creates a ticket on the customer's behalf.",
         "link": "Link Telegram",
         "linked": "Linked {account} since {date}.",
         "errors": {
@@ -8955,7 +8958,7 @@
     },
     "calls": {
       "title": "Calls",
-      "intro": "Calls to support over the last 30 days. A conversation is linked to a request in the call card; a missed call automatically creates a request with a callback deadline or is added to the client's open request.",
+      "intro": "Calls to support over the last 30 days. A conversation is linked to a ticket in the call card; a missed call automatically creates a ticket with a callback deadline or is added to the client's open ticket.",
       "filters": {
         "label": "Call filter",
         "all": "All",
@@ -8971,7 +8974,7 @@
         "status": "Status",
         "duration": "Duration",
         "extension": "Extension",
-        "ticket": "Request"
+        "ticket": "Ticket"
       },
       "direction": {
         "in": "Incoming",
@@ -8997,10 +9000,10 @@
         "pbx_off": "The PBX is not connected or is turned off.",
         "call_unavailable": "The PBX does not support calls from the portal yet. Dial the number manually.",
         "no_extension": "You have no extension. An administrator sets it in the channel settings.",
-        "no_number": "The request has no client number.",
+        "no_number": "The ticket has no client number.",
         "call_failed": "The PBX could not start the call. Try again.",
-        "not_found": "The request is not found, closed or merged.",
-        "already_bound": "The request is created, but another staff member has already handled the call."
+        "not_found": "The ticket is not found, closed or merged.",
+        "already_bound": "The ticket is created, but another staff member has already handled the call."
       },
       "card": {
         "region": "Call card",
@@ -9010,26 +9013,26 @@
         "hidden": "Number hidden",
         "maybe": "Possibly: {name}, {org}",
         "unconfirmed": "The number matched, identity not confirmed. Ask who is calling.",
-        "openTickets": "Open requests",
+        "openTickets": "Open tickets",
         "open": "Open",
-        "ofTicket": "Call about request {number}",
-        "newTicket": "New request",
+        "ofTicket": "Call about ticket {number}",
+        "newTicket": "New ticket",
         "notClient": "Not a client",
         "summary": "Call summary",
-        "ticketNumber": "Request number",
-        "ticketHint": "The call and summary appear in this request. The client does not see them.",
+        "ticketNumber": "Ticket number",
+        "ticketHint": "The call and summary appear in this ticket. The client does not see them.",
         "save": "Save",
         "errors": {
           "already_bound": "This call has already been handled.",
-          "not_found": "No request with this number.",
-          "invalid_input": "Enter a request number or press \"Not a client\".",
+          "not_found": "No ticket with this number.",
+          "invalid_input": "Enter a ticket number or press \"Not a client\".",
           "forbidden": "You do not have permission to handle calls.",
           "call_in_progress": "The call is still in progress. Handle it after the conversation."
         },
         "linkHere": "Link to {number}",
         "linkHereShort": "Here",
-        "summaryFor": "Call summary for the request",
-        "afterTalk": "You can link the call to a request after the conversation.",
+        "summaryFor": "Call summary for the ticket",
+        "afterTalk": "You can link the call to a ticket after the conversation.",
         "collapse": "Collapse card",
         "expand": "Expand card",
         "media": "Recording and transcript"
@@ -9038,12 +9041,12 @@
       "handle": "Handle",
       "link": "Link",
       "bound": "The call is handled.",
-      "newTicketNote": "This request is created from a call: the call will be linked to it.",
+      "newTicketNote": "This ticket is created from a call: the call will be linked to it.",
       "media": {
         "pageTitle": "Call recording and transcript",
         "voiceTitle": "Voice message transcript",
         "back": "Back to calls",
-        "backToTicket": "Back to request {number}",
+        "backToTicket": "Back to ticket {number}",
         "column": "Recording",
         "open": "Open",
         "details": "Call",
@@ -9126,7 +9129,7 @@
         "emailNone": "Not confirmed",
         "source": "Source",
         "guest": "A guest from \"Unidentified\": this person wrote or called, but the portal did not recognize them. Identity is not confirmed.",
-        "pendingMerge": "This guest is already linked to a portal user. Their requests and calls will move to that user within a minute."
+        "pendingMerge": "This guest is already linked to a portal user. Their tickets and calls will move to that user within a minute."
       },
       "channels": {
         "title": "Channels",
@@ -9155,12 +9158,12 @@
         "blocked": "Bot blocked: messages are not delivered"
       },
       "tickets": {
-        "title": "Requests",
-        "caption": "This person's requests, newest first",
-        "hint": "Requests where this person is the author or a participant.",
-        "empty": "No requests.",
+        "title": "Tickets",
+        "caption": "This person's tickets, newest first",
+        "hint": "Tickets where this person is the author or a participant.",
+        "empty": "No tickets.",
         "limit": "Showing the latest {count}.",
-        "all": "Search all requests in the queue",
+        "all": "Search all tickets in the queue",
         "columns": {
           "number": "Number",
           "title": "Subject",
@@ -9190,14 +9193,14 @@
         "identitiesTitle": "Members' channels",
         "identitiesHint": "How many active members have linked each channel.",
         "identitiesEmpty": "Members have no linked channels.",
-        "sourcesTitle": "Requests by source for {days} days",
-        "sourcesEmpty": "No requests in {days} days.",
-        "feedTitle": "Latest requests and calls",
-        "feedHint": "Up to {tickets} requests and {calls} calls of all members, newest first.",
-        "feedHintNoCalls": "Up to {tickets} requests of all members, newest first. Calls are visible to support line staff.",
-        "feedEmpty": "No requests or calls yet.",
-        "feedMore": "There are more requests than shown. The rest are in the queue.",
-        "feedAll": "Search all requests of this organization in the queue",
+        "sourcesTitle": "Tickets by source for {days} days",
+        "sourcesEmpty": "No tickets in {days} days.",
+        "feedTitle": "Latest tickets and calls",
+        "feedHint": "Up to {tickets} tickets and {calls} calls of all members, newest first.",
+        "feedHintNoCalls": "Up to {tickets} tickets of all members, newest first. Calls are visible to support line staff.",
+        "feedEmpty": "No tickets or calls yet.",
+        "feedMore": "There are more tickets than shown. The rest are in the queue.",
+        "feedAll": "Search all tickets of this organization in the queue",
         "callUnconfirmed": "identity not confirmed by number",
         "callTitle": "Call: {direction, select, in {incoming} out {outgoing} other {}}, <num>{number}</num>"
       }
@@ -9312,6 +9315,7 @@
       "noOrganization": {
         "title": "No organization found",
         "text": "You are signed in, but your account is not linked to any organization yet. Ask your company administrator to invite you, or write to Smartup support.",
+        "serverDisabled": "Sign-in for your company is closed for now: a Smartup administrator disabled its server. Access returns when the server is enabled again.",
         "help": "Open help",
         "support": "Smartup support address: <mail></mail>"
       },
@@ -9336,8 +9340,7 @@
         "text": "Press the button to sign in.",
         "submit": "Sign in",
         "invalid": "This link no longer works. A sign-in link works once and for 15 minutes.",
-        "again": "Get a new link",
-        "serverDisabled": "Sign-in for your company is closed for now: a Smartup administrator disabled its server. Access returns when the server is enabled again."
+        "again": "Get a new link"
       }
     },
     "confirmEmail": {
@@ -9473,10 +9476,10 @@
       "closed": "Request SUP-{number} \"{title}\" is closed. If the question remains, write to us.",
       "autoClosed": "Request SUP-{number} \"{title}\" is closed because we did not get a reply. If the question remains, write to us.",
       "merged": "Request SUP-{number} has been merged with request SUP-{into}. The conversation continues there.",
+      "mergedHidden": "Request SUP-{number} has been merged with another request on the same topic. The conversation continues there.",
       "rate": "Rate how we helped (1 poor, 5 excellent):"
     },
     "ticketResolved": {
-      "mergedHidden": "Request SUP-{number} has been merged with another request on the same topic. The conversation continues there.",
       "heading": "Request SUP-{number} resolved",
       "text": "We consider the question \"{title}\" resolved. Please rate the answer: it takes a minute. If something is wrong, reply to this email.",
       "button": "Rate the answer"
@@ -9657,10 +9660,10 @@
       "closed": "The request is closed.",
       "autoClosed": "The request is closed: we did not get a reply.",
       "merged": "Merged into SUP-{into}. The conversation continues there.",
+      "mergedHidden": "Merged with another request on the same topic. The conversation continues there.",
       "resolved": "The request is resolved. Rate the answer or reopen the request.",
       "reminder": "We are waiting for your reply. Without a reply the request will be closed in {days, plural, one {# working day} other {# working days}}.",
       "tezAnswer": "Tez suggested a solution: {solution}",
-      "mergedHidden": "Merged with another request on the same topic. The conversation continues there.",
       "tezHelped": "Helped",
       "tezNeedStaff": "Need staff",
       "problemUpdate": "Update on known problem {problem}.",

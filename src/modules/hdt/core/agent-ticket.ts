@@ -4,6 +4,7 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { Tag } from '@/modules/hdr/api';
 import { attachments, lineTransfers, ticketEvents, ticketMessages, ticketReads, tickets } from '../schema';
+import { pickupDueTx } from './lines';
 import { finalMainNumberTx } from './merged-into';
 import { ticketTagsTx } from './tags';
 import { type TimelineWindow, timelineWindowTx } from './timeline';
@@ -96,12 +97,18 @@ export async function readAgentTicketTx(
       // план UX7, решение 10): файлы сообщений вне окна страница не показывает.
       .where(and(eq(attachments.ticketId, ticket.ticketId), window.messageIds.length === 0 ? isNull(attachments.messageId) : or(inArray(attachments.messageId, window.messageIds), isNull(attachments.messageId))))
       .orderBy(asc(attachments.createdOn), asc(attachments.attachmentId));
-    const [transfer] = await tx
-      .select({ toLine: lineTransfers.toLine, pickupDueOn: lineTransfers.pickupDueOn, pickedUpOn: lineTransfers.pickedUpOn })
+    const [lastTransfer] = await tx
+      .select({ toLine: lineTransfers.toLine, pickupDueOn: lineTransfers.pickupDueOn, pickedUpOn: lineTransfers.pickedUpOn, createdOn: lineTransfers.createdOn })
       .from(lineTransfers)
       .where(eq(lineTransfers.ticketId, ticket.ticketId))
       .orderBy(desc(lineTransfers.createdOn))
       .limit(1);
+    // Срок "взять в работу" по текущему приоритету (HDT1, Б6; ТЗ стр. 3260, решение 0552): подъём до P1 после передачи
+    // сокращает срок. Считается при показе от момента передачи: строку передачи после записи не меняют (0025).
+    // Календарь без рабочего времени: остаётся срок, записанный при передаче.
+    const transfer = lastTransfer && !lastTransfer.pickedUpOn && lastTransfer.toLine !== 'l1' && lastTransfer.toLine !== 'sales' && lastTransfer.pickupDueOn
+      ? { ...lastTransfer, pickupDueOn: await pickupDueTx(tx, ticket.priority, lastTransfer.createdOn).catch(() => lastTransfer.pickupDueOn) }
+      : lastTransfer;
     // Чтение обращения сотрудником оставляет след в журнале аудита (аудит 23.11.2026, находка S8), не чаще раза
     // в час на пару сотрудник и обращение. Запись идёт на сервере в транзакции чтения: от действий страницы она
     // не зависит, её нельзя пропустить, отключив скрипты. Отметку "просмотрено" (seen_on) эта запись не трогает.
@@ -124,30 +131,30 @@ export async function readAgentTicketTx(
     }
     const mergedIntoNumber = await finalMainNumberTx(tx, ticket.mergedIntoId);
     const tags = (await ticketTagsTx(tx, [ticket.ticketId])).get(ticket.ticketId) ?? [];
-    const [memo] = await tx
-      .select({ body: ticketMessages.body, createdOn: ticketMessages.createdOn })
-      .from(ticketMessages)
-      .where(and(eq(ticketMessages.ticketId, ticket.ticketId), eq(ticketMessages.authorType, 'agent'), eq(ticketMessages.agentNoteKind, 'handoff_memo')))
-      .orderBy(desc(ticketMessages.createdOn))
-      .limit(1);
+    // Записка второй линии, источник последнего сообщения клиента и смены режима одним запросом (план HDT1, М8): три
+    // подзапроса по индексам сообщений и событий обращения, без трёх отдельных обходов в базу.
     // Смены режима всей истории, а не только окна: режим на момент старого сообщения (веха CA, CH-53).
-    const modeRows = await tx
-      .select({ createdOn: ticketEvents.createdOn, payload: ticketEvents.payload })
-      .from(ticketEvents)
-      .where(and(eq(ticketEvents.ticketId, ticket.ticketId), eq(ticketEvents.kind, 'mode')))
-      .orderBy(asc(ticketEvents.createdOn))
-      .limit(500);
+    const sideResult = await tx.execute<{ memo_body: string | null; memo_on: Date | string | null; last_client_source: string | null; modes: { at: string; payload: Record<string, unknown> | null }[] | null }>(sql`
+      select memo.body as memo_body, memo.created_on as memo_on,
+             (select m.source from hdt_ticket_messages m
+               where m.ticket_id = ${ticket.ticketId} and m.author_type = 'client'
+               order by m.created_on desc limit 1) as last_client_source,
+             (select coalesce(json_agg(json_build_object('at', e.created_on, 'payload', e.payload) order by e.created_on), '[]'::json)
+                from (select created_on, payload from hdt_ticket_events
+                       where ticket_id = ${ticket.ticketId} and kind = 'mode'
+                       order by created_on limit 500) e) as modes
+        from (select 1) one
+        left join lateral (select m.body, m.created_on from hdt_ticket_messages m
+                            where m.ticket_id = ${ticket.ticketId} and m.author_type = 'agent' and m.agent_note_kind = 'handoff_memo'
+                            order by m.created_on desc limit 1) memo on true`);
+    const side = sideResult.rows[0];
+    const memo = side?.memo_body != null && side.memo_on != null ? { body: side.memo_body, createdOn: new Date(side.memo_on) } : null;
     const modeOf = (value: unknown) => (value === 'live' ? 'live' : 'async') as 'async' | 'live';
-    const modeChanges = modeRows.map((r) => {
+    const modeChanges = (side?.modes ?? []).map((r) => {
       const payload = (r.payload ?? {}) as Record<string, unknown>;
-      return { at: r.createdOn, from: modeOf(payload.from), to: modeOf(payload.to) };
+      return { at: new Date(r.at), from: modeOf(payload.from), to: modeOf(payload.to) };
     });
-    const [lastClient] = await tx
-      .select({ source: ticketMessages.source })
-      .from(ticketMessages)
-      .where(and(eq(ticketMessages.ticketId, ticket.ticketId), eq(ticketMessages.authorType, 'client')))
-      .orderBy(desc(ticketMessages.createdOn))
-      .limit(1);
+    const lastClient = side?.last_client_source != null ? { source: side.last_client_source } : undefined;
     return {
       ticket,
       messages,

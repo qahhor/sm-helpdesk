@@ -5,7 +5,7 @@ import { Button } from '@/ui/components/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/ui/components/dialog';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { returnAction, salesTransferAction } from './actions';
+import { returnAction, salesTransferAction } from './routing-actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Возврат на первую линию с пояснением (FR-LINE-04): вторая линия, care и admin. Без пояснения кнопка неактивна.

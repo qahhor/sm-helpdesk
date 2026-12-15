@@ -17,6 +17,8 @@ import { cn } from '@/ui/cn';
 import { type ComposerState, saveDraftAction, staffMessageAction } from './actions';
 import type { ArticlePickerLabels } from './ArticlePicker';
 import { ChangedWarning, type ChangedLabels } from './ChangedWarning';
+import { type DraftState, saveDraftOutcome, templateFieldProps } from './composer-field';
+import { DraftMark } from './DraftMark';
 import { TYPING_EVENT } from './PresenceBar';
 import { TRANSFER_OPEN } from './transfer-event';
 import { ReplyTranslationField, type ReplyTranslationLabels } from './ReplyTranslationField';
@@ -46,6 +48,8 @@ export type ComposerLabels = {
   saveNoteNext: string;
   busy: string;
   draftSaved: string;
+  /** "Черновик не сохранён" (план HDT1, К11): сохранение черновика упало, сотрудник видит это у кнопок. */
+  draftFailed?: string;
   /** Подпись подсказки Ctrl+Enter у ответа и у заметки (план U2, шаг U2-4б). */
   keySend: string;
   keyNote: string;
@@ -148,7 +152,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const [translationBlocked, setTranslationBlocked] = useState(false);
   // Страница ожила (скрипты загружены): по отметке data-ready браузерные тесты ждут готовности формы.
   const ready = useSyncExternalStore(noop, () => true, () => false);
-  const [saved, setSaved] = useState<'idle' | 'saved'>('idle');
+  const [saved, setSaved] = useState<DraftState>('idle');
   const saving = useRef<{ body: string; internal: boolean } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const extra = useMemo(() => ({ number }), [number]);
@@ -262,9 +266,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
     saving.current = { body, internal };
     timer.current = window.setTimeout(() => {
       saving.current = null;
-      saveDraftAction({ number, body, internal })
-        .then((result) => result.ok && setSaved('saved'))
-        .catch(() => undefined);
+      // Сбой сохранения не молчит (план HDT1, К11): у кнопок "Черновик не сохранён" до следующей удачной попытки.
+      void saveDraftOutcome(() => saveDraftAction({ number, body, internal })).then(setSaved);
     }, DRAFT_DELAY_MS);
     return () => window.clearTimeout(timer.current);
   }, [number, body, internal]);
@@ -367,9 +370,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       <input type="hidden" name="internal" value={internal ? '1' : '0'} />
       <input type="hidden" name="queue" value={queue} />
       <input type="hidden" name="sort" value={sort} />
-      {/* Переключатель вида ws-seg, как на холсте (метка М6). Подпись группы и подпись поля только для экранного доступа на
-          любой ширине: переключатель сам говорит, куда пишем (план U2, шаг U2-11б); на телефоне поле ответа прилипает к низу
-          экрана и должно оставаться невысоким (план CMP1-2, шаг 2b). */}
+      {/* Переключатель вида ws-seg, как на холсте (метка М6). Подпись группы только для экранного доступа на любой ширине:
+          переключатель сам говорит, куда пишем (план U2, шаг U2-11б); на телефоне поле ответа прилипает к низу экрана и
+          должно оставаться невысоким (план CMP1-2, шаг 2b). Подпись поля видна (план HDT1, И5). */}
       <ChoiceGroup
         look="segmented"
         name="mode"
@@ -385,6 +388,11 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       />
       {error && <Alert tone="danger">{error}</Alert>}
       {state.status === 'changed' && <ChangedWarning changed={state.changed} version={state.version} labels={labels.changed} onShow={showChanges} />}
+      {/* Видимая подпись режима над полем (план HDT1, И5): куда уйдёт текст, видно до отправки. Скрытая подпись
+          оставляет полю прежнее имя "Текст ответа" / "Текст заметки"; видимая входит в имя первой (WCAG 2.5.3). */}
+      <Label htmlFor="composer-body" data-composer-mode-label="">
+        {internal ? labels.modeNote : labels.modeReply}
+      </Label>
       <Label htmlFor="composer-body" className="sr-only">
         {fieldLabel}
       </Label>
@@ -415,11 +423,14 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         className={cn('min-h-24 bg-card', tall ? 'laptop:min-h-96' : 'laptop:max-h-72 laptop:overflow-y-auto')}
         data-tall={tall ? '' : undefined}
         aria-describedby={internal ? 'composer-note-hint' : undefined}
-        aria-activedescendant={slash && found[active] ? `composer-templates-${found[active].shortcut}` : undefined}
-        // Связь поля со списком "/" (план HDR1, В): роль combobox у textarea не допускается, поэтому подсказки
-        // объявлены aria-autocomplete, а открытый список aria-controls.
-        aria-autocomplete={internal ? undefined : 'list'}
-        aria-controls={slash && found.length > 0 ? 'composer-templates' : undefined}
+        // Связь поля со списком "/" (план HDT1, И4): пока список открыт, поле combobox с aria-expanded, aria-controls и
+        // активным пунктом; список закрыт: обычное поле с aria-autocomplete.
+        {...templateFieldProps({
+          internal,
+          open: slash !== null && found.length > 0,
+          listId: 'composer-templates',
+          activeId: slash && found[active] ? `composer-templates-${found[active].shortcut}` : undefined,
+        })}
       />
       {slash && <TemplatePicker id="composer-templates" items={found} active={active} label={labels.templates.list} empty={labels.templates.empty} onPick={pick} />}
       {fallbackNote && <p className="text-sm text-muted-foreground">{labels.templates.fallback}</p>}
@@ -510,11 +521,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       </div>
       <div className="flex flex-wrap items-center justify-end gap-3">
         {uploading && <span className="text-sm text-muted-foreground">{labels.busy}</span>}
-        {saved === 'saved' && (
-          <span className="text-sm text-muted-foreground" aria-live="polite">
-            {labels.draftSaved}
-          </span>
-        )}
+        <DraftMark state={saved} saved={labels.draftSaved} failed={labels.draftFailed} />
         {/* Подсказка клавиши (план U2, шаг U2-4б): видна всегда, выключается в профиле. */}
         <KeyHint keys="Ctrl+Enter" label={internal ? labels.keyNote : labels.keySend} className="me-auto max-laptop:hidden" />
         {/* "Отправить и к следующему" ниже 1024 px не показывается: на телефоне обращения открывают из очереди по одному. */}

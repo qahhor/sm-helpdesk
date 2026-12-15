@@ -232,7 +232,7 @@ test('шаблоны: администратор добавляет, агент 
   const code = `e2e-${Date.now().toString(36)}`;
   const admin = await browser.newContext({ storageState: storageStateOf('admin') });
   const adminPage = await admin.newPage();
-  await adminPage.goto('/ru/agent/settings/templates');
+  await adminPage.goto('/ru/agent/settings/templates/new');
   const form = adminPage.locator('form').filter({ has: adminPage.getByRole('button', { name: 'Добавить шаблон' }) });
   await form.getByLabel('Код после "/"').fill(code);
   await form.getByLabel('Название').fill('Попросить снимок экрана');

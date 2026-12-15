@@ -55,14 +55,14 @@ test('список шаблонов: поиск по названию, пуст�
   ]);
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings/templates');
-  await main(page).getByLabel('Код или название').fill(`поиск ${stamp}`);
+  await main(page).getByRole('searchbox', { name: 'Код или название' }).fill(`поиск ${stamp}`);
   await main(page).getByRole('button', { name: 'Найти' }).click();
   const table = main(page).getByRole('table', { name: 'Шаблоны ответов' });
   await expect(table.getByRole('row')).toHaveCount(2);
   const row = table.getByRole('row').filter({ hasText: `/e2e-a-${stamp}` });
   await expect(row).toContainText('ru, uz');
   await expect(row).toContainText('включён');
-  await main(page).getByLabel('Код или название').fill(`нет-такого-${stamp}`);
+  await main(page).getByRole('searchbox', { name: 'Код или название' }).fill(`нет-такого-${stamp}`);
   await main(page).getByRole('button', { name: 'Найти' }).click();
   await expect(main(page).getByText('Ничего не нашлось')).toBeVisible();
 

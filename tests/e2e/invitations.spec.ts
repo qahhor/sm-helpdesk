@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE, signInAsCustom, uniqueSub, withOwnAddress } from './helpers/client';
 import { mailLink } from './helpers/mail';
+import { staffAccount } from './helpers/staff';
 
 // Приглашения и страница организации (FR-ID-08, FR-ID-13, пункт 12 таблицы решений M1).
 // У каждого теста своя компания: администратор приходит из Smartup с ролью director (соответствие ролей сервера).
@@ -33,6 +34,8 @@ test('администратор приглашает коллегу, колле
   await page.getByLabel('Email коллеги').fill(email);
   await page.getByRole('button', { name: 'Пригласить' }).click();
   await expect(main(page).getByRole('status')).toContainText('Приглашение отправляется на почту');
+  // Итог получает фокус: диктор его зачитывает (план HDU1, В3).
+  await expect(page.locator('[data-focus-notice]')).toBeFocused();
   await expect(page.getByRole('row', { name: new RegExp(email) })).toContainText('Ждёт ответа');
 
   const guestContext = await browser.newContext();
@@ -57,6 +60,23 @@ test('администратор приглашает коллегу, колле
   await page.reload();
   await expect(page.getByRole('row', { name: /Коллега/ })).toBeVisible();
   await expect(page.getByRole('row', { name: new RegExp(email) })).toContainText('Принято');
+});
+
+test('после отказа в приглашении адрес и роль остаются, ошибка у поля', async ({ page }) => {
+  const org = company();
+  await signInAsDirector(page, org);
+  await page.goto('/ru/org');
+  // Адрес сотрудника Smartup участником клиента не станет (план HDU1, А2).
+  const email = staffAccount('care').email;
+  await page.getByLabel('Email коллеги').fill(email);
+  await page.getByLabel('Администратор', { exact: true }).check();
+  await page.getByRole('button', { name: 'Пригласить' }).click();
+  const field = page.getByLabel('Email коллеги');
+  await expect(field).toHaveAccessibleDescription('Этот адрес у сотрудника Smartup. Пригласите другой адрес.');
+  await expect(field).toHaveValue(email);
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Администратор', { exact: true })).toBeChecked();
+  await expect(field).toBeFocused();
 });
 
 test('администратор отключает участника, тот теряет доступ на следующем запросе', async ({ page, browser }) => {

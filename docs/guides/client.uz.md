@@ -24,7 +24,7 @@ Smartup Hub - Smartup qõllab-quvvatlaş portali. Bu yerda muammo haqida xabar b
 2. Kompaniyangizning õz Smartup serveri bõlsa, «Bizda õz Smartup serverimiz bor» ni bosing, «Smartup manzilingiz» ni kiriting va «Davom etiş» ni bosing. Portal serverni şu brauzerda eslab qoladi. Boşqasini tanlaş: «Serverni õzgartiriş».
 3. Birinçi kirişda portal email kõrsatişni taklif qiladi. «Havolani yuboriş» ni bosing va xatdagi havola orqali manzilni tasdiqlang: şundan keyin poçtaga kelgan havola orqali kiriş mumkin. Kerak bõlmasa, «Õtkazib yuboriş» ni bosing, manzilni keyin profilda kõrsatiş mumkin.
 
-**Poçtadagi havola orqali kiriş.** Smartup işlamayotgan bõlsa va email tasdiqlangan bõlsa: kiriş sahifasida «Email havolasi orqali kiriş» ni bosing, manzilni kiriting va «Havolani oliş» ni bosing. Havola 15 daqiqa amal qiladi va bir marta işlaydi.
+**Poçtadagi havola orqali kiriş.** Smartup işlamayotgan bõlsa va email tasdiqlangan bõlsa: kiriş sahifasida «Havola bilan kiriş» ni bosing, manzilni kiriting va «Havolani oliş» ni bosing. Havola 15 daqiqa amal qiladi va bir marta işlaydi.
 
 **Telegram orqali kiriş.** Telegram boğlangan bõlsa, kiriş sahifasida «Smartup Hub botini oçiş» havolasi bor. Bot kiriş havolasini yuboradi, u 10 daqiqa amal qiladi.
 

@@ -9,6 +9,7 @@ import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -101,8 +102,16 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
         <p className="text-secondary-foreground">{t('subtitle')}</p>
       </div>
 
-      {error && ERRORS.has(error) && <Alert tone="danger">{t(`errors.${error}`)}</Alert>}
-      {done && DONE.has(done) && <Alert tone="success">{t(`done.${done}`)}</Alert>}
+      {error && ERRORS.has(error) && (
+        <FocusNotice className="scroll-mt-header">
+          <Alert tone="danger">{t(`errors.${error}`)}</Alert>
+        </FocusNotice>
+      )}
+      {done && DONE.has(done) && (
+        <FocusNotice className="scroll-mt-header">
+          <Alert tone="success">{t(`done.${done}`)}</Alert>
+        </FocusNotice>
+      )}
 
       {confirming && (
         <Card>
@@ -262,6 +271,7 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
                   user: t('roles.client_user'),
                   admin: t('roles.client_admin'),
                   submit: t('invite.submit'),
+                  errors: Object.fromEntries([...ERRORS].map((code) => [code, t(`errors.${code}`)])),
                 }}
               />
             </CardContent>

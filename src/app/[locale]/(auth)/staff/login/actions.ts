@@ -10,6 +10,8 @@ import { BOT_TOKEN_FIELD } from '@/ui/components/BotCheckField';
 export type StaffLoginState = {
   step: 'credentials' | 'code' | 'enroll';
   error?: string;
+  /** Введённый адрес после отказа на шаге пароля: форма показывает его снова (план HDU1, В3). Пароль не возвращается. */
+  email?: string;
   /** Ключ для приложения с кодами и рисунок QR: только на шаге подключения второго фактора. */
   secret?: string;
   qr?: boolean[][];
@@ -44,8 +46,14 @@ export async function staffLoginAction(_previous: StaffLoginState, formData: For
       { email: formData.get('email'), password: formData.get('password'), botToken: formData.get(BOT_TOKEN_FIELD) },
       request,
     );
-    if (result.step === 'error')
-      return { step: 'credentials', error: await errorText(result.code, result.retryAfterSec) };
+    if (result.step === 'error') {
+      const email = formData.get('email');
+      return {
+        step: 'credentials',
+        error: await errorText(result.code, result.retryAfterSec),
+        email: typeof email === 'string' ? email.slice(0, 254) : undefined,
+      };
+    }
     if (result.step === 'enroll') return { step: 'enroll', secret: result.secret, qr: result.qr };
     // Второй фактор выключен общей настройкой (решение 0512): сессия уже открыта.
     if (result.step === 'done') redirect(safeReturnPath(formData.get('next'), `/${await getLocale()}/agent`));

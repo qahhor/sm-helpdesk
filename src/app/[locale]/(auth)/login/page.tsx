@@ -7,6 +7,7 @@ import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { describeLoginServer, getBotLink, safeReturnPath, signedInKind } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
@@ -55,17 +56,19 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
         {/* Действие в профиле попросило недавний вход (ASVS 7.5, решение 0067): человек вышел и входит снова. */}
         {reauth && <Alert tone="info">{t('reauth')}</Alert>}
         {error && (
-          <Alert tone="danger">
-            {t(
-              error === 'no_server'
-                ? 'errors.noServer'
-                : error === 'rate_limited'
-                  ? 'errors.rateLimited'
-                  : error === 'server_unavailable'
-                    ? 'errors.serverDown'
-                    : 'errors.sso',
-            )}
-          </Alert>
+          <FocusNotice>
+            <Alert tone="danger">
+              {t(
+                error === 'no_server'
+                  ? 'errors.noServer'
+                  : error === 'rate_limited'
+                    ? 'errors.rateLimited'
+                    : error === 'server_unavailable'
+                      ? 'errors.serverDown'
+                      : 'errors.sso',
+              )}
+            </Alert>
+          </FocusNotice>
         )}
 
         {server.state === 'unavailable' && <Alert tone="info">{t('serverUnavailable')}</Alert>}
@@ -101,8 +104,11 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
             <h2 id="own-server" className="text-base font-semibold">
               {t('ownServer')}
             </h2>
-            {lookup === 'not_found' && <Alert tone="danger">{t('errors.serverNotFound')}</Alert>}
-            {lookup === 'rate_limited' && <Alert tone="danger">{t('errors.lookupRateLimited')}</Alert>}
+            {(lookup === 'not_found' || lookup === 'rate_limited') && (
+              <FocusNotice>
+                <Alert tone="danger">{t(lookup === 'not_found' ? 'errors.serverNotFound' : 'errors.lookupRateLimited')}</Alert>
+              </FocusNotice>
+            )}
             <ServerAddressForm
               next={next}
               labels={{ address: t('address'), hint: t('addressHint'), submit: t('continue') }}
@@ -118,7 +124,9 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
               {tl('request.title')}
             </h2>
             {firstParam(params.sent) === '1' ? (
-              <Alert tone="success">{tl('request.sent')}</Alert>
+              <FocusNotice>
+                <Alert tone="success">{tl('request.sent')}</Alert>
+              </FocusNotice>
             ) : (
               <p className="text-sm text-secondary-foreground">{tl('request.intro')}</p>
             )}

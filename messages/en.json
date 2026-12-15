@@ -161,7 +161,7 @@
         "ios": "iOS",
         "other": "other system"
       },
-      "revokeOthers": "End all other sessions",
+      "revokeOthers": "End the rest",
       "ipLine": "IP address: {ip}",
       "timeLine": "Signed in: {signedIn}. Last activity: {lastSeen}.",
       "signOut": "Sign out",
@@ -1876,15 +1876,15 @@
         "noInvitations": "No pending invitations.",
         "done": {
           "invited": "The invitation is being emailed. If the email does not arrive, invite again.",
-          "roleChanged": "Role changed",
-          "blocked": "Staff member blocked, their sessions ended",
-          "unblocked": "Staff member unblocked",
+          "roleChanged": "Role changed.",
+          "blocked": "Staff member blocked, their sessions ended.",
+          "unblocked": "Staff member unblocked.",
           "reset": "Access reset. The link is being emailed to the staff member. If the email does not arrive, reset access again.",
-          "maxChats": "Chats limit saved",
-          "invitationRevoked": "Invitation revoked, the link in the email no longer works",
-          "invitationResent": "A new invitation is being sent by email, the previous link no longer works",
+          "maxChats": "Chats limit saved.",
+          "invitationRevoked": "Invitation revoked, the link in the email no longer works.",
+          "invitationResent": "A new invitation is being sent by email, the previous link no longer works.",
           "secondFactorOn": "Second factor is on. Staff without a code were signed out.",
-          "secondFactorOff": "Second factor is off",
+          "secondFactorOff": "Second factor is off.",
           "invitedNoMail": "The staff member is invited, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
           "resetNoMail": "Access is reset, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
           "invitationResentNoMail": "A new invitation is created, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}"
@@ -9235,7 +9235,7 @@
           "generic": "That did not work. Try again.",
           "bot_check": "We could not confirm that you are not a robot. Refresh the page and try again."
         },
-        "linkOpen": "Sign in with an email link",
+        "linkOpen": "Sign in by link",
         "linkIntro": "We will send a sign-in link to your work email. The link works for 15 minutes and only once.",
         "linkEmail": "Work email",
         "linkSubmit": "Send link",
@@ -9307,7 +9307,7 @@
     },
     "link": {
       "request": {
-        "open": "Sign in with an email link",
+        "open": "Sign in by link",
         "title": "Sign in with an email link",
         "intro": "If your address is confirmed in Smartup Hub, we will send a sign-in link to it.",
         "email": "Email",
@@ -9372,7 +9372,7 @@
       "signIn": "Sign in",
       "wrongAccount": "You are signed in as {name}, but the invitation is for {email}. Sign out and accept the invitation again.",
       "otherAccount": "another user",
-      "signOut": "Sign out and return to the invitation"
+      "signOut": "Sign out"
     },
     "telegram": {
       "title": "Sign in to Smartup Hub",

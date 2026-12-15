@@ -161,7 +161,7 @@
         "ios": "iOS",
         "other": "boşqa tizim"
       },
-      "revokeOthers": "Boşqa barça seanslarni yakunlaş",
+      "revokeOthers": "Qolganlarini yakunlaş",
       "ipLine": "IP manzil: {ip}",
       "timeLine": "Kiriş: {signedIn}. Oxirgi harakat: {lastSeen}.",
       "signOut": "Çiqiş",
@@ -1876,15 +1876,15 @@
         "noInvitations": "Javob kutayotgan takliflar yõq.",
         "done": {
           "invited": "Taklif poçtaga yuborilmoqda. Xat kelmasa, qayta taklif qiling.",
-          "roleChanged": "Rol õzgartirildi",
-          "blocked": "Xodim bloklandi, uning sessiyalari yakunlandi",
-          "unblocked": "Xodim blokdan çiqarildi",
+          "roleChanged": "Rol õzgartirildi.",
+          "blocked": "Xodim bloklandi, uning sessiyalari yakunlandi.",
+          "unblocked": "Xodim blokdan çiqarildi.",
           "reset": "Kiriş tiklandi. Havola xodimning poçtasiga yuborilmoqda. Xat kelmasa, kirişni qayta tiklang.",
-          "maxChats": "Çatlar çegarasi saqlandi",
-          "invitationRevoked": "Taklif bekor qilindi, xatdagi havola endi işlamaydi",
-          "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi",
+          "maxChats": "Çatlar çegarasi saqlandi.",
+          "invitationRevoked": "Taklif bekor qilindi, xatdagi havola endi işlamaydi.",
+          "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi.",
           "secondFactorOn": "Ikkinçi omil yoqildi. Kodsiz xodimlar çiqdi.",
-          "secondFactorOff": "Ikkinçi omil õçirildi",
+          "secondFactorOff": "Ikkinçi omil õçirildi.",
           "invitedNoMail": "Xodim taklif qilindi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
           "resetNoMail": "Kiriş tiklandi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
           "invitationResentNoMail": "Yangi taklif yaratildi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}"
@@ -9235,7 +9235,7 @@
           "generic": "Amalga oşmadi. Qayta urinib kõring.",
           "bot_check": "Robot emasligingizni tasdiqlab bõlmadi. Sahifani yangilang va qayta urinib kõring."
         },
-        "linkOpen": "Poçtaga havola orqali kiriş",
+        "linkOpen": "Havola bilan kiriş",
         "linkIntro": "Iş emailingizga kiriş havolasini yuboramiz. Havola 15 daqiqa amal qiladi va bir marta işlaydi.",
         "linkEmail": "Iş emaili",
         "linkSubmit": "Havola yuboriş",
@@ -9280,7 +9280,7 @@
         "rateLimited": "Kirişga urinişlar juda kõp. 10 daqiqadan keyin qayta urinib kõring.",
         "serverNotFound": "Bunday server topilmadi. Manzilni tekşiring yoki Smartup qõllab-quvvatlaş xizmatiga murojaat qiling.",
         "lookupRateLimited": "Urinişlar juda kõp. Bir soatdan keyin qayta urinib kõring.",
-        "serverDown": "Smartup serveri hozir javob bermayapti. Bir neça daqiqadan keyin kiring yoki email orqali havola bilan kiring."
+        "serverDown": "Smartup serveri hozir javob bermayapti. Bir neça daqiqadan keyin kiring yoki poçtaga kelgan havola bilan kiring."
       },
       "botIntro": "Smartupga kiriş imkoni yõqmi? Agar Telegram hisobingizga boğlangan bõlsa, bot orqali kiring: unda «Kiriş» tugmasini bosing.",
       "botLink": "Smartup Hub botini oçiş",
@@ -9307,8 +9307,8 @@
     },
     "link": {
       "request": {
-        "open": "Email havolasi orqali kiriş",
-        "title": "Email havolasi orqali kiriş",
+        "open": "Havola bilan kiriş",
+        "title": "Poçtaga havola orqali kiriş",
         "intro": "Agar manzilingiz Smartup Hub tizimida tasdiqlangan bõlsa, unga kiriş havolasini yuboramiz.",
         "email": "Email",
         "submit": "Havolani oliş",
@@ -9372,7 +9372,7 @@
       "signIn": "Kiriş",
       "wrongAccount": "Hozir siz {name} sifatida kirgansiz, taklif esa {email} uçun. Çiqing va taklifni qayta qabul qiling.",
       "otherAccount": "boşqa foydalanuvçi",
-      "signOut": "Çiqiş va taklifga qaytiş"
+      "signOut": "Çiqiş"
     },
     "telegram": {
       "title": "Smartup Hub tizimiga kiriş",

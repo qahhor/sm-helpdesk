@@ -38,8 +38,8 @@ test('обезличивание учётной записи: только ад�
   await expect(anonymizeAccount({ ...admin, freshAuthAt: new Date(Date.now() - 3_600_000) }, { userId: f.aUser.userId })).rejects.toMatchObject({ code: 'stale_session' });
   await expect(anonymizeAccount(admin, { userId: 'нет' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(anonymizeAccount(admin, { userId: '01900000-0000-7000-8000-000000000001' })).rejects.toMatchObject({ code: 'not_found' });
-  // Сотрудник так не обезличивается: у него свой порядок отключения.
-  await expect(anonymizeAccount(admin, { userId: f.l1.userId })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Сотрудник так не обезличивается: у него свой порядок отключения, отказ своим кодом (решение 0560).
+  await expect(anonymizeAccount(admin, { userId: f.l1.userId })).rejects.toMatchObject({ code: 'staff_account' });
   expect(await audit('user.anonymized')).toEqual([]);
 
   await anonymizeAccount(admin, { userId: f.aUser.userId });

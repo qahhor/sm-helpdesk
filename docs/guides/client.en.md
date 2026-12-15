@@ -22,7 +22,7 @@ Smartup Hub is the Smartup support portal. Here you report a problem, follow the
 2. If your company has its own Smartup server, press «We have our own Smartup server», enter «Your Smartup address» and press «Continue». The portal remembers the server in this browser. To choose another one: «Change server».
 3. On the first sign-in the portal offers to enter an email. Press «Send link» and confirm the address with the link from the email: after that you can sign in with a link sent to your inbox. If you do not need it, press «Skip»; you can add the address later in your profile.
 
-**Signing in with an email link.** If Smartup is unavailable and your email is confirmed: on the sign-in page press «Sign in with an email link», enter the address and press «Get link». The link works for 15 minutes and only once.
+**Signing in with an email link.** If Smartup is unavailable and your email is confirmed: on the sign-in page press «Sign in by link», enter the address and press «Get link». The link works for 15 minutes and only once.
 
 **Signing in through Telegram.** If Telegram is linked, the sign-in page has the link «Open the Smartup Hub bot». The bot sends a sign-in link that works for 10 minutes.
 

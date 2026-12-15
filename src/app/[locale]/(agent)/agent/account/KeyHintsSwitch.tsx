@@ -21,7 +21,7 @@ export function KeyHintsSwitch({ initial, labels }: { initial: boolean; labels: 
   return (
     <div className="flex flex-col gap-1">
       <label className="inline-flex min-h-control items-center gap-3 text-sm">
-        <input type="checkbox" checked={on} onChange={(event) => change(event.target.checked)} aria-describedby={hintId} className="size-5 accent-primary" />
+        <input type="checkbox" checked={on} onChange={(event) => change(event.target.checked)} aria-describedby={hintId} className="size-5 shrink-0 accent-primary" />
         {labels.label}
       </label>
       <p id={hintId} className="text-xs text-muted-foreground">

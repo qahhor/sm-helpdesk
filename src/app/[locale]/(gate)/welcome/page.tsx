@@ -7,6 +7,7 @@ import { relocalize, signedInPath } from '@/i18n/resolve-locale';
 import { getPolicyVersion } from '@/modules/hdc/api';
 import { needsPolicyNotice, requireClientActor, safeReturnPath, telegramEnabled } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { buttonVariants } from '@/ui/components/button';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
@@ -78,7 +79,9 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
       <CardContent className="flex flex-col gap-4">
         {sent ? (
           <>
-            <Alert tone="success">{t('sent')}</Alert>
+            <FocusNotice>
+              <Alert tone="success">{t('sent')}</Alert>
+            </FocusNotice>
             <a href={next} className={buttonVariants()}>
               {t('continue')}
             </a>
@@ -88,7 +91,11 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
             {error === 'stale_session' && <ReauthNotice text={t('errors.stale')} label={t('reauth')} next={next} action={welcomeReauthAction} />}
             <form className="flex flex-col gap-4">
               <input type="hidden" name="next" value={next} />
-              {error && error !== 'stale_session' && <Alert tone="danger">{t(error === 'rate_limited' ? 'errors.rateLimited' : 'errors.invalid')}</Alert>}
+              {error && error !== 'stale_session' && (
+                <FocusNotice>
+                  <Alert tone="danger">{t(error === 'rate_limited' ? 'errors.rateLimited' : 'errors.invalid')}</Alert>
+                </FocusNotice>
+              )}
               <FormField
                 name="email"
                 label={t('email')}

@@ -8,6 +8,7 @@ import {
 } from "@/ui/components/BotCheckField";
 import { BotCheckRefresh } from "@/ui/components/BotCheckRefresh";
 import { Button } from "@/ui/components/button";
+import { FocusNotice } from "@/ui/components/FocusNotice";
 import { FormField } from "@/ui/components/form-field";
 import { QrCode } from "@/ui/components/QrCode";
 import { staffLoginAction, type StaffLoginState } from "./actions";
@@ -57,7 +58,12 @@ export function StaffLoginForm({
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="step" value={state.step} />
-      {state.error && <Alert tone="danger">{state.error}</Alert>}
+      {/* Сообщение получает фокус после каждого ответа: диктор его зачитывает (план HDU1, В3). */}
+      {state.error && (
+        <FocusNotice trigger={state}>
+          <Alert tone="danger">{state.error}</Alert>
+        </FocusNotice>
+      )}
 
       {state.step === "credentials" && (
         <>
@@ -67,7 +73,8 @@ export function StaffLoginForm({
             label={labels.email}
             autoComplete="username"
             required
-            autoFocus
+            autoFocus={!state.error}
+            defaultValue={state.email}
           />
           <FormField
             name="password"

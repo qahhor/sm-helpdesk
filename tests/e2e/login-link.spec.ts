@@ -43,7 +43,7 @@ test('клиент указывает адрес при первом входе,
   await signOutClient(page, 'Дильноза');
 
   await page.goto('/ru/login');
-  await page.getByRole('button', { name: 'Войти по ссылке на email' }).click();
+  await page.getByRole('button', { name: 'Войти по ссылке' }).click();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByRole('button', { name: 'Получить ссылку' }).click();
   await expect(main(page).getByRole('status')).toContainText('Если адрес подтверждён');
@@ -65,7 +65,7 @@ test('клиент указывает адрес при первом входе,
 
 test('форма входа по ссылке отвечает одинаково для неизвестного адреса', async ({ page }) => {
   await page.goto('/ru/login');
-  await page.getByRole('button', { name: 'Войти по ссылке на email' }).click();
+  await page.getByRole('button', { name: 'Войти по ссылке' }).click();
   await page.getByLabel('Email', { exact: true }).fill(`nobody-${uniqueSub()}@example.test`);
   await page.getByRole('button', { name: 'Получить ссылку' }).click();
   await expect(main(page).getByRole('status')).toContainText('Если адрес подтверждён');

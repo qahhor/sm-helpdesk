@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { getStaffSecondFactor, HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, ROLE_MATRIX, type RoleAccess, type StaffRow } from '@/modules/hdu/api';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
@@ -109,23 +110,29 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
       />
       <SettingsLayout {...await settingsNav('staff')}>
         {error && STAFF_PAGE_ERRORS.has(error) && (
-          <Alert tone="danger">
-            {ts(`errors.${error}`)}
-            {error === 'stale_session' && (
-              <>
-                {' '}
-                <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`} className="font-semibold underline">
-                  {ts('reauth')}
-                </a>
-              </>
-            )}
-          </Alert>
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="danger">
+              {ts(`errors.${error}`)}
+              {error === 'stale_session' && (
+                <>
+                  {' '}
+                  <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`} className="font-semibold underline">
+                    {ts('reauth')}
+                  </a>
+                </>
+              )}
+            </Alert>
+          </FocusNotice>
         )}
-        {done && DONE.has(done) && <Alert tone="success">{ts(`done.${done}`)}</Alert>}
+        {done && DONE.has(done) && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="success">{ts(`done.${done}`)}</Alert>
+          </FocusNotice>
+        )}
         {done && NO_MAIL[done] && (
-          <Alert tone="info">
-            {ts(`done.${done}`, { command: NO_MAIL[done] })}
-          </Alert>
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="info">{ts(`done.${done}`, { command: NO_MAIL[done] })}</Alert>
+          </FocusNotice>
         )}
 
         {inviting && (

@@ -9,6 +9,7 @@ import type { Locale } from '@/i18n/locales';
 import { buttonVariants } from '@/ui/components/button';
 import { NotificationPrefsForm } from '@/ui/components/NotificationPrefsForm';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SessionsList } from '@/ui/components/SessionsList';
@@ -50,16 +51,28 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
         breadcrumbsLabel={t('agent.breadcrumbs')}
       />
       <p className="text-sm text-secondary-foreground">{t('agent.account.intro')}</p>
-      {status === 'revoked' && <Alert tone="success">{t('common.sessions.done')}</Alert>}
-      {status === 'others' && <Alert tone="success">{t('common.sessions.othersDone')}</Alert>}
-      {status === 'not_found' && <Alert tone="danger">{t('common.sessions.notFound')}</Alert>}
+      {(status === 'revoked' || status === 'others' || status === 'not_found') && (
+        <FocusNotice className="scroll-mt-header">
+          {status === 'revoked' && <Alert tone="success">{t('common.sessions.done')}</Alert>}
+          {status === 'others' && <Alert tone="success">{t('common.sessions.othersDone')}</Alert>}
+          {status === 'not_found' && <Alert tone="danger">{t('common.sessions.notFound')}</Alert>}
+        </FocusNotice>
+      )}
       {botOn && (
         <Card data-staff-telegram="">
           <CardContent className="flex flex-col gap-3 pt-6">
             <h2 className="text-lg font-semibold">{t('agent.account.telegram.title')}</h2>
             <p className="text-secondary-foreground">{t('agent.account.telegram.intro')}</p>
-            {telegramError && ['disabled', 'rate_limited', 'unavailable'].includes(telegramError) && <Alert tone="danger">{t(`agent.account.telegram.errors.${telegramError as 'disabled'}`)}</Alert>}
-            {telegramError === 'unlinked' && <Alert tone="success">{t('agent.account.telegram.unlinked')}</Alert>}
+            {telegramError && ['disabled', 'rate_limited', 'unavailable'].includes(telegramError) && (
+              <FocusNotice className="scroll-mt-header">
+                <Alert tone="danger">{t(`agent.account.telegram.errors.${telegramError as 'disabled'}`)}</Alert>
+              </FocusNotice>
+            )}
+            {telegramError === 'unlinked' && (
+              <FocusNotice className="scroll-mt-header">
+                <Alert tone="success">{t('agent.account.telegram.unlinked')}</Alert>
+              </FocusNotice>
+            )}
             {telegram ? (
               <form action={unlinkStaffTelegramAction} className="flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
                 <p>{t('agent.account.telegram.linked', { account: telegram.displayName, date: formatDate(telegram.linkedOn, locale) })}</p>

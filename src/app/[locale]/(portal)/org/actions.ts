@@ -18,13 +18,25 @@ async function run(action: () => Promise<void>, done: string): Promise<never> {
   redirect(`/${locale}/org?done=${done}`);
 }
 
-/** Приглашение коллеги в свою организацию (FR-ID-08). */
-export async function inviteMemberAction(formData: FormData): Promise<void> {
+/** Ответ формы приглашения после отказа: код ошибки и введённые адрес и роль, чтобы их не набирать заново. */
+export type InviteFormState = { error?: string; email?: string; role?: string };
+
+const text = (value: FormDataEntryValue | null) => (typeof value === 'string' ? value.slice(0, 254) : '');
+
+/**
+ * Приглашение коллеги в свою организацию (FR-ID-08). Отказ возвращается в форму вместе с введёнными значениями
+ * (план HDU1, В3); удача ведёт на страницу с итогом.
+ */
+export async function inviteMemberAction(_previous: InviteFormState, formData: FormData): Promise<InviteFormState> {
   const client = await requireClientActor();
   const locale = await getLocale();
-  await run(async () => {
+  try {
     await inviteMember({ ctx: client }, { email: formData.get('email'), role: formData.get('role'), locale });
-  }, 'invited');
+  } catch (error) {
+    if (!isHduError(error)) throw error;
+    return { error: error.code, email: text(formData.get('email')), role: text(formData.get('role')) };
+  }
+  redirect(`/${locale}/org?done=invited`);
 }
 
 /** Отзыв ждущего приглашения. */

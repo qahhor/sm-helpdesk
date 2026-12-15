@@ -90,6 +90,9 @@ test('неверный пароль и неизвестный адрес даю�
     await page.getByLabel('Пароль', { exact: true }).fill('wrong-password-123');
     await page.getByRole('button', { name: 'Войти' }).click();
     await expect(formAlert(page)).toHaveText('Неверный email или пароль.');
+    // Введённый адрес остаётся, фокус на сообщении: диктор его зачитывает (план HDU1, В3).
+    await expect(page.getByLabel('Email')).toHaveValue(email);
+    await expect(page.locator('[data-focus-notice]')).toBeFocused();
   }
 });
 

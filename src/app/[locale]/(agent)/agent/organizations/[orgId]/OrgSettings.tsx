@@ -194,7 +194,7 @@ async function OrgSmartup({ staff, org, hidden }: { staff: StaffContext; org: Or
               <div className="grid gap-2 tablet:grid-cols-2">
                 {modules.map((m) => (
                   <label key={m.moduleId} className="flex min-h-11 items-center gap-2 text-sm">
-                    <input type="checkbox" name="moduleIds" value={m.moduleId} defaultChecked={chosen.has(m.moduleId)} className="size-4 accent-primary" />
+                    <input type="checkbox" name="moduleIds" value={m.moduleId} defaultChecked={chosen.has(m.moduleId)} className="size-5 shrink-0 accent-primary" />
                     {m.name}
                   </label>
                 ))}

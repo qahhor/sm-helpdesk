@@ -7,9 +7,9 @@ import { signInStaff, staffAccount } from './helpers/staff';
 
 const sessions = (page: Page) => page.getByRole('main').getByRole('listitem');
 
-/** "Завершить все другие сессии" спрашивает подтверждение в окне (план HDU1, часть В). */
+/** "Завершить остальные" спрашивает подтверждение в окне (план HDU1, часть В). */
 async function confirmRevokeOthers(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Завершить все другие сессии' }).click();
+  await page.getByRole('button', { name: 'Завершить остальные' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Завершить другие сессии' }).click();
 }
 

@@ -62,11 +62,11 @@ export async function OrgPeople({
             <fieldset className="flex items-center gap-4">
               <legend className="sr-only">{t('orgs.role')}</legend>
               <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-                <input type="radio" name="role" value="client_user" defaultChecked className="size-4 accent-primary" />
+                <input type="radio" name="role" value="client_user" defaultChecked className="size-5 shrink-0 accent-primary" />
                 {t('orgs.roles.client_user')}
               </label>
               <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-                <input type="radio" name="role" value="client_admin" className="size-4 accent-primary" />
+                <input type="radio" name="role" value="client_admin" className="size-5 shrink-0 accent-primary" />
                 {t('orgs.roles.client_admin')}
               </label>
             </fieldset>

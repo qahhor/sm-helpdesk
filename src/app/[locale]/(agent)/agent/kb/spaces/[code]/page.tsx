@@ -20,6 +20,7 @@ import { HelpSiteForm } from './HelpSiteForm';
 import { LevelsTable } from './LevelsTable';
 import { PolicyForm } from './PolicyForm';
 import { SectionsTree } from './SectionsTree';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
@@ -92,9 +93,9 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
         <p className="text-sm text-secondary-foreground">{k('reauthNote')}</p>
 
         <section aria-labelledby="space-settings" className="flex scroll-mt-header flex-col gap-3">
-          <h2 id="space-settings" className="text-lg font-semibold">
+          <SectionTitle id="space-settings">
             {k('settings.title')}
-          </h2>
+          </SectionTitle>
           <Card className="max-w-prose">
             <CardContent className="pt-6">
               <form action={saveSpaceAction} className="flex flex-col gap-4">

@@ -29,7 +29,7 @@ export function TezTip({
       className={cn('flex flex-wrap items-center gap-3 rounded-card bg-selected py-3 ps-3 pe-4 text-sm text-selected-foreground', className)}
     >
       <span className="inline-flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-card">
-        <TezMark size={32} {...(motion ? { pose: 'vzmah' as const, motion } : {})} className="p-0" />
+        <TezMark size={32} {...(motion ? { pose: 'vzmah' as const, motion } : {})} inCircle />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p>

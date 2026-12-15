@@ -8,7 +8,7 @@ const read = (file: string) => readFileSync(file, 'utf8');
 
 test('шапка чата сайта: тёмная полоса, Тез из пакета бренда в белом круге, закреплена сверху (Ч1)', () => {
   const chat = read('src/ui/site-chat/SiteChat.tsx');
-  expect(chat).toMatch(/<header className="sticky top-0 z-10 flex items-center gap-3 bg-header [^"]*text-header-foreground">/);
+  expect(chat).toMatch(/<header className="sticky top-0 z-sticky flex items-center gap-3 bg-header [^"]*text-header-foreground">/);
   expect(chat).toContain('<TezMark size={32} onDark={false} />');
   // Все состояния окна (выключен, начало, загрузка, разговор) с одной шапкой.
   expect(chat.match(/<ChatHeader title=\{labels\.title\} reply=\{reply\} \/>/g)).toHaveLength(4);
@@ -16,7 +16,7 @@ test('шапка чата сайта: тёмная полоса, Тез из п�
 
 test('поле ввода чата сайта закреплено внизу, переписка пузырями, окно прокручивается к новой реплике (Ч4)', () => {
   const chat = read('src/ui/site-chat/SiteChat.tsx');
-  expect(chat).toMatch(/<div className="sticky bottom-0 z-10 [^"]*bg-card[^"]*" data-site-chat-composer="">/);
+  expect(chat).toMatch(/<div className="sticky bottom-0 z-sticky [^"]*bg-card[^"]*" data-site-chat-composer="">/);
   expect(chat).toContain("const OWN = 'motion-safe:animate-message-in self-end rounded-card rounded-ee-bubble-tail bg-selected");
   expect(chat).toContain("rounded-es-bubble-tail bg-card");
   expect(chat).toMatch(/\{labels\.bot\}<\/span>\s*\{\/\*[^*]*\*\/\}\s*<div className=\{BOT\}>/);
@@ -26,7 +26,7 @@ test('поле ввода чата сайта закреплено внизу, �
 
 test('живой чат в виджете: поле ответа закреплено внизу панели только в режиме чата', () => {
   const ticket = read('src/ui/widget/TicketView.tsx');
-  expect(ticket).toContain("className={chat ? 'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}");
+  expect(ticket).toContain("className={chat ? 'sticky bottom-0 z-sticky -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}");
   expect(ticket).toMatch(/if \(chat && lines > 0\) window\.scrollTo/);
 });
 

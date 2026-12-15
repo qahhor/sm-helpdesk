@@ -116,3 +116,19 @@ test('KB-61: "In short" of the main source from the published copy; no summary, 
   // Ответ только из фрагмента для AI: источника нет, "Коротко" тоже.
   expect(render({ leadId: 'steps', blocks: [{ article: null, block: paragraph('f1', 'Фрагмент') }], sources: [] })).not.toContain('kb-answer-summary');
 });
+
+// HDK1 Б6 (FR-SOL-06, KB-63, FR-SOL-18): ответ по машинному или отстающему переводу помечен, как страница статьи.
+test('a source copy that is a machine or outdated translation is marked in the answer', () => {
+  const marked = { ...labels, translation: { machine: 'Машинный перевод.', outdated: 'Перевод может отставать от оригинала.' } };
+  const draw = (source: KbCard) =>
+    renderToStaticMarkup(
+      <AnswerCard answer={{ leadId: 'steps', blocks: [{ article: 12, block: paragraph('p1', 'Текст') }], sources: [source] }} labels={marked} articleHref={() => '#'} imageHref={() => '#'} />,
+    );
+  expect(draw({ ...card(12, 'Статья'), machine: true })).toContain('Машинный перевод.');
+  const outdated = draw({ ...card(12, 'Статья'), outdated: true });
+  expect(outdated).toContain('Перевод может отставать от оригинала.');
+  expect(outdated).toContain('data-testid="kb-answer-translation"');
+  const plain = draw(card(12, 'Статья'));
+  expect(plain).not.toContain('Машинный перевод.');
+  expect(plain).not.toContain('kb-answer-translation');
+});

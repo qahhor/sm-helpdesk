@@ -12,6 +12,7 @@ import { RATE_RULES } from '@/modules/hdc/pref';
 import { type TicketSearchKey, ticketSearchKey, ticketSearchKeyFor } from '@/modules/hdt/api/solution-source';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
+import { readerLocales } from '../core/reader';
 import { hybridSearchTx, publishedForArticleTx } from '../core/search';
 import { typesenseWords } from '../core/word-search';
 import { noteSuggestOutcome } from './misses';
@@ -34,9 +35,9 @@ import { resolveErrorSignature } from './signature-text';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.suggest' };
 
-/** Цепочка языков FR-SOL-10: язык пользователя, затем узбекский, русский, английский. */
+/** Цепочка языков FR-SOL-10: язык пользователя, затем запасные, как у страниц справки (решение 0513). */
 export function localeChain(locale: Locale): Locale[] {
-  return [locale, ...(['uz', 'ru', 'en'] as const).filter((l) => l !== locale)];
+  return readerLocales(locale);
 }
 
 export type SearchMode = 'hybrid' | 'words';
@@ -76,11 +77,15 @@ async function exactMatch(actor: ClientActor | StaffActor, signature: string, lo
       .limit(1);
     if (!found) return null;
     if (actor.type !== 'client') return found;
-    // Организация клиента встретила эту ошибку (решение 8): число считается по различным организациям.
-    await tx
+    // Организация клиента встретила эту ошибку (решение 8): число считается по различным организациям. Пересчёт только
+    // при новой организации: повторные запросы не пишут строку сигнатуры, при массовом сбое она не становится точкой
+    // блокировок (HDK1 М7, решение 0513). xmax = 0 у строки, вставленной этим запросом.
+    const [seen] = await tx
       .insert(kbSignatureOrgs)
       .values({ signatureId: found.signatureId, orgId: actor.orgId })
-      .onConflictDoUpdate({ target: [kbSignatureOrgs.signatureId, kbSignatureOrgs.orgId], set: { lastSeenOn: sql`now()` } });
+      .onConflictDoUpdate({ target: [kbSignatureOrgs.signatureId, kbSignatureOrgs.orgId], set: { lastSeenOn: sql`now()` } })
+      .returning({ inserted: sql<boolean>`(xmax = 0)` });
+    if (!seen?.inserted) return found;
     const [counted] = await tx
       .update(kbErrorSignatures)
       .set({ orgCount: sql`(select count(*) from ${kbSignatureOrgs} where ${kbSignatureOrgs.signatureId} = ${found.signatureId})::int` })

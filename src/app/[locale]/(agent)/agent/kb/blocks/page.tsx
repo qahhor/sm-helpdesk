@@ -23,6 +23,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { spaceName } from '../spaces/names';
 import { createBlockAction } from './actions';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
@@ -104,9 +105,9 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
 
           {writable.length > 0 && (
             <section aria-labelledby="block-create" className="flex flex-col gap-3">
-              <h2 id="block-create" className="text-lg font-semibold">
+              <SectionTitle id="block-create">
                 {r('create.title')}
-              </h2>
+              </SectionTitle>
               <p className="max-w-prose text-sm text-secondary-foreground">{r('create.hint')}</p>
               <Card className="max-w-prose">
                 <CardContent className="pt-6">

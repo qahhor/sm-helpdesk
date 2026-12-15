@@ -5,7 +5,8 @@ import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { consumeRateLimit, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { findInText } from '../checks';
-import { HdkError } from '../error';
+import { logEvent } from '@/lib/log';
+import { errorCodeOf, HdkError } from '../error';
 import { KB_PUBLISHER_ROLES } from '../pref';
 import { kbSuggestMisses } from '../schema';
 
@@ -57,8 +58,9 @@ export async function noteSuggestOutcome(actor: ClientActor, input: { sessionId:
         .values({ sessionId: input.sessionId, locale: input.locale, moduleId: input.moduleId, queryText })
         .onConflictDoUpdate({ target: kbSuggestMisses.sessionId, set: { queryText, locale: input.locale, moduleId: input.moduleId } }),
     );
-  } catch {
-    // Сводка вспомогательная: сбой записи не должен мешать подсказке.
+  } catch (error) {
+    // Сводка вспомогательная: сбой записи не должен мешать подсказке, но виден в журнале (HDK1 К3).
+    logEvent('warn', 'kb.miss_record_failed', { code: errorCodeOf(error) });
   }
 }
 

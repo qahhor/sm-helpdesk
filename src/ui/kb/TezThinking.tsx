@@ -11,7 +11,7 @@ export function TezThinking({ labels }: { labels: { title: string; hint: string 
   return (
     <div className="flex items-center gap-3" data-testid="tez-thinking">
       <span data-tez-circle="" className="inline-flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-selected">
-        <TezMark size={32} pose="vzmah" motion="thinking" className="p-0" />
+        <TezMark size={32} pose="vzmah" motion="thinking" inCircle />
       </span>
       <div className="flex min-w-0 flex-col">
         <span className="inline-flex items-center gap-2 font-semibold">

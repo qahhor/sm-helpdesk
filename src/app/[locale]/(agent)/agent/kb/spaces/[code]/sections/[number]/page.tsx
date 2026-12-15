@@ -14,6 +14,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { moveArticleAction } from '../../../actions';
 import { spaceName } from '../../../names';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.order.title');
 
@@ -65,9 +66,9 @@ export default async function KbSectionOrderPage({ params, searchParams }: { par
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <section aria-labelledby="section-order" className="flex flex-col gap-3" data-testid="kb-section-order">
-        <h2 id="section-order" className="text-lg font-semibold">
+        <SectionTitle id="section-order">
           {k('order.title')}
-        </h2>
+        </SectionTitle>
         {/* Новый ключ на каждый ответ сервера: вторая перестановка подряд снова получает фокус (как на странице пространства). */}
         {notice && (
           <FocusNotice key={randomUUID()} className="scroll-mt-header">

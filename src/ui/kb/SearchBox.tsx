@@ -218,7 +218,7 @@ export function SearchBox({
           role="listbox"
           aria-label={labels.suggestions}
           hidden={!open || items.length === 0}
-          className="absolute inset-x-0 top-full z-40 mt-1 flex flex-col overflow-hidden rounded-control border border-border bg-popover py-1 text-popover-foreground shadow-card"
+          className="absolute inset-x-0 top-full z-dropdown mt-1 flex flex-col overflow-hidden rounded-control border border-border bg-popover py-1 text-popover-foreground shadow-card"
           data-testid="kb-suggestions"
         >
           {items.map((item, index) => (

@@ -8,6 +8,7 @@ import { createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { type EmbeddingProvider, EmbeddingUnavailableError, setEmbedderForTests } from '@/modules/hdk/embeddings';
+import { KB_RECONCILE_BREAKER } from '@/modules/hdk/pref';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -217,4 +218,19 @@ test('сверка находит строку индекса со старым 
   const result = await reconcileSearchIndex(SYSTEM);
   expect(result.articles).toBe(1);
   expect((await rowsOf(a.articleId))[0].module_id).toBe(other);
+});
+
+// HDK1 М2 (решение 0513): при лежащем сервисе векторов сверка останавливается после KB_RECONCILE_BREAKER отказов подряд
+// с событием, исходы подсказки к этому времени уже очищены.
+test('HDK1 М2: сверка при недоступных векторах останавливается после трёх отказов подряд', async () => {
+  const events: [string, string, Record<string, unknown>][] = [];
+  setLogSinkForTests((level, event, fields) => events.push([level, event, fields ?? {}]));
+  let calls = 0;
+  setEmbedderForTests({ name: 'tei', dimensions: 1024, embed: async () => (calls++, Promise.reject(new EmbeddingUnavailableError('timeout'))) });
+  for (const n of [1, 2, 3, 4, 5]) await published(`Сверка ${n}`, `Описание сверки ${n}`, `Шаг сверки ${n}`);
+  const result = await reconcileSearchIndex(SYSTEM);
+  expect(calls).toBe(KB_RECONCILE_BREAKER);
+  expect(result.articles).toBeGreaterThanOrEqual(5);
+  expect(result.failed).toBe(result.articles);
+  expect(events.some(([level, event]) => level === 'warn' && event === 'kb.reconcile_stopped')).toBe(true);
 });

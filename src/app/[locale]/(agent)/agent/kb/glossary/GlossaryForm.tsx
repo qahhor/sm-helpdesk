@@ -7,6 +7,7 @@ import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { saveGlossaryAction } from './actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Форма термина глоссария на трёх языках (веха K5, поток Б, задача 5; KB-40; решение 8 плана K5): термин, запрещённые
 // и допустимые варианты по одному в строке, пояснение. Без скриптов браузера: серверное действие и проверка модулем
@@ -30,9 +31,9 @@ export function GlossaryForm({ term, labels }: { term?: GlossaryTerm; labels: Gl
   const key = term?.termId ?? 'new';
   return (
     <section aria-labelledby="glossary-form-title" id="glossary-form" className="flex scroll-mt-header flex-col gap-3">
-      <h2 id="glossary-form-title" className="text-lg font-semibold">
+      <SectionTitle id="glossary-form-title">
         {labels.title}
-      </h2>
+      </SectionTitle>
       <p className="max-w-prose text-sm text-secondary-foreground">{labels.hint}</p>
       <Card className="max-w-prose">
         <CardContent className="pt-6">

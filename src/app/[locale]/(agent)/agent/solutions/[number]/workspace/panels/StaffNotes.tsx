@@ -8,6 +8,7 @@ import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { deleteNoteAction, saveNoteAction } from '../../actions/staff-notes';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Заметки для сотрудников к статье (веха K1, задача 7; KB-38; решение 0207). Заметка хранится отдельно от текста
 // статьи: клиент, посетитель, AI-помощник и AI-сотрудник её не видят, в модель она не уходит. Даты и имена авторов
@@ -55,9 +56,9 @@ export function StaffNotes({ number, notes, canWrite, maxLength, labels }: { num
 
   return (
     <section aria-labelledby="staff-notes-title" className="flex flex-col gap-3" data-testid="staff-notes">
-      <h2 id="staff-notes-title" className="text-lg font-semibold">
+      <SectionTitle id="staff-notes-title">
         {labels.title}
-      </h2>
+      </SectionTitle>
       <p className="text-sm text-secondary-foreground">{labels.hint}</p>
       {error && <Alert tone="danger">{error}</Alert>}
       {notes.length === 0 ? (

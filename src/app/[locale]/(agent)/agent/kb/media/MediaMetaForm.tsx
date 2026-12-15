@@ -1,3 +1,4 @@
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import type { Locale } from '@/i18n/locales';
 import type { MediaItem } from '@/modules/hdk/api/media';
 
@@ -18,6 +19,9 @@ export type MediaMetaLabels = {
   save: string;
   delete: string;
   deleteHint: string;
+  deleteQuestion: string;
+  deleteConfirm: string;
+  cancel: string;
 };
 
 export function MediaMetaForm({ item, labels, locales }: { item: MediaItem; labels: MediaMetaLabels; locales: readonly Locale[] }) {
@@ -50,9 +54,7 @@ export function MediaMetaForm({ item, labels, locales }: { item: MediaItem; labe
       {item.canDelete && (
         <form action={deleteMediaAction} className="flex flex-col gap-1">
           <input type="hidden" name="mediaId" value={item.mediaId} />
-          <SubmitButton variant="secondary" size="small" className="self-start">
-            {labels.delete}
-          </SubmitButton>
+          <ConfirmSubmit size="small" className="self-start" label={labels.delete} question={labels.deleteQuestion} confirm={labels.deleteConfirm} cancel={labels.cancel} />
           <span className="text-xs text-secondary-foreground">{labels.deleteHint}</span>
         </form>
       )}

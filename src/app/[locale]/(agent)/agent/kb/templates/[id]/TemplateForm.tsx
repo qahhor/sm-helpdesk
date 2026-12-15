@@ -3,12 +3,14 @@
 import dynamic from 'next/dynamic';
 import { useState, useTransition } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { saveTemplateAction } from '../actions';
+import { blockUnsaved } from '../../blocks/[id]/block-draft-state';
 
 // Правка шаблона статьи (веха K1, задача 5; решение 0205): название, порядок и документ в том же редакторе, что у
 // статьи, без автосохранения версий: шаблон хранит один документ, его сохраняет кнопка. Изображений в шаблоне нет
@@ -42,6 +44,8 @@ export function TemplateForm({ templateId, initial, maxName, maxPosition, labels
   const [doc, setDoc] = useState<SolutionDoc>(initial.doc);
   const [status, setStatus] = useState<Status>('clean');
   const [pending, start] = useTransition();
+  // Сохранение только кнопкой: закрытие вкладки с правкой спрашивает браузер (HDK1 У7).
+  useUnsavedGuard(blockUnsaved(status));
 
   const save = () =>
     start(async () => {

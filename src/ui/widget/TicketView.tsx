@@ -361,7 +361,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       {ticket.can.reply && (
         <form
           // В чате поле ответа закреплено внизу панели, переписка прокручивается над ним (план U2, шаг U2-8).
-          className={chat ? 'sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}
+          className={chat ? 'sticky bottom-0 z-sticky -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}
           data-chat-composer={chat ? '' : undefined}
           noValidate
           onSubmit={(event) => {

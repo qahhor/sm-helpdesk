@@ -56,7 +56,3 @@ export async function archivedArticleTx(tx: Tx, number: number, audiences: reado
   return row ?? null;
 }
 
-/** Идентификатор статьи-замены архивной статьи или null (нет архивной статьи такой аудитории или замена не задана). */
-export async function replacementOfArchivedTx(tx: Tx, number: number, audiences: readonly KbAudience[] = ['public']): Promise<string | null> {
-  return (await archivedArticleTx(tx, number, audiences))?.replacedById ?? null;
-}

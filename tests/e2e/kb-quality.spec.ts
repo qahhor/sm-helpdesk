@@ -44,7 +44,7 @@ test('author runs the quality check, applies one suggestion, rejects another and
   const readiness = page.getByTestId('solution-review').locator('[data-item="quality"]');
   await expect(readiness).toHaveAttribute('data-ok', 'no');
 
-  await panel.getByRole('button', { name: 'Проверить с Claude' }).click();
+  await panel.getByRole('button', { name: 'Проверить с Тезом' }).click();
   await expect(panel.getByRole('status')).toHaveText('Проверка запущена.');
   // Фоновый процесс берёт задачу kb.quality, панель опрашивает отчёт сама.
   const findings = panel.locator('li[data-finding]');

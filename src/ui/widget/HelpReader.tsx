@@ -7,6 +7,7 @@ import { PageTitle } from '@/ui/components/typography';
 import { DocView } from '@/ui/doc/DocView';
 import { loadWidgetImage } from './help-image';
 import { useHelpResource } from './help-resource';
+import { ArticleSummary } from '@/ui/reader/ArticleHeader';
 import { fill, useWidget } from './session';
 
 // Статья справки в виджете. Грузится по первому открытию статьи (план GAP1, CR-3; решение 0523): DocView не входит
@@ -18,7 +19,8 @@ function HelpImage({ path, alt }: { path: string; alt: string }) {
   const { request } = useWidget();
   const [src, setSrc] = useState<string>();
   useEffect(() => loadWidgetImage(request, path, setSrc), [request, path]);
-  if (!src) return <span role="img" aria-label={alt} className="text-secondary-foreground">{alt}</span>;
+  // Пока картинка не загрузилась, читается её описание текстом; без описания места нет вовсе (HDK1 У10, WCAG 4.1.2).
+  if (!src) return alt ? <span className="text-secondary-foreground">{alt}</span> : null;
   // eslint-disable-next-line @next/next/no-img-element -- адрес blob принадлежит текущему сеансу виджета.
   return <img src={src} alt={alt} className="max-w-full self-start rounded-control border border-border" />;
 }
@@ -39,7 +41,7 @@ export function HelpReader({ number, back, openArticle, nested }: { number: numb
       {data && (
         <article lang={data.article.locale} className="flex min-w-0 flex-col gap-3">
           <PageTitle ref={heading} tabIndex={-1} className="break-words">{data.article.title}</PageTitle>
-          {data.article.summary && <p className="text-secondary-foreground">{data.article.summary}</p>}
+          {data.article.summary && <ArticleSummary id="widget-help-summary" testId="widget-help-summary" label={l['help.summary'] ?? ''} summary={data.article.summary} locale={data.article.locale} />}
           {data.article.locale !== locale && <p lang={locale}>{fill(l['solution.notTranslated'] ?? '', { language: l[`languages.${data.article.locale}`] ?? data.article.locale })}</p>}
           <DocView
             doc={data.article.doc}

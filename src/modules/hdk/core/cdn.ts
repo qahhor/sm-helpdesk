@@ -3,8 +3,8 @@ import { and, asc, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { LOCALES } from '@/i18n/locales';
 import type { CdnPurger } from '@/modules/hdc/api';
-import { kbCdnPurges } from '../schema';
-import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicPrintPath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath, publicSectionPath } from '../urls';
+import { kbCdnPurges, kbHelpSites } from '../schema';
+import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicLlmsFullPath, publicLlmsPath, publicPrintPath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath, publicSectionPath, publicSiteLlmsPath } from '../urls';
 
 // Модуль hdk, слой core: очередь сброса кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 11 плана K3,
 // решение 0233). Строки кладут триггеры базы (миграция 0194) в транзакции изменения; здесь адреса строки и порция
@@ -29,6 +29,8 @@ export type CdnPurgeRow = {
  * Полные адреса строки очереди. Статья: страница и печать на всех языках (запасной язык показывает копию с её slug и
  * там), главная и лента всех языков. Раздел: страница на всех языках (название на запасном языке берёт его slug) и
  * главная. Главная: главная всех языков. Адреса без slug (номер) отвечают перенаправлением, его кеш не хранит.
+ * llms.txt перечисляет разделы и статьи, llms-full.txt несёт текст статей: оба в кеше Cloudflare, поэтому статья
+ * сбрасывает оба, раздел только llms.txt (HDK1 Б7, решение 0513; ТЗ 18.10 п. 6).
  */
 export function purgeUrlsOf(row: CdnPurgeRow, base: string): string[] {
   const paths: string[] = [];
@@ -42,6 +44,8 @@ export function purgeUrlsOf(row: CdnPurgeRow, base: string): string[] {
     for (const locale of LOCALES) paths.push(publicSectionPath(locale, row.sectionNumber, row.sectionSlug));
   for (const locale of LOCALES) paths.push(publicHomePath(locale));
   if (row.kind === 'article') for (const locale of LOCALES) paths.push(publicFeedPath(locale));
+  if (row.kind === 'article' || row.kind === 'section') paths.push(publicLlmsPath());
+  if (row.kind === 'article') paths.push(publicLlmsFullPath());
   return [...new Set(paths.map((path) => absoluteUrl(base, path)))];
 }
 
@@ -94,6 +98,11 @@ export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, ba
       join hdk_release_items i using (release_id) join hdk_articles a on a.article_id = i.article_id
       where r.status = 'published' and r.audience = 'public' and a.number = any(${sql.param(numbers)}::bigint[])`);
     for (const { version } of linked.rows) for (const locale of LOCALES) urls.add(absoluteUrl(base, publicReleasePath(locale, version)));
+  }
+  // llms.txt отдельных справок тоже перечисляет их статьи и разделы (HDK1 Б7).
+  if (rows.some((row) => row.kind === 'article' || row.kind === 'section')) {
+    const sites = await tx.select({ code: kbHelpSites.code }).from(kbHelpSites);
+    for (const { code } of sites) urls.add(absoluteUrl(base, publicSiteLlmsPath(code)));
   }
   const result = await purger.purge([...urls]);
   if (result.ok) {

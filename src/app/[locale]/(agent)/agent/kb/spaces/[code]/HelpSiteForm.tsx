@@ -8,8 +8,10 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { saveHelpSiteAction } from '../actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Отдельная справка пространства (EXT1-4d, KX-2; решение 0347): адрес главной /{язык}/kb/{адрес} и цвет полосы из
 // списка токенов. Только у открытого пространства, кроме общей Справки; у закрытого форма заменена подсказкой.
@@ -22,9 +24,9 @@ export async function HelpSiteForm({ code, isPublic, site, result, reauth, local
   const shown = result && RESULTS.has(result) ? result : null;
   return (
     <section aria-labelledby="space-help-site" className="flex scroll-mt-header flex-col gap-3" data-testid="space-help-site">
-      <h2 id="space-help-site" className="text-lg font-semibold">
+      <SectionTitle id="space-help-site">
         {h('title')}
-      </h2>
+      </SectionTitle>
       <p className="max-w-prose text-sm text-secondary-foreground">{h('intro')}</p>
       {shown && (
         <FocusNotice key={randomUUID()} className="scroll-mt-header">
@@ -91,9 +93,8 @@ export async function HelpSiteForm({ code, isPublic, site, result, reauth, local
               <div className="flex flex-wrap gap-2">
                 <SubmitButton>{site ? h('save') : h('create')}</SubmitButton>
                 {site && (
-                  <SubmitButton variant="secondary" name="remove" value="1" formNoValidate>
-                    {h('remove')}
-                  </SubmitButton>
+                  // Убрать справку: адрес перестаёт открываться, поэтому сначала вопрос (HDK1 У5).
+                  <ConfirmSubmit label={h('remove')} question={h('removeQuestion')} confirm={h('remove')} cancel={h('cancel')} name="remove" value="1" />
                 )}
               </div>
             </form>

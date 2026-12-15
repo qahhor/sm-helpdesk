@@ -109,7 +109,7 @@ export async function decideReview(ctx: StaffContext, input: unknown): Promise<{
   if (outcome.status === 'not_found') throw new HdkError('not_found');
   if (outcome.status === 'not_reviewer') throw new HdkError('forbidden');
   if (outcome.status === 'not_pending') throw new HdkError('conflict');
-  if (outcome.status === 'invalid') throw new HdkError('invalid_input');
+  if (outcome.status === 'invalid') throw new HdkError('invalid_input', { reason: outcome.reason });
   return { state: outcome.state };
 }
 

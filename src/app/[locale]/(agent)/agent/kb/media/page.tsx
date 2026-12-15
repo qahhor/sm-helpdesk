@@ -109,6 +109,9 @@ export default async function KbMediaPage({ searchParams }: { searchParams: Prom
                 save: m('save'),
                 delete: m('delete'),
                 deleteHint: m('deleteHint'),
+                deleteQuestion: m('deleteQuestion'),
+                deleteConfirm: m('deleteConfirm'),
+                cancel: m('cancel'),
               }}
               locales={LOCALES}
             />

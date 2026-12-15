@@ -17,6 +17,7 @@ import { cn } from '@/ui/cn';
 import { spaceName } from '../spaces/names';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.translations.title');
 
@@ -98,9 +99,9 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
               </SubmitButton>
             </div>
           </form>
-          <h2 className="text-lg font-semibold">
+          <SectionTitle>
             {k(`kinds.${kind}`)} <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
-          </h2>
+          </SectionTitle>
           {rows.length === 0 ? (
             <EmptyState size="compact" text={k(`empty.${kind}`)} />
           ) : (

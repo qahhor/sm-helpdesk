@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { VersionComparison } from '@/modules/hdk/api/versions';
 import type { VersionState } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
@@ -15,6 +15,8 @@ import { compareVersionsAction, rollbackVersionAction } from '../../actions/vers
 import type { VersionLabels } from '../version-labels';
 import { ComparisonView } from './LazyComparisonView';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
+import { restoreNeedsConfirm } from './history-rules';
 
 // История версий (веха K1, задача 2; KB-02): таблица версий языка, сравнение любых двух версий и откат к прежней
 // версии у публикующего (уровень 4 проверяет сервер). "Вернуть" этапа 1 остаётся у автора: текст прежней версии
@@ -41,6 +43,9 @@ export type HistoryLabels = {
   restore: string;
   /** "Вернуть версию {number}". */
   restoreOf: string;
+  /** "Черновик будет заменён текстом версии {number}. Это не отменить." (HDK1 У1). */
+  restoreConfirm: string;
+  restoreSubmit: string;
 };
 
 export function History({
@@ -78,6 +83,22 @@ export function History({
   const [followUp, setFollowUp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const numberOf = (id: string) => versions.find((v) => v.versionId === id)?.number ?? 0;
+  // "Вернуть" при черновике сначала спрашивает (HDK1 У1); фокус на вопрос, отмена возвращает его к кнопке (как RejectForm).
+  const askRestore = restoreNeedsConfirm(versions);
+  const [restoring, setRestoring] = useState<HistoryVersion | null>(null);
+  const restoreRef = useRef<HTMLDivElement>(null);
+  const rollbackRef = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (restoring) restoreRef.current?.focus();
+  }, [restoring]);
+  useEffect(() => {
+    if (confirming) rollbackRef.current?.focus();
+  }, [confirming]);
+  const closeWith = (close: () => void) => {
+    close();
+    opener.current?.focus();
+  };
 
   const compare = async () => {
     setCompareFailed(false);
@@ -107,9 +128,7 @@ export function History({
 
   return (
     <section aria-labelledby="solution-versions" className="flex flex-col gap-3" data-testid="version-history">
-      <h2 id="solution-versions" className="text-lg font-semibold">
-        {labels.title}
-      </h2>
+      <SectionTitle id="solution-versions">{labels.title}</SectionTitle>
       {/* На узком экране таблица прокручивается вбок: область получает фокус с клавиатуры (проверка K0, F17). */}
       <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-versions">
         <table className="w-full text-sm" aria-label={labels.title} data-testid="solution-versions">
@@ -140,7 +159,21 @@ export function History({
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex flex-wrap gap-2">
-                    {canWrite && version.state !== 'draft' && (
+                    {canWrite && version.state !== 'draft' && askRestore && (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        aria-label={labels.restoreOf.replace('{number}', String(version.number))}
+                        onClick={(event) => {
+                          opener.current = event.currentTarget;
+                          setConfirming(null);
+                          setRestoring(version);
+                        }}
+                      >
+                        {labels.restore}
+                      </Button>
+                    )}
+                    {canWrite && version.state !== 'draft' && !askRestore && (
                       <form action={restoreVersionAction}>
                         <input type="hidden" name="number" value={number} />
                         <input type="hidden" name="locale" value={locale} />
@@ -155,8 +188,10 @@ export function History({
                         variant="secondary"
                         size="small"
                         aria-label={h.rollbackOf.replace('{number}', String(version.number))}
-                        onClick={() => {
+                        onClick={(event) => {
+                          opener.current = event.currentTarget;
                           setError(null);
+                          setRestoring(null);
                           setConfirming(version);
                         }}
                       >
@@ -172,10 +207,28 @@ export function History({
       </Card>
       <p className="text-sm text-secondary-foreground">{labels.hint}</p>
 
+      {restoring && (
+        <Alert tone="info">
+          <div ref={restoreRef} tabIndex={-1} className="flex flex-col gap-2 outline-none" data-testid="restore-confirm" aria-labelledby="restore-confirm-text">
+            <span id="restore-confirm-text">{labels.restoreConfirm.replace('{number}', String(restoring.number))}</span>
+            <div className="flex flex-wrap gap-2">
+              <form action={restoreVersionAction}>
+                <input type="hidden" name="number" value={number} />
+                <input type="hidden" name="locale" value={locale} />
+                <input type="hidden" name="versionId" value={restoring.versionId} />
+                <SubmitButton size="small">{labels.restoreSubmit}</SubmitButton>
+              </form>
+              <Button variant="secondary" size="small" onClick={() => closeWith(() => setRestoring(null))}>
+                {versionLabels.publish.cancel}
+              </Button>
+            </div>
+          </div>
+        </Alert>
+      )}
       {confirming && (
         <Alert tone="info">
-          <div className="flex flex-col gap-2" data-testid="rollback-confirm">
-            <span>{h.rollbackConfirm.replace('{number}', String(confirming.number))}</span>
+          <div ref={rollbackRef} tabIndex={-1} className="flex flex-col gap-2 outline-none" data-testid="rollback-confirm" aria-labelledby="rollback-confirm-text">
+            <span id="rollback-confirm-text">{h.rollbackConfirm.replace('{number}', String(confirming.number))}</span>
             <div className="flex flex-col gap-1">
               <Label htmlFor="rollback-follow-up">{h.followUp}</Label>
               <Select id="rollback-follow-up" value={followUp} onChange={(event) => setFollowUp(event.target.value)} aria-describedby="rollback-follow-up-hint">
@@ -194,7 +247,7 @@ export function History({
               <Button size="small" disabled={busy || !followUp} onClick={() => void rollback(confirming)}>
                 {h.rollbackSubmit}
               </Button>
-              <Button variant="secondary" size="small" disabled={busy} onClick={() => setConfirming(null)}>
+              <Button variant="secondary" size="small" disabled={busy} onClick={() => closeWith(() => setConfirming(null))}>
                 {versionLabels.publish.cancel}
               </Button>
             </div>

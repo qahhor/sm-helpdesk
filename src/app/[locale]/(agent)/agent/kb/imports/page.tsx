@@ -20,6 +20,7 @@ import { spaceName } from '../spaces/names';
 import { ImportForm } from './ImportForm';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.imports.title');
 
@@ -68,7 +69,7 @@ export default async function KbImportsPage({ searchParams }: { searchParams: Pr
           {report && (
             <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-report">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 id="import-report" className="text-lg font-medium">{t('report')}</h2>
+                <SectionTitle id="import-report">{t('report')}</SectionTitle>
                 <StatusLabel tone={tone[report.status]}>{t(`status.${report.status}`)}</StatusLabel>
               </div>
               <p>{t('counts', report.counts)}</p>
@@ -111,7 +112,7 @@ export default async function KbImportsPage({ searchParams }: { searchParams: Pr
             </Card>
           )}
           <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-history">
-            <h2 id="import-history" className="text-lg font-medium">{t('history')}</h2>
+            <SectionTitle id="import-history">{t('history')}</SectionTitle>
             {!runs.length && <EmptyState size="compact" text={t('empty')} />}
             <ul className="divide-y divide-border">
               {runs.map((row) => (

@@ -9,6 +9,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { cn } from '@/ui/cn';
 import { confirmAndPublishTranslationAction } from '../actions';
 import { GoToBlockButton } from './GoToBlockButton';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Перевод рядом с оригиналом (веха K5, поток А, задача 2; KB-05, KB-63, SK3 шаги 1-4; экран 18.9). Колонка рядом с
 // редактором перевода: блоки оригинала по порядку, у каждого пометка блока перевода с тем же идентификатором
@@ -29,9 +30,9 @@ export async function TranslationSideBySide({ view, canPublish, render }: { view
   const publishedMachine = view.translation.state === 'published' && view.translation.isMachine;
   return (
     <section aria-labelledby="solution-original" className="flex flex-col gap-2" data-testid="solution-original" data-changed-count={view.changed}>
-      <h2 id="solution-original" className="text-lg font-semibold">
+      <SectionTitle id="solution-original">
         {t('original', { language: view.originalLocale.toUpperCase(), version: view.original.number })}
-      </h2>
+      </SectionTitle>
       <p className="font-semibold break-words" lang={view.originalLocale}>
         {view.original.title}
       </p>

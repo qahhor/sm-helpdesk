@@ -155,12 +155,13 @@ test('return without an open comment and approval with an open comment are refus
   await submit(author, d, reviewer);
   const reviewId = (await reviewOf(staffCtx(reviewer), { number: d.number }))!.reviews[0]!.reviewId;
   // Без замечаний вернуть нельзя: ни кодом, ни напрямую (ни решением рецензии, ни переходом версии).
-  await expect(decideReview(staffCtx(reviewer), { reviewId, decision: 'return' })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Причина отказа своя у каждого условия (HDK1 У9): страница показывает, что исправить.
+  await expect(decideReview(staffCtx(reviewer), { reviewId, decision: 'return' })).rejects.toMatchObject({ code: 'invalid_input', reason: 'no_open_comments' });
   await expect(asActor(pools.app, reviewer.actor, (c) => c.query(`update hdk_reviews set state = 'changes_requested' where review_id = $1`, [reviewId]))).rejects.toThrow(/открытым замечанием/);
   await expect(asActor(pools.app, reviewer.actor, (c) => c.query(`update hdk_article_versions set state = 'draft' where version_id = $1`, [d.versionId]))).rejects.toThrow(/открытом замечании/);
   // С открытым замечанием утвердить нельзя.
   await addReviewComment(staffCtx(reviewer), { number: d.number, versionId: d.versionId, blockId: 'pwhat00001', body: 'Опишите симптом точнее' });
-  await expect(decideReview(staffCtx(reviewer), { reviewId, decision: 'approve' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(decideReview(staffCtx(reviewer), { reviewId, decision: 'approve' })).rejects.toMatchObject({ code: 'invalid_input', reason: 'open_comments' });
   await expect(asActor(pools.app, reviewer.actor, (c) => c.query(`update hdk_reviews set state = 'approved' where review_id = $1`, [reviewId]))).rejects.toThrow(/без открытых/);
   await expect(asActor(pools.app, reviewer.actor, (c) => c.query(`update hdk_article_versions set state = 'approved' where version_id = $1`, [d.versionId]))).rejects.toThrow(/все шаги/);
   expect(await versionState(d.versionId)).toBe('in_review');
@@ -203,14 +204,14 @@ test('two-step Help policy needs both steps and the last by care', async () => {
   await submit(author, d, technical);
   const first = (await reviewOf(staffCtx(technical), { number: d.number }))!.reviews[0]!;
   // Утвердить шаг 1 без следующего рецензента нельзя; следующий из чужой роли отклоняется.
-  await expect(decideReview(staffCtx(technical), { reviewId: first.reviewId, decision: 'approve' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(decideReview(staffCtx(technical), { reviewId: first.reviewId, decision: 'approve' })).rejects.toMatchObject({ code: 'invalid_input', reason: 'next_reviewer' });
   await expect(decideReview(staffCtx(technical), { reviewId: first.reviewId, decision: 'approve', nextReviewerId: otherL2.userId })).rejects.toMatchObject({ code: 'invalid_input' });
   expect(await decideReview(staffCtx(technical), { reviewId: first.reviewId, decision: 'approve', nextReviewerId: care.userId })).toEqual({ state: 'in_review' });
   expect(await versionState(d.versionId)).toBe('in_review');
   const second = (await reviewOf(staffCtx(care), { number: d.number }))!.reviews.find((r) => r.step === 2)!;
   expect(second).toMatchObject({ state: 'requested', reviewerId: care.userId });
   // Последний шаг публичного пространства: отметка "нет данных клиентов" обязательна.
-  await expect(decideReview(staffCtx(care), { reviewId: second.reviewId, decision: 'approve' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(decideReview(staffCtx(care), { reviewId: second.reviewId, decision: 'approve' })).rejects.toMatchObject({ code: 'invalid_input', reason: 'customer_data' });
   expect(await decideReview(staffCtx(care), { reviewId: second.reviewId, decision: 'approve', customerDataChecked: true })).toEqual({ state: 'approved' });
   expect(await versionState(d.versionId)).toBe('approved');
   expect((await audit('kb.review_approved')).map((r) => r.diff)).toEqual([expect.objectContaining({ step: 1, final: false }), expect.objectContaining({ step: 2, final: true })]);

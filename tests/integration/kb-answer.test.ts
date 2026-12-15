@@ -270,3 +270,19 @@ test('answer from parts found by the real search over the built index (stream A)
   expect(view.blocks.map((b) => b.block)).toEqual([doc.blocks[0]]);
   expect(view.sources.map((source) => source.number)).toEqual([shift.number]);
 });
+
+// HDK1 Б6 (FR-SOL-06, KB-63, FR-SOL-18): источник ответа по машинному или отстающему переводу несёт признак, как
+// страница статьи; без признаков источник обычный.
+test('a source copy marked as machine or outdated translation carries the marks in the answer', async () => {
+  const shift = await published('clients', 'Как закрыть кассовую смену', ['Смена закрывается в разделе Касса.', 'Откройте раздел Касса.', 'Нажмите "Закрыть смену".']);
+  stub.respond = () => plan([{ articleId: shift.articleId, blockIds: [shift.blockIds[1]!] }], 'steps');
+  const plain = await askAndRead(f.aUser.actor, found(shift));
+  expect(plain.status).toBe('answered');
+  if (plain.status !== 'answered') return;
+  expect(plain.sources[0]).toMatchObject({ isMachine: false, isOutdated: false });
+  await pools.root.query(`update hdk_published set is_machine = true, is_outdated = true where article_id = $1`, [shift.articleId]);
+  const marked = await readAnswer(f.aUser.actor, { answerId: plain.answerId!, pollToken: plain.pollToken! });
+  expect(marked.status).toBe('answered');
+  if (marked.status !== 'answered') return;
+  expect(marked.sources[0]).toMatchObject({ isMachine: true, isOutdated: true });
+});

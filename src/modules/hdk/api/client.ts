@@ -6,6 +6,7 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { problemResponse } from '@/modules/hdc/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
+import { readerLocales } from '../core/reader';
 import { publishedLinkTargetsTx } from '../core/article-links';
 import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
@@ -28,8 +29,6 @@ import { streamMediaResponse } from './media';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.client' };
 
-/** Порядок языков, если решения нет на языке страницы (FR-SOL-10): узбекский, русский, английский. */
-const FALLBACK: readonly Locale[] = ['uz', 'ru', 'en'];
 
 export type ClientSolutionPage =
   | { kind: 'solution'; solution: PublishedSolution; requestedLocale: Locale; notTranslated: boolean; canonicalRef: string }
@@ -38,7 +37,7 @@ export type ClientSolutionPage =
 
 /** Копия статьи по номеру на языке страницы или по цепочке языков (FR-SOL-10), от имени клиента. */
 async function visibleCopy(ctx: Pick<ClientContext, 'actor'>, number: number, requested: Locale): Promise<{ solution: PublishedSolution; notTranslated: boolean } | null> {
-  for (const locale of [requested, ...FALLBACK.filter((l) => l !== requested)]) {
+  for (const locale of readerLocales(requested)) {
     const solution = await readPublishedSolution(ctx, { number, locale });
     if (solution) return { solution, notTranslated: locale !== requested };
   }
@@ -103,7 +102,7 @@ export async function clientArticleLinks(ctx: Pick<ClientContext, 'actor'>, inpu
   const parsed = linksInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const { numbers, locale } = parsed.data;
-  const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, numbers, [locale, ...FALLBACK.filter((l) => l !== locale)]));
+  const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, numbers, readerLocales(locale)));
   return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: `/${locale}/help/a/${number}-${target.slug}` }]));
 }
 

@@ -6,7 +6,8 @@ import { saveSolutionDraft, saveSolutionMeta, solutionEditorState } from '@/modu
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { startEdit } from '@/modules/hdk/api/versions';
-import { setEmbedderForTests } from '@/modules/hdk/embeddings';
+import { EmbeddingUnavailableError, setEmbedderForTests } from '@/modules/hdk/embeddings';
+import { KB_EMBED_BATCH } from '@/modules/hdk/pref';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
@@ -189,4 +190,25 @@ test('короткая статья остаётся одной записью �
   await expect(
     pools.root.query(`insert into hdk_search_documents (ref_id, kind, locale, title, body_text, audience, part) values (uuidv7(), 'idea', 'ru', 'Идея', 'Текст', 'clients', 1)`),
   ).rejects.toMatchObject({ constraint: 'hdk_search_documents_c8' });
+});
+
+// HDK1 М1 (решение 0513): части длинной статьи уходят в сервис векторов пачками по KB_EMBED_BATCH, векторы пишутся
+// после каждой пачки. Сбой второй пачки оставляет векторы первой; повтор задачи досчитывает только остальное.
+test('HDK1 М1: векторы пачками, сбой второй пачки оставляет векторы первой', async () => {
+  const blocks = [p('Вступление.'), ...Array.from({ length: 20 }, (_, i) => [h(`Раздел ${i + 1}`), p(long(`слово${i}`))]).flat()];
+  const a = await published('Большая статья', blocks);
+  const stub = createStubEmbedder();
+  const sizes: number[] = [];
+  setEmbedderForTests({ ...stub, embed: async (texts, opts) => {
+    sizes.push(texts.length);
+    if (sizes.length === 2) throw new EmbeddingUnavailableError('timeout');
+    return stub.embed(texts, opts);
+  } });
+  await expect(runIndexJob(SYSTEM, { articleId: a.articleId })).rejects.toBeInstanceOf(EmbeddingUnavailableError);
+  expect(sizes).toEqual([KB_EMBED_BATCH, 21 - KB_EMBED_BATCH]);
+  expect((await rowsOf(a.articleId)).filter((r) => r.has_vector)).toHaveLength(KB_EMBED_BATCH);
+  sizes.length = 0;
+  setEmbedderForTests({ ...stub, embed: async (texts, opts) => (sizes.push(texts.length), stub.embed(texts, opts)) });
+  expect(await runIndexJob(SYSTEM, { articleId: a.articleId })).toMatchObject({ embedded: 21 - KB_EMBED_BATCH });
+  expect(sizes).toEqual([21 - KB_EMBED_BATCH]);
 });

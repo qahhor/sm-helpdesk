@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Actor, ClientActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -16,7 +16,7 @@ import { type AnswerBlock, answerByTokenTx, articleHitsTx, cleanupAnswersTx, loa
 import { HdkError } from '../error';
 import type { AnswerPick, KbArticleHit, OfferedPart } from '../kb-search-types';
 import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_CLARIFY_SETTING, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
-import { type AnswerOfferedRef, kbAnswerCache, kbAnswers, kbSearchLog } from '../schema';
+import { type AnswerOfferedRef, kbAnswerCache, kbAnswers, kbPublished, kbSearchLog } from '../schema';
 import { type KbSearchInput, searchKbAs } from './kb-search';
 import { markSearchAnswer, rateSearchAnswer } from './search-log';
 
@@ -173,8 +173,10 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
   const pollToken = randomBytes(32).toString('base64url');
   const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(clarify ? candidates : offered), searchLogId: logId, mode: clarify ? ('clarify' as const) : ('answer' as const) };
   // Уточнение не сохраняется в ответах посетителям: сохранённый ответ бывает только ответом блоками статей.
-  if (reader.type === 'public' && !spaces?.only && !clarify) {
-    const cached = await cachedAnswer(reader, question, input.locale);
+  // Кеш только общей справки (решение 0347 п. 6, Б3 решения 0513): отдельная справка его не читает и не пишет.
+  const shared = reader.type === 'public' && !spaces?.only && !clarify;
+  if (shared) {
+    const cached = await cachedAnswer(reader, question, input.locale, spaces?.except ?? []);
     if (cached) {
       const [saved] = await withActor(SYSTEM, (tx) =>
         tx
@@ -189,7 +191,11 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
   const [saved] = await withActor(SYSTEM, (tx) => tx.insert(kbAnswers).values(row).returning({ answerId: kbAnswers.answerId }));
   const answerId = saved!.answerId;
   // Идентификаторы клиента живут только в данных задачи (решение 11 плана K4): в строке ответа их нет.
-  await enqueue('kb.answer', { answerId, ...(reader.type === 'client' ? { userId: reader.userId, orgId: reader.orgId } : {}) });
+  // cache: ответ пишется в кеш общей справки только по вопросу из общей справки (Б3 решения 0513).
+  // except: пространства отдельных справок, их статьи сохранённый ответ общей справки не отдаёт (проверка в задаче, М5).
+  // Данные задачи только простые значения: список строкой через запятую.
+  const except: Record<string, string> = shared && spaces?.except?.length ? { except: spaces.except.join(',') } : {};
+  await enqueue('kb.answer', { answerId, ...(reader.type === 'client' ? { userId: reader.userId, orgId: reader.orgId } : {}), ...(shared ? { cache: true, ...except } : {}) });
   return { status: 'pending', answerId, pollToken };
 }
 
@@ -199,8 +205,11 @@ async function existingLogId(logId: string): Promise<string | null> {
   return row?.logId ?? null;
 }
 
-/** Сохранённый ответ посетителю с действующими версиями: блоки читаются от имени посетителя. Устаревший удаляется. */
-async function cachedAnswer(reader: AnswerReader, question: string, locale: Locale): Promise<{ leadId: AnswerLeadId; picks: AnswerPick[] } | null> {
+/**
+ * Сохранённый ответ посетителю с действующими версиями: блоки читаются от имени посетителя. Устаревший удаляется, как и
+ * запись со статьёй пространства отдельной справки (except): общая справка её не отдаёт (Б3 решения 0513).
+ */
+async function cachedAnswer(reader: AnswerReader, question: string, locale: Locale, except: readonly string[]): Promise<{ leadId: AnswerLeadId; picks: AnswerPick[] } | null> {
   const questionHash = answerCacheKey(question, locale);
   const [entry] = await withActor(SYSTEM, (tx) =>
     tx
@@ -210,8 +219,17 @@ async function cachedAnswer(reader: AnswerReader, question: string, locale: Loca
       .limit(1),
   );
   if (!entry) return null;
-  const blocks = await withActor(reader, (tx) => loadPublishedBlocksTx(tx, entry.picks));
-  if (blocks.length > 0) return { leadId: entry.leadId, picks: entry.picks };
+  const [blocks, foreign] = await withActor(reader, async (tx) => [
+    await loadPublishedBlocksTx(tx, entry.picks),
+    except.length > 0
+      ? await tx
+          .select({ articleId: kbPublished.articleId })
+          .from(kbPublished)
+          .where(and(inArray(kbPublished.articleId, entry.picks.map((pick) => pick.articleId)), inArray(kbPublished.spaceId, [...except])))
+          .limit(1)
+      : [],
+  ] as const);
+  if (blocks.length > 0 && foreign.length === 0) return { leadId: entry.leadId, picks: entry.picks };
   await withActor(SYSTEM, (tx) => tx.delete(kbAnswerCache).where(eq(kbAnswerCache.cacheId, entry.cacheId)));
   return null;
 }
@@ -233,13 +251,27 @@ type AnswerRow = typeof kbAnswers.$inferSelect;
  * (для пределов и журнала вызовов), у посетителя пусто. Любой сбой (нет ключа, предел, не JSON, обрезка, отказ, срок,
  * выбор не из показанного) ведёт к "ответа нет": строка не застревает в pending.
  */
-export async function prepareAnswer(system: SystemActor, reader: AnswerReader | null, answerId: string): Promise<AnswerStatus | null> {
+export async function prepareAnswer(system: SystemActor, reader: AnswerReader | null, answerId: string, options: { cache?: boolean; except?: readonly string[] } = {}): Promise<AnswerStatus | null> {
   if (system?.type !== 'system') throw new HdkError('forbidden');
   const [row] = await withActor(system, (tx) => tx.select().from(kbAnswers).where(and(eq(kbAnswers.answerId, answerId), eq(kbAnswers.status, 'pending'))).limit(1));
   if (!row) return null;
   let result: Final;
+  let fromCache = false;
   try {
-    result = reader && kindOf(reader) === row.actorKind ? await decide(system, reader, row) : { status: 'no_answer' };
+    // Страница уже показала "ответа нет" (HDK1 М5, решение 0513): модель не вызывается, бюджет не тратится.
+    const expired = Date.now() - row.createdOn.getTime() > ANSWER_PENDING_SEC * 1000;
+    // Тот же вопрос общей справки уже получил ответ, пока задача ждала очереди: сохранённый ответ без вызова модели (М5).
+    // from_cache строки не меняется (триггер неизменности вопроса); признак такого ответа: нет ai_run_id.
+    const cached = !expired && reader && options.cache === true && row.actorKind === 'public' && row.mode === 'answer' && kindOf(reader) === 'public'
+      ? await cachedAnswer(reader, row.questionClean, row.locale, options.except ?? [])
+      : null;
+    if (expired) logEvent('info', 'kb.answer_expired', {});
+    fromCache = cached !== null;
+    result = expired
+      ? { status: 'no_answer' }
+      : cached
+        ? { status: 'answered', leadId: cached.leadId, picks: cached.picks }
+        : reader && kindOf(reader) === row.actorKind ? await decide(system, reader, row) : { status: 'no_answer' };
   } catch (error) {
     logEvent('warn', 'kb.answer_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
     result = { status: 'no_answer' };
@@ -258,7 +290,7 @@ export async function prepareAnswer(system: SystemActor, reader: AnswerReader | 
       .returning({ answerId: kbAnswers.answerId });
     if (updated.length === 0) return false;
     // Сохранённый ответ посетителю: следующий такой же вопрос без вызова модели (решение 12 плана K4).
-    if (result.status === 'answered' && row.actorKind === 'public') {
+    if (result.status === 'answered' && row.actorKind === 'public' && options.cache === true && !fromCache) {
       const value = { leadId: result.leadId, blockRefs: result.picks, articleIds: result.picks.map((p) => p.articleId), expiresOn: sql`now() + make_interval(days => ${ANSWER_CACHE_DAYS})` };
       await tx
         .insert(kbAnswerCache)
@@ -331,11 +363,8 @@ async function decideClarify(system: SystemActor, reader: AnswerReader, row: Ans
   return articleIds ? { status: 'clarify', articleIds, runId: outcome.runId } : { status: 'no_answer', runId: outcome.runId };
 }
 
-let timeoutMs = AI_FIRST_LINE_TIMEOUT_MS;
-/** Тесты укорачивают срок ответа модели (режим "задержка" сломанной заглушки). null возвращает 25 секунд. */
-export function setAnswerTimeoutForTests(ms: number | null): void {
-  timeoutMs = ms ?? AI_FIRST_LINE_TIMEOUT_MS;
-}
+/** Срок ответа модели (HDK1 К5: подмена для тестов не использовалась и убрана). */
+const timeoutMs = AI_FIRST_LINE_TIMEOUT_MS;
 
 /**
  * Состояние ответа для читателя по идентификатору и токену опроса. Блоки и источники читаются от имени читателя:

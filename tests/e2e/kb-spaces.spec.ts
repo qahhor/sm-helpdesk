@@ -122,8 +122,12 @@ test.describe('role levels', () => {
     try {
       await page.goto('/ru/agent/kb/spaces/help');
       await page.getByRole('button', { name: `Удалить раздел: Родитель ${id}` }).click();
+      // Удаление спрашивает вопросом в строке (HDK1 У5).
+      await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
       await noticeInView(page, 'в нём есть статьи или вложенные разделы');
       await page.getByRole('button', { name: `Удалить раздел: Вложенный ${id}` }).click();
+      // Удаление спрашивает вопросом в строке (HDK1 У5).
+      await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
       await noticeInView(page, 'Раздел удалён');
 
       await setRoleLevel(page, 'Продукт', 'Читатель');
@@ -194,9 +198,13 @@ test.describe('manager with a saved session', () => {
       expect(moved.length).toBeGreaterThan(0);
       // Раздел с вложенными разделами не удаляется; пустые удаляются, затем и родитель.
       await page.getByRole('button', { name: `Удалить раздел: ${parent}` }).click();
+      // Удаление спрашивает вопросом в строке (HDK1 У5).
+      await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
       await expect(main(page).getByRole('alert')).toContainText('в нём есть статьи или вложенные разделы', { timeout: HEAVY });
       for (const name of [first, second, parent]) {
         await page.getByRole('button', { name: `Удалить раздел: ${name}` }).click();
+        // Удаление спрашивает вопросом в строке (HDK1 У5).
+        await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
         // Итог прошлого удаления с тем же текстом уже на странице: ждём, что исчез сам раздел.
         await expect(page.getByRole('button', { name: `Удалить раздел: ${name}` })).toHaveCount(0, { timeout: HEAVY });
         await expect(main(page).getByRole('status').first()).toContainText('Раздел удалён');

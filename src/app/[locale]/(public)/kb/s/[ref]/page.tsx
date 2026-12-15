@@ -16,6 +16,8 @@ import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
 import { breadcrumbGraph, sectionGraph, StructuredData } from '@/ui/reader/StructuredData';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
+import { EmptyState } from '@/ui/components/EmptyState';
+import { sectionIsEmpty } from '@/ui/reader/section-empty';
 
 // Раздел открытой справки /{язык}/kb/s/{номер}-{slug} (веха K3, задача Б1; KB-42). Раздел ищется по номеру, slug
 // сверяется: прежний и пропущенный slug отвечают 308 на действующий адрес. Раздел, не видимый посетителю, и раздел без
@@ -51,6 +53,7 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
   if (!found) notFound();
   if (found.kind === 'moved') permanentRedirect(found.to);
   const t = await getTranslations('kbReader');
+  const empty = sectionIsEmpty(found);
   const base = getEnv().HUB_URL;
   const url = absoluteUrl(base, publicSectionPath(locale, found.number, found.slug));
   const indexable = (await locations(found.number)).some(copy => copy.locale === locale);
@@ -76,9 +79,10 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
       <SectionHead
         title={<PageTitle className="wrap-anywhere">{found.name}</PageTitle>}
         description={found.description}
-        count={t('count', { count: found.articles.length })}
+        count={empty ? undefined : t('count', { count: found.articles.length })}
         lang={found.titleLocale}
       />
+      {empty && <EmptyState text={t('section.empty')} />}
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
           <SectionLabel id="section-children">{t('section.children')}</SectionLabel>

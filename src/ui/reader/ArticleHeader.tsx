@@ -5,6 +5,21 @@ import { PageTitle, SectionLabel } from '@/ui/components/typography';
  * Шапка статьи для чтения: заголовок, строка "обновлено" и версия Smartup, затем "Коротко" первым блоком (KB-61) и
  * пометки о языке (KB-64). Пометки приходят готовыми узлами: их тексты и ссылку на оригинал строит страница.
  */
+/**
+ * "Коротко" подложкой без рамки, подпись как у разделов (холст, метка С3). Один вид в открытой справке, кабинете клиента
+ * и виджете (HDK1 Д2): id и testId у каждой страницы свои, на них опираются оглавление и браузерные тесты.
+ */
+export function ArticleSummary({ id, testId, label, summary, locale }: { id: string; testId: string; label: string; summary: string; locale: string }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-1 rounded-card bg-card-soft p-4" data-testid={testId}>
+      <SectionLabel id={id}>{label}</SectionLabel>
+      <p className="leading-normal wrap-anywhere" lang={locale}>
+        {summary}
+      </p>
+    </section>
+  );
+}
+
 export function ArticleHeader({
   title,
   meta,
@@ -48,15 +63,7 @@ export function ArticleHeader({
           </span>
         </p>
       </header>
-      {summary && (
-        // "Коротко" подложкой без рамки, подпись как у разделов (холст, метка С3).
-        <section aria-labelledby="reader-summary" className="flex flex-col gap-1 rounded-card bg-card-soft p-4" data-testid="reader-summary">
-          <SectionLabel id="reader-summary">{summaryLabel}</SectionLabel>
-          <p className="leading-normal wrap-anywhere" lang={locale}>
-            {summary}
-          </p>
-        </section>
-      )}
+      {summary && <ArticleSummary id="reader-summary" testId="reader-summary" label={summaryLabel} summary={summary} locale={locale} />}
       {notices}
     </>
   );

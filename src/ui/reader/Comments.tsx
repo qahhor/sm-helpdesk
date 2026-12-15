@@ -8,6 +8,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { COMMENT_LINK_REL, commentParts } from './comment-text';
 import { useAnnounce } from './LiveStatus';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Комментарии клиентов к статье в кабинете (веха K3, задача В2; KB-04, KB-60, K-T9; решение 0232). Только для
 // вошедшего клиента: на открытой странице компонента нет. Чужой комментарий показан после модерации, с именем автора
@@ -111,9 +112,9 @@ export function Comments({
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby={`${id}-title`} data-testid="article-comments">
-      <h2 id={`${id}-title`} className="text-lg font-semibold">
+      <SectionTitle id={`${id}-title`}>
         {labels.title}
-      </h2>
+      </SectionTitle>
       {all.length === 0 ? (
         <p className="text-secondary-foreground">{labels.empty}</p>
       ) : (

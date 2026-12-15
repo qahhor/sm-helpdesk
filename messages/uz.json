@@ -417,7 +417,7 @@
         "find": "Qidiriş",
         "more": "Yana kõrsatiş",
         "nothing": "Heç narsa topilmadi. Qidiruv şartlarini õzgartiring.",
-        "tooShort": "Kamida 3 ta belgi kiriting. Murojaat raqamini tõliq kiritiş mumkin.",
+        "tooShort": "Kamida 3 ta belgi kiriting: bir-ikki belgi bõyiça qidiruv işlamaydi. Murojaat raqamini tõliq kiritiş mumkin.",
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
         "private": "Şaxsiy",
         "filters": "Filtrlar",
@@ -2163,7 +2163,6 @@
             "line_transferred": "Ikkinçi liniyaga õtkazildi",
             "line_returned": "Birinçi liniyaga qaytarildi",
             "merged": "Murojaatlar birlaştirildi",
-            "rated": "Baho qõyildi",
             "rated_by_link": "Baho xatdagi havola orqali qõyildi",
             "bound": "Xat taşkilotga boğlandi",
             "author_moved": "Mehmon õtişida murojaat muallifi õzgartirildi",
@@ -4303,11 +4302,10 @@
       "emptyTitle": "Bu yerda bõş",
       "emptyText": "Bu navbatda hozir murojaat yõq.",
       "emptySearch": "Bu sõrov bõyiça heç narsa topilmadi. Raqam yoki matnni tekşiring.",
-      "searchTooShort": "Kamida 3 ta belgi kiriting. Murojaat raqamini tõliq kiritiş mumkin.",
+      "searchTooShort": "Kamida 3 ta belgi kiriting: bir-ikki belgi bõyiça qidiruv işlamaydi. Murojaat raqamini tõliq kiritiş mumkin.",
       "columns": {
         "number": "№",
         "title": "Mavzu",
-      "noResultsTitle": "Heç narsa topilmadi",
         "client": "Mijoz",
         "priority": "Ustuvorlik",
         "sla": "Muddat",
@@ -4388,7 +4386,6 @@
         "select": "{number} ni tanlaş",
         "selectColumn": "Tanlaş",
         "problem": "Muammo raqami",
-        "noneDone": "Birorta ham murojaat õzgarmadi.",
         "selected": "Tanlangan murojaatlar: {count}, jami {total}",
         "selectPage": "Sahifadagi hammasini tanlaş",
         "selectAllButton": "Hammasini tanlaş",
@@ -6272,6 +6269,8 @@
         "machine": "AI, tekşirilmagan",
         "restore": "Qaytariş",
         "restoreOf": "{number}-versiyani qaytariş",
+        "restoreConfirm": "Qoralama {number}-versiya matni bilan almaştiriladi. Buni bekor qilib bõlmaydi.",
+        "restoreSubmit": "Qoralamani almaştiriş",
         "restored": "Oldingi versiya matni qoralamaga aylandi.",
         "hint": "Qaytariş tarixni õzgartirmaydi: tanlangan versiya matni qoralamaga aylanadi."
       },
@@ -6811,7 +6810,6 @@
         "not_draft": "Bu endi qoralama emas",
         "not_accepted": "Avval qoralamani qabul qiling",
         "problem_draft": "Qoralamaga murojaatlarni boğlab bõlmaydi: avval uni qabul qiling",
-        "text_findings_short": "Matnda mijozlarga kõrsatib bõlmaydigan narsa bor.",
         "problem_inactive": "Muammo faol emas",
         "too_many": "Bir martada 100 tadan kõp murojaat emas",
         "translation_required": "Oluvçilarning bir qismi tilida matn yõq: uni yozing yoki asl matnni yuborişni belgilang",
@@ -7399,6 +7397,9 @@
           "renameOf": "Nomini õzgartiriş: {name}",
           "delete": "Õçiriş",
           "deleteOf": "Bõlimni õçiriş: {name}",
+          "deleteQuestion": "«{name}» bõlimi õçirilsinmi? Barça tillardagi nomlari yõqoladi, buni bekor qilib bõlmaydi.",
+          "deleteConfirm": "Bõlimni õçiriş",
+          "cancel": "Bekor qiliş",
           "depth": "{depth}-daraja",
           "articles": "Maqolalar tartibi ({count})",
           "articlesOf": "Maqolalar tartibi ({count}): {name}",
@@ -7481,6 +7482,8 @@
           "create": "Alohida yordam sayti qiliş",
           "save": "Yordam saytini saqlaş",
           "remove": "Yordam saytini olib taşlaş",
+          "removeQuestion": "Yordam sayti olib taşlansinmi? Uning manzili oçilmay qoladi, maqolalar umumiy yordamga qaytadi.",
+          "cancel": "Bekor qiliş",
           "reauth": "Qayta kiriş",
           "done": {
             "saved": "Alohida yordam sayti saqlandi va audit jurnaliga yozildi.",
@@ -7601,7 +7604,10 @@
         },
         "withdraw": {
           "submit": "Qoralamaga qaytariş",
-          "hint": "Tasdiq bekor qilinadi, maqolani yana tekşiruvga yuboriş kerak bõladi."
+          "hint": "Tasdiq bekor qilinadi, maqolani yana tekşiruvga yuboriş kerak bõladi.",
+          "question": "Qoralamaga qaytarilsinmi? Tasdiqlar bekor bõladi.",
+          "confirm": "Qoralamaga qaytariş",
+          "cancel": "Bekor qiliş"
         },
         "reject": {
           "submit": "Versiyani rad etiş",
@@ -7612,7 +7618,7 @@
         },
         "publish": {
           "title": "E'lon qiliş",
-          "confirm": "Matn tekşiruvi topilmalarini kõrib çiqdim",
+          "confirm": "Matn tekşiruvi topilmalari kõrib çiqildi",
           "submit": "E'lon qiliş",
           "hint": "Maqola makon qoidasi bõyiça tasdiqlangan va e'lon qilişni kutmoqda.",
           "when": "Qaçon e'lon qiliş",
@@ -7650,7 +7656,11 @@
           "publish_urgent_first": "Şoşilinç faqat allaqaçon e'lon qilingan maqolaning tuzatişi bõladi.",
           "publish_block_review": "Maqolada matni makon qoidasi bõyiça tekşiruvdan õtmagan qayta işlatiladigan blok bor. Blokni uning sahifasida tekşiruvga yuboring, e'lon qiling va qayta urinib kõring.",
           "publish_address": "Maqola manzili sarlavhadan hosil bõlmadi. Sarlavhani qisqartiring yoki õzgartiring va maqolani qayta tekşiruvga yuboring.",
-          "unsaved": "Oxirgi tahrir hali saqlanmagan: \"Saqlandi\" yozuvini kuting va qayta yuboring."
+          "unsaved": "Oxirgi tahrir hali saqlanmagan: \"Saqlandi\" yozuvini kuting va qayta yuboring.",
+          "decision_open_comments": "Tasdiqlab bõlmaydi: oçiq izohlar bor. Ularni yoping yoki maqolani muallifga qaytaring.",
+          "decision_need_comment": "Muallifga faqat oçiq izoh bilan qaytariş mumkin: tuzatiş kerak bõlgan xatboşiga izoh qoldiring.",
+          "decision_next_reviewer": "Bosqiç oxirgi emas: rõyxatdan keyingi taqrizçini tanlang.",
+          "decision_customer_data": "Oçiq makonning oxirgi bosqiçida maqolada mijoz ma'lumotlari yõqligini belgilang."
         }
       },
       "review": {
@@ -7715,7 +7725,8 @@
           "customerData": "Maqolada mijoz ma'lumotlari yõq",
           "approve": "Tasdiqlaş",
           "return": "Muallifga qaytariş",
-          "hint": "Oçiq izoh bõlsa muallifga qaytariş, oçiq izoh bõlmasa tasdiqlaş mumkin."
+          "hint": "Oçiq izoh bõlsa muallifga qaytariş, oçiq izoh bõlmasa tasdiqlaş mumkin.",
+          "returnHint": "Muallifga qaytariş uçun avval quyidagi xatboşiga izoh qoldiring."
         },
         "notReviewer": "Bosqiç bõyiça qarorni tayinlangan taqrizçi qabul qiladi."
       },
@@ -8229,6 +8240,9 @@
         "save": "Tavsifni saqlaş",
         "delete": "Rasmni õçiriş",
         "deleteHint": "Faqat heç bir maqolada işlatilmagan rasmni õçiriş mumkin.",
+        "deleteQuestion": "Rasm õçirilsinmi? Buni bekor qilib bõlmaydi.",
+        "deleteConfirm": "Rasmni õçiriş",
+        "cancel": "Bekor qiliş",
         "upload": {
           "title": "Rasm yuklaş",
           "hint": "PNG, JPEG yoki WebP, 5 MB gaça. Fayl antivirus bilan tekşiriladi, tekşiruvgaça u kõrinmaydi.",
@@ -8262,7 +8276,9 @@
           "empty": "Mos rasmlar yõq.",
           "pick": "Qõyiş",
           "loading": "Media kutubxonasi yuklanmoqda...",
-          "back": "Yangi skrinşot yuklaş"
+          "back": "Yangi skrinşot yuklaş",
+          "pickOf": "Qõyiş: {name}",
+          "failed": "Media kutubxonasi yuklanmadi. Oynani yopib, qayta oçing."
         }
       },
       "ocr": {
@@ -8511,23 +8527,23 @@
         "readiness": "Atamalar luğatga mos"
       },
       "quality": {
-        "readiness": "Claude sifat tekşiruvi: oçiq izohlar yõq",
+        "readiness": "Tez sifat tekşiruvi: oçiq izohlar yõq",
         "panel": {
           "title": "AI izohlari",
-          "hint": "Claude maqola matnini õqiydi va bloklarga tuzatiş taklif qiladi. Qarorni muallif qabul qiladi: har bir izohni qõllaş yoki rad etiş mumkin.",
-          "run": "Claude bilan tekşiriş",
+          "hint": "Tez maqola matnini õqiydi va bloklarga tuzatiş taklif qiladi. Qarorni muallif qabul qiladi: har bir izohni qõllaş yoki rad etiş mumkin.",
+          "run": "Tez bilan tekşiriş",
           "rerun": "Qayta tekşiriş",
           "notRun": "Tekşiruv hali õtkazilmagan.",
-          "disabled": "Claude bilan tekşiriş administrator tomonidan õçirib qõyilgan.",
+          "disabled": "Tez bilan tekşiriş administrator tomonidan õçirib qõyilgan.",
           "unsaved": "Oxirgi tuzatiş saqlanmoqda, keyin tekşiriş mumkin.",
-          "pending": "Claude maqolani tekşirmoqda. Izohlar şu yerda õzi paydo bõladi.",
+          "pending": "Tez maqolani tekşirmoqda. Izohlar şu yerda õzi paydo bõladi.",
           "overdue": "Tekşiriş odatdagidan uzoq davom etmoqda. Sahifani keyinroq yangilang yoki tekşirişni qayta işga tuşiring.",
-          "empty": "Claude tuzatadigan narsa topmadi.",
+          "empty": "Tez tuzatadigan narsa topmadi.",
           "states": {
-            "failed": "Claude javobi qabul qilinmadi. Keyinroq yana urinib kõring.",
-            "unavailable": "Claude hozir mavjud emas. Keyinroq urinib kõring.",
+            "failed": "Tez javobi qabul qilinmadi. Keyinroq yana urinib kõring.",
+            "unavailable": "Tez hozir mavjud emas. Keyinroq urinib kõring.",
             "limited": "Tekşiruvlar çegarasi tugadi. Keyinroq urinib kõring.",
-            "refused": "Bu maqola uçun Claude bilan tekşiriş mumkin emas: manbalarda AI-işlov õçirilgan taşkilot murojaati bor."
+            "refused": "Bu maqola uçun Tez bilan tekşiriş mumkin emas: manbalarda AI-işlov õçirilgan taşkilot murojaati bor."
           },
           "aiMark": "AI, tekşirilmagan",
           "codeMark": "Glossariy",
@@ -8564,17 +8580,17 @@
             "forbidden": "Bu maqola izohlari bõyiça qaror qabul qilişga huquq yõq.",
             "not_found": "Izoh topilmadi: blok õçirilgan.",
             "limited": "Tekşiruvlar çegarasi tugadi. Keyinroq urinib kõring.",
-            "refused": "Bu maqola uçun Claude bilan tekşiriş mumkin emas.",
+            "refused": "Bu maqola uçun Tez bilan tekşiriş mumkin emas.",
             "failed": "Bõlmadi. Yana urinib kõring."
           }
         }
       },
       "aiDraft": {
-        "title": "Claude bilan yaratiş",
-        "intro": "Claude manba bõyiça qoralama tayyorlaydi. Matn tahrirlagiçda «AI, tekşirilmagan» belgisi bilan paydo bõladi; «Qisqaça»ni siz yozasiz, inson e'lon qiladi.",
+        "title": "Tez bilan yaratiş",
+        "intro": "Tez manba bõyiça qoralama tayyorlaydi. Matn tahrirlagiçda «AI, tekşirilmagan» belgisi bilan paydo bõladi; «Qisqaça»ni siz yozasiz, inson e'lon qiladi.",
         "source": "Matn manbai",
         "sources": {
-          "none": "Claudesiz: bõş şablon",
+          "none": "Tezsiz: bõş şablon",
           "article": "E'lon qilingan maqola",
           "release": "E'lon qilingan Smartup relizi",
           "release_note": "Reliz haqida eslatma",
@@ -8588,20 +8604,21 @@
         "releaseHint": "«Reliz haqida eslatma» turidagi, e'lon qilingan va sizga kõrinadigan maqola.",
         "tickets": "Murojaat raqamlari",
         "ticketsHint": "Vergul bilan 2 tadan 5 tagaça hal qilingan yoki yopilgan murojaat, masalan SUP-120, SUP-131. Murojaat taşkilotlari AI işloviga ruxsat bergan.",
-        "submit": "Claude bilan yaratiş",
+        "submit": "Tez bilan yaratiş",
         "note": "{number}-maqoladan AI tayyorlagan qoralama",
-        "pending": "Claude maqola qoralamasini tayyorlamoqda. Sahifa õzi yangilanadi, hozirdan yozişingiz mumkin: şunda Claude qoralamasi matningizni almaştirmaydi.",
-        "machineHint": "Matnni Claude manba bõyiça tayyorladi. Uni manba bilan soliştiring, ortiqçasini olib taşlang, «Qisqaça»ni yozing va «Matn õqildi» belgisini qõying.",
+        "pending": "Tez maqola qoralamasini tayyorlamoqda. Sahifa õzi yangilanadi, hozirdan yozişingiz mumkin: şunda Tez qoralamasi matningizni almaştirmaydi.",
+        "overdue": "Qoralama odatdagidan uzoqroq tayyorlanmoqda. Sahifani keyinroq yangilang yoki maqolani õzingiz yozing.",
+        "machineHint": "Matnni Tez manba bõyiça tayyorladi. Uni manba bilan soliştiring, ortiqçasini olib taşlang, «Qisqaça»ni yozing va «Matn õqildi» belgisini qõying.",
         "status": {
-          "not_confident": "Claude qoralamaga işonçi komil emas: manbadan maqola aniq emas. Har bir xatboşini tekşiring.",
-          "failed": "Claude qoralama tayyorlamadi. Portal yana urinadi, maqolani õzingiz ham yozişingiz mumkin.",
+          "not_confident": "Tez qoralamaga işonçi komil emas: manbadan maqola aniq emas. Har bir xatboşini tekşiring.",
+          "failed": "Tez qoralama tayyorlamadi. Portal yana urinadi, maqolani õzingiz ham yozişingiz mumkin.",
           "limited": "AI çaqiruvlari çegarasi tugadi: maqolani õzingiz yozing.",
           "unavailable": "AI ulanmagan: maqolani õzingiz yozing.",
-          "disabled": "Manba endi Claudega yuborilmaydi: maqolani õzingiz yozing.",
-          "skipped": "Siz Claudedan oldin yozişni boşladingiz: Claude qoralamasi matningizni almaştirmadi."
+          "disabled": "Manba endi Tezga yuborilmaydi: maqolani õzingiz yozing.",
+          "skipped": "Siz Tezdan oldin yozişni boşladingiz: Tez qoralamasi matningizni almaştirmadi."
         },
         "errors": {
-          "disabled": "Claude bilan maqola yaratiş sozlamalarda õçirib qõyilgan.",
+          "disabled": "Tez bilan maqola yaratiş sozlamalarda õçirib qõyilgan.",
           "ai_disabled": "{numbers} murojaatlari AIga yuborilmaydi: taşkilot uçun işlov õçirib qõyilgan.",
           "not_resolved": "{numbers} murojaatlari hali hal qilinmagan.",
           "not_found": "Manba topilmadi yoki sizga kõrinmaydi.",
@@ -8609,7 +8626,7 @@
           "invalid_input": "Maqola raqamini yoki 2 tadan 5 tagaça murojaat raqamini kiriting. Reliz haqida eslatma şu turdagi maqola bõlişi kerak.",
           "forbidden": "Huquq yõq: muallif huquqi kerak, içki maqola esa faqat xodimlar uçun makonda qoralama beradi.",
           "conflict": "Makon bunçalik keng kõrinadigan maqolalarni qabul qilmaydi.",
-          "rate_limited": "Soatiga 10 tadan ortiq Claude qoralamasi bõlmaydi. Keyinroq urinib kõring."
+          "rate_limited": "Soatiga 10 tadan ortiq Tez qoralamasi bõlmaydi. Keyinroq urinib kõring."
         }
       },
       "imports": {
@@ -9301,9 +9318,9 @@
         "title": "Smartup Hub tizimiga kiriş",
         "text": "Kiriş uçun tugmani bosing.",
         "submit": "Kiriş",
-        "serverDisabled": "Kompaniyangiz uçun kiriş vaqtinça yopiq: Smartup administratori uning serverini õçirdi. Server qayta yoqilganda kiriş qaytadi.",
         "invalid": "Havola endi amal qilmaydi. Kiriş havolasi bir marta işlaydi va 15 daqiqa amal qiladi.",
-        "again": "Yangi havola oliş"
+        "again": "Yangi havola oliş",
+        "serverDisabled": "Kompaniyangiz uçun kiriş vaqtinça yopiq: Smartup administratori uning serverini õçirdi. Server qayta yoqilganda kiriş qaytadi."
       }
     },
     "confirmEmail": {
@@ -9465,7 +9482,6 @@
       "resolution": "SUP-{number} «{title}» murojaati bõyiça hal qiliş muddati õtib ketdi."
     },
     "staffUpdateDue": {
-      "mergedHidden": "SUP-{number} murojaati şu mavzudagi boşqa murojaat bilan birlaştirildi. Yozişmalar õşa yerda davom etadi.",
       "heading": "Mijozga yoziş vaqti keldi",
       "text": "Ertaga «Işlab çiqişda» holatidagi SUP-{number} «{title}» murojaati bõyiça muntazam xabar beriş muddati tugaydi. Mijozga bugungi holatni yozing."
     },
@@ -9649,7 +9665,6 @@
       "unidentified_flood": "Smartup Hub: bir soat içida noma'lum manzillardan kelgan xatlardan {count} ta murojaat yaratildi. Xatlar oqimi bõlişi mumkin. \"Aniqlanmaganlar\" va poçta sozlamalarini kõring.",
       "automation_dropped": "Smartup Hub: bir soat içida {count} ta avtomatlaştiriş hodisasi qayta işlanmadi. Ular bõyiça qoidalar va bildirişnomalar bajarilmadi, orasida navbatçilarga P1 haqidagi xabar bõlişi mumkin. Fon jarayoni jurnalini kõring.",
       "automation_lag": "Smartup Hub: avtomatlaştiriş hodisalari {minutes} daqiqadan beri qayta işlanmayapti, navbatda: {count}. Qoidalar va bildirişnomalar keçikmoqda, orasida navbatçilarga P1 haqidagi xabar bõlişi mumkin. Fon jarayoni jurnalini kõring.",
-      "mergedHidden": "Şu mavzudagi boşqa murojaat bilan birlaştirildi. Yozişma õşa yerda davom etadi.",
       "builtin_rule_inactive": "Smartup Hub: õrnatilgan bildirişnomalar işlamayapti, qoidalar: {count} ({rules}). Qoida õçirib qõyilgan yoki nosoz: navbatçilarga P1 haqida, rahbarga muddat buzilişi yoki past baho haqida xabarlar yuborilmayapti. Sozlamalarda avtomatlaştiriş qoidalarini tekşiring.",
       "backup_stale": "Smartup Hub: baza zaxira nusxalari eskirgan ({kinds}), turlar: {count}. dump: tungi nusxa 26 soatdan kõp vaqt yõq, base: asosiy nusxa 8 kundan kõp vaqt yõq, wal: baza jurnali 26 soatdan kõp vaqt arxivga saqlanmagan. Serverdagi nusxa ssenariylari jurnalini kõring.",
       "search_unavailable": "Smartup Hub: Typesense qidiruvi javob bermayapti, bir soatda PostgreSQL ga qaytişlar: {count}. Qidiruv xatolar va sinonimlarsiz işlaydi.",
@@ -9849,7 +9864,8 @@
       "searchLabel": "Yordam bõyiça qidiruv",
       "search": "Yordamda topildi",
       "searching": "Yordamdan qidiryapman.",
-      "searchEmpty": "Heç narsa topmadim. Bizga yozing yoki xato haqida xabar bering."
+      "searchEmpty": "Heç narsa topmadim. Bizga yozing yoki xato haqida xabar bering.",
+      "summary": "Qisqaça"
     },
     "report": {
       "title": "Xato haqida xabar beriş",
@@ -9941,7 +9957,7 @@
         "articles": "Maqolalar",
         "empty": {
           "title": "Heç narsa topilmadi",
-          "text": "Boşqa sõzlarni sinab kõring yoki savolni murojaatda bering: biz javob beramiz, kerakli maqolani esa yordamga qõşamiz."
+          "text": "Boşqa sõzlarni sinab kõring yoki savolni murojaatda bering: uni qõllab-quvvatlaş mutaxassisi õqiydi."
         },
         "ask": {
           "title": "Javob topilmadimi?",
@@ -9991,7 +10007,15 @@
       },
       "clarify": {
         "title": "Balki, siz bu haqda sõrayapsiz...",
-        "hint": "Maqolani tanlang, Tez uning asosida javob beradi. Yoki quyidagi rõyxatdan maqolani oçing."
+        "hint": "Maqolani tanlang, Tez uning asosida javob beradi. Yoki quyidagi rõyxatdan maqolani oçing.",
+        "chosen": "Maqola bõyiça javob: {title}",
+        "others": "Boşqa variantlar"
+      },
+      "unavailable": {
+        "limited": "Hozir savollar juda kõp. Biroz kutib, qayta urinib kõring.",
+        "bot_check": "Robot emasligingizni tekşirib bõlmadi. Qayta urinib kõring.",
+        "failed": "Javob tayyorlab bõlmadi. Qayta urinib kõring yoki quyidagi maqolalarni oçing.",
+        "retry": "Qayta uriniş"
       }
     }
   },
@@ -10032,7 +10056,8 @@
     "count": "{count, plural, other {# ta maqola}}",
     "section": {
       "children": "Içki bõlimlar",
-      "articles": "Maqolalar"
+      "articles": "Maqolalar",
+      "empty": "Bu bõlimda hozirça maqolalar yõq. Qidirişdan foydalaning yoki yordam boş sahifasiga qayting."
     },
     "breadcrumbs": {
       "label": "Sahifaga yõl",
@@ -10369,7 +10394,8 @@
           "tooLarge": "Yozuv juda uzun. Qisqaroq yozing.",
           "sent": "Ovozli xabar"
         },
-        "reply": "~{minutes} daqiqa içida javob beramiz"
+        "reply": "~{minutes} daqiqa içida javob beramiz",
+        "newTab": "yangi varaqda oçiladi"
       }
     },
     "calls": {

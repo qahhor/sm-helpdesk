@@ -5,12 +5,14 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { publishApprovedAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
 import { LiveSubmit } from './LiveRevision';
 import { RejectForm } from './RejectForm';
 import { ScheduleFields } from './ScheduleFields';
 import { STATE_TONE } from './tones';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Панель согласования версии (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4537-4559 "[На проверку]"; решение 0214): состояние,
 // правило пространства и действия, доступные сотруднику по уровню. Стоит на странице рецензии; в редактор её
@@ -38,7 +40,7 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
     <Card data-testid="kb-flow-bar" data-state={data.version.state}>
       <CardContent className="flex flex-col gap-4 pt-6">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold">{f('title')}</h2>
+          <SectionTitle>{f('title')}</SectionTitle>
           <span className="sr-only">{f('state')}:</span>
           <StatusLabel tone={STATE_TONE[data.version.state]}>{f(`states.${data.version.state}`)}</StatusLabel>
           <span className="text-sm text-secondary-foreground">{f('policy', { steps: data.review.policy.steps })}</span>
@@ -106,9 +108,7 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
             {data.canWithdraw && (
               <form action={withdrawApprovalAction} className="flex flex-col gap-1">
                 {ref}
-                <SubmitButton variant="secondary" className="self-start">
-                  {f('withdraw.submit')}
-                </SubmitButton>
+                <ConfirmSubmit className="self-start" label={f('withdraw.submit')} question={f('withdraw.question')} confirm={f('withdraw.confirm')} cancel={f('withdraw.cancel')} />
                 <p className="max-w-prose text-sm text-secondary-foreground">{f('withdraw.hint')}</p>
               </form>
             )}

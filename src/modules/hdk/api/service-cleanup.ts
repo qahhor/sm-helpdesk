@@ -9,7 +9,7 @@ import { KB_SERVICE_KEEP } from '../pref';
 // удаления выданы миграцией 0308 системному актору, у импорта удаление ограничено политикой RESTRICTIVE. Текстов статей
 // и данных читателей здесь нет, кроме оценок: учтённая в счётчиках оценка через 13 месяцев не нужна.
 
-export type KbServiceCleanup = { qualityReports: number; linkSweeps: number; importFiles: number; importRuns: number; feedback: number; exports: number };
+export type KbServiceCleanup = { qualityReports: number; linkSweeps: number; linkChecks: number; importFiles: number; importRuns: number; feedback: number; exports: number };
 
 const DAY_MS = 86_400_000;
 
@@ -26,6 +26,11 @@ export async function cleanupKbService(system: SystemActor, now: Date = new Date
     const qualityReports = await count(sql`delete from hdk_quality_reports r where r.created_on < ${cutoff}::timestamptz
       and exists (select 1 from hdk_quality_reports n where n.article_id = r.article_id and n.created_on > r.created_on)`);
     const linkSweeps = await count(sql`delete from hdk_link_sweeps where swept_on < ${before(KB_SERVICE_KEEP.linkSweepDays)}::timestamptz`);
+    // Находки проверки ссылок версии, которую больше не читают и не правят (заменена, отклонена, удалена), через тот же
+    // срок, что отметки обхода (HDK1 М9, решение 0513). Находки действующих версий остаются.
+    const linkChecks = await count(sql`delete from hdk_link_checks c where c.checked_on < ${before(KB_SERVICE_KEEP.linkSweepDays)}::timestamptz
+      and not exists (select 1 from hdk_article_versions v where v.version_id = c.version_id
+        and v.state in ('draft', 'in_review', 'approved', 'scheduled', 'published'))`);
     // Файл импорта (до 25 МБ в базе) нужен только для повтора прерванного запуска; через 30 дней стирается, строка остаётся.
     const importFiles = await count(sql`update hdk_import_runs set upload = null where upload is not null and status <> 'running'
       and created_on < ${before(KB_SERVICE_KEEP.importFileDays)}::timestamptz`);
@@ -35,6 +40,6 @@ export async function cleanupKbService(system: SystemActor, now: Date = new Date
     // Неучтённая оценка остаётся до учёта в счётчиках статьи (задача kb.feedback_apply).
     const feedback = await count(sql`delete from hdk_feedback where applied_on is not null and created_on < ${cutoff}::timestamptz`);
     const exports = await count(sql`delete from hdk_exports where status = 'expired' and expires_at < ${before(KB_SERVICE_KEEP.expiredExportDays)}::timestamptz`);
-    return { qualityReports, linkSweeps, importFiles, importRuns, feedback, exports };
+    return { qualityReports, linkSweeps, linkChecks, importFiles, importRuns, feedback, exports };
   });
 }

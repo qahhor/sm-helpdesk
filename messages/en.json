@@ -417,7 +417,7 @@
         "find": "Search",
         "more": "Show more",
         "nothing": "Nothing found. Change the search conditions.",
-        "tooShort": "Enter at least 3 characters. A request number can be entered in full.",
+        "tooShort": "Enter at least 3 characters: one or two are not enough to search. A request number can be entered in full.",
         "limited": "Too many searches in a row. Wait a minute and try again. Search by request number is not limited.",
         "private": "Private",
         "filters": "Filters",
@@ -2163,7 +2163,6 @@
             "line_transferred": "Transferred to the second line",
             "line_returned": "Returned to the first line",
             "merged": "Tickets merged",
-            "rated": "Rating given",
             "rated_by_link": "Rating given through the email link",
             "bound": "Email linked to an organization",
             "author_moved": "Request author changed on guest hand-over",
@@ -4303,11 +4302,10 @@
       "emptyTitle": "Nothing here",
       "emptyText": "There are no tickets in this queue right now.",
       "emptySearch": "Nothing matches this search. Check the number or the text.",
-      "searchTooShort": "Enter at least 3 characters. A request number can be entered in full.",
+      "searchTooShort": "Enter at least 3 characters: one or two are not enough to search. A ticket number can be entered in full.",
       "columns": {
         "number": "No.",
         "title": "Subject",
-      "noResultsTitle": "Nothing found",
         "client": "Client",
         "priority": "Priority",
         "sla": "Due",
@@ -4388,7 +4386,6 @@
         "select": "Select {number}",
         "selectColumn": "Select",
         "problem": "Problem number",
-        "noneDone": "No requests were changed.",
         "selected": "Requests selected: {count} of {total}",
         "selectPage": "Select all on the page",
         "selectAllButton": "Select all",
@@ -6272,6 +6269,8 @@
         "machine": "AI, not checked",
         "restore": "Restore",
         "restoreOf": "Restore version {number}",
+        "restoreConfirm": "The draft will be replaced with the text of version {number}. This cannot be undone.",
+        "restoreSubmit": "Replace the draft",
         "restored": "The earlier version text is now the draft.",
         "hint": "Restoring does not change history: the selected version text becomes the draft."
       },
@@ -6811,7 +6810,6 @@
         "not_draft": "This is no longer a draft",
         "not_accepted": "Accept the draft first",
         "problem_draft": "Requests cannot be linked to a draft: accept it first",
-        "text_findings_short": "The text has something that must not be shown to clients.",
         "problem_inactive": "The problem is not active",
         "too_many": "No more than 100 requests at a time",
         "translation_required": "There is no text in the language of some recipients: write it or choose to send the original text",
@@ -7399,6 +7397,9 @@
           "renameOf": "Rename: {name}",
           "delete": "Delete",
           "deleteOf": "Delete section: {name}",
+          "deleteQuestion": "Delete the section \"{name}\"? Its names in all languages will be lost. This cannot be undone.",
+          "deleteConfirm": "Delete section",
+          "cancel": "Cancel",
           "depth": "Level {depth}",
           "articles": "Article order ({count})",
           "articlesOf": "Article order ({count}): {name}",
@@ -7481,6 +7482,8 @@
           "create": "Make a separate help site",
           "save": "Save help site",
           "remove": "Remove help site",
+          "removeQuestion": "Remove the help site? Its address will stop opening, and its articles go back to the main help.",
+          "cancel": "Cancel",
           "reauth": "Sign in again",
           "done": {
             "saved": "The separate help site is saved and recorded in the audit log.",
@@ -7601,7 +7604,10 @@
         },
         "withdraw": {
           "submit": "Back to draft",
-          "hint": "The approval is reset and the article has to be sent for review again."
+          "hint": "The approval is reset and the article has to be sent for review again.",
+          "question": "Return to draft? Approvals will be reset.",
+          "confirm": "Return to draft",
+          "cancel": "Cancel"
         },
         "reject": {
           "submit": "Reject version",
@@ -7612,7 +7618,7 @@
         },
         "publish": {
           "title": "Publication",
-          "confirm": "I have checked the text check findings",
+          "confirm": "Text check findings reviewed",
           "submit": "Publish",
           "hint": "The article is approved by the space rule and is waiting for publication.",
           "when": "When to publish",
@@ -7650,7 +7656,11 @@
           "publish_urgent_first": "Only a fix of an already published article can be urgent.",
           "publish_block_review": "The article has a reusable block whose text has not passed the review required by the space. Send the block for review on its page, publish it and try again.",
           "publish_address": "The article address could not be built from the title. Shorten or change the title and send the article for review again.",
-          "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again."
+          "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again.",
+          "decision_open_comments": "You cannot approve: there are open comments. Resolve them or return the article to the author.",
+          "decision_need_comment": "You can return the article only with an open comment: comment on the paragraph that needs a fix.",
+          "decision_next_reviewer": "This is not the last step: choose the next reviewer from the list.",
+          "decision_customer_data": "On the last step of a public space, confirm that the article has no client data."
         }
       },
       "review": {
@@ -7715,7 +7725,8 @@
           "customerData": "The article has no client data",
           "approve": "Approve",
           "return": "Return to author",
-          "hint": "You can return the article when there is an open comment and approve it when there are none."
+          "hint": "You can return the article when there is an open comment and approve it when there are none.",
+          "returnHint": "To return the article to the author, first comment on a paragraph below."
         },
         "notReviewer": "The decision on the step is made by the assigned reviewer."
       },
@@ -8229,6 +8240,9 @@
         "save": "Save description",
         "delete": "Delete image",
         "deleteHint": "Only an image not used in any article can be deleted.",
+        "deleteQuestion": "Delete the image? This cannot be undone.",
+        "deleteConfirm": "Delete image",
+        "cancel": "Cancel",
         "upload": {
           "title": "Upload an image",
           "hint": "PNG, JPEG or WebP up to 5 MB. The file is checked by the antivirus and stays hidden until then.",
@@ -8262,7 +8276,9 @@
           "empty": "No matching images.",
           "pick": "Insert",
           "loading": "Loading the media library...",
-          "back": "Upload a new screenshot"
+          "back": "Upload a new screenshot",
+          "pickOf": "Insert: {name}",
+          "failed": "The media library did not load. Close the window and open it again."
         }
       },
       "ocr": {
@@ -8511,23 +8527,23 @@
         "readiness": "Terms follow the glossary"
       },
       "quality": {
-        "readiness": "Claude quality check: no open findings",
+        "readiness": "Tez quality check: no open findings",
         "panel": {
           "title": "AI findings",
-          "hint": "Claude reads the article and suggests edits to its blocks. The author decides: each finding can be applied or rejected.",
-          "run": "Check with Claude",
+          "hint": "Tez reads the article and suggests edits to its blocks. The author decides: each finding can be applied or rejected.",
+          "run": "Check with Tez",
           "rerun": "Check again",
           "notRun": "The check has not been run yet.",
-          "disabled": "Checking with Claude is turned off by the administrator.",
+          "disabled": "Checking with Tez is turned off by the administrator.",
           "unsaved": "Saving the last edit, then you can check.",
-          "pending": "Claude is checking the article. Findings will appear here on their own.",
+          "pending": "Tez is checking the article. Findings will appear here on their own.",
           "overdue": "The check is taking longer than usual. Refresh the page later or run the check again.",
-          "empty": "Claude found nothing to fix.",
+          "empty": "Tez found nothing to fix.",
           "states": {
-            "failed": "Claude's answer was not accepted. Try again later.",
-            "unavailable": "Claude is not available right now. Try again later.",
+            "failed": "Tez's answer was not accepted. Try again later.",
+            "unavailable": "Tez is not available right now. Try again later.",
             "limited": "The check limit is used up. Try again later.",
-            "refused": "Checking with Claude is not available for this article: its sources include a request of an organization without AI processing."
+            "refused": "Checking with Tez is not available for this article: its sources include a request of an organization without AI processing."
           },
           "aiMark": "AI, not reviewed",
           "codeMark": "Glossary",
@@ -8564,17 +8580,17 @@
             "forbidden": "You have no rights to decide on findings of this article.",
             "not_found": "The finding was not found: the block was deleted.",
             "limited": "The check limit is used up. Try again later.",
-            "refused": "Checking with Claude is not available for this article.",
+            "refused": "Checking with Tez is not available for this article.",
             "failed": "That did not work. Try again."
           }
         }
       },
       "aiDraft": {
-        "title": "Create with Claude",
-        "intro": "Claude prepares a draft from a source. The text appears in the editor marked \"AI, not reviewed\"; you write the summary, a person publishes.",
+        "title": "Create with Tez",
+        "intro": "Tez prepares a draft from a source. The text appears in the editor marked \"AI, not reviewed\"; you write the summary, a person publishes.",
         "source": "Text source",
         "sources": {
-          "none": "Without Claude: empty template",
+          "none": "Without Tez: empty template",
           "article": "Published article",
           "release": "Published Smartup release",
           "release_note": "Release note",
@@ -8588,20 +8604,21 @@
         "releaseHint": "An article of the \"Release note\" type, published and visible to you.",
         "tickets": "Request numbers",
         "ticketsHint": "2 to 5 resolved or closed requests separated by commas, for example SUP-120, SUP-131. The organizations of the requests allow AI processing.",
-        "submit": "Create with Claude",
+        "submit": "Create with Tez",
         "note": "Draft prepared by AI from article {number}",
-        "pending": "Claude is preparing the article draft. The page will refresh by itself, and you can start writing now: then the Claude draft will not replace your text.",
-        "machineHint": "Claude prepared this text from the source. Compare it with the source, remove anything extra, write the summary and tick \"Text read\".",
+        "pending": "Tez is preparing the article draft. The page will refresh by itself, and you can start writing now: then Tez's draft will not replace your text.",
+        "overdue": "The draft is taking longer than usual. Refresh the page later or write the article yourself.",
+        "machineHint": "Tez prepared this text from the source. Compare it with the source, remove anything extra, write the summary and tick \"Text read\".",
         "status": {
-          "not_confident": "Claude is not sure about the draft: the article is unclear from the source. Check every paragraph.",
-          "failed": "Claude did not prepare a draft. The portal will try again, or you can write the article yourself.",
+          "not_confident": "Tez is not sure about the draft: the article is unclear from the source. Check every paragraph.",
+          "failed": "Tez did not prepare a draft. The portal will try again, or you can write the article yourself.",
           "limited": "The AI call limit is used up: write the article yourself.",
           "unavailable": "AI is not connected: write the article yourself.",
-          "disabled": "The source is no longer sent to Claude: write the article yourself.",
-          "skipped": "You started writing before Claude: the Claude draft did not replace your text."
+          "disabled": "The source is no longer sent to Tez: write the article yourself.",
+          "skipped": "You started writing before Tez: Tez's draft did not replace your text."
         },
         "errors": {
-          "disabled": "Creating articles with Claude is turned off in settings.",
+          "disabled": "Creating articles with Tez is turned off in settings.",
           "ai_disabled": "Requests {numbers} are not sent to AI: processing is turned off for the organization.",
           "not_resolved": "Requests {numbers} are not resolved yet.",
           "not_found": "The source was not found or is not visible to you.",
@@ -8609,7 +8626,7 @@
           "invalid_input": "Enter an article number or 2 to 5 request numbers. A release note must be an article of that type.",
           "forbidden": "No rights: you need author rights, and an internal article gives a draft only in a staff-only space.",
           "conflict": "The space does not accept articles visible this widely.",
-          "rate_limited": "No more than 10 drafts with Claude per hour. Try again later."
+          "rate_limited": "No more than 10 drafts with Tez per hour. Try again later."
         }
       },
       "imports": {
@@ -9301,9 +9318,9 @@
         "title": "Sign in to Smartup Hub",
         "text": "Press the button to sign in.",
         "submit": "Sign in",
-        "serverDisabled": "Sign-in for your company is closed for now: a Smartup administrator disabled its server. Access returns when the server is enabled again.",
         "invalid": "This link no longer works. A sign-in link works once and for 15 minutes.",
-        "again": "Get a new link"
+        "again": "Get a new link",
+        "serverDisabled": "Sign-in for your company is closed for now: a Smartup administrator disabled its server. Access returns when the server is enabled again."
       }
     },
     "confirmEmail": {
@@ -9465,7 +9482,6 @@
       "resolution": "The resolution deadline for request SUP-{number} \"{title}\" has been missed."
     },
     "staffUpdateDue": {
-      "mergedHidden": "Request SUP-{number} has been merged with another request on the same topic. The conversation continues there.",
       "heading": "Time to update the client",
       "text": "Tomorrow the regular update deadline expires for request SUP-{number} \"{title}\" in development. Write to the client what is known today."
     },
@@ -9649,7 +9665,6 @@
       "unidentified_flood": "Smartup Hub: {count} requests were created from emails from unknown addresses within an hour. A flood is possible. Check \"Unidentified\" and the mail settings.",
       "automation_dropped": "Smartup Hub: {count} automation events were not processed within an hour. Their rules and notifications did not run, an on-call message about a P1 request may be among them. Check the background process log.",
       "automation_lag": "Smartup Hub: automation events have not been processed for {minutes} min, waiting: {count}. Rules and notifications are late, an on-call message about a P1 request may be among them. Check the background process log.",
-      "mergedHidden": "Merged with another request on the same topic. The conversation continues there.",
       "builtin_rule_inactive": "Smartup Hub: built-in notifications are not working, rules: {count} ({rules}). A rule is turned off or broken: on-call messages about P1, notices to the lead about a missed deadline or a low rating are not sent. Check the automation rules in settings.",
       "backup_stale": "Smartup Hub: database backups are out of date ({kinds}), kinds: {count}. dump: no nightly backup for more than 26 hours, base: no base backup for more than 8 days, wal: the database log has not been archived for more than 26 hours. Check the backup scripts log on the server.",
       "search_unavailable": "Smartup Hub: Typesense search is not responding, fallbacks to PostgreSQL in the last hour: {count}. Search works without typo tolerance and synonyms.",
@@ -9849,7 +9864,8 @@
       "searchLabel": "Search help",
       "search": "Found in help",
       "searching": "Searching help.",
-      "searchEmpty": "I found nothing. Write to us or report an error."
+      "searchEmpty": "I found nothing. Write to us or report an error.",
+      "summary": "In short"
     },
     "report": {
       "title": "Report an error",
@@ -9941,7 +9957,7 @@
         "articles": "Articles",
         "empty": {
           "title": "Nothing found",
-          "text": "Try other words or ask in a request: we will answer and add the article you need to help."
+          "text": "Try other words or ask in a request: a support specialist will read it."
         },
         "ask": {
           "title": "Did not find an answer?",
@@ -9991,7 +10007,15 @@
       },
       "clarify": {
         "title": "Did you mean...",
-        "hint": "Pick an article and Tez will answer from it. Or open an article from the list below."
+        "hint": "Pick an article and Tez will answer from it. Or open an article from the list below.",
+        "chosen": "Answer from the article: {title}",
+        "others": "Other options"
+      },
+      "unavailable": {
+        "limited": "Too many questions right now. Wait a moment and try again.",
+        "bot_check": "Could not check that you are not a robot. Try again.",
+        "failed": "Could not prepare an answer. Try again or open the articles below.",
+        "retry": "Try again"
       }
     }
   },
@@ -10032,7 +10056,8 @@
     "count": "{count, plural, one {# article} other {# articles}}",
     "section": {
       "children": "Subsections",
-      "articles": "Articles"
+      "articles": "Articles",
+      "empty": "This section has no articles yet. Try the search or go back to the help home page."
     },
     "breadcrumbs": {
       "label": "Path to this page",
@@ -10369,7 +10394,8 @@
           "tooLarge": "The recording is too long. Record a shorter one.",
           "sent": "Voice message"
         },
-        "reply": "We reply within ~{minutes} min"
+        "reply": "We reply within ~{minutes} min",
+        "newTab": "opens in a new tab"
       }
     },
     "calls": {

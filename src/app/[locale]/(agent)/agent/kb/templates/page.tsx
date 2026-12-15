@@ -21,6 +21,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createTemplateAction } from './actions';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
@@ -101,9 +102,9 @@ export default async function KbTemplatesPage({ searchParams }: { searchParams: 
 
           {manager && (
             <section aria-labelledby="template-create" className="flex flex-col gap-3">
-              <h2 id="template-create" className="text-lg font-semibold">
+              <SectionTitle id="template-create">
                 {m('create.title')}
-              </h2>
+              </SectionTitle>
               <p className="max-w-prose text-sm text-secondary-foreground">{m('create.hint')}</p>
               <Card className="max-w-prose">
                 <CardContent className="pt-6">

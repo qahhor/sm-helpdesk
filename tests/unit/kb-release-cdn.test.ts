@@ -26,3 +26,13 @@ test('the RSS handler caches the canonical response and excludes search paramete
   }
   expect((await GET(new Request(url), { params: Promise.resolve({ locale: 'de' }) })).status).toBe(404);
 });
+
+// HDK1 Б7 (решение 0513, ответ владельца 6): llms.txt и llms-full.txt лежат в кеше Cloudflare и несут текст открытых
+// статей, поэтому событие статьи сбрасывает и их (ТЗ 18.10 п. 6).
+test('HDK1 Б7: строка статьи сбрасывает llms.txt и llms-full.txt, строка раздела нет', () => {
+  const article = purgeUrlsOf({ kind: 'article', releaseVersion: null, articleNumber: 12, slug: 'kassa', sectionNumber: null, sectionSlug: null }, 'https://hub.example/');
+  expect(article).toContain('https://hub.example/llms.txt');
+  expect(article).toContain('https://hub.example/llms-full.txt');
+  const section = purgeUrlsOf({ kind: 'section', releaseVersion: null, articleNumber: null, slug: null, sectionNumber: 3, sectionSlug: 'kassa' }, 'https://hub.example/');
+  expect(section).not.toContain('https://hub.example/llms-full.txt');
+});

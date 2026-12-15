@@ -19,6 +19,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { STATE_TONE } from '../_flow/tones';
 import { confirmVerifiedAction } from './actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.tasks.title');
 
@@ -100,10 +101,10 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
             return (
               <Fragment key={group}>
               <section id={`tasks-${group}`} aria-labelledby={`tasks-${group}-title`} className="flex scroll-mt-header flex-col gap-3" data-group={group}>
-                <h2 id={`tasks-${group}-title`} className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+                <SectionTitle id={`tasks-${group}-title`} className="flex flex-wrap items-baseline gap-2">
                   {k(`groups.${group}.title`)}
                   <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
-                </h2>
+                </SectionTitle>
                 {rows.length === 0 ? (
                   <p className="text-sm text-secondary-foreground">{k(`groups.${group}.empty`)}</p>
                 ) : (
@@ -144,10 +145,10 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
               </section>
               {group === 'waitingReview' && (
                 <section id="tasks-blockReviews" aria-labelledby="tasks-blockReviews-title" className="flex scroll-mt-header flex-col gap-3" data-group="blockReviews">
-                  <h2 id="tasks-blockReviews-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+                  <SectionTitle id="tasks-blockReviews-title" className="flex flex-wrap items-baseline gap-2">
                     {k('groups.blockReviews.title')}
                     <span className="text-sm font-normal text-secondary-foreground">{k('blocksCount', { count: tasks.blockReviews.length })}</span>
-                  </h2>
+                  </SectionTitle>
                   {tasks.blockReviews.length === 0 ? (
                     <p className="text-sm text-secondary-foreground">{k('groups.blockReviews.empty')}</p>
                   ) : (
@@ -179,10 +180,10 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
           })}
           {/* Переводы моих статей (веха K5, задача 3; SK1 шаг 7, SK2 шаг 3): строка ведёт в "перевод рядом". */}
           <section id="tasks-translations" aria-labelledby="tasks-translations-title" className="flex scroll-mt-header flex-col gap-3" data-group="translations">
-            <h2 id="tasks-translations-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+            <SectionTitle id="tasks-translations-title" className="flex flex-wrap items-baseline gap-2">
               {k('groups.translations.title')}
               <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: tasks.translations.length })}</span>
-            </h2>
+            </SectionTitle>
             {tasks.translations.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{k('groups.translations.empty')}</p>
             ) : (
@@ -212,9 +213,9 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
           </section>
           {attention !== null && (
             <section id="tasks-attention" aria-labelledby="tasks-attention-title" className="flex scroll-mt-header flex-col gap-3" data-group="attention">
-              <h2 id="tasks-attention-title" className="text-lg font-semibold">
+              <SectionTitle id="tasks-attention-title">
                 {k('attention.title')}
-              </h2>
+              </SectionTitle>
               <p className="text-sm text-secondary-foreground">
                 {attention > ATTENTION_LIST_MAX ? k('attention.textMore', { count: ATTENTION_LIST_MAX }) : k('attention.text', { count: attention })}
               </p>
@@ -225,10 +226,10 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
           )}
           {pendingComments > 0 && (
             <section id="tasks-comments" aria-labelledby="tasks-comments-title" className="flex scroll-mt-header flex-col gap-3" data-group="comments">
-              <h2 id="tasks-comments-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+              <SectionTitle id="tasks-comments-title" className="flex flex-wrap items-baseline gap-2">
                 {c('tasks.title')}
                 <span className="text-sm font-normal text-secondary-foreground">{c('count', { count: pendingComments })}</span>
-              </h2>
+              </SectionTitle>
               <Link href="/agent/kb/comments" className="self-start font-semibold text-link underline-offset-2 hover:underline">
                 {c('tasks.open')}
               </Link>

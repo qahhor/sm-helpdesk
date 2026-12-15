@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Locale } from '@/i18n/locales';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
@@ -7,7 +10,7 @@ import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import * as publicApi from '@/modules/hdk/api/public';
 import * as readerApi from '@/modules/hdk/api/reader';
-import { KB_LEAK_PATHS, LEAK_SITE, LEAK_SITE_PATHS, type LeakPath, type LeakProbe, type LeakReader, leakRedirectPaths } from '../helpers/kb-leak-paths';
+import { KB_LEAK_PATHS, LEAK_SITE, LEAK_SITE_PATHS, type LeakPath, type LeakProbe, type LeakReader, leakRedirectPaths, setLeakEmbedServer } from '../helpers/kb-leak-paths';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs, type Fixture } from './isolation/fixture';
@@ -35,7 +38,12 @@ beforeEach(async () => {
   setStorageForTests(storage);
   setScannerForTests(createStubScanner());
   staff = await readerStaff();
-  client = (await seedTwoOrgs()).aUser.actor;
+  const fixture = await seedTwoOrgs();
+  client = fixture.aUser.actor;
+  // Виджет у сервера набора включён (как в embed-widget.test.ts): без режима ключей токен виджета не действует. Пути
+  // виджета и встраивания (HDK1 К1) получают клиента из токена на этот сервер.
+  await pools.root.query(`update hdu_servers set context_key_mode = 'jwks', context_jwks_url = 'https://keys.smartup.example/jwks' where server_id = $1`, [fixture.server.serverId]);
+  setLeakEmbedServer(fixture.server.serverId);
   await pools.root.query(`insert into hdc_settings (code, value) values ('kb.allowed_domains', '["smartup.uz"]')`);
   // Ответ AI (веха K4, поток В) включён, модель это заглушка: путь ответа проходит до вызова модели и сборки блоков.
   await pools.root.query(`delete from hdc_settings where code = 'kb.answer_enabled'`);
@@ -73,7 +81,7 @@ beforeEach(async () => {
     );
     await pools.root.query("insert into hdk_release_item_translations (item_id, locale, text) values ($1, 'ru', $2)", [item.rows[0]!.item_id, phrase]);
     await pools.root.query("update hdk_releases set status = 'published' where release_id = $1", [id]);
-    made[kind] = { articleNumber: d.number, articleSlug: `pamyatka-${phrase}`, sectionNumber: s.number, sectionSlug: 'sklad', fileId: image.mediaId, phrase, releaseVersion: version };
+    made[kind] = { articleId: d.articleId, articleNumber: d.number, articleSlug: `pamyatka-${phrase}`, sectionNumber: s.number, sectionSlug: 'sklad', fileId: image.mediaId, phrase, releaseVersion: version };
   }
   probes = made;
   // Публичная статья ссылается на обе закрытые блоком-ссылкой: вложенное тоже на пути чтения.
@@ -84,6 +92,7 @@ afterEach(() => {
   setScannerForTests(null);
   setJobQueueForTests(null);
   setAiClientForTests();
+  setLeakEmbedServer(null);
 });
 
 const has = (text: string, kind: Kind) => text.toLowerCase().includes(PHRASE[kind]);
@@ -126,7 +135,10 @@ test('closed article phrase never reaches a visitor, internal phrase never reach
 
 // Пути, которые текста статьи не отдают и при открытой статье: у них контроль свой.
 const HOME = new Set(['publicHome', 'clientHelpHome', 'publicSectionLocations', 'publicLocations section', 'publicHelpSite']);
-const FILE = new Set(['publicArticleFileResponse', 'clientSolutionFileResponse']);
+const FILE = new Set(['publicArticleFileResponse', 'clientSolutionFileResponse', 'handleEmbedHelpMedia']);
+// Ссылки на решения в обращении (clientSolutionRefs) берут только копии с аудиторией clients: открытую для всех статью
+// путь не отдаёт по замыслу, контроль только клиентской пробой.
+const CLIENTS_ONLY = new Set(['clientSolutionRefs']);
 // Адрес без slug отвечает перенаправлением на действующий адрес раздела: в нём только адрес раздела.
 const MOVED = new Set(['publicSection по номеру']);
 
@@ -134,7 +146,8 @@ test('every path returns the phrase of an article open to the reader', async () 
   for (const path of KB_LEAK_PATHS) {
     const reader = path.zone === 'public' ? VISITOR : client;
     // Открытая читателю статья: публичная для обеих зон, клиентская ещё и для кабинета.
-    for (const kind of path.zone === 'public' ? (['public'] as const) : (['public', 'clients'] as const)) {
+    const open = path.zone === 'public' ? (['public'] as const) : CLIENTS_ONLY.has(path.name) ? (['clients'] as const) : (['public', 'clients'] as const);
+    for (const kind of open) {
       const out = await fetchPath(path, reader, 'ru', probes[kind]);
       const label = `${path.name}, проба ${kind}`;
       if (HOME.has(path.name)) expect(out, label).toContain('Склад');
@@ -168,4 +181,84 @@ test('every read function of the public and help api has a row in the registry',
   const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
   const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
   expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);
+});
+
+// HDK1 К1: точки входа клиента, виджета и встраивания в модулях api, которые читают опубликованную копию.
+const API_DIR = fileURLToPath(new URL('../../src/modules/hdk/api/', import.meta.url));
+// Модуль читает копию сам (таблица hdk_published, kbPublished) или через чтение ядра для читателя.
+const READS_PUBLISHED = /kbPublished|hdk_published|from '\.\.\/core\/(reader|search|release-reader|article-links|answers|reader-pages|export-source|word-search)'/;
+// Параметр функции говорит, что её вызывают для клиента или посетителя: контекст или актор клиента, читатель ответа,
+// актор public, запрос маршрута (виджет и встраивание читают актора из токена в запросе).
+const READER_PARAM = /\b(ClientContext|ClientActor|PublicActor|AnswerReader|Client|Actor)\b|\bRequest\b/;
+
+/** Модули api, читающие копию прямо или через другой такой же модуль api, и их точки входа для читателя. */
+function readerExports(): { file: string; name: string }[] {
+  const files = readdirSync(API_DIR).filter((name) => /\.tsx?$/.test(name));
+  const source = new Map(files.map((name) => [name, readFileSync(join(API_DIR, name), 'utf8')]));
+  const reads = new Set(files.filter((name) => READS_PUBLISHED.test(source.get(name)!)));
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const name of files) {
+      if (reads.has(name)) continue;
+      const imports = [...source.get(name)!.matchAll(/from '\.\/([\w-]+)'/g)].map((m) => m[1]);
+      if (imports.some((i) => reads.has(`${i}.ts`) || reads.has(`${i}.tsx`))) {
+        reads.add(name);
+        grown = true;
+      }
+    }
+  }
+  const found: { file: string; name: string }[] = [];
+  const declaration = /export (?:async )?function (\w+)\s*(?:<[^>]*>)?\(([\s\S]*?)\)\s*(?::|\{)|export const (\w+)\s*(?::\s*([\w<>, ]+))?\s*=\s*(?:async\s*)?\(([^)]*)\)\s*(?::[^=]*)?=>/g;
+  for (const file of [...reads].sort()) {
+    for (const m of source.get(file)!.matchAll(declaration)) {
+      const params = `${m[2] ?? ''} ${m[4] ?? ''} ${m[5] ?? ''}`;
+      if (READER_PARAM.test(params)) found.push({ file, name: (m[1] ?? m[3])! });
+    }
+  }
+  return found;
+}
+
+test('every reader-facing export of an hdk api module that reads the published copy has a row in the registry', () => {
+  // Отдают читателю не текст статьи: запись (оценка, просмотр, исход подсказки, подписка, прочтение), хеш, число или да/нет.
+  const NOT_A_LEAK_PATH = new Set([
+    'answerAvailable', // да или нет по настройке kb.answer_enabled
+    'noteArticleView', // пишет просмотр, ничего не возвращает
+    'handleArticleViewBeacon', // пишет просмотр, ответ 204 без тела одинаков для любой статьи
+    'recordSolutionFeedback', // пишет оценку, возвращает только counted
+    'recordFeedbackOf', // пишет оценку клиента
+    'recordClientFeedback', // пишет оценку клиента
+    'handlePublicFeedback', // пишет оценку посетителя
+    'visitorHash', // хеш адреса посетителя
+    'readerHash', // хеш читателя
+    'handleSearchClick', // пишет переход из выдачи поиска
+    'unreadReleaseCount', // только число непрочитанных выпусков
+    'markReleaseRead', // пишет прочтение выпуска
+    'setReleaseSubscription', // пишет подписку на выпуски
+    'recordSuggestNotHelped', // пишет исход подсказки
+    'recordSuggestTicket', // пишет исход подсказки
+    // Похожие идеи: строки индекса вида idea с текстами модуля hdi (заголовок и описание идеи), статей не читает.
+    'searchIdeaDocuments',
+    // Импорт статей: только сотрудник (currentStaff), клиенту и посетителю отказ до чтения.
+    'handleKbImportRequest',
+  ]);
+  // Общие шаги и маршруты, которые проверяет строка реестра под другим именем: имя строки указано рядом.
+  const COVERED_BY: Record<string, string> = {
+    askAs: 'askQuestion и readAnswer', // общий шаг askQuestion и publicAskQuestion
+    readAs: 'askQuestion и readAnswer', // общий шаг readAnswer и publicReadAnswer
+    readAnswer: 'askQuestion и readAnswer',
+    prepareAnswer: 'publicPrepareAnswer', // задача ответа; для клиента её вызывает runAnswerJob в строке askQuestion
+    offeredParts: 'askQuestion и readAnswer', // части ответа (findAnswerParts) в вопросе клиента и посетителя
+    handleKbSearchRequest: 'GET /api/kb/search zone=portal', // и строки zone=site
+    handleKbExportRequest: 'requestKbExport article markdown', // ставит задачу выгрузки, файл собирает exportFlow
+  };
+  // Связанные решения сотрудника (relatedSolutions, relatedSolutionsFor в suggest.ts) сюда не попадают: параметр
+  // StaffContext, ticketSearchKeyFor отказывает не сотруднику (forbidden); клиенту и посетителю они не отдаются.
+  const found = readerExports();
+  expect(found.length, 'сверка не нашла ни одной точки входа: изменился вид объявлений в api').toBeGreaterThan(20);
+  for (const [name, row] of Object.entries(COVERED_BY)) expect(KB_LEAK_PATHS.some((path) => path.name === row), `${name}: нет строки "${row}"`).toBe(true);
+  const missing = found
+    .filter(({ name }) => !NOT_A_LEAK_PATH.has(name) && !(name in COVERED_BY))
+    .filter(({ name }) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)))
+    .map(({ file, name }) => `${file}: ${name}`);
+  expect(missing, 'точка входа читателя без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (HDK1 К1)').toEqual([]);
 });

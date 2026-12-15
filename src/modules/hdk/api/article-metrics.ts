@@ -7,7 +7,8 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { assistantUseCounts } from '@/modules/hda/api/metrics';
 import { consumeRateLimit, ipRateKey, problemResponse, rateKey, readLimited, type StaffContext } from '@/modules/hdc/api';
-import { HdkError } from '../error';
+import { logEvent } from '@/lib/log';
+import { errorCodeOf, HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, ARTICLE_VIEW_ZONES, ARTICLE_VIEWS_KEEP_MONTHS, type ArticleViewZone } from '../pref';
 import { kbAnswers, kbArticles, kbArticleViews, kbDeflectionEvents, kbFeedback, kbPublished } from '../schema';
 import { publicViewArticleId } from './public';
@@ -89,8 +90,9 @@ export async function noteArticleView(actor: StaffActor | ClientActor, input: un
           );
       }
     });
-  } catch {
-    // Просмотр вспомогательный: сбой записи не должен мешать чтению.
+  } catch (error) {
+    // Просмотр вспомогательный: сбой записи не должен мешать чтению, но виден в журнале (HDK1 К3).
+    logEvent('warn', 'kb.view_record_failed', { code: errorCodeOf(error) });
   }
 }
 
@@ -131,8 +133,9 @@ export async function handleArticleViewBeacon(request: Request): Promise<Respons
   try {
     const articleId = await publicViewArticleId(parsed.data);
     if (articleId) await withActor(SYSTEM, (tx) => addViewTx(tx, articleId, parsed.data.locale, 'public'));
-  } catch {
-    // Просмотр вспомогательный: сбой записи не меняет ответ.
+  } catch (error) {
+    // Просмотр вспомогательный: сбой записи не меняет ответ, но виден в журнале (HDK1 К3).
+    logEvent('warn', 'kb.view_beacon_failed', { code: errorCodeOf(error) });
   }
   return done;
 }

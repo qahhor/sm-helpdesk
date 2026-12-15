@@ -12,6 +12,7 @@ import { DRAFT_SAVED_EVENT, type DraftStateDetail, SaveDraftContext } from '../.
 import { type QualityActionResult, qualityReportAction, requestQualityAction, resolveFindingAction } from '../../actions/quality';
 import { applyFinding } from './apply-finding';
 import type { QualityPanelReport } from './quality-report';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Панель "Замечания AI" (веха K5, поток В, задача 10; UX-W-08, SK1 шаг 3; решения 11-15 плана K5, решение 0242).
 // "Проверить с Claude" ставит проверку сохранённой версии (версия строки из события автосохранения, как у "На
@@ -211,7 +212,7 @@ export function QualityPanel({
 
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="quality-panel" data-state={report?.state ?? 'none'}>
-      <h2 className="text-lg font-semibold">{labels.title}</h2>
+      <SectionTitle>{labels.title}</SectionTitle>
       <p className="text-sm text-secondary-foreground">{labels.hint}</p>
       {!enabled && <p className="text-sm">{labels.disabled}</p>}
       {enabled && !report && <p className="text-sm">{labels.notRun}</p>}

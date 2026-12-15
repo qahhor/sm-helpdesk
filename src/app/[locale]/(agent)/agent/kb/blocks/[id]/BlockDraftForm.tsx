@@ -5,8 +5,10 @@ import { useState, useTransition } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { saveBlockDraftAction } from '../actions';
+import { blockUnsaved, type BlockDraftStatus } from './block-draft-state';
 
 // Черновик языка повторно используемого блока (веха K1, задача 6; решение 0206): тот же редактор документа, что у
 // статьи, без автосохранения; кнопка "Сохранить черновик". Читатели черновика не видят до публикации блока. Изображений
@@ -26,13 +28,15 @@ export type BlockDraftLabels = {
   errors: Record<'forbidden' | 'invalid_input' | 'not_found' | 'conflict' | 'failed', string>;
 };
 
-type Status = 'clean' | 'dirty' | 'saving' | 'saved' | keyof BlockDraftLabels['errors'];
+type Status = BlockDraftStatus;
 const noImage = async () => null;
 
 export function BlockDraftForm({ blockId, locale, initial, labels }: { blockId: string; locale: string; initial: SolutionDoc; labels: BlockDraftLabels }) {
   const [doc, setDoc] = useState<SolutionDoc>(initial);
   const [status, setStatus] = useState<Status>('clean');
   const [pending, start] = useTransition();
+  // Сохранение только кнопкой: закрытие вкладки с правкой спрашивает браузер (HDK1 У7).
+  useUnsavedGuard(blockUnsaved(status));
   const save = () =>
     start(async () => {
       setStatus('saving');

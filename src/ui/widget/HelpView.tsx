@@ -10,6 +10,8 @@ import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { useHelpResource } from './help-resource';
 import { fill, useWidget } from './session';
 import { PageTitle } from '@/ui/components/typography';
+import { EmptyState } from '@/ui/components/EmptyState';
+import { YourTurn } from './YourTurn';
 
 const HelpReader = lazy(() => import('./HelpReader').then((m) => ({ default: m.HelpReader })));
 
@@ -86,9 +88,7 @@ function HomeStatus() {
           >
             <span className="flex w-full flex-wrap items-center gap-x-2 text-sm">
               <span className="font-semibold text-link">{formatTicketRef(open.number)}</span>
-              {open.status === 'waiting_customer' && (
-                <span className="ms-auto rounded-chip bg-primary px-2 text-xs font-bold text-primary-foreground">{l['page.turn.client']}</span>
-              )}
+              {open.status === 'waiting_customer' && <YourTurn label={l['page.turn.client'] ?? ''} />}
             </span>
             <span className="font-semibold break-words">{open.title}</span>
             <TicketStatusLabel status={open.status} label={l[`statuses.${open.status}`] ?? ''} />
@@ -137,7 +137,12 @@ function HelpContent({ path, searchPath }: { path: string; searchPath: (q: strin
           </div>
           {list === undefined && <p role="status">{l[searching ? 'help.searching' : 'help.loading']}</p>}
           {list === null && <p role="alert">{l['help.listUnavailable']}</p>}
-          {list?.items.length === 0 && <p role={searching ? 'status' : undefined}>{l[searching ? 'help.searchEmpty' : 'help.empty']}</p>}
+          {/* Пустой список и пустой поиск с Тезом, как в справке (ТЗ 8.13; HDK1 Д4). */}
+          {list?.items.length === 0 && (
+            <div role={searching ? 'status' : undefined}>
+              <EmptyState withTez tezPose="krylyaSlozheny" kind={searching ? 'no-results' : 'empty'} text={l[searching ? 'help.searchEmpty' : 'help.empty'] ?? ''} />
+            </div>
+          )}
           {GROUPS.map((group) => {
             const items = list?.items.filter((item) => item.group === group);
             if (!items?.length) return null;

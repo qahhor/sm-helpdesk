@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findUiRuleViolations } from '../../../scripts/checks/ui-rules.mjs';
+import { findUiRuleViolations, findWidgetTokenDrift } from '../../../scripts/checks/ui-rules.mjs';
 
 test.each([
   ['<p className="text-[#027CAA]" />', 'raw-color'],
@@ -74,4 +74,118 @@ test('компоненты шкалы, токены шкалы и обычные
   expect(findUiRuleViolations('src/app/x/page.tsx', '<p className="text-sm text-lg text-page-title text-figure text-xl-foo" />')).toEqual([]);
   // Вне экранов (модули, письма) правило не действует.
   expect(findUiRuleViolations('src/modules/hdn/mail/x.tsx', '<h1 className="text-2xl" />')).toEqual([]);
+});
+
+// Таблицы стилей (план HDK1, Д13): числа в px, длительности, z-index числом и физические стороны мимо токенов.
+const cssRules = (text: string, path = 'src/ui/doc/x.css') => findUiRuleViolations(path, text).map((v) => v.rule);
+
+test.each([
+  ['a { width: 400px; }', 'css-px'],
+  ['a { top: -2px; }', 'css-px'],
+  ['a { outline: 2px solid var(--color-ring); }', 'css-px'],
+  ['@media (min-width: 600px) { a { color: inherit } }', 'css-px'],
+  ['a { animation: spin .46s linear infinite; }', 'css-duration'],
+  ['a { transition: opacity 200ms ease; }', 'css-duration'],
+  ['a { animation: x var(--d, 1.5s) both; }', 'css-duration'],
+  ['a { z-index: 2; }', 'css-z-index'],
+  ['a{z-index:-1}', 'css-z-index'],
+  ['a { margin-left: calc(var(--h) * -1); }', 'css-physical'],
+  ['a { padding-right: var(--spacing); }', 'css-physical'],
+  ['a { border-left: 1px solid var(--color-border); }', 'css-physical'],
+  ['a { border-right-color: var(--color-border); }', 'css-physical'],
+  ['a { border-top-left-radius: var(--radius-card); }', 'css-physical'],
+  ['a{position:absolute;left:0;top:0}', 'css-physical'],
+  ['  right: var(--spacing);', 'css-physical'],
+  ['a { text-align: right; }', 'css-physical'],
+  ['a { padding: var(--a) var(--b) var(--a) var(--c); }', 'css-physical'],
+])('в таблице стилей находится %s', (text, rule) => {
+  expect(cssRules(text)).toContain(rule);
+});
+
+test.each([
+  ['a { margin: 0; padding: 0px; border: 1px solid var(--color-border); }'],
+  ['a { border-inline-start: 1px solid var(--color-border); inset-inline-end: 0; }'],
+  ['a { padding: calc(var(--spacing) * 3); margin-inline: var(--a) var(--b); }'],
+  ['a { padding: var(--a) var(--b) var(--a) var(--b); }'],
+  ['a { animation: var(--animate-pop-in); z-index: var(--z-overlay); }'],
+  ['a { text-align: start; float: inline-start; }'],
+  ['@keyframes x { 0% { opacity: 0 } 50.5% { opacity: 1 } }'],
+  ['/* ширина 400px и отступ margin-left в комментарии */'],
+  ['/* многострочный\n   комментарий: z-index: 2; left: 0;\n*/ a { color: inherit }'],
+  ['.text-left-x, .is-right { color: inherit }'],
+])('в таблице стилей проходит %s', (text) => {
+  expect(cssRules(text)).toEqual([]);
+});
+
+test('слой токенов и docs/design не проверяются', () => {
+  expect(cssRules('a { width: 400px; z-index: 2; left: 0; }', 'src/ui/tokens.css')).toEqual([]);
+  expect(cssRules('$w: 400px; a { left: 0; }', 'docs/design/smartup-tokens.scss')).toEqual([]);
+});
+
+test('правила таблиц стилей не действуют на классы Tailwind в .tsx', () => {
+  expect(findUiRuleViolations('src/ui/x.tsx', 'const s = "width: 400px; z-index: 2; animation: x 1s";')).toEqual([]);
+});
+
+// Загрузчик виджета на чужой странице (план HDK1, Д13): px и z-index разрешены, физические стороны нет.
+test('в загрузчике виджета px и z-index проходят, физические стороны нет', () => {
+  const ok = "'.btn{position:fixed;inset-block-end:16px;inset-inline-end:16px;z-index:2147483000;padding:0 16px;width:400px}',";
+  expect(findUiRuleViolations('src/widget/loader.js', ok)).toEqual([]);
+  expect(findUiRuleViolations('src/widget/loader.js', "'.peek-open{padding:12px 4px 12px 16px}',").map((v) => v.rule)).toEqual(['css-physical']);
+  expect(findUiRuleViolations('src/widget/loader.js', "'.a{margin-left:8px}',").map((v) => v.rule)).toEqual(['css-physical']);
+  // Комментарий исходника не проверяется.
+  expect(findUiRuleViolations('src/widget/loader.js', '// раньше был margin-left:8px')).toEqual([]);
+});
+
+const TOKENS = [
+  '@theme {',
+  '  --shadow-card: 0 8px 24px var(--sm-shadow);',
+  '  --animate-pop-in: pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;',
+  '}',
+].join('\n');
+
+test.each([
+  ["'.btn{box-shadow:0 8px 24px var(--shadow)}',"],
+  ["'.panel:not([hidden]){animation:hub-in .2s cubic-bezier(.2,.8,.2,1)}',"],
+  ["'.panel:not([hidden]){animation:hub-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1)}',"],
+  ["'@media (prefers-reduced-motion:reduce){.panel:not([hidden]){animation:none}}',"],
+  ["'.a{box-shadow:none}',"],
+])('тень и движение загрузчика совпадают с токенами: %s', (text) => {
+  expect(findWidgetTokenDrift('src/widget/loader.js', text, TOKENS)).toEqual([]);
+});
+
+test.each([
+  ["'.btn{box-shadow:0 4px 12px var(--shadow)}',", 'widget-shadow'],
+  ["'.a{animation:hub-in .3s cubic-bezier(.2,.8,.2,1)}',", 'widget-motion'],
+  ["'.a{animation:hub-in .2s ease-in-out}',", 'widget-motion'],
+  ["'.a{transition:opacity 150ms}',", 'widget-motion'],
+])('расхождение загрузчика с токенами находится: %s', (text, rule) => {
+  expect(findWidgetTokenDrift('src/widget/loader.js', text, TOKENS).map((v) => v.rule)).toEqual([rule]);
+});
+
+test('сверка с токенами только для src/widget/*.js и падает без токенов в tokens.css', () => {
+  expect(findWidgetTokenDrift('src/ui/x.tsx', "'.a{box-shadow:0 1px 2px red}'", TOKENS)).toEqual([]);
+  expect(() => findWidgetTokenDrift('src/widget/loader.js', '', '@theme {\n}')).toThrow(/--shadow-card/);
+});
+
+// Заголовки h1-h3 с размером text-lg и крупнее мимо SectionTitle и PageTitle (план HDK1, Д1; решение 0298).
+test.each([
+  ['src/app/[locale]/(agent)/agent/kb/tasks/page.tsx', '<h2 id="tasks-title" className="text-lg font-semibold">x</h2>'],
+  ['src/ui/reader/Comments.tsx', '<h3 className="flex items-baseline gap-2 text-lg font-semibold">x</h3>'],
+  ['src/app/x/page.tsx', '<h1 className="md:text-lg">x</h1>'],
+  ['src/app/x/page.tsx', '<h2 className="text-xl font-semibold">x</h2>'],
+  ['src/app/x/page.tsx', '<h2\n  id="x"\n  className="text-lg font-semibold"\n>\n  x\n</h2>'],
+])('заголовок с размером text-lg и крупнее в экране %s не проходит', (path, text) => {
+  expect(findUiRuleViolations(path, text)).toEqual([{ line: 1, rule: 'heading-size' }]);
+});
+
+test('text-lg вне заголовков h1-h3, заголовки через SectionTitle и общие компоненты проходят', () => {
+  const text = [
+    '<p className="text-lg font-semibold">x</p>',
+    '<header className="text-lg">x</header>',
+    '<h4 className="text-lg">x</h4>',
+    '<SectionTitle id="space-levels">x</SectionTitle>',
+    '<h2 className="text-section-title font-semibold">x</h2>',
+  ].join('\n');
+  expect(findUiRuleViolations('src/app/x/page.tsx', text)).toEqual([]);
+  expect(findUiRuleViolations('src/ui/components/Form.tsx', '<h2 className="text-lg">x</h2>')).toEqual([]);
 });

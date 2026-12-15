@@ -142,11 +142,6 @@ export async function declineHandoverTx(tx: Tx, articleId: string, locale: Local
   return 'declined';
 }
 
-/** Держатель отпускает блокировку (закрыл редактор): строка удаляется. */
-export async function releaseLockTx(tx: Tx, articleId: string, locale: Locale, userId: string): Promise<void> {
-  await tx.execute(sql`delete from hdk_draft_locks where article_id = ${articleId}::uuid and locale = ${locale} and user_id = ${userId}::uuid`);
-}
-
 /**
  * Принудительное снятие (решение владельца 0220, пункт 5; решение 0209): управляющий пространством снимает живую чужую
  * блокировку. Уровень проверяет вызывающий и ещё раз триггер. Строка остаётся с отметкой снявшего и сроком в прошлом:

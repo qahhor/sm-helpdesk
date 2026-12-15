@@ -8,6 +8,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { uploadMedia } from './upload-media';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Загрузка изображения на странице медиатеки (веха K1, задача 4): пространство загрузки, файл, итог проверки.
 
@@ -33,9 +34,9 @@ export function MediaUpload({ spaces, labels }: { spaces: { code: string; name: 
 
   return (
     <section aria-labelledby="media-upload" className="flex flex-col gap-3">
-      <h2 id="media-upload" className="text-lg font-semibold">
+      <SectionTitle id="media-upload">
         {labels.title}
-      </h2>
+      </SectionTitle>
       <p className="max-w-prose text-sm text-secondary-foreground">{labels.hint}</p>
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       <form action={submit} className="flex max-w-prose flex-col gap-4">

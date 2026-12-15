@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { asActor, pools } from './helpers/db';
-import { member } from './helpers/kb-flow';
+import { draft, member } from './helpers/kb-flow';
 import { staffCtx } from './helpers/auth';
 
 // Ночная очистка служебных данных знаний (разбор модуля hdk, план MR2, пункт Е; решение 0330, сроки утверждены
@@ -86,4 +86,25 @@ test('служебные данные знаний очищаются по ср�
 
 test('очистку запускает только система', async () => {
   await expect(cleanupKbService({ type: 'public' } as never)).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+// HDK1 М9 (решение 0513): находки проверки ссылок версий, которые больше не читаются и не правятся (заменённые,
+// отклонённые, удалённые), удаляются через 90 дней, как отметки обхода. Находки действующей версии остаются.
+test('HDK1 М9: старые находки проверки ссылок прежних версий удаляются, действующей версии остаются', async () => {
+  // Действующая версия: черновик статьи (его находки показывает кнопка проверки ссылок).
+  const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('hdk1m9' || substr(md5(random()::text), 1, 6), '{"ru": "М9"}') returning module_id`)).rows[0].module_id as string;
+  const d = await draft(await member('agent_l2', 3, ['clients']), moduleId);
+  const live = { version_id: d.versionId, article_id: d.articleId };
+  const [gone, fresh] = [uid(), uid()];
+  const block = 'hdk1m9blk' + Math.random().toString(36).slice(2, 8);
+  const insert = (version: string, days: number, url: string) =>
+    raw(`insert into hdk_link_checks (article_id, locale, version_id, block_id, url, kind, state, checked_on) values ($1, 'ru', $2, $3, $4, 'external', 'ok', now() - make_interval(days => $5))`, [live.article_id, version, block, url, days]);
+  await insert(gone, 100, 'https://old.example/');
+  await insert(fresh, 10, 'https://fresh.example/');
+  await insert(live.version_id, 100, 'https://live.example/hdk1m9');
+  const result = await cleanupKbService(SYSTEM, NOW);
+  expect(result.linkChecks).toBeGreaterThanOrEqual(1);
+  expect(await count(`select count(*)::int as n from hdk_link_checks where block_id = $1`, [block])).toBe(2);
+  expect(await count(`select count(*)::int as n from hdk_link_checks where block_id = $1 and version_id = $2`, [block, gone])).toBe(0);
+  await pools.root.query(`delete from hdk_link_checks where block_id = $1`, [block]);
 });

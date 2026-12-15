@@ -60,6 +60,8 @@ export type SiteChatLabels = {
   noAnswer: string;
   /** "Возможно, вы о..." над вариантами уточнения (решение 0510): варианты ссылками на статьи. */
   clarify: string;
+  /** "откроется в новой вкладке" у ссылок вариантов уточнения (HDK1 У10). */
+  newTab?: string;
   options: string;
   limited: string;
   handedOff: string;
@@ -135,7 +137,7 @@ const BOT = 'flex flex-col gap-2 rounded-card rounded-es-bubble-tail bg-card px-
 
 function ChatHeader({ title, reply }: { title: string; reply: string | null }) {
   return (
-    <header className="sticky top-0 z-10 flex items-center gap-3 bg-header px-4 py-3 text-header-foreground">
+    <header className="sticky top-0 z-sticky flex items-center gap-3 bg-header px-4 py-3 text-header-foreground">
       <span className="flex shrink-0 rounded-chip bg-card">
         <TezMark size={32} onDark={false} />
       </span>
@@ -493,8 +495,9 @@ export function SiteChat({
                   <ul className="flex flex-col gap-1">
                     {answer.options.map((a) => (
                       <li key={a.number}>
-                        <a href={publicArticlePath(a.locale, a.number, a.slug)} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+                        <a href={publicArticlePath(a.locale, a.number, a.slug)} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
                           {a.title}
+                          {labels.newTab && <span className="sr-only"> ({labels.newTab})</span>}
                         </a>
                       </li>
                     ))}
@@ -507,8 +510,9 @@ export function SiteChat({
                   <ul className="flex flex-col gap-1">
                     {turn.articles.map((a) => (
                       <li key={a.number}>
-                        <a href={publicArticlePath(a.locale, a.number, a.slug)} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+                        <a href={publicArticlePath(a.locale, a.number, a.slug)} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
                           {a.title}
+                          {labels.newTab && <span className="sr-only"> ({labels.newTab})</span>}
                         </a>
                       </li>
                     ))}
@@ -564,7 +568,7 @@ export function SiteChat({
       {state !== 'closed' && (
         // Поле ввода закреплено внизу окна (холст, метка Ч4; план U2, шаг U2-8; находка Н1 решения 0402): переписка
         // прокручивается, поле и "Нужен сотрудник" всегда на экране.
-        <div className="sticky bottom-0 z-10 flex flex-col gap-2 border-t border-border bg-card p-3" data-site-chat-composer="">
+        <div className="sticky bottom-0 z-sticky flex flex-col gap-2 border-t border-border bg-card p-3" data-site-chat-composer="">
           {errorText && (
             <p role="alert" className="text-sm text-destructive-on-bg">
               {errorText}

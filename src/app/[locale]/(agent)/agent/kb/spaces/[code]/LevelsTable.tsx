@@ -7,6 +7,7 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { setMemberLevelAction, setRoleLevelAction } from '../actions';
 import { Table, THead, Th, Td } from '@/ui/components/DataTable';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Уровни доступа пространства (веха K0, задача 5; ТЗ 18.5): уровни ролей и личные уровни сотрудников. Каждое
 // изменение требует свежего входа и пишет журнал аудита (api/spaces.ts). Запись роли admin не меняется: администратор
@@ -44,9 +45,9 @@ export async function LevelsTable({
   return (
     <div className="flex flex-col gap-6">
       <section aria-labelledby="space-levels" className="flex scroll-mt-header flex-col gap-3">
-        <h2 id="space-levels" className="text-lg font-semibold">
+        <SectionTitle id="space-levels">
           {k('roleLevels.title')}
-        </h2>
+        </SectionTitle>
         {levelsNotice}
         <p className="text-sm text-secondary-foreground">{k('roleLevels.intro')}</p>
         <Card className="overflow-x-auto">
@@ -93,9 +94,9 @@ export async function LevelsTable({
       </section>
 
       <section aria-labelledby="space-members" className="flex scroll-mt-header flex-col gap-3">
-        <h2 id="space-members" className="text-lg font-semibold">
+        <SectionTitle id="space-members">
           {k('members.title')}
-        </h2>
+        </SectionTitle>
         {membersNotice}
         {members.length === 0 ? (
           <p className="text-sm text-secondary-foreground">{k('members.empty')}</p>

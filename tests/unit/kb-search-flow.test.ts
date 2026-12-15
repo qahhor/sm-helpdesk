@@ -143,3 +143,33 @@ test('уточнение: варианты из ответа, выбранная
   await second;
   expect(after.at(-1)?.[1].state).toBe('missing');
 });
+
+// HDK1 У2 (решение 0513): сбой и предел не выглядят как "ответа нет". Посетитель видит, что можно повторить.
+test('HDK1 У2: предел, проверка "не робот", сбой сети и истёкший опрос дают свои состояния', async () => {
+  const run = async (impl: typeof fetch, advance = POLL_MS) => {
+    const states: string[] = [];
+    const flow = searchFlow(input, { fetch: impl, signal: new AbortController().signal }, (r, a) => states.push(`${r.state}/${a.state}${'reason' in a ? `:${a.reason}` : ''}`));
+    await vi.advanceTimersByTimeAsync(advance);
+    await flow;
+    return states;
+  };
+  const withAsk = (ask: () => Response | Promise<Response>, poll: () => Response = () => Response.json({ status: 'pending' })) =>
+    (async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).startsWith('/api/kb/search')) return Response.json({ articles: [article], logId: null, mode: 'words', answer: true });
+      if (init?.method === 'POST') return ask();
+      return poll();
+    }) as typeof fetch;
+  expect(await run(withAsk(() => Response.json({ status: 'limited', articles: [] })))).toEqual(['done/waiting', 'done/unavailable:limited']);
+  expect(await run(withAsk(() => new Response(null, { status: 429 })))).toEqual(['done/waiting', 'done/unavailable:limited']);
+  expect(await run(withAsk(() => Response.json({ status: 'bot_check', articles: [] })))).toEqual(['done/waiting', 'done/unavailable:bot_check']);
+  expect(await run(withAsk(() => new Response(null, { status: 500 })))).toEqual(['done/waiting', 'done/unavailable:failed']);
+  expect(await run(withAsk(() => Promise.reject(new TypeError('network'))))).toEqual(['done/waiting', 'done/unavailable:failed']);
+  const pending = () => Response.json({ status: 'pending', answerId: '019ab8c0-0000-7000-8000-000000000001', pollToken: 'token' });
+  // Предел расходов, наступивший в задаче, и сбой опроса.
+  expect(await run(withAsk(pending, () => Response.json({ status: 'limited', articles: [] })))).toEqual(['done/waiting', 'done/unavailable:limited']);
+  expect(await run(withAsk(pending, () => new Response(null, { status: 502 })))).toEqual(['done/waiting', 'done/unavailable:failed']);
+  // Опрос истёк: ответ не пришёл за минуту.
+  expect(await run(withAsk(pending), POLL_MS * 70)).toEqual(['done/waiting', 'done/unavailable:failed']);
+  // Сервер сказал "ответа нет": по-прежнему missing.
+  expect(await run(withAsk(() => Response.json({ status: 'no_answer', articles: [] })))).toEqual(['done/waiting', 'done/missing']);
+});

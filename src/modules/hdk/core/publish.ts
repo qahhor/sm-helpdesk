@@ -15,7 +15,7 @@ import { ARTICLE_TYPE_RULES } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
 import { mediaFactsTx } from './media';
-import { afterPublishTx, assertPublishAllowedTx, type PublishCheck } from './flow';
+import { afterPublishTx, assertPublishAllowedTx, type PublishCheck, transitionTx } from './flow';
 import { syncPublishedTagsTx } from './tags';
 import { changedSinceTx, originalPublishedTx, type OriginalText } from './original';
 
@@ -225,8 +225,8 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
     .update(kbArticleTranslations)
     .set({ publishedVersionId: version.versionId, draftVersionId: null, slug, status: !original ? 'reviewed' : outdated ? 'outdated' : version.isMachine ? 'machine' : 'reviewed' })
     .where(and(eq(kbArticleTranslations.articleId, article.articleId), eq(kbArticleTranslations.locale, input.locale)));
-  // 4. Возврат из архива.
-  if (article.status === 'archived') await tx.update(kbArticles).set({ status: 'active', archivedOn: null }).where(eq(kbArticles.articleId, article.articleId));
+  // 4. Возврат из архива. Дата архива и замена прежнего снятия не действуют (разбор hdk-improve Б2, решение 0513).
+  if (article.status === 'archived') await tx.update(kbArticles).set({ status: 'active', archivedOn: null, archiveAt: null, replacedById: null }).where(eq(kbArticles.articleId, article.articleId));
   // 5. Копия для читателей: единственный источник текста для клиента (ТЗ 10.5). Файлы только чистые (проверено выше).
   const copyVersion = { versionId: version.versionId, locale: input.locale, title: version.title, slug, isMachine: version.isMachine, isOutdated: outdated };
   await saveCopyTx(tx, article, input.locale, await buildCopyTx(tx, article, copyVersion, doc, original));
@@ -324,10 +324,20 @@ async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: L
  */
 export async function archiveTx(tx: Tx, article: ArticleRow): Promise<boolean> {
   if (article.status === 'archived') return false;
+  // Дата архива снимается при любом архиве: после возврата старая дата не снимет статью снова (Б2, решение 0513).
   await tx
     .update(kbArticles)
-    .set({ status: 'archived', archivedOn: sql`now()` })
+    .set({ status: 'archived', archivedOn: sql`now()`, archiveAt: null })
     .where(eq(kbArticles.articleId, article.articleId));
+  // Запланированные версии возвращаются в утверждённые: система не вернёт статью из архива по дате (Б1, решение 0513).
+  const scheduled = await tx
+    .select({ versionId: kbArticleVersions.versionId, locale: kbArticleVersions.locale, number: kbArticleVersions.number })
+    .from(kbArticleVersions)
+    .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.state, 'scheduled')));
+  for (const version of scheduled) {
+    if (!(await transitionTx(tx, { versionId: version.versionId, from: 'scheduled', to: 'approved' }))) continue;
+    await writeAudit(tx, { action: 'kb.schedule_cancelled', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, locale: version.locale, version: version.number, reason: 'archived' } });
+  }
   const removed = await tx.delete(kbPublished).where(eq(kbPublished.articleId, article.articleId)).returning({ locale: kbPublished.locale });
   await writeAudit(tx, {
     action: 'solution.archived',

@@ -3,6 +3,7 @@ import { Link } from '@/i18n/navigation';
 import type { ArticleMetrics, MetricPeriod } from '@/modules/hdk/api/article-metrics';
 import { Card } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Карточка показателей статьи у сотрудника (веха K8, KB-53; план K8-2, решение 7): период 7, 30, 90 дней или всё
 // время ссылками (?period=), по умолчанию 30. Числа считает модуль hdk (articleMetrics); без уровня 2 в пространстве
@@ -27,9 +28,9 @@ export async function MetricsCard({ number, locale, period, metrics }: { number:
     : [];
   return (
     <section aria-labelledby="article-metrics-title" className="flex flex-col gap-3" data-testid="article-metrics" data-period={current}>
-      <h2 id="article-metrics-title" className="text-lg font-semibold">
+      <SectionTitle id="article-metrics-title">
         {m('title')}
-      </h2>
+      </SectionTitle>
       <Card className="flex flex-col gap-3 p-4">
         {metrics && (
           <nav aria-label={m('period')}>

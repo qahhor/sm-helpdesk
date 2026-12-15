@@ -95,12 +95,15 @@ export type ReaderArticle = {
 /** Пространство раздела или статьи для хлебных крошек: код и название на языке страницы. Адреса у пространства нет. */
 export type ReaderSpaceRef = { code: string; name: string };
 
-/** Порядок языков, если копии нет на языке страницы (FR-SOL-10, KB-64): узбекский, русский, английский. */
-const FALLBACK: readonly Locale[] = ['uz', 'ru', 'en'];
+/**
+ * Порядок языков, если копии нет на языке страницы (FR-SOL-10, KB-64): узбекский, русский, английский. Английской
+ * странице сначала русская копия: её читатель скорее поймёт русский (HDK1, ответ владельца 2, решение 0513).
+ */
+const FALLBACK: Record<Locale, readonly Locale[]> = { ru: ['uz', 'en'], uz: ['ru', 'en'], en: ['ru', 'uz'] };
 
 /** Языки чтения по порядку: язык страницы, затем цепочка запасных. Первый язык списка это язык страницы. */
 export function readerLocales(locale: Locale): Locale[] {
-  return [locale, ...FALLBACK.filter((item) => item !== locale)];
+  return [locale, ...FALLBACK[locale]];
 }
 
 const NO_SECTION = '00000000-0000-0000-0000-000000000000';
@@ -453,8 +456,9 @@ export type ReaderPopularCard = { number: number; slug: string; title: string; s
  * копией для всех. Считает только система (функция отвечает пусто другим акторам): оценки и просмотры посетителю
  * закрыты. Текста статьи здесь нет.
  */
-export async function publicPopularIdsTx(tx: Tx): Promise<string[]> {
-  const result = await tx.execute<{ id: string }>(sql`select id from app.kb_public_popular() as id`);
+export async function publicPopularIdsTx(tx: Tx, scope: { spaces: readonly string[]; only: boolean }): Promise<string[]> {
+  // Пространства отбираются в функции до предела 6 (Б4 решения 0513): only - отдельная справка, иначе общая без них.
+  const result = await tx.execute<{ id: string }>(sql`select id from app.kb_public_popular(${sql.param([...scope.spaces])}::uuid[], ${scope.only}) as id`);
   return result.rows.map((row) => row.id);
 }
 

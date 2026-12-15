@@ -111,6 +111,8 @@ export async function articleHitsTx(tx: Tx, refs: readonly { articleId: string; 
       locale: kbPublished.locale,
       type: kbPublished.type,
       audience: kbPublished.audience,
+      isMachine: kbPublished.isMachine,
+      isOutdated: kbPublished.isOutdated,
     })
     .from(kbPublished)
     .where(inArray(kbPublished.articleId, ids));

@@ -3,6 +3,7 @@ import type { Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import { linkReport } from '@/modules/hdk/api/link-checks';
 import { LinkCheckPanel, type LinkPanelLabels } from './LinkCheckPanel';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Ссылки версии статьи (веха K5, задача 12; UX-W-19, UX-W-07; решение 18 плана K5): итог последней проверки каждой
 // ссылки и кнопка "Проверить ссылки" у автора. Список и опрос после запроса живут в клиентской панели (решение 0244,
@@ -25,9 +26,9 @@ export async function LinkChecks({ staff, number, locale, versionId }: { staff: 
   };
   return (
     <section aria-labelledby="solution-links" className="flex flex-col gap-2" data-testid="solution-links">
-      <h2 id="solution-links" className="text-lg font-semibold">
+      <SectionTitle id="solution-links">
         {t('panel.title')}
-      </h2>
+      </SectionTitle>
       <p className="text-sm text-secondary-foreground">{t('panel.hint')}</p>
       <LinkCheckPanel number={number} locale={locale} versionId={versionId} rows={rows.map((row) => ({ ...row, checkedOn: row.checkedOn.toISOString() }))} canCheck labels={labels} />
     </section>

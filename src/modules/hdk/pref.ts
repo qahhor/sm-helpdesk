@@ -19,6 +19,10 @@ export const ARTICLE_VIEWS_KEEP_MONTHS = 13;
  * качества, запуски импорта и учтённые оценки 13 месяцев, отметки обхода ссылок 90 дней, файл импорта в базе и строка
  * истёкшей выгрузки 30 дней.
  */
+/** Частей статьи в одном вызове сервиса векторов (HDK1 М1, решение 0513): ниже предела TEI по умолчанию (32). */
+export const KB_EMBED_BATCH = 16;
+/** Сколько подряд отказов сервиса векторов останавливают ночную сверку (HDK1 М2): остальное догонит следующая ночь. */
+export const KB_RECONCILE_BREAKER = 3;
 export const KB_SERVICE_KEEP = { months: 13, linkSweepDays: 90, importFileDays: 30, expiredExportDays: 30 } as const;
 /** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
 export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;

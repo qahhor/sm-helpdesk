@@ -20,12 +20,6 @@ export async function requireLevel(tx: Tx, spaceId: string, n: number): Promise<
   if ((await levelIn(tx, spaceId)) < n) throw new HdkError('forbidden');
 }
 
-/** Уровень не ниже n в пространстве статьи. Статья не видна: "нет прав" (как отказ политики базы). */
-export async function requireLevelForArticle(tx: Tx, articleId: string, n: number): Promise<void> {
-  const rows = await tx.execute<{ level: number | null }>(sql`select app.kb_level(a.space_id) as level from hdk_articles a where a.article_id = ${articleId}::uuid`);
-  if (Number(rows.rows[0]?.level ?? 0) < n) throw new HdkError('forbidden');
-}
-
 /**
  * Уровень не ниже n в пространстве по умолчанию с кодом (черновик из кандидата, каталога кода и обращения ложится в
  * пространство своей аудитории: триггер app.hdk_articles_space). Пространства нет: "нет прав".

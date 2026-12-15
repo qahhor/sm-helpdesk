@@ -7,6 +7,7 @@ import { addReviewComment, decideReview, rejectVersion, replyReviewComment, reso
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { decisionErrorCode } from './decision-error';
 
 // Действия страницы рецензии и панели согласования (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-14;
 // решение 0214). Сессию, уровень в пространстве статьи, назначение рецензента, данные (Zod) и журнал аудита проверяет
@@ -33,13 +34,13 @@ async function back(form: FormData, result: string): Promise<never> {
 }
 
 /** Действие с итогом done или error; invalid_input решения рецензента получает свой текст (условия 18.7). */
-async function run(form: FormData, done: string | (() => Promise<string>), opts: { invalid?: string } = {}): Promise<never> {
+async function run(form: FormData, done: string | (() => Promise<string>), opts: { invalid?: (reason: string | undefined) => string } = {}): Promise<never> {
   let result: string;
   try {
     result = typeof done === 'string' ? done : await done();
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    result = `error=${error.code === 'invalid_input' && opts.invalid ? opts.invalid : error.code}`;
+    result = `error=${error.code === 'invalid_input' && opts.invalid ? opts.invalid(error.reason) : error.code}`;
   }
   return back(form, result);
 }
@@ -73,7 +74,7 @@ export async function decideReviewAction(form: FormData): Promise<void> {
       });
       return decision === 'return' ? 'done=returned' : 'done=approved';
     },
-    { invalid: 'decision' },
+    { invalid: decisionErrorCode },
   );
 }
 

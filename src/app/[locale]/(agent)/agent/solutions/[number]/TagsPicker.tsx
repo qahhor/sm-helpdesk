@@ -8,6 +8,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { createTagAction, setTagsAction } from '../actions';
 import { Button } from '@/ui/components/button';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Теги статьи в редакторе (веха K0, задачи 4 и 5; KB-16; решения 0192, 0193): отметки сохраняются сразу, новый тег
 // создаётся по русскому названию и сразу ставится статье. Не больше 20 тегов (проверяет и модуль hdk). Права, журнал
@@ -126,9 +127,9 @@ export function TagsPicker({
 
   return (
     <section id="solution-tags" aria-labelledby="solution-tags-title" className="flex flex-col gap-3" data-testid="solution-tags">
-      <h2 id="solution-tags-title" className="text-lg font-semibold">
+      <SectionTitle id="solution-tags-title">
         {labels.field}
-      </h2>
+      </SectionTitle>
       <p className="text-sm text-secondary-foreground" data-testid="solution-tags-hint">
         {internal ? labels.hintInternal : labels.hintClients}
       </p>

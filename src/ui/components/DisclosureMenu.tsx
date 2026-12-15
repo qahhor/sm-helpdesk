@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { cn } from '@/ui/cn';
 import { buttonVariants } from './button';
 
@@ -10,26 +10,11 @@ import { buttonVariants } from './button';
 // формы без скриптов. Со скриптами панель закрывается по Esc (фокус возвращается на кнопку) и по нажатию вне её;
 // пока открыто окно (передача, объединение), панель не закрывается, чтобы фокус вернулся на свою кнопку.
 
-export function DisclosureMenu({
-  label,
-  name,
-  ariaLabel,
-  variant = 'secondary',
-  align = 'end',
-  panelClassName,
-  children,
-}: {
-  label: ReactNode;
-  /** Имя меню в разметке (data-menu): по нему его находят клавиши страницы и браузерные тесты. */
-  name: string;
-  /** Полное название, если на кнопке короткое (видимый текст входит в него). */
-  ariaLabel?: string;
-  variant?: 'primary' | 'secondary' | 'ghost';
-  align?: 'start' | 'end';
-  panelClassName?: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDetailsElement>(null);
+/**
+ * Закрытие раскрытой панели details по Esc (фокус на summary), по нажатию вне и после отправки формы из неё. Общее для
+ * DisclosureMenu и меню языка шапки справки (HDK1 Д8).
+ */
+export function useDetailsClose(ref: RefObject<HTMLDetailsElement | null>) {
   useEffect(() => {
     const menu = ref.current;
     if (!menu) return;
@@ -55,7 +40,30 @@ export function DisclosureMenu({
       menu.removeEventListener('keydown', onKey);
       menu.removeEventListener('submit', onSubmit);
     };
-  }, []);
+  }, [ref]);
+}
+
+export function DisclosureMenu({
+  label,
+  name,
+  ariaLabel,
+  variant = 'secondary',
+  align = 'end',
+  panelClassName,
+  children,
+}: {
+  label: ReactNode;
+  /** Имя меню в разметке (data-menu): по нему его находят клавиши страницы и браузерные тесты. */
+  name: string;
+  /** Полное название, если на кнопке короткое (видимый текст входит в него). */
+  ariaLabel?: string;
+  variant?: 'primary' | 'secondary' | 'ghost';
+  align?: 'start' | 'end';
+  panelClassName?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useDetailsClose(ref);
 
   return (
     <details ref={ref} data-menu={name} className="group/menu relative">

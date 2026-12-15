@@ -315,11 +315,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     console.info(`Сроки хранения (${report.mode === 'delete' ? 'удаление' : 'пробный прогон'}): файлов к удалению ${report.attachmentsDue}, удалено ${report.attachmentsExpired}, не удалено из-за сбоя хранилища ${report.attachmentsFailed}; организаций с истёкшим сроком ${report.orgsDue}, их обращений ${report.ticketsDue}`);
   }));
   await boss.work('kb.reconcile', polling, () => timedJob('kb.reconcile', async () => {
-    const { articles, failed, deflections } = await reconcileSearchIndex(actor('kb.reconcile'));
-    if (articles + deflections > 0) console.info(`Сверка индекса решений: переиндексировано ${articles}, без вектора осталось ${failed}, исходов подсказки старше 13 месяцев удалено ${deflections}`);
-    // Потерянные сигнатуры обращений последних трёх суток (0057, M7m).
+    // Потерянные сигнатуры обращений последних трёх суток (0057, M7m). Первыми: сверка индекса зависит от сервиса
+    // векторов и может остановиться (HDK1 М2, решение 0513).
     const signatures = await repairTicketSignatures(actor('kb.reconcile'));
     if (signatures.repaired > 0) console.info(`Сверка сигнатур: дописано ${signatures.repaired} из ${signatures.checked}`);
+    const { articles, failed, deflections } = await reconcileSearchIndex(actor('kb.reconcile'));
+    if (articles + deflections > 0) console.info(`Сверка индекса решений: переиндексировано ${articles}, без вектора осталось ${failed}, исходов подсказки старше 13 месяцев удалено ${deflections}`);
   }));
   // Публикация и архив по дате (веха K2, задача 4): от system тем же кодом, что и сотрудник.
   await boss.work('kb.publish_due', polling, () => timedJob('kb.publish_due', async () => {

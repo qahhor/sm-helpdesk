@@ -47,8 +47,9 @@ test('"Похоже, это уже решали": одна карточка с �
 
 test('мои обращения: номер и время одной строкой, "Ваш ход" у ждущих ответа клиента (В4)', () => {
   const list = read('src/ui/widget/TicketsView.tsx');
-  expect(list).toMatch(/row\.status === 'waiting_customer' && \(\s*<span data-your-turn=""/);
-  expect(list).toContain("{l['page.turn.client']}");
+  // Метка общая с домашним экраном виджета (HDK1 Д10): src/ui/widget/YourTurn.tsx.
+  expect(list).toMatch(/row\.status === 'waiting_customer' && <YourTurn /);
+  expect(list).toContain("label={l['page.turn.client'] ?? ''}");
 });
 
 test('обращение в виджете: переписка пузырями, общий MessageBubble с кабинетом (В6)', () => {

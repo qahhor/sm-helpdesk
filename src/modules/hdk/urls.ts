@@ -114,9 +114,14 @@ export function publicSitePath(locale: Locale, code: string): string {
   return `${publicHomePath(locale)}/${code}`;
 }
 
-/** Поиск внутри отдельной справки; запрос в строке ?q=. */
-export function publicSiteSearchPath(locale: Locale, code: string, query?: string): string {
-  return `${publicHomePath(locale)}/search?${new URLSearchParams({ site: code, ...(query ? { q: query } : {}) })}`;
+/** llms.txt общей справки (все языки). */
+export function publicLlmsPath(): string {
+  return '/llms.txt';
+}
+
+/** Полный текст открытых статей для AI (все языки). */
+export function publicLlmsFullPath(): string {
+  return '/llms-full.txt';
 }
 
 /** llms.txt отдельной справки (все языки). */

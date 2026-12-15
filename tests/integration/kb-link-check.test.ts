@@ -7,6 +7,7 @@ import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { createStubLinkProbe, setLinkProbeForTests, type StubLinkProbe } from '@/modules/hdk/links';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx } from './helpers/auth';
+import { setLogSinkForTests } from '@/lib/log';
 import { asActor, pools } from './helpers/db';
 import { member, revisionOf } from './helpers/kb-flow';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -288,4 +289,30 @@ test('M6: "Проверить ссылки" не чаще 20 раз в час у
   for (let i = 0; i < 20; i += 1) await requestLinkCheck(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: draftId });
   await expect(requestLinkCheck(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: draftId })).rejects.toMatchObject({ code: 'rate_limited' });
   expect(jobs.sent.filter((sent) => sent.name === 'kb.links')).toHaveLength(20);
+});
+
+// HDK1 М8 (решение 0513): предел ночи считает только запросы внешних ссылок; общий срок задачи обрывает обход раньше
+// срока очереди, необойдённые копии ждут следующей ночи.
+test('HDK1 М8: внутренние ссылки не тратят предел ночи, срок обрывает обход', async () => {
+  const open = await publishedArticle('clients', 'Цель ссылки');
+  await publishedArticle('clients', 'Смешанные ссылки',
+    { type: 'articleLink', attrs: { id: 'alnk000001', articleNumber: open.number } },
+    { type: 'articleLink', attrs: { id: 'alnk000002', articleNumber: open.number } },
+    p('plink00001', text('см. https://docs.smartup.uz/mixed')));
+  probe.calls.length = 0;
+  // Предел одна ссылка: копия с двумя внутренними и одной внешней помещается.
+  expect(await runNightlyLinks(SYSTEM, new Date(), { maxLinks: 1 })).toMatchObject({ checked: 3 });
+  expect(probe.calls).toEqual(['https://docs.smartup.uz/mixed']);
+
+  await publishedArticle('clients', 'После срока', p('plink00001', text('см. https://docs.smartup.uz/late-deadline')));
+  probe.calls.length = 0;
+  const events: [string, string][] = [];
+  setLogSinkForTests((level, event) => events.push([level, event]));
+  try {
+    expect(await runNightlyLinks(SYSTEM, new Date(), { deadlineMs: 0 })).toEqual({ checked: 0, broken: 0 });
+  } finally {
+    setLogSinkForTests(null);
+  }
+  expect(probe.calls).toEqual([]);
+  expect(events).toContainEqual(['warn', 'kb.links_deadline']);
 });

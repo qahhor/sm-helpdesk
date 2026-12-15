@@ -11,11 +11,17 @@ export const POLL_MS = 1000;
 export const POLL_TRIES = 60;
 
 export type FlowResults = { state: 'failed' } | { state: 'done'; articles: KbCard[]; logId: string | null };
-/** none: вопрос не задавался (статей нет); waiting: ответ готовится; missing: ответа нет; answered: готов. */
+/**
+ * none: вопрос не задавался (статей нет); waiting: ответ готовится; missing: сервер ответил "ответа нет"; answered:
+ * готов. unavailable: ответа не получилось подготовить (HDK1 У2, решение 0513): limited - предел частоты или расходов,
+ * bot_check - проверка "не робот" не пройдена, failed - сбой сети или сервера, опрос истёк. Повтор возможен.
+ */
+export type FlowUnavailable = 'limited' | 'bot_check' | 'failed';
 export type FlowAnswer =
   | { state: 'none' }
   | { state: 'waiting' }
   | { state: 'missing' }
+  | { state: 'unavailable'; reason: FlowUnavailable }
   | { state: 'answered'; data: AnswerCardData; answerId: string; pollToken: string }
   /** "Возможно, вы о..." (решение 0510): выбор варианта задаёт тот же вопрос заново по одной статье (article). */
   | { state: 'clarify'; options: KbCard[] };
@@ -70,20 +76,26 @@ export async function searchFlow(input: FlowInput, env: FlowEnv, report: (result
       signal: env.signal,
       body: JSON.stringify({ question: q, locale, ...(found.logId ? { logId: found.logId } : {}), ...(input.article ? { article: input.article } : {}), ...(token ? { botToken: token } : {}), ...site }),
     });
-    const ask = asked.ok ? readAskPayload(await asked.json()) : null;
+    if (asked.status === 429) return emit(done, { state: 'unavailable', reason: 'limited' });
+    if (!asked.ok) return emit(done, { state: 'unavailable', reason: 'failed' });
+    const ask = readAskPayload(await asked.json());
+    if (ask?.status === 'limited' || ask?.status === 'bot_check') return emit(done, { state: 'unavailable', reason: ask.status });
     if (ask?.status !== 'pending') return emit(done, { state: 'missing' });
     for (let attempt = 0; attempt < POLL_TRIES; attempt += 1) {
       await sleep(POLL_MS, env.signal);
       if (env.signal.aborted) return;
       const polled = await env.fetch(`/api/kb/answer?${new URLSearchParams({ zone, answerId: ask.answerId, pollToken: ask.pollToken })}`, { credentials, signal: env.signal });
-      const view = polled.ok ? readAnswerPayload(await polled.json()) : null;
+      if (!polled.ok) return emit(done, { state: 'unavailable', reason: polled.status === 429 ? 'limited' : 'failed' });
+      const view = readAnswerPayload(await polled.json());
       if (view?.status === 'pending') continue;
+      if (view?.status === 'limited') return emit(done, { state: 'unavailable', reason: 'limited' });
       if (view?.status === 'answered') return emit(done, { state: 'answered', data: view, answerId: ask.answerId, pollToken: ask.pollToken });
       if (view?.status === 'clarify') return emit(done, { state: 'clarify', options: view.options });
       return emit(done, { state: 'missing' });
     }
-    emit(done, { state: 'missing' });
+    // Ответ не пришёл за время опроса: это сбой, а не "ответа нет".
+    emit(done, { state: 'unavailable', reason: 'failed' });
   } catch {
-    emit(done ?? { state: 'failed' }, { state: done ? 'missing' : 'none' });
+    emit(done ?? { state: 'failed' }, done ? { state: 'unavailable', reason: 'failed' } : { state: 'none' });
   }
 }

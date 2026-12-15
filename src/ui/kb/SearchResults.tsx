@@ -2,13 +2,14 @@
 
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { helpArticlePath, publicArticlePath } from '@/modules/hdk/api/search-paths';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { PILL_OFF, PILL_ON } from '@/ui/components/FilterPill';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { VisitorAsk } from '@/ui/reader/VisitorAsk';
 import { cn } from '@/ui/cn';
@@ -57,7 +58,9 @@ export type SearchResultsLabels = {
   /** "Тез готовит ответ" и пояснение под ним. */
   thinking: { title: string; hint: string };
   /** "Возможно, вы о..." и пояснение под вариантами (решение 0510). Без подписей уточнение показывается строкой "ответа нет". */
-  clarify?: { title: string; hint: string };
+  clarify?: { title: string; hint: string; chosen?: string; others?: string };
+  /** Ответ не подготовлен (HDK1 У2, решение 0513): причина и "Повторить". Без подписей строка "ответа нет", как раньше. */
+  unavailable?: { limited: string; bot_check: string; failed: string; retry: string };
   status: { answerReady: string; noAnswer: string; found: Record<'one' | 'few' | 'many' | 'other', string> };
   rating: { question: string; yes: string; no: string; thanks: string; failed: string; limited: string };
   /** Подпись шага в view.step это шаблон с {n}: функция из серверной страницы в браузер не передаётся. */
@@ -95,6 +98,7 @@ export function liveStatus(view: { results: ResultsState; answer: AnswerState; r
   const found = foundText(results.articles.length, locale, labels.status.found);
   if (answer.state === 'waiting') return `${found} ${labels.preparing}`;
   if (answer.state === 'missing') return `${labels.status.noAnswer} ${found}`;
+  if (answer.state === 'unavailable') return `${labels.unavailable ? labels.unavailable[answer.reason] : labels.status.noAnswer} ${found}`;
   if (answer.state === 'clarify') return labels.clarify ? `${labels.clarify.title} ${found}` : `${labels.status.noAnswer} ${found}`;
   return found;
 }
@@ -164,10 +168,15 @@ export type SearchResultsViewProps = {
   onOpen?: (logId: string | null, card: KbCard) => void;
   /** Выбор варианта уточнения: тот же вопрос заново по этой статье. */
   onChoose?: (card: KbCard) => void;
+  /** Статья, выбранная в уточнении: подпись "Ответ по статье" и возврат к вариантам (HDK1 У4). */
+  chosen?: KbCard;
+  onOthers?: () => void;
+  /** Повтор вопроса после сбоя (HDK1 У2). */
+  onRetry?: () => void;
 };
 
 /** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
-export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, helped = false, onRate, botSlot, onOpen, onChoose, embedded }: SearchResultsViewProps) {
+export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, helped = false, onRate, botSlot, onOpen, onChoose, chosen, onOthers, onRetry, embedded }: SearchResultsViewProps) {
   const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
   const logId = results.state === 'done' ? results.logId : null;
   const { view, ...answerLabels } = labels.answer;
@@ -176,8 +185,9 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
   // Место ответа над списком: с первой отрисовки запроса, пока ищутся статьи и готовится ответ. Статей нет: ответа не
   // будет, места нет (KB-47).
   const asked = q.length >= KB_QUERY_MIN;
+  const waitingTitle = useId();
   const found = results.state === 'done' && results.articles.length > 0;
-  const slot: 'waiting' | 'missing' | 'answered' | 'clarify' | null = !asked
+  const slot: 'waiting' | 'missing' | 'unavailable' | 'answered' | 'clarify' | null = !asked
     ? null
     : results.state === 'loading' || (found && answer.state === 'waiting')
       ? 'waiting'
@@ -189,7 +199,11 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             : 'missing'
           : found && answer.state === 'missing'
             ? 'missing'
-            : null;
+            : found && answer.state === 'unavailable'
+              ? labels.unavailable
+                ? 'unavailable'
+                : 'missing'
+              : null;
 
   return (
     <div className="flex flex-col gap-6" data-testid="kb-search-results" data-state={results.state} data-answer={answer.state}>
@@ -208,10 +222,21 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
       </div>
 
       {slot !== null && (
-        <div data-testid="kb-answer-slot" data-slot-state={slot}>
+        // Место ответа принимает фокус после выбора варианта уточнения (HDK1 У4): чтец слышит, что пришло.
+        <div id="kb-answer-slot" tabIndex={-1} className="flex flex-col gap-2 outline-none" data-testid="kb-answer-slot" data-slot-state={slot}>
+          {chosen && labels.clarify?.chosen && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-secondary-foreground" data-testid="kb-answer-chosen">
+              <span className="wrap-anywhere">{labels.clarify.chosen.replace('{title}', chosen.title)}</span>
+              {onOthers && labels.clarify.others && (
+                <Button variant="ghost" size="small" onClick={onOthers}>
+                  {labels.clarify.others}
+                </Button>
+              )}
+            </p>
+          )}
           {slot === 'waiting' && (
-            <section aria-labelledby="kb-answer-title" className={ANSWER_CARD_CLASS}>
-              <AnswerHead labels={cardLabels} pending />
+            <section aria-labelledby={waitingTitle} className={ANSWER_CARD_CLASS}>
+              <AnswerHead labels={cardLabels} pending titleId={waitingTitle} />
               <div className={cn(ANSWER_BODY_CLASS, ANSWER_PAD)} data-testid="kb-answer-body">
                 <div className="flex flex-col gap-3" data-testid="kb-answer-waiting">
                   <TezThinking labels={labels.thinking} />
@@ -228,15 +253,26 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
               {labels.status.noAnswer}
             </p>
           )}
+          {slot === 'unavailable' && answer.state === 'unavailable' && labels.unavailable && (
+            <p className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-card px-4 py-2 text-sm text-secondary-foreground shadow-hairline" data-testid="kb-answer-unavailable" data-reason={answer.reason}>
+              <span>{labels.unavailable[answer.reason]}</span>
+              {onRetry && (
+                <Button variant="secondary" size="small" onClick={onRetry}>
+                  {labels.unavailable.retry}
+                </Button>
+              )}
+            </p>
+          )}
           {slot === 'clarify' && answer.state === 'clarify' && labels.clarify && (
             <section aria-labelledby="kb-clarify-title" className={cn(ANSWER_CARD_CLASS, ANSWER_PAD, 'flex flex-col gap-3')} data-testid="kb-answer-clarify">
               <h2 id="kb-clarify-title" className="font-semibold">
                 {labels.clarify.title}
               </h2>
-              <ul className="flex flex-wrap gap-2">
+              {/* Варианты строками во всю ширину с переносом: длинный заголовок читается на телефоне (HDK1 У3). */}
+              <ul className="flex flex-col gap-2">
                 {answer.options.map((card) => (
-                  <li key={card.number}>
-                    <Button variant="secondary" onClick={() => onChoose?.(card)} data-clarify-option={card.number}>
+                  <li key={card.number} className="min-w-0">
+                    <Button variant="secondary" className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-start wrap-anywhere" onClick={() => onChoose?.(card)} data-clarify-option={card.number}>
                       {card.title}
                     </Button>
                   </li>
@@ -319,8 +355,9 @@ export function SectionChips({ sections, selected, labels, onSelect }: { section
   if (sections.length < 2) return null;
   const chip = (on: boolean) =>
     cn(
-      'inline-flex min-h-control-small shrink-0 items-center rounded-chip px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      on ? 'bg-selected font-semibold text-selected-foreground' : 'bg-card text-secondary-foreground shadow-hairline hover:bg-card-soft',
+      'inline-flex min-h-control-small shrink-0 items-center rounded-chip border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      // Контур как у FilterPill (border-input, 3:1; WCAG 1.4.11; HDK1 Д9).
+      on ? `${PILL_ON} font-semibold` : `${PILL_OFF} hover:bg-card-soft`,
     );
   return (
     <div role="group" aria-label={labels.label} className="flex flex-wrap gap-1.5 px-2" data-testid="kb-search-sections">
@@ -379,14 +416,22 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
   const [run, setRun] = useState<Run>(() => (initial ? initialRun(initial) : { q: '', results: { state: 'idle' }, answer: { state: 'none' } }));
   const [rating, setRating] = useState<{ answerId: string; state: RatingState; helpful: boolean } | null>(null);
   // Статья, выбранная в уточнении для этого запроса (решение 0510): ход повторяется с ней.
-  const [chosen, setChosen] = useState<{ q: string; number: number } | null>(null);
-  const article = chosen?.q === q ? chosen.number : undefined;
+  const [chosen, setChosen] = useState<{ q: string; card: KbCard } | null>(null);
+  const article = chosen?.q === q ? chosen.card.number : undefined;
+  // Повтор после сбоя (HDK1 У2): тот же запрос заново, счётчик перезапускает ход.
+  const [attempt, setAttempt] = useState(0);
+  // Варианты уточнения запроса: "Другие варианты" возвращает к ним без нового вопроса модели (HDK1 У4).
+  const [options, setOptions] = useState<{ q: string; cards: KbCard[] } | null>(null);
+  const [back, setBack] = useState(false);
   const credentials: RequestCredentials = zone === 'site' ? 'omit' : 'same-origin';
   const { request: botToken, setSlot: botSlot } = useBotToken(zone === 'site' ? botSiteKey : undefined, locale);
 
   // Пока запрос не выполнен, состояние выводится из него самого: короткий запрос ничего не ищет, новый ищется.
   const current: Run = run.q === q ? run : { q, results: q.length < KB_QUERY_MIN ? { state: 'idle' } : { state: 'loading' }, answer: { state: 'none' } };
-  const { results, answer } = current;
+  const remembered = options?.q === q ? options.cards : null;
+  const showOthers = back && article !== undefined && remembered !== null;
+  const { results } = current;
+  const answer: AnswerState = showOthers ? { state: 'clarify', options: remembered } : current.answer;
   const ratingState: RatingState = answer.state === 'answered' && rating?.answerId === answer.answerId ? rating.state : 'idle';
 
   /** Отметка выбранной статьи в журнале поиска: запрос переживает переход на статью (keepalive). */
@@ -402,10 +447,18 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
     void searchFlow(
       { q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null, ...(site ? { site } : {}), ...(known ? { known } : {}), ...(article ? { article } : {}) },
       { fetch: window.fetch.bind(window), signal: controller.signal },
-      (results, answer) => setRun({ q, results, answer }),
+      (results, answer) => {
+        if (answer.state === 'clarify') setOptions({ q, cards: answer.options });
+        setRun({ q, results, answer });
+      },
     );
     return () => controller.abort();
-  }, [q, locale, zone, credentials, botSiteKey, botToken, site, known, article]);
+  }, [q, locale, zone, credentials, botSiteKey, botToken, site, known, article, attempt]);
+
+  // После выбора варианта фокус на месте ответа: нажатая кнопка исчезла, фокус не уходит на страницу (HDK1 У4).
+  useEffect(() => {
+    if (article) document.getElementById('kb-answer-slot')?.focus();
+  }, [article]);
 
   /** "Ответ помог?": одна оценка на ответ по токену опроса, ветка answer маршрута POST /api/kb/feedback. */
   const rate = async (helpful: boolean) => {
@@ -438,7 +491,13 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
       onRate={(helpful) => void rate(helpful)}
       botSlot={zone === 'site' && botSiteKey ? <div ref={botSlot} data-testid="kb-bot-check" /> : undefined}
       onOpen={opened}
-      onChoose={(card) => setChosen({ q, number: card.number })}
+      onChoose={(card) => {
+        setBack(false);
+        setChosen({ q, card });
+      }}
+      chosen={article && chosen && !showOthers ? chosen.card : undefined}
+      onOthers={remembered ? () => setBack(true) : undefined}
+      onRetry={() => setAttempt((n) => n + 1)}
     />
   );
 }

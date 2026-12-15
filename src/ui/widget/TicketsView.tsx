@@ -10,6 +10,7 @@ import { fill, useWidget } from './session';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { PageTitle } from '@/ui/components/typography';
+import { YourTurn } from './YourTurn';
 
 // "Мои обращения" в виджете (план M6, задача 6; FR-WG-06, решение 13): обращения пользователя в этой организации,
 // новые изменения первыми, по 20 на страницу. Данные из GET /api/embed/tickets по токену виджета.
@@ -77,11 +78,7 @@ export function TicketsView() {
                 <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
                   <span className="font-semibold text-link">{formatTicketRef(row.number)}</span>
                   <span>{fill(l['tickets.changed'] ?? '', { when: formatDateTime(new Date(row.modifiedOn), locale, device) })}</span>
-                  {row.status === 'waiting_customer' && (
-                    <span data-your-turn="" className="ms-auto rounded-chip bg-primary px-2 text-xs font-bold text-primary-foreground">
-                      {l['page.turn.client']}
-                    </span>
-                  )}
+                  {row.status === 'waiting_customer' && <YourTurn label={l['page.turn.client'] ?? ''} />}
                 </span>
                 <span className="font-semibold break-words">{row.title}</span>
                 <TicketStatusLabel status={row.status} label={l[`statuses.${row.status}`] ?? ''} />

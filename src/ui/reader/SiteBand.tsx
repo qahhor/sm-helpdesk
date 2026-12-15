@@ -2,7 +2,10 @@ import type { ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 import { ReaderLink } from './ReaderLink';
 
-/** Цвет полосы отдельной справки: только пары фона и текста из токенов (раздел 8.11 ТЗ), контраст проверен в tokens.css. */
+/**
+ * Цвет полосы отдельной справки: только пары фона и текста из токенов (раздел 8.11 ТЗ), контраст проверен в tokens.css.
+ * В тёмной теме фон меток прозрачный: форму полосы держит рамка цвета текста (HDK1 Д6).
+ */
 const ACCENT: Record<string, string> = {
   brand: 'bg-primary text-primary-foreground',
   blue: 'bg-label-blue-bg text-label-blue-fg',
@@ -19,7 +22,7 @@ const ACCENT: Record<string, string> = {
  */
 export function SiteBand({ name, href, accent, search }: { name: string; href: string; accent: string; search: ReactNode }) {
   return (
-    <section aria-label={name} className={cn('flex flex-col gap-3 rounded-card p-4 tablet:flex-row tablet:items-center', ACCENT[accent] ?? ACCENT.brand)} data-testid="reader-site-band" data-accent={accent} data-home-search="">
+    <section aria-label={name} className={cn('flex flex-col gap-3 rounded-card border border-transparent dark:border-current p-4 tablet:flex-row tablet:items-center', ACCENT[accent] ?? ACCENT.brand)} data-testid="reader-site-band" data-accent={accent} data-home-search="">
       <ReaderLink href={href} className="inline-flex min-h-11 items-center font-semibold underline-offset-2 outline-none wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring">
         {name}
       </ReaderLink>

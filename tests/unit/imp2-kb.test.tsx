@@ -252,7 +252,8 @@ test('Ctrl+P на статье: шапка, подвал, оценка, похо
 
 test('телефон: язык в меню шапки, отдельной полосы под шапкой нет; ширина чтения и поле поиска по токенам', () => {
   const shell = readFileSync('src/ui/reader/ReaderShell.tsx', 'utf8');
-  expect(shell).toContain('data-testid="reader-language-menu"');
+  // Меню языка через ReaderMenu (HDK1 Д8): Esc и нажатие вне закрывают его.
+  expect(shell).toContain('testId="reader-language-menu"');
   expect(shell).not.toMatch(/border-b border-border bg-card px-2 tablet:hidden/);
   expect(shell).toContain('max-w-client-text');
   expect(shell).not.toContain('max-w-3xl');

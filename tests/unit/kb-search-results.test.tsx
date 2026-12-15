@@ -105,3 +105,43 @@ test('уточнение: подпись и варианты кнопками, �
   expect(bare).not.toContain('kb-answer-clarify');
   expect(bare).toContain('data-testid="kb-answer-none"');
 });
+
+// HDK1 У2 (решение 0513): сбой и предел не выглядят как "ответа нет"; строка с причиной и кнопкой "Повторить".
+test('HDK1 У2: ответ не подготовлен, строка причины и кнопка повтора, живая область говорит причину', () => {
+  const withLabels: SearchResultsLabels = { ...labels, unavailable: { limited: 'Слишком много вопросов.', bot_check: 'Проверка не пройдена.', failed: 'Не получилось подготовить ответ.', retry: 'Повторить' } };
+  for (const reason of ['limited', 'bot_check', 'failed'] as const) {
+    const html = renderToStaticMarkup(<SearchResultsView q="касса" zone="site" locale="ru" labels={withLabels} results={done(2)} answer={{ state: 'unavailable', reason }} rating="idle" onRetry={() => undefined} />);
+    expect(html).toContain('data-testid="kb-answer-unavailable"');
+    expect(html).toContain(withLabels.unavailable![reason]);
+    expect(html).toContain('>Повторить<');
+    expect(html).not.toContain('Ответа нет.</p>');
+    expect(status(html)).toBe(`${withLabels.unavailable![reason]} Найдено 2 статьи.`);
+  }
+});
+
+// HDK1 У3, У4 (решение 0513): варианты уточнения строками во всю ширину с переносом; после выбора видно, по какой
+// статье ответ, и есть возврат к вариантам.
+test('HDK1 У3 и У4: варианты переносятся, выбранная статья подписана, есть "Другие варианты"', () => {
+  const clarify: AnswerState = { state: 'clarify', options: [card(2), card(1)] };
+  const withLabels: SearchResultsLabels = { ...labels, clarify: { title: 'Возможно, вы о...', hint: 'Выберите статью.', chosen: 'Ответ по статье: {title}', others: 'Другие варианты' } };
+  const html = renderToStaticMarkup(<SearchResultsView q="касса" zone="site" locale="ru" labels={withLabels} results={done(3)} answer={clarify} rating="idle" onChoose={() => undefined} />);
+  const option = html.match(/<button[^>]*data-clarify-option="2"[^>]*>/)?.[0] ?? '';
+  expect(option).toContain('whitespace-normal');
+  expect(option).toContain('w-full');
+  expect(option).not.toContain('whitespace-nowrap');
+  const chosen = renderToStaticMarkup(<SearchResultsView q="касса" zone="site" locale="ru" labels={withLabels} results={done(3)} answer={{ state: 'missing' }} rating="idle" chosen={card(2)} onChoose={() => undefined} onOthers={() => undefined} />);
+  expect(chosen).toContain(`Ответ по статье: ${card(2).title}`);
+  expect(chosen).toContain('>Другие варианты<');
+  expect(chosen).toMatch(/id="kb-answer-slot"[^>]*tabindex="-1"|tabindex="-1"[^>]*id="kb-answer-slot"/);
+});
+
+// HDK1 У8 (решение 0513): id заголовка ответа уникален на странице (useId), подпись карточки ссылается на свой заголовок.
+test('HDK1 У8: карточка ответа и ожидание подписаны своим заголовком, не общим id', () => {
+  for (const answer of [answered, { state: 'waiting' } as AnswerState]) {
+    const html = renderToStaticMarkup(<SearchResultsView q="касса" zone="site" locale="ru" labels={labels} results={done(1)} answer={answer} rating="idle" />);
+    const ref = /<section aria-labelledby="([^"]+)"/.exec(html)?.[1];
+    expect(ref).toBeTruthy();
+    expect(ref).not.toBe('kb-answer-title');
+    expect(html).toContain(`id="${ref}"`);
+  }
+});

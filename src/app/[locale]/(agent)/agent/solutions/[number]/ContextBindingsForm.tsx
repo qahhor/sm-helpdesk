@@ -8,6 +8,7 @@ import { Button } from '@/ui/components/button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { SectionTitle } from '@/ui/components/typography';
 
 export type ContextBindingLabels = typeof import('../../../../../../../messages/ru.json').KbBindings;
 export type BindingSaveResult = 'saved' | 'invalid' | 'forbidden' | 'failed' | 'conflict';
@@ -69,7 +70,7 @@ export function ContextBindingsForm({ links, modules, labels, saveAction }: {
 
   return (
     <form aria-labelledby={`${baseId}-title`} onSubmit={submit} className="flex flex-col gap-3">
-      <h2 id={`${baseId}-title`} className="text-lg font-semibold">{labels.title}</h2>
+      <SectionTitle id={`${baseId}-title`}>{labels.title}</SectionTitle>
       <p className="text-sm text-secondary-foreground">{labels.hint}</p>
       {rows.length === 0 && <p className="text-sm text-secondary-foreground">{labels.empty}</p>}
       {rows.map((row, index) => {

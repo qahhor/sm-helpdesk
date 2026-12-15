@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-paths';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -35,6 +35,8 @@ export type AnswerCardLabels = {
   source: string;
   /** "Коротко": подпись поля summary главного источника. */
   summary: string;
+  /** Пометки перевода источника (HDK1 Б6); без них карточка пометку не рисует. */
+  translation?: { machine: string; outdated: string };
   view: DocViewLabels;
 };
 
@@ -55,14 +57,14 @@ export const ANSWER_BODY_CLASS = 'relative h-48 overflow-hidden';
  * Заголовок "Ответ" и подпись Теза. pending: ответ ещё готовится, подпись невидима, но место строки занято (ожидание
  * показывает своего Теза "Думает", на экране один Тез).
  */
-export function AnswerHead({ labels, pending = false }: { labels: Pick<AnswerCardLabels, 'title' | 'assistant' | 'badge'>; pending?: boolean }) {
+export function AnswerHead({ labels, pending = false, titleId }: { labels: Pick<AnswerCardLabels, 'title' | 'assistant' | 'badge'>; pending?: boolean; titleId?: string }) {
   return (
     <div data-testid="kb-answer-head" className={ANSWER_HEAD_CLASS}>
       {/* Значок Теза 24 у ответа AI (UX-B-02: ТЗ сильнее холста, где Тез 32). */}
       <span data-tez-circle="" aria-hidden="true" className={cn('inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-card', pending && 'invisible')}>
-        <TezMark size={24} className="p-0" />
+        <TezMark size={24} inCircle />
       </span>
-      <SectionLabel id="kb-answer-title" className="text-selected-foreground">
+      <SectionLabel id={titleId} className="text-selected-foreground">
         {labels.title}
       </SectionLabel>
       <div className={cn('flex flex-wrap items-center gap-x-2 text-sm', pending && 'invisible')} aria-hidden={pending || undefined}>
@@ -162,15 +164,26 @@ export function AnswerCard({
   /** Читатель открыл источник: страница отмечает выбранную статью в журнале поиска. */
   onOpen?: (card: KbCard) => void;
 }) {
+  // Свой id заголовка у каждой карточки: на странице их может быть несколько (HDK1 У8).
+  const titleId = useId();
   if (answer.blocks.length === 0) return null;
   const lead = (ANSWER_LEAD_IDS as readonly string[]).includes(answer.leadId) ? labels.leads[answer.leadId] : null;
   // Язык блоков: язык копии статьи-источника (запасной язык читается своим голосом; находка U-M4). У фрагмента для AI
   // источника нет, его блоки на языке страницы.
   const localeOf = new Map(answer.sources.map((card) => [card.number, card.locale]));
   const main = answer.sources[0];
+  // Пометка, если хоть один источник машинный или отстающий перевод (FR-SOL-06, KB-63, FR-SOL-18).
+  const translationNote = labels.translation
+    ? [answer.sources.some((card) => card.machine) ? labels.translation.machine : null, answer.sources.some((card) => card.outdated) ? labels.translation.outdated : null].filter(Boolean).join(' ')
+    : '';
   const body = (
     <>
       {lead && <p className="font-medium">{lead}</p>}
+      {translationNote && (
+        <p className="text-sm text-secondary-foreground" data-testid="kb-answer-translation">
+          {translationNote}
+        </p>
+      )}
       {main && main.summary.trim() !== '' && (
         <p className="text-secondary-foreground" data-testid="kb-answer-summary">
           <span className="font-semibold text-foreground">{labels.summary}:</span> <span lang={main.locale}>{main.summary}</span>
@@ -189,8 +202,8 @@ export function AnswerCard({
     </>
   );
   return (
-    <section aria-labelledby="kb-answer-title" className={ANSWER_CARD_CLASS} data-testid="kb-answer">
-      <AnswerHead labels={labels} />
+    <section aria-labelledby={titleId} className={ANSWER_CARD_CLASS} data-testid="kb-answer">
+      <AnswerHead labels={labels} titleId={titleId} />
       {clamp ? (
         <ClampedBody more={labels.more}>{body}</ClampedBody>
       ) : (

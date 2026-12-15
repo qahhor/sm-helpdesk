@@ -190,3 +190,34 @@ test('visitor never gets a client article block, even from a forged saved answer
   expect(JSON.stringify(thirdView)).not.toContain('zxqclientonly');
   expect(stub.calls.at(-1)!.data).not.toContain('zxqclientonly');
 });
+
+// HDK1 М5 (решение 0513): два одинаковых вопроса до первого ответа дают один вызов модели (вторая задача берёт
+// сохранённый ответ); строка, которую страница уже показала как "ответа нет" (старше ANSWER_PENDING_SEC), модель не вызывает.
+test('HDK1 М5: одинаковые вопросы подряд дают один вызов модели, устаревшая строка модель не вызывает', async () => {
+  const shift = await article(staff, { title: 'Закрытие смены', doc: docWith({ text: 'Смена закрывается в разделе Касса' }) });
+  const first = await ask('Как закрыть смену сегодня?', found(shift));
+  const second = await ask('как закрыть смену сегодня', found(shift));
+  expect(jobs.sent.filter((job) => job.name === 'kb.answer')).toHaveLength(2);
+  await runJobs();
+  expect(stub.calls).toHaveLength(1);
+  if (first.status !== 'pending' || second.status !== 'pending') throw new Error('нет ответа');
+  expect((await publicReadAnswer({ answerId: second.answerId, pollToken: second.pollToken })).status).toBe('answered');
+  expect((await pools.root.query(`select ai_run_id from hdk_answers where answer_id = $1`, [second.answerId])).rows[0].ai_run_id).toBeNull();
+
+  await pools.root.query(`delete from hdk_answer_cache`);
+  const late = await ask('Где закрыть смену кассы?', found(shift));
+  if (late.status !== 'pending') throw new Error(late.status);
+  // Время создания держит триггер служебных колонок: правка мимо триггеров.
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    await client.query(`update hdk_answers set created_on = now() - interval '10 minutes' where answer_id = $1`, [late.answerId]);
+    await client.query('commit');
+  } finally {
+    client.release();
+  }
+  await runJobs();
+  expect(stub.calls).toHaveLength(1);
+  expect((await pools.root.query(`select status from hdk_answers where answer_id = $1`, [late.answerId])).rows[0].status).toBe('no_answer');
+});

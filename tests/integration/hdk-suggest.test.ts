@@ -117,9 +117,16 @@ test('сигнатура: пустая таблица не мешает; точ�
   // Третья организация: число показывается, названий в ответе нет.
   const third = await ensureOrg(`Третья организация ${Date.now()}`);
   await pools.root.query(`insert into hdk_signature_orgs (signature_id, org_id) select signature_id, $2 from hdk_error_signatures where signature = $1`, [sig, third]);
+  // Строка вставлена мимо подсказки: число пересчитывается только при новой организации (HDK1 М7), поэтому ставим его.
+  await pools.root.query(`update hdk_error_signatures set org_count = 3 where signature = $1`, [sig]);
   const shown = await search(f.aUser);
   expect(shown).toMatchObject([{ exact: true, orgCount: 3 }]);
   for (const name of ['Третья организация', f.orgA.name, f.orgB.name]) expect(JSON.stringify(shown)).not.toContain(name);
+  // HDK1 М7 (решение 0513): повторный запрос той же организации не пишет строку сигнатуры (нет горячей строки в аварию).
+  const stamp = async () => (await pools.root.query(`select modified_on::text as m, org_count from hdk_error_signatures where signature = $1`, [sig])).rows[0];
+  const before = await stamp();
+  await search(f.aUser);
+  expect(await stamp()).toEqual(before);
   // Решение стало внутренним: точного совпадения у клиента больше нет.
   await pools.root.query(`update hdk_articles set audience = 'internal' where article_id = $1`, [s.articleId]);
   expect(await search(f.aUser)).toEqual([]);

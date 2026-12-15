@@ -12,6 +12,7 @@ import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
 import { ComparisonView } from './workspace/panels/LazyComparisonView';
 import type { VersionLabels } from './workspace/version-labels';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Панель готовности и находки проверки (план M5, задача 4; UX-W-07, FR-SOL-04). Пункты: заголовок, модуль, шаги,
 // проверка текста, отметка "Текст прочитан" для текста модели и справочный пункт "переводы актуальны". Находки
@@ -176,7 +177,7 @@ export function ReviewPanel({
 
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="solution-review" data-ready={readiness.ready ? 'yes' : 'no'}>
-      <h2 className="text-lg font-semibold">{labels.title}</h2>
+      <SectionTitle>{labels.title}</SectionTitle>
       <ul className="flex flex-col gap-1" aria-label={labels.title}>
         {items.map(({ key, ok }) => {
           const Icon = ok ? CircleCheck : CircleAlert;

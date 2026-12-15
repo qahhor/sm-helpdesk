@@ -8,6 +8,8 @@ import { ArticleCard, SectionHead } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ExportActions } from '@/ui/reader/ExportActions';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
+import { EmptyState } from '@/ui/components/EmptyState';
+import { sectionIsEmpty } from '@/ui/reader/section-empty';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.section.articles', { index: false, follow: false });
@@ -23,6 +25,7 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
   if (!found) notFound();
   if (found.kind === 'moved') redirect(found.to);
   const t = await getTranslations('kbReader');
+  const empty = sectionIsEmpty(found);
   return (
     <>
       <Breadcrumbs
@@ -34,8 +37,9 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
         ]}
       />
       {/* Вид по холсту (план U2, шаг U2-5б; метка Р1): значок в плитке и число статей, видимых клиенту. */}
-      <SectionHead title={<PageTitle className="wrap-anywhere">{found.name}</PageTitle>} count={t('count', { count: found.articles.length })} />
-      <div id="export"><ExportActions target="section" number={found.number} locale={locale} /></div>
+      <SectionHead title={<PageTitle className="wrap-anywhere">{found.name}</PageTitle>} count={empty ? undefined : t('count', { count: found.articles.length })} />
+      {empty && <EmptyState text={t('section.empty')} />}
+      {!empty && <div id="export"><ExportActions target="section" number={found.number} locale={locale} /></div>}
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
           <SectionLabel id="section-children">{t('section.children')}</SectionLabel>

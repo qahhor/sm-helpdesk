@@ -67,7 +67,7 @@ export function ArticleCard({ id, title, items, testId, listTestId }: { id: stri
  * Заголовок раздела справки (план U2, шаг U2-5б; холст, метка Р1): значок 48 px в плитке, заголовок, описание раздела и
  * число статей, видимых читателю. Описания нет: только число.
  */
-export function SectionHead({ title, description, count, lang }: { title: ReactNode; description?: string | null; count: string; lang?: string }) {
+export function SectionHead({ title, description, count, lang }: { title: ReactNode; description?: string | null; count?: string; lang?: string }) {
   return (
     <div className="flex items-start gap-3.5">
       <span data-section-head-icon="" aria-hidden="true" className="inline-flex size-section-head-icon shrink-0 items-center justify-center rounded-card bg-selected text-primary">
@@ -79,11 +79,16 @@ export function SectionHead({ title, description, count, lang }: { title: ReactN
           <p className="text-secondary-foreground wrap-anywhere">
             <span lang={lang} data-testid="reader-section-description">
               {description}
-            </span>{' '}
-            <span className="text-muted-foreground">{count}</span>
+            </span>
+            {count && (
+              <>
+                {' '}
+                <span className="text-muted-foreground">{count}</span>
+              </>
+            )}
           </p>
         ) : (
-          <p className="text-muted-foreground">{count}</p>
+          count && <p className="text-muted-foreground">{count}</p>
         )}
       </div>
     </div>

@@ -26,6 +26,7 @@ import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ArticleComments } from '../../_reader/ArticleComments';
 import { ArticleFeedback } from '../../_reader/ArticleFeedback';
+import { ArticleSummary } from '@/ui/reader/ArticleHeader';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.brand', { index: false, follow: false });
@@ -126,14 +127,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           </p>
         </header>
         {/* "Коротко" первым блоком (KB-61, веха K1, задача 2): ответ одним-двумя предложениями из опубликованной копии. */}
-        {solution.summary && (
-          <section aria-labelledby="solution-summary" className="flex flex-col gap-1 rounded-card border border-border bg-card-soft p-4" data-testid="solution-summary" lang={solution.locale}>
-            <h2 id="solution-summary" className="text-sm font-semibold text-secondary-foreground">
-              {t('summary')}
-            </h2>
-            <p className="wrap-anywhere">{solution.summary}</p>
-          </section>
-        )}
+        {solution.summary && <ArticleSummary id="solution-summary" testId="solution-summary" label={t('summary')} summary={solution.summary} locale={solution.locale} />}
         {page.notTranslated && <Alert tone="info" live={false}>{t('notTranslated', { language: languageName(solution.locale) })}</Alert>}
         {solution.isMachine && (
           <Alert tone="info" live={false}>

@@ -1,8 +1,7 @@
 import 'server-only';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { READER_TYPES } from '../pref';
-import { type HelpSiteAccent, kbHelpSites, kbPublished, kbSpaces } from '../schema';
+import { type HelpSiteAccent, kbHelpSites, kbSpaces } from '../schema';
 
 // Модуль hdk, слой core: отдельные справки (план EXT1-4, шаг 4d, KX-2; миграция 0327, решение 0347). Справка это
 // открытое пространство со своим адресом главной и цветом полосы. Что актору видно, решают политики 0327: посетитель и
@@ -50,14 +49,4 @@ export async function upsertHelpSiteTx(tx: Tx, spaceId: string, input: { code: s
 export async function deleteHelpSiteTx(tx: Tx, spaceId: string): Promise<{ siteId: string; code: string } | null> {
   const [row] = await tx.delete(kbHelpSites).where(eq(kbHelpSites.spaceId, spaceId)).returning({ siteId: kbHelpSites.siteId, code: kbHelpSites.code });
   return row ?? null;
-}
-
-/** Идентификаторы статей с видимой актору копией для чтения в этих пространствах ("Популярное" общей справки). */
-export async function articleIdsInSpacesTx(tx: Tx, spaceIds: readonly string[]): Promise<Set<string>> {
-  if (spaceIds.length === 0) return new Set();
-  const rows = await tx
-    .selectDistinct({ articleId: kbPublished.articleId })
-    .from(kbPublished)
-    .where(and(inArray(kbPublished.spaceId, [...spaceIds]), inArray(kbPublished.type, [...READER_TYPES])));
-  return new Set(rows.map((row) => row.articleId));
 }

@@ -66,6 +66,7 @@ import { MetricsCard } from './MetricsCard';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -357,7 +358,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const labels: WorkspaceLabels = {
     editor: editorLabels,
     screenshot,
-    mediaPicker: { title: media('picker.title'), search: media('picker.search'), empty: media('picker.empty'), pick: media('picker.pick'), loading: media('picker.loading') },
+    mediaPicker: { title: media('picker.title'), search: media('picker.search'), empty: media('picker.empty'), pick: media('picker.pick'), pickOf: media.raw('picker.pickOf') as string, failed: media('picker.failed'), loading: media('picker.loading') },
     title: s('fields.title'),
     module: s('fields.module'),
     noModule: s('noModule'),
@@ -536,6 +537,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     },
     restore: s('versions.restore'),
     restoreOf: s('versions.restoreOf', { number: '{number}' }),
+    restoreConfirm: s('versions.restoreConfirm', { number: '{number}' }),
+    restoreSubmit: s('versions.restoreSubmit'),
   };
   // Опубликованная версия без черновика: только чтение и кнопка "Править" (решение 9 плана K1). У архивной статьи
   // редактор как раньше: возврат из архива публикует последнюю версию.
@@ -620,7 +623,11 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {done === 'from_ticket' && <Alert tone="success">{s('fromTicket.created')}</Alert>}
         {done === 'code_signature_taken' && <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>}
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
-        {draftAi === 'pending' && <DraftAiWatch number={state.number} locale={state.locale} text={threads.length > 0 ? s('fromTicket.pending') : ad('pending')} />}
+        {draftAi === 'pending' && (
+          <DraftAiWatch number={state.number} locale={state.locale} text={threads.length > 0 ? s('fromTicket.pending') : ad('pending')}
+            texts={{ status: { failed: ad('status.failed'), limited: ad('status.limited'), unavailable: ad('status.unavailable'), disabled: ad('status.disabled'), skipped: ad('status.skipped') }, overdue: ad('overdue') }}
+          />
+        )}
         {draftAi && ['not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'].includes(draftAi) && threads.length > 0 && (
           <Alert tone={draftAi === 'not_confident' || draftAi === 'failed' ? 'danger' : 'info'} data-testid="draft-ai-status">
             {s(`fromTicket.ai.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
@@ -658,7 +665,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           <div className="flex flex-col gap-4" data-testid="solution-in-flow" data-state={flow.version.state}>
             <Alert tone="info">{s('flowLocked', { state: f(`states.${flow.version.state}`) })}</Alert>
             <Card className="flex flex-col gap-3 p-4">
-              <h2 className="text-lg font-semibold break-words">{flow.version.title || s('untitled')}</h2>
+              <SectionTitle>{flow.version.title || s('untitled')}</SectionTitle>
               <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
             {sidePanels}
@@ -731,9 +738,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           {!translation && <MetricsCard number={state.number} locale={state.locale} period={period} metrics={metrics} />}
           {threads.length > 0 && (
             <section aria-labelledby="solution-sources" className="flex flex-col gap-2" data-testid="solution-sources">
-              <h2 id="solution-sources" className="text-lg font-semibold">
+              <SectionTitle id="solution-sources">
                 {s('fromTicket.sourceTitle')}
-              </h2>
+              </SectionTitle>
               <p className="text-sm text-secondary-foreground">{s('fromTicket.sourceHint')}</p>
               {threads.map((thread) => (
                 <Card key={thread.number} className="flex flex-col gap-3 p-4">
@@ -803,9 +810,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
 
         {!translation && (
           <section id="solution-signatures" aria-labelledby="solution-signatures-title" className="flex flex-col gap-3" data-testid="solution-signatures">
-            <h2 id="solution-signatures-title" className="text-lg font-semibold">
+            <SectionTitle id="solution-signatures-title">
               {s('signatures.title')}
-            </h2>
+            </SectionTitle>
             <p className="text-sm text-secondary-foreground">{s('signatures.hint')}</p>
             {signatureResult === 'bound' && <Alert tone="success">{s('signatures.bound')}</Alert>}
             {signatureResult === 'unbound' && <Alert tone="success">{s('signatures.unbound')}</Alert>}

@@ -5,6 +5,7 @@ import { cancelSchedule, closeFollowUp, scheduleArchive } from '@/modules/hdk/ap
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { setLogSinkForTests } from '@/lib/log';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
 import { approve, audit, copies, READY, draft, editPublished, member, publish, revisionOf, versionState } from './helpers/kb-flow';
@@ -334,4 +335,71 @@ test('the publisher of an urgent edit cannot cancel its follow-up review, a mana
   const manager = await member('agent_l2', 5, ['clients']);
   await expect(asActor(pools.app, manager.actor, (c) => c.query(cancel, [v2]))).resolves.toMatchObject({ rowCount: 1 });
   expect((await audit('kb.follow_up_closed')).map((r) => [r.actor_id, r.object_id, r.diff.cancelled])).toEqual([[manager.userId, d.articleId, true]]);
+});
+
+test('HDK1 Б1: archive cancels scheduled versions, publish_due does not bring the article back', async () => {
+  // Разбор hdk-improve, Б1 (решение 0513): статья в архиве не возвращается системой по дате запланированной версии.
+  const { d, publisher } = await published('Прежний текст');
+  const v2 = await editPublished(publisher, d, 'Плановый текст');
+  await approve(publisher, d, v2, { first: await member('agent_l1', 3) });
+  await publish(publisher, d, v2, { mode: 'schedule', scheduledAt: later(30).toISOString() });
+  const { archiveSolution } = await import('@/modules/hdk/api/publish');
+  await archiveSolution(staffCtx(publisher), { number: d.number });
+  expect(await versionState(v2)).toBe('approved');
+  expect((await pools.root.query(`select scheduled_at from hdk_article_versions where version_id = $1`, [v2])).rows[0].scheduled_at).toBeNull();
+  expect((await audit('kb.schedule_cancelled')).map((r) => r.diff)).toEqual([expect.objectContaining({ number: d.number, version: 2, reason: 'archived' })]);
+  expect(await publishDue(SYSTEM, later(31))).toEqual({ published: 0, stale: 0 });
+  expect((await pools.root.query(`select status from hdk_articles where article_id = $1`, [d.articleId])).rows[0].status).toBe('archived');
+  expect(await clientTitles()).toEqual([]);
+});
+
+test('HDK1 Б1: a scheduled version left on an archived article is not picked by publish_due', async () => {
+  // Строка, оставшаяся запланированной до этой правки: задача её пропускает, статья остаётся в архиве.
+  const { d, publisher } = await published('Прежний текст');
+  const v2 = await editPublished(publisher, d, 'Плановый текст');
+  await approve(publisher, d, v2, { first: await member('agent_l1', 3) });
+  await publish(publisher, d, v2, { mode: 'schedule', scheduledAt: later(30).toISOString() });
+  await pools.root.query(`update hdk_articles set status = 'archived', archived_on = now() where article_id = $1`, [d.articleId]);
+  await pools.root.query(`delete from hdk_published where article_id = $1`, [d.articleId]);
+  expect(await publishDue(SYSTEM, later(31))).toEqual({ published: 0, stale: 0 });
+  expect(await versionState(v2)).toBe('scheduled');
+  expect(await clientTitles()).toEqual([]);
+});
+
+test('HDK1 Б2: manual archive and return clear the archive date, archive_due does not archive again', async () => {
+  const { d, publisher } = await published('Прежний текст');
+  await scheduleArchive(staffCtx(publisher), { number: d.number, archiveAt: later(60).toISOString() });
+  const { archiveSolution } = await import('@/modules/hdk/api/publish');
+  await archiveSolution(staffCtx(publisher), { number: d.number });
+  expect((await pools.root.query(`select archive_at from hdk_articles where article_id = $1`, [d.articleId])).rows[0].archive_at).toBeNull();
+  // Дата, оставшаяся до правки: возврат из архива её снимает.
+  await pools.root.query(`update hdk_articles set archive_at = now() + interval '1 hour' where article_id = $1`, [d.articleId]);
+  const v2 = await editPublished(publisher, d, 'Вернули');
+  expect(await publish(publisher, d, v2)).toMatchObject({ status: 'published' });
+  const row = (await pools.root.query(`select status, archive_at, replaced_by_id from hdk_articles where article_id = $1`, [d.articleId])).rows[0];
+  expect(row).toEqual({ status: 'active', archive_at: null, replaced_by_id: null });
+  expect(await archiveDue({ type: 'system', job: 'kb.archive_due' }, later(61))).toEqual({ archived: 0 });
+  expect(await clientTitles()).toEqual(['Вернули']);
+});
+
+test('HDK1 К3: сбой публикации по дате пишется событием с кодом без текста, задача завершается ошибкой после пачки', async () => {
+  const { d, publisher } = await published('Прежний текст');
+  const v2 = await editPublished(publisher, d, 'Новый текст');
+  await approve(publisher, d, v2, { first: await member('agent_l1', 3) });
+  await publish(publisher, d, v2, { mode: 'schedule', scheduledAt: later(30).toISOString() });
+  const events: { level: string; event: string; fields: Record<string, unknown> }[] = [];
+  setLogSinkForTests((level, event, fields) => void events.push({ level, event, fields: (fields ?? {}) as Record<string, unknown> }));
+  // Сбой не из списка отказов базы (не 42501, 23xxx, 55P03): исключение в триггере копии с текстом.
+  await pools.root.query(`create or replace function public.hdk1_fail() returns trigger language plpgsql as $$ begin raise exception 'секретный текст'; end $$`);
+  await pools.root.query(`create trigger hdk1_fail before insert or update on hdk_published for each row execute function public.hdk1_fail()`);
+  try {
+    await expect(publishDue(SYSTEM, later(31))).rejects.toThrow(/не опубликовано 1 из 1/);
+  } finally {
+    await pools.root.query(`drop trigger hdk1_fail on hdk_published`);
+    await pools.root.query(`drop function public.hdk1_fail()`);
+    setLogSinkForTests(null);
+  }
+  expect(await versionState(v2)).toBe('scheduled');
+  expect(events.filter((e) => e.event === 'kb.publish_due_failed')).toEqual([{ level: 'error', event: 'kb.publish_due_failed', fields: { articleNumber: d.number, code: 'P0001' } }]);
+  expect(JSON.stringify(events)).not.toContain('секретный');
 });

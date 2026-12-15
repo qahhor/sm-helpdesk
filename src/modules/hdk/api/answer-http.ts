@@ -36,6 +36,8 @@ function params(request: Request): Record<string, string | string[]> {
 
 /** Статья в ответе браузеру: то, что нужно строке списка и адресу. Идентификатора и аудитории нет. */
 const card = ({ number, slug, title, summary, locale, type }: KbArticleHit) => ({ number, slug, title, summary, locale, type });
+// Источник ответа несёт признаки перевода копии (HDK1 Б6): пометка как на странице статьи. Только true, чтобы ответ не рос.
+const sourceCard = (hit: KbArticleHit) => ({ ...card(hit), ...(hit.isMachine ? { machine: true } : {}), ...(hit.isOutdated ? { outdated: true } : {}) });
 
 function asked(result: AskResult): Response {
   if (result.status === 'pending') return Response.json(result, { headers: NO_CACHE });
@@ -47,7 +49,7 @@ function viewed(view: AnswerView): Response {
   if (view.status === 'answered') {
     const numbers = new Map(view.sources.map((source) => [source.articleId, source.number]));
     return Response.json(
-      { status: 'answered', leadId: view.leadId, blocks: view.blocks.map((b) => ({ article: numbers.get(b.articleId) ?? null, block: b.block })), sources: view.sources.map(card) },
+      { status: 'answered', leadId: view.leadId, blocks: view.blocks.map((b) => ({ article: numbers.get(b.articleId) ?? null, block: b.block })), sources: view.sources.map(sourceCard) },
       { headers: NO_CACHE },
     );
   }

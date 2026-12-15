@@ -25,6 +25,7 @@ import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../actions';
 import { BlockDraftForm } from './BlockDraftForm';
 import { BlockReviewPanel } from './BlockReviewPanel';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
@@ -163,9 +164,9 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
           const start = draft?.doc ?? published?.doc ?? { version: 1 as const, blocks: [{ type: 'paragraph' as const, attrs: { id: `blk${locale}start01` } }] };
           return (
             <section key={locale} aria-labelledby={`block-${locale}`} className="flex flex-col gap-3" data-locale={locale}>
-              <h2 id={`block-${locale}`} className="text-lg font-semibold">
+              <SectionTitle id={`block-${locale}`}>
                 {s(`locales.${locale}`)}
-              </h2>
+              </SectionTitle>
               <p className="text-sm text-secondary-foreground">
                 {published ? r('version.published', { number: published.number, date: d.dateTime(published.modifiedOn) }) : r('version.notPublished')}
                 {draft && ` ${r('version.draft', { number: draft.number })}`}
@@ -216,9 +217,9 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
         })}
 
         <section aria-labelledby="block-usages" className="flex flex-col gap-2">
-          <h2 id="block-usages" className="text-lg font-semibold">
+          <SectionTitle id="block-usages">
             {r('usages.title')}
-          </h2>
+          </SectionTitle>
           {block.usageList.length === 0 ? (
             <p className="text-sm text-secondary-foreground">{r('usages.empty')}</p>
           ) : (

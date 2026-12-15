@@ -21,7 +21,9 @@ import { checkButtons, checkCompleteness, checkIcu, checkReform, checkTerms, che
 import { findForbiddenApis } from './forbidden-apis.mjs';
 import { findPlainSubmitButtons } from './submit-button.mjs';
 import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
-import { findUiRuleViolations } from './ui-rules.mjs';
+import { findUiRuleViolations, findWidgetTokenDrift } from './ui-rules.mjs';
+import { applyUiAllowed } from './ui-rules-allowed.mjs';
+import { brandFileDrift } from './brand-files.mjs';
 import { fontsOutOfDate } from '../fonts/build.mjs';
 import { widgetOutOfDate } from '../widget-build.mjs';
 
@@ -52,7 +54,11 @@ function readText(path) {
 /** @type {{ path: string; line: number; rule: string }[]} */
 const violations = [];
 // Точки перелома, которые действительно заданы в токенах: остальные префиксы не дают CSS (проверка интерфейса, U1).
-const breakpoints = definedBreakpoints(readFileSync(resolve(root, 'src/ui/tokens.css'), 'utf8'));
+const tokensCss = readFileSync(resolve(root, 'src/ui/tokens.css'), 'utf8');
+const breakpoints = definedBreakpoints(tokensCss);
+// Нарушения правил оформления: проходят через белый список старых нарушений (план HDK1, Д13).
+/** @type {{ path: string; line: number; rule: string }[]} */
+const uiViolations = [];
 // Сработавшие исключения проверки журнала аудита: остальные записи перечня устарели (план UX7, решение 1).
 /** @type {Set<string>} */
 const auditExemptUsed = new Set();
@@ -81,13 +87,16 @@ for (const path of listFiles()) {
     }
     // Кнопка отправки в рабочем месте сотрудника - только SubmitButton (аудит удобства 06.12.2026, Р-5).
     for (const v of findPlainSubmitButtons(path, text)) violations.push({ path, line: v.line, rule: v.rule });
-    // Кнопка отправки в рабочем месте сотрудника - только SubmitButton (аудит удобства 06.12.2026, Р-5).
-    for (const v of findPlainSubmitButtons(path, text)) violations.push({ path, line: v.line, rule: v.rule });
-    for (const v of findUiRuleViolations(path, text)) violations.push({ path, line: v.line, rule: v.rule });
+    for (const v of findUiRuleViolations(path, text)) uiViolations.push({ path, line: v.line, rule: v.rule });
+    // Тень и анимация загрузчика виджета совпадают с токенами (план HDK1, Д13).
+    for (const v of findWidgetTokenDrift(path, text, tokensCss)) uiViolations.push({ path, line: v.line, rule: v.rule });
     if (findMissingServerOnly(path, text)) violations.push({ path, line: 1, rule: 'server-only' });
     for (const spec of serverOnlyExceptionImports(path, text)) violations.push({ path, line: 1, rule: `server-only: файл из перечня исключений импортирует ${spec}` });
   }
 }
+
+const uiChecked = applyUiAllowed(uiViolations);
+for (const v of uiChecked.kept) violations.push(v);
 
 for (const v of importCycleViolations(cycleFiles, root)) violations.push(v);
 for (const v of modulePairViolations(moduleFiles, JSON.parse(readFileSync(resolve(root, PAIRS_FILE), 'utf8')))) violations.push(v);
@@ -111,11 +120,21 @@ const extraChecks = [
     run: () => staleAuditExemptTables(auditExemptUsed).map((key) => `${key}: исключение больше не нужно, снимите его в scripts/checks/audit-required.mjs`),
   },
   {
+    // белый список правил оформления только сокращается (план HDK1, Д13)
+    name: 'ui-rules',
+    run: () => uiChecked.stale,
+  },
+  {
+    // файлы Теза и логотипа в public/brand побайтно совпадают с docs/brand (план HDK1, Д13; CLAUDE.md)
+    name: 'brand-files',
+    run: () => brandFileDrift(resolve(root, 'public/brand'), resolve(root, 'docs/brand')),
+  },
+  {
     // контраст пар "текст, фон" в обеих темах
     name: 'contrast',
     run: () => {
       const pairs = JSON.parse(readFileSync(resolve(root, 'scripts/checks/contrast-pairs.json'), 'utf8'));
-      const failed = checkContrast(readFileSync(resolve(root, 'src/ui/tokens.css'), 'utf8'), pairs);
+      const failed = checkContrast(tokensCss, pairs);
       if (failed.length === 0) console.log('Контраст: все пары не ниже порога в обеих темах (текст 4,5:1, нетекстовые пары 3:1)');
       return failed.map((f) => `${f.pair}, тема ${f.theme}: ${f.ratio}:1, ниже порога пары (текст 4,5:1, нетекстовая 3:1)`);
     },

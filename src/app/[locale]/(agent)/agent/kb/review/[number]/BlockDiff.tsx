@@ -7,6 +7,7 @@ import { DocView, type DocViewLabels } from '@/ui/doc/DocView';
 import { InlineForm } from '../../_flow/InlineForm';
 import { addCommentAction } from '../actions';
 import { CommentThread } from './CommentThread';
+import { SectionTitle } from '@/ui/components/typography';
 
 // "БЫЛО" и "СТАЛО" страницы рецензии (веха K2, задача 7; ТЗ 18.9 строки 4562-4580, UX-W-14; решение 0214). Сравнение
 // по блокам верхнего уровня и их attrs.id (changedBlockIds этапа 1, модуль hdk); каждый блок рисует общий компонент
@@ -25,9 +26,9 @@ export async function BlockDiff({ data, names, userId, imagePath }: { data: Revi
   return (
     <div className="grid gap-4 laptop:grid-cols-2">
       <section aria-labelledby="review-was" className="flex min-w-0 flex-col gap-2" data-testid="review-was">
-        <h2 id="review-was" className="text-lg font-semibold">
+        <SectionTitle id="review-was">
           {data.base ? r('wasVersion', { number: data.base.versionNumber }) : r('was')}
-        </h2>
+        </SectionTitle>
         {data.base ? (
           <Card className="flex flex-col gap-2 p-4" lang={lang}>
             <p className="font-semibold break-words">{data.base.title}</p>
@@ -55,9 +56,9 @@ export async function BlockDiff({ data, names, userId, imagePath }: { data: Revi
       </section>
 
       <section aria-labelledby="review-now" className="flex min-w-0 flex-col gap-2" data-testid="review-now">
-        <h2 id="review-now" className="text-lg font-semibold">
+        <SectionTitle id="review-now">
           {r('now', { number: data.version.number })}
-        </h2>
+        </SectionTitle>
         <Card className="flex flex-col gap-3 p-4">
           <p className="font-semibold break-words" lang={lang}>
             {data.version.title || r('untitled')}

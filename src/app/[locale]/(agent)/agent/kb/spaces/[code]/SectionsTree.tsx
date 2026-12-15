@@ -7,12 +7,14 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { deleteSectionAction, moveSectionAction, saveSectionAction } from '../actions';
 import { type Names, sectionPaths, spaceName } from '../names';
 import { SectionEditPanel, SectionTreeProvider, type TreeOption } from './SectionEditPanel';
 import { SectionExportPanel } from './SectionExportPanel';
 import { parentsFor } from './section-tree';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Дерево разделов пространства (веха K0, задача 5; KB-33): не глубже трёх уровней, порядок вручную кнопками "Выше" и
 // "Ниже", перенос выбором родителя (перетаскивания нет, план K0). Глубину, пространство родителя и пустоту раздела при
@@ -89,9 +91,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
                 </form>
                 <form action={deleteSectionAction}>
                   {hidden(section.sectionId)}
-                  <SubmitButton variant="secondary" size="small" aria-label={k('sections.deleteOf', { name })}>
-                    {k('sections.delete')}
-                  </SubmitButton>
+                  <ConfirmSubmit size="small" label={k('sections.delete')} ariaLabel={k('sections.deleteOf', { name })} question={k('sections.deleteQuestion', { name })} confirm={k('sections.deleteConfirm')} cancel={k('sections.cancel')} />
                 </form>
               </div>
               <SectionEditPanel
@@ -113,9 +113,9 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
 
   return (
     <section aria-labelledby="space-sections" className="flex scroll-mt-header flex-col gap-3">
-      <h2 id="space-sections" className="text-lg font-semibold">
+      <SectionTitle id="space-sections">
         {k('sections.title')}
-      </h2>
+      </SectionTitle>
       {notice}
       <p className="text-sm text-secondary-foreground">{k('sections.intro')}</p>
       {/* Набор форм, а не навигация: группа с подписью (проверка K0, F11). */}

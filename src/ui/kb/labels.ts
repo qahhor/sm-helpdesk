@@ -18,6 +18,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
   const a = await getTranslations('kb.answer');
   const v = await getTranslations('kbReader.view');
   const f = await getTranslations('kbFeedback');
+  const r = await getTranslations('kbReader.article');
   return {
     title: t('title'),
     query: t('query'),
@@ -33,7 +34,9 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     empty: { title: t('empty.title'), text: t('empty.text') },
     ask: { title: t('ask.title'), button: t('ask.button'), note: t('ask.note') },
     thinking: { title: a('thinking.title'), hint: a('thinking.hint') },
-    clarify: { title: a('clarify.title'), hint: a('clarify.hint') },
+    // chosen с {title}: заголовок подставляет браузер.
+    clarify: { title: a('clarify.title'), hint: a('clarify.hint'), chosen: a.raw('clarify.chosen') as string, others: a('clarify.others') },
+    unavailable: { limited: a('unavailable.limited'), bot_check: a('unavailable.bot_check'), failed: a('unavailable.failed'), retry: a('unavailable.retry') },
     status: {
       answerReady: t('status.answerReady'),
       noAnswer: t('status.noAnswer'),
@@ -47,6 +50,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
       more: a('more'),
       source: a('source'),
       summary: a('summary'),
+      translation: { machine: r('machine'), outdated: r('outdated') },
       leads: Object.fromEntries(ANSWER_LEAD_IDS.map((id) => [id, a(`lead.${id}`)])) as Record<AnswerLeadId, string>,
       // Функция в браузер не передаётся: уходит шаблон подписи шага, номер подставляет страница.
       view: { warning: v('warning'), info: v('info'), step: v.raw('step') as string },

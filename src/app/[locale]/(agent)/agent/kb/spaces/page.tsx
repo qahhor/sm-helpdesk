@@ -19,6 +19,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createSpaceAction } from './actions';
 import { spaceName } from './names';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
@@ -91,9 +92,9 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
 
           {isAdmin && (
             <section aria-labelledby="space-create" className="flex flex-col gap-3">
-              <h2 id="space-create" className="text-lg font-semibold">
+              <SectionTitle id="space-create">
                 {k('create.title')}
-              </h2>
+              </SectionTitle>
               <p className="text-sm text-secondary-foreground">
                 {k('create.hint')} {k('reauthNote')}
               </p>

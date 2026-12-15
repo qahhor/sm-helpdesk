@@ -48,6 +48,8 @@ export const LINKS_PER_VERSION_MAX = 50;
 export const LINKS_PER_NIGHT_MAX = 500;
 /** Копий за ночной обход: копии без ссылок тоже просматриваются, но не бесконечно. */
 const VERSIONS_PER_NIGHT_MAX = 2000;
+/** Общий срок ночного обхода: меньше срока очереди kb.links (30 минут), необойдённое ждёт следующей ночи (HDK1 М8). */
+const NIGHT_DEADLINE_MS = 25 * 60_000;
 /** Неудач подряд до broken. */
 const FAILS_TO_BROKEN = 2;
 /** Нерабочих ссылок в списке. */
@@ -114,7 +116,7 @@ function withPrior(result: Omit<LinkResult, 'failCount'>, prior: LinkCheckRow | 
  * Проверка одной версии от имени системы: не больше max ссылок (по порядку появления). Версии нет или документ не
  * проходит схему: ничего не проверяется.
  */
-async function checkVersion(system: SystemActor, versionId: string, max: number, allowedDomains: readonly string[]): Promise<LinkJobResult> {
+async function checkVersion(system: SystemActor, versionId: string, max: number, allowedDomains: readonly string[], signal: AbortSignal = new AbortController().signal): Promise<LinkJobResult> {
   const loaded = await withActor(system, async (tx) => {
     const version = await versionForCheckTx(tx, versionId);
     if (!version) return null;
@@ -153,7 +155,7 @@ async function checkVersion(system: SystemActor, versionId: string, max: number,
       results.push({ ...base, state: 'skipped', httpStatus: null, locationHost: null, failCount: 0 });
       continue;
     }
-    const outcome = await probe.probe(url, { signal: new AbortController().signal });
+    const outcome = await probe.probe(url, { signal });
     const locationHost = outcome.locationHost !== null && outcome.locationHost.length > HOST_MAX ? null : outcome.locationHost;
     results.push(withPrior({ ...base, ...outcome, locationHost }, before));
   }
@@ -171,26 +173,38 @@ export async function runLinkJob(system: SystemActor, data: unknown): Promise<Li
  * Ночной обход kb.links: опубликованные копии действующих статей, дольше всего не обходившиеся первыми, пока не
  * исчерпан предел ссылок ночи (500). Копия, на которую предела не хватило, ждёт следующей ночи. Пройденная копия
  * (и без ссылок) получает отметку обхода, сбой одной копии пишется в журнал процесса и обход не останавливает
- * (решение 0244, B-I3 и B-I4).
+ * (решение 0244, B-I3 и B-I4). Предел ночи считает только внешние ссылки (их запрашивает проба), а общий срок обрывает
+ * обход до срока очереди (HDK1 М8, решение 0513).
  */
-export async function runNightlyLinks(system: SystemActor, now: Date = new Date(), opts: { maxLinks?: number; maxVersions?: number } = {}): Promise<LinkJobResult> {
+export async function runNightlyLinks(system: SystemActor, now: Date = new Date(), opts: { maxLinks?: number; maxVersions?: number; deadlineMs?: number } = {}): Promise<LinkJobResult> {
   const budget = Math.min(opts.maxLinks ?? LINKS_PER_NIGHT_MAX, LINKS_PER_NIGHT_MAX);
   const allowedDomains = await readAllowedDomains();
   const versions = await withActor(system, (tx) => nightlyVersionsTx(tx, Math.min(opts.maxVersions ?? VERSIONS_PER_NIGHT_MAX, VERSIONS_PER_NIGHT_MAX)));
   const total = { checked: 0, broken: 0, failed: 0 };
+  const deadlineMs = Math.max(0, opts.deadlineMs ?? NIGHT_DEADLINE_MS);
+  const deadline = Date.now() + deadlineMs;
+  // Срок обрывает и запрос пробы, начатый перед самым сроком.
+  const signal = AbortSignal.timeout(deadlineMs);
+  let probed = 0;
   for (const versionId of versions) {
-    const left = budget - total.checked;
+    if (Date.now() >= deadline) {
+      logEvent('warn', 'kb.links_deadline', { left: versions.length - versions.indexOf(versionId) });
+      break;
+    }
+    const left = budget - probed;
     if (left <= 0) break;
     try {
       // Копия, ссылки которой не помещаются в остаток предела, проверяется следующей ночью целиком.
       const count = await withActor(system, async (tx) => {
         const version = await versionForCheckTx(tx, versionId);
         const doc = version ? safeParseSolutionDoc(version.doc) : null;
-        return doc?.success ? Math.min(extractLinks(doc.data, { portalHosts: portalHosts() }).length, LINKS_PER_VERSION_MAX) : 0;
+        const links = doc?.success ? extractLinks(doc.data, { portalHosts: portalHosts() }).slice(0, LINKS_PER_VERSION_MAX) : [];
+        return { all: links.length, external: links.filter((link) => link.kind === 'external').length };
       });
-      if (count > left) break;
-      if (count > 0) {
-        const result = await checkVersion(system, versionId, LINKS_PER_VERSION_MAX, allowedDomains);
+      if (count.external > left) break;
+      probed += count.external;
+      if (count.all > 0) {
+        const result = await checkVersion(system, versionId, LINKS_PER_VERSION_MAX, allowedDomains, signal);
         total.checked += result.checked;
         total.broken += result.broken;
       }

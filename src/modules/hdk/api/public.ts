@@ -11,8 +11,8 @@ import { consumeRateLimit, problemResponse, readSetting } from '@/modules/hdc/ap
 import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
 import { articleLocationsTx, type DiscoveryPage, llmsCopiesTx, releaseLocationsTx, sectionLocationsTx, type SpaceScope } from '../core/discovery';
-import { articleIdsInSpacesTx, helpSiteByCodeTx, helpSiteOfSpaceCodeTx, helpSitesTx, type HelpSiteRow } from '../core/help-sites';
-import { indexHomes, type LlmsArticle, llmsFull, llmsIndex, siteSitemap } from '../discovery';
+import { helpSiteByCodeTx, helpSiteOfSpaceCodeTx, helpSitesTx, type HelpSiteRow } from '../core/help-sites';
+import { inBatches, indexHomes, type LlmsArticle, llmsFull, llmsIndex, siteSitemap } from '../discovery';
 import { markdownParts } from '../transfer/markdown';
 import { absoluteUrl, publicSitePath } from '../urls';
 import { addFeedbackTx } from '../core/feedback';
@@ -162,7 +162,10 @@ export async function publicLlmsFull(): Promise<string> {
   const links = new Map<Locale, Map<number, { title: string; href: string }>>();
   for (const locale of LOCALES) {
     const numbers = [...new Set(copies.filter((copy) => copy.locale === locale).flatMap((copy) => copy.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : []))))];
-    links.set(locale, numbers.length > 0 ? await publicArticleLinks({ numbers: numbers.slice(0, MAX_BLOCKS), locale }) : new Map());
+    // Пачками по пределу входа: статьи сверх первых MAX_BLOCKS не теряют адрес (Б5 решения 0513).
+    const found = new Map<number, { title: string; href: string }>();
+    for (const batch of inBatches(numbers, MAX_BLOCKS)) for (const [n, target] of await publicArticleLinks({ numbers: batch, locale })) found.set(n, target);
+    links.set(locale, found);
   }
   return llmsFull(copies.map((copy) => {
     const address = absoluteUrl(base, publicArticlePath(copy.locale, copy.number, copy.slug));
@@ -323,15 +326,13 @@ export async function publicPopularQueries(locale: Locale): Promise<string[]> {
 export async function publicPopular(input: { locale: Locale; site?: string }): Promise<ReaderPopularCard[]> {
   const parsed = popularInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const ids = await withActor(SYSTEM, (tx) => publicPopularIdsTx(tx));
-  return withActor(VISITOR, async (tx) => {
-    // Общая справка без статей отдельных справок, отдельная справка только со своими (EXT1-4d).
-    const sites = await helpSitesTx(tx);
-    const own = parsed.data.site ? sites.find((site) => site.code === parsed.data.site) : undefined;
-    if (parsed.data.site && !own) return [];
-    const inSites = await articleIdsInSpacesTx(tx, own ? [own.spaceId] : sites.map((site) => site.spaceId));
-    return publicPopularTx(tx, ids.filter((id) => (own ? inSites.has(id) : !inSites.has(id))), parsed.data.locale);
-  });
+  // Общая справка без статей отдельных справок, отдельная справка только со своими (EXT1-4d); отбор до предела 6.
+  const sites = await withActor(VISITOR, (tx) => helpSitesTx(tx));
+  const own = parsed.data.site ? sites.find((site) => site.code === parsed.data.site) : undefined;
+  if (parsed.data.site && !own) return [];
+  const scope = own ? { spaces: [own.spaceId], only: true } : { spaces: sites.map((site) => site.spaceId), only: false };
+  const ids = await withActor(SYSTEM, (tx) => publicPopularIdsTx(tx, scope));
+  return withActor(VISITOR, (tx) => publicPopularTx(tx, ids, parsed.data.locale));
 }
 
 /**
@@ -653,7 +654,7 @@ export async function publicReadAnswer(input: unknown): Promise<AnswerView> {
 }
 
 /** Задача kb.answer для вопроса посетителя: модель вызывается, блоки читаются от его имени. Только система. */
-export async function publicPrepareAnswer(system: SystemActor, answerId: string): Promise<void> {
+export async function publicPrepareAnswer(system: SystemActor, answerId: string, options: { cache?: boolean; except?: readonly string[] } = {}): Promise<void> {
   if (system?.type !== 'system') throw new HdkError('forbidden');
-  await prepareAnswer(system, VISITOR, z.uuid().parse(answerId));
+  await prepareAnswer(system, VISITOR, z.uuid().parse(answerId), options);
 }

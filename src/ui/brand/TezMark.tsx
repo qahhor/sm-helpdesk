@@ -65,20 +65,23 @@ function LayeredTez({ size, onDark }: { size: TezSize; onDark?: boolean }) {
  * motion: движение Теза (UX-B-03, токены --animate-tez-* слоя 3): thinking - единственный цикл, пока Тез готовит ответ,
  * Тез собран из слоёв и машет крыльями (план U2, шаг U2-1);
  * once - один взмах после "Помогло". Только с вариантом motion-safe: при настройке "меньше движения" Тез неподвижен.
+ * inCircle: Тез внутри круга, который сам даёт охранное поле (HDK1 Д12); собственный отступ снимается. Снимать его
+ * классом в className нельзя: тест hdk1-design следит.
  */
 const MOTION = { thinking: 'motion-safe:animate-tez-think', once: 'motion-safe:animate-tez-wave' } as const;
 
-export function TezMark({ size, onDark, pose, motion, className }: { size: TezSize; onDark?: boolean; pose?: TezPose; motion?: keyof typeof MOTION; className?: string }) {
+export function TezMark({ size, onDark, pose, motion, inCircle, className }: { size: TezSize; onDark?: boolean; pose?: TezPose; motion?: keyof typeof MOTION; inCircle?: boolean; className?: string }) {
   const motionClass = motion ? MOTION[motion] : undefined;
+  const field = inCircle ? undefined : SIZES[size];
   if (motion === 'thinking')
     return (
-      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>
+      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', field, motionClass, className)}>
         <LayeredTez size={size} {...(onDark === undefined ? {} : { onDark })} />
       </span>
     );
   if (pose)
     return (
-      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>
+      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', field, motionClass, className)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- см. ниже: next/image нарушает CSP */}
         <img src={`/brand/tez/${TEZ_POSES[pose]}`} width={size} height={size} alt="" aria-hidden />
       </span>
@@ -101,7 +104,7 @@ export function TezMark({ size, onDark, pose, motion, className }: { size: TezSi
     );
   };
   return (
-    <span data-tez={size > 40 ? 'main' : 'icon'} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>
+    <span data-tez={size > 40 ? 'main' : 'icon'} className={cn('inline-flex shrink-0', field, motionClass, className)}>
       {onDark === undefined ? (
         <>
           {image(false, 'dark:hidden')}

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
-import type { AnswerDeps } from '@/modules/hdk/api/answer';
+import { type AnswerDeps, offeredParts } from '@/modules/hdk/api/answer';
+import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { saveSolutionMeta } from '@/modules/hdk/api/editor';
 import { helpSiteChoices } from '@/modules/hdk/api/help-sites';
 import {
@@ -12,6 +13,7 @@ import {
   publicHome,
   publicLlmsArticles,
   publicPopular,
+  publicReadAnswer,
   publicSearchKb,
   publicSection,
   publicSiteCodes,
@@ -95,7 +97,7 @@ test('главная справки показывает только её пр�
   expect(await sectionOf(partnerSection.number)).toMatchObject({ code: 'partners', accent: 'teal' });
   expect(await sectionOf(helpSection.number)).toBeNull();
 
-  await pools.root.query(`insert into hdk_article_views (article_id, locale, viewed_on, views) values ($1, 'ru', current_date, 50), ($2, 'ru', current_date, 40)`, [partner.articleId, main.articleId]).catch(() => undefined);
+  await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', current_date - 1, 50), ($2, 'ru', 'public', current_date - 1, 40)`, [partner.articleId, main.articleId]);
   const mainPopular = (await publicPopular({ locale: 'ru' })).map((card) => card.number);
   const sitePopular = (await publicPopular({ locale: 'ru', site: 'partners' })).map((card) => card.number);
   expect(mainPopular).not.toContain(partner.number);
@@ -212,4 +214,56 @@ test('saveHelpSite: только управляющий открытого пр�
   // Сотрудник без свежего входа: отказ (как у остальных настроек пространства).
   const stale = { ...admin, freshAuthAt: new Date(0) };
   await expect(saveHelpSite(stale, { code: 'partners', site: { code: 'partners', accent: 'brand' } })).rejects.toMatchObject({ code: expect.stringMatching(/stale_session|forbidden/) });
+});
+
+test('HDK1 Б3: ответ отдельной справки не попадает в кеш общей справки, старая запись кеша её статьи не отдаётся', async () => {
+  // Решение 0347 п. 6 и разбор hdk-improve Б3 (решение 0513).
+  await partnersSite();
+  const jobs = new MemoryJobQueue();
+  setJobQueueForTests(jobs);
+  setBotCheckForTests({ enabled: true, verify: async () => 'passed' });
+  await pools.root.query(`delete from hdk_answer_cache`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
+  const partner = await partnerArticle('Подключение партнёра zqcache', 'Партнёр подключается в кабинете zqcache');
+  const main = await mainArticle('Подключение клиента zqcache', 'Клиент подключается в разделе Настройки zqcache');
+  const blocksOf = async (articleId: string) => ((await pools.root.query(`select doc from hdk_published where article_id = $1 and locale = 'ru'`, [articleId])).rows[0].doc.blocks as { attrs: { id: string } }[]).map((b) => b.attrs.id);
+  const deps = (a: Draft): AnswerDeps => ({ findParts: async (reader) => ({ parts: await offeredParts(reader, [{ articleId: a.articleId, locale: 'ru', part: 0, blockIds: await blocksOf(a.articleId) }]) }) });
+  const runJobs = async () => {
+    for (const job of jobs.sent.filter((j) => j.name === 'kb.answer')) await runAnswerJob({ type: 'system', job: 'kb.answer' }, job.data);
+    jobs.sent.length = 0;
+  };
+  const question = { question: 'Как подключить?', locale: 'ru' as const };
+  const inSite = await publicAskQuestion(question, { rateKey: 'kb-cache:a', botToken: 'ok' }, deps(partner), 'partners');
+  expect(inSite.status).toBe('pending');
+  await runJobs();
+  if (inSite.status === 'pending') expect((await publicReadAnswer({ answerId: inSite.answerId, pollToken: inSite.pollToken })).status).toBe('answered');
+  expect((await pools.root.query(`select count(*)::int as n from hdk_answer_cache`)).rows[0].n).toBe(0);
+
+  // Запись кеша, оставшаяся до правки, со статьёй справки: общая справка её не отдаёт и спрашивает модель заново.
+  const [row] = (await pools.root.query(`select lead_id, block_refs, article_ids from hdk_answers where answer_id = $1`, [inSite.status === 'pending' ? inSite.answerId : null])).rows;
+  const { answerCacheKey } = await import('@/modules/hdk/api/answer');
+  await pools.root.query(`insert into hdk_answer_cache (question_hash, locale, lead_id, block_refs, article_ids, expires_on) values ($1, 'ru', $2, $3::jsonb, $4::uuid[], now() + interval '1 day')`, [answerCacheKey(question.question, 'ru'), row.lead_id, JSON.stringify(row.block_refs), row.article_ids]);
+  const general = await publicAskQuestion(question, { rateKey: 'kb-cache:b', botToken: 'ok' }, deps(main));
+  expect(general.status).toBe('pending');
+  expect(jobs.sent.filter((j) => j.name === 'kb.answer')).toHaveLength(1);
+  await runJobs();
+  if (general.status !== 'pending') return;
+  const view = await publicReadAnswer({ answerId: general.answerId, pollToken: general.pollToken });
+  expect(JSON.stringify(view)).not.toContain(partner.articleId);
+  expect((await pools.root.query(`select from_cache from hdk_answers where answer_id = $1`, [general.answerId])).rows[0].from_cache).toBe(false);
+});
+
+test('HDK1 Б4: "Популярное" отдельной справки отбирает её статьи до предела 6, а не после', async () => {
+  // Разбор hdk-improve Б4 (решение 0513): 6 популярных статей общей справки не вытесняют статьи справки партнёров.
+  await partnersSite();
+  const partner = await partnerArticle('Подключение партнёра zqpop', 'Партнёр подключается zqpop');
+  const mains: Draft[] = [];
+  for (let i = 0; i < 6; i += 1) mains.push(await mainArticle(`Общая статья ${i} zqpop`, `Текст ${i} zqpop`));
+  const yesterday = `current_date - 1`;
+  for (const m of mains) await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', ${yesterday}, 50)`, [m.articleId]);
+  await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', ${yesterday}, 5)`, [partner.articleId]);
+  expect((await publicPopular({ locale: 'ru', site: 'partners' })).map((card) => card.number)).toEqual([partner.number]);
+  const general = (await publicPopular({ locale: 'ru' })).map((card) => card.number);
+  expect(general).toHaveLength(6);
+  expect(general).not.toContain(partner.number);
 });

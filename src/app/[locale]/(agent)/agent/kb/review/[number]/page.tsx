@@ -19,7 +19,9 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { FlowBar } from '../../_flow/FlowBar';
 import { ReviewNotes } from '../../_flow/ReviewNotes';
 import { decideReviewAction } from '../actions';
+import { DECISION_ERRORS } from '../decision-error';
 import { BlockDiff } from './BlockDiff';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.kb.review.title');
 
@@ -29,7 +31,7 @@ export const generateMetadata = localizedTitle('agent.kb.review.title');
 // и панель согласования. Чужому рецензенту кнопок решения нет, база всё равно проверяет.
 
 const DONE = new Set(['submitted', 'approved', 'returned', 'withdrawn', 'rejected', 'published', 'scheduled', 'commented', 'replied', 'resolved']);
-const ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'decision', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address']);
+const ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'decision', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address', ...DECISION_ERRORS]);
 const NUMBER = /^\d{1,12}$/;
 
 export default async function KbReviewPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ locale?: string; done?: string; error?: string }> }) {
@@ -85,7 +87,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
         {data.myReview ? (
           <Card data-testid="review-decision">
             <CardContent className="flex flex-col gap-3 pt-6">
-              <h2 className="text-lg font-semibold">{r('decide.title')}</h2>
+              <SectionTitle>{r('decide.title')}</SectionTitle>
               <p className="text-sm text-secondary-foreground">
                 {r('decide.step', { step: data.myReview.step })} {r('decide.hint')}
               </p>
@@ -108,7 +110,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
                 )}
                 {data.myReview.needsCustomerData && (
                   <label className="flex min-h-control-small items-center gap-2 text-sm">
-                    <input type="checkbox" name="customerDataChecked" className="size-4 accent-primary" />
+                    <input type="checkbox" name="customerDataChecked" required className="size-4 accent-primary" />
                     {r('decide.customerData')}
                   </label>
                 )}
@@ -116,10 +118,14 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
                   <SubmitButton name="decision" value="approve">
                     {r('decide.approve')}
                   </SubmitButton>
-                  <SubmitButton name="decision" value="return" variant="secondary">
+                  {/* Вернуть можно без отметки о данных клиентов: она нужна только для утверждения. */}
+                  <SubmitButton name="decision" value="return" variant="secondary" formNoValidate aria-describedby="review-return-hint">
                     {r('decide.return')}
                   </SubmitButton>
                 </div>
+                <p id="review-return-hint" className="text-sm text-secondary-foreground">
+                  {r('decide.returnHint')}
+                </p>
               </form>
             </CardContent>
           </Card>
@@ -128,9 +134,9 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
         )}
 
         <section aria-labelledby="review-steps" className="flex flex-col gap-2">
-          <h2 id="review-steps" className="text-lg font-semibold">
+          <SectionTitle id="review-steps">
             {r('steps.title')}
-          </h2>
+          </SectionTitle>
           {data.review.policy.finalRoles.length > 0 && (
             <p className="text-sm text-secondary-foreground">{r('steps.finalRoles', { roles: data.review.policy.finalRoles.map((role) => roles(role)).join(', ') })}</p>
           )}

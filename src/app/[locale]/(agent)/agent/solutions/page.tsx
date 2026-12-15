@@ -27,6 +27,7 @@ import { kbTabs } from '../kb/tabs';
 import { sectionPaths, spaceName } from '../kb/spaces/names';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { SectionTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -200,9 +201,9 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
         <div className="flex flex-col gap-6">
           <p className="text-sm text-secondary-foreground" data-testid="solutions-period">{s('periodNote', { period: mt(`periods.${period === null ? 'all' : String(period)}`) })}</p>
           <section aria-labelledby="solutions-mine" className="flex flex-col gap-3">
-            <h2 id="solutions-mine" className="text-lg font-semibold">
+            <SectionTitle id="solutions-mine">
               {s('mine.title')}
-            </h2>
+            </SectionTitle>
             <p className="text-sm text-secondary-foreground">{s('mine.intro')}</p>
             {/* Веха K2, задача 7: проверка, возвраты и публикация в "Моих задачах" базы знаний (решение 18 плана K2). */}
             <Link href="/agent/kb/tasks" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
@@ -218,9 +219,9 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
           </section>
 
           <section aria-labelledby="solutions-all" className="flex flex-col gap-3">
-            <h2 id="solutions-all" className="text-lg font-semibold">
+            <SectionTitle id="solutions-all">
               {s('all.title')}
-            </h2>
+            </SectionTitle>
             <form method="get" className="flex flex-wrap items-end gap-3" aria-label={s('filters.label')}>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="filter-period">{s('periodLabel')}</Label>

@@ -10,6 +10,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { savePolicyAction } from '../actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Правило согласования пространства (веха K2, задача 7; KB-43, ТЗ 18.5; решения 5 и 19 плана K2, решения 0210 и 0214):
 // число шагов, самопубликация, роли последнего шага (final_roles) и письма о согласовании (notify_email). Меняет
@@ -25,9 +26,9 @@ export async function PolicyForm({ detail, result, reauth }: { detail: SpaceDeta
   const shown = result && RESULTS.has(result) ? result : null;
   return (
     <section aria-labelledby="space-policy" className="flex scroll-mt-header flex-col gap-3" data-testid="space-policy">
-      <h2 id="space-policy" className="text-lg font-semibold">
+      <SectionTitle id="space-policy">
         {p('title')}
-      </h2>
+      </SectionTitle>
       <p className="max-w-prose text-sm text-secondary-foreground">{p('intro')}</p>
       {shown && (
         <FocusNotice key={randomUUID()} className="scroll-mt-header">

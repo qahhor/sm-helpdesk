@@ -90,7 +90,7 @@ async function createReviewedArticle(browser: Browser) {
 
   // Шаг 3: проверка качества Claude из панели "Замечания AI" рядом с редактором; модель ничего не меняет сама.
   const quality = author.getByTestId('quality-panel');
-  await quality.getByRole('button', { name: 'Проверить с Claude' }).click();
+  await quality.getByRole('button', { name: 'Проверить с Тезом' }).click();
   const findings = quality.locator('li[data-finding]');
   await expect(findings).toHaveCount(3, { timeout: 60_000 });
   await expect(findings.nth(0)).toContainText('AI, не проверено');

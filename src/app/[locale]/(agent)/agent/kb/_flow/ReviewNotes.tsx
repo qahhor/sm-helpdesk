@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import type { ReviewPageData } from '@/modules/hdk/api/review-page';
 import { Card, CardContent } from '@/ui/components/card';
 import { CommentThread } from '../review/[number]/CommentThread';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Панель "ЗАМЕЧАНИЯ РЕЦЕНЗЕНТА" (веха K2, задача 7; ТЗ 18.9 строки 4537-4559, UX-W-14; решение 0214): открытые замечания
 // сверху, у каждого абзац по номеру или "Абзац удалён", ответить и закрыть по одному. На странице рецензии показывает
@@ -34,10 +35,10 @@ export async function ReviewNotes({
   const open = comments.filter((c) => c.open).length;
   return (
     <section aria-labelledby="review-notes" className="flex flex-col gap-2" data-testid="review-notes">
-      <h2 id="review-notes" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+      <SectionTitle id="review-notes" className="flex flex-wrap items-baseline gap-2">
         {r('title')}
         <span className="text-sm font-normal text-secondary-foreground">{r('openCount', { count: open })}</span>
-      </h2>
+      </SectionTitle>
       <Card>
         <CardContent className="flex flex-col gap-3 pt-6">
           {comments.length === 0 ? (

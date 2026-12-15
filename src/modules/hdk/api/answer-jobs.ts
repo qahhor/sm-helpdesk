@@ -15,17 +15,19 @@ import { publicPrepareAnswer } from './public';
 // готовит api/public.ts: актор посетителя строится только там. Очередь без повторов: сбой задачи даёт "ответа нет"
 // при опросе по сроку.
 
-const jobData = z.strictObject({ answerId: z.uuid(), userId: z.uuid().optional(), orgId: z.uuid().optional() });
+// cache: вопрос из общей справки, ответ можно сохранить для следующих посетителей (Б3 решения 0513).
+// except: пространства отдельных справок для проверки сохранённого ответа в задаче (М5 решения 0513).
+const jobData = z.strictObject({ answerId: z.uuid(), userId: z.uuid().optional(), orgId: z.uuid().optional(), cache: z.literal(true).optional(), except: z.string().max(8000).transform((value) => value.split(',')).pipe(z.array(z.uuid()).max(200)).optional() });
 
 export async function runAnswerJob(system: SystemActor, data: unknown): Promise<void> {
   if (system?.type !== 'system') throw new HdkError('forbidden');
   const parsed = jobData.safeParse(data);
   if (!parsed.success) return;
-  const { answerId, userId, orgId } = parsed.data;
+  const { answerId, userId, orgId, cache, except } = parsed.data;
   const [row] = await withActor(system, (tx) => tx.select({ actorKind: kbAnswers.actorKind }).from(kbAnswers).where(eq(kbAnswers.answerId, answerId)).limit(1));
   if (!row) return;
   if (row.actorKind === 'public') {
-    await publicPrepareAnswer(system, answerId);
+    await publicPrepareAnswer(system, answerId, { cache: cache === true, ...(except ? { except } : {}) });
     return;
   }
   const role = userId && orgId ? await replyRole(userId, orgId) : null;

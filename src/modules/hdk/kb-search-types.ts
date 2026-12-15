@@ -56,6 +56,9 @@ export type KbArticleHit = {
   /** Версия Smartup копии (product_version) и пометка для клиента (план EXT1-4, KX-1, решение 0344). Выдача поиска. */
   productVersion?: string | null;
   versionFit?: 'yours' | 'newer' | null;
+  /** Признаки перевода копии (HDK1 Б6): источник ответа AI помечается, как страница статьи. */
+  isMachine?: boolean;
+  isOutdated?: boolean;
 };
 
 /**

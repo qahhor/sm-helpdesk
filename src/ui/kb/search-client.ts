@@ -31,6 +31,9 @@ export type KbCard = {
   /** Версия Smartup статьи и пометка для клиента (решение 0344); посетителю и в ответе AI: null. */
   productVersion?: string | null;
   versionFit?: 'yours' | 'newer' | null;
+  /** Копия источника ответа: машинный перевод или перевод отстаёт от оригинала (HDK1 Б6, FR-SOL-06, KB-63). */
+  machine?: boolean;
+  outdated?: boolean;
 };
 export type KbSuggestion = { number: number; slug: string; title: string };
 /** Блок статьи в ответе: номер статьи (null у фрагмента для AI, у него нет страницы) и сам блок документа. */
@@ -52,7 +55,7 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 
 function cardOf(value: unknown): KbCard | null {
   if (!isObject(value)) return null;
-  const { number, slug, title, summary, locale, type, section, updatedOn, productVersion, versionFit } = value;
+  const { number, slug, title, summary, locale, type, section, updatedOn, productVersion, versionFit, machine, outdated } = value;
   if (!isNumber(number) || !isString(slug) || !isString(title) || !isString(type) || !(LOCALES as readonly unknown[]).includes(locale)) return null;
   const date = isString(updatedOn) && !Number.isNaN(Date.parse(updatedOn)) ? updatedOn : null;
   const fit = versionFit === 'yours' || versionFit === 'newer' ? versionFit : null;
@@ -66,6 +69,8 @@ function cardOf(value: unknown): KbCard | null {
     section: isString(section) && section !== '' ? section : null,
     updatedOn: date,
     ...(fit ? { productVersion: isString(productVersion) ? productVersion : null, versionFit: fit } : {}),
+    ...(machine === true ? { machine: true } : {}),
+    ...(outdated === true ? { outdated: true } : {}),
   };
 }
 

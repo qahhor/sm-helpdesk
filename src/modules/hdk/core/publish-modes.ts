@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { writeAudit } from '@/modules/hdc/api';
@@ -144,13 +144,14 @@ function isDbRefusal(error: unknown): boolean {
 
 export type DueVersion = { versionId: string; articleNumber: number; locale: Locale };
 
-/** Запланированные версии, время которых наступило (читает система). */
+/** Запланированные версии не архивных статей, время которых наступило (читает система). */
 export async function dueVersionsTx(tx: Tx, now: Date, limit: number): Promise<DueVersion[]> {
   return tx
     .select({ versionId: kbArticleVersions.versionId, articleNumber: kbArticles.number, locale: kbArticleVersions.locale })
     .from(kbArticleVersions)
     .innerJoin(kbArticles, eq(kbArticles.articleId, kbArticleVersions.articleId))
-    .where(and(eq(kbArticleVersions.state, 'scheduled'), sql`${kbArticleVersions.scheduledAt} <= ${now.toISOString()}::timestamptz`))
+    // Статья в архиве по дате не возвращается (Б1, решение 0513): архив отменяет расписание, старые строки пропускаются.
+    .where(and(eq(kbArticleVersions.state, 'scheduled'), ne(kbArticles.status, 'archived'), sql`${kbArticleVersions.scheduledAt} <= ${now.toISOString()}::timestamptz`))
     .orderBy(kbArticleVersions.scheduledAt)
     .limit(limit);
 }
@@ -237,8 +238,8 @@ export async function dueArchivesTx(tx: Tx, now: Date, limit: number): Promise<n
 export async function archiveDueTx(tx: Tx, article: ArticleRow, now: Date): Promise<boolean> {
   const [row] = await tx.select({ archiveAt: kbArticles.archiveAt }).from(kbArticles).where(eq(kbArticles.articleId, article.articleId)).limit(1);
   if (!row?.archiveAt || row.archiveAt.getTime() > now.getTime() || article.status !== 'active') return false;
+  // Дату снимает сам archiveTx (решение 0513).
   await archiveTx(tx, article);
-  await tx.update(kbArticles).set({ archiveAt: null }).where(eq(kbArticles.articleId, article.articleId));
   await writeAudit(tx, { action: 'kb.archived_by_date', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, archiveAt: row.archiveAt.toISOString() } });
   return true;
 }

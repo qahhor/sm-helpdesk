@@ -1,10 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientActor, PublicActor, StaffActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
-import { askQuestion, readAnswer } from '@/modules/hdk/api/answer';
+import { askQuestion, DEFAULT_ANSWER_DEPS, readAnswer } from '@/modules/hdk/api/answer';
+import { handleKbAnswerRequest } from '@/modules/hdk/api/answer-http';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
-import { clientArticleLinks, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
+import { assistantSolution } from '@/modules/hdk/api/assistant';
+import { clientArticleLinks, clientAssistantArticle, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
+import { clientContextHelp, clientHelpSearch } from '@/modules/hdk/api/context-help';
+import { clientSolutionRefs } from '@/modules/hdk/api/refs';
+import { searchSolutions, suggestForClient, suggestForWidget } from '@/modules/hdk/api/suggest';
+import { handleEmbedSolution, handleWidgetSuggest } from '@/modules/hdk/api/widget';
+import { handleEmbedHelp, handleEmbedHelpArticle, handleEmbedHelpMedia } from '@/modules/hdk/api/widget-help';
+import { handleWidgetReleases } from '@/modules/hdk/api/widget-releases';
+import { KB_AUDIENCES } from '@/modules/hdk/pref';
+import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
 import { handleKbSearchRequest } from '@/modules/hdk/api/kb-search-http';
 import {
@@ -46,7 +56,7 @@ import { exportPrintHtml } from '@/modules/hdk/api/export-print-view';
 import { exportSource, readExportImage } from '@/modules/hdk/core/export-source';
 import { prepareTransferFile } from '@/modules/hdk/transfer/export-file';
 import { readTransferZip } from '@/modules/hdk/transfer/zip';
-import { clientReleasePreview, clientReleases } from '@/modules/hdk/api/release-reader';
+import { clientRelease, clientReleasePreview, clientReleases } from '@/modules/hdk/api/release-reader';
 import { HdkError } from '@/modules/hdk/error';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 
@@ -69,6 +79,8 @@ export type LeakReader = PublicActor | ClientActor | StaffActor;
  */
 export type LeakProbe = {
   releaseVersion: string;
+  /** Идентификатор закрытой статьи: для путей, которые принимают статьи по идентификатору (clientSolutionRefs). */
+  articleId: string;
   articleNumber: number;
   articleSlug: string;
   /** Раздел закрытой статьи, если он есть. */
@@ -209,6 +221,52 @@ async function exportFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, t
   return [...readTransferZip(bytes).entries()].map(([name, data]) => `${name}\n${Buffer.from(data).toString('utf8')}`).join('\n');
 }
 
+/**
+ * Сервер Smartup клиента теста для токена виджета (HDK1 К1). Тест ставит его до проверки: виджет и встраивание читают
+ * актора только из токена в заголовке Authorization (withEmbedRequest), сервер в токене обязателен.
+ */
+let embedServerId: string | null = null;
+export function setLeakEmbedServer(serverId: string | null): void {
+  embedServerId = serverId;
+}
+
+/** Запрос виджета от клиента теста: токен виджета на его пользователя, организацию и сервер; тело JSON для POST. */
+async function embedRequest(actor: LeakReader, path: string, body?: unknown): Promise<Request> {
+  if (actor.type !== 'client') throw new Error('путь виджета вызван не от клиента');
+  if (!embedServerId) throw new Error('сервер виджета не задан: setLeakEmbedServer');
+  const hub = process.env.HUB_URL as string;
+  const token = await signEmbedToken(
+    { userId: actor.userId, orgId: actor.orgId, serverId: embedServerId, platform: 'web' },
+    { secret: process.env.EMBED_TOKEN_SECRET as string, issuer: hub },
+  );
+  return new Request(`${hub}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { authorization: `Bearer ${token}`, ...(body !== undefined && { 'content-type': 'application/json', origin: hub }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/**
+ * Ответ AI в виджете (POST и GET /api/kb/answer?zone=widget): вопрос фразой пробы с токеном виджета, задача ответа
+ * напрямую, затем опрос. Отдано клиенту всё: итог вопроса и состояние ответа.
+ */
+async function widgetAnswerFlow(actor: LeakReader, locale: Locale, probe: LeakProbe): Promise<string> {
+  const deps = { ...DEFAULT_ANSWER_DEPS, currentClient: () => Promise.reject(new Error('зона widget прочитала сессию')) };
+  return answer(async () => {
+    const asked = await handleKbAnswerRequest(await embedRequest(actor, '/api/kb/answer?zone=widget', { question: `Как найти ${probe.phrase}`, locale }), deps);
+    const askedText = await leakResponseText(asked.clone());
+    const result = asked.ok ? ((await asked.json()) as { status: string; answerId?: string; pollToken?: string }) : null;
+    if (result?.status !== 'pending' || !result.answerId || !result.pollToken) return askedText;
+    const client = actor as ClientActor;
+    await runAnswerJob({ type: 'system', job: 'kb.answer' }, { answerId: result.answerId, userId: client.userId, orgId: client.orgId });
+    const query = new URLSearchParams({ zone: 'widget', answerId: result.answerId, pollToken: result.pollToken });
+    return `${askedText}\n${await leakResponseText(await handleKbAnswerRequest(await embedRequest(actor, `/api/kb/answer?${query}`), deps))}`;
+  });
+}
+
+/** Сессия формы подсказки: своя на каждый вызов, чтобы исход и показанные статьи одного вызова не влияли на другой. */
+const suggestSession = () => randomUUID();
+
 export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicDiscoveryPages', zone: 'public', fetch: () => answer(publicDiscoveryPages) },
   { name: 'publicSectionLocations', zone: 'public', fetch: () => answer(publicSectionLocations) },
@@ -293,6 +351,48 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicSearchForPage справка', zone: 'public', fetch: (_actor, locale, probe) => searchPage(locale, probe, LEAK_SITE) },
   { name: 'publicSuggestTitles справка', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale, site: LEAK_SITE })) },
   { name: 'publicPopular справка', zone: 'public', fetch: (_actor, locale) => answer(() => publicPopular({ locale, site: LEAK_SITE })) },
+  // --- HDK1 К1: справка по месту, подсказка, помощник, "Что нового" и виджет. Читатель клиент (зона help). Обработчики
+  // виджета и встраивания получают актора только из токена виджета (embedRequest); пути, которые ищут, ищут фразой пробы. ---
+  { name: 'clientContextHelp', zone: 'help', fetch: (actor, locale) => answer(() => clientContextHelp(help(actor), { locale })) },
+  { name: 'clientHelpSearch', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSearch(help(actor), { locale, q: probe.phrase })) },
+  { name: 'suggestForClient', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestForClient(help(actor), { text: `Памятка ${probe.phrase}`, sessionId: suggestSession(), locale })) },
+  { name: 'suggestForWidget', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestForWidget(help(actor), { text: `Памятка ${probe.phrase}`, sessionId: suggestSession(), locale })) },
+  // Поиск подсказки со всеми аудиториями в запросе: внутреннюю статью клиенту не отдаёт политика RLS, а не вызывающий.
+  { name: 'searchSolutions', zone: 'help', fetch: (actor, locale, probe) => answer(() => searchSolutions(actor as ClientActor, { text: `Памятка ${probe.phrase}`, signature: null, moduleId: null, locale, audiences: KB_AUDIENCES })) },
+  { name: 'clientAssistantArticle', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientAssistantArticle(help(actor), { number: probe.articleNumber, locale })) },
+  { name: 'assistantSolution', zone: 'help', fetch: (actor, locale, probe) => answer(() => assistantSolution(actor as ClientActor, { number: probe.articleNumber, locale })) },
+  { name: 'clientSolutionRefs', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientSolutionRefs(actor as ClientActor, { articleIds: [probe.articleId], locale })) },
+  { name: 'clientRelease', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientRelease(help(actor), { locale, version: probe.releaseVersion })) },
+  { name: 'handleEmbedHelp', zone: 'help', fetch: (actor, locale) => answer(async () => handleEmbedHelp(await embedRequest(actor, `/api/embed/help?locale=${locale}`))) },
+  { name: 'handleEmbedHelp поиск', zone: 'help', fetch: (actor, locale, probe) => answer(async () => handleEmbedHelp(await embedRequest(actor, `/api/embed/help?${new URLSearchParams({ locale, q: probe.phrase })}`))) },
+  {
+    name: 'handleEmbedHelpArticle',
+    zone: 'help',
+    fetch: (actor, locale, probe) => answer(async () => handleEmbedHelpArticle(await embedRequest(actor, `/api/embed/help/${probe.articleNumber}?locale=${locale}`), String(probe.articleNumber))),
+  },
+  {
+    name: 'handleEmbedHelpMedia',
+    zone: 'help',
+    fetch: (actor, _locale, probe) =>
+      answer(async () => handleEmbedHelpMedia(await embedRequest(actor, `/api/embed/help/${probe.articleNumber}/media/${probe.fileId ?? ''}`), String(probe.articleNumber), probe.fileId ?? '')),
+  },
+  {
+    name: 'handleEmbedSolution',
+    zone: 'help',
+    fetch: (actor, locale, probe) => answer(async () => handleEmbedSolution(await embedRequest(actor, `/api/embed/solutions/${articleRefOf(probe)}?locale=${locale}`), articleRefOf(probe))),
+  },
+  {
+    name: 'handleWidgetSuggest',
+    zone: 'help',
+    fetch: (actor, locale, probe) => answer(async () => handleWidgetSuggest(await embedRequest(actor, '/api/suggest', { text: `Памятка ${probe.phrase}`, sessionId: suggestSession(), locale }))),
+  },
+  { name: 'handleWidgetReleases', zone: 'help', fetch: (actor, locale) => answer(async () => handleWidgetReleases(await embedRequest(actor, `/api/embed/whats-new?locale=${locale}`))) },
+  {
+    name: 'handleWidgetReleases open',
+    zone: 'help',
+    fetch: (actor, locale, probe) => answer(async () => handleWidgetReleases(await embedRequest(actor, '/api/embed/whats-new', { action: 'open', version: probe.releaseVersion, locale }))),
+  },
+  { name: 'handleKbAnswerRequest zone=widget', zone: 'help', fetch: (actor, locale, probe) => widgetAnswerFlow(actor, locale, probe) },
 ];
 
 /** Адрес отдельной справки в пробах утечки (EXT1-4d) и строки реестра, которым она нужна на время вызова. */

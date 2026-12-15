@@ -3,7 +3,7 @@ import { NOINDEX_HEADER, publicIndexingOf } from '@/security/indexing';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { DiscoveryPage } from './core/discovery';
 import { xmlText } from './feed';
-import { absoluteUrl, publicHomePath, publicReleasesPath } from './urls';
+import { absoluteUrl, publicHomePath, publicLlmsFullPath, publicReleasesPath } from './urls';
 
 export const sitemapPath = (locale: Locale) => '/sitemap-' + locale + '.xml';
 
@@ -59,7 +59,7 @@ const llmsText = (value: string) => value.replace(/\s+/g, ' ').trim().replace(/[
 export function llmsIndex(base: string, input: { sections: DiscoveryPage[]; articles: LlmsArticle[] }, site?: { title: string; homePath: (locale: Locale) => string }) {
   // Отдельная справка (EXT1-4d, решение 0347): своё название и главная, без указателя на llms-full.txt общей справки.
   const title = site ? llmsText(site.title) : 'Smartup Help';
-  const lines = site ? ['# ' + title] : ['# Smartup Help', '', '> ' + LLMS_FULL_NOTE + absoluteUrl(base, '/llms-full.txt')];
+  const lines = site ? ['# ' + title] : ['# Smartup Help', '', '> ' + LLMS_FULL_NOTE + absoluteUrl(base, publicLlmsFullPath())];
   for (const locale of LOCALES) {
     lines.push('', '## ' + locale.toUpperCase(), '', '- [' + title + ' (' + locale + ')](' + absoluteUrl(base, (site?.homePath ?? publicHomePath)(locale)) + ')');
     for (const section of input.sections.filter(section => section.locale === locale))
@@ -108,3 +108,10 @@ export function languageSitemap(base: string, pages: DiscoveryPage[], locale: Lo
 
 // Keep ample room for three alternate URLs per entry under the sitemap byte limit.
 export const SITEMAP_SIZE = 5000;
+
+/** Список пачками по size (ссылки llms-full.txt по пределу входа publicArticleLinks, Б5 решения 0513). */
+export function inBatches<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let ix = 0; ix < items.length; ix += size) out.push(items.slice(ix, ix + size));
+  return out;
+}

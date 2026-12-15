@@ -1,7 +1,7 @@
 'use client';
 
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason } from '@/modules/hdk/api/constants';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -98,6 +98,11 @@ export function FeedbackForm({
   const id = useId();
   const announce = useAnnounce();
   const [step, setStep] = useState<'ask' | 'reason' | 'good' | 'bad' | 'already'>('ask');
+  // После "Нет" кнопка исчезает: фокус на группу причин, а не в начало страницы (HDK1 У10, WCAG 2.4.3).
+  const reasons = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (step === 'reason') reasons.current?.focus();
+  }, [step]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'limited' | 'failed' | null>(null);
   const [reason, setReason] = useState<FeedbackReason | null>(null);
@@ -158,7 +163,7 @@ export function FeedbackForm({
           }}
         >
           {/* Причины кнопками-метками: внутри обычные переключатели, выбранная метка на подложке выбора с контуром. */}
-          <fieldset className="flex flex-wrap gap-2">
+          <fieldset ref={reasons} tabIndex={-1} className="flex flex-wrap gap-2 outline-none">
             <legend className="mb-2 text-sm font-semibold text-foreground">{labels.reasonLegend}</legend>
             {FEEDBACK_REASONS.map((value) => (
               <label

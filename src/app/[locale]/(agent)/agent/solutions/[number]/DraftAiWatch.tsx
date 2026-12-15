@@ -2,40 +2,56 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Alert } from '@/ui/components/alert';
+import { Alert, type AlertTone } from '@/ui/components/alert';
 import { draftAiStatusAction } from './actions/draft-ai';
 
-// "Claude готовит черновик" (веха K5, задача 11; решение 0244, U-M13). Писать можно сразу, поэтому страница не
+// "Тез готовит черновик" (веха K5, задача 11; решение 0244, U-M13). Писать можно сразу, поэтому страница не
 // обновляется раз в 3 секунды: обновление пересоздавало редактор под курсором автора. Панель опрашивает состояние задачи
 // раз в 3 секунды, не дольше 3 минут, и обновляет страницу один раз, когда модель записала текст в черновик. Задача
-// кончилась иначе (автор уже пишет, предел, сбой): фраза ожидания уходит, итог покажет следующее открытие страницы.
+// кончилась иначе (автор уже пишет, предел, сбой): фраза ожидания сменяется итогом. Опрос истёк: фраза "дольше
+// обычного" (HDK1 У6, решение 0513).
 
 const EVERY_MS = 3000;
 const LIMIT_MS = 180_000;
 
 type Status = Parameters<typeof afterDraftStatus>[0];
+type Outcome = 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped';
+export type DraftAiTexts = { status: Record<Outcome, string>; overdue: string };
 
-/** Что делать по состоянию задачи: ждать, обновить страницу (текст модели в черновике) или убрать фразу ожидания. */
-export function afterDraftStatus(status: 'pending' | 'ready' | 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped' | null): 'wait' | 'refresh' | 'hide' {
+/** Что делать по состоянию задачи: ждать, обновить страницу (текст модели в черновике) или показать итог. */
+export function afterDraftStatus(status: 'pending' | 'ready' | 'not_confident' | Outcome | null): 'wait' | 'refresh' | 'show' {
   if (status === null || status === 'pending') return 'wait';
-  return status === 'ready' || status === 'not_confident' ? 'refresh' : 'hide';
+  return status === 'ready' || status === 'not_confident' ? 'refresh' : 'show';
 }
 
-export function DraftAiWatch({ number, locale, text }: { number: number; locale: string; text: string }) {
+/** Итог задачи текстом: сбой и предел выделены, остальное справкой. */
+export function draftAiNotice(outcome: Outcome | 'overdue', texts: DraftAiTexts): { tone: AlertTone; text: string } {
+  if (outcome === 'overdue') return { tone: 'info', text: texts.overdue };
+  return { tone: outcome === 'failed' || outcome === 'limited' ? 'danger' : 'info', text: texts.status[outcome] };
+}
+
+export function DraftAiWatch({ number, locale, text, texts }: { number: number; locale: string; text: string; texts: DraftAiTexts }) {
   const router = useRouter();
-  const [shown, setShown] = useState(true);
+  const [outcome, setOutcome] = useState<Outcome | 'overdue' | null>(null);
   useEffect(() => {
     const started = Date.now();
     const timer = window.setInterval(async () => {
-      if (Date.now() - started > LIMIT_MS) return window.clearInterval(timer);
+      if (Date.now() - started > LIMIT_MS) {
+        window.clearInterval(timer);
+        setOutcome('overdue');
+        return;
+      }
       const response = await draftAiStatusAction({ number, locale }).catch(() => null);
-      const next = response?.ok ? afterDraftStatus(response.status as Status) : 'wait';
+      const status = response?.ok ? (response.status as Status) : null;
+      const next = afterDraftStatus(status);
       if (next === 'wait') return;
       window.clearInterval(timer);
       if (next === 'refresh') router.refresh();
-      else setShown(false);
+      else setOutcome(status as Outcome);
     }, EVERY_MS);
     return () => window.clearInterval(timer);
   }, [number, locale, router]);
-  return shown ? <Alert tone="info">{text}</Alert> : null;
+  if (outcome === null) return <Alert tone="info">{text}</Alert>;
+  const notice = draftAiNotice(outcome, texts);
+  return <Alert tone={notice.tone}>{notice.text}</Alert>;
 }

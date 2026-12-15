@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { listRegulations, type RegulationBinding } from '@/modules/hdk/api/regulations';
-import { listActiveModules, listPlaybooks, PLAYBOOK_KEEPERS } from '@/modules/hdr/api';
+import { canKeepPlaybooks, listActiveModules, listPlaybooks } from '@/modules/hdr/api';
 import { TICKET_TYPES } from '@/modules/hdt/api';
 import { namesOf, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -36,7 +36,9 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
   const { done, error } = await searchParams;
   const [list, modules, regulations] = await Promise.all([listPlaybooks(staff), listActiveModules(staff.actor, await getLocale()), listRegulations(staff)]);
   const owners = await namesOf(staff.actor, list.map((p) => p.ownerId));
-  const canBind = (PLAYBOOK_KEEPERS as readonly string[]).includes(staff.actor.staffRole);
+  // Форма привязки видна тем, кто ведёт памятки, в том числе руководителю линии (решение 0542); саму привязку
+  // проверяет уровень 4 в пространстве регламента.
+  const canBind = canKeepPlaybooks({ staffRole: staff.actor.staffRole, isLead: staff.isLead });
   const moduleName = (id: string | null) => (id ? (modules.find((m) => m.moduleId === id)?.name ?? '') : t('playbooks.anyModule'));
   const byPlaybook = new Map(regulations.flatMap((r) => (r.sourcePlaybookId ? [[r.sourcePlaybookId, r] as const] : [])));
   const errorCode = ERRORS.find((code) => code === error);

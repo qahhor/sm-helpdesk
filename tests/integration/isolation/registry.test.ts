@@ -120,7 +120,7 @@ test('клиент видит в каждой таблице ровно то, ч
             : rule.client === 'release-audience' ? releaseColumn(name) + ' as id'
             : rule.client === 'published-tag'
               ? 'tag_id'
-              : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'published-link': 'article_id', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
+              : { none: '1', all: '1', 'own-category': 'category', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'published-link': 'article_id', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
       const selected = name === 'hdk_exports' ? 'requested_by as user_id' : column;
       const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${selected} from ${name}`)));
       seen += rows.length;
@@ -128,6 +128,12 @@ test('клиент видит в каждой таблице ровно то, ч
       if (rule.client === 'release-audience') expect(rows.map((r) => r.id).sort(), label).toEqual(await expectedReleaseRows(name, ['clients','public']));
       if (rule.client === 'none') expect(rows, label).toEqual([]);
       if (rule.client === 'all') expect(rows.length, label).toBeGreaterThan(0);
+      if (rule.client === 'own-category') {
+        const own = (await pools.root.query(`select category from hdu_organizations where org_id = $1`, [actor.orgId])).rows[0]?.category as string | null;
+        expect(own, label).not.toBeNull();
+        expect(rows.length, label).toBeGreaterThan(0);
+        expect(rows.filter((row) => row.category !== own), label).toEqual([]);
+      }
       if (rule.client === 'own-org') expect(rows.filter((row) => row.org_id !== f.orgA.orgId), label).toEqual([]);
       if (rule.client === 'org-people') expect(rows.filter((row) => !people.has(row.user_id as string)), label).toEqual([]);
       if (rule.client === 'own-user') expect(rows.filter((row) => row.user_id !== actor.userId), label).toEqual([]);

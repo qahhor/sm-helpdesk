@@ -58,8 +58,17 @@ test('сроки категории меняет только администр
       asActor(pools.app, actor, (c) => c.query(`insert into hdr_sla_category_policies (category, priority, first_response_minutes, resolution_minutes) values ('C', 'p1', 1, 1)`)),
     ).rejects.toThrow(/row-level security/);
   }
-  // Клиент видит справочник, как общие сроки: в нём нет данных клиентов.
-  expect((await asActor(pools.app, f.aUser.actor, (c) => c.query(`select * from hdr_sla_category_policies`))).rowCount).toBe(2);
+  // Сроки категории - коммерческие условия: клиент видит только сроки категории своей организации, сотрудник и
+  // система все (план HDR1, Б4, миграция 0515).
+  await pools.root.query(`update hdu_organizations set category = 'B' where org_id = $1`, [f.orgA.orgId]);
+  await pools.root.query(`update hdu_organizations set category = 'A' where org_id = $1`, [f.orgB.orgId]);
+  const categoriesOf = async (actor: Parameters<typeof asActor>[1]) =>
+    (await asActor(pools.app, actor, (c) => c.query(`select category from hdr_sla_category_policies order by priority`))).rows.map((r) => r.category as string);
+  expect(await categoriesOf(f.aUser.actor)).toEqual(['B', 'B']);
+  expect(await categoriesOf(f.bUser.actor)).toEqual([]);
+  await pools.root.query(`update hdu_organizations set category = null where org_id = $1`, [f.orgB.orgId]);
+  expect(await categoriesOf(f.bUser.actor)).toEqual([]);
+  for (const actor of [f.l1.actor, f.care.actor, SYSTEM]) expect(await categoriesOf(actor)).toEqual(['B', 'B']);
   const audit = await pools.root.query(`select object_id, diff from hdc_audit_log where action = 'sla.category_policy_changed' and actor_id = $1 order by object_id`, [f.adminStaff.userId]);
   expect(audit.rows.map((r) => r.object_id)).toEqual(['B:p1', 'B:p4']);
   await reset();

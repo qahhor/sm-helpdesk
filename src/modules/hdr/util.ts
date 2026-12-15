@@ -10,6 +10,18 @@ export function playbookItems(body: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+/** Роли, которые ведут памятки первой линии (FR-LINE-10, 10.5). */
+export const PLAYBOOK_KEEPERS = ['agent_l2', 'care', 'admin'] as const;
+
+/**
+ * Ведёт ли сотрудник памятки первой линии: вторая линия, Customer Care, администратор и руководитель линии (ТЗ, роль
+ * "Руководитель линии"; план HDR1, Б3, решение 0542). С вехи K4 памятки стали регламентами базы знаний: привязку
+ * регламента всё равно проверяет уровень 4 в пространстве статьи (решение 0237).
+ */
+export function canKeepPlaybooks(staff: { staffRole: string; isLead: boolean }): boolean {
+  return staff.isLead || (PLAYBOOK_KEEPERS as readonly string[]).includes(staff.staffRole);
+}
+
 /** Код шаблона после "/": латинские буквы, цифры и дефис, с буквы или цифры, до 40 знаков (FR-AG-06). */
 export const SHORTCUT_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 

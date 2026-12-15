@@ -4,14 +4,16 @@ import { type Actor, type StaffActor, type SystemActor, withActor } from '@/db/w
 import { writeAudit } from '@/modules/hdc/api';
 import { HdrError } from '../error';
 import { type PlaybookTicketType, playbooks } from '../schema';
-import { playbookItems } from '../util';
+import { PLAYBOOK_KEEPERS, playbookItems } from '../util';
 
 // Модуль hdr, слой core: памятки первой линии (FR-LINE-10, 10.5; план M3, задача 9). Читают сотрудники,
 // ведут вторая линия, care и admin: права держит политика RLS, код проверяет роль раньше, чтобы ответить кодом.
+// Таблица этапа 1: с вехи K4 памятки перенесены в регламенты базы знаний (решение 0237), пишет её только
+// hub seed:pilot. Руководитель линии ведёт регламенты через базу знаний, а не эту таблицу (решение 0542).
 
 export type Playbook = { playbookId: string; moduleId: string | null; type: PlaybookTicketType; body: string; items: string[]; ownerId: string; updatedOn: Date };
 
-export const PLAYBOOK_KEEPERS = ['agent_l2', 'care', 'admin'] as const;
+export { PLAYBOOK_KEEPERS };
 
 const view = (row: typeof playbooks.$inferSelect): Playbook => ({
   playbookId: row.playbookId,

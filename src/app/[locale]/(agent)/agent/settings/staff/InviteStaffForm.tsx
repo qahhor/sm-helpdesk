@@ -5,6 +5,7 @@ import { Label } from '@/ui/components/label';
 import { inviteStaffAction } from './actions';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export type InviteStaffLabels = { email: string; name: string; role: string; isLead: string; send: string; roles: Record<string, string> };
 
@@ -25,7 +26,7 @@ export function InviteStaffForm({ labels }: { labels: InviteStaffLabels }) {
         </Select>
       </div>
       <label className="inline-flex min-h-control items-center gap-3">
-        <input type="checkbox" name="isLead" className="size-5 shrink-0 accent-primary" />
+        <Checkbox name="isLead" />
         {labels.isLead}
       </label>
       <SubmitButton className="self-start">

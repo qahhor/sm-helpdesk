@@ -11,6 +11,7 @@ import { Select } from '@/ui/components/select';
 import { setContractEndAction, setOrgAiAction, setOrgChatAction, setOrgSmartupAction, setPilotAction, updateOrgSettingsAction } from './actions';
 import { EmailDomains } from './EmailDomains';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Вкладка "Настройки" карточки организации (FR-ADM-02; решение 0306): категория клиента, AI-обработка с согласием
 // (план M9, решение 10), рядом чат с поддержкой (решение 0304), пилот (план M9, решение 11), договор и срок хранения
@@ -194,7 +195,7 @@ async function OrgSmartup({ staff, org, hidden }: { staff: StaffContext; org: Or
               <div className="grid gap-2 tablet:grid-cols-2">
                 {modules.map((m) => (
                   <label key={m.moduleId} className="flex min-h-11 items-center gap-2 text-sm">
-                    <input type="checkbox" name="moduleIds" value={m.moduleId} defaultChecked={chosen.has(m.moduleId)} className="size-5 shrink-0 accent-primary" />
+                    <Checkbox name="moduleIds" value={m.moduleId} defaultChecked={chosen.has(m.moduleId)} />
                     {m.name}
                   </label>
                 ))}

@@ -25,6 +25,7 @@ import { firstParam } from '@/lib/search-params';
 import { Select } from '@/ui/components/select';
 import { Input } from '@/ui/components/input';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground laptop:h-row laptop:text-sm laptop:font-semibold laptop:whitespace-nowrap';
 const recordRow = 'grid min-w-0 gap-2 border-b border-border p-4 last:border-b-0 laptop:table-row laptop:h-row';
@@ -238,7 +239,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   </Select>
                 </div>
                 <label className="inline-flex min-h-control items-center gap-3">
-                  <input type="checkbox" name="isLead" defaultChecked={selected.isLead} className="size-5 shrink-0 accent-primary" />
+                  <Checkbox name="isLead" defaultChecked={selected.isLead} />
                   {ts('isLead')}
                 </label>
                 <SubmitButton className="self-start">

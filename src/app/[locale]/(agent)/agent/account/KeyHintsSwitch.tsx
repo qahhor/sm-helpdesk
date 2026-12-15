@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { KEY_HINTS_COOKIE, KEY_HINTS_COOKIE_MAX_AGE, keyHintsCookieName } from '@/ui/key-hints';
+import { Checkbox } from '@/ui/components/checkbox';
 
 /**
  * Выключатель подсказок клавиш в профиле (план U2, шаг U2-4б; решение 0384; РМ32 листа UX). Выбор в куке на год,
@@ -21,7 +22,7 @@ export function KeyHintsSwitch({ initial, labels }: { initial: boolean; labels: 
   return (
     <div className="flex flex-col gap-1">
       <label className="inline-flex min-h-control items-center gap-3 text-sm">
-        <input type="checkbox" checked={on} onChange={(event) => change(event.target.checked)} aria-describedby={hintId} className="size-5 shrink-0 accent-primary" />
+        <Checkbox checked={on} onChange={(event) => change(event.target.checked)} aria-describedby={hintId} />
         {labels.label}
       </label>
       <p id={hintId} className="text-xs text-muted-foreground">

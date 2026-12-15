@@ -1,6 +1,7 @@
 import 'server-only';
 import { type ConstructorOptions, PgBoss } from 'pg-boss';
 import { env } from '@/env';
+import { logEvent } from '@/lib/log';
 
 // Постановка фоновых задач (раздел 11.10, решение 0028). Очередь pg-boss в схеме pgboss той же базы, под ролью hub_app.
 // В задачах только идентификаторы, без текстов клиентов. Задачи идемпотентны: повтор безопасен.
@@ -122,17 +123,50 @@ export function bossOptions(connectionString: string, role: 'sender' | 'worker')
     : { ...common, supervise: true, schedule: true, instanceName: 'worker', max: 5 };
 }
 
+/**
+ * Поле данных задачи, по которому pg-boss держит одиночку (singletonKey), для каждой задачи явно (план HDC1, шаг 7;
+ * разбор hdc К3). Раньше ключом становилось первое строковое поле из общего списка, и новое поле в данных молча меняло
+ * защиту от повторов. Задачи вне таблицы ставятся без ключа.
+ * Одна задача на файл или входящее письмо (exclusive); на решение одна ждущая и одна выполняемая (stately, kb.index).
+ * Первая линия и разбор: одна ждущая и одна выполняемая на обращение (stately, план M5b, решения 5, 6). Проверка
+ * качества и проверка ссылок (веха K5, решение 20): ключ по версии статьи. Расшифровка (веха C7): одна задача на строку.
+ */
+export const SINGLETON_FIELDS: Partial<Record<JobName, string>> = {
+  'kb.quality': 'versionId',
+  'kb.links': 'versionId',
+  'attachment.scan': 'attachmentId',
+  'ideas.scan': 'attachmentId',
+  'channel.inbound': 'inboundId',
+  'email.inbound': 'inboundId',
+  'kb.scan': 'fileId',
+  'kb.index': 'articleId',
+  'kb.draft': 'articleId',
+  'kb.translate': 'articleId',
+  'kb.article_draft': 'articleId',
+  'ideas.index': 'ideaId',
+  'ideas.translate': 'ideaId',
+  'ai.message_translation': 'translationId',
+  'ai.reply_translation': 'translationId',
+  'ai.thanks': 'messageId',
+  'problems.broadcast': 'broadcastId',
+  'ai.first_line': 'ticketId',
+  'ai.triage': 'ticketId',
+  'channel.transcribe': 'transcriptId',
+};
+
+/** Ключ одиночки задачи: строковое значение поля из SINGLETON_FIELDS или нет ключа. */
+export function singletonKeyOf(name: JobName, data: JobData): string | undefined {
+  const field = SINGLETON_FIELDS[name];
+  const value = field ? data[field] : undefined;
+  return typeof value === 'string' ? value : undefined;
+}
+
 /** Очередь поверх запущенного pg-boss. Ключ singletonKey: для одного объекта не больше одной задачи (политики exclusive и stately). */
 export function createPgBossQueue(boss: PgBoss): JobQueue {
   return {
     async send(name, data, opts) {
-      // Одна задача на файл или входящее письмо (exclusive); на решение одна ждущая и одна выполняемая (stately, kb.index).
-      // Первая линия и разбор: одна ждущая и одна выполняемая на обращение (stately, план M5b, решения 5, 6).
-      // Проверка качества и проверка ссылок (веха K5, решение 20): ключ одиночки по версии статьи; ночной обход ссылок
-      // без версии идёт без ключа (short: не больше одного ждущего обхода). Расшифровка (веха C7): одна задача на строку.
-      const key = [name === 'kb.quality' || name === 'kb.links' ? data.versionId : undefined, data.attachmentId, data.inboundId, data.fileId, data.articleId, data.ideaId, data.translationId, data.messageId, name === 'problems.broadcast' ? data.broadcastId : undefined, name === 'ai.first_line' || name === 'ai.triage' ? data.ticketId : undefined, data.transcriptId].find(
-        (value): value is string => typeof value === 'string',
-      );
+      // Ключ по таблице SINGLETON_FIELDS. Ночной обход ссылок без версии идёт без ключа (short: не больше одного ждущего).
+      const key = singletonKeyOf(name, data);
       await boss.send(name, data, { ...(key ? { singletonKey: key } : {}), ...(opts?.startAfterSeconds ? { startAfter: opts.startAfterSeconds } : {}) });
     },
   };
@@ -169,8 +203,8 @@ export async function enqueue(name: JobName, data: JobData, opts?: JobOptions): 
   try {
     await enqueueRequired(name, data, opts);
   } catch (error) {
-    const id = typeof data.attachmentId === 'string' ? ` ${data.attachmentId}` : '';
-    console.error(`Задача ${name}${id} не поставлена: ${error instanceof Error ? error.message : 'ошибка'}`);
+    // Тот же журнал процесса, что у сбоев событий (план HDC1, шаг 7; К4): сигнал по сбоям постановки собирается одинаково.
+    logEvent('error', 'job.enqueue_failed', { name, id: singletonKeyOf(name, data) ?? null, error: error instanceof Error ? error.name : 'ошибка' });
   }
 }
 

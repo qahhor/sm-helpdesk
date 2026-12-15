@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { contacts, writeAudit } from '@/modules/hdc/api';
+import { contacts, deleteInBatches, writeAudit } from '@/modules/hdc/api';
 import { HdnError } from '../error';
 import { type NotificationKind, notificationPrefs, notifications, type PrefKind } from '../schema';
 import { getTelegramBot } from '../telegram';
@@ -156,16 +156,10 @@ export async function openNotificationTx(actor: PersonActor, id: string): Promis
   });
 }
 
-/** Ночная очистка: прочитанные старше 90 дней. */
+/** Ночная очистка пачками (решение 0516): прочитанные старше 90 дней. */
 export async function cleanupNotificationsTx(actor: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - READ_NOTIFICATION_DAYS * DAY_MS);
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .delete(notifications)
-      .where(and(isNotNull(notifications.readOn), lt(notifications.readOn, before)))
-      .returning({ id: notifications.notificationId }),
-  );
-  return rows.length;
+  return deleteInBatches(actor, { table: notifications, id: notifications.notificationId, where: and(isNotNull(notifications.readOn), lt(notifications.readOn, before)) });
 }
 
 /** Разрешено ли письмо этого вида. Нет строки настройки: разрешено (FR-NT-04). */

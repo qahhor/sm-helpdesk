@@ -31,7 +31,7 @@ describe('выключатель опроса', () => {
     await saveNpsSurvey(staffCtx(f.adminStaff), { enabled: true });
     expect(await npsPrompt(ctx)).toBe(true);
     const audit = await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and actor_id = $1 order by created_on desc limit 1`, [f.adminStaff.userId]);
-    expect(audit.rows[0].diff).toEqual({ code: 'nps.survey_enabled', to: true });
+    expect(audit.rows[0].diff).toEqual({ code: 'nps.survey_enabled', from: false, to: true });
     expect((await getNpsMetrics(staffCtx(f.adminStaff), { period: '7' })).surveyEnabled).toBe(true);
   });
 });

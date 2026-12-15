@@ -2,7 +2,8 @@ import 'server-only';
 import { rateKey } from './util';
 import { eq, lt, sql } from 'drizzle-orm';
 import { withActor } from '@/db/with-actor';
-import { RATE_RULES, type RateRule } from './pref';
+import type { RateRule } from './pref';
+import { deleteInBatches } from './cleanup';
 import { rateLimits } from './schema';
 
 // Ограничение частоты (ТЗ 14.5). Счётчики хранятся в PostgreSQL и работают одинаково
@@ -29,18 +30,23 @@ export async function consumeRateLimit(
   now: Date = new Date(),
 ): Promise<{ allowed: boolean; retryAfterSec: number }> {
   const at = now.toISOString();
-  const expired = sql`${rateLimits.windowOn} + make_interval(secs => ${rule.windowSec}) <= ${at}::timestamptz`;
+  const window = sql`make_interval(secs => ${rule.windowSec})`;
+  const expired = sql`${rateLimits.windowOn} + ${window} <= ${at}::timestamptz`;
+  // Начало окна после этой попытки: истекло или предел только что превышен, окно начинается заново.
+  const nextWindowOn = sql`case when ${expired} then ${at}::timestamptz
+                                 when ${rateLimits.hits} = ${rule.limit} then ${at}::timestamptz
+                                 else ${rateLimits.windowOn} end`;
   const rows = await withActor(SYSTEM, (tx) =>
     tx
       .insert(rateLimits)
-      .values({ code: key, windowOn: now, hits: 1 })
+      .values({ code: key, windowOn: now, hits: 1, expiresOn: new Date(now.getTime() + rule.windowSec * 1000) })
       .onConflictDoUpdate({
         target: rateLimits.code,
         set: {
           hits: sql`case when ${expired} then 1 else ${rateLimits.hits} + 1 end`,
-          windowOn: sql`case when ${expired} then ${at}::timestamptz
-                             when ${rateLimits.hits} = ${rule.limit} then ${at}::timestamptz
-                             else ${rateLimits.windowOn} end`,
+          windowOn: nextWindowOn,
+          // Конец окна строки (план HDC1, шаг 2): по нему ночная очистка, а не по общему перечню правил.
+          expiresOn: sql`(${nextWindowOn}) + ${window}`,
         },
       })
       .returning({ hits: rateLimits.hits, windowOn: rateLimits.windowOn }),
@@ -72,15 +78,12 @@ export async function resetRateLimit(key: string): Promise<void> {
   await withActor(SYSTEM, (tx) => tx.delete(rateLimits).where(eq(rateLimits.code, key)));
 }
 
-/** Самое длинное окно счётчиков: строка старше него уже ничего не считает. */
-const LONGEST_WINDOW_SEC = Math.max(...Object.values(RATE_RULES).map((rule) => rule.windowSec));
-
 /**
- * Удаляет счётчики, окно которых закончилось (проверка main, Q8). Строки старше самого длинного
- * окна с запасом в сутки. Возвращает число удалённых строк.
+ * Удаляет счётчики, окно которых закончилось больше суток назад (проверка main, Q8; план HDC1, шаг 2). Срок у каждой
+ * строки свой (expires_on): отметки "раз в 7 суток" и "раз в месяц" вне общего перечня правил живут весь свой срок.
+ * Возвращает число удалённых строк.
  */
 export async function cleanupRateLimits(now: Date = new Date()): Promise<number> {
-  const before = new Date(now.getTime() - (LONGEST_WINDOW_SEC + 86400) * 1000);
-  const rows = await withActor(SYSTEM, (tx) => tx.delete(rateLimits).where(lt(rateLimits.windowOn, before)).returning({ code: rateLimits.code }));
-  return rows.length;
+  const before = new Date(now.getTime() - 86_400_000);
+  return deleteInBatches(SYSTEM, { table: rateLimits, id: rateLimits.rateLimitId, where: lt(rateLimits.expiresOn, before) });
 }

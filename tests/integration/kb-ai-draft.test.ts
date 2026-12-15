@@ -280,7 +280,7 @@ test('не больше 10 запросов в час на сотрудника;
   await expect(saveAiAuthoring({ ...admin, freshAuthAt: new Date(Date.now() - 3600_000) }, { enabled: false })).rejects.toMatchObject({ code: 'stale_session' });
   await saveAiAuthoring(admin, { enabled: false });
   expect(await aiAuthoringSetting(admin)).toBe(false);
-  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'kb.ai_authoring_enabled'`)).rows).toEqual([{ diff: { code: 'kb.ai_authoring_enabled', to: false } }]);
+  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'kb.ai_authoring_enabled'`)).rows).toEqual([{ diff: { code: 'kb.ai_authoring_enabled', from: true, to: false } }]);
 });
 
 test('MR3 К: обращения организаций с отключённым помощником не идут во вход модели; без источников черновик не пишется', async () => {

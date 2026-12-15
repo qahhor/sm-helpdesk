@@ -2,6 +2,7 @@ import 'server-only';
 import { type AuditPage, type AuditRow, exportAudit, listAudit } from '@/modules/hdc/api';
 import { namesOf } from '../core/members';
 import { orgSummariesTx } from '../core/staff-lookup';
+import { HduError } from '../error';
 import { uuidInput } from '../input';
 import type { StaffContext } from './session';
 
@@ -25,6 +26,21 @@ export async function listAuditNamed(ctx: StaffContext, input: unknown): Promise
 export async function exportAuditNamed(ctx: StaffContext, input: unknown): Promise<{ items: NamedAuditRow[]; truncated: boolean }> {
   const out = await exportAudit(ctx, input);
   return { items: await withNames(ctx, out.items), truncated: out.truncated };
+}
+
+/**
+ * Имена автора и организации из отбора журнала (план HDC1, шаг 6; разбор hdc И5): строка "Отбор: ..." показывает имя,
+ * даже если на странице нет строк этого автора или организации. Только администратор, как и сам журнал.
+ */
+export async function auditFilterNames(ctx: StaffContext, filter: { actorId?: string; orgId?: string }): Promise<{ actorName: string | null; orgName: string | null }> {
+  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
+  const actorId = filter.actorId && uuidInput.safeParse(filter.actorId).success ? filter.actorId : null;
+  const orgId = filter.orgId && uuidInput.safeParse(filter.orgId).success ? filter.orgId : null;
+  const [names, orgs] = await Promise.all([
+    actorId ? namesOf(ctx.actor, [actorId]) : new Map<string, string>(),
+    orgId ? orgSummariesTx(ctx.actor, [orgId]) : new Map<string, { name: string }>(),
+  ]);
+  return { actorName: actorId ? (names.get(actorId) ?? null) : null, orgName: orgId ? (orgs.get(orgId)?.name ?? null) : null };
 }
 
 async function withNames(ctx: StaffContext, rows: AuditRow[]): Promise<NamedAuditRow[]> {

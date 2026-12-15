@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
-import { createStubSearch, runSearchSync, type SearchIndexWriter, type SearchReader, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
+import { runSearchSync, type SearchIndexWriter, type SearchReader } from '@/modules/hdc/api';
+import { createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
 import { listQueue } from '@/modules/hdt/api/agent';
 import { findUserIds, searchOrganizations } from '@/modules/hdu/api';
 import { registerSearch } from '@/worker/search';

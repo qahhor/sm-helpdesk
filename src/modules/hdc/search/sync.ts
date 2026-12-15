@@ -5,6 +5,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { writeAudit } from '../audit';
+import { deleteInBatches } from '../cleanup';
 import { type SearchEntityKind, searchOutbox } from '../schema';
 import { enqueue } from '../jobs';
 import { consumeRateLimit, resetRateLimit } from '../rate-limit';
@@ -341,7 +342,7 @@ export async function reindexCollection(system: SystemActor, writer: SearchIndex
   const source = sources.get(kind);
   if (!source) throw new SearchWriteError('no_source');
   // Одна переиндексация коллекции за раз (независимая проверка W6, замечание 3): замок в счётчиках частоты, сам
-  // снимается через час, если процесс упал.
+  // снимается через 6 часов, если процесс упал (план HDC1, шаг 2: заливка большой коллекции идёт дольше часа).
   const lock = `search:reindex:${collection}`;
   if (!(await consumeRateLimit(lock, REINDEX_LOCK)).allowed) throw new SearchWriteError('reindex_running');
   try {
@@ -374,11 +375,11 @@ export async function reindexCollection(system: SystemActor, writer: SearchIndex
   }
 }
 
-/** Замок переиндексации: один запуск на коллекцию, сам снимается через час. */
-const REINDEX_LOCK = { limit: 1, windowSec: 3600 };
+/** Замок переиндексации: один запуск на коллекцию, сам снимается через 6 часов (план HDC1, шаг 2). */
+const REINDEX_LOCK = { limit: 1, windowSec: 6 * 3600 };
 
-/** Строки очереди после пятого сбоя: сверка их уже учла, ночью они удаляются. */
+/** Строки очереди после пятого сбоя: сверка их уже учла, ночью они удаляются пачками (план HDC1, шаг 3). */
 export async function cleanupDroppedOutbox(system: SystemActor): Promise<number> {
-  return withActor(system, async (tx) => (await tx.delete(searchOutbox).where(eq(searchOutbox.attempts, SYNC_MAX_ATTEMPTS)).returning({ id: searchOutbox.outboxId })).length);
+  return deleteInBatches(system, { table: searchOutbox, id: searchOutbox.outboxId, where: eq(searchOutbox.attempts, SYNC_MAX_ATTEMPTS) });
 }
 

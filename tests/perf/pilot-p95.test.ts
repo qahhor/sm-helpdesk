@@ -18,7 +18,8 @@ import { type Fixture, seedTwoOrgs } from '../integration/isolation/fixture';
 import { seedPilot } from './pilot-seed';
 import { createBreaker } from '@/modules/hdc/search/breaker';
 import { createTypesenseReader } from '@/modules/hdc/search/typesense';
-import { reindexCollection, SEARCH_COLLECTIONS, setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/api';
+import { reindexCollection, SEARCH_COLLECTIONS } from '@/modules/hdc/api';
+import { setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/testing';
 import { registerSearch } from '@/worker/search';
 import { liveSearch, typesenseSkip } from '../integration/helpers/search';
 

@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
-import { type ContactDirectory, contacts, enqueue, mailAccessAllowed, threadSender } from '@/modules/hdc/api';
+import { type ContactDirectory, contacts, deleteInBatches, enqueue, mailAccessAllowed, threadSender } from '@/modules/hdc/api';
 import { replyAddress, replyConfigOf } from '../inbound/reply-address';
 import { type MailData, type MailPayload, type MailTemplate, renderMail } from '../mail/render';
 import { type DeliveryEvent, type EmailProvider, getEmailProvider } from '../provider';
@@ -718,15 +718,9 @@ export const OUTBOX_KEEP_DAYS = 30;
 
 /**
  * Ночная очистка: завершённые строки старше срока (отправленные, доставленные, прочитанные, не отправленные,
- * пропущенные; план MR8, решение 0503, миграция 0501). Ждущие (queued, waiting) остаются.
+ * пропущенные; план MR8, решение 0503, миграция 0501). Ждущие (queued, waiting) остаются. Пачками (решение 0516).
  */
 export async function cleanupOutboxTx(actor: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - OUTBOX_KEEP_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .delete(outbox)
-      .where(and(inArray(outbox.status, ['sent', 'delivered', 'read', 'failed', 'skipped']), lt(outbox.createdOn, before)))
-      .returning({ outboxId: outbox.outboxId }),
-  );
-  return rows.length;
+  return deleteInBatches(actor, { table: outbox, id: outbox.outboxId, where: and(inArray(outbox.status, ['sent', 'delivered', 'read', 'failed', 'skipped']), lt(outbox.createdOn, before)) });
 }

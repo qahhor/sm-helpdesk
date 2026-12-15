@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
-import { createStubSearch, runSearchSync, type SearchReader, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
-import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { runSearchSync, type SearchReader } from '@/modules/hdc/api';
+import { MemoryJobQueue, setJobQueueForTests, createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';

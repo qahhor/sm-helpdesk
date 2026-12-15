@@ -4,6 +4,7 @@ import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
+import { RECENT_CHANGES_GROUPS } from '@/modules/hdc/api';
 import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
 
 import { Card, CardContent } from '@/ui/components/card';
@@ -24,7 +25,7 @@ export const generateMetadata = localizedTitle('agent.settings.title');
 // Главная "Настроек" (образец "Раздел с подразделами", раздел 8.11 ТЗ; план U1, решение 8; решение 0305): поиск по
 // разделам (название и описание, обычная форма GET без скриптов), разделы карточками по группам с описанием (холст,
 // метка Н1; план U2, шаг U2-10а: на 1024 меню свёрнуто до значков, и карточки - единственное оглавление с описаниями)
-// и последние записи журнала аудита (тот же запрос, что у страницы журнала, первые строки).
+// и последние изменения конфигурации из журнала аудита (план HDC1, шаг 5: группы RECENT_CHANGES_GROUPS, только RECENT строк).
 
 const RECENT = 6;
 const QUERY_MAX = 100;
@@ -38,7 +39,7 @@ export default async function SettingsPage({ searchParams }: PageProps<'/[locale
   const q = (firstParam((await searchParams).q) ?? '').trim().slice(0, QUERY_MAX);
   const sections = nav.groups.flatMap((group) => group.items.map((item) => ({ ...item, group: group.title ?? '', text: t(`settings.sections.${item.key}.text`) })));
   const found = q ? searchSettings(sections, q) : [];
-  const recent = q ? [] : (await listAuditNamed(staff, {})).items.slice(0, RECENT);
+  const recent = q ? [] : (await listAuditNamed(staff, { groups: RECENT_CHANGES_GROUPS, limit: RECENT })).items;
   return (
     <>
       <PageHeader title={t('settings.title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('settings.title') }]} breadcrumbsLabel={t('breadcrumbs')} />

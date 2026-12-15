@@ -6,12 +6,14 @@ import { pingDatabases, type ReadyOptions } from '@/db/ready';
 export { healthResponse, readyResponse } from './util';
 // Журнал аудита для экрана администратора (FR-ADM-07).
 export { AUDIT_EXPORT_MAX_ROWS, AUDIT_PAGE_SIZE, AUDIT_RETENTION_YEARS, type AuditPage, type AuditRow, cleanupAudit, exportAudit, listAudit } from './audit';
-export { AUDIT_GROUP_KEYS, type AuditGroupKey, auditActionGroups, auditGroupActions } from './audit-groups';
+export { AUDIT_GROUP_KEYS, type AuditGroupKey, auditActionGroups, auditGroupActions, RECENT_CHANGES_GROUPS } from './audit-groups';
 export { HdcError, isHdcError } from './error';
 // Для других модулей: запись аудита в транзакции их действия, счётчики частоты, адрес посетителя,
 // ответы обработчиков. Внутренние файлы модуля другим модулям не видны (правило линтера, проверка main, Q6).
 export { type AuditEntry, writeAudit } from './audit';
 export { cleanupRateLimits, consumeRateLimit, peekRateLimit, resetRateLimit } from './rate-limit';
+// Ночные очистки пачками для любого модуля (план HDC1, шаг 3).
+export { CLEANUP_BATCH, CLEANUP_MAX_BATCHES, type CleanupTarget, deleteInBatches } from './cleanup';
 export { clientIp, clientIpHeader, ipBucket, ipRateKey, isOwnNavigation, isSameOriginJson, problemResponse, rateKey, readLimited, readLimitedBytes } from './util';
 // Приём отчётов о нарушениях CSP (проверка main, S9).
 export { handleCspReport } from './csp-report';
@@ -98,7 +100,6 @@ export function isDatabaseReady(opts: ReadyOptions = {}): Promise<boolean> {
 export {
   aliasOf,
   COLLECTION_SCHEMAS,
-  createStubSearch,
   type CurationItem,
   filterValues,
   FOLD_WEIGHT,
@@ -113,7 +114,6 @@ export {
   localeField,
   localizedFields,
   noteIsolationDrop,
-  processStub,
   SEARCH_COLLECTIONS,
   type SearchCollection,
   type ScopeOptions,
@@ -129,10 +129,7 @@ export {
   type SearchReader,
   type SearchSpec,
   SearchWriteError,
-  setSearchForTests,
-  setSearchKeysForTests,
   type StemPair,
-  type StubSearch,
   type SynonymItem,
   TEXT_LIMITS,
 } from './search';

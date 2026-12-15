@@ -2,6 +2,7 @@ import 'server-only';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
+import { deleteInBatches } from '@/modules/hdc/api';
 import { parseMailbox, type ReceivedEvent } from '../provider';
 import { blockedSenders, emailInbound, emailThreads, type InboundClass } from '../schema';
 
@@ -174,14 +175,8 @@ export async function staleInboundIds(actor: SystemActor, now: Date, limit: numb
 /** Разобранные входящие письма хранятся столько суток (аудит 23.11.2026, находка P6). */
 export const INBOUND_KEEP_DAYS = 90;
 
-/** Ночная очистка: разобранные письма старше срока. Неразобранные остаются: их видит сигнал дежурным. */
+/** Ночная очистка пачками (решение 0516): разобранные письма старше срока. Неразобранные остаются: их видит сигнал дежурным. */
 export async function cleanupInboundTx(actor: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - INBOUND_KEEP_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .delete(emailInbound)
-      .where(and(isNotNull(emailInbound.processedOn), lt(emailInbound.createdOn, before)))
-      .returning({ inboundId: emailInbound.inboundId }),
-  );
-  return rows.length;
+  return deleteInBatches(actor, { table: emailInbound, id: emailInbound.inboundId, where: and(isNotNull(emailInbound.processedOn), lt(emailInbound.createdOn, before)) });
 }

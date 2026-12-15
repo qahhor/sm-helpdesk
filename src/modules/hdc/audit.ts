@@ -1,10 +1,11 @@
 import 'server-only';
 import { isIP } from 'node:net';
-import { and, asc, desc, eq, gte, inArray, lte, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
-import { AUDIT_GROUP_KEYS, auditGroupActions } from './audit-groups';
+import { AUDIT_GROUP_KEYS, type AuditGroupKey, auditGroupActions } from './audit-groups';
+import { deleteInBatches } from './cleanup';
 import { HdcError } from './error';
 import { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType, RATE_RULES } from './pref';
 import { consumeRateLimit } from './rate-limit';
@@ -33,7 +34,8 @@ const KNOWN_OBJECT_TYPES: ReadonlySet<string> = new Set(AUDIT_OBJECT_TYPES);
 // дефисы), поле со словом из списка отклоняется на любой глубине. Отдельные слова, а не подстроки:
 // код сервера (code) и состояние passive секретами не являются (проверка main, Q4).
 const SECRET_WORDS = new Set(['password', 'passwd', 'pass', 'secret', 'token', 'hash', 'otp', 'totp', 'backup', 'key', 'apikey', 'cookie', 'credential', 'credentials']);
-const MAX_DIFF_CHARS = 4000;
+/** Предел описания изменения в знаках JSON: запись журнала, а не хранилище значений. */
+export const AUDIT_DIFF_MAX_CHARS = 4000;
 
 const wordsOf = (key: string) =>
   key
@@ -62,7 +64,7 @@ export async function writeAudit(tx: Tx, entry: AuditEntry): Promise<void> {
   if (!KNOWN_OBJECT_TYPES.has(entry.objectType)) throw new Error('Журнал аудита: неизвестный вид объекта');
   if (entry.diff !== undefined) {
     if (hasSecretKey(entry.diff)) throw new Error('Журнал аудита: в описании изменения есть поле, похожее на секрет');
-    if (JSON.stringify(entry.diff).length > MAX_DIFF_CHARS)
+    if (JSON.stringify(entry.diff).length > AUDIT_DIFF_MAX_CHARS)
       throw new Error('Журнал аудита: описание изменения слишком большое');
   }
   if (entry.ip != null && isIP(entry.ip) === 0) throw new Error('Журнал аудита: неверный адрес запроса');
@@ -104,13 +106,18 @@ const auditQuery = z
     to: z.coerce.date().optional(),
     action: z.enum(AUDIT_ACTIONS).optional(),
     actorId: z.string().trim().min(1).max(100).optional(),
-    objectType: z.string().regex(/^[a-z_]{1,40}$/).optional(),
+    // Вид объекта из закрытого перечня (план HDC1, шаг 7; К5), а не любой шаблон.
+    objectType: z.enum(AUDIT_OBJECT_TYPES).optional(),
     objectId: z.string().trim().min(1).max(200).optional(),
     orgId: z.uuid().optional(),
     // Чтения (просмотр обращения, скачивание вложения) по умолчанию скрыты; show показывает их (аудит 06.12.2026, А5).
     reads: z.literal('show').optional(),
     // Группа действий (группы А2): история раздела настроек (UX7, решение 5 плана, Н6).
     group: z.enum(AUDIT_GROUP_KEYS).optional(),
+    // Несколько групп сразу: карточка "Последние изменения" (план HDC1, шаг 5, И1).
+    groups: z.array(z.enum(AUDIT_GROUP_KEYS)).min(1).max(AUDIT_GROUP_KEYS.length).optional(),
+    // Строк на странице, не больше AUDIT_PAGE_SIZE: карточке нужно несколько строк, а не страница (М4).
+    limit: z.int().min(1).max(AUDIT_PAGE_SIZE).optional(),
     // Курсор "Дальше": идентификатор последней строки прошлой страницы.
     cursor: z.uuid().optional(),
     // Курсор "Назад": идентификатор первой строки следующей страницы (UX7, решение 4 плана, А7).
@@ -140,17 +147,18 @@ export type AuditPage = {
 export async function listAudit(ctx: { actor: Actor }, input: unknown): Promise<AuditPage> {
   if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
   const q = parseAuditQuery(input);
+  const size = q.limit ?? AUDIT_PAGE_SIZE;
   const before = q.before;
   if (before) {
-    const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, and(auditWhere(q), newerThan(before)), AUDIT_PAGE_SIZE + 1, 'asc'));
-    const items = rows.slice(0, AUDIT_PAGE_SIZE).reverse();
-    return { items, nextCursor: items.at(-1)?.auditId ?? null, prevCursor: rows.length > AUDIT_PAGE_SIZE ? (items[0]?.auditId ?? null) : null };
+    const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, and(auditWhere(q), newerThan(before)), size + 1, 'asc'));
+    const items = rows.slice(0, size).reverse();
+    return { items, nextCursor: items.at(-1)?.auditId ?? null, prevCursor: rows.length > size ? (items[0]?.auditId ?? null) : null };
   }
-  const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, and(auditWhere(q), q.cursor ? olderThan(q.cursor) : undefined), AUDIT_PAGE_SIZE + 1, 'desc'));
-  const items = rows.slice(0, AUDIT_PAGE_SIZE);
+  const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, and(auditWhere(q), q.cursor ? olderThan(q.cursor) : undefined), size + 1, 'desc'));
+  const items = rows.slice(0, size);
   return {
     items,
-    nextCursor: rows.length > AUDIT_PAGE_SIZE ? (items.at(-1)?.auditId ?? null) : null,
+    nextCursor: rows.length > size ? (items.at(-1)?.auditId ?? null) : null,
     prevCursor: q.cursor ? (items[0]?.auditId ?? null) : null,
   };
 }
@@ -169,10 +177,10 @@ const olderThan = (id: string) =>
 const newerThan = (id: string) =>
   sql`(${auditLog.createdOn}, ${auditLog.auditId}) > (select c.created_on, c.audit_id from hdc_audit_log c where c.audit_id = ${id})`;
 
-/** Отбор по группе действий через перечень её действий (Н6); у пустой группы совпадений нет. */
-function groupWhere(group: AuditQuery['group']) {
-  if (!group) return undefined;
-  const actions = auditGroupActions(group);
+/** Отбор по группам действий через перечень их действий (Н6, И1); у пустых групп совпадений нет. */
+function groupWhere(groups: AuditGroupKey[]) {
+  if (groups.length === 0) return undefined;
+  const actions = groups.flatMap((group) => auditGroupActions(group));
   return actions.length > 0 ? inArray(auditLog.action, actions) : sql`false`;
 }
 
@@ -189,7 +197,7 @@ function auditWhere(q: AuditQuery) {
     q.objectType ? eq(auditLog.objectType, q.objectType) : undefined,
     q.objectId ? eq(auditLog.objectId, q.objectId) : undefined,
     q.orgId ? eq(auditLog.orgId, q.orgId) : undefined,
-    groupWhere(q.group),
+    groupWhere([...(q.group ? [q.group] : []), ...(q.groups ?? [])]),
   );
 }
 
@@ -250,14 +258,5 @@ export const AUDIT_RETENTION_YEARS = 3;
 export async function cleanupAudit(actor: SystemActor, now: Date = new Date()): Promise<number> {
   const before = new Date(now);
   before.setUTCFullYear(before.getUTCFullYear() - AUDIT_RETENTION_YEARS);
-  let total = 0;
-  for (let batch = 0; batch < 100; batch++) {
-    const removed = await withActor(actor, (tx) =>
-      tx.execute(sql`delete from hdc_audit_log where audit_id in (select audit_id from hdc_audit_log where created_on < ${before.toISOString()}::timestamptz limit 5000)`),
-    );
-    const count = removed.rowCount ?? 0;
-    total += count;
-    if (count < 5000) break;
-  }
-  return total;
+  return deleteInBatches(actor, { table: auditLog, id: auditLog.auditId, where: lt(auditLog.createdOn, before) });
 }

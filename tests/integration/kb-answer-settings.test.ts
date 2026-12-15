@@ -74,5 +74,5 @@ test('уточняющий вопрос: отдельная отметка, по
   await saveKbAnswerSettings(admin, { enabled: 'on', clarify: 'on', publicBudgetUsd: '100' });
   expect(await kbAnswerSettingsView(admin)).toMatchObject({ clarify: true });
   await saveKbAnswerSettings(admin, { enabled: 'on', publicBudgetUsd: '100' });
-  expect(await clarifyAudit()).toEqual([{ diff: { code: 'kb.answer_clarify_enabled', to: true } }, { diff: { code: 'kb.answer_clarify_enabled', to: false } }]);
+  expect(await clarifyAudit()).toEqual([{ diff: { code: 'kb.answer_clarify_enabled', to: true } }, { diff: { code: 'kb.answer_clarify_enabled', from: true, to: false } }]);
 });

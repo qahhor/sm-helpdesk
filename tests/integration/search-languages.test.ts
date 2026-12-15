@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { containsText } from '@/db/contains';
 import { withActor } from '@/db/with-actor';
-import { runSearchSync, setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/api';
-import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { runSearchSync } from '@/modules/hdc/api';
+import { MemoryJobQueue, setJobQueueForTests, setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/testing';
 import { saveSearchSetting } from '@/modules/hdk/api/search-settings';
 import { staffTextSearch } from '@/modules/hdt/core/text-search';
 import { tickets } from '@/modules/hdt/schema';

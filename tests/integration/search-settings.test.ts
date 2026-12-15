@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { createStubSearch, prepareSearchIndex, runSearchSync, type SearchIndexWriter, SearchWriteError, type StubSearch } from '@/modules/hdc/api';
+import { prepareSearchIndex, runSearchSync, type SearchIndexWriter, SearchWriteError } from '@/modules/hdc/api';
 import { runSearchReindexJob, searchReconcile, setSearchJobWriterForTests } from '@/worker/search-jobs';
-import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { MemoryJobQueue, setJobQueueForTests, createStubSearch, type StubSearch } from '@/modules/hdc/testing';
 import { cleanupSuggestMisses, maskQuery, noteSuggestOutcome, suggestMisses } from '@/modules/hdk/api/misses';
 import { saveSearchSetting, searchSettingsText } from '@/modules/hdk/api/search-settings';
 import { suggestForClient } from '@/modules/hdk/api/suggest';

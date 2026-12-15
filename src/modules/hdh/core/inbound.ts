@@ -5,7 +5,7 @@ import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
-import { consumeRateLimit, enqueue, peekRateLimit, rateKey, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, deleteInBatches, enqueue, peekRateLimit, rateKey, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { enqueueThreadTx, markThreadDeliveryTx, releaseWaitingTx, waitThreadReplyTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import {
@@ -1523,10 +1523,10 @@ async function runCommand(ctx: Ctx, sender: Sender): Promise<InboundResult> {
 
 // --- Очистка (C-T7) ---
 
+/** Сырые события каналов старше срока, пачками (решение 0516). */
 export async function cleanupInbound(system: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - INBOUND_KEEP_DAYS * 86_400_000);
-  const rows = await withActor(system, (tx) => tx.delete(channelInbound).where(lt(channelInbound.receivedOn, before)).returning({ inboundId: channelInbound.inboundId }));
-  return rows.length;
+  return deleteInBatches(system, { table: channelInbound, id: channelInbound.inboundId, where: lt(channelInbound.receivedOn, before) });
 }
 
 /** Адрес портала для ссылок бота (отправка). */

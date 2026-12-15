@@ -1,6 +1,7 @@
 import type { StaffActor } from '@/db/with-actor';
 import { TIME_ZONE } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
+import { AUDIT_RETENTION_YEARS } from '@/modules/hdc/api';
 import { liveTicketId } from '@/modules/hdt/api/live';
 
 // Отборы журнала аудита из адреса страницы: одни и те же для экрана и выгрузки (аудит удобства 06.12.2026, А3, А6).
@@ -25,9 +26,21 @@ function weekAgo(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(Date.now() - 7 * 86400e3));
 }
 
+/**
+ * Начало истории объекта для ссылки "все записи объекта" (план HDC1, шаг 4; разбор hdc И2): та же дата
+ * AUDIT_RETENTION_YEARS лет назад в часовом поясе портала. Старше записей в журнале нет: их удаляет ночная очистка.
+ */
+export function objectHistoryFrom(now: Date = new Date()): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(now);
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCFullYear(date.getUTCFullYear() - AUDIT_RETENTION_YEARS);
+  return date.toISOString().slice(0, 10);
+}
+
 export function readAuditFilters(query: Record<string, string | string[] | undefined>): AuditFilters {
   return {
-    from: firstParam(query.from) ?? weekAgo(),
+    // Пустое или очищенное поле "С" показывает подставленную дату, а не пустоту (план HDC1, шаг 6; И3).
+    from: firstParam(query.from)?.trim() || weekAgo(),
     to: firstParam(query.to) ?? '',
     // Группа действий: история раздела настроек (UX7, Н6). Неизвестную группу отклонит схема модуля журнала.
     group: firstParam(query.group) ?? '',
@@ -38,6 +51,11 @@ export function readAuditFilters(query: Record<string, string | string[] | undef
     object: (firstParam(query.object) ?? '').trim().slice(0, 200),
     reads: firstParam(query.reads) === 'show',
   };
+}
+
+/** Ошибка периода для сообщения у полей (план HDC1, шаг 6; И3): "С" позже "По". Даты в виде ГГГГ-ММ-ДД сравниваются строкой. */
+export function auditPeriodError(filters: AuditFilters): 'from_after_to' | null {
+  return DATE.test(filters.from) && DATE.test(filters.to) && filters.from > filters.to ? 'from_after_to' : null;
 }
 
 /**

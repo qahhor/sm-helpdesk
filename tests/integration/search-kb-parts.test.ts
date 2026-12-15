@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { createStubSearch, runSearchSync, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
-import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { runSearchSync } from '@/modules/hdc/api';
+import { MemoryJobQueue, setJobQueueForTests, createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
 import { publishSolution } from '@/modules/hdk/api/publish';

@@ -8,10 +8,11 @@ import { ideaNumbersForStaff } from '@/modules/hdi/api/idea-numbers';
 import { articleNumbersForStaff } from '@/modules/hdk/api/article-numbers';
 import { problemNumbersForStaff } from '@/modules/hdp/api/problem-numbers';
 import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
-import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
+import { auditFilterNames, listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
-import { Card, CardContent } from '@/ui/components/card';
+import { Card } from '@/ui/components/card';
+import { Checkbox } from '@/ui/components/checkbox';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -19,16 +20,15 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
 import { firstParam } from '@/lib/search-params';
 import { diffLines } from './diff';
-import { auditInput, readAuditFilters } from './query';
+import { auditInput, auditPeriodError, objectHistoryFrom, readAuditFilters } from './query';
 import { auditObjectRefs, refKey } from './refs';
 import { Select } from '@/ui/components/select';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
+import { Table, TableFrame, Td, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
-const cell = 'px-3 py-2 align-top';
 const OBJECT_TYPES = AUDIT_OBJECT_TYPES;
 const EXPORT_ERRORS = ['stale_session', 'rate_limited', 'invalid_input'] as const;
 
@@ -47,12 +47,15 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
   const cursor = firstParam(query.cursor);
   const before = firstParam(query.before);
   const exportError = EXPORT_ERRORS.find((code) => code === firstParam(query.exportError));
+  // "С" позже "По": сообщение у полей, журнал не читается (план HDC1, шаг 6; И3).
+  const periodError = auditPeriodError(filters);
   let page: Awaited<ReturnType<typeof listAuditNamed>> | null = null;
-  try {
-    page = await listAuditNamed(staff, { ...(await auditInput(staff.actor, filters)), cursor, before });
-  } catch (error) {
-    if (!isHdcError(error) || error.code !== 'invalid_input') throw error;
-  }
+  if (!periodError)
+    try {
+      page = await listAuditNamed(staff, { ...(await auditInput(staff.actor, filters)), cursor, before });
+    } catch (error) {
+      if (!isHdcError(error) || error.code !== 'invalid_input') throw error;
+    }
   // Номера обращений, решений, идей и проблем вместо идентификаторов (UX7, А4): один запрос на вид объекта под RLS.
   const refs = page
     ? await auditObjectRefs(page.items, {
@@ -74,7 +77,8 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
   const objectCell = (row: { objectType: string; objectId: string | null }) => {
     const typeLabel = (OBJECT_TYPES as readonly string[]).includes(row.objectType) ? ta(`objectTypes.${row.objectType}`) : row.objectType;
     if (!row.objectId) return typeLabel;
-    const history = hrefWith({ object: row.objectId, type: undefined, group: undefined, action: undefined, reads: 'show' });
+    // История объекта за весь срок хранения, а не за неделю по умолчанию (план HDC1, шаг 4; И2).
+    const history = hrefWith({ object: row.objectId, type: undefined, group: undefined, action: undefined, reads: 'show', from: objectHistoryFrom(), to: undefined });
     const ref = refs.get(refKey(row.objectType, row.objectId));
     if (ref)
       return (
@@ -91,8 +95,10 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
       </>
     );
   };
-  const actorFilterName = filters.actor ? page?.items.find((row) => row.actorId === filters.actor)?.actorName ?? filters.actor : null;
-  const orgFilterName = filters.org ? page?.items.find((row) => row.orgId === filters.org)?.orgName ?? filters.org : null;
+  // Имя автора и организации отбора отдельным запросом: на странице может не быть их строк (план HDC1, шаг 6; И5).
+  const filterNames = filters.actor || filters.org ? await auditFilterNames(staff, { actorId: filters.actor || undefined, orgId: filters.org || undefined }) : null;
+  const actorFilterName = filters.actor ? (filterNames?.actorName ?? filters.actor) : null;
+  const orgFilterName = filters.org ? (filterNames?.orgName ?? filters.org) : null;
 
   return (
     <>
@@ -112,12 +118,17 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
           {filters.org && <input type="hidden" name="org" value={filters.org} />}
           <div className="flex flex-col gap-1">
             <Label htmlFor="audit-from">{ta('from')}</Label>
-            <Input id="audit-from" type="date" name="from" defaultValue={filters.from} />
+            <Input id="audit-from" type="date" name="from" defaultValue={filters.from} aria-invalid={periodError ? true : undefined} aria-describedby={periodError ? 'audit-period-error' : undefined} />
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="audit-to">{ta('to')}</Label>
-            <Input id="audit-to" type="date" name="to" defaultValue={filters.to} />
+            <Input id="audit-to" type="date" name="to" defaultValue={filters.to} aria-invalid={periodError ? true : undefined} aria-describedby={periodError ? 'audit-period-error' : undefined} />
           </div>
+          {periodError && (
+            <p id="audit-period-error" role="alert" className="text-sm text-destructive tablet:col-span-2 desktop:col-span-4">
+              {ta('periodError')}
+            </p>
+          )}
           <div className="flex flex-col gap-1">
             <Label htmlFor="audit-group">{ta('group')}</Label>
             {/* История раздела: отбор по группе действий, ссылка "История изменений" из раздела настроек (UX7, Н6). */}
@@ -165,7 +176,7 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
             </p>
           </div>
           <label className="inline-flex min-h-control items-center gap-3 tablet:col-span-2">
-            <input type="checkbox" name="reads" value="show" defaultChecked={filters.reads} className="size-5 shrink-0 accent-primary" />
+            <Checkbox name="reads" value="show" defaultChecked={filters.reads} />
             {ta('showReads')}
           </label>
           <div className="flex flex-wrap gap-2 tablet:col-span-2 desktop:col-span-4">
@@ -215,16 +226,21 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
           </div>
         )}
 
-        {!page ? (
+        {periodError ? null : !page ? (
           <Alert tone="danger">{ta('invalid')}</Alert>
         ) : page.items.length === 0 ? (
+          // Пустой результат с действием (план HDC1, шаг 6; И4): сброс отборов и подсказка о скрытых просмотрах.
           <Card>
-            <CardContent className="pt-6">
-              <EmptyState size="compact" text={ta('empty')} />
-            </CardContent>
+            <EmptyState
+              kind="no-results"
+              heading="h2"
+              title={ta('emptyTitle')}
+              text={filters.reads ? ta('empty') : ta('emptyReadsHidden')}
+              reset={{ href: '/agent/settings/audit', label: ta('reset') }}
+            />
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
+          <TableFrame label={ta('tableLabel')}>
             <Table>
               <THead>
                 <tr>
@@ -240,8 +256,8 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
               <tbody>
                 {page.items.map((row) => (
                   <Tr key={row.auditId}>
-                    <td className={`${cell} whitespace-nowrap`}>{formatDateTime(row.createdOn, locale)}</td>
-                    <td className={cell}>
+                    <Td className="whitespace-nowrap align-top">{formatDateTime(row.createdOn, locale)}</Td>
+                    <Td className="align-top">
                       {row.actorId ? (
                         <Link href={hrefWith({ actor: row.actorId, cursor: undefined })} className="text-link underline-offset-2 hover:underline">
                           {row.actorName ?? row.actorId}
@@ -250,15 +266,15 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
                         ta(`actorTypes.${row.actorType === 'agent' ? 'agent' : 'system'}`)
                       )}
                       {row.actorId && <span className="block text-xs text-secondary-foreground">{ta(`actorTypes.${row.actorType === 'client' ? 'client' : 'staff'}`)}</span>}
-                    </td>
-                    <td className={cell}>
+                    </Td>
+                    <Td className="align-top">
                       {ta(`actions.${row.action}`)}
                       <span className="block text-xs text-secondary-foreground">{row.action}</span>
-                    </td>
-                    <td className={`${cell} wrap-anywhere`}>
+                    </Td>
+                    <Td className="wrap-anywhere align-top">
                       {objectCell(row)}
-                    </td>
-                    <td className={cell}>
+                    </Td>
+                    <Td className="align-top">
                       {row.orgId ? (
                         <Link href={hrefWith({ org: row.orgId, cursor: undefined })} className="text-link underline-offset-2 hover:underline">
                           {row.orgName ?? row.orgId}
@@ -266,20 +282,20 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
                       ) : (
                         ta('none')
                       )}
-                    </td>
-                    <td className={`${cell} wrap-anywhere`}>
+                    </Td>
+                    <Td className="wrap-anywhere align-top">
                       {diffLines(row.diff, word, ta('none')).map((line) => (
                         <span key={line} className="block">
                           {line}
                         </span>
                       ))}
-                    </td>
-                    <td className={`${cell} whitespace-nowrap`}>{row.ip ?? ta('none')}</td>
+                    </Td>
+                    <Td className="whitespace-nowrap align-top">{row.ip ?? ta('none')}</Td>
                   </Tr>
                 ))}
               </tbody>
             </Table>
-          </Card>
+          </TableFrame>
         )}
 
         {page && (page.prevCursor || page.nextCursor) && (

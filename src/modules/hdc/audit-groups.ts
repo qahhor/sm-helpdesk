@@ -58,6 +58,12 @@ const PREFIX_GROUP: Record<string, AuditGroupKey> = {
 export const AUDIT_GROUP_KEYS = ['tickets', 'people', 'knowledge', 'ideas', 'problems', 'automation', 'settings', 'agents', 'other'] as const;
 export type AuditGroupKey = (typeof AUDIT_GROUP_KEYS)[number];
 
+/**
+ * Группы карточки "Последние изменения" на главной настроек (план HDC1, шаг 5; ответ владельца на вопрос 1 плана):
+ * изменения конфигурации. Входы, люди и действия с обращениями в карточку не попадают.
+ */
+export const RECENT_CHANGES_GROUPS: AuditGroupKey[] = ['automation', 'settings', 'agents'];
+
 const groupOf = (action: AuditAction): AuditGroupKey => PREFIX_GROUP[action.split('.')[0] ?? ''] ?? 'other';
 
 /** Действия журнала по группам в порядке AUDIT_GROUP_KEYS; пустые группы не возвращаются. */

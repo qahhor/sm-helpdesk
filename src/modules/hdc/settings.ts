@@ -1,8 +1,9 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
-import { isSecretKey, writeAudit } from './audit';
+import { AUDIT_DIFF_MAX_CHARS, isSecretKey, writeAudit } from './audit';
 import { appSettings } from './schema';
 
 // Модуль hdc: настройки портала, которые администратор меняет без выкладки (hdc_settings, раздел 10.5).
@@ -49,17 +50,49 @@ export async function lockSettingTx(tx: Tx, code: string): Promise<unknown> {
 }
 
 /**
- * Запись настройки в транзакции администратора (политика базы пускает только его) с записью журнала: код и новое
- * значение. Секретов в настройках нет (раздел 11.11): значение в журнале безопасно. Код со словом секрета (ключ,
- * токен, пароль) запись отклоняет: такое место хранения секретов, а не настроек (MR11, решение 0506).
+ * Запись настройки в транзакции администратора (политика базы пускает только его) с записью журнала. Секретов в
+ * настройках нет (раздел 11.11): значение в журнале безопасно. Код со словом секрета (ключ, токен, пароль) запись
+ * отклоняет: такое место хранения секретов, а не настроек (MR11, решение 0506).
+ *
+ * Журнал (план HDC1, шаг 1; решение 0514): { code, from, to }, from только когда строка уже была. То же значение
+ * (равенство jsonb, порядок ключей не важен) не пишется ни в таблицу, ни в журнал. Запись больше предела журнала
+ * сокращается до размеров и отпечатков значений: сохранение настройки из-за журнала не падает.
  */
 export async function writeSettingTx(tx: Tx, code: string, value: unknown, opts: { audit?: boolean } = {}): Promise<void> {
   if (code.split('.').some(isSecretKey)) throw new Error(`Настройка ${code}: секрет в настройках не хранится (раздел 11.11)`);
-  // Пустое значение хранится как JSON null: колонка обязательная, а null без приведения стал бы пустой ячейкой и
-  // ошибкой базы (дежурные без чата Telegram, проверка волны 0).
-  const stored = value === null ? sql`'null'::jsonb` : value;
-  const updated = await tx.update(appSettings).set({ value: stored }).where(eq(appSettings.code, code)).returning({ settingId: appSettings.settingId });
-  if (updated.length === 0) await tx.insert(appSettings).values({ code, value: stored });
+  // Значение идёт в базу текстом JSON с приведением: пустое значение хранится как JSON null, а не пустая ячейка
+  // (колонка обязательная; дежурные без чата Telegram, проверка волны 0).
+  const to = value ?? null;
+  const json = JSON.stringify(to);
+  const [prev] = await tx
+    .select({ value: appSettings.value, same: sql<boolean>`${appSettings.value} = ${json}::jsonb` })
+    .from(appSettings)
+    .where(eq(appSettings.code, code))
+    .limit(1)
+    .for('update');
+  if (prev?.same) return;
+  const stored = sql`${json}::jsonb`;
+  if (prev) await tx.update(appSettings).set({ value: stored }).where(eq(appSettings.code, code));
+  else await tx.insert(appSettings).values({ code, value: stored });
   // Несколько настроек одного экрана вызывающий может записать одной своей записью журнала.
-  if (opts.audit !== false) await writeAudit(tx, { action: 'settings.changed', objectType: 'setting', objectId: code, diff: { code, to: value } });
+  if (opts.audit !== false) await writeAudit(tx, { action: 'settings.changed', objectType: 'setting', objectId: code, diff: settingDiff(code, prev, to) });
+}
+
+/** Отпечаток значения для сокращённой записи журнала: первые 16 знаков SHA-256 от JSON. */
+const fingerprint = (json: string) => createHash('sha256').update(json).digest('hex').slice(0, 16);
+
+/** Описание изменения настройки для журнала; слишком большое заменяется размерами и отпечатками значений. */
+function settingDiff(code: string, prev: { value: unknown } | undefined, to: unknown): Record<string, unknown> {
+  const full = prev ? { code, from: prev.value, to } : { code, to };
+  if (JSON.stringify(full).length <= AUDIT_DIFF_MAX_CHARS) return full;
+  const toJson = JSON.stringify(to);
+  const fromJson = prev ? JSON.stringify(prev.value) : null;
+  return {
+    code,
+    truncated: true,
+    ...(fromJson === null ? {} : { fromSize: fromJson.length }),
+    toSize: toJson.length,
+    ...(fromJson === null ? {} : { fromSha256: fingerprint(fromJson) }),
+    toSha256: fingerprint(toJson),
+  };
 }

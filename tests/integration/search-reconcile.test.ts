@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { StaffActor } from '@/db/with-actor';
-import { createStubSearch, noteIsolationDrop, reconcileCollection, runSearchSync, searchAs, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
+import { noteIsolationDrop, reconcileCollection, runSearchSync, searchAs } from '@/modules/hdc/api';
+import { createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
 import { opsAlertText } from '@/modules/hdn/api/ops';
 import { collectOpsAlerts, resetSearchHealthForTests } from '@/worker/ops-watch';
 import { searchReconcile, setSearchJobWriterForTests } from '@/worker/search-jobs';

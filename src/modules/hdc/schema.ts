@@ -82,6 +82,8 @@ export const rateLimits = pgTable('hdc_rate_limits', {
   code: text('code').notNull(),
   windowOn: timestamp('window_on', { withTimezone: true }).notNull(),
   hits: integer('hits').notNull(),
+  /** Конец текущего окна (миграция 0510, решение 0515): по нему ночная очистка. */
+  expiresOn: timestamp('expires_on', { withTimezone: true }).notNull().default(sql`now() + interval '1 day'`),
 });
 
 /**

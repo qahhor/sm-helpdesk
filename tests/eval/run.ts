@@ -12,7 +12,8 @@ import { clientCtx, staffCtx, staffWithRole } from '../integration/helpers/auth'
 import { pools } from '../integration/helpers/db';
 import { seedTwoOrgs } from '../integration/isolation/fixture';
 import { liveSearch } from '../integration/helpers/search';
-import { runSearchSync, setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/api';
+import { runSearchSync } from '@/modules/hdc/api';
+import { setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/testing';
 import { registerSearch } from '@/worker/search';
 import { type EvalCase, type EvalReport, formatReport, parseEvalSet, scoreEval } from './score';
 

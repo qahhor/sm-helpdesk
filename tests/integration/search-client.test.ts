@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
 import { scopeFor } from '@/modules/hdc/search/scoped-key';
-import { createStubSearch, runSearchSync, searchCounters, type SearchIndexWriter, type SearchReader, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
-import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { runSearchSync, searchCounters, type SearchIndexWriter, type SearchReader } from '@/modules/hdc/api';
+import { MemoryJobQueue, setJobQueueForTests, createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
 import { listTickets } from '@/modules/hdt/api';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';

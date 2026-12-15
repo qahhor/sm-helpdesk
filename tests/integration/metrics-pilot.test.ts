@@ -124,7 +124,7 @@ test('права: сводку видят care и admin, список пилот
   expect(await isPilotOrg(staffCtx(f.care), f.orgA.orgId)).toBe(false);
   expect((await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'pilot.org_ids' order by created_on`)).rows.map((r) => r.diff)).toEqual([
     { code: 'pilot.org_ids', to: [f.orgA.orgId] },
-    { code: 'pilot.org_ids', to: [] },
+    { code: 'pilot.org_ids', from: [f.orgA.orgId], to: [] },
   ]);
 });
 

@@ -67,7 +67,6 @@ test('пустые состояния списков рабочего места
     ['kb/gaps/page.tsx', "g('empty')"],
     ['kb/imports/page.tsx', "t('empty')"],
     ['kb/translations/page.tsx', 'k(`empty.${kind}`)'],
-    ['settings/audit/page.tsx', "ta('empty')"],
     ['problems/[number]/page.tsx', "s('signatures.none')"],
     ['tickets/new/page.tsx', "t('newTicket.noMembers')"],
   ];
@@ -77,4 +76,12 @@ test('пустые состояния списков рабочего места
     expect(source, page).toContain(`<EmptyState size="compact" text={${call}}`);
     expect(source, page).not.toMatch(new RegExp(`<p className="[^"]*">\\{${call.replace(/[.*+?^${}()|[\]\\`]/g, '\\$&')}\\}</p>`));
   }
+});
+
+// Журнал аудита: пустой результат отбора с заголовком и кнопкой сброса (план HDC1, шаг 6; разбор hdc И4).
+test('пустой результат журнала аудита: EmptyState kind="no-results" со сбросом отборов', () => {
+  const source = read(`${agent}/settings/audit/page.tsx`);
+  expect(source).toContain('kind="no-results"');
+  expect(source).toContain("reset={{ href: '/agent/settings/audit', label: ta('reset') }}");
+  expect(source).not.toMatch(/<p className="[^"]*">\{ta\('empty'\)\}<\/p>/);
 });

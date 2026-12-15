@@ -3,6 +3,7 @@ import { and, asc, eq, gt, gte, isNotNull, isNull, lt, lte, or, sql } from 'driz
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
+import { deleteInBatches } from './cleanup';
 import { enqueue } from './jobs';
 import { DOMAIN_EVENT_KINDS, type DomainEventKind } from './pref';
 import { domainEvents } from './schema';
@@ -225,9 +226,8 @@ export async function eventsState(actor: SystemActor, now: Date = new Date()): P
 /** Разобранные события хранятся столько суток (план M8, задача 2). */
 export const EVENTS_KEEP_DAYS = 30;
 
-/** Ночная очистка: разобранные события старше срока. Ждущие разбора остаются, сколько бы они ни ждали. */
+/** Ночная очистка пачками (план HDC1, шаг 3): разобранные события старше срока. Ждущие разбора остаются, сколько бы они ни ждали. */
 export async function cleanupDomainEvents(actor: SystemActor, now: Date = new Date()): Promise<number> {
   const before = new Date(now.getTime() - EVENTS_KEEP_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) => tx.delete(domainEvents).where(lt(domainEvents.processedOn, before)).returning({ eventId: domainEvents.eventId }));
-  return rows.length;
+  return deleteInBatches(actor, { table: domainEvents, id: domainEvents.eventId, where: lt(domainEvents.processedOn, before) });
 }

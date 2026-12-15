@@ -5,7 +5,7 @@ import { isActiveModule } from '@/modules/hdr/api';
 import { declineTx, mergeTx, moderatorEditTx, publishTx, reviewTranslationTx } from '../core/moderate';
 import { HdiError } from '../error';
 import { declineInput, mergeInput, moderatorEditInput, parseInput, publishInput, translationEditInput } from '../input';
-import { IDEA_MODERATOR_ROLES } from '../pref';
+import { requireIdeaModerator } from './moderator';
 
 // Модуль hdi, слой api: модерация идей (ТЗ FR-IDEA-03, 13, S6 (2); план M7, задача 4, решения 5, 6, 9, 11, 23).
 // Действует только product и admin: остальные роли получают forbidden ещё до базы, а база отклоняет их и сама
@@ -13,9 +13,7 @@ import { IDEA_MODERATOR_ROLES } from '../pref';
 // очередь pg-boss не участвует в транзакции портала, пропущенную постановку повторит следующая правка.
 // Уведомления автору, проголосовавшим и подписчикам ставит та же транзакция модератора (задача 8, решения 14, 15).
 
-function requireModerator(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(IDEA_MODERATOR_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdiError('forbidden');
-}
+const requireModerator = requireIdeaModerator;
 
 /** Публикация с модерации (решения 5, 9): затем машинный перевод и индекс похожих. */
 export async function publishIdea(ctx: StaffContext, input: unknown): Promise<{ number: number }> {

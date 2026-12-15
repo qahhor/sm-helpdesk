@@ -28,6 +28,10 @@ export type BoardCard = {
   locale: Locale;
   isMachine: boolean;
   voted: boolean;
+  /** Номер цели объединения (решение 6), иначе null. */
+  mergedInto: number | null;
+  /** Причина отклонения: только автору (решение 5), на вкладке "Мои". */
+  declineReason: string | null;
 };
 
 type TextRow = { ideaId: string; locale: Locale; title: string; body: string; isMachine: boolean; status: string };
@@ -50,6 +54,8 @@ async function cardsOf(tx: Tx, rows: (typeof ideas.$inferSelect)[], locale: Loca
   const voted = userId
     ? new Set((await tx.select({ ideaId: ideaVotes.ideaId }).from(ideaVotes).where(and(inArray(ideaVotes.ideaId, ids), eq(ideaVotes.userId, userId)))).map((r) => r.ideaId))
     : new Set<string>();
+  const targetIds = [...new Set(rows.flatMap((row) => (row.mergedIntoId ? [row.mergedIntoId] : [])))];
+  const targets = targetIds.length > 0 ? new Map((await tx.select({ ideaId: ideas.ideaId, number: ideas.number }).from(ideas).where(inArray(ideas.ideaId, targetIds))).map((r) => [r.ideaId, r.number])) : new Map<string, number>();
   const out: BoardCard[] = [];
   for (const row of rows) {
     const text = pickText(texts, row.ideaId, locale);
@@ -68,6 +74,8 @@ async function cardsOf(tx: Tx, rows: (typeof ideas.$inferSelect)[], locale: Loca
       locale: text.locale,
       isMachine: text.isMachine,
       voted: voted.has(row.ideaId),
+      mergedInto: row.mergedIntoId ? (targets.get(row.mergedIntoId) ?? null) : null,
+      declineReason: userId !== null && row.authorId === userId ? row.declineReason : null,
     });
   }
   return out;
@@ -86,6 +94,12 @@ function orderOf(tx: Tx, tab: BoardTab, mode: VoteMode, after: number | null): {
       cursor: after === null ? undefined : sql`(${count} < ${ref(column)} or (${count} = ${ref(column)} and (${ideas.createdOn}, ${ideas.number}) > (${ref((t) => t.createdOn)}, ${after})))`,
     };
   }
+  if (tab === 'mine') {
+    return {
+      order: [desc(ideas.createdOn), desc(ideas.number)],
+      cursor: after === null ? undefined : sql`(${ideas.createdOn}, ${ideas.number}) < (${ref((t) => t.createdOn)}, ${after})`,
+    };
+  }
   if (tab === 'released') {
     return {
       order: [desc(ideas.releasedOn), desc(ideas.number)],
@@ -101,8 +115,9 @@ function orderOf(tx: Tx, tab: BoardTab, mode: VoteMode, after: number | null): {
 /** textIds: идеи, найденные Typesense (план W6, задача 7); есть, и они заменяют поиск containsText по заголовку. */
 export type BoardQuery = { tab: BoardTab; moduleId: string | null; q: string | null; after: number | null; locale: Locale; textIds?: string[] | null };
 
-/** Страница вкладки доски: до BOARD_PAGE карточек и номер последней для следующей страницы. */
+/** Страница вкладки доски: до BOARD_PAGE карточек и номер последней для следующей страницы. "Мои" без пользователя пуста. */
 export async function boardTx(tx: Tx, query: BoardQuery, userId: string | null, mode: VoteMode): Promise<{ items: BoardCard[]; next: number | null }> {
+  if (query.tab === 'mine' && userId === null) return { items: [], next: null };
   const { order, cursor } = orderOf(tx, query.tab, mode, query.after);
   // Поиск по заголовку на языке пользователя и по оригиналу (решение 22): знаки шаблона экранирует containsText.
   const search = query.q && query.textIds
@@ -125,7 +140,15 @@ export async function boardTx(tx: Tx, query: BoardQuery, userId: string | null, 
   const rows = await tx
     .select()
     .from(ideas)
-    .where(and(inArray(ideas.status, [...BOARD_TAB_STATUSES[query.tab]]), query.moduleId ? eq(ideas.moduleId, query.moduleId) : undefined, search, cursor))
+    .where(
+      and(
+        inArray(ideas.status, [...BOARD_TAB_STATUSES[query.tab]]),
+        query.tab === 'mine' && userId !== null ? eq(ideas.authorId, userId) : undefined,
+        query.moduleId ? eq(ideas.moduleId, query.moduleId) : undefined,
+        search,
+        cursor,
+      ),
+    )
     .orderBy(...order)
     .limit(BOARD_PAGE + 1);
   const page = rows.slice(0, BOARD_PAGE);
@@ -147,6 +170,8 @@ export type IdeaView = {
   orgName: string | null;
   moduleId: string | null;
   publishedOn: Date | null;
+  /** Дата подачи: строка "Подана" в истории идеи (HDI1, часть Д). */
+  createdOn: Date;
   selectedCycle: string | null;
   releasedIn: string | null;
   releasedOn: string | null;
@@ -210,6 +235,7 @@ export async function ideaViewTx(tx: Tx, number: number, locale: Locale, userId:
     orgName: idea.showOrg ? idea.authorOrgName : null,
     moduleId: idea.moduleId,
     publishedOn: idea.publishedOn,
+    createdOn: idea.createdOn,
     selectedCycle: idea.selectedCycle,
     releasedIn: idea.releasedIn,
     releasedOn: idea.releasedOn,

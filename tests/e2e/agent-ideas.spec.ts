@@ -69,3 +69,30 @@ test('модератор публикует идею с находкой пос�
   await expect(other.getByTestId('breakdown-orgs')).toHaveCount(0);
   await l1.close();
 });
+
+test('HDI1, Г: "Отклонить" спрашивает подтверждение с причиной и числом получателей; отмена ничего не меняет', async ({ browser }) => {
+  const word = tag();
+  const idea = await pendingIdea(`${word} отклоняемая идея`, 'Описание без данных клиента');
+  const admin = await browser.newContext({ storageState: storageStateOf('admin') });
+  const page = await admin.newPage();
+  await page.goto(`/ru/agent/ideas/${idea.number}`);
+  await expect(page).toHaveTitle(new RegExp(`I-${idea.number} ${word}`));
+  const actions = page.getByTestId('idea-moderation-actions');
+  await actions.getByTestId('idea-decline-open').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(`Отклонить I-${idea.number}?`);
+  await expect(dialog).toContainText('Письмо получит 1 человек');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await dbRows<{ status: string }>(`select status from hdi_ideas where idea_id = $1`, [idea.ideaId]))[0]?.status).toBe('pending_review');
+
+  await actions.getByTestId('idea-decline-open').click();
+  await dialog.getByLabel('Причина отклонения (её увидит автор)').fill('Уже есть в версии 5.12');
+  await dialog.getByRole('button', { name: 'Отклонить' }).click();
+  await expect(page.getByText('Идея отклонена.')).toBeVisible();
+  await expect.poll(async () => (await dbRows<{ status: string; decline_reason: string }>(`select status, decline_reason from hdi_ideas where idea_id = $1`, [idea.ideaId]))[0]).toEqual({
+    status: 'declined',
+    decline_reason: 'Уже есть в версии 5.12',
+  });
+  await admin.close();
+});

@@ -11,7 +11,8 @@ import { originalTextTx } from '../core/moderate';
 import { notifyIdeaStatusTx } from '../core/notices';
 import { HdiError, type HdiErrorCode } from '../error';
 import { ideaNumber, parseInput } from '../input';
-import { IDEA_MODERATOR_ROLES, ideaRef, RELEASE_VERSION_MAX } from '../pref';
+import { ideaRef, RELEASE_VERSION_MAX } from '../pref';
+import { requireIdeaModerator } from './moderator';
 import { ideas } from '../schema';
 import { noProtoKeys } from '@/lib/no-proto';
 
@@ -21,9 +22,7 @@ import { noProtoKeys } from '@/lib/no-proto';
 // released): версия и дата от сотрудника, письмо проголосовавшим уходит всегда (решение 14). Только product и admin;
 // база отклоняет остальных и сама (политики 0079 и 0082, триггер t_hdi_ideas_guard).
 
-function requireModerator(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(IDEA_MODERATOR_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdiError('forbidden');
-}
+const requireModerator = requireIdeaModerator;
 
 /** Коды адаптера hdw, которые страница идеи показывает своим текстом; остальные становятся invalid_input. */
 const HDW_CODES: readonly HdiErrorCode[] = ['invalid_input', 'invalid_url', 'already_linked', 'task_closed', 'task_not_found', 'tracker_unavailable', 'forbidden', 'not_found'];
@@ -72,6 +71,7 @@ export async function sendIdeaToDevelopment(ctx: StaffContext, input: unknown): 
         action: 'devtask.linked',
         objectType: 'idea',
         objectId: idea.ideaId,
+        orgId: idea.orgId,
         diff: { devTaskId: linked.devTaskId, tracker: linked.tracker, ref: linked.externalId, created },
       });
       await writeAudit(tx, { action: 'idea.status_changed', objectType: 'idea', objectId: idea.ideaId, orgId: idea.orgId, diff: { number: ideaRef(number), from: 'selected', to: 'in_development' } });

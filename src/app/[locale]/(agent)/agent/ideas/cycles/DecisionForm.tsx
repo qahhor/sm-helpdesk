@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import { submitKept } from '@/ui/submit-kept';
+import { FormError, revealError } from '@/ui/components/FormError';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { decideCycleAction, draftExplanationAction } from '../actions';
+import { type DecideState, decideCycleState, draftExplanationAction } from '../actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Выбор идеи месяца (ТЗ FR-IDEA-10; план M7, задача 9, решение 17). Лидер снимка выбран по умолчанию; для не лидера
@@ -13,6 +15,8 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 // английского машинный черновик с пометкой: сотрудник читает и правит его, на сервер уходит только то, что он сохранил.
 // Отметка машинного текста держится по языку и снимается, только когда сотрудник правит текст этого языка или отмечает
 // его проверенным; иначе клиент видит объяснение с пометкой "Машинный перевод" (итоговая проверка M7, пункт M6).
+// Ошибка показывается у формы, объяснения остаются в полях; истёкший вход (выбор старше 15 минут после входа, HDI1, Б7)
+// даёт ссылку "Войти заново" с возвратом на страницу отбора.
 
 export type DecisionOption = { number: number; label: string; leader: boolean };
 export type DecisionLabels = {
@@ -28,9 +32,16 @@ export type DecisionLabels = {
   reviewed: string;
   draftError: string;
   submit: string;
+  errors: Record<string, string>;
+  reauth: string;
 };
 
-export function DecisionForm({ cycle, options, max, labels }: { cycle: string; options: DecisionOption[]; max: number; labels: DecisionLabels }) {
+export function DecisionForm({ cycle, options, max, reauthHref, labels }: { cycle: string; options: DecisionOption[]; max: number; reauthHref: string; labels: DecisionLabels }) {
+  const [state, action] = useActionState(decideCycleState, { error: null } satisfies DecideState);
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.error) revealError(errorRef.current);
+  }, [state]);
   const leader = options.find((o) => o.leader)?.number ?? options[0]?.number ?? 0;
   const [picked, setPicked] = useState(leader);
   const [ru, setRu] = useState('');
@@ -59,7 +70,20 @@ export function DecisionForm({ cycle, options, max, labels }: { cycle: string; o
     });
 
   return (
-    <form action={decideCycleAction} className="flex flex-col gap-4" data-testid="cycle-decision">
+    <form action={action} onSubmit={(event) => submitKept(event, action)} className="flex flex-col gap-4" data-testid="cycle-decision">
+      {state.error && (
+        <FormError ref={errorRef} testId="cycle-decision-error">
+          {labels.errors[state.error] ?? labels.errors.forbidden}
+          {state.error === 'stale_session' && (
+            <>
+              {' '}
+              <a href={reauthHref} className="font-semibold underline">
+                {labels.reauth}
+              </a>
+            </>
+          )}
+        </FormError>
+      )}
       <input type="hidden" name="cycle" value={cycle} />
       <input type="hidden" name="explanationUzMachine" value={uzMachine ? '1' : '0'} />
       <input type="hidden" name="explanationEnMachine" value={enMachine ? '1' : '0'} />

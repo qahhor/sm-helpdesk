@@ -3,12 +3,12 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { writeAudit } from '@/modules/hdc/api';
-import { findInText } from '@/modules/hdk/api/text-checks';
 import { removeIdeaFromIndexTx } from '@/modules/hdk/api/idea-search';
 import { HdiError } from '../error';
-import { BLOCKING_FINDINGS, type IdeaStatus, ideaRef, MERGE_TARGET_STATUSES, transitionBy } from '../pref';
+import { type IdeaStatus, ideaRef, MERGE_TARGET_STATUSES, transitionBy } from '../pref';
 import { ideas, ideaSubscriptions, ideaTranslations } from '../schema';
 import { textHash } from '../util';
+import { blockingOf, ideaFindings } from './findings';
 import { ideaByNumberTx, type IdeaRow } from './ideas';
 import { mergeRecipientsTx, notifyDeclinedTx, notifyMergedTx, notifyPublishedTx } from './notices';
 
@@ -28,8 +28,7 @@ export async function originalTextTx(tx: Tx, ideaId: string): Promise<{ locale: 
 
 /** Блокирующие находки в заголовке и описании (решение 9): телефон, email, ИНН, ПИНФЛ, адрес сервера. */
 export function blockingFindings(text: { title: string; body: string }): string[] {
-  const blocking = new Set<string>(BLOCKING_FINDINGS);
-  return [...new Set([...findInText(text.title), ...findInText(text.body)].map((hit) => hit.kind).filter((kind) => blocking.has(kind)))];
+  return blockingOf(ideaFindings(text.title, text.body));
 }
 
 async function load(tx: Tx, number: number): Promise<IdeaRow> {

@@ -2,9 +2,9 @@ import 'server-only';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { findInText, type FindingKind } from '@/modules/hdk/api/text-checks';
 import { isActiveModule } from '@/modules/hdr/api';
 import type { ClientContext } from '@/modules/hdu/api';
+import { type FindingKind, ideaFindings } from '../core/findings';
 import { createIdeaTx, editOwnIdeaTx, setShowOrgTx } from '../core/ideas';
 import { HdiError } from '../error';
 import { editInput, parseInput, showOrgInput, submitInput } from '../input';
@@ -15,11 +15,8 @@ import { editInput, parseInput, showOrgInput, submitInput } from '../input';
 // внутренние имена) не отказ, а предупреждение: клиент видит его и может отправить всё равно (решение 9).
 
 export type SubmitResult = { status: 'confirm'; findings: FindingKind[] } | { status: 'submitted'; number: number };
-
-/** Виды находок в заголовке и описании без повторов, в порядке появления. */
-export function ideaFindings(title: string, body: string): FindingKind[] {
-  return [...new Set([...findInText(title), ...findInText(body)].map((hit) => hit.kind))];
-}
+export type EditResult = { status: 'confirm'; findings: FindingKind[] } | { status: 'saved' };
+export { ideaFindings };
 
 async function requireModule(ctx: Pick<ClientContext, 'actor'>, moduleId: string | null): Promise<void> {
   if (moduleId && !(await isActiveModule(ctx.actor, moduleId))) throw new HdiError('invalid_input');
@@ -39,14 +36,19 @@ export async function submitIdea(ctx: Pick<ClientContext, 'actor' | 'user' | 'or
   return { status: 'submitted', number };
 }
 
-/** Правка своей идеи, пока она на модерации (решение 5). После публикации: not_editable. */
-export async function editOwnIdea(ctx: Pick<ClientContext, 'actor' | 'org'>, input: unknown): Promise<{ findings: FindingKind[] }> {
+/**
+ * Правка своей идеи, пока она на модерации (решение 5). После публикации: not_editable. Находки, как при подаче,
+ * сначала предупреждение без записи, сохранение после подтверждения (HDI1, часть В).
+ */
+export async function editOwnIdea(ctx: Pick<ClientContext, 'actor' | 'org'>, input: unknown): Promise<EditResult> {
   const data = parseInput(editInput, input);
+  const findings = ideaFindings(data.title, data.body);
+  if (findings.length > 0 && !data.confirmFindings) return { status: 'confirm', findings };
   await requireModule(ctx, data.moduleId);
   const limit = await consumeRateLimit(rateKey('idea-edit:user', ctx.actor.userId), RATE_RULES.ideaEditPerUser);
   if (!limit.allowed) throw new HdiError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   await withActor(ctx.actor, (tx) => editOwnIdeaTx(tx, ctx.actor, data.number, { ...data, orgName: ctx.org.name }));
-  return { findings: ideaFindings(data.title, data.body) };
+  return { status: 'saved' };
 }
 
 /** "Показывать мою организацию" у своей идеи в любом статусе (FR-IDEA-06, решение 7). */

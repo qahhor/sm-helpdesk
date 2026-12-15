@@ -12,10 +12,11 @@ import { requireClientActor } from '@/modules/hdu/api';
 
 // Голос за идею без ухода со страницы (FR-IDEA-02, 04; план M7, задачи 3 и 5). Голосующий из актора клиента, номер идеи
 // только поиск строки. Ошибка возвращается кодом: страница откатывает мгновенный отклик и показывает текст.
-// Подписка, показ организации и правка своей идеи на модерации: обычные формы с переходом обратно на страницу идеи и
-// отметкой результата в адресе (работают без скриптов).
+// Подписка и показ организации: обычные формы с переходом обратно на страницу идеи и отметкой результата в адресе.
+// Комментарии и правка своей идеи возвращают ошибку и введённое в форму (HDI1, часть В): текст не теряется, успех
+// уходит тем же переходом. Все формы работают и без скриптов.
 
-export type VoteResult = { voted: boolean; voteCount: number } | { error: string };
+export type VoteResult = { voted: boolean; voteCount: number; score: number } | { error: string };
 
 export async function voteAction(input: { number: number; vote: boolean }): Promise<VoteResult> {
   const client = await requireClientActor();
@@ -55,45 +56,58 @@ export async function showOrgAction(formData: FormData): Promise<void> {
   await ideaForm(formData, (number) => setIdeaShowOrg(client, { number, showOrg: formData.get('showOrg') === 'on' }), 'saved');
 }
 
-/** Правка своей идеи, пока она на модерации (решение 5). */
-export async function editIdeaAction(formData: FormData): Promise<void> {
+export type EditIdeaState = { error: string | null; findings: string[] | null; values: { title: string; body: string; moduleId: string; showOrg: boolean } | null };
+
+/**
+ * Правка своей идеи, пока она на модерации (решение 5). Находки проверки текста предупреждают, как при подаче
+ * (решение 9; HDI1, К5): правка сохраняется после повторной отправки с отметкой confirm.
+ */
+export async function editIdeaState(_state: EditIdeaState, formData: FormData): Promise<EditIdeaState> {
   const client = await requireClientActor();
   const locale = await getLocale();
   const number = parseIdeaNumber(String(formData.get('number') ?? ''));
   if (!number) redirect(`/${locale}/ideas`);
+  const values = {
+    title: String(formData.get('title') ?? ''),
+    body: String(formData.get('body') ?? ''),
+    moduleId: String(formData.get('moduleId') ?? ''),
+    showOrg: formData.get('showOrg') === 'on',
+  };
   try {
-    await editOwnIdea(client, {
-      number,
-      title: String(formData.get('title') ?? ''),
-      body: String(formData.get('body') ?? ''),
-      moduleId: String(formData.get('moduleId') ?? ''),
-      showOrg: formData.get('showOrg') === 'on',
-    });
+    const result = await editOwnIdea(client, { number, ...values, confirmFindings: formData.get('confirm') === '1' });
+    if (result.status === 'confirm') return { error: null, findings: result.findings, values };
   } catch (error) {
     if (!isHdiError(error)) throw error;
-    redirect(`/${locale}/ideas/${number}/edit?status=error-${error.code}`);
+    return { error: error.code, findings: null, values };
   }
   redirect(`/${locale}/ideas/${number}?status=edited`);
 }
 
+export type CommentFormState = { error: string | null; body: string };
+
+async function commentForm(formData: FormData, run: (number: number, body: string) => Promise<string>, done: string): Promise<CommentFormState> {
+  const locale = await getLocale();
+  const number = parseIdeaNumber(String(formData.get('number') ?? ''));
+  if (!number) redirect(`/${locale}/ideas`);
+  const body = String(formData.get('body') ?? '');
+  let status: string;
+  try {
+    status = (await run(number, body)) === 'pending' ? 'comment_held' : done;
+  } catch (error) {
+    if (!isHdiError(error)) throw error;
+    return { error: error.code, body };
+  }
+  redirect(`/${locale}/ideas/${number}?status=${status}#idea-comments`);
+}
+
 /** Комментарий клиента (FR-IDEA-07): с находками или ссылкой уходит на проверку модератору (решение 8). */
-export async function addCommentAction(formData: FormData): Promise<void> {
+export async function addCommentState(_state: CommentFormState, formData: FormData): Promise<CommentFormState> {
   const client = await requireClientActor();
-  await ideaForm(
-    formData,
-    async (number) => ((await addComment(client, { number, body: String(formData.get('body') ?? '') })).status === 'pending' ? 'comment_held' : 'commented'),
-    'commented',
-    '#idea-comments',
-  );
+  return commentForm(formData, async (number, body) => (await addComment(client, { number, body })).status, 'commented');
 }
 
 /** Правка своего комментария в первые 15 минут. */
-export async function editCommentAction(formData: FormData): Promise<void> {
+export async function editCommentState(_state: CommentFormState, formData: FormData): Promise<CommentFormState> {
   const client = await requireClientActor();
-  await ideaForm(
-    formData,
-    async () => ((await editComment(client, { commentId: String(formData.get('commentId') ?? ''), body: String(formData.get('body') ?? '') })).status === 'pending' ? 'comment_held' : 'comment_saved'),
-    'comment_saved',
-    '#idea-comments',
-  );
+  return commentForm(formData, async (_number, body) => (await editComment(client, { commentId: String(formData.get('commentId') ?? ''), body })).status, 'comment_saved');
 }

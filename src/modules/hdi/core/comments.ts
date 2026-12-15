@@ -105,15 +105,25 @@ export async function setCommentStatusTx(tx: Tx, commentId: string, from: Commen
 
 export type PendingComment = { commentId: string; ideaNumber: number; authorName: string; body: string; createdOn: Date };
 
-/** Комментарии на проверке, от старых к новым (вкладка рабочего места). */
-export async function pendingCommentsTx(tx: Tx, limit: number): Promise<PendingComment[]> {
-  return tx
+/** Комментарии на проверке, от старых к новым, по COMMENT_PAGE с ключом последнего (вкладка рабочего места, HDI1, М1). */
+export async function pendingCommentsTx(tx: Tx, after: string | null): Promise<{ items: PendingComment[]; next: string | null }> {
+  const cursor = alias(ideaComments, 'cursor_comment');
+  const rows = await tx
     .select({ commentId: ideaComments.commentId, ideaNumber: ideas.number, authorName: ideaComments.authorName, body: ideaComments.body, createdOn: ideaComments.createdOn })
     .from(ideaComments)
     .innerJoin(ideas, eq(ideas.ideaId, ideaComments.ideaId))
-    .where(eq(ideaComments.status, 'pending'))
-    .orderBy(asc(ideaComments.createdOn))
-    .limit(limit);
+    .where(
+      and(
+        eq(ideaComments.status, 'pending'),
+        after
+          ? sql`(${ideaComments.createdOn}, ${ideaComments.commentId}) > (${tx.select({ v: cursor.createdOn }).from(cursor).where(eq(cursor.commentId, after))}, ${after}::uuid)`
+          : undefined,
+      ),
+    )
+    .orderBy(asc(ideaComments.createdOn), asc(ideaComments.commentId))
+    .limit(COMMENT_PAGE + 1);
+  const items = rows.slice(0, COMMENT_PAGE);
+  return { items, next: rows.length > COMMENT_PAGE ? (items[items.length - 1]?.commentId ?? null) : null };
 }
 
 /** Номер идеи для журнала и перехода. */

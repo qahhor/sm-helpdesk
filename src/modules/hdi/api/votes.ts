@@ -7,6 +7,7 @@ import { unvoteTx, type VoteState, voteTx } from '../core/votes';
 import { HdiError } from '../error';
 import { ideaNumber, parseInput } from '../input';
 import * as z from 'zod';
+import { voteMode } from './settings';
 
 // Модуль hdi, слой api: голос и отзыв голоса клиента (FR-IDEA-04, 14.5: 60 в минуту на пользователя; план M7,
 // решения 3, 4). Голосующий и его организация только из актора; номер идеи служит поиском строки, права даёт политика.
@@ -23,11 +24,13 @@ async function limited(ctx: Pick<ClientContext, 'actor'>): Promise<void> {
 export async function voteIdea(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<VoteState> {
   const { number } = parseInput(voteInput, input);
   await limited(ctx);
-  return withActor(ctx.actor, (tx) => voteTx(tx, ctx.actor, number));
+  const mode = await voteMode();
+  return withActor(ctx.actor, (tx) => voteTx(tx, ctx.actor, number, mode));
 }
 
 export async function unvoteIdea(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<VoteState> {
   const { number } = parseInput(voteInput, input);
   await limited(ctx);
-  return withActor(ctx.actor, (tx) => unvoteTx(tx, ctx.actor, number));
+  const mode = await voteMode();
+  return withActor(ctx.actor, (tx) => unvoteTx(tx, ctx.actor, number, mode));
 }

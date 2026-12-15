@@ -126,3 +126,14 @@ test('решение 10: SVG и файл больше 5 МБ отклоняют�
   const other = await presignIdeaUpload(await clientCtx(f.aAdmin), { purpose: 'idea', fileName: 'y.png', size: 20, mime: 'image/png' });
   await expect(submitIdea(ctx, { ...base, attachmentIds: [other.attachmentId] })).rejects.toMatchObject({ code: 'not_found' });
 });
+
+test('HDI1, В: правка своей идеи с телефоном сначала предупреждает и ничего не меняет; после подтверждения сохраняется', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = await clientCtx(f.aUser);
+  const { number } = (await submitIdea(ctx, base)) as { number: number };
+  const text = { number, title: base.title, body: 'Звоните +998 90 123 45 67', showOrg: false };
+  expect(await editOwnIdea(ctx, text)).toEqual({ status: 'confirm', findings: ['phone'] });
+  expect(await idea(number)).toMatchObject({ body: base.body });
+  expect(await editOwnIdea(ctx, { ...text, confirmFindings: true })).toEqual({ status: 'saved' });
+  expect(await idea(number)).toMatchObject({ body: 'Звоните +998 90 123 45 67' });
+});

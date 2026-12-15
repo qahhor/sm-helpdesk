@@ -14,7 +14,9 @@ import { SubmitButton } from './SubmitButton';
 // После ответа на отправку окно закрывается само (план UX8, решение 8): страница могла остаться той же, и окно не
 // должно висеть поверх итога; фокус переходит к итогу (FocusNotice), если он есть. formId: поля вне окна (флажки
 // строк таблицы) ссылаются на форму атрибутом form; onOpenChange даёт странице пересчитать подписи при открытии;
-// canConfirm: false убирает кнопку подтверждения, когда подтверждать нечего (ничего не выбрано).
+// canConfirm: false убирает кнопку подтверждения, когда подтверждать нечего (ничего не выбрано). children: поля самого
+// подтверждения внутри формы (причина отклонения идеи, номер идеи для объединения; HDI1, часть Г), в окне и в запасном
+// блоке одинаково.
 
 const subscribeNothing = () => () => {};
 
@@ -42,6 +44,8 @@ export function ConfirmDialog({
   onOpenChange,
   canConfirm = true,
   className,
+  testId,
+  children,
 }: {
   action: string | ((form: FormData) => void | Promise<void>);
   /** Скрытые поля формы: идентификаторы записи и значение действия. */
@@ -59,6 +63,10 @@ export function ConfirmDialog({
   /** false: подтверждать нечего, в окне только отмена. */
   canConfirm?: boolean;
   className?: string;
+  /** data-testid кнопки, открывающей подтверждение. */
+  testId?: string;
+  /** Поля подтверждения внутри формы, над кнопками. */
+  children?: ReactNode;
 }) {
   // На сервере и при оживлении страницы false (запасной вариант), после оживления true (окно).
   const enhanced = useSyncExternalStore(subscribeNothing, () => true, () => false);
@@ -71,20 +79,32 @@ export function ConfirmDialog({
   };
   const trigger = triggerVariant ?? (tone === 'danger' ? 'danger' : 'secondary');
   const form = (cancel: ReactNode, settled?: () => void) => (
-    <form id={formId} action={action} className="flex flex-wrap justify-end gap-2">
+    <form id={formId} action={action} className={children ? 'flex flex-col gap-3' : 'flex flex-wrap justify-end gap-2'}>
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
       {settled && <CloseWhenSettled onSettled={settled} />}
-      {cancel}
-      {canConfirm && <SubmitButton variant={tone}>{labels.confirm}</SubmitButton>}
+      {children}
+      {children ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {cancel}
+          {canConfirm && <SubmitButton variant={tone}>{labels.confirm}</SubmitButton>}
+        </div>
+      ) : (
+        <>
+          {cancel}
+          {canConfirm && <SubmitButton variant={tone}>{labels.confirm}</SubmitButton>}
+        </>
+      )}
     </form>
   );
 
   if (!enhanced) {
     return (
       <details className={cn('group', className)}>
-        <summary className={cn(buttonVariants({ variant: trigger, size }), 'cursor-pointer list-none self-start')}>{labels.open}</summary>
+        <summary data-testid={testId} className={cn(buttonVariants({ variant: trigger, size }), 'cursor-pointer list-none self-start')}>
+          {labels.open}
+        </summary>
         <div role="group" aria-label={labels.title} className="mt-3 flex flex-col gap-3 rounded-card border border-border bg-card p-4">
           <p className="font-semibold">{labels.title}</p>
           <p className="text-sm text-secondary-foreground">{labels.text}</p>
@@ -97,7 +117,7 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>
-        <Button variant={trigger} size={size} className={cn('self-start', className)}>
+        <Button variant={trigger} size={size} className={cn('self-start', className)} data-testid={testId}>
           {labels.open}
         </Button>
       </DialogTrigger>

@@ -695,13 +695,14 @@
       },
       "board": {
         "title": "Ideas",
-        "new": "+ Idea",
+        "new": "Idea",
         "tabsLabel": "Idea lists",
         "tabs": {
           "popular": "Popular",
           "new": "New",
           "in_work": "In progress",
-          "released": "Released"
+          "released": "Released",
+          "mine": "Mine"
         },
         "module": "Module",
         "moduleAll": "All",
@@ -714,7 +715,13 @@
         "releasedIn": "Released in {version}",
         "more": "Show more",
         "notFound": "Nothing found",
-        "notFoundText": "Try other words or another module."
+        "notFoundText": "Try other words or another module.",
+        "orgVotes": "Organizations: {count}",
+        "filter": "Module",
+        "filterActive": "Module: {module}",
+        "apply": "Show",
+        "mineEmpty": "You have not suggested any ideas yet",
+        "mineEmptyText": "Suggest what to improve in Smartup: clients of all organizations will see the idea and can vote for it."
       },
       "page": {
         "author": "Author: {name}",
@@ -744,7 +751,9 @@
           "commented": "Comment published.",
           "comment_held": "Comment sent for review: it has contacts or a link. For now only you can see it.",
           "comment_saved": "Comment changed."
-        }
+        },
+        "saveAnyway": "Save anyway",
+        "createdOn": "Submitted on {date}"
       },
       "month": {
         "title": "Idea of the month"
@@ -761,7 +770,8 @@
         "label": "Comment",
         "hint": "Clients of all organizations will see your comment. A comment with a phone number, email or link is reviewed by a moderator first.",
         "send": "Send",
-        "more": "Show more"
+        "more": "Show more",
+        "afterReview": "Comments open once the idea is published."
       },
       "cycles": {
         "link": "Monthly selection",
@@ -6492,7 +6502,12 @@
         "org": "Organization",
         "q": "Title",
         "any": "Any",
-        "apply": "Show"
+        "apply": "Show",
+        "order": "Order",
+        "orders": {
+          "new": "Newest",
+          "votes": "By votes"
+        }
       },
       "empty": {
         "moderation": "No ideas waiting for review",
@@ -6508,7 +6523,8 @@
         "status": "Status",
         "votes": "Votes",
         "comments": "Comments",
-        "created": "Submitted"
+        "created": "Submitted",
+        "waiting": "Waiting"
       },
       "votesCell": "{votes} / org. {orgs}",
       "more": "Show more",
@@ -6549,7 +6565,10 @@
         "none": "no category",
         "org": "Organization",
         "category": "Category",
-        "votes": "Votes"
+        "votes": "Votes",
+        "categoriesLabel": "Votes by category",
+        "categoryName": "Category {category}",
+        "more": "And {orgs, plural, one {# more organization} other {# more organizations}}: {votes, plural, one {# vote} other {# votes}}"
       },
       "actions": {
         "title": "Moderation",
@@ -6560,7 +6579,15 @@
         "merge": "Merge",
         "declineReason": "Decline reason (the author will see it)",
         "decline": "Decline",
-        "reviewTranslation": "Save translation"
+        "reviewTranslation": "Save translation",
+        "mergeTitle": "Merge {ref}?",
+        "mergeIntoTitle": "Merge {ref} into {into}?",
+        "mergeText": "Votes move to the chosen idea. {count, plural, one {# person gets an email} other {# people get an email}}. This cannot be undone.",
+        "declineTitle": "Decline {ref}?",
+        "declineText": "The author will see the reason. {count, plural, one {# person gets an email} other {# people get an email}}. This cannot be undone.",
+        "cancel": "Cancel",
+        "editOpen": "Edit text and module",
+        "moduleNone": "No module"
       },
       "done": {
         "published": "The idea is published.",
@@ -6592,7 +6619,8 @@
         "already_linked": "The idea already has a development task",
         "task_closed": "A task with this number is already closed",
         "task_not_found": "The task manager has no task with this number",
-        "tracker_unavailable": "The task manager did not respond. The idea was not changed, try again later"
+        "tracker_unavailable": "The task manager did not respond. The idea was not changed, try again later",
+        "stale_session": "Choosing the idea of the month needs a sign-in no older than 15 minutes."
       },
       "comments": {
         "publish": "Publish",
@@ -6603,7 +6631,11 @@
         "idea": "Idea",
         "author": "Author",
         "text": "Text",
-        "created": "When"
+        "created": "When",
+        "hideTitle": "Hide the comment?",
+        "hideText": "The comment disappears for everyone except the author. The author will see the reason.",
+        "hideConfirm": "Hide",
+        "cancel": "Cancel"
       },
       "cycles": {
         "title": "Monthly selection",
@@ -6639,7 +6671,8 @@
           "lapsed": "No pick"
         },
         "selected": "Picked:",
-        "notLeader": "leader {ref}"
+        "notLeader": "leader {ref}",
+        "reauth": "Sign in again"
       },
       "dev": {
         "title": "Development task",
@@ -6657,7 +6690,14 @@
         "releaseDate": "Release date",
         "releaseSubmit": "Released"
       },
-      "info": "Details"
+      "info": "Details",
+      "similar": {
+        "title": "Similar published ideas",
+        "intro": "If the idea repeats a published one, merge them: the votes add up.",
+        "empty": "No similar published ideas found.",
+        "merge": "Merge into {ref}"
+      },
+      "waitingDays": "{days, plural, =0 {under a day} one {# working day} other {# working days}}"
     },
     "password": {
       "title": "Password",

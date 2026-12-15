@@ -67,9 +67,9 @@ test('FR-IDEA-04: голос и отзыв меняют счётчик и отм
   const f = await seedTwoOrgs();
   const idea = await addIdea(f.orgB.orgId, f.bUser, 'open');
   const ctx = await clientCtx(f.aUser);
-  expect(await voteIdea(ctx, { number: idea.number })).toEqual({ voted: true, voteCount: 1 });
+  expect(await voteIdea(ctx, { number: idea.number })).toEqual({ voted: true, voteCount: 1, score: 1 });
   expect((await listIdeas(ctx, { tab: 'popular', locale: 'ru' })).items[0]).toMatchObject({ voted: true, voteCount: 1 });
-  expect(await unvoteIdea(ctx, { number: idea.number })).toEqual({ voted: false, voteCount: 0 });
+  expect(await unvoteIdea(ctx, { number: idea.number })).toEqual({ voted: false, voteCount: 0, score: 0 });
   expect((await ideaPage(ctx, { number: idea.number, locale: 'ru' }))?.voted).toBe(false);
   for (let i = 0; i < 58; i++) await voteIdea(ctx, { number: idea.number });
   await expect(voteIdea(ctx, { number: idea.number })).rejects.toMatchObject({ code: 'rate_limited' });
@@ -156,4 +156,30 @@ test('"Идея месяца": последний отбор с выбором; 
     [shortlist, idea.ideaId],
   );
   expect(await ideaOfMonth(ctx, { locale: 'ru' })).toMatchObject({ cycle: '2026-11-01', card: { number: idea.number, title: 'Экспорт заказов в Excel', status: 'in_development' } });
+});
+
+test('HDI1, Ж: вкладка "Мои" показывает свои идеи во всех статусах, новые сверху, чужих нет; причина отказа и цель объединения на карточке', async () => {
+  const f = await seedTwoOrgs();
+  const target = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: 'Цель' });
+  const pending = await addIdea(f.orgA.orgId, f.aUser, 'pending_review', { title: 'На проверке' });
+  const declined = await addIdea(f.orgA.orgId, f.aUser, 'declined', { title: 'Отклонена', reason: 'Уже есть в 5.12' });
+  const merged = await addIdea(f.orgA.orgId, f.aUser, 'merged', { title: 'Объединена', mergedInto: target.ideaId });
+  await addIdea(f.orgA.orgId, f.aAdmin, 'open', { title: 'Коллеги' });
+  await pools.root.query(`begin; set local session_replication_role = replica; update hdi_ideas set created_on = now() - interval '2 days' where idea_id = '${pending.ideaId}'; update hdi_ideas set created_on = now() - interval '1 day' where idea_id = '${declined.ideaId}'; commit`);
+  const ctx = await clientCtx(f.aUser);
+  const mine = await listIdeas(ctx, { tab: 'mine', locale: 'ru' });
+  expect(numbers(mine.items)).toEqual([merged.number, declined.number, pending.number]);
+  expect(mine.items.find((i) => i.number === declined.number)).toMatchObject({ status: 'declined', declineReason: 'Уже есть в 5.12' });
+  expect(mine.items.find((i) => i.number === merged.number)).toMatchObject({ status: 'merged', mergedInto: target.number });
+  expect(mine.items.find((i) => i.number === pending.number)).toMatchObject({ declineReason: null, mergedInto: null });
+  expect(numbers((await listIdeas(await clientCtx(f.bUser), { tab: 'mine', locale: 'ru' })).items)).toEqual([target.number]);
+  // На общих вкладках причина отказа не выдаётся.
+  expect(JSON.stringify(await listIdeas(await clientCtx(f.bUser), { tab: 'new', locale: 'ru' }))).not.toContain('Уже есть в 5.12');
+});
+
+test('HDI1, В: страница идеи отдаёт дату подачи', async () => {
+  const f = await seedTwoOrgs();
+  const idea = await addIdea(f.orgB.orgId, f.bUser, 'open');
+  const page = await ideaPage(await clientCtx(f.aUser), { number: idea.number, locale: 'ru' });
+  expect(page?.createdOn).toBeInstanceOf(Date);
 });

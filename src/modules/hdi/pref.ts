@@ -8,8 +8,10 @@ export type IdeaStatus = (typeof IDEA_STATUSES)[number];
 export const PUBLISHED_STATUSES = ['open', 'shortlisted', 'selected', 'in_development', 'released', 'merged'] as const satisfies readonly IdeaStatus[];
 /** Голос и его отзыв принимаются только здесь (решение 4). */
 export const VOTING_STATUSES = ['open', 'shortlisted'] as const satisfies readonly IdeaStatus[];
-/** Цель объединения: идея не на модерации, не отклонена и не объединена (решение 6). */
-export const MERGE_TARGET_STATUSES = ['open', 'shortlisted', 'selected', 'in_development', 'released'] as const satisfies readonly IdeaStatus[];
+/** Живые опубликованные идеи: не на модерации, не отклонены и не объединены. Их индексирует поиск похожих и переводит AI. */
+export const LIVE_STATUSES = ['open', 'shortlisted', 'selected', 'in_development', 'released'] as const satisfies readonly IdeaStatus[];
+/** Цель объединения: живая идея (решение 6). */
+export const MERGE_TARGET_STATUSES = LIVE_STATUSES;
 
 /** Кто переводит: moderator (product, admin и система) или только system (шорт-лист ставит и снимает отбор). */
 export type TransitionBy = 'moderator' | 'system';
@@ -82,13 +84,15 @@ export const BLOCKING_FINDINGS = ['phone', 'email', 'inn', 'pinfl', 'server'] as
 export const ideaRef = (number: number): string => `I-${number}`;
 
 /** Вкладки доски (FR-IDEA-14, решение 22). */
-export const BOARD_TABS = ['popular', 'new', 'in_work', 'released'] as const;
+export const BOARD_TABS = ['popular', 'new', 'in_work', 'released', 'mine'] as const;
 export type BoardTab = (typeof BOARD_TABS)[number];
 export const BOARD_TAB_STATUSES: Readonly<Record<BoardTab, readonly IdeaStatus[]>> = {
   popular: ['open', 'shortlisted'],
   new: ['open', 'shortlisted'],
   in_work: ['selected', 'in_development'],
   released: ['released'],
+  // "Мои" (HDI1, Ж): свои идеи в любом статусе, чужие политика и условие на автора не отдают.
+  mine: IDEA_STATUSES,
 };
 /** Карточек на странице доски. */
 export const BOARD_PAGE = 20;
@@ -98,6 +102,11 @@ export const BOARD_QUERY_MAX = 100;
 /** Комментарии (решение 8): правка автором первые 15 минут, по 50 на странице. */
 export const COMMENT_EDIT_MINUTES = 15;
 export const COMMENT_PAGE = 50;
+
+/** Рабочее место (HDI1, часть Е): порядок вкладки "Все" и разбивка голосов не длиннее 50 организаций. */
+export const STAFF_ORDERS = ['new', 'votes'] as const;
+export type StaffOrder = (typeof STAFF_ORDERS)[number];
+export const BREAKDOWN_ORGS_MAX = 50;
 
 /** Сводка модерации: идея ждёт не меньше двух полных рабочих дней (решение 15). */
 export const MODERATION_DUE_WORKING_DAYS = 2;

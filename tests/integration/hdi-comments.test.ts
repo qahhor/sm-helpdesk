@@ -41,14 +41,14 @@ test('14.5 сверх ТЗ: 21-й комментарий за час откло�
   await expect(addComment(a, { number: idea.number, body: 'Ещё один' })).rejects.toMatchObject({ code: 'rate_limited' });
 });
 
-test('комментарий к чужой идее на модерации, к отклонённой и объединённой отклоняется; автор комментирует свою на модерации', async () => {
+test('комментарий к чужой идее на модерации, к отклонённой и объединённой отклоняется; к своей на модерации тоже закрыт (HDI1, Б5)', async () => {
   const f = await seedTwoOrgs();
   const set = await seedIdeas(f);
   const a = await clientCtx(f.aUser);
   await expect(addComment(a, { number: set.bPending.number, body: 'Привет' })).rejects.toMatchObject({ code: 'not_found' });
   await expect(addComment(a, { number: set.bDeclinedVoted.number, body: 'Привет' })).rejects.toMatchObject({ code: 'comments_closed' });
   await expect(addComment(a, { number: set.bMergedPublished.number, body: 'Привет' })).rejects.toMatchObject({ code: 'comments_closed' });
-  expect((await addComment(a, { number: set.aPending.number, body: 'Уточню позже' })).status).toBe('published');
+  await expect(addComment(a, { number: set.aPending.number, body: 'Уточню позже' })).rejects.toMatchObject({ code: 'comments_closed' });
   await expect(addComment(a, { number: set.bOpen.number, body: '   ' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(addComment(a, { number: set.bOpen.number, body: 'x'.repeat(2001) })).rejects.toMatchObject({ code: 'invalid_input' });
 });
@@ -62,7 +62,7 @@ test('скрытие модератором: аудит, уход из счёт�
   expect((await ideaRow(idea.ideaId)).comment_count).toBe(1);
   for (const member of [f.l1, f.care]) await expect(moderateComment(staffCtx(member), { commentId: visible.commentId, action: 'hide', reason: 'Спам' })).rejects.toMatchObject({ code: 'forbidden' });
   const product = staffCtx(await staffWithRole('product'));
-  expect((await pendingComments(product)).map((c) => c.commentId)).toEqual([held.commentId]);
+  expect((await pendingComments(product)).items.map((c) => c.commentId)).toEqual([held.commentId]);
   await expect(moderateComment(product, { commentId: visible.commentId, action: 'hide' })).rejects.toMatchObject({ code: 'invalid_input' });
   await moderateComment(product, { commentId: visible.commentId, action: 'hide', reason: 'Не по теме' });
   expect(await commentRow(visible.commentId)).toMatchObject({ status: 'hidden', hide_reason: 'Не по теме', hidden_by: product.actor.userId });

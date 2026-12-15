@@ -695,13 +695,14 @@
       },
       "board": {
         "title": "Ğoyalar",
-        "new": "+ Ğoya",
+        "new": "Ğoya",
         "tabsLabel": "Ğoyalar rõyxatlari",
         "tabs": {
           "popular": "Ommabop",
           "new": "Yangi",
           "in_work": "Işda",
-          "released": "Çiqarilgan"
+          "released": "Çiqarilgan",
+          "mine": "Meniki"
         },
         "module": "Modul",
         "moduleAll": "Hammasi",
@@ -714,7 +715,13 @@
         "releasedIn": "{version} versiyada çiqarildi",
         "more": "Yana kõrsatiş",
         "notFound": "Heç narsa topilmadi",
-        "notFoundText": "Boşqa sõzlar yoki boşqa modulni sinab kõring."
+        "notFoundText": "Boşqa sõzlar yoki boşqa modulni sinab kõring.",
+        "orgVotes": "Taşkilotlar: {count}",
+        "filter": "Modul",
+        "filterActive": "Modul: {module}",
+        "apply": "Kõrsatiş",
+        "mineEmpty": "Siz hali ğoya taklif qilmagansiz",
+        "mineEmptyText": "Smartup-da nimani yaxşilaş kerakligini taklif qiling: ğoyani barça taşkilotlar mijozlari kõradi va unga ovoz bera oladi."
       },
       "page": {
         "author": "Muallif: {name}",
@@ -744,7 +751,9 @@
           "commented": "Izoh e'lon qilindi.",
           "comment_held": "Izoh tekşiruvga yuborildi: unda kontaktlar yoki havola bor. Hozirça uni faqat siz kõrasiz.",
           "comment_saved": "Izoh õzgartirildi."
-        }
+        },
+        "saveAnyway": "Baribir saqlaş",
+        "createdOn": "{date} yuborildi"
       },
       "month": {
         "title": "Oy ğoyasi"
@@ -761,7 +770,8 @@
         "label": "Izoh",
         "hint": "Izohni barça taşkilotlar mijozlari kõradi. Telefon, poçta yoki havolali izohni avval moderator kõradi.",
         "send": "Yuboriş",
-        "more": "Yana kõrsatiş"
+        "more": "Yana kõrsatiş",
+        "afterReview": "Ğoya e'lon qilingaç, izohlar oçiladi."
       },
       "cycles": {
         "link": "Oy saralaşi",
@@ -6492,7 +6502,12 @@
         "org": "Taşkilot",
         "q": "Sarlavha",
         "any": "Istalgan",
-        "apply": "Kõrsatiş"
+        "apply": "Kõrsatiş",
+        "order": "Tartib",
+        "orders": {
+          "new": "Yangilar",
+          "votes": "Ovozlar bõyiça"
+        }
       },
       "empty": {
         "moderation": "Tekşiruvdagi ğoyalar yõq",
@@ -6508,7 +6523,8 @@
         "status": "Holat",
         "votes": "Ovozlar",
         "comments": "Izohlar",
-        "created": "Yuborilgan"
+        "created": "Yuborilgan",
+        "waiting": "Kutmoqda"
       },
       "votesCell": "{votes} / taş. {orgs}",
       "more": "Yana kõrsatiş",
@@ -6549,7 +6565,10 @@
         "none": "toifasiz",
         "org": "Taşkilot",
         "category": "Toifa",
-        "votes": "Ovozlar"
+        "votes": "Ovozlar",
+        "categoriesLabel": "Toifalar bõyiça ovozlar",
+        "categoryName": "{category} toifa",
+        "more": "Yana {orgs} taşkilot: {votes} ovoz"
       },
       "actions": {
         "title": "Moderatsiya",
@@ -6560,7 +6579,15 @@
         "merge": "Birlaştiriş",
         "declineReason": "Rad etiş sababi (muallif kõradi)",
         "decline": "Rad etiş",
-        "reviewTranslation": "Tarjimani saqlaş"
+        "reviewTranslation": "Tarjimani saqlaş",
+        "mergeTitle": "{ref} birlaştirilsinmi?",
+        "mergeIntoTitle": "{ref} {into} bilan birlaştirilsinmi?",
+        "mergeText": "Ovozlar tanlangan ğoyaga õtadi. Xatni {count} kişi oladi. Bekor qilib bõlmaydi.",
+        "declineTitle": "{ref} rad etilsinmi?",
+        "declineText": "Sababni muallif kõradi. Xatni {count} kişi oladi. Bekor qilib bõlmaydi.",
+        "cancel": "Bekor qiliş",
+        "editOpen": "Matn va modulni tahrirlaş",
+        "moduleNone": "Modulsiz"
       },
       "done": {
         "published": "Ğoya e'lon qilindi.",
@@ -6592,7 +6619,8 @@
         "already_linked": "Ğoyada allaqaçon işlab çiqiş vazifasi bor",
         "task_closed": "Bu raqamli vazifa allaqaçon yopilgan",
         "task_not_found": "Vazifalar menejerida bunday raqamli vazifa yõq",
-        "tracker_unavailable": "Vazifalar menejeri javob bermadi. Ğoya õzgarmadi, keyinroq urinib kõring"
+        "tracker_unavailable": "Vazifalar menejeri javob bermadi. Ğoya õzgarmadi, keyinroq urinib kõring",
+        "stale_session": "Oy ğoyasini tanlaş uçun kirişingiz 15 daqiqadan eski bõlmasligi kerak."
       },
       "comments": {
         "publish": "E'lon qiliş",
@@ -6603,7 +6631,11 @@
         "idea": "Ğoya",
         "author": "Muallif",
         "text": "Matn",
-        "created": "Qaçon"
+        "created": "Qaçon",
+        "hideTitle": "Izoh yaşirilsinmi?",
+        "hideText": "Izoh muallifdan boşqa hammadan yõqoladi. Muallif sababni kõradi.",
+        "hideConfirm": "Yaşiriş",
+        "cancel": "Bekor qiliş"
       },
       "cycles": {
         "title": "Oy saralaşi",
@@ -6639,7 +6671,8 @@
           "lapsed": "Tanlovsiz"
         },
         "selected": "Tanlangan:",
-        "notLeader": "yetakçi {ref}"
+        "notLeader": "yetakçi {ref}",
+        "reauth": "Qayta kiriş"
       },
       "dev": {
         "title": "Işlab çiqiş vazifasi",
@@ -6657,7 +6690,14 @@
         "releaseDate": "Çiqarilgan sana",
         "releaseSubmit": "Çiqarildi"
       },
-      "info": "Ma'lumotlar"
+      "info": "Ma'lumotlar",
+      "similar": {
+        "title": "Õxşaş e'lon qilinganlar",
+        "intro": "Ğoya e'lon qilinganini takrorlasa, ularni birlaştiring: ovozlar qõşiladi.",
+        "empty": "Õxşaş e'lon qilingan ğoyalar topilmadi.",
+        "merge": "{ref} ga birlaştiriş"
+      },
+      "waitingDays": "{days, plural, =0 {bir kundan kam} other {# iş kuni}}"
     },
     "password": {
       "title": "Parol",

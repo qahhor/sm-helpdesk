@@ -1,16 +1,19 @@
-import { localizedTitle } from '@/i18n/page-metadata';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { LOCALES } from '@/i18n/locales';
 import { DECLINE_REASON_MAX, IDEA_BODY_MAX, IDEA_TITLE_MAX, ideaRef, parseIdeaNumber, RELEASE_VERSION_MAX, tashkentDate } from '@/modules/hdi/api/constants';
 import { DEV_TASK_REF_MAX, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, devTrackerMode } from '@/modules/hdw/api';
-import { staffIdeaCard } from '@/modules/hdi/api/staff';
+import { type ModerationSimilar, similarForModeration, staffIdeaCard } from '@/modules/hdi/api/staff';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { firstParam } from '@/lib/search-params';
 import { Alert } from '@/ui/components/alert';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
+import { StatusCounters } from '@/ui/components/StatusCounters';
 
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -27,7 +30,20 @@ import { declineIdeaAction, editIdeaAction, mergeIdeaAction, publishIdeaAction, 
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
-export const generateMetadata = localizedTitle('agent.ideas.title');
+const readCard = cache(async (raw: string) => {
+  const staff = await requireStaffActor();
+  const number = parseIdeaNumber(raw);
+  return number ? staffIdeaCard(staff, { number }) : null;
+});
+
+/** Заголовок вкладки "I-204 Заголовок" (HDI1, У8). */
+export async function generateMetadata({ params }: { params: Promise<{ number: string }> }): Promise<Metadata> {
+  const card = await readCard((await params).number);
+  const t = await getTranslations();
+  const original = card?.texts.find((text) => text.status === 'original');
+  const title = card ? `${ideaRef(card.number)} ${original?.title ?? ''}`.trim() : t('agent.ideas.title');
+  return { title: `${title} | ${t('common.appName')}` };
+}
 
 // Карточка идеи на рабочем месте (ТЗ FR-IDEA-03, 13, 15; план M7, задача 6, решения 5, 6, 9, 11, 24). Тексты клиента
 // (заголовок, описание, переводы) выводятся только текстовыми узлами с сохранением переносов: ни разметки, ни
@@ -35,6 +51,9 @@ export const generateMetadata = localizedTitle('agent.ideas.title');
 // организациям и категориям только у product и admin; имён голосовавших нет ни у кого. Выбранная идея передаётся в
 // разработку тем же адаптером, что обращения, "Выпущена" ставится с версией и датой (задача 9, решение 18). Шаблон
 // RecordPage (решение 0306): тексты, действия и комментарии слева, сведения и задача разработки справа.
+// HDI1, часть Г: решения модератора рядом с названием ("Опубликовать", "Объединить", "Отклонить"); необратимые идут
+// через подтверждение с числом получателей письма; правка текста раскрывается по кнопке; для объединения карточка
+// предлагает похожие опубликованные идеи. Скрытие комментария тоже через подтверждение с причиной.
 
 const ERRORS = [
   'forbidden',
@@ -55,11 +74,10 @@ const ERRORS = [
 
 export default async function AgentIdeaPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ status?: string; after?: string }> }) {
   const staff = await requireStaffActor();
-  const number = parseIdeaNumber((await params).number);
-  if (!number) notFound();
-  const card = await staffIdeaCard(staff, { number });
+  const card = await readCard((await params).number);
   if (!card) notFound();
   const t = await getTranslations('agent');
+  const c = await getTranslations('common');
   const s = await getTranslations('agent.ideas');
   const ci = await getTranslations('client.ideas');
   const locale = await getLocale();
@@ -72,7 +90,12 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
   const translations = card.texts.filter((text) => text.status !== 'original');
   const missing = LOCALES.filter((l) => l !== original?.locale && !translations.some((text) => text.locale === l));
   const pending = card.status === 'pending_review';
-  const blocking = card.findings.filter((kind) => ['phone', 'email', 'inn', 'pinfl', 'server'].includes(kind));
+  const blocking = card.blocking;
+  const canMerge = card.canModerate && card.transitions.includes('merged');
+  const canDecline = card.canModerate && card.transitions.includes('declined');
+  const similar: ModerationSimilar[] = canMerge ? await similarForModeration(staff, { number: card.number }) : [];
+  const ref = ideaRef(card.number);
+  const recipients = { count: card.recipients };
   const trackerMode = devTrackerMode();
   // Дата выпуска по умолчанию: сегодня по Ташкенту.
   const today = tashkentDate(new Date());
@@ -96,10 +119,75 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
           )}
           {card.findings.length > 0 && (
             <Alert tone={blocking.length > 0 && !card.findingsChecked ? 'danger' : 'info'}>
-              {s('findings', { kinds: card.findings.map((kind) => ci(`new.findings.${kind}`)).join(', ') })}
+              <span className="flex flex-col gap-2">
+                <span>{s('findings', { kinds: card.findings.map((kind) => ci(`new.findings.${kind}`)).join(', ') })}</span>
+                {/* Отметка рядом с предупреждением, а отправляет её кнопка "Опубликовать" в шапке (атрибут form). */}
+                {card.canModerate && card.transitions.includes('open') && blocking.length > 0 && !card.findingsChecked && (
+                  <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+                    <input type="checkbox" name="findingsChecked" form="idea-publish" className="size-5 shrink-0 accent-primary" />
+                    <span>{s('actions.findingsChecked')}</span>
+                  </label>
+                )}
+              </span>
             </Alert>
           )}
         </>
+      }
+      action={
+        card.canModerate && (card.transitions.includes('open') || canMerge || canDecline) ? (
+          <div className="flex flex-wrap items-start gap-2 tablet:justify-end" data-testid="idea-moderation-actions">
+            {card.transitions.includes('open') && (
+              <form id="idea-publish" action={publishIdeaAction}>
+                <input type="hidden" name="number" value={card.number} />
+                <SubmitButton>{s('actions.publish')}</SubmitButton>
+              </form>
+            )}
+            {canMerge && (
+              <ConfirmDialog
+                action={mergeIdeaAction}
+                fields={{ number: String(card.number) }}
+                tone="danger"
+                triggerVariant="secondary"
+                testId="idea-merge-open"
+                labels={{
+                  open: s('actions.merge'),
+                  title: s('actions.mergeTitle', { ref }),
+                  text: s('actions.mergeText', recipients),
+                  confirm: s('actions.merge'),
+                  cancel: s('actions.cancel'),
+                  close: c('close'),
+                }}
+              >
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="merge-into">{s('actions.mergeInto')}</Label>
+                  <Input id="merge-into" name="into" required placeholder="I-204" />
+                </div>
+              </ConfirmDialog>
+            )}
+            {canDecline && (
+              <ConfirmDialog
+                action={declineIdeaAction}
+                fields={{ number: String(card.number) }}
+                tone="danger"
+                triggerVariant="secondary"
+                testId="idea-decline-open"
+                labels={{
+                  open: s('actions.decline'),
+                  title: s('actions.declineTitle', { ref }),
+                  text: s('actions.declineText', recipients),
+                  confirm: s('actions.decline'),
+                  cancel: s('actions.cancel'),
+                  close: c('close'),
+                }}
+              >
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="decline-reason">{s('actions.declineReason')}</Label>
+                  <Textarea id="decline-reason" name="reason" required rows={3} maxLength={DECLINE_REASON_MAX} />
+                </div>
+              </ConfirmDialog>
+            )}
+          </div>
+        ) : undefined
       }
       testId="agent-idea"
       asideLabel={s('info')}
@@ -205,12 +293,19 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
             <h2 className="text-lg font-semibold">{s('images')}</h2>
           </CardHeader>
           <CardContent>
-            <ul className="flex flex-col gap-1">
+            <ul className="grid grid-cols-2 gap-2 tablet:grid-cols-3" data-testid="agent-idea-images">
               {card.attachments.map((file) => (
                 <li key={file.attachmentId}>
                   {file.scanStatus === 'clean' ? (
-                    <a href={`/${locale}/agent/ideas/${card.number}/files/${file.attachmentId}`} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
-                      {file.fileName}
+                    <a
+                      href={`/${locale}/agent/ideas/${card.number}/files/${file.attachmentId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex flex-col gap-1 text-sm text-link underline-offset-2 hover:underline"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- файл отдаёт обработчик рабочего места после проверки доступа */}
+                      <img src={`/${locale}/agent/ideas/${card.number}/files/${file.attachmentId}`} alt={file.fileName} loading="lazy" className="max-h-40 w-full rounded-control border border-border bg-card-soft object-contain" />
+                      <span className="truncate">{file.fileName}</span>
                     </a>
                   ) : (
                     <span>
@@ -224,6 +319,73 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
         </Card>
       )}
 
+      {pending && card.canModerate && original && (
+        <details className="rounded-card bg-card p-4 shadow-hairline" data-testid="idea-edit">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">{s('actions.editOpen')}</summary>
+          <form action={editIdeaAction} className="mt-3 flex flex-col gap-2">
+            <input type="hidden" name="number" value={card.number} />
+            <Label htmlFor="edit-title">{s('fields.title')}</Label>
+            <Input id="edit-title" name="title" required maxLength={IDEA_TITLE_MAX} defaultValue={original.title} />
+            <Label htmlFor="edit-body">{s('fields.body')}</Label>
+            <Textarea id="edit-body" name="body" required rows={6} maxLength={IDEA_BODY_MAX} defaultValue={original.body} />
+            <Label htmlFor="edit-module">{s('filters.module')}</Label>
+            <Select id="edit-module" name="moduleId" defaultValue={card.moduleId ?? ''}>
+              <option value="">{s('actions.moduleNone')}</option>
+              {modules.map((m) => (
+                <option key={m.moduleId} value={m.moduleId}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+            <SubmitButton variant="secondary" className="self-start">
+              {s('actions.edit')}
+            </SubmitButton>
+          </form>
+        </details>
+      )}
+
+      {canMerge && (
+        <SectionCard title={s('similar.title')}>
+          <div className="flex flex-col gap-2" data-testid="idea-similar">
+            <p className="text-sm text-secondary-foreground">{s('similar.intro')}</p>
+            {similar.length === 0 ? (
+              <p className="text-sm text-secondary-foreground">{s('similar.empty')}</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {similar.map((item) => (
+                  <li key={item.number} data-similar={item.number} className="flex flex-col gap-2 rounded-card border border-border p-3 tablet:flex-row tablet:items-center tablet:justify-between">
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <Link href={`/agent/ideas/${item.number}`} className="break-words font-semibold text-link underline-offset-2 hover:underline" lang={item.locale}>
+                        {ideaRef(item.number)} {item.title}
+                      </Link>
+                      <span className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
+                        <StatusLabel tone={IDEA_STATUS_TONE[item.status]}>{ci(`statuses.${item.status}`)}</StatusLabel>
+                        <span className="tabular-nums">{s('votesCell', { votes: item.voteCount, orgs: item.orgCount })}</span>
+                      </span>
+                    </span>
+                    <ConfirmDialog
+                      action={mergeIdeaAction}
+                      fields={{ number: String(card.number), into: String(item.number) }}
+                      tone="danger"
+                      triggerVariant="secondary"
+                      size="small"
+                      labels={{
+                        open: s('similar.merge', { ref: ideaRef(item.number) }),
+                        title: s('actions.mergeIntoTitle', { ref, into: ideaRef(item.number) }),
+                        text: s('actions.mergeText', recipients),
+                        confirm: s('actions.merge'),
+                        cancel: s('actions.cancel'),
+                        close: c('close'),
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </SectionCard>
+      )}
+
       {card.breakdown && (
         <Card>
           <CardHeader>
@@ -231,9 +393,15 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
             <p className="text-sm text-secondary-foreground">{s('breakdown.intro')}</p>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 overflow-x-auto">
-            <p className="text-sm" data-testid="breakdown-categories">
-              {(['A', 'B', 'C', 'D'] as const).map((c) => `${c}: ${card.breakdown?.categories[c] ?? 0}`).join(' · ')} · {s('breakdown.none')}: {card.breakdown.categories.none}
-            </p>
+            <div data-testid="breakdown-categories">
+              <StatusCounters
+                label={s('breakdown.categoriesLabel')}
+                items={[
+                  ...(['A', 'B', 'C', 'D'] as const).map((cat) => ({ key: cat, label: s('breakdown.categoryName', { category: cat }), count: card.breakdown?.categories[cat] ?? 0 })),
+                  { key: 'none', label: s('breakdown.none'), count: card.breakdown.categories.none },
+                ]}
+              />
+            </div>
             {card.breakdown.orgs.length > 0 && (
               <Table data-testid="breakdown-orgs">
                 <THead>
@@ -262,61 +430,17 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                 </tbody>
               </Table>
             )}
+            {card.breakdown.more && <p className="text-sm text-secondary-foreground">{s('breakdown.more', card.breakdown.more)}</p>}
           </CardContent>
         </Card>
       )}
 
-      {card.canModerate && (
+      {card.canModerate && ((card.status === 'selected' && !card.devTask) || card.transitions.includes('released')) && (
         <Card>
           <CardHeader>
-            <h2 className="text-lg font-semibold">{s('actions.title')}</h2>
+            <h2 className="text-lg font-semibold">{s('dev.title')}</h2>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
-            {card.transitions.includes('open') && (
-              <form action={publishIdeaAction} className="flex flex-col gap-2">
-                <input type="hidden" name="number" value={card.number} />
-                {blocking.length > 0 && !card.findingsChecked && (
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" name="findingsChecked" className="size-4 accent-primary" />
-                    <span>{s('actions.findingsChecked')}</span>
-                  </label>
-                )}
-                <SubmitButton className="self-start">
-                  {s('actions.publish')}
-                </SubmitButton>
-              </form>
-            )}
-            {pending && original && (
-              <form action={editIdeaAction} className="flex flex-col gap-2">
-                <input type="hidden" name="number" value={card.number} />
-                <Label htmlFor="edit-title">{s('fields.title')}</Label>
-                <Input id="edit-title" name="title" required maxLength={IDEA_TITLE_MAX} defaultValue={original.title} />
-                <Label htmlFor="edit-body">{s('fields.body')}</Label>
-                <Textarea id="edit-body" name="body" required rows={6} maxLength={IDEA_BODY_MAX} defaultValue={original.body} />
-                <Label htmlFor="edit-module">{s('filters.module')}</Label>
-                <Select id="edit-module" name="moduleId" defaultValue={card.moduleId ?? ''}>
-                  <option value="">{s('filters.any')}</option>
-                  {modules.map((m) => (
-                    <option key={m.moduleId} value={m.moduleId}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
-                <SubmitButton variant="secondary" className="self-start">
-                  {s('actions.edit')}
-                </SubmitButton>
-              </form>
-            )}
-            {card.transitions.includes('merged') && (
-              <form action={mergeIdeaAction} className="flex flex-col gap-2">
-                <input type="hidden" name="number" value={card.number} />
-                <Label htmlFor="merge-into">{s('actions.mergeInto')}</Label>
-                <Input id="merge-into" name="into" required placeholder="I-204" />
-                <SubmitButton variant="secondary" className="self-start">
-                  {s('actions.merge')}
-                </SubmitButton>
-              </form>
-            )}
             {card.status === 'selected' && !card.devTask && (
               <form action={sendIdeaToDevelopmentAction} className="flex flex-col gap-2" data-testid="idea-send-dev">
                 <input type="hidden" name="number" value={card.number} />
@@ -352,16 +476,6 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                 <Input id="release-date" name="releasedOn" type="date" required defaultValue={today} />
                 <SubmitButton className="self-start">
                   {s('dev.releaseSubmit')}
-                </SubmitButton>
-              </form>
-            )}
-            {card.transitions.includes('declined') && (
-              <form action={declineIdeaAction} className="flex flex-col gap-2">
-                <input type="hidden" name="number" value={card.number} />
-                <Label htmlFor="decline-reason">{s('actions.declineReason')}</Label>
-                <Textarea id="decline-reason" name="reason" required rows={3} maxLength={DECLINE_REASON_MAX} />
-                <SubmitButton variant="secondary" className="self-start">
-                  {s('actions.decline')}
                 </SubmitButton>
               </form>
             )}

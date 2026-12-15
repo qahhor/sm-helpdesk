@@ -3,14 +3,15 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { type Locale, LOCALES } from '@/i18n/locales';
 import { requestExplanationDraft } from '@/modules/hda/api/translate';
-import type { StaffContext } from '@/modules/hdc/api';
+import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import type { ClientContext } from '@/modules/hdu/api';
 import { cyclesTx, decideTx, liveCountsTx, numbersOfTx, titlesForTx } from '../core/cycles';
 import { HdiError } from '../error';
 import { ideaNumber, parseInput } from '../input';
 import { cleanUserText } from '@/modules/hdc/pref';
-import { type CycleStatus, EXPLANATION_MAX, IDEA_MODERATOR_ROLES, type IdeaStatus, type VoteMode } from '../pref';
+import { type CycleStatus, EXPLANATION_MAX, type IdeaStatus, type VoteMode } from '../pref';
+import { isIdeaModerator, requireIdeaModerator } from './moderator';
 import { noProtoKeys } from '@/lib/no-proto';
 
 // Модуль hdi, слой api: отбор месяца на страницах (ТЗ FR-IDEA-10, 16; план M7, задача 9, решение 17). Сотрудники
@@ -20,11 +21,8 @@ import { noProtoKeys } from '@/lib/no-proto';
 
 export { runIdeaCycle } from './cycle-job';
 
-const isModerator = (ctx: StaffContext) => ctx.actor.type === 'staff' && (IDEA_MODERATOR_ROLES as readonly string[]).includes(ctx.actor.staffRole);
-
-function requireModerator(ctx: StaffContext): void {
-  if (!isModerator(ctx)) throw new HdiError('forbidden');
-}
+const isModerator = isIdeaModerator;
+const requireModerator = requireIdeaModerator;
 
 const cycleDate = z.string().regex(/^\d{4}-\d{2}-01$/);
 
@@ -88,6 +86,8 @@ const decideInput = z.strictObject({
  */
 export async function decideCycle(ctx: StaffContext, input: unknown): Promise<{ number: number }> {
   requireModerator(ctx);
+  // Выбор идеи месяца необратим и уходит письмами: вход не старше 15 минут, как у настроек администратора (HDI1, Б7).
+  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdiError('stale_session');
   const raw = noProtoKeys(z.looseObject({ explanationRu: z.unknown().optional() })).safeParse(input);
   // Поле передано, но после очистки пусто: это ошибка ввода, а не "без объяснения".
   if (raw.success && typeof raw.data.explanationRu === 'string' && raw.data.explanationRu.length > 0 && cleanUserText(raw.data.explanationRu).trim() === '') throw new HdiError('invalid_input');

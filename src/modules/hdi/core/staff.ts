@@ -3,7 +3,8 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { containsText } from '@/db/contains';
 import type { Locale } from '@/i18n/locales';
-import type { IdeaStatus, IdeaTranslationStatus } from '../pref';
+import { alias, type PgColumn } from 'drizzle-orm/pg-core';
+import type { IdeaStatus, IdeaTranslationStatus, StaffOrder } from '../pref';
 import { ideaAttachments, ideas, ideaTranslations, ideaVotes } from '../schema';
 
 // Модуль hdi, слой core: идеи на рабочем месте (ТЗ FR-IDEA-15, 8.11; план M7, задача 6, решения 9, 24). Читается в
@@ -28,14 +29,28 @@ export type StaffIdeaRow = {
 };
 
 export type StaffListQuery =
-  | { tab: 'moderation' }
-  | { tab: 'all'; status: IdeaStatus | null; moduleId: string | null; orgIds: string[] | null; q: string | null; after: number | null; textIds?: string[] | null };
+  | { tab: 'moderation'; after: number | null }
+  | { tab: 'all'; order: StaffOrder; status: IdeaStatus | null; moduleId: string | null; orgIds: string[] | null; q: string | null; after: number | null; textIds?: string[] | null };
 
-/** Список идей для сотрудника: "Модерация" от старых к новым, "Все" от новых к старым с фильтрами (решение 22 для сотрудника). */
+/**
+ * Список идей для сотрудника: "Модерация" от старых к новым, "Все" от новых к старым или по голосам, с фильтрами
+ * (решение 22 для сотрудника). Обе вкладки листаются по ключу: номер последней идеи страницы (HDI1, М1, У7).
+ */
 export async function staffListTx(tx: Tx, query: StaffListQuery): Promise<{ rows: StaffIdeaRow[]; next: number | null }> {
+  const cursorIdea = alias(ideas, 'cursor_idea');
+  const ref = (pick: (t: typeof cursorIdea) => PgColumn) => sql`(${tx.select({ value: pick(cursorIdea) }).from(cursorIdea).where(eq(cursorIdea.number, query.after ?? 0))})`;
+  const byVotes = query.tab === 'all' && query.order === 'votes';
+  const cursor =
+    query.after === null
+      ? undefined
+      : query.tab === 'moderation'
+        ? sql`(${ideas.createdOn}, ${ideas.number}) > (${ref((t) => t.createdOn)}, ${query.after})`
+        : byVotes
+          ? sql`(${ideas.voteCount}, ${ideas.number}) < (${ref((t) => t.voteCount)}, ${query.after})`
+          : lt(ideas.number, query.after);
   const where =
     query.tab === 'moderation'
-      ? eq(ideas.status, 'pending_review')
+      ? and(eq(ideas.status, 'pending_review'), cursor)
       : and(
           query.status ? eq(ideas.status, query.status) : undefined,
           query.moduleId ? eq(ideas.moduleId, query.moduleId) : undefined,
@@ -48,13 +63,13 @@ export async function staffListTx(tx: Tx, query: StaffListQuery): Promise<{ rows
                 query.textIds && query.textIds.length > 0 ? inArray(ideas.ideaId, query.textIds) : undefined,
               )
             : undefined,
-          query.after ? lt(ideas.number, query.after) : undefined,
+          cursor,
         );
   const rows = await tx
     .select()
     .from(ideas)
     .where(where)
-    .orderBy(...(query.tab === 'moderation' ? [asc(ideas.createdOn), asc(ideas.number)] : [desc(ideas.number)]))
+    .orderBy(...(query.tab === 'moderation' ? [asc(ideas.createdOn), asc(ideas.number)] : byVotes ? [desc(ideas.voteCount), desc(ideas.number)] : [desc(ideas.number)]))
     .limit(STAFF_PAGE + 1);
   const page = rows.slice(0, STAFF_PAGE);
   if (page.length === 0) return { rows: [], next: null };
@@ -78,7 +93,7 @@ export async function staffListTx(tx: Tx, query: StaffListQuery): Promise<{ rows
       moduleId: row.moduleId,
       createdOn: row.createdOn,
     })),
-    next: query.tab === 'all' && rows.length > STAFF_PAGE ? (page[page.length - 1]?.number ?? null) : null,
+    next: rows.length > STAFF_PAGE ? (page[page.length - 1]?.number ?? null) : null,
   };
 }
 

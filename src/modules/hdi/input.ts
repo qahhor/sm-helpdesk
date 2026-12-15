@@ -55,6 +55,8 @@ export const editInput = z.strictObject({
   body: userText(IDEA_BODY_MAX),
   moduleId,
   showOrg: z.boolean(),
+  /** Автор увидел предупреждение о находках и сохраняет всё равно (решение 9, HDI1, часть В). */
+  confirmFindings: z.boolean().default(false),
 });
 
 export const showOrgInput = z.strictObject({ number: ideaNumber, showOrg: z.boolean() });

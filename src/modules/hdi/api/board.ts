@@ -1,7 +1,4 @@
 import 'server-only';
-import { and, eq, inArray, or } from 'drizzle-orm';
-import type { Tx } from '@/db/client';
-import { ideas } from '../schema';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
@@ -22,20 +19,8 @@ import { voteMode } from './settings';
 
 export type { BoardCard, IdeaView };
 
-export async function releaseIdeaIdsTx(tx: Tx, numbers: number[], version: string) {
-  if (!numbers.length) return new Map<number, string>();
-  const rows = await tx.select({ id: ideas.ideaId, number: ideas.number }).from(ideas).where(and(
-    inArray(ideas.number, numbers), or(eq(ideas.status, 'in_development'), and(eq(ideas.status, 'released'), eq(ideas.releasedIn, version))),
-  ));
-  return new Map(rows.map((row) => [row.number, row.id]));
-}
-
-/** Ссылки релиза на идеи: номера только из строк, которые оставляет политика доски для читателя. */
-export async function visibleIdeaNumbersTx(tx: Tx, ids: string[]) {
-  if (!ids.length) return new Map<string, number>();
-  const rows = await tx.select({ id: ideas.ideaId, number: ideas.number }).from(ideas).where(inArray(ideas.ideaId, ids));
-  return new Map(rows.map((r) => [r.id, r.number]));
-}
+// Идеи заметок о выпуске для hdk: запросы в core/releases.ts (HDI1, часть А).
+export { releaseIdeaIdsTx, visibleIdeaNumbersTx } from '../core/releases';
 
 const listInput = z.strictObject({
   tab: z.enum(BOARD_TABS),

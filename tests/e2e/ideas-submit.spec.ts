@@ -59,6 +59,15 @@ test('похожая идея с голосом без ухода со стра�
   const number = Number(new URL(page.url()).searchParams.get('sent'));
   const [mine] = await dbRows<{ status: string; vote_count: number }>(`select status, vote_count from hdi_ideas where number = $1`, [number]);
   expect(mine).toEqual({ status: 'pending_review', vote_count: 1 });
+
+  // Вкладка "Мои" (HDI1, Ж): своя идея на проверке видна сразу; комментарии откроются после публикации (Б5).
+  await page.goto('/ru/ideas?tab=mine');
+  const own = page.getByTestId('ideas-board').locator(`[data-idea="${number}"]`);
+  await expect(own).toContainText(`${word} печать накладных`);
+  await expect(own).toContainText('На проверке');
+  await own.getByRole('link', { name: `${word} печать накладных` }).click();
+  await expect(page.getByTestId('comments-after-review')).toBeVisible();
+  await expect(page.locator('#new-comment')).toHaveCount(0);
 });
 
 test('форма новой идеи без серьёзных нарушений доступности и без прокрутки вбок на 360 px (UX-C-12)', async ({ page }) => {

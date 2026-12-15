@@ -89,9 +89,9 @@ If the panel does not open, press «Open portal»: the same form opens in the po
 
 «Ideas» collects client suggestions for the product.
 
-1. To suggest an idea, press «+ Idea», fill in «Title» and «Description», choose «Module» if you like and press «Send idea». While you write, the portal shows similar ideas: if yours is already there, vote for it.
+1. To suggest an idea, press «Idea», fill in «Title» and «Description», choose «Module» if you like and press «Send idea». While you write, the portal shows similar ideas: if yours is already there, vote for it.
 2. The Smartup team looks at a new idea first: status «In review». After the check it appears on the board with the status «Voting».
-3. Vote with «Vote». Board tabs: «Popular», «New», «In progress», «Released».
+3. Vote with «Vote». Board tabs: «Popular», «New», «In progress», «Released»; the «Mine» tab shows your ideas in every status, including those in review.
 4. Every month the Smartup team picks the idea of the month from the top five: the «Monthly selection» page. To hear about status changes of an idea, press «Follow».
 
 Do not write phone numbers, tax numbers or other data in ideas: clients of all organizations see them.

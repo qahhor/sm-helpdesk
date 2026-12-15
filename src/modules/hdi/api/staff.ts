@@ -1,31 +1,39 @@
 import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
+import type { Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
-import { findInText, type FindingKind } from '@/modules/hdk/api/text-checks';
+import { searchIdeaDocuments } from '@/modules/hdk/api/idea-search';
 import { findOrgIds, orgSummaries } from '@/modules/hdu/api/staff-lookup';
 import { devTaskOfIdeaTx } from '@/modules/hdw/api/idea-links';
 import type { DevTaskStatus, DevTrackerKind } from '@/modules/hdw/pref';
+import { ideaCardsTx } from '../core/cards';
+import { blockingOf, type FindingKind, ideaFindings } from '../core/findings';
+import { followersTx } from '../core/notices';
 import { ideaTextIds } from '../core/text-search';
 import { staffDetailTx, type StaffIdeaRow, staffListTx, type StaffText, votesByOrgTx } from '../core/staff';
 import { HdiError } from '../error';
 import { ideaNumber, parseInput } from '../input';
-import { BOARD_QUERY_MAX, IDEA_MODERATOR_ROLES, IDEA_STATUSES, type IdeaStatus, transitionBy } from '../pref';
+import { BOARD_QUERY_MAX, BREAKDOWN_ORGS_MAX, IDEA_STATUSES, type IdeaStatus, SIMILAR_LIMIT, SIMILAR_QUERY_MAX, STAFF_ORDERS, transitionBy } from '../pref';
+import { isIdeaModerator, requireIdeaModerator } from './moderator';
 
 // Модуль hdi, слой api: идеи на рабочем месте (ТЗ FR-IDEA-15, 8.11; план M7, задача 6, решения 9, 24). Список и
 // карточку читают все сотрудники; модерацию и разбивку голосов по организациям и категориям видят только product и
 // admin. Имена голосовавших не выдаются никому, включая сотрудников. Организация автора видна сотрудникам всегда.
+// HDI1: обе вкладки листаются по ключу, "Все" по голосам, разбивка до 50 организаций с остатком одной строкой,
+// карточка называет блокирующие находки и число получателей письма, похожие опубликованные для объединения.
 
 export type { StaffIdeaRow, StaffText };
 
-const isModerator = (ctx: StaffContext) => ctx.actor.type === 'staff' && (IDEA_MODERATOR_ROLES as readonly string[]).includes(ctx.actor.staffRole);
+const isModerator = isIdeaModerator;
 
 export type StaffIdeaListRow = StaffIdeaRow & { orgName: string };
 
 const listInput = z.discriminatedUnion('tab', [
-  z.strictObject({ tab: z.literal('moderation') }),
+  z.strictObject({ tab: z.literal('moderation'), after: ideaNumber.optional() }),
   z.strictObject({
     tab: z.literal('all'),
+    order: z.enum(STAFF_ORDERS).default('new'),
     status: z.enum(IDEA_STATUSES).optional(),
     moduleId: z.uuid().optional(),
     orgId: z.uuid().optional(),
@@ -48,8 +56,8 @@ export async function staffIdeaList(ctx: StaffContext, input: unknown): Promise<
     staffListTx(
       tx,
       data.tab === 'moderation'
-        ? { tab: 'moderation' }
-        : { tab: 'all', status: data.status ?? null, moduleId: data.moduleId ?? null, orgIds, q, after: data.after ?? null, textIds },
+        ? { tab: 'moderation', after: data.after ?? null }
+        : { tab: 'all', order: data.order, status: data.status ?? null, moduleId: data.moduleId ?? null, orgIds, q, after: data.after ?? null, textIds },
     ),
   );
   const orgs = await orgSummaries(ctx, [...new Set(page.rows.map((row) => row.orgId))]);
@@ -57,19 +65,27 @@ export async function staffIdeaList(ctx: StaffContext, input: unknown): Promise<
 }
 
 export type Category = 'A' | 'B' | 'C' | 'D';
-export type VoteBreakdown = { orgs: { orgId: string; name: string; category: Category | null; votes: number }[]; categories: Record<Category | 'none', number> };
+export type VoteBreakdown = {
+  /** Организации с наибольшим числом голосов, не больше BREAKDOWN_ORGS_MAX. */
+  orgs: { orgId: string; name: string; category: Category | null; votes: number }[];
+  /** Остальные организации одной строкой; все поместились: null. */
+  more: { orgs: number; votes: number } | null;
+  /** Категории по всем голосам, включая остаток. */
+  categories: Record<Category | 'none', number>;
+};
 
 async function breakdownOf(ctx: StaffContext, ideaId: string): Promise<VoteBreakdown> {
   const rows = await withActor(ctx.actor, (tx) => votesByOrgTx(tx, ideaId));
+  // Категорию знает карточка организации: её читают для всех, имена нужны только показанным строкам.
   const orgs = await orgSummaries(ctx, rows.map((row) => row.orgId));
   const categories: Record<Category | 'none', number> = { A: 0, B: 0, C: 0, D: 0, none: 0 };
-  const out = rows.map((row) => {
+  for (const row of rows) categories[orgs.get(row.orgId)?.category ?? 'none'] += row.votes;
+  const shown = rows.slice(0, BREAKDOWN_ORGS_MAX).map((row) => {
     const org = orgs.get(row.orgId);
-    const category = org?.category ?? null;
-    categories[category ?? 'none'] += row.votes;
-    return { orgId: row.orgId, name: org?.name ?? '', category, votes: row.votes };
+    return { orgId: row.orgId, name: org?.name ?? '', category: org?.category ?? null, votes: row.votes };
   });
-  return { orgs: out, categories };
+  const rest = rows.slice(BREAKDOWN_ORGS_MAX);
+  return { orgs: shown, more: rest.length > 0 ? { orgs: rest.length, votes: rest.reduce((sum, row) => sum + row.votes, 0) } : null, categories };
 }
 
 /** Разбивка голосов идеи по организациям и категориям A-D (FR-IDEA-15): только product и admin. */
@@ -105,6 +121,10 @@ export type StaffIdeaCard = {
   texts: StaffText[];
   /** Виды находок проверки текста в оригинале (решение 9). */
   findings: FindingKind[];
+  /** Из них блокирующие публикацию без отметки "Проверено" (решение 9). */
+  blocking: FindingKind[];
+  /** Сколько человек получит письмо при отклонении или объединении: автор, проголосовавшие и подписчики. */
+  recipients: number;
   attachments: { attachmentId: string; fileName: string; mime: string; scanStatus: string }[];
   canModerate: boolean;
   /** Переходы, доступные модератору из текущего статуса (решение 19). */
@@ -120,14 +140,18 @@ export async function staffIdeaCard(ctx: StaffContext, input: unknown): Promise<
   const { number } = parseInput(z.strictObject({ number: ideaNumber }), input);
   const read = await withActor(ctx.actor, async (tx) => {
     const found = await staffDetailTx(tx, number);
-    return found ? { detail: found, task: await devTaskOfIdeaTx(tx, found.idea.ideaId) } : null;
+    if (!found) return null;
+    const { idea } = found;
+    // Получатели те же, что у писем отклонения и объединения (notifyDeclinedTx, mergeRecipientsTx).
+    const recipients = idea.publishedOn ? (await followersTx(tx, idea.ideaId, idea.authorId, { voters: true })).length : 1;
+    return { detail: found, task: await devTaskOfIdeaTx(tx, idea.ideaId), recipients };
   });
   if (!read) return null;
-  const { detail, task } = read;
+  const { detail, task, recipients } = read;
   const { idea } = detail;
   const moderator = isModerator(ctx);
   const original = detail.texts.find((t) => t.status === 'original');
-  const findings = original ? [...new Set([...findInText(original.title), ...findInText(original.body)].map((hit) => hit.kind))] : [];
+  const findings = original ? ideaFindings(original.title, original.body) : [];
   const org = (await orgSummaries(ctx, [idea.orgId])).get(idea.orgId);
   return {
     ideaId: idea.ideaId,
@@ -151,10 +175,35 @@ export async function staffIdeaCard(ctx: StaffContext, input: unknown): Promise<
     releasedOn: idea.releasedOn,
     texts: detail.texts,
     findings,
+    blocking: blockingOf(findings),
+    recipients,
     attachments: detail.attachments,
     canModerate: moderator,
     transitions: moderator ? IDEA_STATUSES.filter((to) => transitionBy(idea.status, to) === 'moderator') : [],
     breakdown: moderator ? await breakdownOf(ctx, idea.ideaId) : null,
     devTask: task ? { externalId: task.externalId, url: task.url, title: task.title, status: task.status, version: task.version, tracker: task.tracker } : null,
   };
+}
+
+export type ModerationSimilar = { number: number; title: string; locale: Locale; status: IdeaStatus; voteCount: number; orgCount: number };
+
+/** Цели объединения не предлагаются: на модерации, отклонённые и объединённые (решение 6). */
+const NOT_TARGET: IdeaStatus[] = ['pending_review', 'declined', 'merged'];
+
+/**
+ * Похожие опубликованные идеи для объединения (HDI1, часть Г): тот же поиск, что подсказка клиенту при подаче, по
+ * заголовку и началу описания оригинала. Только product и admin; сама идея в ответ не входит.
+ */
+export async function similarForModeration(ctx: StaffContext, input: unknown): Promise<ModerationSimilar[]> {
+  requireIdeaModerator(ctx);
+  const { number } = parseInput(z.strictObject({ number: ideaNumber }), input);
+  const detail = await withActor(ctx.actor, (tx) => staffDetailTx(tx, number));
+  if (!detail) throw new HdiError('not_found');
+  const original = detail.texts.find((t) => t.status === 'original');
+  if (!original) return [];
+  const text = `${original.title} ${original.body}`.slice(0, SIMILAR_QUERY_MAX);
+  const hits = await searchIdeaDocuments(ctx.actor, { text, locale: original.locale, limit: SIMILAR_LIMIT * 2 });
+  const ids = hits.map((hit) => hit.ideaId).filter((id) => id !== detail.idea.ideaId);
+  const cards = await withActor(ctx.actor, (tx) => ideaCardsTx(tx, ids, { locale: original.locale, userId: null, exclude: NOT_TARGET }));
+  return cards.slice(0, SIMILAR_LIMIT).map((card) => ({ number: card.number, title: card.title, locale: card.locale, status: card.status, voteCount: card.voteCount, orgCount: card.orgCount }));
 }

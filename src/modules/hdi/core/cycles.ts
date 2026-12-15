@@ -29,16 +29,23 @@ export async function runCycleTx(tx: Tx, cycle: string, mode: VoteMode): Promise
   if (existing) return { status: 'exists', cycle };
 
   // Прошлые отборы без выбора закрываются (решение 17): триггер возвращает их пятёрку в голосование.
+  const stale = await tx
+    .select({ shortlist: ideaCycles.shortlist })
+    .from(ideaCycles)
+    .where(and(eq(ideaCycles.status, 'open'), lt(ideaCycles.cycle, cycle)))
+    .for('update');
+  const returning = await shortlistedTx(tx, stale.flatMap((row) => row.shortlist.map((entry) => entry.ideaId)));
   const lapsed = await tx
     .update(ideaCycles)
     .set({ status: 'lapsed' })
     .where(and(eq(ideaCycles.status, 'open'), lt(ideaCycles.cycle, cycle)))
     .returning({ cycleId: ideaCycles.cycleId, cycle: ideaCycles.cycle });
   for (const row of lapsed) await writeAudit(tx, { action: 'idea.cycle_lapsed', objectType: 'idea_cycle', objectId: row.cycleId, diff: { cycle: row.cycle } });
+  await auditReturnedTx(tx, returning);
 
   const score = mode === 'per_org' ? ideas.orgCount : ideas.voteCount;
   const candidates = await tx
-    .select({ ideaId: ideas.ideaId, number: ideas.number, authorId: ideas.authorId, voteCount: ideas.voteCount, orgCount: ideas.orgCount })
+    .select({ ideaId: ideas.ideaId, number: ideas.number, authorId: ideas.authorId, orgId: ideas.orgId, voteCount: ideas.voteCount, orgCount: ideas.orgCount })
     .from(ideas)
     .where(and(eq(ideas.status, 'open'), gt(score, 0)))
     .orderBy(desc(score), asc(ideas.createdOn), asc(ideas.number))
@@ -65,7 +72,40 @@ export async function runCycleTx(tx: Tx, cycle: string, mode: VoteMode): Promise
     .returning({ cycleId: ideaCycles.cycleId });
   if (!row) throw new Error('hdi: отбор не сохранён');
   await writeAudit(tx, { action: 'idea.cycle_created', objectType: 'idea_cycle', objectId: row.cycleId, diff: { cycle, mode, shortlist: candidates.map((c) => ideaRef(c.number)) } });
-  return { status: 'created', cycle, cycleId: row.cycleId, shortlist: candidates.map((c) => c.number), lapsed: lapsed.length, ideas: candidates };
+  for (const c of candidates)
+    await writeAudit(tx, { action: 'idea.status_changed', objectType: 'idea', objectId: c.ideaId, orgId: c.orgId, diff: { number: ideaRef(c.number), from: 'open', to: 'shortlisted', cycle } });
+  return {
+    status: 'created',
+    cycle,
+    cycleId: row.cycleId,
+    shortlist: candidates.map((c) => c.number),
+    lapsed: lapsed.length,
+    ideas: candidates.map((c) => ({ ideaId: c.ideaId, number: c.number, authorId: c.authorId })),
+  };
+}
+
+type Returning = { ideaId: string; number: number; orgId: string };
+
+/** Идеи пятёрки, которые сейчас в шорт-листе: их вернёт в голосование триггер закрытия или выбора отбора. */
+async function shortlistedTx(tx: Tx, ideaIds: readonly string[]): Promise<Returning[]> {
+  if (ideaIds.length === 0) return [];
+  return tx
+    .select({ ideaId: ideas.ideaId, number: ideas.number, orgId: ideas.orgId })
+    .from(ideas)
+    .where(and(inArray(ideas.ideaId, [...ideaIds]), eq(ideas.status, 'shortlisted')));
+}
+
+/**
+ * Журнал возврата в голосование (HDI1, Б4): статус меняет триггер t_hdi_cycles_return_shortlist, запись делает та же
+ * транзакция для каждой идеи, которая была в шорт-листе и стала open.
+ */
+async function auditReturnedTx(tx: Tx, before: readonly Returning[]): Promise<void> {
+  if (before.length === 0) return;
+  const now = await tx.select({ ideaId: ideas.ideaId, status: ideas.status }).from(ideas).where(inArray(ideas.ideaId, before.map((idea) => idea.ideaId)));
+  const open = new Set(now.filter((row) => row.status === 'open').map((row) => row.ideaId));
+  for (const idea of before)
+    if (open.has(idea.ideaId))
+      await writeAudit(tx, { action: 'idea.status_changed', objectType: 'idea', objectId: idea.ideaId, orgId: idea.orgId, diff: { number: ideaRef(idea.number), from: 'shortlisted', to: 'open' } });
 }
 
 /** Уведомления снимка: проголосовавшим, авторам и подписчикам идей пятёрки "В шорт-листе" (решение 15), роли product сводка. */
@@ -112,6 +152,7 @@ export async function decideTx(tx: Tx, cycle: string, decision: Decision): Promi
     .limit(1)
     .for('update');
   if (!idea || idea.status !== 'shortlisted') throw new HdiError('bad_transition');
+  const returning = (await shortlistedTx(tx, row.shortlist.map((s) => s.ideaId))).filter((other) => other.ideaId !== idea.ideaId);
   // Сначала отбор: триггер возвращает остальных из пятёрки в голосование функцией app.hdi_return_shortlist (решение 0065).
   const [decided] = await tx
     .update(ideaCycles)
@@ -136,6 +177,7 @@ export async function decideTx(tx: Tx, cycle: string, decision: Decision): Promi
     diff: { cycle, idea: ideaRef(idea.number), leader, explained: { ru: decision.explanationRu !== null, uz: decision.explanationUz !== null, en: decision.explanationEn !== null } },
   });
   await writeAudit(tx, { action: 'idea.status_changed', objectType: 'idea', objectId: idea.ideaId, orgId: idea.orgId, diff: { number: ideaRef(idea.number), from: 'shortlisted', to: 'selected', cycle } });
+  await auditReturnedTx(tx, returning);
   await notifyIdeaStatusTx(tx, { ...idea, status: 'selected' });
   return { cycle: decided, idea };
 }

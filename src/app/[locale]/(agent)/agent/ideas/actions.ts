@@ -94,12 +94,16 @@ export async function releaseIdeaAction(formData: FormData): Promise<void> {
   await run(formData, (number) => releaseIdea(staff, { number, version: String(formData.get('version') ?? ''), releasedOn: String(formData.get('releasedOn') ?? '') }), 'released');
 }
 
-/** Выбор идеи месяца с объяснением (решение 17). Итог отметкой в адресе страницы отбора. */
-export async function decideCycleAction(formData: FormData): Promise<void> {
+export type DecideState = { error: string | null };
+
+/**
+ * Выбор идеи месяца с объяснением (решение 17). Успех: переход на страницу отбора с отметкой; ошибка возвращается в
+ * форму, объяснения остаются в полях (HDI1, часть З).
+ */
+export async function decideCycleState(_state: DecideState, formData: FormData): Promise<DecideState> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
   const text = (name: string) => String(formData.get(name) ?? '');
-  let status = 'decided';
   try {
     await decideCycle(staff, {
       cycle: text('cycle'),
@@ -113,9 +117,9 @@ export async function decideCycleAction(formData: FormData): Promise<void> {
     });
   } catch (error) {
     if (!isHdiError(error)) throw error;
-    status = `error-${error.code}`;
+    return { error: error.code };
   }
-  redirect(`/${locale}/agent/ideas/cycles?status=${status}`);
+  redirect(`/${locale}/agent/ideas/cycles?status=decided`);
 }
 
 export type DraftState = { uz: string; en: string } | { error: string };

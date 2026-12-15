@@ -179,7 +179,10 @@ test('FR-IDEA-10, решение 17: не лидер без объяснения
   const [row] = await cycles();
   expect(row).toMatchObject({ status: 'decided', selected_idea_id: second.ideaId, decided_by: moderator.actor.userId });
   await expect(decideCycle(moderator, { cycle: '2026-12-01', number: leader.number })).rejects.toMatchObject({ code: 'cycle_closed' });
-  const audit = await pools.root.query(`select action, actor_id, diff from hdc_audit_log where action in ('idea.cycle_decided', 'idea.status_changed') order by created_on, audit_id`);
+  // Возврат остальных в голосование и снимок пишут свои idea.status_changed (HDI1, Б4): здесь только выбор.
+  const audit = await pools.root.query(
+    `select action, actor_id, diff from hdc_audit_log where action = 'idea.cycle_decided' or (action = 'idea.status_changed' and diff ->> 'to' = 'selected') order by created_on, audit_id`,
+  );
   expect(audit.rows).toMatchObject([
     { action: 'idea.cycle_decided', actor_id: moderator.actor.userId, diff: { cycle: '2026-12-01', idea: `I-${second.number}`, leader: false } },
     { action: 'idea.status_changed', diff: { from: 'shortlisted', to: 'selected' } },
@@ -291,4 +294,35 @@ test('расписание и ручной запуск: ideas.cycle 1-го чи
   expect(await runCli(['ideas:cycle', '--month', '2027-13'], io)).toBe(2);
   expect(await runCli(['ideas:cycle'], io)).toBe(2);
   expect((await cycles()).map((c) => c.cycle)).toEqual(['2027-03-01']);
+});
+
+test('HDI1, Б4: попадание в пятёрку и возврат в голосование пишут idea.status_changed у каждой идеи с организацией автора', async () => {
+  const people = await voters(f.orgA.orgId, 2);
+  const a = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: 'Первая' });
+  const b = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: 'Вторая' });
+  await votes(a, people);
+  await votes(b, people.slice(0, 1));
+  const changes = (ref: IdeaRef) =>
+    pools.root
+      .query(`select org_id, diff from hdc_audit_log where action = 'idea.status_changed' and object_id = $1 order by created_on, audit_id`, [ref.ideaId])
+      .then((r) => r.rows.map((row) => `${row.diff.from}>${row.diff.to}${row.org_id === f.orgB.orgId ? '' : ' без организации'}`));
+  await runIdeaCycle(system, new Date('2026-11-01T04:00:00Z'));
+  expect(await changes(a)).toEqual(['open>shortlisted']);
+  // Ноябрьский отбор без выбора закрывается: пятёрка возвращается и сразу попадает в декабрьскую.
+  await runIdeaCycle(system, DEC_1);
+  expect(await changes(a)).toEqual(['open>shortlisted', 'shortlisted>open', 'open>shortlisted']);
+  await decideCycle(await product(), { cycle: '2026-12-01', number: b.number, explanationRu: 'Проще сделать' });
+  expect(await changes(a)).toEqual(['open>shortlisted', 'shortlisted>open', 'open>shortlisted', 'shortlisted>open']);
+  expect(await changes(b)).toEqual(['open>shortlisted', 'shortlisted>open', 'open>shortlisted', 'shortlisted>selected']);
+});
+
+test('HDI1, Б7: выбор идеи месяца требует входа не старше 15 минут; ничего не меняется', async () => {
+  const idea = await addIdea(f.orgB.orgId, f.bUser, 'open');
+  await votes(idea, [{ orgId: f.orgA.orgId, userId: f.aUser.userId }]);
+  await runIdeaCycle(system, DEC_1);
+  const moderator = await product();
+  await expect(decideCycle({ ...moderator, freshAuthAt: new Date(Date.now() - 16 * 60_000) }, { cycle: '2026-12-01', number: idea.number })).rejects.toMatchObject({ code: 'stale_session' });
+  expect((await cycles())[0]).toMatchObject({ status: 'open', selected_idea_id: null });
+  await decideCycle(moderator, { cycle: '2026-12-01', number: idea.number });
+  expect((await cycles())[0]).toMatchObject({ status: 'decided', selected_idea_id: idea.ideaId });
 });

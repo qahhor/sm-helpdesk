@@ -2,6 +2,7 @@ import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
+import { LIVE_STATUSES } from '../pref';
 import { ideas, ideaTranslations } from '../schema';
 import { originalTextTx, translationStateTx } from './moderate';
 
@@ -21,7 +22,7 @@ export async function translationPlanTx(
     .from(ideas)
     .where(eq(ideas.ideaId, ideaId))
     .limit(1);
-  if (!idea || !['open', 'shortlisted', 'selected', 'in_development', 'released'].includes(idea.status)) return null;
+  if (!idea || !(LIVE_STATUSES as readonly string[]).includes(idea.status)) return null;
   const original = await originalTextTx(tx, ideaId);
   if (!original) return null;
   const sourceHash = hashOf(original.title, original.body);

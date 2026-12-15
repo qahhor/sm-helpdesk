@@ -49,10 +49,11 @@ test('решение 18: product передаёт выбранную идею в
   expect(result.created).toBe(true);
   expect(await ideaRow(idea)).toMatchObject({ status: 'in_development' });
   expect(await links()).toEqual([{ org_id: null, ticket_id: null, idea_id: idea.ideaId, dev_task_id: result.devTaskId }]);
-  const audit = await pools.root.query(`select action, actor_id, object_type, diff from hdc_audit_log where object_id = $1 order by created_on, audit_id`, [idea.ideaId]);
+  const audit = await pools.root.query(`select action, actor_id, object_type, org_id, diff from hdc_audit_log where object_id = $1 order by created_on, audit_id`, [idea.ideaId]);
+  // Обе записи с организацией автора: журнал организации видит и привязку задачи (HDI1, часть А).
   expect(audit.rows).toMatchObject([
-    { action: 'devtask.linked', actor_id: product.actor.userId, object_type: 'idea', diff: { devTaskId: result.devTaskId, tracker: 'manual', ref: 'DEV-700', created: true } },
-    { action: 'idea.status_changed', actor_id: product.actor.userId, diff: { from: 'selected', to: 'in_development' } },
+    { action: 'devtask.linked', actor_id: product.actor.userId, object_type: 'idea', org_id: f.orgB.orgId, diff: { devTaskId: result.devTaskId, tracker: 'manual', ref: 'DEV-700', created: true } },
+    { action: 'idea.status_changed', actor_id: product.actor.userId, org_id: f.orgB.orgId, diff: { from: 'selected', to: 'in_development' } },
   ]);
   const notified = await pools.root.query(`select user_id from hdn_notifications where idea_id = $1 and payload ->> 'status' = 'in_development'`, [idea.ideaId]);
   expect(notified.rows.map((r) => r.user_id).sort()).toEqual([f.aUser.userId, f.bUser.userId].sort());

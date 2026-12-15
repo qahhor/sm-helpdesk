@@ -4,18 +4,31 @@ import { Link } from '@/i18n/navigation';
 import { listComments } from '@/modules/hdi/api/comments';
 import { COMMENT_MAX } from '@/modules/hdi/api/constants';
 import type { ClientActor } from '@/db/with-actor';
-import { Button } from '@/ui/components/button';
-import { Label } from '@/ui/components/label';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { Textarea } from '@/ui/components/textarea';
-import { addCommentAction, editCommentAction } from '../actions';
+import { IdeaCommentForm } from './IdeaCommentForm';
 
 // Комментарии к идее у клиента (ТЗ FR-IDEA-07; план M7, задача 7, решения 8, 13): старые сверху, по 50, текст только
 // текстовыми узлами без ссылок. Свои на проверке с пометкой "На проверке", скрытые модератором с причиной, ответ Smartup
-// со значком. Форма без скриптов; свой комментарий правится первые 15 минут.
+// со значком. Свой комментарий правится первые 15 минут. Формы сохраняют набранное при ошибке (HDI1, часть В). Пока
+// идея на проверке, комментариев нет и у автора: ответить на них некому (HDI1, Б5).
 
-export async function IdeaComments({ actor, number, after, canComment }: { actor: ClientActor; number: number; after: string | undefined; canComment: boolean }) {
+export async function IdeaComments({
+  actor,
+  number,
+  after,
+  canComment,
+  pendingReview = false,
+}: {
+  actor: ClientActor;
+  number: number;
+  after: string | undefined;
+  canComment: boolean;
+  /** Идея на проверке: вместо формы пояснение, что комментарии откроются после проверки. */
+  pendingReview?: boolean;
+}) {
   const t = await getTranslations('client.ideas.comments');
+  const e = await getTranslations('client.ideas.errors');
+  const errors = Object.fromEntries((['invalid_input', 'rate_limited', 'not_found', 'forbidden', 'comments_closed', 'not_editable'] as const).map((code) => [code, e(code)]));
   const d = await getClientDates();
   const page = await listComments(actor, { number, ...(after ? { after } : {}) });
   return (
@@ -23,7 +36,7 @@ export async function IdeaComments({ actor, number, after, canComment }: { actor
       <h2 id="idea-comments" className="text-lg font-semibold">
         {t('title')}
       </h2>
-      {page.items.length === 0 && !after && <p className="text-sm text-secondary-foreground">{t('empty')}</p>}
+      {page.items.length === 0 && !after && !pendingReview && <p className="text-sm text-secondary-foreground">{t('empty')}</p>}
       <ul className="flex flex-col gap-2">
         {page.items.map((c) => (
           <li key={c.commentId} data-comment={c.commentId} className={`flex flex-col gap-1 rounded-card border p-3 ${c.isOfficial ? 'border-primary bg-selected' : 'border-border bg-card'}`}>
@@ -39,15 +52,18 @@ export async function IdeaComments({ actor, number, after, canComment }: { actor
             {c.editable && (
               <details>
                 <summary className="cursor-pointer text-sm text-link">{t('edit')}</summary>
-                <form action={editCommentAction} className="mt-2 flex flex-col gap-2">
-                  <input type="hidden" name="number" value={number} />
-                  <input type="hidden" name="commentId" value={c.commentId} />
-                  <Label htmlFor={`edit-${c.commentId}`}>{t('label')}</Label>
-                  <Textarea id={`edit-${c.commentId}`} name="body" required rows={3} maxLength={COMMENT_MAX} defaultValue={c.body} />
-                  <Button type="submit" size="small" variant="secondary" className="self-start">
-                    {t('save')}
-                  </Button>
-                </form>
+                <div className="mt-2">
+                  <IdeaCommentForm
+                    number={number}
+                    commentId={c.commentId}
+                    initialBody={c.body}
+                    fieldId={`edit-${c.commentId}`}
+                    max={COMMENT_MAX}
+                    variant="secondary"
+                    size="small"
+                    labels={{ label: t('label'), submit: t('save'), errors }}
+                  />
+                </div>
               </details>
             )}
           </li>
@@ -58,16 +74,12 @@ export async function IdeaComments({ actor, number, after, canComment }: { actor
           {t('more')}
         </Link>
       )}
-      {canComment && (
-        <form action={addCommentAction} className="flex flex-col gap-2">
-          <input type="hidden" name="number" value={number} />
-          <Label htmlFor="new-comment">{t('label')}</Label>
-          <Textarea id="new-comment" name="body" required rows={3} maxLength={COMMENT_MAX} />
-          <p className="text-sm text-secondary-foreground">{t('hint')}</p>
-          <Button type="submit" className="self-start">
-            {t('send')}
-          </Button>
-        </form>
+      {pendingReview ? (
+        <p className="text-sm text-secondary-foreground" data-testid="comments-after-review">
+          {t('afterReview')}
+        </p>
+      ) : (
+        canComment && <IdeaCommentForm number={number} fieldId="new-comment" max={COMMENT_MAX} labels={{ label: t('label'), hint: t('hint'), submit: t('send'), errors }} />
       )}
     </section>
   );

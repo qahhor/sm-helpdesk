@@ -4,15 +4,15 @@ import type { ClientActor, StaffActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { cleanUserText, RATE_RULES } from '@/modules/hdc/pref';
-import { findInText } from '@/modules/hdk/api/text-checks';
 import type { ClientContext } from '@/modules/hdu/api';
 import { commentByIdTx, commentsTx, ideaNumberTx, type CommentView, editCommentTx, insertCommentTx, type PendingComment, pendingCommentsTx, setCommentStatusTx } from '../core/comments';
+import { needsReview } from '../core/findings';
 import { ideaByNumberTx } from '../core/ideas';
 import { notifyCommentHiddenTx, notifyOfficialReplyTx } from '../core/notices';
 import { HdiError } from '../error';
 import { ideaNumber, parseInput } from '../input';
-import { COMMENT_MAX, type CommentStatus, DECLINE_REASON_MAX, IDEA_MODERATOR_ROLES, ideaRef } from '../pref';
-import { hasLink } from '../util';
+import { COMMENT_MAX, type CommentStatus, DECLINE_REASON_MAX, ideaRef } from '../pref';
+import { requireIdeaModerator } from './moderator';
 
 // Модуль hdi, слой api: комментарии к идеям и ответы Smartup (ТЗ FR-IDEA-07; план M7, задача 7, решения 8, 13, 20).
 // Комментарий клиента публикуется сразу; с телефоном, почтой, ИНН, ПИНФЛ, адресом сервера (проверка текста модуля hdk)
@@ -29,9 +29,7 @@ const text = (max: number) =>
     .pipe(z.string().min(1).max(max));
 
 /** Удерживается ли комментарий до модератора (решение 8). */
-export function needsReview(body: string): boolean {
-  return findInText(body).some((hit) => ['phone', 'email', 'inn', 'pinfl', 'server'].includes(hit.kind)) || hasLink(body);
-}
+export { needsReview };
 
 async function limited(userId: string): Promise<void> {
   const limit = await consumeRateLimit(rateKey('idea-comment:user', userId), RATE_RULES.ideaCommentPerUser);
@@ -40,7 +38,10 @@ async function limited(userId: string): Promise<void> {
 
 const addInput = z.strictObject({ number: ideaNumber, body: text(COMMENT_MAX) });
 
-/** Комментарий клиента к видимой идее. Отклонённая и объединённая: comments_closed; невидимая: not_found. */
+/**
+ * Комментарий клиента к видимой идее. Отклонённая, объединённая и ещё не опубликованная (даже своя, HDI1, Б5):
+ * comments_closed; невидимая: not_found.
+ */
 export async function addComment(ctx: Pick<ClientContext, 'actor' | 'user'>, input: unknown): Promise<{ commentId: string; status: CommentStatus }> {
   const data = parseInput(addInput, input);
   await limited(ctx.actor.userId);
@@ -48,7 +49,7 @@ export async function addComment(ctx: Pick<ClientContext, 'actor' | 'user'>, inp
   const commentId = await withActor(ctx.actor, async (tx) => {
     const idea = await ideaByNumberTx(tx, data.number);
     if (!idea) throw new HdiError('not_found');
-    if (idea.status === 'declined' || idea.status === 'merged') throw new HdiError('comments_closed');
+    if (idea.status === 'declined' || idea.status === 'merged' || idea.status === 'pending_review') throw new HdiError('comments_closed');
     const id = await insertCommentTx(tx, { ideaId: idea.ideaId, orgId: ctx.actor.orgId, authorId: ctx.actor.userId, authorName: ctx.user.name, body: data.body, isOfficial: false, status });
     if (status === 'pending') await writeAudit(tx, { action: 'idea.comment_held', objectType: 'idea_comment', objectId: id, orgId: ctx.actor.orgId, diff: { idea: ideaRef(idea.number) } });
     return id;
@@ -95,9 +96,7 @@ const moderateInput = z.discriminatedUnion('action', [
   z.strictObject({ commentId: z.uuid(), action: z.literal('hide'), reason: text(DECLINE_REASON_MAX) }),
 ]);
 
-const requireModerator = (ctx: StaffContext) => {
-  if (ctx.actor.type !== 'staff' || !(IDEA_MODERATOR_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdiError('forbidden');
-};
+const requireModerator = requireIdeaModerator;
 
 /** Публикация удержанного или скрытие любого комментария с причиной (решение 8): только product и admin. */
 export async function moderateComment(ctx: StaffContext, input: unknown): Promise<{ ideaNumber: number }> {
@@ -134,7 +133,9 @@ export async function listComments(actor: ClientActor | StaffActor, input: unkno
   });
 }
 
-/** Вкладка "Комментарии на проверке": любой сотрудник видит, публикует и скрывает модератор. */
-export async function pendingComments(ctx: StaffContext): Promise<PendingComment[]> {
-  return withActor(ctx.actor, (tx) => pendingCommentsTx(tx, 100));
+/** Вкладка "Комментарии на проверке": любой сотрудник видит, публикует и скрывает модератор. Листается по ключу. */
+export async function pendingComments(ctx: StaffContext, input: unknown = {}): Promise<{ items: PendingComment[]; next: string | null }> {
+  if (ctx.actor.type !== 'staff') throw new HdiError('forbidden');
+  const { after } = parseInput(z.strictObject({ after: z.uuid().optional() }), input);
+  return withActor(ctx.actor, (tx) => pendingCommentsTx(tx, after ?? null));
 }

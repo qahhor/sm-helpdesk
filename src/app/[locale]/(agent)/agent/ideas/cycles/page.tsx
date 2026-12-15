@@ -1,5 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { cycleCountdown, cycleMonth, EXPLANATION_MAX, ideaRef } from '@/modules/hdi/api/constants';
@@ -23,7 +23,7 @@ export const generateMetadata = localizedTitle('agent.ideas.cycles.title');
 // и живыми счётчиками, выбор с объяснением на трёх языках (машинный черновик только для сотрудника) и архив отборов.
 // Выбирают product и admin, остальные сотрудники видят то же без формы. Заголовки идей выводятся текстом.
 
-const ERRORS = ['forbidden', 'invalid_input', 'not_found', 'cycle_closed', 'not_in_shortlist', 'explanation_required', 'bad_transition'];
+const ERRORS = ['forbidden', 'invalid_input', 'not_found', 'cycle_closed', 'not_in_shortlist', 'explanation_required', 'bad_transition', 'stale_session'];
 
 export default async function AgentIdeaCyclesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const staff = await requireStaffActor();
@@ -31,6 +31,7 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
   const s = await getTranslations('agent.ideas');
   const ci = await getTranslations('client.ideas');
   const d = await getDates();
+  const locale = await getLocale();
   const status = firstParam((await searchParams).status) ?? '';
   const code = status.startsWith('error-') ? status.slice(6) : null;
   const board = await staffCycleBoard(staff);
@@ -111,6 +112,7 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
                   <DecisionForm
                     cycle={current.cycle}
                     max={EXPLANATION_MAX}
+                    reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/ideas/cycles`)}`}
                     options={current.shortlist.map((item) => ({ number: item.number, label: `${ideaRef(item.number)} ${item.title}`, leader: item.number === current.leader }))}
                     labels={{
                       legend: s('cycles.pick'),
@@ -123,6 +125,8 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
                       translating: s('cycles.translating'),
                       machine: s('cycles.machine'),
                       reviewed: s('cycles.reviewed'),
+                      errors: Object.fromEntries(ERRORS.map((key) => [key, s(`errors.${key}`)])),
+                      reauth: s('cycles.reauth'),
                       draftError: s('cycles.draftError'),
                       submit: s('cycles.submit'),
                     }}

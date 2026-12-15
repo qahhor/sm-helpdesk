@@ -118,6 +118,8 @@ test('администратор отзывает приглашение, ссы
   await page.getByRole('button', { name: 'Пригласить' }).click();
   const row = page.getByRole('row', { name: new RegExp(email) });
   await row.getByRole('button', { name: 'Отозвать' }).click();
+  // Отзыв спрашивает подтверждение в окне (план HDU1, В2).
+  await page.getByRole('dialog').getByRole('button', { name: 'Отозвать приглашение' }).click();
   await expect(row).toContainText('Отозвано');
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(await mailLink(email, 'invitation'));

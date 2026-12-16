@@ -21,6 +21,7 @@ import {
   type CsvValue,
   decimal,
   localMinute,
+  percent,
   type Period,
 } from '../../metrics-util';
 import { workingMinutesBetween } from '../../sla';
@@ -34,6 +35,7 @@ import {
   resolutionMinutes,
   resolvePeriod,
 } from './shared';
+import { slaCategoryItems } from './category';
 import { breakdownItems } from './breakdown';
 import { canSeePilot, pilotSummary } from './pilot';
 
@@ -114,6 +116,8 @@ export const EXPORT_COLUMNS = {
   ],
   // Сводка пилота (план M9, решение 13): код показателя, значение, цель, выполнена ли (1, 0 или пусто).
   pilot: ['metric', 'value', 'target', 'met'],
+  // Соблюдение SLA по категориям (план ST1, Б5): категория, создано, доли в срок и сроков с итогом.
+  sla_categories: ['category', 'created', 'firstResponsePercent', 'resolutionPercent', 'slaPercent', 'slaDecided'],
 } as const satisfies Record<MetricsReport, readonly string[]>;
 
 const flag = (value: boolean): number => (value ? 1 : 0);
@@ -203,6 +207,17 @@ export async function openMetricsExport(
       decimal(item.resolutionPercent),
       item.csatCount,
       decimal(item.csatAverage),
+    ]);
+  } else if (data.report === 'sla_categories') {
+    const found = await slaCategoryItems(ctx, range, now);
+    truncated = found.capped;
+    rows = [...found.items, found.total].map((row, i, all) => [
+      i === all.length - 1 ? 'total' : (row.category ?? 'none'),
+      row.created,
+      decimal(percent(row.firstResponse.ok, row.firstResponse.total)),
+      decimal(percent(row.resolution.ok, row.resolution.total)),
+      decimal(row.percent),
+      row.decided,
     ]);
   } else if (data.report === 'low_ratings') {
     const { low, orgs } = await withActor(ctx.actor, async (tx) => {

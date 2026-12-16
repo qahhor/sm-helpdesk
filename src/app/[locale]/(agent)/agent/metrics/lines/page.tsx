@@ -2,7 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMetricsBreakdown, getSlaBreakdown, type SlaBreakdown, LOW_RATINGS_LIMIT, METRICS_REPORTS, METRICS_ROW_CAP } from '@/modules/hdt/api';
+import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMetricsBreakdown, getSlaBreakdown, type SlaBreakdown, LOW_RATINGS_LIMIT, METRICS_REPORTS, METRICS_ROW_CAP, type SlaByCategory, slaByCategory } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdc/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -55,15 +55,56 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
   const orgPages = pagesOf(firstParam(query.orgPages));
   const modulePages = pagesOf(firstParam(query.modulePages));
   const range = { period: period.preset, from: period.fromDay, to: period.toDay };
-  const [orgs, modules, slaLines, slaPeople] =
+  const [orgs, modules, slaLines, slaPeople, slaCategories] =
     canBreakdown && !empty
       ? await Promise.all([
           getMetricsBreakdown(staff, { ...range, by: 'org', pages: orgPages, locale }),
           getMetricsBreakdown(staff, { ...range, by: 'module', pages: modulePages, locale }),
           getSlaBreakdown(staff, { ...range, by: 'queue' }),
           getSlaBreakdown(staff, { ...range, by: 'assignee' }),
+          slaByCategory(staff, range),
         ])
-      : [null, null, null, null];
+      : [null, null, null, null, null];
+
+  // Соблюдение SLA по категориям клиентов (план ST1, Б5): первый ответ и решение вместе, цель стратегии больше 95%.
+  const categoryTable = (data: SlaByCategory) => (
+    <Card className="overflow-x-auto" role="region" aria-labelledby="metrics-sla-categories" data-block="sla-categories">
+      <CardHeader>
+        <h2 id="metrics-sla-categories" className="text-base font-semibold">
+          {t('metrics.slaCategories.title')}
+        </h2>
+        <p className="text-sm text-muted-foreground">{t('metrics.slaCategories.hint')}</p>
+      </CardHeader>
+      <Table>
+        <THead>
+          <Th>{t('metrics.slaCategories.category')}</Th>
+          <Th className="text-end">{t('metrics.slaCategories.created')}</Th>
+          <Th className="text-end">{t('metrics.slaCategories.firstResponse')}</Th>
+          <Th className="text-end">{t('metrics.slaCategories.resolution')}</Th>
+          <Th className="text-end">{t('metrics.slaCategories.compliance')}</Th>
+        </THead>
+        <tbody>
+          {[...data.items, data.total].map((row, i, all) => {
+            const isTotal = i === all.length - 1;
+            return (
+              <Tr key={isTotal ? 'total' : (row.category ?? 'none')} data-sla-category={isTotal ? 'total' : (row.category ?? 'none')}>
+                <th scope="row" className={`${cell} text-start ${isTotal ? 'font-semibold' : 'font-medium'}`}>
+                  {isTotal ? t('metrics.slaCategories.total') : row.category ? t('metrics.nps.category', { category: row.category }) : t('metrics.slaCategories.none')}
+                </th>
+                <td className={numeric}>{format.number(row.created)}</td>
+                <td className={numeric}>{share(row.firstResponse.total > 0 ? Math.round((row.firstResponse.ok / row.firstResponse.total) * 1000) / 10 : null)}</td>
+                <td className={numeric}>{share(row.resolution.total > 0 ? Math.round((row.resolution.ok / row.resolution.total) * 1000) / 10 : null)}</td>
+                <td className={numeric}>
+                  {share(row.percent)}
+                  {row.decided > 0 && <span className="block text-xs text-muted-foreground">{t('metrics.overview.slaOf', { ok: row.ok, total: row.decided })}</span>}
+                </td>
+              </Tr>
+            );
+          })}
+        </tbody>
+      </Table>
+    </Card>
+  );
 
   // Срез нарушений сроков (аудит удобства, С11; решение 0317): доля в срок и число нарушений по первому ответу и
   // решению; число нарушений исполнителя ведёт в очередь "Срок нарушен" с отбором по нему.
@@ -252,6 +293,7 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
 
           {slaLines && slaTable(slaLines, 'queue')}
           {slaPeople && slaTable(slaPeople, 'assignee')}
+          {slaCategories && categoryTable(slaCategories)}
           {orgs && breakdownTable(orgs, 'org', orgPages)}
           {modules && breakdownTable(modules, 'module', modulePages)}
 

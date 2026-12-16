@@ -79,9 +79,12 @@ export {
 export {
   canSeePilot,
   isPilotOrg,
+  resolutionTarget,
+  saveResolutionTarget,
   setPilotOrg,
   type PilotRow,
   type Rule83,
   type PilotSummary,
   pilotSummary,
 } from './metrics/pilot';
+export { CLIENT_CATEGORIES, type SlaByCategory, slaByCategory, type SlaCategoryRow } from './metrics/category';

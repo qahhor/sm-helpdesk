@@ -20,7 +20,7 @@ import { type AuditEntry, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import type { AdditiveCounters, Counters, LineEvent } from '../metrics-util';
 import { SETTLED_STATUSES } from '../pref';
-import { ticketEvents, tickets } from '../schema';
+import { ticketEvents, ticketMessages, tickets } from '../schema';
 
 // Модуль hdt, слой core: запросы показателей (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решение 15;
 // каналы FR-MET-10: план M6, задача 8).
@@ -543,4 +543,57 @@ export function clientHealthTx(
     .groupBy(tickets.orgId)
     .orderBy(sql`count(*) desc`, asc(tickets.orgId))
     .limit(limit);
+}
+
+/**
+ * Обращения организаций за последние recentDays дней и за priorDays дней до них (план ST1, Б1: всплеск обращений).
+ * Дубли не считаются. orgId: одна организация. Отбор по индексу даты создания (i25).
+ */
+export function ticketVolumeTx(
+  tx: Tx,
+  opts: { now: Date; recentDays: number; priorDays: number; orgId?: string },
+): Promise<{ orgId: string; recent: number; prior: number }[]> {
+  const day = 86_400_000;
+  const split = new Date(opts.now.getTime() - opts.recentDays * day);
+  const start = new Date(split.getTime() - opts.priorDays * day);
+  return tx
+    .select({
+      orgId: tickets.orgId,
+      recent: count(sql`${tickets.createdOn} >= ${split}`),
+      prior: count(sql`${tickets.createdOn} < ${split}`),
+    })
+    .from(tickets)
+    .where(and(gte(tickets.createdOn, start), lt(tickets.createdOn, opts.now), isNull(tickets.mergedIntoId), opts.orgId ? eq(tickets.orgId, opts.orgId) : undefined))
+    .groupBy(tickets.orgId);
+}
+
+/** Знаки шаблона LIKE в слове ищутся как текст. */
+const likeText = (word: string) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Обращения, где клиент назвал конкурента (стратегия Smartup, 3.5; план ST1, Б2): сообщения клиента, не внутренние,
+ * с одним из слов без учёта регистра, с момента since. Поиск в базе, модели AI ничего не передаётся. Обращения
+ * берутся по дате изменения (индекс i14): новое сообщение клиента меняет обращение. Пустой список слов: ничего.
+ */
+export async function competitorTicketsTx(
+  tx: Tx,
+  opts: { words: readonly string[]; since: Date; orgId?: string },
+): Promise<{ orgId: string; tickets: number }[]> {
+  if (opts.words.length === 0) return [];
+  const patterns = opts.words.map(likeText);
+  return tx
+    .select({ orgId: tickets.orgId, tickets: sql<number>`count(distinct ${tickets.ticketId})::int` })
+    .from(tickets)
+    .innerJoin(ticketMessages, eq(ticketMessages.ticketId, tickets.ticketId))
+    .where(
+      and(
+        gte(tickets.modifiedOn, opts.since),
+        gte(ticketMessages.createdOn, opts.since),
+        eq(ticketMessages.authorType, 'client'),
+        eq(ticketMessages.isInternal, false),
+        sql`${ticketMessages.body} ilike any (${sql.param(patterns)}::text[])`,
+        opts.orgId ? eq(tickets.orgId, opts.orgId) : undefined,
+      ),
+    )
+    .groupBy(tickets.orgId);
 }

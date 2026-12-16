@@ -3,7 +3,7 @@ import { breachPercent, clientFlags, type ClientHealthStats } from '@/modules/hd
 
 // Признаки клиента, которому нужно внимание (план SQ1, решение 0426).
 
-const calm: ClientHealthStats = { created: 20, urgent: 1, rated: 5, csatAverage: 4.6, low: 1, reopened: 2, slaDecided: 30, slaBreached: 6, npsAnswers: 2, npsDetractors: 0 };
+const calm: ClientHealthStats = { created: 20, urgent: 1, rated: 5, csatAverage: 4.6, low: 1, reopened: 2, slaDecided: 30, slaBreached: 6, npsAnswers: 2, npsDetractors: 0, recent: 4, prior: 9, competitorTickets: 0 };
 
 test('спокойный клиент без признаков: пороги не превышены', () => {
   expect(clientFlags(calm)).toEqual([]);

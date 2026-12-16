@@ -52,8 +52,8 @@ export { returnToL1, transferSales, transferToL2 } from './api/lines';
 export { csatLinkNumber, rateByLink, type RateByLinkResult, rateByTelegram, type RateByTelegramResult } from './api/csat-link';
 export { answerNps, canReviewNps, exportNps, getNpsMetrics, NPS_DETRACTORS_LIMIT, NPS_REPORT, NPS_REVIEW_MAX, NPS_ROW_CAP, type NpsAnswerView, type NpsExport, type NpsMetrics, npsPrompt, npsSurveyEnabled, orgNps, postponeNps, saveNpsReview, saveNpsSurvey } from './api/nps';
 export { canReviewQa, getQaForm, getQaMetrics, QA_COMMENT_MAX, QA_CRITERIA, QA_REPLIES_MAX, type QaForm, type QaMetrics, type QaReviewView, saveQaReview } from './api/qa';
-export { CLIENT_ATTENTION_LIMIT, type ClientAttentionRow, type ClientHealth, clientsAttention, orgHealth } from './api/client-health';
-export { breachPercent, CLIENT_FLAGS, CLIENT_HEALTH_DAYS, CLIENT_HEALTH_NPS_DAYS, CLIENT_THRESHOLDS, type ClientFlag } from './client-health';
+export { CLIENT_ATTENTION_LIMIT, type ClientAttentionRow, type ClientHealth, clientsAttention, competitorWords, noticeClientAttention, orgHealth, saveCompetitorWords } from './api/client-health';
+export { breachPercent, CLIENT_FLAGS, CLIENT_HEALTH_DAYS, CLIENT_HEALTH_NPS_DAYS, CLIENT_SPIKE_DAYS, CLIENT_THRESHOLDS, COMPETITOR_WORD_MAX, COMPETITOR_WORDS_MAX, type ClientFlag } from './client-health';
 // Ответ, заметка, черновик и присутствие сотрудника (план M3, задача 8).
 export { type ChangeSummary, listPresence, loadDraft, messageOriginals, postStaffMessage, type PresenceEntry, saveDraft, syncPresence, touchPresence } from './api/agent-messages';
 // Черновик ответа из опубликованного решения, без модели (веха CMP1-1, часть А; решение 0350).
@@ -103,7 +103,11 @@ export {
   type PilotRow,
   type PilotSummary,
   pilotSummary,
+  resolutionTarget,
+  type SlaByCategory,
+  slaByCategory,
   saveCsatReview,
+  saveResolutionTarget,
   setPilotOrg,
   splitMinutes,
   TICKET_CHANNELS,
@@ -182,7 +186,7 @@ export {
 } from './api/agent';
 export { type AgentFileView, type AgentTimelineEntry, type AgentTicketView, getAgentTicket, markTicketRead } from './api/agent-ticket-view';
 export { type QueueView, getQueueView, saveQueueView, type QueueExportColumn, type QueueExport, canExportQueue, type QueueExportStream, openQueueExport, exportQueue, queueCsvStream } from './api/queue-export';
-export { SWEEP_BATCH, WAIT_GAME_DEFAULT, WAIT_GAME_SECONDS_MAX, WAIT_GAME_SECONDS_MIN } from './pref';
+export { SWEEP_BATCH, WAIT_GAME_DEFAULT, WAIT_GAME_SECONDS_MAX, WAIT_GAME_SECONDS_MIN, RESOLUTION_TARGET_MIN } from './pref';
 // Расчёт момента "отложить до" для формы рабочего места (UX-A-11).
 export { type SnoozePreset, snoozeTarget, zonedToDate } from './sla';
 

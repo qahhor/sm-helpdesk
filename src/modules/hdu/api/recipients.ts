@@ -24,7 +24,7 @@ export function adminIds(): Promise<string[]> {
 }
 
 /** Действующие сотрудники с ролью product или admin (сводка модерации идей, план M7, задача 8). */
-export function staffIdsWithRole(role: 'product' | 'admin'): Promise<string[]> {
+export function staffIdsWithRole(role: 'product' | 'admin' | 'care'): Promise<string[]> {
   return staffIdsWithRoleTx(role);
 }
 

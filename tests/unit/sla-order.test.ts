@@ -7,7 +7,7 @@ import { firstAfterResolution, policyDue, TASHKENT_DEFAULT } from '@/modules/hdt
 const at = (local: string) => new Date(`${local.replace(' ', 'T')}:00+05:00`);
 
 test.each([
-  ['P1 по умолчанию', { firstResponseMinutes: 15, resolutionMinutes: 180, resolutionDays: null, clock: 'business' as const }, false],
+  ['P1 по умолчанию', { firstResponseMinutes: 15, resolutionMinutes: 240, resolutionDays: null, clock: 'business' as const }, false],
   ['первый ответ 4 часа, решение 3 часа', { firstResponseMinutes: 240, resolutionMinutes: 180, resolutionDays: null, clock: 'business' as const }, true],
   ['равные сроки', { firstResponseMinutes: 180, resolutionMinutes: 180, resolutionDays: null, clock: 'business' as const }, false],
   ['первый ответ 10 часов, решение 1 рабочий день', { firstResponseMinutes: 600, resolutionMinutes: null, resolutionDays: 1, clock: 'business' as const }, false],

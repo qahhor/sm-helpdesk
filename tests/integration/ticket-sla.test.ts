@@ -59,7 +59,7 @@ test('агент сменил P3 на P1: сроки пересчитаны от
   await refreshTicketSla(SYSTEM, id, at('2026-11-24 10:20'));
   const row = await sla(id);
   expect(row.first_response_due_on?.toISOString()).toBe(at('2026-11-24 10:15').toISOString());
-  expect(row.resolution_due_on?.toISOString()).toBe(at('2026-11-24 13:00').toISOString());
+  expect(row.resolution_due_on?.toISOString()).toBe(at('2026-11-24 14:00').toISOString());
 });
 
 test('пауза "Ждём вашего ответа": срок решения сдвигается на рабочие минуты паузы', async () => {

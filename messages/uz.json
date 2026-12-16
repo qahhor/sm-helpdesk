@@ -247,7 +247,8 @@
         "kb_feedback_bad": "{number}-maqola: õquvçi salbiy baho qõydi",
         "kb_comment_pending": "{number}-maqola: mijoz izohi tekşiruvni kutmoqda",
         "missed_call": "SUP-{number} murojaati bõyiça mijozning õtkazib yuborilgan qõnğiroği",
-        "webhook_failing": "«{webhook}» vebhuki yetkazmalarni qabul qilmayapti. Qabul qiluvçini tekşiring va muvaffaqiyatsizlarini takrorlang"
+        "webhook_failing": "«{webhook}» vebhuki yetkazmalarni qabul qilmayapti. Qabul qiluvçini tekşiring va muvaffaqiyatsizlarini takrorlang",
+        "client_attention": "«{name}» mijoziga e'tibor kerak: {flag, select, low_ratings {past baholar} nps_detractor {NPS tanqidçisi} reopened {murojaatlarni qayta oçadi} sla_breaches {muddat buzilişi} volume_spike {murojaatlar keskin oşgan} competitor {raqobatçini tilga oladi} other {yangi belgi}}. Mijoz bilan bir kun içida boğlaning"
       },
       "settings": {
         "title": "Xatlar",
@@ -5882,7 +5883,8 @@
         "requests": "Davr murojaatlari",
         "channels": "Kanallar",
         "truncated": "Birinçi {count} ta qator kõrsatildi, davrda ular kõproq. Davrni qisqartiring.",
-        "nps": "NPS javoblari"
+        "nps": "NPS javoblari",
+        "sla_categories": "Toifalar bõyiça SLA"
       },
       "csv": {
         "columns": {
@@ -5934,7 +5936,9 @@
           "reopened": "Qayta oçilgan",
           "reopenedPercent": "Qayta oçilgan, %",
           "replies": "Javoblar",
-          "notes": "Eslatmalar"
+          "notes": "Eslatmalar",
+          "slaPercent": "SLA ga rioya, %",
+          "slaDecided": "Yakunlangan muddatlar"
         }
       },
       "done": {
@@ -6059,6 +6063,13 @@
           "telegram": "Portalni çetlab Telegram'ga {telegram}, tayyor javobli savollar {ready}: 83-qaror qoidasiga kõra avval Telegram (C0-C2).",
           "stage2": "Portalni çetlab Telegram'ga {telegram}, tayyor javobli savollar {ready}: 83-qaror qoidasiga kõra avval 2-bosqiç.",
           "owner": "Maslahat faqat qoida natijasini aytadi: raqamlar va tanlovni egasi qarorlar jurnaliga yozadi."
+        },
+        "resolutionTarget": {
+          "label": "\"Muddatida hal qiliş\" maqsadi, %",
+          "save": "Maqsadni saqlaş",
+          "hint": "{min} dan 100 gaça butun son. Smartup strategiyasi: 2027 yilning birinçi yarmida 90%, ikkinçi yarmidan 95%.",
+          "invalid": "Maqsad saqlanmadi: {min} dan 100 gaça butun son kiriting.",
+          "saved": "Maqsad saqlandi. Hisobot muddatida hal qilişni yangi maqsad bilan soliştiradi."
         }
       },
       "explain": "Qanday hisoblanadi",
@@ -6264,7 +6275,7 @@
       },
       "clients": {
         "title": "E'tibor kerak bõlgan mijozlar",
-        "hint": "Oxirgi {days} kunda murojaati va oxirgi {npsDays} kunda NPS javobi bor taşkilotlar. Belgilar ma'lumotlardan hisoblanadi: kamida {low} ta past baho (1-3), NPS tanqidçisi (0-6), kamida {reopened} ta qayta oçilgan murojaat, birinçi javob va hal qiliş muddatlarining {percent}% dan kõpi buzilgan (kamida {min} ta yakunlangan muddatda). Mijozga yorliq qõyilmaydi. Sahifa davri bu yerda amal qilmaydi.",
+        "hint": "Oxirgi {days} kunda murojaati va oxirgi {npsDays} kunda NPS javobi bor taşkilotlar. Belgilar ma'lumotlardan hisoblanadi: kamida {low} ta past baho (1-3), NPS tanqidçisi (0-6), kamida {reopened} ta qayta oçilgan murojaat, birinçi javob va hal qiliş muddatlarining {percent}% dan kõpi buzilgan (kamida {min} ta yakunlangan muddatda). Mijozga yorliq qõyilmaydi. Sahifa davri bu yerda amal qilmaydi. Keskin oşiş: {spikeDays} kunda kamida {spikeMin} ta murojaat va undan oldingi oylik õrtaçadan ikki barobar kõp. Raqobatçi: mijoz oxirgi {spikeDays} kunda xabarida administrator rõyxatidagi sõzni tilga olgan.",
         "attention": "{count, plural, =0 {Belgili taşkilot yõq} other {Belgili # ta taşkilot}}",
         "none": "Hozir heç bir taşkilotda belgi yõq.",
         "org": "Taşkilot",
@@ -6282,7 +6293,17 @@
           "low_ratings": "Past baholar",
           "nps_detractor": "NPS tanqidçisi",
           "reopened": "Qayta oçadi",
-          "sla_breaches": "Muddat buzilişi"
+          "sla_breaches": "Muddat buzilişi",
+          "volume_spike": "Murojaatlar keskin oşgan",
+          "competitor": "Raqobatçini tilga oladi"
+        },
+        "words": {
+          "title": "Raqobatçi sõzlari",
+          "label": "Har qatorda bitta sõz yoki nom",
+          "hint": "Mijoz oxirgi 30 kunda murojaatda sõzlardan birini yozsa, \"Raqobatçini tilga oladi\" belgisi qõyiladi. Harf katta-kiçikligi muhim emas. Kõpi bilan {count} qator, har biri 2 dan {max} belgigaça. Qidiruv portal bazasida bajariladi, AI ga heç narsa yuborilmaydi. Mijoz belgini kõrmaydi.",
+          "save": "Sõzlarni saqlaş",
+          "saved": "Sõzlar saqlandi. Belgi sahifa keyingi oçilganda yangilanadi.",
+          "invalid": "Rõyxatni tekşiring: kõpi bilan {count} qator, har biri 2 dan {max} belgigaça."
         }
       },
       "staff": {
@@ -6338,6 +6359,17 @@
         "heatmapHint": "Davr içida har bir hafta kunining har bir soatida neçta murojaat yaratilgan, vaqt {timeZone} mintaqasi bõyiça. Katak qançalik tõq bõlsa, murojaatlar şunça kõp.",
         "weekdays": "Du,Se,Ç,Pa,Ju,Ş,Ya",
         "empty": "Davr içida murojaatlar yõq."
+      },
+      "slaCategories": {
+        "title": "Mijoz toifalari bõyiça SLA ga rioya",
+        "hint": "Davr içida yakunlangan muddatlar orasida õz vaqtida bajarilgan birinçi javob va hal qiliş muddatlari uluşi. Smartup strategiyasi maqsadi: 95% dan yuqori. Toifa taşkilot kartasidan olinadi.",
+        "category": "Toifa",
+        "created": "Murojaatlar",
+        "firstResponse": "Birinçi javob muddatida",
+        "resolution": "Muddatida hal qilingan",
+        "compliance": "SLA ga rioya",
+        "total": "Barça mijozlar",
+        "none": "Toifasiz"
       }
     },
     "solutions": {

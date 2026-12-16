@@ -79,6 +79,8 @@ export async function GET(
         org: query.get("org") ?? undefined,
       });
       const pilot = opened.report === "pilot";
+      // Соблюдение SLA по категориям (план ST1, Б5): строки всех клиентов и без категории словами интерфейса.
+      const categories = opened.report === "sla_categories";
       async function* translated() {
         for await (const batch of opened.batches())
           yield pilot
@@ -86,7 +88,12 @@ export async function GET(
                 t(`pilot.metrics.${String(key)}`),
                 ...rest,
               ])
-            : batch;
+            : categories
+              ? batch.map(([key, ...rest]) => [
+                  key === "total" || key === "none" ? t(`slaCategories.${key}`) : key,
+                  ...rest,
+                ])
+              : batch;
       }
       const stream = queueCsvStream(
         opened.columns.map((column) => t(`csv.columns.${column}`)),

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
-import { canSeePilot, isHdtError, METRICS_PRESETS, type PilotRow, type PilotSummary, pilotSummary } from '@/modules/hdt/api';
+import { canSeePilot, isHdtError, METRICS_PRESETS, type PilotRow, type PilotSummary, pilotSummary, RESOLUTION_TARGET_MIN, resolutionTarget } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -15,6 +15,7 @@ import { MetricsShell } from '../_view/MetricsShell';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
+import { saveResolutionTargetAction } from '../actions';
 
 export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 
@@ -141,6 +142,33 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
             <a href={`/${locale}/agent/metrics/export?report=pilot&${periodQuery}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-export="pilot">
               {t('metrics.pilot.export')}
             </a>
+          </CardContent>
+        </Card>
+      )}
+      {/* Цель "решение в срок" (план ST1, Б4): администратор задаёт и до выбора пилотных организаций; с июля 2027 года 95%. */}
+      {staff.actor.staffRole === 'admin' && (
+        <Card data-block="resolution-target">
+          <CardContent className="pt-4">
+            <form action={saveResolutionTargetAction} className="flex flex-wrap items-end gap-3" id="resolution-target">
+              {firstParam(query.saved) === 'target' && (
+                <Alert tone="success" className="basis-full">
+                  {t('metrics.pilot.resolutionTarget.saved')}
+                </Alert>
+              )}
+              {firstParam(query.error) === 'invalid_input' && (
+                <Alert tone="danger" className="basis-full">
+                  {t('metrics.pilot.resolutionTarget.invalid', { min: RESOLUTION_TARGET_MIN })}
+                </Alert>
+              )}
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="resolution-target-value">{t('metrics.pilot.resolutionTarget.label')}</Label>
+                <Input id="resolution-target-value" name="target" type="number" min={RESOLUTION_TARGET_MIN} max={100} step={1} required defaultValue={await resolutionTarget()} aria-describedby="resolution-target-hint" />
+              </div>
+              <SubmitButton variant="secondary" size="small">{t('metrics.pilot.resolutionTarget.save')}</SubmitButton>
+              <p id="resolution-target-hint" className="basis-full text-sm text-secondary-foreground">
+                {t('metrics.pilot.resolutionTarget.hint', { min: RESOLUTION_TARGET_MIN })}
+              </p>
+            </form>
           </CardContent>
         </Card>
       )}

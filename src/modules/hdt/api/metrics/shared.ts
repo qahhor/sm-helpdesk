@@ -40,6 +40,8 @@ export const METRICS_REPORTS = [
   'low_ratings',
   'requests',
   'pilot',
+  // Соблюдение SLA по категориям клиентов (план ST1, Б5).
+  'sla_categories',
 ] as const;
 export type MetricsReport = (typeof METRICS_REPORTS)[number];
 

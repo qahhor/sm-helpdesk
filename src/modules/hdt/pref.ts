@@ -484,10 +484,21 @@ export type PilotMetricKey = (typeof PILOT_METRICS)[number];
  * Расходы на AI: 100 долларов в месяц, сводка пересчитывает цель на длину периода (30 дней = месяц).
  * Инциденты утечки считаются в журнале инцидентов вне портала, у двух чисел решения 83 цели нет.
  */
+/** Цель "решение в срок" (план ST1, Б4; решение 0570): стратегия Smartup требует больше 95% к концу 2027 года. */
+export const RESOLUTION_TARGET_SETTING = 'metrics.resolution_target';
+export const RESOLUTION_TARGET_DEFAULT = 90;
+export const RESOLUTION_TARGET_MIN = 80;
+
+/** Цель из настройки: целое от RESOLUTION_TARGET_MIN до 100, иначе значение по умолчанию. */
+export function resolutionTargetOf(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= RESOLUTION_TARGET_MIN && value <= 100 ? value : RESOLUTION_TARGET_DEFAULT;
+}
+
 export const PILOT_TARGETS: Record<PilotMetricKey, { target: number | null; direction: 'min' | 'max' | null }> = {
   portal_share: { target: 90, direction: 'min' },
   first_response: { target: 95, direction: 'min' },
-  resolution: { target: 85, direction: 'min' },
+  // Цель из настройки metrics.resolution_target (план ST1, Б4): по умолчанию 90%, с июля 2027 года администратор ставит 95%.
+  resolution: { target: RESOLUTION_TARGET_DEFAULT, direction: 'min' },
   ai_resolved: { target: 15, direction: 'min' },
   ai_resolved_all: { target: null, direction: null },
   ai_flagged: { target: 5, direction: 'max' },

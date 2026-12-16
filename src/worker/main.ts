@@ -51,6 +51,7 @@ import { freshnessSweep } from '@/modules/hdk/api/freshness';
 import { dispatchOutbox, outboxState, wakeOutbox } from '@/modules/hdn/api/outbox';
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
+import { noticeClientAttention } from '@/modules/hdt/api/client-health';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
 import { chatMinute } from '@/modules/hdt/api/chat';
 import { exportStaffKpiToHrm } from '@/modules/hdt/api/staff-kpi';
@@ -125,6 +126,8 @@ export const SCHEDULES = [
   { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
   // Лицензия из биллинга Smartup (план INT1, шаг INT1-2, решение 0433): сверка снимков в 04:30 по Ташкенту.
   { name: 'billing.sync', cron: '30 4 * * *', tz: 'Asia/Tashkent' },
+  // Признаки клиентов, которым нужно внимание (план ST1, Б3; решение 0570): 08:40 по Ташкенту, до начала смены.
+  { name: 'clients.attention', cron: '40 8 * * *', tz: 'Asia/Tashkent' },
   // HRM Verifix (план INT1, шаг INT1-6, решение 0436): дни сотрудников в 05:10, KPI за прошлый месяц 1-го числа в 06:00.
   { name: 'hrm.sync', cron: '10 5 * * *', tz: 'Asia/Tashkent' },
   { name: 'hrm.kpi_export', cron: '0 6 1 * *', tz: 'Asia/Tashkent' },
@@ -589,6 +592,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Снимки установок из биллинга Smartup (план INT1-2): без адреса и токена Smartup ничего не делает.
     const { synced, failed } = await syncOrgBilling();
     if (synced + failed > 0) console.info(`Биллинг Smartup: сверено ${synced}, не прочитано ${failed}`);
+  }));
+  await boss.work('clients.attention', polling, () => timedJob('clients.attention', async () => {
+    // Новый признак клиента: Customer Care, по категории A и администраторам (план ST1, Б3), один раз на признак.
+    const { noticed } = await noticeClientAttention(actor('clients.attention'), new Date());
+    if (noticed > 0) console.info(`Клиенты с признаками: новых признаков ${noticed}`);
   }));
   await boss.work('hrm.sync', polling, () => timedJob('hrm.sync', async () => {
     // Дни сотрудников из Verifix (план INT1-6): без ключей Verifix ничего не делает.

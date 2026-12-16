@@ -247,7 +247,8 @@
         "kb_feedback_bad": "Article {number}: a reader gave a bad rating",
         "kb_comment_pending": "Article {number}: a client comment is awaiting review",
         "missed_call": "Missed call from the client on request SUP-{number}",
-        "webhook_failing": "Webhook \"{webhook}\" is not accepting deliveries. Check the receiver and retry the failed ones"
+        "webhook_failing": "Webhook \"{webhook}\" is not accepting deliveries. Check the receiver and retry the failed ones",
+        "client_attention": "Client \"{name}\" needs attention: {flag, select, low_ratings {low ratings} nps_detractor {NPS detractor} reopened {reopens requests} sla_breaches {missed deadlines} volume_spike {request spike} competitor {mentions a competitor} other {new sign}}. Contact the client within a day"
       },
       "settings": {
         "title": "Emails",
@@ -5882,7 +5883,8 @@
         "requests": "Tickets of the period",
         "channels": "Channels",
         "truncated": "The first {count} rows are shown, the period has more. Narrow the period.",
-        "nps": "NPS answers"
+        "nps": "NPS answers",
+        "sla_categories": "SLA by category"
       },
       "csv": {
         "columns": {
@@ -5934,7 +5936,9 @@
           "reopened": "Reopened",
           "reopenedPercent": "Reopened, %",
           "replies": "Replies",
-          "notes": "Notes"
+          "notes": "Notes",
+          "slaPercent": "SLA compliance, %",
+          "slaDecided": "Deadlines decided"
         }
       },
       "done": {
@@ -6059,6 +6063,13 @@
           "telegram": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, Telegram first (C0-C2).",
           "stage2": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, stage 2 first.",
           "owner": "The hint only names the result of the rule: the owner records the numbers and the choice in the decision log."
+        },
+        "resolutionTarget": {
+          "label": "\"Resolved on time\" target, %",
+          "save": "Save target",
+          "hint": "A whole number from {min} to 100. Smartup strategy: 90% in the first half of 2027, 95% from the second half.",
+          "invalid": "The target was not saved: enter a whole number from {min} to 100.",
+          "saved": "Target saved. The summary compares resolved on time with the new target."
         }
       },
       "explain": "How it is counted",
@@ -6264,7 +6275,7 @@
       },
       "clients": {
         "title": "Clients who need attention",
-        "hint": "Organizations with tickets in the last {days} days and NPS answers in the last {npsDays}. Signs come from data: at least {low} low ratings (1-3), an NPS detractor (0-6), at least {reopened} reopened tickets, more than {percent}% of first response and resolution deadlines missed (with at least {min} deadlines decided). No labels are put on the client. The page period does not apply here.",
+        "hint": "Organizations with tickets in the last {days} days and NPS answers in the last {npsDays}. Signs come from data: at least {low} low ratings (1-3), an NPS detractor (0-6), at least {reopened} reopened tickets, more than {percent}% of first response and resolution deadlines missed (with at least {min} deadlines decided). No labels are put on the client. The page period does not apply here. Spike: at least {spikeMin} tickets in {spikeDays} days and twice the monthly average before that. Competitor: in the last {spikeDays} days the client named a word from the admin list in a message.",
         "attention": "{count, plural, =0 {No organizations with signs} one {# organization with signs} other {# organizations with signs}}",
         "none": "No organization shows any signs right now.",
         "org": "Organization",
@@ -6282,7 +6293,17 @@
           "low_ratings": "Low ratings",
           "nps_detractor": "NPS detractor",
           "reopened": "Reopens tickets",
-          "sla_breaches": "Missed deadlines"
+          "sla_breaches": "Missed deadlines",
+          "volume_spike": "Ticket spike",
+          "competitor": "Mentions a competitor"
+        },
+        "words": {
+          "title": "Competitor words",
+          "label": "One word or name per line",
+          "hint": "The \"Mentions a competitor\" sign is set when the client wrote one of the words in a ticket in the last 30 days. Case does not matter. At most {count} lines, each 2 to {max} characters. The search runs in the portal database, nothing is sent to AI. The client does not see the sign.",
+          "save": "Save words",
+          "saved": "Words saved. The sign updates the next time the page opens.",
+          "invalid": "Check the list: at most {count} lines, each 2 to {max} characters."
         }
       },
       "staff": {
@@ -6338,6 +6359,17 @@
         "heatmapHint": "How many tickets were created in each hour of each weekday in the period, time zone {timeZone}. Darker cells mean more tickets.",
         "weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
         "empty": "No tickets in the period."
+      },
+      "slaCategories": {
+        "title": "SLA compliance by client category",
+        "hint": "Share of first response and resolution deadlines met on time among deadlines decided in the period. Smartup strategy target: above 95%. The category comes from the organization card.",
+        "category": "Category",
+        "created": "Tickets",
+        "firstResponse": "First response on time",
+        "resolution": "Resolved on time",
+        "compliance": "SLA compliance",
+        "total": "All clients",
+        "none": "No category"
       }
     },
     "solutions": {

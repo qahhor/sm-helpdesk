@@ -86,8 +86,8 @@ export async function adminIdsTx(): Promise<string[]> {
   return rows.map((r) => r.userId);
 }
 
-/** Действующие сотрудники роли (план M7, задача 8): сводка модерации идей роли product. */
-export async function staffIdsWithRoleTx(role: 'product' | 'admin'): Promise<string[]> {
+/** Действующие сотрудники роли (план M7, задача 8): сводка модерации идей роли product; Customer Care о признаках клиента (план ST1). */
+export async function staffIdsWithRoleTx(role: 'product' | 'admin' | 'care'): Promise<string[]> {
   const rows = await withIdentity(SYSTEM, (tx) =>
     tx
       .select({ userId: staff.userId })

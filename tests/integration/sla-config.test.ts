@@ -19,7 +19,7 @@ test('сроки и рабочее время по умолчанию совпа
   const f = await seedTwoOrgs();
   const config = await loadSlaConfig(f.aUser.actor);
   expect(config.policies).toEqual({
-    p1: { firstResponseMinutes: 15, resolutionMinutes: 180, resolutionDays: null, clock: 'business' },
+    p1: { firstResponseMinutes: 15, resolutionMinutes: 240, resolutionDays: null, clock: 'business' },
     p2: { firstResponseMinutes: 60, resolutionMinutes: 480, resolutionDays: null, clock: 'business' },
     p3: { firstResponseMinutes: 240, resolutionMinutes: null, resolutionDays: 2, clock: 'business' },
     p4: { firstResponseMinutes: 480, resolutionMinutes: null, resolutionDays: 5, clock: 'business' },
@@ -110,7 +110,7 @@ test('неверные значения отклоняются схемой', as
 // --- UX3: особые дни, названия, четыре приоритета разом, проверка порядка сроков, предпросмотр (решение 0316) ---
 
 const POLICIES = {
-  p1: { firstResponseMinutes: 15, resolutionMinutes: 180, clock: 'business' },
+  p1: { firstResponseMinutes: 15, resolutionMinutes: 240, clock: 'business' },
   p2: { firstResponseMinutes: 60, resolutionMinutes: 480, clock: 'business' },
   p3: { firstResponseMinutes: 240, resolutionDays: 2, clock: 'business' },
   p4: { firstResponseMinutes: 480, resolutionDays: 5, clock: 'business' },
@@ -157,7 +157,7 @@ test('четыре приоритета сохраняются разом, жу�
   const config = await loadSlaConfig(f.aUser.actor);
   expect(config.policies.p2).toEqual({ firstResponseMinutes: 90, resolutionMinutes: 480, resolutionDays: null, clock: 'business' });
   expect(config.policies.p4).toEqual({ firstResponseMinutes: 480, resolutionMinutes: null, resolutionDays: 4, clock: '24x7' });
-  expect(config.policies.p1).toEqual({ firstResponseMinutes: 15, resolutionMinutes: 180, resolutionDays: null, clock: 'business' });
+  expect(config.policies.p1).toEqual({ firstResponseMinutes: 15, resolutionMinutes: 240, resolutionDays: null, clock: 'business' });
   const audit = await pools.root.query(`select diff from hdc_audit_log where action = 'sla.policy_changed' and actor_id = $1 order by created_on, audit_id`, [f.adminStaff.userId]);
   expect(audit.rows.map((r) => r.diff.priority)).toEqual(['p2', 'p4']);
   await expect(saveSlaPolicies(staffCtx(f.l1), POLICIES)).rejects.toMatchObject({ code: 'forbidden' });
@@ -219,7 +219,7 @@ test('настройки сроков читаются один раз на тр
   // Сохранённое администратором видит следующая транзакция.
   const policies = { ...result[1].policies, p1: { ...result[1].policies.p1, firstResponseMinutes: 20 } };
   await saveSlaPolicies(staffCtx(f.adminStaff), {
-    p1: { firstResponseMinutes: 20, resolutionMinutes: 180, clock: 'business' },
+    p1: { firstResponseMinutes: 20, resolutionMinutes: 240, clock: 'business' },
     p2: { firstResponseMinutes: 60, resolutionMinutes: 480, clock: 'business' },
     p3: { firstResponseMinutes: 240, resolutionDays: 2, clock: 'business' },
     p4: { firstResponseMinutes: 480, resolutionDays: 5, clock: 'business' },

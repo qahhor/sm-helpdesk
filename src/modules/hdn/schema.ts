@@ -101,6 +101,8 @@ export const NOTIFICATION_KINDS = [
   'missed_call',
   // Адрес вебхука перестал принимать доставки (HDW1, часть Д; решение 0580): администраторам, один раз на сбой.
   'webhook_failing',
+  // Новый признак клиента, которому нужно внимание (план ST1, Б3; решение 0570): Customer Care, по категории A и администраторам.
+  'client_attention',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

@@ -140,7 +140,7 @@ export default async function OrganizationPage({
     org.kind === "client" && tab !== "people"
       ? await orgSlaSummary(staff, org.orgId)
       : null;
-  // Клиент за 180 дней и признаки "нужно внимание" (план SQ1, решение 0426): тем же, кому открыт срез по организациям.
+  // Клиент за 90 дней (план ST1, было 180) и признаки "нужно внимание" (план SQ1, решение 0426): тем же, кому открыт срез по организациям.
   const health =
     org.kind === "client" && tab !== "people"
       ? await orgHealth(staff, org.orgId)

@@ -51,6 +51,7 @@ const ICONS: Record<NotificationKind, NoticeIcon> = {
   kb_comment_pending: 'kb',
   missed_call: 'reply',
   webhook_failing: 'system',
+  client_attention: 'system',
 };
 
 export function noticeIcon(kind: NotificationKind): NoticeIcon {

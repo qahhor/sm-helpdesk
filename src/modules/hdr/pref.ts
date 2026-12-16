@@ -1,8 +1,8 @@
 // Модуль hdr, слой pref: значения по умолчанию справочников (docs/naming.md, раздел 5).
 
-/** Сроки по приоритету из раздела 7.4 ТЗ. Строка hdr_sla_policies действует вместо них (решение 0032). */
+/** Сроки по приоритету из раздела 7.4 ТЗ. Строка hdr_sla_policies действует вместо них (решение 0032). P1 решение 4 часа по стратегии Smartup (план ST1). */
 export const DEFAULT_SLA_POLICIES = {
-  p1: { firstResponseMinutes: 15, resolutionMinutes: 180, resolutionDays: null, clock: 'business' },
+  p1: { firstResponseMinutes: 15, resolutionMinutes: 240, resolutionDays: null, clock: 'business' },
   p2: { firstResponseMinutes: 60, resolutionMinutes: 480, resolutionDays: null, clock: 'business' },
   p3: { firstResponseMinutes: 240, resolutionMinutes: null, resolutionDays: 2, clock: 'business' },
   p4: { firstResponseMinutes: 480, resolutionMinutes: null, resolutionDays: 5, clock: 'business' },

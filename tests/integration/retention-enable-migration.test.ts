@@ -43,7 +43,9 @@ test('migration 0292 turns attachment deletion on with a system audit row; the n
   expect((await pools.root.query(`select actor_type, actor_id, object_type, object_id, diff from hdc_audit_log where action = 'settings.changed'`)).rows).toEqual([
     { actor_type: 'system', actor_id: null, object_type: 'setting', object_id: 'retention.client_data_enabled', diff: { on: true, from: null, migration: '0292', reason: 'решение 0296, ответ 7' } },
   ]);
-  expect(await policies('hdc_settings')).toEqual(before.settings);
+  // Миграция 0292 не оставляет своих временных политик. Политики более поздних миграций (0542, решение 0566) не в счёт.
+  const later = new Set(['hdc_settings_staff_timing_select']);
+  expect((await policies('hdc_settings')).filter((p) => !later.has(p.polname))).toEqual(before.settings);
   expect(await policies('hdc_audit_log')).toEqual(before.audit);
   expect((await pools.root.query(`select polname from pg_policy where polname like '%owner_migrate'`)).rows).toEqual([]);
   expect((await pools.root.query(`select relforcerowsecurity from pg_class where relname = any ($1)`, [['hdc_settings', 'hdc_audit_log']])).rows.every((r) => r.relforcerowsecurity)).toBe(true);

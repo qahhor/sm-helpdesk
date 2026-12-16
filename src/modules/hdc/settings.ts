@@ -18,8 +18,22 @@ export async function readSetting(code: string): Promise<unknown> {
 }
 
 /**
- * Значение настройки в транзакции вызывающего (без вложенной транзакции). Таблицу читают система и администратор:
- * для других акторов значение пустое, вызывающий берёт значение по умолчанию.
+ * Несекретные сроки, которые сотрудник читает в своей транзакции (план AU1, И2; миграция 0542, решение 0566). Список
+ * совпадает с политикой hdc_settings_staff_timing_select: новый код без правки политики сотрудник не прочитает, и
+ * тест au1-sla-settings сверяет оба списка.
+ */
+export const STAFF_TIMING_SETTINGS = ['sla.live_first_response_minutes', 'sla.callback_minutes', 'sla.sales_first_response_minutes', 'lines.pickup_minutes'] as const;
+export type StaffTimingSetting = (typeof STAFF_TIMING_SETTINGS)[number];
+
+/** Срок из закрытого списка в транзакции вызывающего: виден системе, администратору и сотруднику. */
+export function readTimingSettingTx(tx: Tx, code: StaffTimingSetting): Promise<unknown> {
+  return readSettingTx(tx, code);
+}
+
+/**
+ * Значение настройки в транзакции вызывающего (без вложенной транзакции). Только для транзакции системы или
+ * администратора: для других акторов политика не отдаёт строку, значение пустое, и вызывающий молча берёт значение по
+ * умолчанию (аудит 16.12.2026, A1). Сроки в транзакции сотрудника читает readTimingSettingTx.
  */
 export async function readSettingTx(tx: Tx, code: string): Promise<unknown> {
   const rows = await tx.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.code, code)).limit(1);

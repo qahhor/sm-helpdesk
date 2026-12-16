@@ -6,6 +6,9 @@ import { kbAnswerRunsSince } from '@/modules/hda/api/runs';
 import { stuckBroadcastCount } from '@/modules/hdp/api/broadcast-jobs';
 import { infectedSince, unidentifiedSince } from '@/modules/hdt/api/jobs';
 import { inactiveBuiltinRules } from '@/modules/hdw/api/engine';
+import { getStaffSecondFactor } from '@/modules/hdu/api/second-factor';
+import { getEnv } from '@/env';
+import { formatTime } from '@/i18n/format';
 
 // Задача ops.watch фонового процесса (ТЗ 13.8; аудит 23.11.2026, находки O2 и S4; план W0, задача 4).
 // Раз в 5 минут собирает проверки модулей и шлёт дежурным сигнал: в чат и письмом. Один вид сигнала уходит не чаще
@@ -36,7 +39,32 @@ export const SEARCH_HEALTH_FAILS = 3;
 /** Очередь индекса поиска считается застрявшей, если самая старая строка ждёт дольше 5 минут. */
 export const SEARCH_LAG_ALERT_SEC = 300;
 
-type Deps = Parameters<typeof sendOpsAlert>[2] & { searchWriter?: SearchIndexWriter | null };
+type Deps = Parameters<typeof sendOpsAlert>[2] & { searchWriter?: SearchIndexWriter | null; production?: boolean };
+
+/** Час по Ташкенту, в который уходит напоминание о выключенном втором факторе: один сигнал в сутки. */
+export const SECOND_FACTOR_ALERT_HOUR = 9;
+
+/** Портал работает на рабочем адресе: сборка production и адрес не локальный (как проверки src/env.ts). */
+function isLiveAddress(): boolean {
+  const env = getEnv();
+  const host = new URL(env.HUB_URL).hostname;
+  return env.NODE_ENV === 'production' && host !== 'localhost' && host !== '127.0.0.1';
+}
+
+function tashkentHour(now: Date): number {
+  // Часы в 24-часовой записи по Ташкенту ("09:05"): первые две цифры.
+  return Number(formatTime(now, 'ru').slice(0, 2));
+}
+
+/**
+ * Второй фактор сотрудников выключен на рабочем адресе (план AU1, И1; решение 0566): владелец включает его
+ * переключателем перед первым клиентом, сигнал напоминает раз в сутки. Сигнал вида раз в час, проверка только в один
+ * час суток: значит, один раз в день.
+ */
+async function secondFactorAlert(now: Date, production: boolean): Promise<OpsAlert[]> {
+  if (!production || tashkentHour(now) !== SECOND_FACTOR_ALERT_HOUR) return [];
+  return (await getStaffSecondFactor()) ? [] : [{ code: 'staff_second_factor_off', count: 0 }];
+}
 
 /** Проверок /health подряд без ответа: состояние процесса между запусками ops.watch, не данные. */
 let searchHealthFails = 0;
@@ -59,7 +87,7 @@ async function searchAlerts(actor: SystemActor, now: Date, writer: SearchIndexWr
   return alerts;
 }
 
-export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick<Deps, 'searchWriter'> = {}): Promise<OpsAlert[]> {
+export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick<Deps, 'searchWriter' | 'production'> = {}): Promise<OpsAlert[]> {
   const hourAgo = new Date(now.getTime() - 60 * MINUTE);
   const [jobs, failed, state, stuck, signIns, infected, archive, held, unidentified, dropped, events, inactive, backups, hosts, broadcastsStuck, kbAnswers] = await Promise.all([
     failedJobsSince(actor, hourAgo),
@@ -113,6 +141,7 @@ export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick
   // Ресурсы сервера по отметкам host-watch (план M9, решение 17): 80% и выше, отметок нет 15 минут.
   alerts.push(...hostAlerts(hosts, now));
   alerts.push(...(await searchAlerts(actor, now, deps.searchWriter !== undefined ? deps.searchWriter : getSearchWriter())));
+  alerts.push(...(await secondFactorAlert(now, deps.production ?? isLiveAddress())));
   return alerts;
 }
 

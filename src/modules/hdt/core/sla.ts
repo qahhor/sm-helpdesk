@@ -16,7 +16,7 @@ import {
   SALES_SLA_SETTING,
   type TicketStatus,
 } from '../pref';
-import { readSettingTx } from '@/modules/hdc/api';
+import { readTimingSettingTx } from '@/modules/hdc/api';
 import { addWorkingMinutes, type Calendar, policyDue, workingMinutesBetween } from '../sla';
 import { ticketEvents, tickets } from '../schema';
 
@@ -29,20 +29,21 @@ export type SlaState = { firstResponseDueOn: Date | null; resolutionDueOn: Date 
 
 /** Срок первого ответа живого чата в рабочих минутах: настройка, иначе 3 (ТЗ 19.18, решение 85; план C3, решение 7). */
 export async function liveSlaMinutes(tx: Tx): Promise<number> {
-  // В транзакции вызывающего: без вложенной транзакции под блокировкой строки обращения (проверка C3, находка 6).
-  const value = await readSettingTx(tx, LIVE_SLA_SETTING);
+  // В транзакции вызывающего: без вложенной транзакции под блокировкой строки обращения (проверка C3, находка 6). Срок
+  // из закрытого списка виден и сотруднику (миграция 0542): пересчёт идёт и в транзакции его действия.
+  const value = await readTimingSettingTx(tx, LIVE_SLA_SETTING);
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 120 ? value : LIVE_SLA_DEFAULT_MIN;
 }
 
 /** Срок перезвона по пропущенному звонку в рабочих минутах: настройка, иначе 30 (ТЗ 19.18, решение 85; веха C6). */
 async function callbackSlaMinutes(tx: Tx): Promise<number> {
-  const value = await readSettingTx(tx, CALLBACK_SLA_SETTING);
+  const value = await readTimingSettingTx(tx, CALLBACK_SLA_SETTING);
   return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 480 ? value : CALLBACK_SLA_DEFAULT_MIN;
 }
 
 /** Срок первого ответа линии продаж в рабочих минутах: настройка, иначе 15 (EXT1-5, решение 0348, ответ владельца 2). */
 export async function salesSlaMinutes(tx: Tx): Promise<number> {
-  return salesMinutesOf(await readSettingTx(tx, SALES_SLA_SETTING));
+  return salesMinutesOf(await readTimingSettingTx(tx, SALES_SLA_SETTING));
 }
 
 /** Срок первого ответа продаж по значению настройки: рабочих минут от 1 до 480, иначе по умолчанию. */

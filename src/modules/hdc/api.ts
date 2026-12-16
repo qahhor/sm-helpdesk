@@ -26,7 +26,7 @@ export { type CdnPurger, getCdnPurger, type PurgeResult } from './cdn';
 export { type DetectedType, SNIFF_BYTES, sniffFileType } from './filetype';
 export { type QuarantineResult, scanQuarantinedImage } from './scan';
 // Настройки портала (hdc_settings).
-export { lockSettingTx, readSetting, readSettings, readSettingTx, writeSettingTx } from './settings';
+export { lockSettingTx, readSetting, readSettings, readSettingTx, readTimingSettingTx, STAFF_TIMING_SETTINGS, type StaffTimingSetting, writeSettingTx } from './settings';
 export { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType } from './pref';
 // События предметной области (FR-AUTO-02; план M8, задача 2): запись в транзакции действия, разбор фоновой задачей.
 export {

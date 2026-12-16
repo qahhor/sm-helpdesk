@@ -31,7 +31,7 @@ test('состав групп (решение 2 плана U1) и вехи, в �
   const items = Object.fromEntries(AGENT_NAV_GROUPS.map((g) => [g.key, g.items.filter((i) => !i.paletteOnly).map((i) => `${i.key}:${i.availableFrom}`)]));
   expect(items).toEqual({
     work: ['queues:M3', 'newTicket:M3', 'playbooks:M3', 'chats:C3', 'calls:C6'],
-    knowledge: ['kb:K1', 'kbTasks:K2', 'candidates:M5c', 'problems:M5c', 'codeKnowledge:M8c', 'releases:K6'],
+    knowledge: ['kb:K1', 'kbTasks:K2', 'candidates:M5c', 'problems:M5c', 'devTasks:M8', 'codeKnowledge:M8c', 'releases:K6'],
     clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c'],
     analytics: ['metrics:M8', 'digests:M8b', 'aiReview:M5b'],
   });
@@ -45,13 +45,13 @@ test('состав меню по ролям: пункт виден тем, ко�
   const lines = ['queues', 'newTicket', 'playbooks', 'chats', 'calls'];
   const clients = ['organizations', 'ideas', 'announcements'];
   const analytics = ['metrics', 'digests', 'aiReview'];
-  expect(keysOf('agent_l1')).toEqual({ work: lines, knowledge: ['kb', 'kbTasks', 'problems'], clients, analytics });
-  for (const role of ['agent_l2', 'care'] as const) expect(keysOf(role), role).toEqual({ work: lines, knowledge: ['kb', 'kbTasks', 'problems', 'codeKnowledge'], clients, analytics });
-  expect(keysOf('admin')).toEqual({ work: lines, knowledge: ['kb', 'kbTasks', 'problems', 'codeKnowledge', 'releases'], clients, analytics });
+  expect(keysOf('agent_l1')).toEqual({ work: lines, knowledge: ['kb', 'kbTasks', 'problems', 'devTasks'], clients, analytics });
+  for (const role of ['agent_l2', 'care'] as const) expect(keysOf(role), role).toEqual({ work: lines, knowledge: ['kb', 'kbTasks', 'problems', 'devTasks', 'codeKnowledge'], clients, analytics });
+  expect(keysOf('admin')).toEqual({ work: lines, knowledge: ['kb', 'kbTasks', 'problems', 'devTasks', 'codeKnowledge', 'releases'], clients, analytics });
   // product не выходит на линию: без "Обращения за клиента", чатов и звонков; релизы ведёт сам.
-  expect(keysOf('product')).toEqual({ work: ['queues', 'playbooks'], knowledge: ['kb', 'kbTasks', 'problems', 'releases'], clients, analytics });
+  expect(keysOf('product')).toEqual({ work: ['queues', 'playbooks'], knowledge: ['kb', 'kbTasks', 'problems', 'devTasks', 'releases'], clients, analytics });
   // Витрина компонентов без роли: только общие пункты.
-  expect(keysOf(null)).toEqual({ work: ['queues', 'playbooks'], knowledge: ['kb', 'kbTasks', 'problems'], clients, analytics });
+  expect(keysOf(null)).toEqual({ work: ['queues', 'playbooks'], knowledge: ['kb', 'kbTasks', 'problems', 'devTasks'], clients, analytics });
 });
 
 test('"Кандидаты" по праву на очередь, роль не важна (решения 0221, 0224); без роли пункта нет', () => {
@@ -60,7 +60,7 @@ test('"Кандидаты" по праву на очередь, роль не в
     expect(keysOf(role, { kbCandidates: true }).knowledge, role).toContain('candidates');
   }
   expect(keysOf(null, { kbCandidates: true }).knowledge).not.toContain('candidates');
-  expect(keysOf('agent_l1', { kbCandidates: true }).knowledge).toEqual(['kb', 'kbTasks', 'candidates', 'problems']);
+  expect(keysOf('agent_l1', { kbCandidates: true }).knowledge).toEqual(['kb', 'kbTasks', 'candidates', 'problems', 'devTasks']);
 });
 
 test('роли пунктов совпадают с проверкой роли на их страницах', () => {
@@ -73,7 +73,7 @@ test('роли пунктов совпадают с проверкой роли 
   expect(item('codeKnowledge').roles).toEqual(['agent_l2', 'care', 'admin']);
   expect(item('releases').roles).toEqual(['product', 'admin']);
   // Остальные страницы меню открыты любому сотруднику.
-  for (const key of ['queues', 'playbooks', 'kb', 'kbTasks', 'problems', 'organizations', 'ideas', 'announcements', 'metrics', 'digests', 'aiReview']) {
+  for (const key of ['queues', 'playbooks', 'kb', 'kbTasks', 'problems', 'devTasks', 'organizations', 'ideas', 'announcements', 'metrics', 'digests', 'aiReview']) {
     expect(item(key).roles, key).toBeUndefined();
     expect(pageRoles(item(key).href), key).toBeNull();
   }
@@ -124,7 +124,7 @@ test('колонки мегаменю: подразделы группы по к
   const knowledge = menuGroups('admin', { kbCandidates: true }).find((g) => g.key === 'knowledge')!;
   expect(menuColumns(knowledge.items).map((c) => [c.key, c.items.map((i) => i.key)])).toEqual([
     ['articles', ['kb', 'kbTasks', 'candidates']],
-    ['product', ['problems', 'codeKnowledge', 'releases']],
+    ['product', ['problems', 'devTasks', 'codeKnowledge', 'releases']],
   ]);
   const clients = menuGroups('admin').find((g) => g.key === 'clients')!;
   expect(menuColumns(clients.items).map((c) => c.key)).toEqual(['main']);
@@ -214,7 +214,7 @@ test('у каждой группы, колонки и пункта есть по
 
 test('visibleItems: пункты группы без пунктов палитры', () => {
   const knowledge = AGENT_NAV_GROUPS.find((g) => g.key === 'knowledge')!;
-  expect(visibleItems(knowledge, ENABLED_MILESTONES, 'admin', { kbManager: true }).map((i) => i.key)).toEqual(['kb', 'kbTasks', 'problems', 'codeKnowledge', 'releases']);
+  expect(visibleItems(knowledge, ENABLED_MILESTONES, 'admin', { kbManager: true }).map((i) => i.key)).toEqual(['kb', 'kbTasks', 'problems', 'devTasks', 'codeKnowledge', 'releases']);
 });
 
 test('у каждого действия журнала аудита есть подпись на трёх языках', async () => {

@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { Alert } from '@/ui/components/alert';
+import { useEditorDraft } from '@/ui/components/editor-draft';
+import { EditorDraftNotice, type EditorDraftLabels } from '@/ui/components/editor-draft-notice';
 
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -25,11 +27,14 @@ export type MacroEditorLabels = ActionRowsLabels & {
   enabled: string;
   save: string;
   reauth: string;
+  draft: EditorDraftLabels;
   issues: Record<IssueCode | 'name' | 'actions', string>;
 };
 
-export function MacroEditor({ initial, options, labels, reauthHref }: { initial: MacroDraft; options: ActionRowsOptions; labels: MacroEditorLabels; reauthHref: string }) {
+export function MacroEditor({ initial, options, labels, reauthHref, draftKey }: { initial: MacroDraft; options: ActionRowsOptions; labels: MacroEditorLabels; reauthHref: string; draftKey: string }) {
   const [draft, setDraft] = useState<MacroDraft>(initial);
+  // Несохранённая правка: предупреждение при уходе и копия на устройстве (HDW1, У3).
+  const unsaved = useEditorDraft(draftKey, draft, initial);
   const [feedback, setFeedback] = useState<MacroFormState>({});
   const [saving, startSave] = useTransition();
   const issues = feedback.issues ?? [];
@@ -38,8 +43,11 @@ export function MacroEditor({ initial, options, labels, reauthHref }: { initial:
   const listIssue = issues.some((issue) => issue.path === 'actions');
   const save = () =>
     startSave(async () => {
-      // Успех уводит на страницу макроса; сюда возвращается только отказ.
-      setFeedback(await saveMacroAction(JSON.stringify({ ...(draft.macroId ? { macroId: draft.macroId } : {}), name: draft.name, isEnabled: draft.isEnabled, actions: actionsPayload(draft.actions) })));
+      // Успех уводит на страницу макроса; сюда возвращается только отказ, и тогда черновик на устройстве пишется снова.
+      unsaved.clear();
+      const result = await saveMacroAction(JSON.stringify({ ...(draft.macroId ? { macroId: draft.macroId } : {}), name: draft.name, isEnabled: draft.isEnabled, actions: actionsPayload(draft.actions) }));
+      if (result.error || result.issues) unsaved.keep();
+      setFeedback(result);
     });
   return (
     <form
@@ -50,6 +58,17 @@ export function MacroEditor({ initial, options, labels, reauthHref }: { initial:
     >
       <Card>
         <CardContent className="flex flex-col gap-5 pt-4">
+          {unsaved.pending && (
+            <EditorDraftNotice
+              savedOn={unsaved.pending.savedOn}
+              labels={labels.draft}
+              onRestore={() => {
+                const value = unsaved.restore();
+                if (value) setDraft(value);
+              }}
+              onDiscard={unsaved.discard}
+            />
+          )}
           {feedback.error && (
             <Alert tone="danger">
               {feedback.error}
@@ -69,7 +88,7 @@ export function MacroEditor({ initial, options, labels, reauthHref }: { initial:
             <Input
               id="macro-name"
               value={draft.name}
-              maxLength={120}
+              maxLength={options.nameMax}
               aria-invalid={nameIssues.length > 0 || undefined}
               aria-describedby={nameIssues.length > 0 ? 'macro-name-hint macro-name-error' : 'macro-name-hint'}
               onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}

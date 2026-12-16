@@ -17,7 +17,7 @@ export default async function NewRulePage() {
   const r = await getTranslations('agent.settings.rules');
   const locale = await getLocale();
   const here = `/${locale}/agent/settings/rules/new`;
-  const { options, labels } = await ruleEditorProps(staff, null);
+  const { options, labels, draftKey } = await ruleEditorProps(staff, null);
   return (
     <>
       <PageHeader
@@ -31,7 +31,7 @@ export default async function NewRulePage() {
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SettingsLayout {...await settingsNav('rules')}>
-        <RuleEditor initial={EMPTY_DRAFT} options={options} labels={labels} reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`} state={labels.newDisabled} />
+        <RuleEditor initial={EMPTY_DRAFT} options={options} labels={labels} reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`} state={labels.newDisabled} draftKey={draftKey} />
       </SettingsLayout>
     </>
   );

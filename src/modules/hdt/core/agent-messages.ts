@@ -9,7 +9,7 @@ import { ATTACHABLE_SCAN_STATUSES, DEVELOPMENT_ROLES, type PresenceMode, PRESENC
 import { attachments, mentions, messageOriginals, replyDrafts, ticketMessages, ticketPresence, tickets } from '../schema';
 import { findMentions } from '../util';
 import { assertCanWrite, changeAssigneeTx, changeStatusTx, flushTicketTx, lockAgentTicket, markPickedUpTx, stageTicket } from './agent-actions';
-import { type ChangeSummary, changesSinceTx, hasChanges } from './changes';
+import { type ChangeSummary, changesSinceTx, hasChanges, latestEntryTx } from './changes';
 import { notifyTicketTx } from './notify';
 import { withActorForTicket } from './notice-identity';
 
@@ -34,16 +34,6 @@ export type StaffMessage = {
 
 /** Отказ несёт версию: последнюю запись переписки и истории. С ней агент может отправить, уже зная, что изменилось. */
 export type PostResult = { ok: true; ticketId: string } | { ok: false; changed: ChangeSummary; version: string };
-
-/** Время последней записи обращения, переписки и истории: та же версия, что видит страница. */
-async function latestEntryTx(tx: Tx, ticketId: string): Promise<string> {
-  const result = await tx.execute<{ latest: Date | string }>(sql`
-    select greatest(
-      (select created_on from hdt_tickets where ticket_id = ${ticketId}),
-      (select max(created_on) from hdt_ticket_messages where ticket_id = ${ticketId}),
-      (select max(created_on) from hdt_ticket_events where ticket_id = ${ticketId})) as latest`);
-  return new Date(result.rows[0]?.latest ?? 0).toISOString();
-}
 
 /**
  * Ответ клиенту или заметка одной транзакцией. Если обращение изменили другие после seenVersion, ничего не

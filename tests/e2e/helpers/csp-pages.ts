@@ -75,6 +75,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/code-knowledge/scans`, path: '/ru/agent/code-knowledge/scans', who: 'admin' },
   { route: `${A}/code-knowledge/modules`, path: '/ru/agent/code-knowledge/modules', who: 'admin' },
   { route: `${A}/problems`, path: '/ru/agent/problems', who: 'admin' },
+  { route: `${A}/dev-tasks`, path: '/ru/agent/dev-tasks', who: 'admin' },
   { route: `${A}/problems/[number]`, path: '/ru/agent/problems/{problem}', who: 'admin' },
   // Подтверждение рассылки: несуществующая рассылка даёт "не найдено".
   { route: `${A}/problems/[number]/broadcast/[id]`, path: '/ru/agent/problems/{problem}/broadcast/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },

@@ -2,7 +2,9 @@ import 'server-only';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { AI_HANDOFF_REASONS } from '@/modules/hdt/api/ai';
 import type { StaffContext } from '@/modules/hdu/api';
-import { builtinRule, type RuleRecord, ruleOptions } from '@/modules/hdw/api';
+import { builtinRule, RULE_NAME_MAX, type RuleRecord, ruleOptions } from '@/modules/hdw/api';
+import { draftKey } from '@/ui/draft-key';
+import { editorDraftLabels } from '@/ui/automation/editor-draft-labels';
 import type { RuleEditorLabels, RuleEditorOptions } from './RuleEditor';
 import { ACTION_KINDS, CONDITION_FIELDS, FIELD_OPS, NO_MODULE } from './rule-draft';
 
@@ -10,7 +12,7 @@ import { ACTION_KINDS, CONDITION_FIELDS, FIELD_OPS, NO_MODULE } from './rule-dra
 // из справочников модуля правил: очереди, сотрудники, теги, шаблоны, модули. Клиентский редактор получает готовые
 // строки свойствами: каталог сообщений в браузер не уходит.
 
-export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | null): Promise<{ options: RuleEditorOptions; labels: RuleEditorLabels; eventLock: string | null }> {
+export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | null): Promise<{ options: RuleEditorOptions; labels: RuleEditorLabels; eventLock: string | null; draftKey: string }> {
   const t = await getTranslations('agent');
   const tc = await getTranslations('client.tickets');
   const r = await getTranslations('agent.settings.rules');
@@ -21,6 +23,7 @@ export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | nu
   const shipped = builtinRule(rule?.pcode ?? null);
 
   const options: RuleEditorOptions = {
+    nameMax: RULE_NAME_MAX,
     events: lists.events.map((value) => ({ value, label: r(`events.${value}`) })),
     fields: CONDITION_FIELDS.map((value) => ({ value, label: r(`fields.${value}`) })),
     actions: [...ACTION_KINDS, ...(shipped ? [shipped.action] : [])].map((value) => ({ value, label: r(`actions.${value}`) })),
@@ -105,6 +108,7 @@ export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | nu
     save: e('save'),
     newDisabled: e('newDisabled'),
     reauth: r('reauth'),
+    draft: await editorDraftLabels(),
     ops: Object.fromEntries([...new Set(Object.values(FIELD_OPS).flat())].map((op) => [op, r(`ops.${op}`)])),
     actionValues: Object.fromEntries(['set_queue', 'assign', 'set_priority', 'add_tag', 'remove_tag', 'add_note', 'reply_template', 'notify', 'snooze', 'set_status', 'webhook', 'link_known_problem'].map((key) => [key, r(`actionValues.${key}`)])),
     targets: { roles: r('targets.roles'), staff: r('targets.staff') },
@@ -132,8 +136,10 @@ export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | nu
       would: r('dry.would'),
       safe: r('dry.safe'),
       more: template('dry.more', 'shown', 'count'),
+      open: template('dry.open', 'ref'),
     },
   };
   const eventLock = shipped ? [e('builtinEvent'), ...shipped.extraEvents.map((event) => r('editor.alsoOn', { event: r(`events.${event}`) }))].join(' ') : null;
-  return { options, labels, eventLock };
+  // Черновик несохранённой правки на устройстве (HDW1, У3): ключ пользователя и правила.
+  return { options, labels, eventLock, draftKey: draftKey(staff.user.id, rule ? `rule:${rule.ruleId}` : 'rule:new') };
 }

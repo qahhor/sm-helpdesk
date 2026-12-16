@@ -33,7 +33,7 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
   const m = await getTranslations('agent.settings.macros');
   const locale = await getLocale();
   const here = `/${locale}/agent/settings/macros/${macro.macroId}`;
-  const { options, labels } = await macroEditorProps(staff);
+  const { options, labels, draftKey } = await macroEditorProps(staff, macro.macroId);
   return (
     <>
       <PageHeader
@@ -57,6 +57,7 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
           options={options}
           labels={labels}
           reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`}
+          draftKey={draftKey}
         />
         <ConfirmDialog
           action={deleteMacroAction}

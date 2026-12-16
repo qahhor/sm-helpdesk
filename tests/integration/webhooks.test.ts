@@ -8,7 +8,7 @@ import { QUEUES } from '../../scripts/db/pgboss.mjs';
 import { handleRuleEvent, newRuleRun } from '@/modules/hdw/api/engine';
 import { saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
 import { cleanupWebhookDeliveries, dispatchWebhooks, handleWebhookEvent, hasDueDeliveries, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_RETRY_MINUTES } from '@/modules/hdw/api/webhook-jobs';
-import { createWebhook, deleteWebhook, listWebhookDeliveries, listWebhooks, readWebhook, retryWebhookDelivery, rotateWebhookSecret, sendTestWebhook, updateWebhook } from '@/modules/hdw/api/webhooks';
+import { createWebhook, deleteWebhook, listWebhookDeliveries, listWebhooks, readWebhook, retryFailedWebhookDeliveries, retryWebhookDelivery, rotateWebhookSecret, sendTestWebhook, updateWebhook, webhookRuleNames } from '@/modules/hdw/api/webhooks';
 import { setDnsResolverForTests } from '@/security/outbound';
 import { createSecretBox, type SecretBox } from '@/security/secret-box';
 import { SCHEDULES } from '@/worker/main';
@@ -347,6 +347,19 @@ test('выключение и удаление адреса отменяют е�
   expect((await auditOf(a.endpointId)).map((x) => x.action)).toEqual(['webhook.created', 'webhook.updated']);
 });
 
+test('правка адреса пишет в журнал было и стало: название, хост, события, включение, без пути и секрета (HDW1, К3)', async () => {
+  const hook = await receiver();
+  const { endpointId } = await createWebhook(admin, { name: 'Учёт', url: hook.url, events: ['ticket_created'] });
+  await updateWebhook(admin, { endpointId, name: 'Учёт 2', url: hook.url.replace('/hook', '/other?token=секрет'), events: ['ticket_created', 'status_changed'], isEnabled: false });
+  const updated = (await auditOf(endpointId)).find((row) => row.action === 'webhook.updated');
+  expect(updated.diff).toEqual({
+    from: { name: 'Учёт', host: new URL(hook.url).host, events: ['ticket_created'], isEnabled: true },
+    to: { name: 'Учёт 2', host: new URL(hook.url).host, events: ['ticket_created', 'status_changed'], isEnabled: false },
+    urlChanged: true,
+  });
+  expect(JSON.stringify(updated.diff)).not.toContain('token');
+});
+
 test('отправка останавливается вместе с процессом; два процесса не шлют одну доставку дважды', async () => {
   const hook = await receiver();
   await createWebhook(admin, { name: 'А', url: hook.url, events: ['client_replied', 'rated'] });
@@ -534,4 +547,137 @@ test('повтор неуспешной доставки вручную (А8, р
   await pools.root.query(`update hdw_webhook_deliveries set status = 'failed' where delivery_id = $1`, [deliveryId]);
   await pools.root.query(`update hdw_webhook_endpoints set is_enabled = false where endpoint_id = $1`, [endpointId]);
   await expect(retryWebhookDelivery(admin, { endpointId, deliveryId })).rejects.toMatchObject({ code: 'endpoint_disabled' });
+});
+
+// --- HDW1, часть Д ---
+
+const failingNotices = () => pools.root.query(`select user_id, payload from hdn_notifications where kind = 'webhook_failing' order by created_on`).then((r) => r.rows);
+/** Доставка в состоянии failed с последней попыткой: следующая отправка закончит её окончательно. */
+const lastTry = (endpointId: string) => pools.root.query(`update hdw_webhook_deliveries set attempts = $2 where endpoint_id = $1 and status = 'queued'`, [endpointId, WEBHOOK_MAX_ATTEMPTS - 1]);
+
+test('HDW1 Д: список адресов отдаёт последнюю успешную доставку и признак "не отвечает"', async () => {
+  let code = 200;
+  const hook = await receiver(() => code);
+  const { endpointId } = await createWebhook(admin, { name: 'Состояние', url: hook.url, events: [] });
+  expect(await listWebhooks(admin)).toEqual([expect.objectContaining({ endpointId, lastSentOn: null, failing: false })]);
+  await sendTestWebhook(admin, { endpointId });
+  await dispatchWebhooks(SYSTEM);
+  const [sent] = await listWebhooks(admin);
+  expect(sent?.lastSentOn).toBeInstanceOf(Date);
+  expect(sent?.failing).toBe(false);
+  code = 503;
+  await sendTestWebhook(admin, { endpointId });
+  await lastTry(endpointId);
+  await dispatchWebhooks(SYSTEM);
+  // Состояние у каждого адреса своё: соседний адрес без доставок не отвечает и не помечен.
+  const quiet = await createWebhook(admin, { name: 'Тихий', url: hook.url, events: [] });
+  expect(await listWebhooks(admin)).toEqual([
+    expect.objectContaining({ endpointId, lastSentOn: sent?.lastSentOn, failing: true }),
+    expect.objectContaining({ endpointId: quiet.endpointId, lastSentOn: null, failing: false }),
+  ]);
+  await deleteWebhook(admin, { endpointId: quiet.endpointId });
+  // Ждущая доставка состояние не меняет; успешная закрывает сбой.
+  code = 200;
+  await sendTestWebhook(admin, { endpointId });
+  expect((await listWebhooks(admin))[0]?.failing).toBe(true);
+  await dispatchWebhooks(SYSTEM);
+  expect((await listWebhooks(admin))[0]?.failing).toBe(false);
+});
+
+test('HDW1 Д: первый окончательный сбой после успеха уведомляет администраторов один раз; успех закрывает сбой', async () => {
+  let code = 503;
+  const hook = await receiver(() => code);
+  const { endpointId } = await createWebhook(admin, { name: 'Падает', url: hook.url, events: [] });
+  await pools.root.query(`delete from hdn_notifications where kind = 'webhook_failing'`);
+  const fail = async () => {
+    await sendTestWebhook(admin, { endpointId });
+    await lastTry(endpointId);
+    expect(await dispatchWebhooks(SYSTEM)).toMatchObject({ failed: 1 });
+  };
+  // Повтор, после которого будут ещё попытки, не уведомляет: адрес мог моргнуть.
+  await sendTestWebhook(admin, { endpointId });
+  expect(await dispatchWebhooks(SYSTEM)).toMatchObject({ retried: 1 });
+  expect(await failingNotices()).toEqual([]);
+  await lastTry(endpointId);
+  expect(await dispatchWebhooks(SYSTEM, { now: new Date(Date.now() + 10 * MINUTE) })).toMatchObject({ failed: 1 });
+  const admins = (await pools.root.query(`select user_id from hdu_staff where role = 'admin' and state = 'active'`)).rows.map((r) => r.user_id as string);
+  const first = await failingNotices();
+  expect(first.map((n) => n.user_id).sort()).toEqual([...admins].sort());
+  expect(first[0]?.payload).toEqual({ webhook: 'Падает', endpoint: endpointId });
+  // Тот же сбой: второго уведомления нет.
+  await fail();
+  expect(await failingNotices()).toHaveLength(admins.length);
+  // Успех закрывает сбой, следующий сбой уведомит снова.
+  code = 200;
+  await sendTestWebhook(admin, { endpointId });
+  await dispatchWebhooks(SYSTEM);
+  code = 503;
+  await fail();
+  expect(await failingNotices()).toHaveLength(admins.length * 2);
+  // Выключение адреса (endpoint_disabled) сбоем приёмника не считается.
+  await pools.root.query(`delete from hdn_notifications where kind = 'webhook_failing'`);
+  code = 200;
+  await sendTestWebhook(admin, { endpointId });
+  await dispatchWebhooks(SYSTEM);
+  await sendTestWebhook(admin, { endpointId });
+  const hookRow = await readWebhook(admin, endpointId);
+  await updateWebhook(admin, { endpointId, name: hookRow!.name, url: hookRow!.url, events: [], isEnabled: false });
+  expect(await failingNotices()).toEqual([]);
+  expect((await listWebhooks(admin))[0]?.failing).toBe(false);
+});
+
+test('HDW1 Д: "повторить неуспешные за сутки" ставит только failed этого адреса за 24 часа, одна запись журнала', async () => {
+  const hook = await receiver(() => 200);
+  const { endpointId } = await createWebhook(admin, { name: 'Пачка', url: hook.url, events: [] });
+  const other = await createWebhook(admin, { name: 'Другой', url: hook.url, events: [] });
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i++) ids.push((await sendTestWebhook(admin, { endpointId })).deliveryId);
+  const foreign = (await sendTestWebhook(admin, { endpointId: other.endpointId })).deliveryId;
+  // Две свежие неудачи, одна старая (двое суток назад), одна ждёт; у другого адреса своя неудача.
+  await pools.root.query(`update hdw_webhook_deliveries set status = 'failed', attempts = $2, last_error = 'http_503' where delivery_id = any($1)`, [[ids[0], ids[1], foreign], WEBHOOK_MAX_ATTEMPTS]);
+  // Время сбоя (modified_on) ставит триггер: на время правки он выключен, как в тесте ночной очистки.
+  await pools.root.query(`alter table hdw_webhook_deliveries disable trigger t_hdw_webhook_deliveries_stamp`);
+  await pools.root.query(`update hdw_webhook_deliveries set status = 'failed', attempts = $2, last_error = 'timeout', modified_on = now() - interval '2 days' where delivery_id = $1`, [ids[2], WEBHOOK_MAX_ATTEMPTS]);
+  await pools.root.query(`alter table hdw_webhook_deliveries enable trigger t_hdw_webhook_deliveries_stamp`);
+  expect(await retryFailedWebhookDeliveries(admin, { endpointId })).toEqual({ queued: 2 });
+  const rows = await deliveries();
+  const state = (id: string | undefined) => rows.find((r) => r.delivery_id === id)?.status;
+  expect([state(ids[0]), state(ids[1]), state(ids[2]), state(foreign)]).toEqual(['queued', 'queued', 'failed', 'failed']);
+  expect(rows.find((r) => r.delivery_id === ids[0])?.attempts).toBe(WEBHOOK_MAX_ATTEMPTS - 1);
+  const audit = (await auditOf(endpointId)).filter((x) => x.action === 'webhook.deliveries_retried');
+  expect(audit).toEqual([expect.objectContaining({ actor_type: 'system', diff: { name: 'Пачка', count: 2, by: f.adminStaff.userId } })]);
+  // Нечего повторять: ноль, без записи журнала.
+  await dispatchWebhooks(SYSTEM);
+  expect(await retryFailedWebhookDeliveries(admin, { endpointId })).toEqual({ queued: 0 });
+  expect((await auditOf(endpointId)).filter((x) => x.action === 'webhook.deliveries_retried')).toHaveLength(1);
+  // Выключенный адрес и сотрудник без прав.
+  await pools.root.query(`update hdw_webhook_endpoints set is_enabled = false where endpoint_id = $1`, [endpointId]);
+  await expect(retryFailedWebhookDeliveries(admin, { endpointId })).rejects.toMatchObject({ code: 'endpoint_disabled' });
+  await expect(retryFailedWebhookDeliveries(staffCtx(f.l1), { endpointId })).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('HDW1 Д: журнал доставок отбирается по состоянию и листается внутри отбора', async () => {
+  const hook = await receiver(() => 200);
+  const { endpointId } = await createWebhook(admin, { name: 'Отбор', url: hook.url, events: [] });
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i++) ids.push((await sendTestWebhook(admin, { endpointId })).deliveryId);
+  await pools.root.query(`update hdw_webhook_deliveries set status = 'failed', last_error = 'http_500' where delivery_id = any($1)`, [[ids[0], ids[2]]]);
+  const failed = await listWebhookDeliveries(admin, { endpointId, status: 'failed' });
+  expect(failed.items.map((d) => d.deliveryId)).toEqual([ids[2], ids[0]]);
+  expect(failed.nextCursor).toBeNull();
+  expect((await listWebhookDeliveries(admin, { endpointId, status: 'queued' })).items.map((d) => d.deliveryId)).toEqual([ids[1]]);
+  expect((await listWebhookDeliveries(admin, { endpointId })).items).toHaveLength(3);
+  // Курсор внутри отбора: следующая страница начинается после последней показанной строки.
+  expect((await listWebhookDeliveries(admin, { endpointId, status: 'failed', cursor: ids[2] })).items.map((d) => d.deliveryId)).toEqual([ids[0]]);
+  await expect(listWebhookDeliveries(admin, { endpointId, status: 'lost' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('HDW1 Д: правила, которые вызывают адрес, названы до удаления', async () => {
+  const hook = await receiver(() => 200);
+  const { endpointId } = await createWebhook(admin, { name: 'С правилами', url: hook.url, events: [] });
+  await saveRule(admin, { name: 'Зовёт адрес', event: 'client_replied', conditions: { match: 'all', items: [] }, actions: [{ action: 'webhook', endpointId }], isStop: false });
+  await saveRule(admin, { name: 'Не зовёт', event: 'client_replied', conditions: { match: 'all', items: [] }, actions: [{ action: 'add_note', text: 'Заметка' }], isStop: false });
+  expect(await webhookRuleNames(admin, endpointId)).toEqual(['Зовёт адрес']);
+  expect(await webhookRuleNames(admin, ID)).toEqual([]);
+  await expect(webhookRuleNames(staffCtx(f.l1), endpointId)).rejects.toMatchObject({ code: 'forbidden' });
 });

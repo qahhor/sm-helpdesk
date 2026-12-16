@@ -5,6 +5,8 @@ import { cleanupRuleRuns, handleRuleEvent, newRuleRun, runNoActivityRules, setWe
 import { deleteRule, dryRunRule, moveRule, saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
+import { readStaffAway, setStaffAway } from '@/modules/hdu/api/staff-away';
+import { TIME_ZONE } from '@/i18n/locales';
 import { type Fixture, seedTwoOrgs, type TicketRef } from './isolation/fixture';
 
 // Применение правил автоматизации (ТЗ 7.17, FR-AUTO-04, 06, 07, 09, 11; план M8, задача 3, решения 3-5). Событие
@@ -52,6 +54,9 @@ const fire = async (ticket: TicketRef, orgId: string = f.orgA.orgId, kind = 'cli
   await drain();
   return eventId;
 };
+
+/** День портала через n дней от сегодняшнего, строкой ГГГГ-ММ-ДД (пояс портала). */
+const dayFromToday = (n: number): string => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(Date.now() + n * 86_400_000));
 
 type RunRow = { run_id: string; rule_id: string; ticket_id: string; org_id: string; event_id: string | null; result: string; actions_done: { action: string; ok: boolean; detail?: string; from?: string | null; to?: string | null; unchanged?: boolean }[]; is_dry_run: boolean; marker: string | null };
 const runs = (ruleId?: string) =>
@@ -751,4 +756,62 @@ test('ночная очистка удаляет срабатывания ста
   // История обращения и журнал аудита остаются.
   expect(await history(f.tickets.aMine.ticketId, 'rule')).toHaveLength(1);
   expect((await auditOf(ruleId)).map((a) => a.action)).toEqual(['rule.created', 'rule.enabled', 'rule.deleted']);
+});
+
+// --- HDW1, часть Ж: "Не назначать мне до" (решение 0580) ---
+
+test('HDW1 Ж: распределение по кругу пропускает отсутствующего, после даты снова берёт; названный отсутствующий: user_absent; все отсутствуют: no_candidates', async () => {
+  const second = await staffWithRole('agent_l1');
+  const ruleId = await rule({ actions: [{ action: 'assign_round_robin' }] });
+  // У второго нет открытых обращений, у Азиза два: по кругу взяли бы второго, но он отсутствует до завтра.
+  await pools.root.query(`update hdt_tickets set assignee_id = $1 where ticket_id = any($2)`, [f.l1.userId, [f.tickets.bOrg.ticketId, f.tickets.bPrivate.ticketId]]);
+  await setStaffAway(staffCtx(second), { until: dayFromToday(1) });
+  await fire(f.tickets.aOrg);
+  expect(await ticketRow(f.tickets.aOrg.ticketId)).toMatchObject({ assignee_id: f.l1.userId });
+  // Дата прошла (вчера): второй снова в распределении.
+  await pools.root.query(`update hdu_staff_away set away_until = $2 where user_id = $1`, [second.userId, dayFromToday(-1)]);
+  await pools.root.query(`update hdt_tickets set assignee_id = null where ticket_id = $1`, [f.tickets.aOrg.ticketId]);
+  await fire(f.tickets.aOrg);
+  expect(await ticketRow(f.tickets.aOrg.ticketId)).toMatchObject({ assignee_id: second.userId });
+
+  // Назначить названного сотрудника, который отсутствует: отказ user_absent, обращение не меняется.
+  await setStaffAway(staffCtx(second), { until: dayFromToday(0) });
+  const named = await rule({ name: 'Назначить второго', actions: [{ action: 'assign', userId: second.userId }] });
+  await pools.root.query(`update hdt_tickets set assignee_id = null where ticket_id = $1`, [f.tickets.aOrg.ticketId]);
+  await setRuleEnabled(admin, { ruleId, enabled: false });
+  await fire(f.tickets.aOrg);
+  expect((await runs(named)).at(-1)).toMatchObject({ result: 'failed', actions_done: [{ action: 'assign', ok: false, detail: 'user_absent' }] });
+  expect(await ticketRow(f.tickets.aOrg.ticketId)).toMatchObject({ assignee_id: null });
+  // Пробный прогон говорит то же: tests/unit/hdw/staff-away.test.ts.
+
+  // Все сотрудники первой линии отсутствуют: no_candidates.
+  await setRuleEnabled(admin, { ruleId: named, enabled: false });
+  await setRuleEnabled(admin, { ruleId, enabled: true });
+  const l1Staff = (await pools.root.query(`select user_id from hdu_staff where role = 'agent_l1' and state = 'active'`)).rows.map((row) => row.user_id as string);
+  for (const userId of l1Staff) await setStaffAway(admin, { userId, until: dayFromToday(3) });
+  await fire(f.tickets.aOrg);
+  expect((await runs(ruleId)).at(-1)).toMatchObject({ result: 'failed', actions_done: [{ action: 'assign_round_robin', ok: false, detail: 'no_candidates' }] });
+});
+
+test('HDW1 Ж: отметку ставит сам сотрудник или администратор; запись в журнале; дата не в прошлом и не дальше года', async () => {
+  const other = await staffWithRole('agent_l2');
+  const own = staffCtx(f.l1);
+  await setStaffAway(own, { until: dayFromToday(2) });
+  expect(await readStaffAway(own, f.l1.userId)).toBe(dayFromToday(2));
+  // Чужую отметку сотрудник не ставит и не читает через этот вход; администратор ставит и снимает.
+  await expect(setStaffAway(own, { userId: other.userId, until: dayFromToday(2) })).rejects.toMatchObject({ code: 'forbidden' });
+  await setStaffAway(admin, { userId: other.userId, until: dayFromToday(5) });
+  expect(await readStaffAway(admin, other.userId)).toBe(dayFromToday(5));
+  await setStaffAway(admin, { userId: other.userId, until: null });
+  expect(await readStaffAway(admin, other.userId)).toBeNull();
+  await expect(setStaffAway(own, { until: dayFromToday(-1) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(setStaffAway(own, { until: dayFromToday(400) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(setStaffAway(own, { until: '2026-02-30' })).rejects.toMatchObject({ code: 'invalid_input' });
+  const audit = (await pools.root.query(`select action, actor_id, diff from hdc_audit_log where action = 'staff.away_changed' and object_id = $1 order by created_on`, [other.userId])).rows;
+  expect(audit).toEqual([
+    { action: 'staff.away_changed', actor_id: f.adminStaff.userId, diff: { from: null, to: dayFromToday(5) } },
+    { action: 'staff.away_changed', actor_id: f.adminStaff.userId, diff: { from: dayFromToday(5), to: null } },
+  ]);
+  // Клиент не ставит и не читает.
+  await expect(setStaffAway((await clientCtx(f.aUser)) as never, { until: dayFromToday(1) })).rejects.toMatchObject({ code: 'forbidden' });
 });

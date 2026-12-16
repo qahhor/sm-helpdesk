@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
-import { createWebhook, deleteWebhook, isHdwError, retryWebhookDelivery, rotateWebhookSecret, sendTestWebhook, updateWebhook } from '@/modules/hdw/api';
+import { createWebhook, deleteWebhook, isHdwError, retryFailedWebhookDeliveries, retryWebhookDelivery, rotateWebhookSecret, sendTestWebhook, updateWebhook } from '@/modules/hdw/api';
 
 // Действия раздела "Вебхуки" (FR-AUTO-10, FR-ADM-11; план M8, задача 5). Права, свежесть входа, данные и адрес
 // проверяет модуль hdw. Секрет подписи возвращается только в ответе на создание адреса и на смену секрета: страница
@@ -61,20 +61,21 @@ export async function rotateSecretAction(_previous: SecretState, form: FormData)
   }
 }
 
-async function run(form: FormData, action: (staff: StaffContext, endpointId: string) => Promise<unknown>, done: string, toList: boolean, notFound = 'not_found'): Promise<never> {
+async function run(form: FormData, action: (staff: StaffContext, endpointId: string) => Promise<unknown>, done: string | ((result: unknown) => string), toList: boolean, notFound = 'not_found'): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const list = `/${await getLocale()}/agent/settings/webhooks`;
   const endpointId = text(form, 'endpointId');
   // Отказ показывается на странице адреса, если идентификатор похож на настоящий.
   const page = UUID.test(endpointId) ? `${list}/${endpointId}` : list;
+  let result: unknown;
   try {
-    await action(staff, endpointId);
+    result = await action(staff, endpointId);
   } catch (error) {
     if (!isHdwError(error)) throw error;
     const code = error.code === 'not_found' ? notFound : KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input';
     redirect(`${page}?error=${code}`);
   }
-  redirect(`${toList ? list : page}?done=${done}`);
+  redirect(`${toList ? list : page}?done=${typeof done === 'string' ? done : done(result)}`);
 }
 
 /** Проверочная отправка: событие test с образцом тела. Итог виден в журнале доставок. */
@@ -85,6 +86,11 @@ export async function sendTestAction(form: FormData): Promise<void> {
 /** Повторить недоставленный запрос одной попыткой (GAP1, А8, решение 0528). Доставка уже не failed: not_retryable. */
 export async function retryDeliveryAction(form: FormData): Promise<void> {
   await run(form, (staff, endpointId) => retryWebhookDelivery(staff, { endpointId, deliveryId: text(form, 'deliveryId') }), 'retried', false, 'not_retryable');
+}
+
+/** Повторить неуспешные доставки адреса за сутки (HDW1, У7): по одной попытке каждой, одна запись журнала. */
+export async function retryFailedAction(form: FormData): Promise<void> {
+  await run(form, (staff, endpointId) => retryFailedWebhookDeliveries(staff, { endpointId }), (result) => ((result as { queued: number }).queued > 0 ? 'retriedMany' : 'retriedNone'), false);
 }
 
 export async function deleteWebhookAction(form: FormData): Promise<void> {

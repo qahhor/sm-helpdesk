@@ -4,7 +4,7 @@ import { tagsByIdTx, templatesByIdTx } from '@/modules/hdr/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
 import { activeProblemNumbersTx } from '@/modules/hdp/api/links';
 import type { MacroAction } from '../macro-schema';
-import type { RuleAction, RuleIssue } from '../rule-schema';
+import type { Conditions, RuleAction, RuleIssue } from '../rule-schema';
 import { endpointsByIdTx } from './webhooks';
 
 // Модуль hdw, слой core: ссылки действий правила и макроса на справочники (план M8, задачи 3, 5 и 6). Проверяются
@@ -53,4 +53,31 @@ export async function missingActionRefs(actor: StaffActor, actions: readonly (Ru
     }
   }
   return issues;
+}
+
+/** Правила с неработающими ссылками: идентификатор правила и пути отказов в нём. Исправные правила в ответ не входят. */
+export type RuleHealth = Record<string, { brokenRefs: string[] }>;
+
+/**
+ * Неработающие ссылки всех правил сразу (HDW1, Б4): удалённый тег, шаблон, адрес вебхука, ушедший сотрудник в
+ * действиях и удалённый тег в условии "теги". Справочники читаются один раз на весь список, а не на каждое правило:
+ * действия всех правил проверяются одним вызовом missingActionRefs, пути отказов разводятся по правилам обратно.
+ */
+export async function ruleHealthTx(actor: StaffActor, list: readonly { ruleId: string; conditions: Conditions; actions: RuleAction[] }[]): Promise<RuleHealth> {
+  const health: RuleHealth = {};
+  const mark = (ruleId: string, path: string) => (health[ruleId] ??= { brokenRefs: [] }).brokenRefs.push(path);
+  const owners: { ruleId: string; local: number }[] = [];
+  for (const rule of list) for (const [local] of rule.actions.entries()) owners.push({ ruleId: rule.ruleId, local });
+  for (const issue of await missingActionRefs(actor, list.flatMap((rule) => rule.actions))) {
+    const [, index, ...rest] = issue.path.split('.');
+    const owner = owners[Number(index)];
+    if (owner) mark(owner.ruleId, ['actions', owner.local, ...rest].join('.'));
+  }
+  const conditionTags = [...new Set(list.flatMap((rule) => rule.conditions.items.flatMap((item) => (item.field === 'tags' ? item.values : []))))];
+  if (conditionTags.length > 0) {
+    const found = await withActor(actor, (tx) => tagsByIdTx(tx, conditionTags));
+    for (const rule of list)
+      for (const [index, item] of rule.conditions.items.entries()) if (item.field === 'tags' && item.values.some((tagId) => !found.has(tagId))) mark(rule.ruleId, `conditions.items.${index}.values`);
+  }
+  return health;
 }

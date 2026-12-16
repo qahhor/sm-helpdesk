@@ -122,7 +122,7 @@ test('администратор добавляет адрес: секрет в�
   await expect(row).toContainText('Только по правилу автоматизации');
   await expect(row).toContainText('Включён');
   expect(await page.content()).not.toContain(secret);
-  await row.getByRole('link', { name: `Открыть адрес ${name}` }).click();
+  await row.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/agent/settings/webhooks/${stored?.endpoint_id}$`));
   await expect(main(page)).toContainText('Секрет задан. Портал его не показывает.');
   await expect(main(page)).toContainText('Доставок пока нет.');
@@ -222,4 +222,31 @@ test('администратор добавляет адрес: секрет в�
   await expect(main(page).getByRole('status').first()).toContainText('Адрес удалён');
   await expect(main(page).locator(`tr[data-webhook="${name}"]`)).toHaveCount(0);
   expect(await dbRows(`select 1 from hdw_webhook_deliveries where endpoint_id = $1`, [stored?.endpoint_id])).toEqual([]);
+});
+
+test('HDW1 Д: адрес, который не отвечает, помечен в списке; журнал отбирается по итогу, неуспешные за сутки повторяются одной кнопкой', async ({ page }) => {
+  const stamp = Date.now();
+  const name = `E2E Сбой ${stamp}`;
+  const [endpoint] = await dbRows<{ endpoint_id: string }>(`insert into hdw_webhook_endpoints (name, url, events) values ($1, 'https://receiver.example.com/hook', '{}') returning endpoint_id`, [name]);
+  const body = JSON.stringify({ event: 'test', occurredOn: new Date().toISOString(), ticket: { number: 0, ticketId: '00000000-0000-0000-0000-000000000000', orgId: '00000000-0000-0000-0000-000000000000', status: 'new', priority: 'p3', type: 'question', queue: 'l1', moduleCode: null, tags: [] } });
+  await dbRows(`insert into hdw_webhook_deliveries (endpoint_id, kind, body, status, attempts) values ($1, 'test', $2, 'sent', 1)`, [endpoint?.endpoint_id, body]);
+  await dbRows(`insert into hdw_webhook_deliveries (endpoint_id, kind, body, status, attempts, last_error) values ($1, 'test', $2, 'failed', 6, 'http_503')`, [endpoint?.endpoint_id, body]);
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/webhooks');
+  const row = main(page).locator(`tr[data-webhook="${name}"]`);
+  await expect(row.locator('[data-webhook-failing]')).toHaveText('Не отвечает');
+  await expect(row).toContainText('Последняя доставка:');
+  await row.getByRole('link', { name, exact: true }).click();
+  // Отбор журнала: только недоставленные.
+  const filter = main(page).locator('[data-delivery-filter]');
+  await filter.getByRole('link', { name: 'Не доставлены' }).click();
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(filter.getByRole('link', { name: 'Не доставлены' })).toHaveAttribute('aria-current', 'page');
+  await expect(main(page).locator('tr[data-delivery]')).toHaveCount(1);
+  await expect(main(page).locator('tr[data-delivery]')).toContainText('ответ 503');
+  expect(await seriousAxe(page)).toEqual([]);
+  // Повтор неуспешных за сутки: одна запись журнала аудита на пачку.
+  await main(page).locator('[data-retry-failed]').click();
+  await expect(main(page).getByRole('status').first()).toContainText('Неуспешные доставки за сутки поставлены на повтор');
+  expect(await dbRows(`select diff->>'count' as count from hdc_audit_log where object_id = $1 and action = 'webhook.deliveries_retried'`, [endpoint?.endpoint_id])).toEqual([{ count: '1' }]);
 });

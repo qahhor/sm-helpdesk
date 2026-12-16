@@ -69,6 +69,8 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 **Işlab çiqişga beriş.** «Işlab çiqişga beriş» ni bosing, vazifalar tizimidagi «Vazifa raqami» va «Vazifa havolasi» ni kiriting va «Beriş» ni bosing. Murojaat «Işlab çiqişda» holatini oladi, vazifa holati «Işlab çiqiş vazifasi» blokida kõrinadi. Tuzatiş çiqqaç, murojaatni «Versiyada tuzatildi» natijasi va versiya raqami bilan yoping.
 
+**Işlab çiqiş vazifalari.** «Işlab çiqiş vazifalari» menyu bandi barça vazifalarni kõrsatadi: oçiqlari yuqorida, har birida murojaatlar, ğoyalar va muammolar soni. Vazifa raqami va nomi bõyiça qidiruv. Qõlda yuritiladigan vazifa holatini ikkinçi liniya va işlab çiqiş õzgartiradi: rõyxat qatorida yoki murojaat sahifasidagi «Işlab çiqiş vazifasi» blokida «Holatni õzgartiriş» tugmasi bilan.
+
 ## 6. Yeçimlar va naşr
 
 1. «Bilimlar bazasi» bõlimida («Bilimlar» guruhi) «Maqolalar» yonidagi «Yeçimlar» yorliği: «Mening vazifalarim» (qoralamalaringiz va qayta kõrib çiqiladigan yeçimlar) va «Barça yeçimlar».
@@ -108,6 +110,16 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan muddat, past baho) õçirib bõlmaydi, ularni tuzatiş mumkin.
 
 **Makroslar**: «Makroslar» bõlimi, «Yangi makros» tugmasi. Murojaat sahifasida makros «Makroslar» menyusidan işga tuşadi. Sahifa oçiq turganda murojaat õzgargan bõlsa, makros heç narsa qilmaydi va sahifa nima õzgarganini aytadi.
+
+**Qoidalar rõyxati** hodisalar bõyiça bõlingan: «Yuqoriga» va «Pastga» hodisa içida tartibni õzgartiradi. Qoida nomi ostida uning qisqa mazmuni, «7 kunda» ustuni işlaşlar va rad etişlarni kõrsatadi. «Işlamaydigan havolalar bor» belgisi qoida õçirilgan teg, şablon, vebhuk manzili yoki õçirilgan xodimga havola qilişini bildiradi.
+
+**Saqlanmagan tahrir** (qoida, makros, vebhuk manzili) brauzerda saqlanadi: kiriş eskirgan bõlsa, qayta kirgandan keyin muharrir uni qaytarişni taklif qiladi.
+
+**Murojaatni yopadigan yoki liniyani õzgartiradigan makros** tasdiq sõraydi: «Bajariş» yoki «Bekor qiliş». Menyuda makros nomi ostida u nima qilişi kõrinadi.
+
+**Vebhuklar.** «Javob bermayapti» belgili manzil oxirgi yetkazişni qabul qilmagan; administratorlar har bir uzilişda bir marta xabar oladi. Manzil õçirilmaydi: yetkazişlar kutib turadi. Qabul qiluvçi tuzatilgaç, manzil sahifasida «Bir sutkadagi muvaffaqiyatsizlarni takrorlaş» ni bosing.
+
+**Menga tayinlamang.** Ta'tildan oldin «Mening profilim» ni oçing, «Menga tayinlamang» blokida yõqligingizning oxirgi kunini kõrsating va «Saqlaş» ni bosing. Şu kungaça qoidalar sizga murojaat tayinlamaydi, navbat bilan taqsimlaş sizni õtkazib yuboradi. Hamkasblar sizni qõlda tayinlaşi mumkin. Administrator belgini sozlamalarning «Xodimlar» bõlimida kõradi va xodim kartoçkasida qõyişi yoki olib taşlaşi mumkin.
 
 ## 9. Kõrsatkiçlar
 

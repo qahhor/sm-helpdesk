@@ -5,14 +5,14 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { isHduError, requireStaffActor, searchOrganizations, type StaffContext } from '@/modules/hdu/api';
 import { deleteRule, dryRunRule, isHdwError, moveRule, restoreBuiltinRule, saveRule, setRuleEnabled } from '@/modules/hdw/api';
 import type { Issue } from './rule-draft';
-import { actionTexts } from './run-text';
+import { actionTexts } from '@/ui/automation/run-text';
 import { priorityText } from '@/ui/ticket-status';
 
 // Действия раздела "Правила автоматизации" (FR-AUTO-01, 06, 08; план M8, задача 4). Права, свежесть входа и данные
 // проверяет модуль hdw: правило приходит одной строкой JSON и разбирается схемой модуля. Отказ схемы возвращается
 // редактору с путём до поля, остальные итоги показываются кодом в адресе страницы.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'builtin_rule', 'not_builtin']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'builtin_rule', 'not_builtin', 'too_many']);
 /** Правило из двадцати условий и десяти действий с заметками по 2000 знаков заведомо меньше. */
 const RULE_JSON_MAX = 100_000;
 const DRY_RUN_SHOWN = 20;
@@ -93,25 +93,30 @@ export async function searchRuleOrgsAction(query: string): Promise<{ value: stri
   }
 }
 
-async function run(action: (staff: StaffContext) => Promise<void>, done: string, back?: string): Promise<never> {
+/** back: правило, на страницу которого вернуть отказ; stay: и успех тоже показать на его странице (HDW1, У4). */
+async function run(action: (staff: StaffContext) => Promise<void>, done: string, back?: string, stay = false): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const list = `/${await getLocale()}/agent/settings/rules`;
+  const page = back ? `${list}/${back}` : list;
   try {
     await action(staff);
   } catch (error) {
     if (!isHdwError(error)) throw error;
-    redirect(`${back ? `${list}/${back}` : list}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    redirect(`${page}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
   }
-  redirect(`${list}?done=${done}`);
+  redirect(`${stay ? page : list}?done=${done}`);
 }
 
 export async function moveRuleAction(form: FormData): Promise<void> {
   await run((staff) => moveRule(staff, { ruleId: text(form, 'ruleId'), direction: text(form, 'direction') }), 'moved');
 }
 
+/** Включить или выключить. С поля from=rule итог показывается на странице правила, а не в списке (HDW1, У4). */
 export async function setRuleEnabledAction(form: FormData): Promise<void> {
   const enabled = text(form, 'enabled') === 'true';
-  await run((staff) => setRuleEnabled(staff, { ruleId: text(form, 'ruleId'), enabled }), enabled ? 'enabled' : 'disabled');
+  const ruleId = text(form, 'ruleId');
+  const onPage = text(form, 'from') === 'rule' && /^[0-9a-f-]{36}$/.test(ruleId);
+  await run((staff) => setRuleEnabled(staff, { ruleId, enabled }), enabled ? 'enabled' : 'disabled', onPage ? ruleId : undefined, onPage);
 }
 
 export async function deleteRuleAction(form: FormData): Promise<void> {

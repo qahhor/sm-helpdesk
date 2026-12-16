@@ -17,6 +17,7 @@ import {
 import { STAFF_PAGE_ERRORS } from './errors';
 import { isHdtError } from '@/modules/hdt/api';
 import { setMaxLiveChats } from '@/modules/hdt/api/availability';
+import { setStaffAway } from '@/modules/hdu/api/staff-away';
 
 // Действия раздела "Сотрудники" (FR-ADM-03). Права, свежесть входа и запреты (себя, последнего
 // администратора) проверяет модуль. Итог показывается кодом в адресе страницы.
@@ -119,5 +120,14 @@ export async function setStaffSecondFactorAction(formData: FormData): Promise<vo
     const required = formData.get('required') === 'on';
     await setStaffSecondFactor(staff, { required });
     return required ? 'secondFactorOn' : 'secondFactorOff';
+  });
+}
+
+/** "Не назначать до" сотруднику (HDW1, Ж; решение 0580): ставит и снимает администратор. Журнал пишет модуль. */
+export async function setStaffAwayAction(formData: FormData): Promise<void> {
+  const until = String(formData.get('until') ?? '');
+  await run(async (staff) => {
+    await setStaffAway(staff, { userId: formData.get('userId'), until: until === '' ? null : until });
+    return until === '' ? 'awayCleared' : 'awaySaved';
   });
 }

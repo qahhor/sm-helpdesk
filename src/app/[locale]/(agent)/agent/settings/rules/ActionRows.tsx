@@ -16,6 +16,8 @@ import { type ActionDraft, type Issue, type IssueCode, issuesAt } from './rule-d
 export type Option = { value: string; label: string };
 
 export type ActionRowsOptions = {
+  /** Предел длины названия правила или макроса: константа модуля, которую клиентский редактор сам не импортирует. */
+  nameMax: number;
   actions: Option[];
   /** Значения действий по виду действия. */
   actionValues: Record<string, Option[]>;

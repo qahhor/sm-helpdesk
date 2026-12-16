@@ -13,6 +13,9 @@ const CLEANUPS: [file: string, fn: string][] = [
   ['src/modules/hdn/core/inbound.ts', 'cleanupInboundTx'],
   ['src/modules/hdn/core/outbox.ts', 'cleanupOutboxTx'],
   ['src/modules/hdn/core/notifications.ts', 'cleanupNotificationsTx'],
+  // HDW1, М1: журнал срабатываний правил и журнал доставок вебхуков.
+  ['src/modules/hdw/core/rules.ts', 'cleanupRuleRunsTx'],
+  ['src/modules/hdw/core/deliveries.ts', 'cleanupDeliveriesTx'],
 ];
 
 /** Тело функции верхнего уровня: от объявления до закрывающей скобки в начале строки. */

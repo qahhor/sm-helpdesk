@@ -1,9 +1,8 @@
 import 'server-only';
 import * as z from 'zod';
-import { getEnv } from '@/env';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import type { StaffContext } from '@/modules/hdc/api';
 import { cleanUserText } from '@/modules/hdc/pref';
-import { LOOPBACK_HOSTS, publicUrlOrNull } from '@/security/outbound';
+import { publicUrlOrNull } from '@/security/outbound';
 import { wakeWebhooks } from '../core/deliveries';
 import {
   createWebhookTx,
@@ -13,13 +12,16 @@ import {
   listWebhooksTx,
   readWebhookTx,
   retryDeliveryTx,
+  retryFailedTx,
   rotateWebhookSecretTx,
   sendTestTx,
   updateWebhookTx,
   type WebhookEndpoint,
+  webhookRuleNamesTx,
 } from '../core/webhooks';
 import { HdwError } from '../error';
-import { WEBHOOK_EVENTS, WEBHOOK_NAME_MAX, WEBHOOK_URL_MAX } from '../pref';
+import { localPortal, parse, requireAdmin, requireFreshAdmin } from './guards';
+import { DELIVERY_STATUSES, WEBHOOK_EVENTS, WEBHOOK_NAME_MAX, WEBHOOK_URL_MAX } from '../pref';
 
 // Модуль hdw, слой api: адреса исходящих вебхуков для экрана администратора (FR-AUTO-10, FR-ADM-11; план M8,
 // задача 5). Сотрудник из проверенной сессии, вход по схеме. Читает и меняет адреса только администратор; изменение
@@ -28,22 +30,7 @@ import { WEBHOOK_EVENTS, WEBHOOK_NAME_MAX, WEBHOOK_URL_MAX } from '../pref';
 // смена секрета, один раз.
 
 export type { DeliveryRecord, WebhookEndpoint } from '../core/webhooks';
-export { DELIVERIES_PAGE, type DeliveryKind, type DeliveryStatus, MAX_WEBHOOKS, WEBHOOK_EVENTS, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_NAME_MAX, WEBHOOK_URL_MAX, type WebhookEvent } from '../pref';
-
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
-
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdwError('stale_session');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdwError('invalid_input');
-  return parsed.data;
-}
+export { DELIVERIES_PAGE, DELIVERY_STATUSES, type DeliveryKind, type DeliveryStatus, MAX_WEBHOOKS, RETRY_FAILED_HOURS, WEBHOOK_EVENTS, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_NAME_MAX, WEBHOOK_URL_MAX, type WebhookEvent } from '../pref';
 
 const fields = {
   name: z.string().overwrite(cleanUserText).trim().min(1).max(WEBHOOK_NAME_MAX),
@@ -56,7 +43,7 @@ const fields = {
 const createInput = z.strictObject({ ...fields, isEnabled: z.boolean().default(true) });
 const updateInput = z.strictObject({ endpointId: z.uuid(), ...fields, isEnabled: z.boolean() });
 const idInput = z.strictObject({ endpointId: z.uuid() });
-const deliveriesInput = z.strictObject({ endpointId: z.uuid(), cursor: z.uuid().nullable().optional() });
+const deliveriesInput = z.strictObject({ endpointId: z.uuid(), cursor: z.uuid().nullable().optional(), status: z.enum(DELIVERY_STATUSES).nullable().optional() });
 const retryInput = z.strictObject({ endpointId: z.uuid(), deliveryId: z.uuid() });
 
 /**
@@ -65,7 +52,7 @@ const retryInput = z.strictObject({ endpointId: z.uuid(), deliveryId: z.uuid() }
  * Портал на localhost (разработка и тесты) допускает локальный приёмник.
  */
 async function publicUrl(raw: string): Promise<string> {
-  const url = await publicUrlOrNull(raw, { allowLoopback: LOOPBACK_HOSTS.has(new URL(getEnv().HUB_URL).hostname) });
+  const url = await publicUrlOrNull(raw, { allowLoopback: localPortal() });
   if (!url) throw new HdwError('invalid_url');
   return url.toString();
 }
@@ -125,9 +112,27 @@ export async function retryWebhookDelivery(ctx: StaffContext, input: unknown): P
   await wakeWebhooks();
 }
 
-/** Журнал доставок адреса, новые сверху, по 50. cursor: nextCursor предыдущей страницы. */
+/**
+ * Повторить неуспешные доставки адреса за сутки одной попыткой каждую (HDW1, У7; решение 0528). Возвращает, сколько
+ * встало в очередь. Выключенный адрес: endpoint_disabled.
+ */
+export async function retryFailedWebhookDeliveries(ctx: StaffContext, input: unknown): Promise<{ queued: number }> {
+  requireFreshAdmin(ctx);
+  const result = await retryFailedTx(ctx.actor, parse(idInput, input).endpointId, new Date());
+  if (result.queued > 0) await wakeWebhooks();
+  return result;
+}
+
+/** Названия правил, которые вызывают адрес: для текста подтверждения удаления (HDW1, Б4). Негодный идентификатор: пусто. */
+export async function webhookRuleNames(ctx: StaffContext, endpointId: unknown): Promise<string[]> {
+  requireAdmin(ctx);
+  const id = z.uuid().safeParse(endpointId);
+  return id.success ? webhookRuleNamesTx(ctx.actor, id.data) : [];
+}
+
+/** Журнал доставок адреса, новые сверху, по 50. cursor: nextCursor предыдущей страницы; status: отбор по состоянию (HDW1, У7). */
 export async function listWebhookDeliveries(ctx: StaffContext, input: unknown): Promise<{ items: DeliveryRecord[]; nextCursor: string | null }> {
   requireAdmin(ctx);
   const data = parse(deliveriesInput, input);
-  return listDeliveriesTx(ctx.actor, data.endpointId, data.cursor ?? null);
+  return listDeliveriesTx(ctx.actor, data.endpointId, data.cursor ?? null, data.status ?? null);
 }

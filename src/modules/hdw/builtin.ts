@@ -79,3 +79,12 @@ export function inactiveBuiltinCodes(rules: readonly { pcode: string | null; isE
     return rule !== undefined && (!rule.isEnabled || !rule.isValid || !rule.actions.some((item) => item.action === BUILTIN_RULES[code].action));
   });
 }
+
+/**
+ * Код предустановленного правила, если его название равно поставочному (HDW1, У9): тогда страница показывает перевод
+ * названия по коду из messages/*.json. Переименованное администратором, обычное и неизвестное правило: null.
+ */
+export function shippedBuiltinCode(rule: { pcode: string | null; name: string }): BuiltinCode | null {
+  const shipped = builtinRule(rule.pcode);
+  return shipped !== null && shipped.name === rule.name ? (rule.pcode as BuiltinCode) : null;
+}

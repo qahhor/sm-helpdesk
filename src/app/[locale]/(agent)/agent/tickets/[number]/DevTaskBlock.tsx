@@ -70,33 +70,40 @@ export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mo
             </p>
           )}
           {canManage && task.tracker === 'manual' && (
-            <form action={actions.status} className="flex flex-col gap-1">
-              {hidden}
-              <input type="hidden" name="devTaskId" value={task.devTaskId} />
-              <label htmlFor="dev-task-status" className={label}>
-                {t('status')}
-              </label>
-              <Select id="dev-task-status" name="status" defaultValue={task.status}>
-                {DEV_TASK_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {t(`statuses.${status}`)}
-                  </option>
-                ))}
-              </Select>
-              <label htmlFor="dev-task-version" className={label}>
-                {t('versionField')}
-              </label>
-              <Input id="dev-task-version" name="version" maxLength={DEV_TASK_VERSION_MAX} defaultValue={task.version ?? ''} placeholder="5.12.3" aria-describedby="dev-task-version-hint" />
-              <p id="dev-task-version-hint" className="text-xs text-muted-foreground">
-                {t('versionHint')}
-              </p>
-              {problem && <p className="text-xs text-muted-foreground">{t('statusHint')}</p>}
-              <SubmitButton variant="secondary">
-                {t('changeStatus')}
-              </SubmitButton>
-            </form>
+            // Форма статуса за раскрытием (HDW1, У8): блок в боковой панели короче, пока статус не меняют.
+            <details data-dev-task-edit>
+              <summary className="cursor-pointer text-sm text-link underline-offset-2 hover:underline">{t('editStatus')}</summary>
+              <form action={actions.status} className="mt-2 flex flex-col gap-1">
+                {hidden}
+                <input type="hidden" name="devTaskId" value={task.devTaskId} />
+                <label htmlFor="dev-task-status" className={label}>
+                  {t('status')}
+                </label>
+                <Select id="dev-task-status" name="status" defaultValue={task.status}>
+                  {DEV_TASK_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {t(`statuses.${status}`)}
+                    </option>
+                  ))}
+                </Select>
+                <label htmlFor="dev-task-version" className={label}>
+                  {t('versionField')}
+                </label>
+                <Input id="dev-task-version" name="version" maxLength={DEV_TASK_VERSION_MAX} defaultValue={task.version ?? ''} placeholder={t('versionPlaceholder')} aria-describedby="dev-task-version-hint" />
+                <p id="dev-task-version-hint" className="text-xs text-muted-foreground">
+                  {t('versionHint')}
+                </p>
+                {problem && <p className="text-xs text-muted-foreground">{t('statusHint')}</p>}
+                <SubmitButton variant="secondary">
+                  {t('changeStatus')}
+                </SubmitButton>
+              </form>
+            </details>
           )}
           {task.tracker === 'smartup' && <p className="text-xs text-muted-foreground">{t('synced')}</p>}
+          <Link href="/agent/dev-tasks" className="text-sm text-link underline-offset-2 hover:underline">
+            {t('allTasks')}
+          </Link>
           {canManage && (
             <form action={actions.unlink}>
               {hidden}

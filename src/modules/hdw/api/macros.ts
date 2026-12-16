@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import type { StaffContext } from '@/modules/hdc/api';
 import { isHdrError, listAllTemplates, listTags, renderTemplate, type Tag, templatesByIdTx } from '@/modules/hdr/api';
 import { addTicketTag, assignTicket, isHdtError, loadDraft, postStaffMessage, removeTicketTag, returnToL1, saveDraft, setPriority, setStatus, snoozeTicket, transferToL2 } from '@/modules/hdt/api';
 import { macroTicket, type MacroTicket, recordMacroRun } from '@/modules/hdt/api/macros';
@@ -11,6 +11,8 @@ import { type AssignableStaff, listAssignableStaff } from '@/modules/hdu/api/sta
 import { deleteMacroTx, listMacrosTx, type MacroRecord, moveMacroTx, readMacroTx, runnableMacroTx, saveMacroTx } from '../core/macros';
 import { missingActionRefs } from '../core/references';
 import { HdwError } from '../error';
+import { macroMenuItem, type MacroMenuItem } from '../macro-summary';
+import { parse, requireAdmin, requireFreshAdmin } from './guards';
 import { draftWithTemplate } from '../macro-draft';
 import { type MacroAction, parseMacro } from '../macro-schema';
 import { MACRO_ACTIONS, MACRO_QUEUES, type MacroResult, RULE_STATUS_TARGETS } from '../pref';
@@ -29,26 +31,12 @@ import type { ActionDone } from '../schema';
 // Ответ по шаблону макрос не отправляет: возвращает текст на языке обращения, страница кладёт его в поле ответа.
 
 export type { MacroRecord } from '../core/macros';
+export type { MacroConfirm, MacroMenuItem } from '../macro-summary';
 export type { MacroAction, MacroDefinition } from '../macro-schema';
 export { MACRO_ACTIONS, MACRO_NAME_MAX, MACRO_QUEUES, MAX_MACROS, type MacroResult } from '../pref';
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
-
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdwError('stale_session');
-}
-
 /** Ведёт ли сотрудник обращения: только такой запускает макросы (роль product читает). */
 const canRun = (ctx: StaffContext): boolean => ctx.actor.type === 'staff' && (STAFF_WRITE_ROLES as readonly string[]).includes(ctx.actor.staffRole);
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdwError('invalid_input');
-  return parsed.data;
-}
 
 const idInput = z.strictObject({ macroId: z.uuid() });
 const moveInput = z.strictObject({ macroId: z.uuid(), direction: z.enum(['up', 'down']) });
@@ -123,11 +111,14 @@ export async function macroOptions(ctx: StaffContext): Promise<MacroOptions> {
 
 // --- Запуск ---
 
-/** Включённые макросы для меню на странице обращения. Тому, кто обращений не ведёт (product), список пуст. */
-export async function listRunnableMacros(ctx: StaffContext): Promise<{ macroId: string; name: string }[]> {
+/**
+ * Включённые макросы для меню на странице обращения: виды действий для сводки и признак подтверждения (HDW1, Б5 и У6).
+ * Тому, кто обращений не ведёт (product), список пуст.
+ */
+export async function listRunnableMacros(ctx: StaffContext): Promise<MacroMenuItem[]> {
   if (!canRun(ctx)) return [];
   const list = await listMacrosTx(ctx.actor);
-  return list.filter((macro) => macro.isEnabled && macro.isValid).map((macro) => ({ macroId: macro.macroId, name: macro.name }));
+  return list.filter((macro) => macro.isEnabled && macro.isValid).map(macroMenuItem);
 }
 
 export type MacroRun = {
@@ -162,8 +153,9 @@ async function perform(
   number: number,
   lookups: Lookups,
   texts: { text: string; fallback: boolean }[],
-  seenVersion: string | undefined,
+  versions: { seen: string | undefined; atStart: string },
 ): Promise<Outcome> {
+  const seenVersion = versions.seen;
   const byMacro = { byMacro: true } as const;
   switch (action.action) {
     case 'set_queue': {
@@ -203,9 +195,10 @@ async function perform(
     }
     case 'add_note': {
       // Заметка сотрудника стирает его черновик ответа: черновик, начатый до макроса, возвращается на место.
-      // Проверка устаревшей страницы по той же версии, что у остальных действий; без версии проверки нет.
+      // Проверка устаревшей страницы по версии страницы. Без неё (запуск не со страницы) заметка сверяется с версией
+      // обращения на начало макроса: чужое изменение посреди макроса даёт ей changed, свои действия изменением не считаются.
       const draft = await loadDraft(ctx, number);
-      const posted = await postStaffMessage(ctx, { number, body: action.text, internal: true, seenVersion: seenVersion ?? new Date(Date.now() + 60_000).toISOString() });
+      const posted = await postStaffMessage(ctx, { number, body: action.text, internal: true, seenVersion: seenVersion ?? versions.atStart });
       if (draft && draft.body !== '') await saveDraft(ctx, { number, body: draft.body, internal: draft.internal });
       return posted.ok ? done() : refused('changed');
     }
@@ -253,7 +246,8 @@ export async function runMacro(ctx: StaffContext, input: unknown): Promise<Macro
   // не выполняется и запись о запуске не пишется (FR-AG-12, решение 0040). Версия передаётся и действиям: изменение
   // другого человека посреди макроса даёт этому и следующим действиям отказ changed. Свои действия изменением не считаются.
   const seen = data.seenVersion ? new Date(data.seenVersion) : undefined;
-  if (!(await macroTicket(ctx, number, { seen }))) throw new HdwError('not_found');
+  const start = await macroTicket(ctx, number, { seen });
+  if (!start) throw new HdwError('not_found');
 
   let staff: Promise<AssignableStaff[]> | undefined;
   let tags: Promise<Map<string, Tag>> | undefined;
@@ -270,7 +264,7 @@ export async function runMacro(ctx: StaffContext, input: unknown): Promise<Macro
     try {
       // Состояние обращения читается перед каждым действием: предыдущее действие макроса могло его изменить.
       const ticket = await macroTicket(ctx, number);
-      outcome = ticket ? await perform(ctx, macro, action, ticket, number, lookups, texts, data.seenVersion) : refused('not_found');
+      outcome = ticket ? await perform(ctx, macro, action, ticket, number, lookups, texts, { seen: data.seenVersion, atStart: start.version }) : refused('not_found');
     } catch (error) {
       if (isHdtError(error) || isHdrError(error)) outcome = refused(KNOWN_REFUSALS.has(error.code) ? error.code : 'refused');
       else {

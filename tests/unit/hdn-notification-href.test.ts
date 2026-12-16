@@ -42,6 +42,9 @@ describe('сотрудник', () => {
     const block = '01a27000-0000-7000-8000-000000000001';
     expect(notificationHref(row('kb_block_review_requested', { block, locale: 'en' }), 'staff')).toBe(`/agent/kb/blocks/${block}#block-en`);
     expect(notificationHref(row('kb_block_review_requested', { block: 'не-идентификатор' }), 'staff')).toBe('/agent/notifications');
+    // Сбой вебхука (HDW1, Б3): страница адреса; негодный идентификатор: список адресов.
+    expect(notificationHref(row('webhook_failing', { webhook: 'CRM', endpoint: block }), 'staff')).toBe(`/agent/settings/webhooks/${block}`);
+    expect(notificationHref(row('webhook_failing', { webhook: 'CRM', endpoint: '../x' }), 'staff')).toBe('/agent/settings/webhooks');
   });
 
   test('обращение по номеру, иначе список', () => {

@@ -19,19 +19,41 @@ import type { MacroMenuContentProps } from './MacroMenuContent';
 // (решение 0228): загруженный компонент лежит в состоянии, отказ загрузки показывается у кнопки и повторяется
 // следующим нажатием.
 
-export type MacroMenuLabels = { open: string; list: string; busy: string; failed?: string };
+export type MacroMenuLabels = {
+  open: string;
+  list: string;
+  busy: string;
+  failed?: string;
+  /** Шаблоны с {name}: что сделает макрос, который закрывает обращение или передаёт его на другую линию. */
+  confirmClose: string;
+  confirmQueue: string;
+  confirmRun: string;
+  confirmCancel: string;
+  filter: string;
+  filterEmpty: string;
+};
+
+/** Пункт меню: название, сводка действий словами и что спросить перед запуском (HDW1, Б5 и У6). */
+export type MacroMenuEntry = { macroId: string; name: string; summary: string; confirm: 'close' | 'queue' | null };
 
 const loadMenu = () => import('./MacroMenuContent');
 
-export function MacroMenu({ number, version, macros, labels }: { number: number; version: string; macros: { macroId: string; name: string }[]; labels: MacroMenuLabels }) {
+export function MacroMenu({ number, version, macros, labels }: { number: number; version: string; macros: MacroMenuEntry[]; labels: MacroMenuLabels }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [state, setState] = useState<MacroRunState | null>(null);
-  const run = (macroId: string) =>
+  // Макрос, который закроет обращение или передаст его на другую линию, ждёт подтверждения (HDW1, Б5).
+  const [asking, setAsking] = useState<MacroMenuEntry | null>(null);
+  const execute = (macroId: string) =>
     start(async () => {
+      setAsking(null);
       setState(await runMacroAction(number, macroId, version));
       router.refresh();
     });
+  const run = (macro: MacroMenuEntry) => {
+    if (macro.confirm) setAsking(macro);
+    else execute(macro.macroId);
+  };
   const [Menu, setMenu] = useState<{ Content: ComponentType<MacroMenuContentProps>; opened: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const wanted = useRef(false);
@@ -87,6 +109,20 @@ export function MacroMenu({ number, version, macros, labels }: { number: number;
           {pending ? labels.busy : labels.open}
           <ChevronDown className="size-4" aria-hidden />
         </Button>
+      )}
+      {asking && (
+        <div role="group" aria-labelledby="macro-confirm-text" data-macro-confirm className="flex flex-col gap-2 rounded-control border border-border bg-card-soft px-3 py-2 text-sm">
+          <p id="macro-confirm-text">{(asking.confirm === 'close' ? labels.confirmClose : labels.confirmQueue).replace('{name}', asking.name)}</p>
+          <span className="flex gap-2">
+            {/* Фокус сразу на кнопке: меню закрылось, подтверждение продолжает действие с клавиатуры. */}
+            <Button size="small" autoFocus disabled={pending} onClick={() => execute(asking.macroId)}>
+              {labels.confirmRun}
+            </Button>
+            <Button size="small" variant="secondary" onClick={() => setAsking(null)}>
+              {labels.confirmCancel}
+            </Button>
+          </span>
+        </div>
       )}
       {failed && labels.failed && <Alert tone="danger">{labels.failed}</Alert>}
       {state?.error && <Alert tone="danger">{state.error}</Alert>}

@@ -179,7 +179,29 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
           {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
           {canWrite && macros.length > 0 && (
-            <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy'), failed: t('ticket.macros.failed') }} />
+            <MacroMenu
+              number={ticket.number}
+              version={ticket.version}
+              // Сводка действий второй строкой пункта (HDW1, Б5): те же подписи действий, что в списке макросов.
+              macros={macros.map((macro) => ({
+                macroId: macro.macroId,
+                name: macro.name,
+                confirm: macro.confirm,
+                summary: macro.actions.map((action) => (t.has(`settings.macros.actions.${action}`) ? t(`settings.macros.actions.${action}`) : t.has(`settings.rules.actions.${action}`) ? t(`settings.rules.actions.${action}`) : action)).join(', '),
+              }))}
+              labels={{
+                open: t('ticket.macros.open'),
+                list: t('ticket.macros.list'),
+                busy: t('ticket.macros.busy'),
+                failed: t('ticket.macros.failed'),
+                confirmClose: t('ticket.macros.confirmClose', { name: '{name}' }),
+                confirmQueue: t('ticket.macros.confirmQueue', { name: '{name}' }),
+                confirmRun: t('ticket.macros.confirmRun'),
+                confirmCancel: t('ticket.macros.confirmCancel'),
+                filter: t('ticket.macros.filter'),
+                filterEmpty: t('ticket.macros.filterEmpty'),
+              }}
+            />
           )}
           {canWrite && (
             // Ниже 1024 px поле ответа прилипает к низу экрана, пока видна переписка: дежурный отвечает с телефона без

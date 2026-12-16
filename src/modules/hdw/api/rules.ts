@@ -1,17 +1,18 @@
 import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import type { StaffContext } from '@/modules/hdc/api';
 import { listActiveModules, listAllTemplates, listTags, type ModuleOption, type Tag, tagsByIdTx } from '@/modules/hdr/api';
 import { IMPACTS, PRIORITIES, QUEUES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES } from '@/modules/hdt/pref';
 import { orgFactsTx, type StaffMember, staffRoster } from '@/modules/hdu/api/automation';
 import { type DryRunResult, dryRunTx } from '../core/dry-run';
-import { missingActionRefs } from '../core/references';
+import { missingActionRefs, type RuleHealth, ruleHealthTx } from '../core/references';
 import { activeProblemOptionsTx } from '@/modules/hdp/api/links';
 import { listWebhooksTx } from '../core/webhooks';
-import { deleteRuleTx, listRuleRunsTx, listRulesTx, moveRuleTx, readRuleTx, restoreBuiltinRuleTx, type RuleRecord, rulePcodeTx, type RuleRunRecord, saveRuleTx, setRuleEnabledTx } from '../core/rules';
+import { deleteRuleTx, listRuleRunsTx, listRulesTx, listRuleStatsTx, type RuleStats, moveRuleTx, readRuleTx, restoreBuiltinRuleTx, type RuleRecord, rulePcodeTx, type RuleRunRecord, saveRuleTx, setRuleEnabledTx } from '../core/rules';
 import { builtinRule } from '../builtin';
 import { HdwError } from '../error';
+import { parse, requireAdmin, requireFreshAdmin } from './guards';
 import { NOTIFY_ROLES, ORG_CATEGORIES, RULE_EVENTS, RULE_STATUS_TARGETS } from '../pref';
 import { isBuiltinAction, parseRule, type RuleDefinition, type RuleIssue } from '../rule-schema';
 
@@ -21,29 +22,15 @@ import { isBuiltinAction, parseRule, type RuleDefinition, type RuleIssue } from 
 // прогон пишут запись журнала аудита в той же транзакции.
 
 export type { DryRunMatch, DryRunResult } from '../core/dry-run';
-export type { RuleRecord, RuleRunRecord } from '../core/rules';
+export type { RuleRecord, RuleRunRecord, RuleStats } from '../core/rules';
+export { STATS_DAYS } from '../core/rules';
+export type { RuleHealth } from '../core/references';
 export { HdwError, type HdwErrorCode, isHdwError } from '../error';
 export type { Condition, Conditions, NotifyTarget, RuleAction, RuleActionKind, RuleDefinition, RuleIssue, RuleIssueCode } from '../rule-schema';
 export type { ActionDone } from '../schema';
-export { BUILTIN_RULES, type BuiltinCode, builtinRule, inactiveBuiltinCodes } from '../builtin';
+export { BUILTIN_RULES, type BuiltinCode, builtinRule, inactiveBuiltinCodes, shippedBuiltinCode } from '../builtin';
 export { BUILTIN_ACTIONS, type BuiltinAction } from '../pref';
-export { DRY_RUN_TICKETS, LOOP_LIMIT, MAX_ACTIONS, MAX_CONDITIONS, MAX_HOURS, MAX_SNOOZE_HOURS, RULE_EVENTS, RULE_NAME_MAX, RULE_NOTE_MAX, RUNS_PAGE, type RuleEvent, type RunResult } from '../pref';
-
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
-
-/** Изменение правил: администратор со входом не старше 15 минут (ТЗ 14.3, решение 0014). */
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdwError('stale_session');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdwError('invalid_input');
-  return parsed.data;
-}
+export { DRY_RUN_TICKETS, LOOP_LIMIT, MAX_ACTIONS, MAX_CONDITIONS, MAX_HOURS, MAX_RULES, MAX_SNOOZE_HOURS, RULE_EVENTS, RULE_NAME_MAX, RULE_NOTE_MAX, RUNS_PAGE, type RuleEvent, type RunResult } from '../pref';
 
 const idInput = z.strictObject({ ruleId: z.uuid() });
 const enabledInput = z.strictObject({ ruleId: z.uuid(), enabled: z.boolean() });
@@ -97,6 +84,18 @@ export async function listRules(ctx: StaffContext): Promise<RuleRecord[]> {
   return listRulesTx(ctx.actor);
 }
 
+/** Срабатывания правил за 7 дней для списка (HDW1, У1). Только администратор. */
+export async function listRuleStats(ctx: StaffContext): Promise<RuleStats[]> {
+  requireAdmin(ctx);
+  return listRuleStatsTx(ctx.actor, new Date());
+}
+
+/** Правила с неработающими ссылками (HDW1, Б4): справочники читаются один раз на весь список. Только администратор. */
+export async function ruleHealth(ctx: StaffContext, list?: readonly RuleRecord[]): Promise<RuleHealth> {
+  requireAdmin(ctx);
+  return ruleHealthTx(ctx.actor, (list ?? (await listRulesTx(ctx.actor))).filter((rule) => rule.isValid));
+}
+
 /** Правило по идентификатору. Нет такого или идентификатор негоден: null. */
 export async function readRule(ctx: StaffContext, ruleId: unknown): Promise<RuleRecord | null> {
   requireAdmin(ctx);
@@ -148,7 +147,7 @@ export async function setRuleEnabled(ctx: StaffContext, input: unknown): Promise
   await setRuleEnabledTx(ctx.actor, data.ruleId, data.enabled);
 }
 
-/** Сдвинуть правило на одно место вверх или вниз (FR-AUTO-06). На краю списка ничего не меняется. */
+/** Сдвинуть правило на одно место вверх или вниз среди правил его события (FR-AUTO-06; HDW1, У2). На краю ничего не меняется. */
 export async function moveRule(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const data = parse(moveInput, input);

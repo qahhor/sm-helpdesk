@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { deleteRule, dryRunRule, listRuleRuns, listRules, moveRule, readRule, ruleOptions, saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
+import { deleteRule, dryRunRule, listRuleRuns, listRules, listRuleStats, MAX_RULES, moveRule, readRule, ruleHealth, ruleOptions, saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -41,6 +41,29 @@ test('администратор создаёт правило: оно выкл�
   expect(JSON.stringify(created.diff)).not.toContain('Секретный');
   expect(await readRule(admin, 'не идентификатор')).toBeNull();
   expect(await readRule(admin, ID)).toBeNull();
+});
+
+test('правка правила пишет в журнал было и стало сводками без текстов (HDW1, К3)', async () => {
+  const { ruleId } = await saveRule(admin, base);
+  await saveRule(admin, { ...base, ruleId, name: 'Срочные', event: 'no_activity', hours: 24, isStop: true, actions: [{ action: 'add_note', text: 'Секретный текст' }] });
+  const updated = (await auditOf(ruleId)).find((row) => row.action === 'rule.updated');
+  expect(updated.diff).toEqual({
+    from: { name: base.name, event: 'ticket_created', hours: null, match: 'all', conditions: ['priority'], actions: ['set_queue'], isStop: false },
+    to: { name: 'Срочные', event: 'no_activity', hours: 24, match: 'all', conditions: ['priority'], actions: ['add_note'], isStop: true },
+  });
+  expect(JSON.stringify(updated.diff)).not.toContain('Секретный');
+});
+
+test('правил не больше MAX_RULES: следующее получает too_many, правка существующего проходит (HDW1, Б6)', async () => {
+  // Предустановленные правила из миграций тоже считаются: предел общий на все правила.
+  const existing = (await ruleRows()).length;
+  await pools.root.query(
+    `insert into hdw_rules (name, event, actions, order_no) select 'Правило ' || n, 'ticket_created', '[{"action": "set_queue", "queue": "care"}]', 1000 + n from generate_series(1, ${MAX_RULES - existing - 1}) as n`,
+  );
+  const last = await saveRule(admin, base);
+  await expect(saveRule(admin, { ...base, name: 'Лишнее' })).rejects.toMatchObject({ code: 'too_many' });
+  await saveRule(admin, { ...base, ruleId: last.ruleId, name: 'Правка' });
+  expect((await ruleRows()).length).toBe(MAX_RULES);
 });
 
 test('правка, включение, порядок и удаление: каждое действие с записью журнала', async () => {
@@ -346,4 +369,67 @@ test('списки для редактора правила: сотрудник�
   expect(options.modules.map((m) => [m.code, m.name])).toEqual([['orders', 'Orders']]);
   expect(options.orgs).toEqual([{ orgId: f.orgB.orgId, name: 'Globex' }]);
   expect((await ruleOptions(admin)).orgs).toEqual([]);
+});
+
+// HDW1, часть В: список правил по событиям (У1, У2, Б4).
+
+test('"выше" и "ниже" двигают правило внутри его события: правила других событий остаются на местах', async () => {
+  const a = await saveRule(admin, { ...base, name: 'А создано' });
+  const b = await saveRule(admin, { ...base, name: 'Б молчание', event: 'no_activity', hours: 24 });
+  const c = await saveRule(admin, { ...base, name: 'В создано' });
+  const d = await saveRule(admin, { ...base, name: 'Г молчание', event: 'no_activity', hours: 48 });
+  const own = async () => (await listRules(admin)).filter((rule) => [a, b, c, d].some((x) => x.ruleId === rule.ruleId)).map((rule) => rule.name);
+  // "В" поднимается над "А" своего события, "Б" другого события не сдвигается между ними.
+  await moveRule(admin, { ruleId: c.ruleId, direction: 'up' });
+  expect(await own()).toEqual(['В создано', 'Б молчание', 'А создано', 'Г молчание']);
+  // Первое правило события выше не уходит, даже если над ним стоит правило другого события.
+  await moveRule(admin, { ruleId: b.ruleId, direction: 'up' });
+  expect(await own()).toEqual(['В создано', 'Б молчание', 'А создано', 'Г молчание']);
+  await moveRule(admin, { ruleId: b.ruleId, direction: 'down' });
+  expect(await own()).toEqual(['В создано', 'Г молчание', 'А создано', 'Б молчание']);
+  expect((await auditOf(b.ruleId)).filter((row) => row.action === 'rule.moved')).toHaveLength(1);
+});
+
+test('listRuleStats: срабатывания за 7 дней, из них с отказами, время последнего; пробные и "не подошло" не считаются', async () => {
+  const a = await saveRule(admin, base);
+  const quiet = await saveRule(admin, { ...base, name: 'Тихое' });
+  const run = (result: string, daysAgo: number, dry = false) =>
+    pools.root.query(`insert into hdw_rule_runs (org_id, rule_id, ticket_id, result, is_dry_run, created_on) values ($1, $2, $3, $4, $5, now() - make_interval(days => $6))`, [
+      f.orgA.orgId,
+      a.ruleId,
+      f.tickets.aOrg.ticketId,
+      result,
+      dry,
+      daysAgo,
+    ]);
+  for (const [result, days] of [['applied', 1], ['applied', 2], ['partial', 3], ['failed', 4], ['skipped_loop', 5], ['no_match', 1], ['applied', 9]] as const) await run(result, days);
+  await run('applied', 0, true);
+  const stats = await listRuleStats(admin);
+  const own = stats.find((row) => row.ruleId === a.ruleId);
+  expect(own).toMatchObject({ runs: 5, failed: 3 });
+  // Последнее срабатывание: день назад (пробный прогон сегодня не считается).
+  expect(Date.now() - (own?.lastRunOn?.getTime() ?? 0)).toBeGreaterThan(23 * 3_600_000);
+  expect(Date.now() - (own?.lastRunOn?.getTime() ?? 0)).toBeLessThan(25 * 3_600_000);
+  expect(stats.find((row) => row.ruleId === quiet.ruleId)).toBeUndefined();
+  // Только администратор.
+  await expect(listRuleStats(staffCtx(f.l1))).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('ruleHealth: правило с удалённым тегом в действии или условии и с удалённым адресом вебхука помечено, исправное нет', async () => {
+  const kept = await tag('Остался');
+  const gone = await tag('Удалят');
+  const goneInCondition = await tag('Удалят из условия');
+  const endpoint = (await pools.root.query(`insert into hdw_webhook_endpoints (name, url) values ('Учёт', 'https://hooks.example/in') returning endpoint_id`)).rows[0].endpoint_id as string;
+  const healthy = await saveRule(admin, { ...base, name: 'Исправное', actions: [{ action: 'add_tag', tagId: kept }] });
+  const action = await saveRule(admin, { ...base, name: 'Тег в действии', actions: [{ action: 'add_tag', tagId: gone }] });
+  const condition = await saveRule(admin, { ...base, name: 'Тег в условии', conditions: { match: 'all', items: [{ field: 'tags', op: 'has_any', values: [goneInCondition, kept] }] } });
+  const webhook = await saveRule(admin, { ...base, name: 'Вебхук', actions: [{ action: 'webhook', endpointId: endpoint }] });
+  await pools.root.query(`delete from hdr_tags where tag_id = any($1::uuid[])`, [[gone, goneInCondition]]);
+  await pools.root.query(`delete from hdw_webhook_endpoints where endpoint_id = $1`, [endpoint]);
+  const health = await ruleHealth(admin);
+  expect(health[healthy.ruleId]).toBeUndefined();
+  expect(health[action.ruleId]).toEqual({ brokenRefs: ['actions.0.tagId'] });
+  expect(health[condition.ruleId]).toEqual({ brokenRefs: ['conditions.items.0.values'] });
+  expect(health[webhook.ruleId]).toEqual({ brokenRefs: ['actions.0.endpointId'] });
+  await expect(ruleHealth(staffCtx(f.l1))).rejects.toMatchObject({ code: 'forbidden' });
 });

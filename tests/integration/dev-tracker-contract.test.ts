@@ -101,7 +101,8 @@ test('создание задачи: заголовок, описание со �
   await inProgress(t);
   await sendToDevelopment(l2, { ticketNumber: t.number });
 
-  const sourceUrl = `http://localhost:3000/ru/agent/tickets/SUP-${t.number}`;
+  // Адрес без языка (HDW1, К4): proxy открывает его на языке того, кто перешёл по ссылке.
+  const sourceUrl = `http://localhost:3000/agent/tickets/SUP-${t.number}`;
   expect(mock.created).toHaveLength(1);
   expect(mock.created[0]?.body).toEqual({
     title: t.title,

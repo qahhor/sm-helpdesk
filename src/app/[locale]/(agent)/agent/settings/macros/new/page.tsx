@@ -16,7 +16,7 @@ export default async function NewMacroPage() {
   const m = await getTranslations('agent.settings.macros');
   const locale = await getLocale();
   const here = `/${locale}/agent/settings/macros/new`;
-  const { options, labels } = await macroEditorProps(staff);
+  const { options, labels, draftKey } = await macroEditorProps(staff);
   return (
     <>
       <PageHeader
@@ -30,7 +30,7 @@ export default async function NewMacroPage() {
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SettingsLayout {...await settingsNav('macros')}>
-        <MacroEditor initial={{ name: '', isEnabled: true, actions: [] }} options={options} labels={labels} reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`} />
+        <MacroEditor initial={{ name: '', isEnabled: true, actions: [] }} options={options} labels={labels} reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`} draftKey={draftKey} />
       </SettingsLayout>
     </>
   );

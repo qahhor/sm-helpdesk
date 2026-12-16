@@ -1,6 +1,6 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
-import { WEBHOOK_EVENTS } from '@/modules/hdw/api';
+import { WEBHOOK_EVENTS, WEBHOOK_NAME_MAX, WEBHOOK_URL_MAX } from '@/modules/hdw/api';
 import type { SecretLabels } from './SecretOnce';
 import type { WebhookFormLabels } from './WebhookForm';
 
@@ -17,6 +17,8 @@ export async function webhookFormProps(mode: 'new' | 'edit'): Promise<{ labels: 
   return {
     events: WEBHOOK_EVENTS.map((value) => ({ value, label: r(`events.${value}`) })),
     labels: {
+      nameMax: WEBHOOK_NAME_MAX,
+      urlMax: WEBHOOK_URL_MAX,
       name: w('form.name'),
       nameHint: w('form.nameHint'),
       url: w('form.url'),

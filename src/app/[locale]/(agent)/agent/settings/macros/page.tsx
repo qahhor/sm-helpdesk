@@ -1,4 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -81,24 +82,23 @@ export default async function MacrosSettingsPage({ searchParams }: { searchParam
                       </span>
                     </Td>
                     <Td>
-                      <div className="flex flex-wrap gap-2">
+                      {/* Значки с подписью для чтения с экрана, без дублирующего "Открыть": название уже ссылка (HDW1, Д2). */}
+                      <div className="flex gap-1">
                         {(['up', 'down'] as const).map((direction) => (
                           <form key={direction} action={moveMacroAction}>
                             <input type="hidden" name="macroId" value={macro.macroId} />
                             <input type="hidden" name="direction" value={direction} />
                             <SubmitButton
-                              variant="secondary"
-                              size="small"
+                              variant="ghost"
+                              size="icon"
                               disabled={direction === 'up' ? index === 0 : index === macros.length - 1}
                               aria-label={m(direction === 'up' ? 'moveUpOf' : 'moveDownOf', { name: macro.name })}
+                              title={m(direction === 'up' ? 'moveUp' : 'moveDown')}
                             >
-                              {m(direction === 'up' ? 'moveUp' : 'moveDown')}
+                              {direction === 'up' ? <ArrowUp className="size-4" aria-hidden /> : <ArrowDown className="size-4" aria-hidden />}
                             </SubmitButton>
                           </form>
                         ))}
-                        <Link href={`/agent/settings/macros/${macro.macroId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={m('openOf', { name: macro.name })}>
-                          {m('open')}
-                        </Link>
                       </div>
                     </Td>
                   </Tr>

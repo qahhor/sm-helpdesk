@@ -156,3 +156,6 @@ export const PUBLIC_MAIL_DOMAINS: ReadonlySet<string> = new Set([
 export const AI_NEW_ORG_DEFAULT_SETTING = 'ai.new_org_default';
 /** Основание согласия на AI-обработку: номер письма или договора (миграция 0124). */
 export const AI_CONSENT_REF_MAX = 200;
+
+/** "Не назначать мне до" (HDW1, Ж; решение 0580): на сколько дней вперёд можно поставить отметку. */
+export const STAFF_AWAY_MAX_DAYS = 365;

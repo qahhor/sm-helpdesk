@@ -246,7 +246,8 @@
         "kb_block_review_approved": "Qayta işlatiladigan blok tekşiruvdan õtdi",
         "kb_feedback_bad": "{number}-maqola: õquvçi salbiy baho qõydi",
         "kb_comment_pending": "{number}-maqola: mijoz izohi tekşiruvni kutmoqda",
-        "missed_call": "SUP-{number} murojaati bõyiça mijozning õtkazib yuborilgan qõnğiroği"
+        "missed_call": "SUP-{number} murojaati bõyiça mijozning õtkazib yuborilgan qõnğiroği",
+        "webhook_failing": "«{webhook}» vebhuki yetkazmalarni qabul qilmayapti. Qabul qiluvçini tekşiring va muvaffaqiyatsizlarini takrorlang"
       },
       "settings": {
         "title": "Xatlar",
@@ -1281,7 +1282,8 @@
         "digests": "Xulosalar",
         "aiReview": "AI javoblari tahlili",
         "kb": "Bilimlar bazasi",
-        "calls": "Qõnğiroqlar"
+        "calls": "Qõnğiroqlar",
+        "devTasks": "Işlab çiqiş vazifalari"
       },
       "columns": {
         "tickets": "Murojaatlar",
@@ -1903,7 +1905,9 @@
           "secondFactorOff": "Ikkinçi omil õçirildi.",
           "invitedNoMail": "Xodim taklif qilindi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
           "resetNoMail": "Kiriş tiklandi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
-          "invitationResentNoMail": "Yangi taklif yaratildi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}"
+          "invitationResentNoMail": "Yangi taklif yaratildi, lekin xat ketmadi: portal poçtasi ulanmagan. Havolani konsol buyruği bilan bering: {command}",
+          "awaySaved": "«Tayinlamaslik muddati» saqlandi.",
+          "awayCleared": "«Tayinlamaslik muddati» olib taşlandi."
         },
         "errors": {
           "invalid_input": "Maydonlarni tekşiring: manzil, ism va rol.",
@@ -1973,6 +1977,15 @@
           "confirmDisableText": "Kirişda kod sõralmaydi, poçtaga havola orqali kiriş oçiladi. Xodimlar hisoblari himoyasi zaiflaşadi.",
           "confirmEnable": "Ikkinçi omilni yoqiş",
           "confirmDisable": "Ikkinçi omilni õçiriş"
+        },
+        "away": {
+          "title": "Tayinlamaslik muddati",
+          "hint": "Xodim yõqligining oxirgi kuni. Şu kungaça qoidalar unga murojaat tayinlamaydi.",
+          "field": "Oxirgi kun",
+          "save": "Saqlaş",
+          "clear": "Belgini olib taşlaş",
+          "current": "Hozir: {date} kungaça tayinlanmaydi.",
+          "label": "{date} kungaça tayinlanmaydi"
         }
       },
       "audit": {
@@ -2113,7 +2126,8 @@
             "role_changed": "Xodim roli õzgartirildi",
             "state_changed": "Xodim bloklandi yoki blokdan çiqarildi",
             "max_live_chats_changed": "Xodimning bir vaqtdagi çatlar çegarasi õzgartirildi",
-            "sign_in_failed": "Xodimning muvaffaqiyatsiz kirişi"
+            "sign_in_failed": "Xodimning muvaffaqiyatsiz kirişi",
+            "away_changed": "«Menga tayinlamang» belgisi"
           },
           "server": {
             "added": "Server qõşildi",
@@ -2267,7 +2281,8 @@
             "deleted": "Vebhuk manzili õçirildi",
             "secret_rotated": "Vebhuk siri almaştirildi",
             "test_sent": "Vebhukka sinov yuborildi",
-            "delivery_retried": "Vebhuk yetkazişi takrorlandi"
+            "delivery_retried": "Vebhuk yetkazişi takrorlandi",
+            "deliveries_retried": "Vebhukning bir sutkadagi muvaffaqiyatsiz yetkazmalarini takrorlaş"
           },
           "macro": {
             "created": "Makros yaratildi",
@@ -2993,7 +3008,9 @@
           "name": "Qoida",
           "event": "Hodisa",
           "state": "Holati",
-          "actions": "Amallar"
+          "actions": "Amallar",
+          "week": "7 kunda",
+          "move": "Tartib"
         },
         "states": {
           "enabled": "Yoqilgan",
@@ -3014,7 +3031,7 @@
         "open": "Oçiş",
         "openOf": "«{name}» qoidasini oçiş",
         "done": {
-          "created": "Qoida yaratildi. U õçirib qõyilgan: uni sinov işga tuşiriş bilan tekşiring va rõyxatda yoqing.",
+          "created": "Qoida yaratildi va hozirça õçiq. Uni sinov işga tuşiriş bilan tekşiring va holat yonidagi «Yoqiş» tugmasini bosing.",
           "saved": "Qoida saqlandi",
           "enabled": "Qoida yoqildi",
           "disabled": "Qoida õçirib qõyildi",
@@ -3028,7 +3045,8 @@
           "invalid_input": "Qoidaning belgilangan maydonlarini tekşiring.",
           "not_found": "Qoida topilmadi. Balki u allaqaçon õçirilgan.",
           "builtin_rule": "Oldindan õrnatilgan qoidani õçirib bõlmaydi. Uni õçirib qõyiş mumkin.",
-          "not_builtin": "Dastlabki kõriniş faqat oldindan õrnatilgan qoidada bor."
+          "not_builtin": "Dastlabki kõriniş faqat oldindan õrnatilgan qoidada bor.",
+          "too_many": "Rõyxatda 200 ta qoida bor. Keraksizini õçiring yoki õxşaşlarini birlaştiring."
         },
         "reauth": "Qayta kiriş",
         "loopNote": "Qoidani takrorlanişdan himoya õçirib qõydi: bir soat içida u bitta murojaat bõyiça uçta taşkilotda 10 martadan kõp işga tuşdi. Şartlar va amallarni tekşiring va qoidani qayta yoqing.",
@@ -3192,7 +3210,8 @@
           "matches": "Mos kelgan murojaatlar",
           "safe": "Sinov işga tuşiriş heç narsani õzgartirmaydi.",
           "failed": "{name}: bajarilmaydi ({reason})",
-          "more": "{count} tadan birinçi {shown} tasi kõrsatilgan."
+          "more": "{count} tadan birinçi {shown} tasi kõrsatilgan.",
+          "open": "{ref} ni yangi varaqda oçiş"
         },
         "details": {
           "error": "bajarişda xato",
@@ -3219,7 +3238,8 @@
           "refused": "amal rad etildi",
           "event_mismatch": "hodisada muddat yõq",
           "not_low_rating": "baho yõq yoki u 2 dan yuqori",
-          "ai_disabled": "taşkilot AI-işlovdan voz keçgan"
+          "ai_disabled": "taşkilot AI-işlovdan voz keçgan",
+          "user_absent": "xodim «Menga tayinlamang» deb belgilagan"
         },
         "runs": {
           "title": "Işga tuşişlar jurnali",
@@ -3254,7 +3274,9 @@
         "webhookDisabled": "{name} (õçirib qõyilgan)",
         "restore": {
           "open": "Dastlabki kõrinişga qaytariş",
-          "hint": "Nom, şartlar va amallar portal bilan yetkazilgan kõrinişga qaytadi. Yoqilganligi va tartibi õzgarmaydi."
+          "hint": "Nom, şartlar va amallar portal bilan yetkazilgan kõrinişga qaytadi. Yoqilganligi va tartibi õzgarmaydi.",
+          "title": "«{name}» qoidasiga asl kõrinişi qaytarilsinmi?",
+          "confirm": "Qaytariş"
         },
         "flags": {
           "signature": {
@@ -3292,7 +3314,29 @@
               "text": "Javob yoki hal qiliş muddatigaça uning iş vaqtidan {percent} foizdan kam qolganda, murojaat navbatda belgilanadi."
             }
           }
-        }
+        },
+        "week": {
+          "runs": "{runs, plural, one {# marta işladi} other {# marta işladi}}",
+          "failed": "rad etilgani: {failed}",
+          "last": "oxirgisi {time}",
+          "none": "Işlamagan"
+        },
+        "summary": {
+          "if": "Agar {conditions} bõlsa, {actions}",
+          "always": "Doim: {actions}"
+        },
+        "brokenRefs": "Işlamaydigan havolalar bor",
+        "brokenRefsNote": "Õçirilgan teg, şablon, vebhuk manzili yoki xodimga havola. Bu amal bajarilmaydi: qoidani oçing va yangi qiymat tanlang.",
+        "sectionCount": "{count, plural, one {# qoida} other {# qoida}}",
+        "extraOf": "Asosiy hodisa: {event}. Qoida bu yerda ham işlaydi, tartibi asosiy bõlimda beriladi.",
+        "builtinNote": "Portal bilan birga keladi. Õçirib bõlmaydi: õzgartiriş, õçirib qõyiş yoki asl kõrinişini qaytariş mumkin.",
+        "builtinNames": {
+          "p1_oncall": "P1: navbatçilarga xabar",
+          "sla_breach_lead": "Muddat buzildi: liniya rahbariga",
+          "csat_low_manager": "1-2 baho: rahbarga"
+        },
+        "moveDownShort": "Pastga",
+        "moveUpShort": "Yuqoriga"
       },
       "webhooks": {
         "title": "Vebhuklar",
@@ -3359,7 +3403,8 @@
           "text": "Manzil bilan birga uning siri va yetkazişlar jurnali õçiriladi. Bu vebhukni çaqirgan qoidalar amalni bajarilmagan deb yozadi.",
           "confirm": "Õçiriş",
           "cancel": "Bekor qiliş",
-          "close": "Yopiş"
+          "close": "Yopiş",
+          "rules": "Manzilni qoidalar çaqiradi: {rules}. Ularning «Vebhukni çaqiriş» amali siz boşqa manzil tanlamaguningizça bajarilmaydi."
         },
         "deliveries": {
           "title": "Yetkazişlar jurnali",
@@ -3394,13 +3439,25 @@
             "unknown": "sabab kõrsatilmagan"
           },
           "retry": "Takrorlaş",
-          "retryLabel": "{time} dagi yetkazişni takrorlaş"
+          "retryLabel": "{time} dagi yetkazişni takrorlaş",
+          "filterLabel": "Yetkazmalarni kõrsatiş",
+          "filters": {
+            "all": "Hammasi",
+            "queued": "Kutmoqda",
+            "failed": "Yetkazilmagan",
+            "sent": "Yetkazilgan"
+          },
+          "emptyFiltered": "Bunday yetkazmalar yõq.",
+          "retryFailed": "Bir sutkadagi muvaffaqiyatsizlarni takrorlaş",
+          "retryFailedHint": "Oxirgi 24 soatdagi har bir muvaffaqiyatsiz yetkazma õşa sõrov bilan yana bir marta yuboriladi."
         },
         "done": {
           "saved": "Manzil saqlandi",
           "deleted": "Manzil õçirildi",
           "tested": "Sinov sõrovi navbatga qõyildi. Natija yetkazişlar jurnalida kõrinadi.",
-          "retried": "Yetkaziş takrorlaşga qõyildi. Natija yetkazişlar jurnalida kõrinadi."
+          "retried": "Yetkaziş takrorlaşga qõyildi. Natija yetkazişlar jurnalida kõrinadi.",
+          "retriedMany": "Bir sutkadagi muvaffaqiyatsiz yetkazmalar takrorlaşga qõyildi. Natija jurnalda çiqadi.",
+          "retriedNone": "Bir sutkada muvaffaqiyatsiz yetkazma yõq: takrorlaydigan narsa yõq."
         },
         "errors": {
           "forbidden": "Vebhuklarni portal administratori sozlaydi.",
@@ -3411,7 +3468,11 @@
           "endpoint_disabled": "Manzil õçirib qõyilgan. Sinov sõrovini yuboriş uçun uni yoqing.",
           "too_many": "Rõyxatda 50 ta manzil bor. Keraksizini õçiring.",
           "not_retryable": "Faqat yetkazilmagan sõrovni takrorlaş mumkin. Sahifani yangilang."
-        }
+        },
+        "failing": "Javob bermayapti",
+        "failingNote": "Oxirgi yakunlangan yetkazma õtmadi. Qabul qiluvçini tekşiring va manzil sahifasida muvaffaqiyatsiz yetkazmalarni takrorlang.",
+        "lastSent": "Oxirgi yetkazma: {time}",
+        "neverSent": "Hali yetkazma bõlmagan"
       },
       "macros": {
         "title": "Makroslar",
@@ -4320,6 +4381,11 @@
           "invalid_input": "Verifix identifikatori: faqat raqamlar.",
           "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan."
         }
+      },
+      "editorDraft": {
+        "text": "{time} dagi saqlanmagan õzgariş bor.",
+        "restore": "Qaytariş",
+        "discard": "Taşlab yuboriş"
       }
     },
     "queues": {
@@ -5006,7 +5072,13 @@
           "other": "Makros bajarilmadi. Keyinroq qayta urinib kõring."
         },
         "resultNone": "«{name}» makrosi: birorta amal bajarilmadi",
-        "failed": "Menyu yuklanmadi. Aloqani tekşirib, yana bosing."
+        "failed": "Menyu yuklanmadi. Aloqani tekşirib, yana bosing.",
+        "confirmClose": "«{name}» makrosi murojaatni yopadi. Bajarilsinmi?",
+        "confirmQueue": "«{name}» makrosi murojaatni boşqa liniyaga õtkazadi. Bajarilsinmi?",
+        "confirmRun": "Bajariş",
+        "confirmCancel": "Bekor qiliş",
+        "filter": "Makros qidiriş",
+        "filterEmpty": "Makros topilmadi"
       },
       "devTask": {
         "title": "Işlab çiqiş vazifasi",
@@ -5041,7 +5113,10 @@
         "existingRef": "Mavjud vazifa raqami",
         "existingRefHint": "Ixtiyoriy. Yangi vazifa yaratiş uçun bõş qoldiring.",
         "submitApi": "Vazifa yaratiş va beriş",
-        "synced": "Vazifa holati task-menejerdan keladi."
+        "synced": "Vazifa holati task-menejerdan keladi.",
+        "versionPlaceholder": "5.12.3",
+        "editStatus": "Holatni õzgartiriş",
+        "allTasks": "Barça işlab çiqiş vazifalari"
       },
       "solution": {
         "title": "Yeçim",
@@ -8979,6 +9054,17 @@
         "title": "Tugmalar boyiça maslahatlar",
         "label": "Tugmalar boyiça maslahatlarni kõrsatiş",
         "hint": "Tugmalar yonida kiçik kulrang maslahatlar, masalan javob yonida Ctrl+Enter. Barça tugmalar rõyxati ? tugmasi bilan oçiladi."
+      },
+      "away": {
+        "title": "Menga tayinlamang",
+        "hint": "Ta'til yoki yõqligingizning oxirgi kunini kõrsating. Şu kungaça qoidalar sizga murojaat tayinlamaydi, navbat bilan taqsimlaş sizni õtkazib yuboradi. Hamkasblar sizni qõlda tayinlaşi mumkin.",
+        "field": "Oxirgi kun",
+        "save": "Saqlaş",
+        "clear": "Belgini olib taşlaş",
+        "current": "Hozir: {date} kungaça tayinlanmaydi.",
+        "saved": "Belgi saqlandi.",
+        "cleared": "Belgi olib taşlandi: qoidalar sizga yana murojaat tayinlaydi.",
+        "invalid": "Sana mos emas: bugundan boşlab va bir yildan uzoq emas."
       }
     },
     "chats": {
@@ -9273,6 +9359,49 @@
         "feedAll": "Taşkilotning barça murojaatlarini navbatdan qidiriş",
         "callUnconfirmed": "şaxsi raqam bõyiça tasdiqlanmagan",
         "callTitle": "Qõnğiroq: {direction, select, in {kiruvçi} out {çiquvçi} other {}}, <num>{number}</num>"
+      }
+    },
+    "devTasks": {
+      "title": "Işlab çiqiş vazifalari",
+      "intro": "Murojaatlar, ğoyalar va ma'lum muammolar boğlangan barça vazifalar. Oçiqlari yuqorida. Vazifani versiya bilan yoping: boğlangan murojaatlar ijroçilari mijozga xabar beriş haqida eslatma oladi.",
+      "columns": {
+        "task": "Vazifa",
+        "status": "Holati",
+        "links": "Boğlangan",
+        "modified": "Õzgartirilgan",
+        "change": "Vazifa holati"
+      },
+      "links": {
+        "tickets": "murojaatlar: {count}",
+        "ideas": "ğoyalar: {count}",
+        "problems": "muammolar: {count}",
+        "none": "heç narsa"
+      },
+      "filters": {
+        "label": "Vazifalarni saralaş",
+        "state": "Kõrsatiş",
+        "all": "Hammasi",
+        "open": "Oçiq",
+        "closed": "Yopilgan",
+        "query": "Vazifa raqami",
+        "apply": "Kõrsatiş"
+      },
+      "change": "Holatni õzgartiriş",
+      "changeOf": "{ref} vazifasi holatini õzgartiriş",
+      "save": "Saqlaş",
+      "synced": "Vazifa menejeridan",
+      "next": "Keyingi 50 ta vazifa",
+      "first": "Rõyxat boşiga",
+      "empty": "Işlab çiqiş vazifalari yõq",
+      "emptyText": "Ikkinçi liniya murojaatni işlab çiqişga topşirganda vazifa paydo bõladi.",
+      "done": {
+        "status": "Vazifa holati saqlandi"
+      },
+      "errors": {
+        "forbidden": "Vazifa holatini ikkinçi liniya, Customer Care va administrator õzgartiradi.",
+        "not_found": "Vazifa topilmadi. Sahifani yangilang.",
+        "not_manual": "Bu vazifaning holati vazifa menejeridan keladi.",
+        "invalid_input": "Holat va versiyani tekşiring: versiya 60 belgigaça."
       }
     }
   },

@@ -1,12 +1,12 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { writeAudit } from '@/modules/hdc/api';
+import { deleteInBatches, writeAudit } from '@/modules/hdc/api';
 import { ticketNumbersTx } from '@/modules/hdt/api/automation';
 import { type BuiltinCode, builtinCodesForExtraEvent, builtinRule, inactiveBuiltinCodes } from '../builtin';
 import { HdwError } from '../error';
-import { type DisabledReason, type RuleEventKind, RUNS_KEEP_DAYS, RUNS_PAGE, type RunResult } from '../pref';
+import { type DisabledReason, MAX_RULES, type RuleEventKind, RUNS_KEEP_DAYS, RUNS_PAGE, type RunResult } from '../pref';
 import { type Conditions, type RuleAction, type RuleDefinition, storedRule } from '../rule-schema';
 import { type ActionDone, ruleRuns, rules } from '../schema';
 
@@ -100,10 +100,10 @@ export async function ruleGateTx(tx: Tx, ruleId: string): Promise<{ isEnabled: b
 }
 
 /** Что записать в журнал о правиле: без текста заметок и слов условий, только виды. */
-const summary = (rule: RuleDefinition) => ({
+const summary = (rule: Pick<RuleDefinition, 'name' | 'event' | 'hours' | 'conditions' | 'actions' | 'isStop'>) => ({
   name: rule.name,
   event: rule.event,
-  hours: rule.hours,
+  hours: rule.hours ?? null,
   match: rule.conditions.match,
   conditions: rule.conditions.items.map((item) => item.field),
   actions: rule.actions.map((item) => item.action),
@@ -159,7 +159,9 @@ export async function saveRuleTx(actor: StaffActor, rule: RuleDefinition): Promi
   return withActor(actor, async (tx) => {
     const values = { name: rule.name, event: rule.event, hours: rule.hours, conditions: rule.conditions, actions: rule.actions, isStop: rule.isStop };
     if (rule.ruleId) {
-      const [before] = await tx.select({ event: rules.event, hours: rules.hours, conditions: rules.conditions, isEnabled: rules.isEnabled }).from(rules).where(eq(rules.ruleId, rule.ruleId)).limit(1).for('update');
+      const [before] = await tx
+        .select({ name: rules.name, event: rules.event, hours: rules.hours, conditions: rules.conditions, actions: rules.actions, isStop: rules.isStop, isEnabled: rules.isEnabled })
+        .from(rules).where(eq(rules.ruleId, rule.ruleId)).limit(1).for('update');
       if (!before) throw new HdwError('not_found');
       const rearmed = before.isEnabled && (before.event !== rule.event || (before.hours ?? null) !== (rule.hours ?? null) || canonical(before.conditions) !== canonical(rule.conditions));
       const [saved] = await tx
@@ -168,12 +170,14 @@ export async function saveRuleTx(actor: StaffActor, rule: RuleDefinition): Promi
         .where(eq(rules.ruleId, rule.ruleId))
         .returning({ ruleId: rules.ruleId });
       if (!saved) throw new HdwError('not_found');
-      await writeAudit(tx, { action: 'rule.updated', objectType: 'rule', objectId: saved.ruleId, diff: summary(rule) });
+      // Было и стало сводками (HDW1, К3; как у настроек, решение 0514): строка до правки прочитана под FOR UPDATE.
+      await writeAudit(tx, { action: 'rule.updated', objectType: 'rule', objectId: saved.ruleId, diff: { from: summary(before as RuleDefinition), to: summary(rule) } });
       return saved;
     }
     // Порядок новых правил считается под блокировкой: два администратора не получат один номер.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdw.rules_order'))`);
-    const [last] = await tx.select({ orderNo: sql<number>`coalesce(max(${rules.orderNo}), 0)::int` }).from(rules);
+    const [last] = await tx.select({ orderNo: sql<number>`coalesce(max(${rules.orderNo}), 0)::int`, total: sql<number>`count(*)::int` }).from(rules);
+    if ((last?.total ?? 0) >= MAX_RULES) throw new HdwError('too_many');
     const [created] = await tx
       .insert(rules)
       .values({ ...values, orderNo: (last?.orderNo ?? 0) + 1, isEnabled: false })
@@ -201,16 +205,22 @@ export async function setRuleEnabledTx(actor: StaffActor, ruleId: string, enable
   });
 }
 
-/** Сдвинуть правило на одно место вверх или вниз. Порядок всех правил перенумеровывается подряд. Край списка: ничего. */
+/**
+ * Сдвинуть правило на одно место вверх или вниз среди правил своего события (HDW1, У2): оно меняется местами с
+ * ближайшим правилом того же события, правила других событий не сдвигаются. Порядок применения важен только внутри
+ * события. Порядок всех правил перенумеровывается подряд. Край своего события: ничего.
+ */
 export async function moveRuleTx(actor: StaffActor, ruleId: string, direction: 'up' | 'down'): Promise<void> {
   requireAdmin(actor);
   await withActor(actor, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdw.rules_order'))`);
-    const list = await tx.select({ ruleId: rules.ruleId, name: rules.name, orderNo: rules.orderNo }).from(rules).orderBy(...inOrder).for('update');
+    const list = await tx.select({ ruleId: rules.ruleId, name: rules.name, event: rules.event, orderNo: rules.orderNo }).from(rules).orderBy(...inOrder).for('update');
     const index = list.findIndex((row) => row.ruleId === ruleId);
     const moved = list[index];
     if (!moved) throw new HdwError('not_found');
-    const target = direction === 'up' ? index - 1 : index + 1;
+    const step = direction === 'up' ? -1 : 1;
+    let target = index + step;
+    while (target >= 0 && target < list.length && list[target]?.event !== moved.event) target += step;
     const other = list[target];
     if (!other) return;
     list[index] = other;
@@ -219,6 +229,34 @@ export async function moveRuleTx(actor: StaffActor, ruleId: string, direction: '
       if (row.orderNo !== position + 1) await tx.update(rules).set({ orderNo: position + 1 }).where(eq(rules.ruleId, row.ruleId));
     await writeAudit(tx, { action: 'rule.moved', objectType: 'rule', objectId: ruleId, diff: { name: moved.name, direction, position: target + 1 } });
   });
+}
+
+export type RuleStats = { ruleId: string; runs: number; failed: number; lastRunOn: Date | null };
+
+/** Окно статистики списка правил, дней. */
+export const STATS_DAYS = 7;
+
+/**
+ * Срабатывания правил за STATS_DAYS дней для списка правил (HDW1, У1): сколько раз правило что-то делало, из них с
+ * отказами (partial, failed, skipped_loop), и время последнего срабатывания. Пробные прогоны и "не подошло" не
+ * считаются. Один запрос по индексу времени срабатываний; правило без срабатываний в окне в ответ не входит.
+ */
+export async function listRuleStatsTx(actor: StaffActor, now: Date): Promise<RuleStats[]> {
+  requireAdmin(actor);
+  const since = new Date(now.getTime() - STATS_DAYS * 86_400_000);
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({
+        ruleId: ruleRuns.ruleId,
+        runs: sql<number>`count(*)::int`,
+        failed: sql<number>`(count(*) filter (where ${ruleRuns.result} in ('partial', 'failed', 'skipped_loop')))::int`,
+        lastRunOn: sql<Date>`max(${ruleRuns.createdOn})`,
+      })
+      .from(ruleRuns)
+      .where(and(gte(ruleRuns.createdOn, since), eq(ruleRuns.isDryRun, false), ne(ruleRuns.result, 'no_match')))
+      .groupBy(ruleRuns.ruleId),
+  );
+  return rows.map((row) => ({ ...row, lastRunOn: row.lastRunOn ? new Date(row.lastRunOn) : null }));
 }
 
 /** Удалить правило вместе с журналом его срабатываний. Предустановленное: builtin_rule. Нет правила: not_found. */
@@ -265,9 +303,8 @@ export async function listRuleRunsTx(actor: StaffActor, ruleId: string, cursor: 
   });
 }
 
-/** Ночная очистка: срабатывания старше срока хранения. */
+/** Ночная очистка: срабатывания старше срока хранения. Пачками короткими транзакциями (HDW1, М1; решение 0516). */
 export async function cleanupRuleRunsTx(actor: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - RUNS_KEEP_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) => tx.delete(ruleRuns).where(lt(ruleRuns.createdOn, before)).returning({ runId: ruleRuns.runId }));
-  return rows.length;
+  return deleteInBatches(actor, { table: ruleRuns, id: ruleRuns.runId, where: lt(ruleRuns.createdOn, before) });
 }

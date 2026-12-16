@@ -246,7 +246,8 @@
         "kb_block_review_approved": "A reusable block passed its review",
         "kb_feedback_bad": "Article {number}: a reader gave a bad rating",
         "kb_comment_pending": "Article {number}: a client comment is awaiting review",
-        "missed_call": "Missed call from the client on request SUP-{number}"
+        "missed_call": "Missed call from the client on request SUP-{number}",
+        "webhook_failing": "Webhook \"{webhook}\" is not accepting deliveries. Check the receiver and retry the failed ones"
       },
       "settings": {
         "title": "Emails",
@@ -1281,7 +1282,8 @@
         "digests": "Digests",
         "aiReview": "AI answer review",
         "kb": "Knowledge base",
-        "calls": "Calls"
+        "calls": "Calls",
+        "devTasks": "Development tasks"
       },
       "columns": {
         "tickets": "Tickets",
@@ -1903,7 +1905,9 @@
           "secondFactorOff": "Second factor is off.",
           "invitedNoMail": "The staff member is invited, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
           "resetNoMail": "Access is reset, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
-          "invitationResentNoMail": "A new invitation is created, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}"
+          "invitationResentNoMail": "A new invitation is created, but the email was not sent: portal mail is not set up. Issue the link with the console command: {command}",
+          "awaySaved": "The \"Do not assign until\" mark is saved.",
+          "awayCleared": "The \"Do not assign until\" mark is removed."
         },
         "errors": {
           "invalid_input": "Check the fields: address, name and role.",
@@ -1973,6 +1977,15 @@
           "confirmDisableText": "No code will be asked at sign-in, and sign-in with an email link opens. Staff accounts become less protected.",
           "confirmEnable": "Turn on the second factor",
           "confirmDisable": "Turn off the second factor"
+        },
+        "away": {
+          "title": "Do not assign until",
+          "hint": "The last day of the staff member's absence. Up to and including that day, rules do not assign tickets to them.",
+          "field": "Last day",
+          "save": "Save",
+          "clear": "Remove the mark",
+          "current": "Now: not assigned until {date} inclusive.",
+          "label": "Not assigned until {date}"
         }
       },
       "audit": {
@@ -2113,7 +2126,8 @@
             "role_changed": "Staff role changed",
             "state_changed": "Staff member blocked or unblocked",
             "max_live_chats_changed": "Agent concurrent chats limit changed",
-            "sign_in_failed": "Failed staff sign-in"
+            "sign_in_failed": "Failed staff sign-in",
+            "away_changed": "\"Do not assign to me until\" mark"
           },
           "server": {
             "added": "Server added",
@@ -2267,7 +2281,8 @@
             "deleted": "Webhook address deleted",
             "secret_rotated": "Webhook secret rotated",
             "test_sent": "Webhook test delivery",
-            "delivery_retried": "Webhook delivery retried"
+            "delivery_retried": "Webhook delivery retried",
+            "deliveries_retried": "Retry of failed webhook deliveries for the last day"
           },
           "macro": {
             "created": "Macro created",
@@ -2993,7 +3008,9 @@
           "name": "Rule",
           "event": "Event",
           "state": "State",
-          "actions": "Actions"
+          "actions": "Actions",
+          "week": "Last 7 days",
+          "move": "Order"
         },
         "states": {
           "enabled": "On",
@@ -3014,7 +3031,7 @@
         "open": "Open",
         "openOf": "Open rule \"{name}\"",
         "done": {
-          "created": "Rule created. It is off: check it with a dry run and turn it on in the list.",
+          "created": "Rule created. It is off for now: check it with a dry run, then press \"Turn on\" next to its state.",
           "saved": "Rule saved",
           "enabled": "Rule turned on",
           "disabled": "Rule turned off",
@@ -3028,7 +3045,8 @@
           "invalid_input": "Check the marked fields of the rule.",
           "not_found": "Rule not found. It may have been deleted already.",
           "builtin_rule": "A built-in rule cannot be deleted. You can turn it off.",
-          "not_builtin": "Only a built-in rule has a default to restore."
+          "not_builtin": "Only a built-in rule has a default to restore.",
+          "too_many": "The list already has 200 rules. Delete one you do not need or merge similar ones."
         },
         "reauth": "Sign in again",
         "loopNote": "Loop protection turned this rule off: within an hour it fired more than 10 times on one ticket in three organizations. Check the conditions and actions and turn the rule on again.",
@@ -3192,7 +3210,8 @@
           "matches": "Matched tickets",
           "safe": "A dry run changes nothing.",
           "failed": "{name}: will not be done ({reason})",
-          "more": "Showing the first {shown} of {count}."
+          "more": "Showing the first {shown} of {count}.",
+          "open": "Open {ref} in a new tab"
         },
         "details": {
           "error": "error while running",
@@ -3219,7 +3238,8 @@
           "refused": "action refused",
           "event_mismatch": "the event has no deadline",
           "not_low_rating": "no rating or it is above 2",
-          "ai_disabled": "the organization opted out of AI processing"
+          "ai_disabled": "the organization opted out of AI processing",
+          "user_absent": "the staff member set \"Do not assign to me until\""
         },
         "runs": {
           "title": "Run log",
@@ -3254,7 +3274,9 @@
         "webhookDisabled": "{name} (off)",
         "restore": {
           "open": "Restore default",
-          "hint": "The name, conditions and actions return to what the portal ships. On or off and the order stay as they are."
+          "hint": "The name, conditions and actions return to what the portal ships. On or off and the order stay as they are.",
+          "title": "Restore the original version of the rule \"{name}\"?",
+          "confirm": "Restore"
         },
         "flags": {
           "signature": {
@@ -3292,7 +3314,29 @@
               "text": "A ticket is highlighted in the queue when less than {percent}% of its working time is left before the response or resolution deadline."
             }
           }
-        }
+        },
+        "week": {
+          "runs": "{runs, plural, one {# run} other {# runs}}",
+          "failed": "with refusals: {failed}",
+          "last": "last {time}",
+          "none": "No runs"
+        },
+        "summary": {
+          "if": "If {conditions}, then {actions}",
+          "always": "Always: {actions}"
+        },
+        "brokenRefs": "Has broken links",
+        "brokenRefsNote": "A link to a deleted tag, template, webhook address or staff member. That action will not run: open the rule and pick a new value.",
+        "sectionCount": "{count, plural, one {# rule} other {# rules}}",
+        "extraOf": "Main event: {event}. The rule also runs here; its order is set in the main section.",
+        "builtinNote": "Ships with the portal. It cannot be deleted: you can change it, turn it off or restore the original version.",
+        "builtinNames": {
+          "p1_oncall": "P1: alert on-call staff",
+          "sla_breach_lead": "Deadline missed: notify line leads",
+          "csat_low_manager": "Rating 1-2: notify the manager"
+        },
+        "moveDownShort": "Down",
+        "moveUpShort": "Up"
       },
       "webhooks": {
         "title": "Webhooks",
@@ -3359,7 +3403,8 @@
           "text": "The secret and the delivery log are deleted with the address. Rules that called this webhook will record the action as not done.",
           "confirm": "Delete",
           "cancel": "Cancel",
-          "close": "Close"
+          "close": "Close",
+          "rules": "Rules call this endpoint: {rules}. Their \"Call webhook\" action will not run until you pick another endpoint."
         },
         "deliveries": {
           "title": "Delivery log",
@@ -3394,13 +3439,25 @@
             "unknown": "no reason given"
           },
           "retry": "Retry",
-          "retryLabel": "Retry delivery from {time}"
+          "retryLabel": "Retry delivery from {time}",
+          "filterLabel": "Show deliveries",
+          "filters": {
+            "all": "All",
+            "queued": "Waiting",
+            "failed": "Not delivered",
+            "sent": "Delivered"
+          },
+          "emptyFiltered": "No such deliveries.",
+          "retryFailed": "Retry failed in the last day",
+          "retryFailedHint": "Each failed delivery of the last 24 hours gets one more attempt with the same request."
         },
         "done": {
           "saved": "Address saved",
           "deleted": "Address deleted",
           "tested": "The test request is queued. The result will appear in the delivery log.",
-          "retried": "The delivery is queued again. The result will appear in the delivery log."
+          "retried": "The delivery is queued again. The result will appear in the delivery log.",
+          "retriedMany": "Failed deliveries of the last day are queued for retry. The result will appear in the log.",
+          "retriedNone": "No failed deliveries in the last day: nothing to retry."
         },
         "errors": {
           "forbidden": "Webhooks are set up by the portal administrator.",
@@ -3411,7 +3468,11 @@
           "endpoint_disabled": "The address is off. Turn it on to send a test request.",
           "too_many": "The list already has 50 addresses. Delete one you do not need.",
           "not_retryable": "Only an undelivered request can be retried. Refresh the page."
-        }
+        },
+        "failing": "Not responding",
+        "failingNote": "The last finished delivery failed. Check the receiver and retry failed deliveries on the endpoint page.",
+        "lastSent": "Last delivery: {time}",
+        "neverSent": "No deliveries yet"
       },
       "macros": {
         "title": "Macros",
@@ -4320,6 +4381,11 @@
           "invalid_input": "Verifix ID: digits only.",
           "hrm_taken": "This staff member or Verifix ID is already linked."
         }
+      },
+      "editorDraft": {
+        "text": "You have an unsaved edit from {time}.",
+        "restore": "Restore",
+        "discard": "Discard"
       }
     },
     "queues": {
@@ -5006,7 +5072,13 @@
           "other": "The macro was not performed. Try again later."
         },
         "resultNone": "Macro \"{name}\": no action was performed",
-        "failed": "The menu did not load. Check the connection and press again."
+        "failed": "The menu did not load. Check the connection and press again.",
+        "confirmClose": "The macro \"{name}\" will close the ticket. Run it?",
+        "confirmQueue": "The macro \"{name}\" will move the ticket to another line. Run it?",
+        "confirmRun": "Run",
+        "confirmCancel": "Cancel",
+        "filter": "Find a macro",
+        "filterEmpty": "No macro found"
       },
       "devTask": {
         "title": "Development task",
@@ -5041,7 +5113,10 @@
         "existingRef": "Existing task number",
         "existingRefHint": "Optional. Leave empty to create a new task.",
         "submitApi": "Create the task and hand over",
-        "synced": "The task status comes from the task manager."
+        "synced": "The task status comes from the task manager.",
+        "versionPlaceholder": "5.12.3",
+        "editStatus": "Change status",
+        "allTasks": "All development tasks"
       },
       "solution": {
         "title": "Solution",
@@ -8979,6 +9054,17 @@
         "title": "Keyboard hints",
         "label": "Show keyboard hints",
         "hint": "Small grey hints next to buttons, such as Ctrl+Enter by the reply. Press ? for the full list of keys."
+      },
+      "away": {
+        "title": "Do not assign to me until",
+        "hint": "Set the last day of your leave or absence. Up to and including that day, rules do not assign tickets to you and round robin skips you. Colleagues can still assign you by hand.",
+        "field": "Last day",
+        "save": "Save",
+        "clear": "Remove the mark",
+        "current": "Now: not assigned until {date} inclusive.",
+        "saved": "The mark is saved.",
+        "cleared": "The mark is removed: rules assign tickets to you again.",
+        "invalid": "This date does not fit: from today and no more than a year ahead."
       }
     },
     "chats": {
@@ -9273,6 +9359,49 @@
         "feedAll": "Search all tickets of this organization in the queue",
         "callUnconfirmed": "identity not confirmed by number",
         "callTitle": "Call: {direction, select, in {incoming} out {outgoing} other {}}, <num>{number}</num>"
+      }
+    },
+    "devTasks": {
+      "title": "Development tasks",
+      "intro": "All tasks linked to tickets, ideas and known problems. Open ones on top. Close a task with a version: assignees of linked tickets get a reminder to tell the client.",
+      "columns": {
+        "task": "Task",
+        "status": "Status",
+        "links": "Linked",
+        "modified": "Changed",
+        "change": "Task status"
+      },
+      "links": {
+        "tickets": "tickets: {count}",
+        "ideas": "ideas: {count}",
+        "problems": "problems: {count}",
+        "none": "nothing"
+      },
+      "filters": {
+        "label": "Filter tasks",
+        "state": "Show",
+        "all": "All",
+        "open": "Open",
+        "closed": "Closed",
+        "query": "Task number",
+        "apply": "Show"
+      },
+      "change": "Change status",
+      "changeOf": "Change status of task {ref}",
+      "save": "Save",
+      "synced": "From the task tracker",
+      "next": "Next 50 tasks",
+      "first": "Back to the start",
+      "empty": "No development tasks",
+      "emptyText": "A task appears when the second line sends a ticket to development.",
+      "done": {
+        "status": "Task status saved"
+      },
+      "errors": {
+        "forbidden": "Task status is changed by the second line, Customer Care and the administrator.",
+        "not_found": "Task not found. Refresh the page.",
+        "not_manual": "This task status comes from the task tracker.",
+        "invalid_input": "Check the status and version: version up to 60 characters."
       }
     }
   },

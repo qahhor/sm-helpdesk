@@ -246,3 +246,50 @@ test('правило отвечает клиенту по шаблону: отв
   await expect(main(page).locator('[data-event="rule"]')).toContainText(`Правило «${name}»: отправлен автоматический ответ`);
   await dbRows(`delete from hdr_reply_templates where shortcut = $1`, [`e2e-${stamp}`]);
 });
+
+test('HDW1 Б: вход устарел при сохранении, после входа редактор возвращает правку; правило включается на своей странице', async ({ page }) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  const word = `черновик${stamp}`;
+  const name = `E2E Черновик ${stamp}`;
+  await signInStaff(page, staffAccount('admin'));
+  await startRule(page, name, word);
+  await page.getByRole('button', { name: 'Действие', exact: true }).click();
+  await page.getByLabel('Действие 1: Что сделать').selectOption({ label: 'Сменить очередь' });
+  await page.getByLabel('Действие 1: Очередь').selectOption({ label: 'Customer Care' });
+
+  // Вход сделан 20 минут назад: сохранение отказывает и предлагает войти снова, правило не создано.
+  const cookie = (await page.context().cookies()).find((c) => c.name.endsWith('hub.session_token'));
+  const token = decodeURIComponent(cookie!.value).split('.')[0];
+  await dbRows(`update auth.session set "freshAuthAt" = now() - interval '20 minutes' where token = $1`, [token]);
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(main(page).getByRole('alert').first()).toContainText('нужен вход не старше 15 минут');
+  await expect(main(page).getByRole('link', { name: 'Войти снова' })).toBeVisible();
+  expect(await dbRows(`select 1 from hdw_rules where name = $1`, [name])).toEqual([]);
+
+  // Вход снова (здесь отметкой в базе) и возврат на редактор: правка предложена, "Вернуть" ставит её на место.
+  await dbRows(`update auth.session set "freshAuthAt" = now() where token = $1`, [token]);
+  await page.goto('/ru/agent/settings/rules/new');
+  const notice = main(page).locator('[data-editor-draft]');
+  await expect(notice).toContainText('Есть несохранённая правка от');
+  await expect(page.getByLabel('Название правила')).toHaveValue('');
+  await notice.getByRole('button', { name: 'Вернуть' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByLabel('Название правила')).toHaveValue(name);
+  await expect(page.getByLabel('Условие 1: Слова через запятую')).toHaveValue(word);
+  await expect(page.getByLabel('Действие 1: Очередь')).toHaveValue('care');
+
+  // Сохранение: правило выключено, подсказка ведёт к кнопке рядом с состоянием; черновик больше не предлагается.
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page).toHaveURL(/\/agent\/settings\/rules\/[0-9a-f-]{36}\?done=created/);
+  await expect(main(page).getByRole('status').first()).toContainText('нажмите «Включить» рядом с состоянием');
+  await expect(main(page).locator('[data-editor-draft]')).toHaveCount(0);
+  await page.locator('[data-rule-toggle]').click();
+  await expect(page).toHaveURL(/\/agent\/settings\/rules\/[0-9a-f-]{36}\?done=enabled/);
+  await expect(main(page).getByRole('status').first()).toContainText('Правило включено');
+  await expect(page.locator('[data-rule-toggle]')).toHaveText('Выключить');
+  expect(await dbRows(`select is_enabled from hdw_rules where name = $1`, [name])).toEqual([{ is_enabled: true }]);
+  await page.goto('/ru/agent/settings/rules/new');
+  await expect(page.getByLabel('Название правила')).toHaveValue('');
+  await expect(main(page).locator('[data-editor-draft]')).toHaveCount(0);
+});

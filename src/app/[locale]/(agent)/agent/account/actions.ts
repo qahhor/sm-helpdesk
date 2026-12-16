@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { savePrefs } from '@/modules/hdn/api/notifications';
 import { unlinkStaffTelegram } from '@/modules/hdu/api/forward';
+import { setStaffAway } from '@/modules/hdu/api/staff-away';
 import { changeStaffPassword, isHduError, nextRequest, requireStaffActor, revokeMySessionOfRequest, revokeOtherSessionsOfRequest, signOut } from '@/modules/hdu/api';
 
 /** Завершение сессии сотрудника на другом устройстве. Пишется в журнал аудита. Текущая: это выход. */
@@ -73,4 +74,18 @@ export async function unlinkStaffTelegramAction(): Promise<void> {
   const locale = (await getLocale()) as 'ru' | 'uz' | 'en';
   await unlinkStaffTelegram(staff, locale);
   redirect(`/${locale}/agent/account?telegram=unlinked`);
+}
+
+/** "Не назначать мне до" (HDW1, Ж; решение 0580): своя отметка. Пустая дата снимает её. Журнал пишет модуль. */
+export async function setMyAwayAction(formData: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const locale = await getLocale();
+  const until = String(formData.get('until') ?? '');
+  try {
+    await setStaffAway(staff, { until: until === '' ? null : until });
+  } catch (error) {
+    if (!isHduError(error)) throw error;
+    redirect(`/${locale}/agent/account?away=invalid#away`);
+  }
+  redirect(`/${locale}/agent/account?away=${until === '' ? 'cleared' : 'saved'}#away`);
 }

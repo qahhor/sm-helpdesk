@@ -1,11 +1,12 @@
 import 'server-only';
 import { searchable } from '@/modules/hdc/pref';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { containsText } from '@/db/contains';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { authUser } from '../auth-schema';
-import { organizations, servers, staff } from '../schema';
+import { organizations, servers, staff, staffAway } from '../schema';
+import { TIME_ZONE } from '@/i18n/locales';
 import { isSyntheticEmail } from '../util';
 import { directoryOrgIds, directoryPersonIds } from './directory-search';
 
@@ -70,7 +71,13 @@ export async function orgSummariesTx(actor: StaffActor, orgIds: string[]): Promi
 }
 
 export type AssignableStaff = { userId: string; name: string; role: 'agent_l1' | 'agent_l2' | 'care' | 'admin' | 'sales' };
-export type StaffMember = { userId: string; name: string; role: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' | 'sales' };
+export type StaffMember = {
+  userId: string;
+  name: string;
+  role: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' | 'sales';
+  /** "Не назначать мне до" (HDW1, Ж): последний день отсутствия, если он ещё не прошёл; иначе null. */
+  awayUntil: string | null;
+};
 
 /**
  * Действующие сотрудники с именами. Таблицу сотрудников читает только hub_auth, поэтому список берёт система,
@@ -81,9 +88,16 @@ export async function staffDirectoryTx(opts: { writersOnly: boolean }): Promise<
   const roles: StaffMember['role'][] = opts.writersOnly ? ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] : ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'sales'];
   const rows = await withIdentity({ type: 'system', job: 'identity.staff-directory' }, (tx) =>
     tx
-      .select({ userId: staff.userId, name: authUser.name, role: staff.role })
+      .select({
+        userId: staff.userId,
+        name: authUser.name,
+        role: staff.role,
+        // Отметка действует по свой последний день включительно, день по поясу портала.
+        awayUntil: sql<string | null>`case when ${staffAway.awayUntil} >= (now() at time zone ${TIME_ZONE})::date then ${staffAway.awayUntil}::text end`,
+      })
       .from(staff)
       .innerJoin(authUser, eq(authUser.id, staff.userId))
+      .leftJoin(staffAway, eq(staffAway.userId, staff.userId))
       .where(and(eq(staff.state, 'active'), inArray(staff.role, roles)))
       .orderBy(asc(authUser.name)),
   );

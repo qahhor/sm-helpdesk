@@ -72,6 +72,8 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       // Кандидаты в решения (веха M5c, решение 29): право на очередь по уровню во "Внутреннем" (волна W15, решение 0224).
       { key: 'candidates', href: '/agent/candidates', availableFrom: 'M5c', kbCandidates: true, column: 'articles' },
       { key: 'problems', href: '/agent/problems', availableFrom: 'M5c', column: 'product' },
+      // Задачи разработки (HDW1, часть Е; решение 0580): читают все сотрудники, статус меняют роли FR-DEV.
+      { key: 'devTasks', href: '/agent/dev-tasks', availableFrom: 'M8', column: 'product' },
       // Знания из кода (веха M8c, FR-CODE-11): agent_l2, care, admin. Первая линия видит только блок в обращении.
       { key: 'codeKnowledge', href: '/agent/code-knowledge', availableFrom: 'M8c', roles: ['agent_l2', 'care', 'admin'], column: 'product' },
       // Релизы (веха K6): ведут product и admin; по ТЗ 8.11 это группа "Знания", а не "Клиенты".

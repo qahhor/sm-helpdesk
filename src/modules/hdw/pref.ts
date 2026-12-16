@@ -52,6 +52,11 @@ export const MAX_CONDITIONS = 20;
 export const MAX_ACTIONS = 10;
 /** Условие "часов с последнего сообщения" и срок события "нет активности": до года. */
 export const MAX_HOURS = 8760;
+/**
+ * Не больше стольких правил вместе с предустановленными (HDW1, Б6): каждое событие читает все включённые правила
+ * своего вида, и сотни правил на одно событие замедлили бы разбор всех событий, в том числе сообщение дежурным о P1.
+ */
+export const MAX_RULES = 200;
 export const MAX_SNOOZE_HOURS = 720;
 
 // --- Предустановленные правила (FR-AUTO-12; план M8, задача 10, решения 1 и 2) ---
@@ -95,6 +100,8 @@ export const WEBHOOK_BODY_BUDGET_BYTES = 7000;
 export const DELIVERIES_KEEP_DAYS = 30;
 /** Страница журнала доставок. */
 export const DELIVERIES_PAGE = 50;
+/** За сколько часов кнопка "Повторить неуспешные" берёт неуспешные доставки адреса (HDW1, У7). */
+export const RETRY_FAILED_HOURS = 24;
 export const WEBHOOK_NAME_MAX = 120;
 export const WEBHOOK_URL_MAX = 2000;
 /** Адресов в списке не больше этого: каждый подписанный адрес получает доставку на каждое событие. */
@@ -128,3 +135,7 @@ export const DEV_TASK_REF_MAX = 80;
 export const DEV_TASK_URL_MAX = 500;
 export const DEV_TASK_TITLE_MAX = 300;
 export const DEV_TASK_VERSION_MAX = 60;
+/** Строк на странице списка задач разработки (HDW1, часть Е). */
+export const DEV_TASKS_PAGE = 50;
+/** Самая длинная строка поиска по номеру задачи. */
+export const DEV_TASK_QUERY_MAX = 60;

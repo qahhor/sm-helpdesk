@@ -5,7 +5,7 @@ import { withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { assertCanWrite, lockAgentTicket } from '../core/agent-actions';
-import { assertUnchangedTx } from '../core/changes';
+import { assertUnchangedTx, latestEntryTx } from '../core/changes';
 import { numberInput, parseInput } from '../input';
 import type { Priority, Queue, TicketStatus } from '../pref';
 import { ticketEvents, tickets, ticketTags } from '../schema';
@@ -15,7 +15,8 @@ import { ticketEvents, tickets, ticketTags } from '../schema';
 // проверками прав и переходов. Здесь только состояние обращения перед действием и запись о запуске макроса.
 
 /** Состояние обращения, по которому макрос решает, что менять нечего, и берёт язык для текста шаблона. */
-export type MacroTicket = { ticketId: string; locale: string; status: TicketStatus; priority: Priority; queue: Queue; assigneeId: string | null; tagIds: string[] };
+/** version: та же версия обращения, что у страницы сотрудника (время последней записи), на момент чтения. */
+export type MacroTicket = { ticketId: string; locale: string; status: TicketStatus; priority: Priority; queue: Queue; assigneeId: string | null; tagIds: string[]; version: string };
 
 /**
  * Обращение по номеру глазами сотрудника, который ведёт обращения. Нет такого: null.
@@ -34,7 +35,7 @@ export async function macroTicket(ctx: StaffContext, number: unknown, opts: { se
     if (!row) return null;
     await assertUnchangedTx(tx, row.ticketId, opts.seen, ctx.actor.userId);
     const tags = await tx.select({ tagId: ticketTags.tagId }).from(ticketTags).where(eq(ticketTags.ticketId, row.ticketId));
-    return { ...row, queue: row.queue as Queue, tagIds: tags.map((tag) => tag.tagId) };
+    return { ...row, queue: row.queue as Queue, tagIds: tags.map((tag) => tag.tagId), version: await latestEntryTx(tx, row.ticketId) };
   });
 }
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { formatDateTime } from '@/i18n/format';
+import { formatDate, formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { getStaffSecondFactor, HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, ROLE_MATRIX, type RoleAccess, type StaffRow } from '@/modules/hdu/api';
@@ -17,7 +17,9 @@ import { TableFrame } from '@/ui/components/DataTable';
 import { wholeListFooter } from '@/ui/components/list-footer';
 import { cn } from '@/ui/cn';
 import { settingsNav } from '../sections';
-import { changeStaffRoleAction, resendInvitationAction, resetStaffAction, revokeInvitationAction, setMaxLiveChatsAction, setStaffSecondFactorAction, setStaffStateAction } from './actions';
+import { changeStaffRoleAction, resendInvitationAction, resetStaffAction, revokeInvitationAction, setMaxLiveChatsAction, setStaffAwayAction, setStaffSecondFactorAction, setStaffStateAction } from './actions';
+import { listStaffAway, staffAwayBounds } from '@/modules/hdu/api/staff-away';
+import { StaffAwayForm } from '@/ui/components/StaffAwayForm';
 import { listAvailability, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '@/modules/hdt/api/availability';
 import { InviteStaffForm } from './InviteStaffForm';
 import { STAFF_PAGE_ERRORS } from './errors';
@@ -37,7 +39,7 @@ function RecordCell({ label, children }: { label?: string; children: ReactNode }
     </td>
   );
 }
-const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats', 'invitationRevoked', 'invitationResent', 'secondFactorOn', 'secondFactorOff']);
+const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats', 'invitationRevoked', 'invitationResent', 'secondFactorOn', 'secondFactorOff', 'awaySaved', 'awayCleared']);
 /** Значение ячейки таблицы прав: текстом и цветом (решение 0318). */
 const ACCESS_TONE: Record<RoleAccess, 'green' | 'blue' | 'orange' | 'gray'> = { yes: 'green', read: 'blue', partial: 'orange', no: 'gray' };
 // Почта не подключена: свой итог, а не "письмо отправляется" плюс "письмо не ушло" (план HDU1, часть В).
@@ -56,7 +58,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('agent');
   const ts = await getTranslations('agent.settings.staff');
-  const [rows, invitations, availability, secondFactorRequired] = await Promise.all([listStaff(staff), listStaffInvitations(staff), listAvailability(staff), getStaffSecondFactor()]);
+  const [rows, invitations, availability, secondFactorRequired, away] = await Promise.all([listStaff(staff), listStaffInvitations(staff), listAvailability(staff), getStaffSecondFactor(), listStaffAway(staff)]);
+  /** День отметки "Не назначать до" текстом (HDW1, Ж): дата без времени, поэтому пояс UTC. */
+  const awayDay = (day: string) => formatDate(new Date(`${day}T00:00:00Z`), locale, 'UTC');
 
   const error = firstParam(query.error);
   const done = firstParam(query.done);
@@ -267,6 +271,26 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   </SubmitButton>
                 </form>
               )}
+              {/* "Не назначать до" (HDW1, Ж; решение 0580): тем, кому правила назначают обращения. */}
+              {selected.role !== 'product' && (
+                <div className="border-t border-border pt-4">
+                  <StaffAwayForm
+                    action={setStaffAwayAction}
+                    userId={selected.userId}
+                    until={away.get(selected.userId) ?? null}
+                    bounds={staffAwayBounds()}
+                    id="field-staff-away-admin"
+                    labels={{
+                      title: ts('away.title'),
+                      hint: ts('away.hint'),
+                      field: ts('away.field'),
+                      save: ts('away.save'),
+                      clear: ts('away.clear'),
+                      current: away.has(selected.userId) ? ts('away.current', { date: awayDay(away.get(selected.userId) as string) }) : null,
+                    }}
+                  />
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 {selected.state === 'active' ? (
                   openWith(selected, { confirm: 'block' }, ts('block'))
@@ -396,6 +420,11 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   <RecordCell label={ts('columns.secondFactor')}>{ts(`secondFactor.${row.hasSecondFactor ? 'on' : 'off'}`)}</RecordCell>
                   <RecordCell label={ts('columns.state')}>
                     <StatusLabel tone={row.state === 'active' ? 'green' : 'gray'}>{ts(`states.${row.state}`)}</StatusLabel>
+                    {away.has(row.userId) && (
+                      <span data-staff-away-label="" className="block text-xs text-secondary-foreground">
+                        {ts('away.label', { date: awayDay(away.get(row.userId) as string) })}
+                      </span>
+                    )}
                   </RecordCell>
                   <RecordCell>
                     {!row.isSelf && <div className="flex laptop:justify-end">{openWith(row, {}, ts('manage'))}</div>}

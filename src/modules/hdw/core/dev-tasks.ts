@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import { containsText } from '@/db/contains';
 import type { StaffActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { problemDevTaskChangedTx } from '@/modules/hdp/api/dev-task';
@@ -227,4 +228,46 @@ export async function applyDevTaskStatusTx(tx: Tx, task: DevTask, change: Status
   const ideaIds = links.flatMap((link) => (link.ideaId ? [link.ideaId] : []));
   const ideasNotified = ideaIds.length > 0 ? await ideaDevTaskClosedTx(tx, ideaIds, closedTask) : 0;
   return { changed, reminded: reminded + ideasNotified + problemsNotified };
+}
+
+// --- Список задач (HDW1, часть Е; решение 0580) ---
+
+export type DevTaskListItem = Omit<DevTask, 'closedNotifiedOn'> & {
+  modifiedOn: Date;
+  /** Привязанных обращений, идей и известных проблем. */
+  tickets: number;
+  ideas: number;
+  problems: number;
+};
+export type DevTaskFilter = { state: 'all' | 'open' | 'closed'; query: string | null; cursor: string | null };
+
+/**
+ * Страница списка задач: открытые сверху, затем недавно изменённые, при равенстве по идентификатору. Все три ключа
+ * идут по убыванию, поэтому курсор (идентификатор последней строки) сравнивается одной строкой значений и не теряет
+ * задачи с одинаковым временем. Поиск по части номера задачи без учёта регистра, знаки шаблона ищутся как есть.
+ * Работает в транзакции сотрудника: читать задачи и привязки может любой сотрудник (политики *_internal_select).
+ */
+export async function listDevTasksTx(tx: Tx, filter: DevTaskFilter, limit: number): Promise<{ items: DevTaskListItem[]; nextCursor: string | null }> {
+  const open = sql`(${devTasks.status} not in (${sql.join(DEV_TASK_CLOSED.map((status) => sql`${status}`), sql`, `)}))`;
+  const count = (linked: ReturnType<typeof sql>) => sql<number>`(select count(*)::int from hdw_dev_task_links l where l.dev_task_id = hdw_dev_tasks.dev_task_id and ${linked} is not null)`;
+  // Внешняя колонка названа с таблицей: drizzle пишет колонку одной таблицы без имени, и в подзапросе она сравнивалась бы сама с собой.
+  const rows = await tx
+    .select({ ...columns, modifiedOn: devTasks.modifiedOn, tickets: count(sql`l.ticket_id`), ideas: count(sql`l.idea_id`), problems: count(sql`l.known_problem_id`) })
+    .from(devTasks)
+    .where(
+      and(
+        filter.state === 'open' ? sql`${open}` : filter.state === 'closed' ? sql`not ${open}` : undefined,
+        filter.query ? containsText(devTasks.externalId, filter.query) : undefined,
+        filter.cursor
+          ? sql`(${open}, ${devTasks.modifiedOn}, ${devTasks.devTaskId}) < (select (c.status not in (${sql.join(DEV_TASK_CLOSED.map((status) => sql`${status}`), sql`, `)})), c.modified_on, c.dev_task_id from hdw_dev_tasks c where c.dev_task_id = ${filter.cursor})`
+          : undefined,
+      ),
+    )
+    .orderBy(sql`${open} desc`, sql`${devTasks.modifiedOn} desc`, sql`${devTasks.devTaskId} desc`)
+    .limit(limit + 1);
+  const page = rows.slice(0, limit).map(({ closedNotifiedOn: _closedNotifiedOn, ...row }) => {
+    void _closedNotifiedOn;
+    return row;
+  });
+  return { items: page, nextCursor: rows.length > limit ? (page.at(-1)?.devTaskId ?? null) : null };
 }

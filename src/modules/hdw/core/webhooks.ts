@@ -1,21 +1,32 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { ticketNumbersTx } from '@/modules/hdt/api/automation';
 import { getSecretBox } from '@/security/secret-box';
 import { HdwError } from '../error';
-import { DELIVERIES_PAGE, type DeliveryKind, type DeliveryStatus, MAX_WEBHOOKS, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_SECRET_BYTES, type WebhookEvent } from '../pref';
-import { type WebhookBody, webhookDeliveries, webhookEndpoints, webhookSecrets } from '../schema';
+import { DELIVERIES_PAGE, type DeliveryKind, type DeliveryStatus, MAX_WEBHOOKS, RETRY_FAILED_HOURS, WEBHOOK_MAX_ATTEMPTS, WEBHOOK_SECRET_BYTES, type WebhookEvent } from '../pref';
+import { rules, type WebhookBody, webhookDeliveries, webhookEndpoints, webhookSecrets } from '../schema';
 
 // Модуль hdw, слой core: список адресов исходящих вебхуков (FR-AUTO-10, FR-ADM-11; план M8, задача 5, решение 9).
 // Адреса читает и ведёт администратор: права держат политики RLS, код проверяет роль раньше, чтобы ответить кодом.
 // Секрет подписи создаёт портал, показывает один раз и хранит зашифрованным: прочитать его может только система.
 // Адрес уже проверен слоем api (https, внешний узел). Каждое изменение пишет запись журнала в той же транзакции.
 
-export type WebhookEndpoint = { endpointId: string; name: string; url: string; events: WebhookEvent[]; isEnabled: boolean; modifiedOn: Date };
+export type WebhookEndpoint = {
+  endpointId: string;
+  name: string;
+  url: string;
+  events: WebhookEvent[];
+  isEnabled: boolean;
+  modifiedOn: Date;
+  /** Когда приёмник последний раз принял доставку. Не принимал ни разу: null (HDW1, Б3). */
+  lastSentOn: Date | null;
+  /** Не отвечает: последняя завершённая доставка окончательно неуспешна. Выключение адреса сбоем не считается. */
+  failing: boolean;
+};
 export type WebhookInput = { name: string; url: string; events: WebhookEvent[]; isEnabled: boolean };
 
 const columns = {
@@ -25,6 +36,22 @@ const columns = {
   events: webhookEndpoints.events,
   isEnabled: webhookEndpoints.isEnabled,
   modifiedOn: webhookEndpoints.modifiedOn,
+};
+/**
+ * Последняя завершённая доставка адреса: sent или failed, кроме отмены выключением (endpoint_disabled). Отбор по
+ * индексу адреса hdw_webhook_deliveries_i1; порядок по времени итога, а не постановки: повтор старой доставки
+ * заканчивается позже новых.
+ */
+export const lastFinishedSql = (endpointId: unknown, except?: string) =>
+  sql`(select d.status from hdw_webhook_deliveries d
+        where d.endpoint_id = ${endpointId} and d.status <> 'queued' and d.last_error is distinct from 'endpoint_disabled'
+        ${except ? sql`and d.delivery_id <> ${except}` : sql``}
+        order by d.modified_on desc, d.delivery_id desc limit 1)`;
+const state = {
+  lastSentOn: sql<Date | null>`(select max(d.modified_on) from hdw_webhook_deliveries d where d.endpoint_id = hdw_webhook_endpoints.endpoint_id and d.status = 'sent')`.mapWith(webhookDeliveries.modifiedOn),
+  // Внешняя колонка названа с таблицей: drizzle пишет колонку одной таблицы без имени, и в подзапросе она
+  // сравнивалась бы сама с собой.
+  failing: sql<boolean>`coalesce(${lastFinishedSql(sql`hdw_webhook_endpoints.endpoint_id`)} = 'failed', false)`,
 };
 const toEndpoint = (row: Omit<WebhookEndpoint, 'events'> & { events: string[] }): WebhookEndpoint => ({ ...row, events: row.events as WebhookEvent[] });
 
@@ -47,13 +74,13 @@ function requireAdmin(actor: StaffActor): void {
 
 export async function listWebhooksTx(actor: StaffActor): Promise<WebhookEndpoint[]> {
   requireAdmin(actor);
-  const rows = await withActor(actor, (tx) => tx.select(columns).from(webhookEndpoints).orderBy(asc(sql`lower(${webhookEndpoints.name})`), asc(webhookEndpoints.endpointId)));
+  const rows = await withActor(actor, (tx) => tx.select({ ...columns, ...state }).from(webhookEndpoints).orderBy(asc(sql`lower(${webhookEndpoints.name})`), asc(webhookEndpoints.endpointId)));
   return rows.map(toEndpoint);
 }
 
 export async function readWebhookTx(actor: StaffActor, endpointId: string): Promise<WebhookEndpoint | null> {
   requireAdmin(actor);
-  const [row] = await withActor(actor, (tx) => tx.select(columns).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1));
+  const [row] = await withActor(actor, (tx) => tx.select({ ...columns, ...state }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1));
   return row ? toEndpoint(row) : null;
 }
 
@@ -99,7 +126,12 @@ export async function updateWebhookTx(actor: StaffActor, input: WebhookInput & {
       action: 'webhook.updated',
       objectType: 'webhook',
       objectId: endpointId,
-      diff: { name: values.name, host: hostOf(values.url), events: values.events, isEnabled: values.isEnabled, urlChanged: before.url !== values.url },
+      // Было и стало (HDW1, К3): хост без пути и параметров адреса, в них может быть ключ получателя.
+      diff: {
+        from: { name: before.name, host: hostOf(before.url), events: before.events, isEnabled: before.isEnabled },
+        to: { name: values.name, host: hostOf(values.url), events: values.events, isEnabled: values.isEnabled },
+        urlChanged: before.url !== values.url,
+      },
     });
   });
   if (!values.isEnabled) await cancelQueuedTx(endpointId);
@@ -191,6 +223,48 @@ export async function retryDeliveryTx(actor: StaffActor, endpointId: string, del
   });
 }
 
+/**
+ * Повторить неуспешные доставки адреса за сутки (HDW1, У7): каждая встаёт в очередь на одну попытку сейчас, как
+ * при повторе одной доставки (решение 0528). Только failed этого адреса, которые стали failed за последние 24 часа;
+ * отмена выключением (endpoint_disabled) не повторяется. Одна запись журнала на пачку; нечего повторять: ноль без
+ * записи. Пишет система после проверки администратора.
+ */
+export async function retryFailedTx(actor: StaffActor, endpointId: string, now: Date): Promise<{ queued: number }> {
+  requireAdmin(actor);
+  return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
+    const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
+    if (!endpoint) throw new HdwError('not_found');
+    if (!endpoint.isEnabled) throw new HdwError('endpoint_disabled');
+    const retried = await tx
+      .update(webhookDeliveries)
+      .set({ status: 'queued', attempts: WEBHOOK_MAX_ATTEMPTS - 1, nextAttemptOn: now })
+      .where(
+        and(
+          eq(webhookDeliveries.endpointId, endpointId),
+          eq(webhookDeliveries.status, 'failed'),
+          sql`${webhookDeliveries.lastError} is distinct from 'endpoint_disabled'`,
+          gt(webhookDeliveries.modifiedOn, new Date(now.getTime() - RETRY_FAILED_HOURS * 3_600_000)),
+        ),
+      )
+      .returning({ deliveryId: webhookDeliveries.deliveryId });
+    if (retried.length > 0) await writeAudit(tx, { action: 'webhook.deliveries_retried', objectType: 'webhook', objectId: endpointId, diff: { name: endpoint.name, count: retried.length, by: actor.userId } });
+    return { queued: retried.length };
+  });
+}
+
+/** Названия правил, которые вызывают адрес: текст подтверждения удаления называет их (HDW1, Б4). */
+export async function webhookRuleNamesTx(actor: StaffActor, endpointId: string): Promise<string[]> {
+  requireAdmin(actor);
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ name: rules.name })
+      .from(rules)
+      .where(sql`${rules.actions} @> ${JSON.stringify([{ action: 'webhook', endpointId }])}::jsonb`)
+      .orderBy(asc(rules.event), asc(rules.orderNo)),
+  );
+  return rows.map((row) => row.name);
+}
+
 export type DeliveryRecord = {
   deliveryId: string;
   kind: DeliveryKind;
@@ -206,7 +280,7 @@ export type DeliveryRecord = {
 };
 
 /** Страница журнала доставок адреса, новые сверху. cursor: идентификатор последней показанной строки. Нет адреса: not_found. */
-export async function listDeliveriesTx(actor: StaffActor, endpointId: string, cursor: string | null): Promise<{ items: DeliveryRecord[]; nextCursor: string | null }> {
+export async function listDeliveriesTx(actor: StaffActor, endpointId: string, cursor: string | null, status: DeliveryStatus | null = null): Promise<{ items: DeliveryRecord[]; nextCursor: string | null }> {
   requireAdmin(actor);
   return withActor(actor, async (tx) => {
     const [endpoint] = await tx.select({ endpointId: webhookEndpoints.endpointId }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
@@ -225,7 +299,7 @@ export async function listDeliveriesTx(actor: StaffActor, endpointId: string, cu
         nextAttemptOn: webhookDeliveries.nextAttemptOn,
       })
       .from(webhookDeliveries)
-      .where(and(eq(webhookDeliveries.endpointId, endpointId), cursor ? lt(webhookDeliveries.deliveryId, cursor) : undefined))
+      .where(and(eq(webhookDeliveries.endpointId, endpointId), status ? eq(webhookDeliveries.status, status) : undefined, cursor ? lt(webhookDeliveries.deliveryId, cursor) : undefined))
       .orderBy(desc(webhookDeliveries.deliveryId))
       .limit(DELIVERIES_PAGE + 1);
     const page = rows.slice(0, DELIVERIES_PAGE);

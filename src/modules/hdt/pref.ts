@@ -321,6 +321,18 @@ export const PICKUP_SETTING = 'lines.pickup_minutes';
 /** Из каких статусов первая линия передаёт обращение на вторую. */
 export const TRANSFERABLE_STATUSES: readonly TicketStatus[] = ['new', 'in_progress', 'waiting_customer'];
 
+/**
+ * Можно ли правилу сменить очередь обращения (FR-AUTO-04; HDW1, находка К2): null, если можно, иначе код отказа.
+ * Решённое и закрытое не двигается; с первой линии уходит только из статусов передачи; из разработки на первую линию
+ * не возвращается. Одна проверка для применения правила (ruleSetQueueTx) и пробного прогона (describeAction).
+ */
+export function queueChangeRefusal(status: TicketStatus, from: Queue, to: Queue): 'transition_refused' | null {
+  if (SETTLED_STATUSES.includes(status)) return 'transition_refused';
+  if (from === 'l1' && !TRANSFERABLE_STATUSES.includes(status)) return 'transition_refused';
+  if (to === 'l1' && status === 'in_development') return 'transition_refused';
+  return null;
+}
+
 /** Итоги, которые сотрудник выбирает сам при "Решено". */
 export const STAFF_RESOLUTION_TYPES = ['solved', 'workaround', 'not_reproducible', 'duplicate', 'by_design', 'fixed_in_version'] as const;
 /** Все итоги: withdrawn ("Вопрос снят клиентом") ставит только закрытие по просьбе клиента (решение 0317). */

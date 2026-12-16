@@ -91,7 +91,7 @@ test('предустановленное правило: событие закр
   await expect(page.getByLabel('Действие 1: Что сделать').locator('option:checked')).toHaveText('Сообщить дежурным о P1 (один раз, пока нет первого ответа)');
   // Удаления нет, есть "Вернуть исходное".
   await expect(page.getByRole('button', { name: 'Удалить правило' })).toHaveCount(0);
-  await expect(main(page)).toContainText('Предустановленное правило нельзя удалить. Его можно выключить.');
+  await expect(main(page)).toContainText('Поставляется с порталом. Удалить нельзя: можно изменить, выключить или вернуть исходный вид.');
   expect(await seriousAxe(page)).toEqual([]);
 
   // Администратор добавляет условие "категория клиента A" и сохраняет.
@@ -107,8 +107,15 @@ test('предустановленное правило: событие закр
   // Правка не выключила правило.
   expect(saved[0]?.is_enabled).toBe(true);
 
-  // "Вернуть исходное": условие исчезло, правило как в поставке, запись в журнале аудита.
+  // "Вернуть исходное" спрашивает подтверждение (HDW1, Б7): отмена ничего не меняет.
   await page.getByRole('button', { name: 'Вернуть исходное' }).click();
+  const restore = page.getByRole('dialog', { name: `Вернуть исходный вид правила «${P1_NAME}»?` });
+  await restore.getByRole('button', { name: 'Отмена' }).click();
+  await expect(restore).toHaveCount(0);
+  await expect(main(page).locator('[data-condition]')).toHaveCount(2);
+  // После подтверждения условие исчезло, правило как в поставке, запись в журнале аудита.
+  await page.getByRole('button', { name: 'Вернуть исходное' }).click();
+  await restore.getByRole('button', { name: 'Вернуть', exact: true }).click();
   await expect(page).toHaveURL(/done=restored/);
   await expect(main(page).getByRole('status').first()).toContainText('Правилу возвращён исходный вид.');
   await expect(main(page).locator('[data-condition]')).toHaveCount(1);

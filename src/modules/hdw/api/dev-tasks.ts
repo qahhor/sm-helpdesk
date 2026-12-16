@@ -1,20 +1,18 @@
 import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { getEnv } from '@/env';
 import { logEvent } from '@/lib/log';
 import { type StaffContext, wakeAutomation, writeAudit } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import type { Tx } from '@/db/client';
 import { findProblemForDevTaskTx, problemForDevTaskTx } from '@/modules/hdp/api/dev-task';
 import { devHandOverSourceTx, devHandOverTx, devLockTicketTx, devTaskHistoryTx, devTicketRefTx } from '@/modules/hdt/api/dev-tasks';
-import { DEVELOPMENT_ROLES } from '@/modules/hdt/pref';
-import { LOOPBACK_HOSTS } from '@/security/outbound';
 import { devTaskUrlOrNull } from '../dev-task-url';
-import { applyDevTaskStatusTx, type DevTask, devTaskByRefTx, devTaskOfProblemTx, devTaskOfTicketTx, type LinkInput, linkProblemTx, linkTicketTx, lockDevTaskTx, unlinkProblemTx, unlinkTicketTx } from '../core/dev-tasks';
+import { applyDevTaskStatusTx, type DevTask, type DevTaskListItem, devTaskByRefTx, devTaskOfProblemTx, devTaskOfTicketTx, type LinkInput, linkProblemTx, linkTicketTx, listDevTasksTx, lockDevTaskTx, unlinkProblemTx, unlinkTicketTx } from '../core/dev-tasks';
 import { devTrackerMode, getDevTracker } from '../dev-tracker';
 import { HdwError } from '../error';
-import { DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_VERSION_MAX } from '../pref';
+import { externalId, localPortal, parse, requireDeveloper, staffPageUrl } from './guards';
+import { DEV_TASK_QUERY_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_VERSION_MAX, DEV_TASKS_PAGE } from '../pref';
 import { withActorForTicket } from '@/modules/hdt/api/notice-identity';
 
 // Модуль hdw, слой api: передача обращения в разработку (ТЗ 7.9, FR-DEV-01, 02, 05, 06, сценарий S4; план M8,
@@ -37,31 +35,14 @@ import { withActorForTicket } from '@/modules/hdt/api/notice-identity';
 // на "внешний" (таск-менеджер бывает во внутренней сети), проверяется схема: https, а http только для localhost
 // и только когда сам портал работает на localhost, как у адресов вебхуков.
 
-export type { DevTask } from '../core/dev-tasks';
+export type { DevTask, DevTaskListItem } from '../core/dev-tasks';
 export { devTrackerMode } from '../dev-tracker';
-export { DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskStatus, type DevTrackerKind } from '../pref';
+export { DEV_TASK_CLOSED, DEV_TASK_QUERY_MAX, DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASKS_PAGE, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskStatus, type DevTrackerKind } from '../pref';
 
 /** Коды отказов передачи в разработку, которые страница показывает своим текстом. */
 export const DEV_TASK_ERROR_CODES = ['invalid_url', 'already_linked', 'task_closed', 'not_manual', 'task_not_found', 'tracker_unavailable'] as const;
 
-function requireDeveloper(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(DEVELOPMENT_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdwError('forbidden');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdwError('invalid_input');
-  return parsed.data;
-}
-
 const ticketNumber = z.number().int().positive().max(999_999_999_999);
-/** Номер задачи: без пробелов и управляющих знаков, как его показывает таск-менеджер (например, DEV-501). */
-const externalId = z
-  .string()
-  .trim()
-  .min(1)
-  .max(DEV_TASK_REF_MAX)
-  .regex(/^[^\s\p{Cc}]+$/u);
 const manualInput = z.strictObject({
   ticketNumber,
   externalId,
@@ -77,9 +58,6 @@ const statusInput = z.strictObject({
   status: z.enum(DEV_TASK_STATUSES),
   version: z.string().trim().min(1).max(DEV_TASK_VERSION_MAX).optional(),
 });
-
-/** Портал сам работает на localhost (разработка и тесты): тогда ссылкой на задачу может быть http на localhost. */
-const localPortal = (): boolean => LOOPBACK_HOSTS.has(new URL(getEnv().HUB_URL).hostname);
 
 /**
  * Привязка и статус одной транзакцией: обращение заблокировано, задача найдена или создана, привязка поставлена,
@@ -126,7 +104,7 @@ export async function sendToDevelopment(ctx: StaffContext, input: unknown): Prom
 }
 
 /** Адрес обращения в рабочем месте сотрудника: по нему разработчик возвращается из задачи к обращению. */
-const ticketUrl = (number: number): string => `${getEnv().HUB_URL}/ru/agent/tickets/SUP-${number}`;
+const ticketUrl = (number: number): string => staffPageUrl(`/agent/tickets/SUP-${number}`);
 
 /**
  * Режим API (FR-DEV-03; план M8, задача 8). Порядок без половинчатых состояний: сначала проверка роли, статуса и
@@ -227,6 +205,23 @@ export async function setDevTaskStatus(ctx: StaffContext, input: unknown): Promi
 
 export type DevTaskView = { task: Omit<DevTask, 'closedNotifiedOn'>; otherTickets: number[] };
 
+const listInput = z.strictObject({
+  state: z.enum(['all', 'open', 'closed']).default('all'),
+  query: z.string().trim().max(DEV_TASK_QUERY_MAX).optional(),
+  cursor: z.uuid().nullable().optional(),
+});
+
+/**
+ * Все задачи разработки одним списком (HDW1, часть Е; решение 0580): открытые сверху, затем недавно изменённые, по
+ * DEV_TASKS_PAGE. Читает любой сотрудник. state: открытые или закрытые; query: часть номера задачи; cursor:
+ * nextCursor предыдущей страницы.
+ */
+export async function listDevTasks(ctx: StaffContext, input: unknown): Promise<{ items: DevTaskListItem[]; nextCursor: string | null }> {
+  if (ctx.actor.type !== 'staff') throw new HdwError('forbidden');
+  const data = parse(listInput, input);
+  return withActor(ctx.actor, (tx) => listDevTasksTx(tx, { state: data.state, query: data.query || null, cursor: data.cursor ?? null }, DEV_TASKS_PAGE));
+}
+
 /** Задача разработки обращения и номера других обращений той же задачи. Читает любой сотрудник. Нет привязки или обращения: null. */
 export async function readDevTaskForTicket(ctx: StaffContext, number: unknown): Promise<DevTaskView | null> {
   if (ctx.actor.type !== 'staff') throw new HdwError('forbidden');
@@ -295,7 +290,7 @@ export async function linkDevTaskToProblem(ctx: StaffContext, input: unknown): P
     if (!url) throw new HdwError('tracker_unavailable');
     return linkProblem(ctx, problem.number, { tracker: 'smartup', externalId: remote.ref, url, title: '', status: remote.status, version: remote.version ?? null });
   }
-  const sourceUrl = `${getEnv().HUB_URL}/ru/agent/problems/${problem.number}`;
+  const sourceUrl = staffPageUrl(`/agent/problems/${problem.number}`);
   let created: { ref: string; url: string };
   try {
     created = await tracker.createTask({ title: problem.internalTitle, descriptionMd: `${problem.internalTitle}\n\n---\nSmartup Hub: ${sourceUrl}`, kind: 'bug', sourceUrl });

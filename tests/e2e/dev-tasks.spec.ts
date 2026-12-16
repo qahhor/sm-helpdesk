@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { storageStateOf } from './helpers/staff';
+import { staffAccount, storageStateOf } from './helpers/staff';
 import { chooseImpact } from './helpers/tickets';
 
 // Сценарий S4 "Передача в разработку", ручной режим (ТЗ 7.9, FR-DEV-02, 05; план M8, задача 7): агент второй линии
@@ -100,7 +100,8 @@ test('S4: вторая линия передаёт обращение в раз�
   for (const secret of [ref, 'tracker.smartup.example', title, 'Задача разработки', 'передано в разработку']) expect(html).not.toContain(secret);
   await clientContext.close();
 
-  // Агент отмечает задачу готовой и указывает версию.
+  // Агент отмечает задачу готовой и указывает версию. Форма статуса за раскрытием (HDW1, У8).
+  await block.getByText('Изменить статус', { exact: true }).click();
   await block.getByLabel('Статус задачи').selectOption({ label: 'Готова' });
   await block.getByLabel('Версия с исправлением').fill('5.14.2');
   await block.getByRole('button', { name: 'Сохранить статус' }).click();
@@ -133,4 +134,40 @@ test('вебхук таск-менеджера в ручном режиме не
   });
   expect(response.status()).toBe(404);
   expect(response.headers()['content-type']).toContain('application/problem+json');
+});
+
+test('HDW1 Е: экран "Задачи разработки": вторая линия находит задачу, закрывает её с версией, исполнитель получает напоминание', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  const ref = `E2E-${stamp}`;
+  const number = await clientTicket(browser, `Задача со списка ${stamp}`);
+  const [l2] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+  // Обращение в разработке у второй линии, задача привязана: как после передачи со страницы обращения.
+  await dbRows(`update hdt_tickets set status = 'in_development', queue = 'l2', assignee_id = $2 where number = $1`, [number, l2?.id]);
+  const [task] = await dbRows<{ dev_task_id: string }>(`insert into hdw_dev_tasks (tracker, external_id, url, title) values ('manual', $1, $2, $3) returning dev_task_id`, [ref, `https://tracker.smartup.example/tasks/${ref}`, `Список задач ${stamp}`]);
+  await dbRows(`insert into hdw_dev_task_links (org_id, dev_task_id, ticket_id) select org_id, $2, ticket_id from hdt_tickets where number = $1`, [number, task?.dev_task_id]);
+  await dbRows(`delete from hdn_notifications where kind = 'dev_task_closed' and user_id = $1`, [l2?.id]);
+
+  await page.goto('/ru/agent/dev-tasks');
+  await page.getByLabel('Номер задачи').fill(ref);
+  await page.getByRole('button', { name: 'Показать' }).click();
+  await expect(page).toHaveURL(new RegExp(`q=${ref}`));
+  const row = main(page).locator(`tr[data-dev-task-row="${ref}"]`);
+  await expect(row).toContainText('Не начата');
+  await expect(row).toContainText('обращений: 1');
+  expect(await seriousAxe(page)).toEqual([]);
+  await row.getByText('Изменить статус', { exact: true }).click();
+  await row.getByLabel('Статус задачи').selectOption({ label: 'Готова' });
+  await row.getByLabel('Версия с исправлением').fill('5.14.3');
+  await row.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(main(page).getByRole('status').filter({ hasText: 'Статус задачи сохранён' })).toBeVisible();
+  // Отбор сохранился, строка показывает новый статус и версию.
+  await expect(page).toHaveURL(new RegExp(`q=${ref}`));
+  await expect(main(page).locator(`tr[data-dev-task-row="${ref}"]`)).toContainText('Готова');
+  await expect(main(page).locator(`tr[data-dev-task-row="${ref}"]`)).toContainText('Версия: 5.14.3');
+  expect(await dbRows(`select count(*)::int as n from hdn_notifications where kind = 'dev_task_closed' and user_id = $1`, [l2?.id])).toEqual([{ n: 1 }]);
+  // Со страницы обращения ссылка "Все задачи разработки" ведёт сюда.
+  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  await page.getByRole('complementary', { name: 'Сведения об обращении' }).getByRole('link', { name: 'Все задачи разработки' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/dev-tasks$/);
 });

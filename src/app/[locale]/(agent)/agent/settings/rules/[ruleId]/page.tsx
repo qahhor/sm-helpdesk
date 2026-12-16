@@ -14,21 +14,22 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../../sections';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
-import { deleteRuleAction, restoreBuiltinRuleAction } from '../actions';
+import { deleteRuleAction, restoreBuiltinRuleAction, setRuleEnabledAction } from '../actions';
 import { ruleEditorProps } from '../editor-props';
 import { RuleEditor } from '../RuleEditor';
 import { draftOf } from '../rule-draft';
-import { actionTexts } from '../run-text';
+import { actionTexts } from '@/ui/automation/run-text';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Tr } from '@/ui/components/DataTable';
+import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { ruleTexts } from '@/ui/automation/rule-text';
 
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // Правило автоматизации: редактор, пробный прогон и журнал срабатываний (FR-AUTO-01, 08, 09; план M8, задача 4).
 // Журнал показывает итог и действия каждого срабатывания, по 50 строк, новые сверху.
 
-const DONE = new Set(['created', 'saved', 'restored']);
+const DONE = new Set(['created', 'saved', 'restored', 'enabled', 'disabled']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'builtin_rule', 'not_builtin']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const RESULT_TONES = { applied: 'green', partial: 'orange', failed: 'danger', skipped_loop: 'danger', no_match: 'gray' } as const;
@@ -48,23 +49,36 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
   const d = await getDates();
   const locale = await getLocale();
   const here = `/agent/settings/rules/${rule.ruleId}`;
-  const [{ options, labels, eventLock }, runs, describe] = await Promise.all([ruleEditorProps(staff, rule), listRuleRuns(staff, { ruleId: rule.ruleId, cursor }), actionTexts()]);
-  const state = rule.isEnabled ? (
+  const [{ options, labels, eventLock, draftKey }, runs, describe, text] = await Promise.all([ruleEditorProps(staff, rule), listRuleRuns(staff, { ruleId: rule.ruleId, cursor }), actionTexts(), ruleTexts()]);
+  const title = text.name(rule);
+  const label = rule.isEnabled ? (
     <StatusLabel tone="green">{r('states.enabled')}</StatusLabel>
   ) : rule.disabledReason === 'loop' ? (
     <StatusLabel tone="danger">{r('states.loop')}</StatusLabel>
   ) : (
     <StatusLabel tone="gray">{r('states.disabled')}</StatusLabel>
   );
+  // Включение прямо на странице правила (HDW1, У4): кнопка стоит рядом с состоянием внутри редактора и отправляет
+  // отдельную форму ниже атрибутом form, вложенных форм нет. Негодное правило не включается: кнопки нет.
+  const state = (
+    <span className="flex flex-wrap items-center gap-3">
+      {label}
+      {(rule.isEnabled || rule.isValid) && (
+        <SubmitButton form="rule-enabled" variant="secondary" size="small" data-rule-toggle>
+          {r(rule.isEnabled ? 'disable' : 'enable')}
+        </SubmitButton>
+      )}
+    </span>
+  );
   return (
     <>
       <PageHeader
-        title={rule.name}
+        title={title}
         breadcrumbs={[
           { label: t('home.title'), href: '/agent' },
           { label: t('settings.title'), href: '/agent/settings' },
           { label: r('title'), href: '/agent/settings/rules' },
-          { label: rule.name },
+          { label: title },
         ]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
@@ -82,7 +96,13 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
           reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}${here}`)}`}
           state={state}
           eventLock={eventLock}
+          draftKey={draftKey}
         />
+        <form id="rule-enabled" action={setRuleEnabledAction} hidden>
+          <input type="hidden" name="ruleId" value={rule.ruleId} />
+          <input type="hidden" name="enabled" value={rule.isEnabled ? 'false' : 'true'} />
+          <input type="hidden" name="from" value="rule" />
+        </form>
         <Card>
           <CardContent className="flex flex-col gap-3 pt-4">
             <h2 className="text-lg font-semibold">{r('runs.title')}</h2>
@@ -90,37 +110,29 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
             {runs.items.length === 0 ? (
               <p className="text-sm text-muted-foreground">{r('runs.empty')}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <TableFrame label={r('runs.title')}>
                 <Table aria-label={r('runs.title')}>
                   <THead>
                     <tr>
                       {(['ticket', 'result', 'actions', 'time'] as const).map((column) => (
-                        <th key={column} scope="col" className="px-2 py-2 text-start font-medium">
-                          {r(`runs.columns.${column}`)}
-                        </th>
+                        <Th key={column}>{r(`runs.columns.${column}`)}</Th>
                       ))}
                     </tr>
                   </THead>
                   <tbody>
                     {runs.items.map((run) => (
                       <Tr key={run.runId} data-run={run.ticketNumber ?? ''}>
-                        <td className="whitespace-nowrap px-2 py-2">
-                          {run.ticketNumber === null ? (
-                            r('runs.noTicket')
-                          ) : (
-                            <TicketRef number={run.ticketNumber} />
-                          )}
-                        </td>
-                        <td className="px-2 py-2">
+                        <Td className="whitespace-nowrap">{run.ticketNumber === null ? r('runs.noTicket') : <TicketRef number={run.ticketNumber} />}</Td>
+                        <Td>
                           <StatusLabel tone={RESULT_TONES[run.result] ?? 'gray'}>{r.has(`results.${run.result}`) ? r(`results.${run.result}`) : run.result}</StatusLabel>
-                        </td>
-                        <td className="px-2 py-2">{describe(run.actions, 'runs.notDone').join('; ')}</td>
-                        <td className="whitespace-nowrap px-2 py-2">{d.dateTime(run.createdOn)}</td>
+                        </Td>
+                        <Td>{describe(run.actions, 'runs.notDone').join('; ')}</Td>
+                        <Td className="whitespace-nowrap">{d.dateTime(run.createdOn)}</Td>
                       </Tr>
                     ))}
                   </tbody>
                 </Table>
-              </div>
+              </TableFrame>
             )}
             <div className="flex flex-wrap gap-4">
               {cursor && (
@@ -145,14 +157,18 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
         ) : (
           <Card>
             <CardContent className="flex flex-col gap-3 pt-4">
-              <p className="text-sm text-muted-foreground">{r('errors.builtin_rule')}</p>
+              {/* Своё пояснение, а не текст ошибки удаления (HDW1, Д3). */}
+              <p className="text-sm text-muted-foreground">{r('builtinNote')}</p>
               <p className="text-sm text-secondary-foreground">{r('restore.hint')}</p>
-              <form action={restoreBuiltinRuleAction}>
-                <input type="hidden" name="ruleId" value={rule.ruleId} />
-                <SubmitButton variant="secondary">
-                  {r('restore.open')}
-                </SubmitButton>
-              </form>
+              {/* Возврат исходного вида стирает правки администратора: сначала подтверждение (HDW1, Б7). */}
+              <ConfirmDialog
+                action={restoreBuiltinRuleAction}
+                fields={{ ruleId: rule.ruleId }}
+                tone="primary"
+                triggerVariant="secondary"
+                className="self-start"
+                labels={{ open: r('restore.open'), title: r('restore.title', { name: title }), text: r('restore.hint'), confirm: r('restore.confirm'), cancel: r('delete.cancel'), close: r('delete.close') }}
+              />
             </CardContent>
           </Card>
         )}

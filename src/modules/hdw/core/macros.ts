@@ -46,7 +46,7 @@ export async function readMacroTx(actor: StaffActor, macroId: string): Promise<M
 }
 
 /** Что записать в журнал о макросе: без текста заметок, только виды действий. */
-const summary = (macro: MacroDefinition) => ({ name: macro.name, actions: macro.actions.map((item) => item.action), isEnabled: macro.isEnabled });
+const summary = (macro: Pick<MacroDefinition, 'name' | 'actions' | 'isEnabled'>) => ({ name: macro.name, actions: macro.actions.map((item) => item.action), isEnabled: macro.isEnabled });
 
 /** Новый макрос (последним по порядку) или правка существующего. Нет макроса: not_found. */
 export async function saveMacroTx(actor: StaffActor, macro: MacroDefinition): Promise<{ macroId: string }> {
@@ -54,9 +54,12 @@ export async function saveMacroTx(actor: StaffActor, macro: MacroDefinition): Pr
   return withActor(actor, async (tx) => {
     const values = { name: macro.name, actions: macro.actions, isEnabled: macro.isEnabled };
     if (macro.macroId) {
+      const [before] = await tx.select({ name: macros.name, actions: macros.actions, isEnabled: macros.isEnabled }).from(macros).where(eq(macros.macroId, macro.macroId)).limit(1).for('update');
+      if (!before) throw new HdwError('not_found');
       const [saved] = await tx.update(macros).set(values).where(eq(macros.macroId, macro.macroId)).returning({ macroId: macros.macroId });
       if (!saved) throw new HdwError('not_found');
-      await writeAudit(tx, { action: 'macro.updated', objectType: 'macro', objectId: saved.macroId, diff: summary(macro) });
+      // Было и стало сводками (HDW1, К3): виды действий без текстов заметок.
+      await writeAudit(tx, { action: 'macro.updated', objectType: 'macro', objectId: saved.macroId, diff: { from: summary(before as MacroDefinition), to: summary(macro) } });
       return saved;
     }
     // Порядок новых макросов считается под блокировкой: два администратора не получат один номер.

@@ -4,8 +4,10 @@ import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { logEvent } from '@/lib/log';
-import { type DomainEvent, enqueue, writeAudit } from '@/modules/hdc/api';
+import { deleteInBatches, type DomainEvent, enqueue, writeAudit } from '@/modules/hdc/api';
+import { notifyTx } from '@/modules/hdn/api/notifications';
 import { moduleCodesTx, tagsByIdTx } from '@/modules/hdr/api';
+import { adminIds } from '@/modules/hdu/api/recipients';
 import { ruleTicketFactsTx } from '@/modules/hdt/api/automation';
 import { BlockedAddressError, type GuardedPost, guardedPostJson, LOOPBACK_HOSTS, OutboundTimeoutError } from '@/security/outbound';
 import { getSecretBox } from '@/security/secret-box';
@@ -13,7 +15,7 @@ import { DELIVERIES_KEEP_DAYS, type DeliveryKind, WEBHOOK_BODY_BUDGET_BYTES, WEB
 import { type WebhookBody, webhookDeliveries, webhookEndpoints, webhookSecrets } from '../schema';
 import { DELIVERY_HEADER, EVENT_HEADER, SIGNATURE_HEADER, signatureHeader } from '../webhook-sign';
 import type { WebhookDeliverer } from './actions';
-import { secretContext } from './webhooks';
+import { lastFinishedSql, secretContext } from './webhooks';
 
 // Модуль hdw, слой core: доставка исходящих вебхуков (FR-AUTO-10; план M8, задача 5, решения 9-11).
 //
@@ -239,6 +241,22 @@ async function deliver(row: Claimed, opts: { post: GuardedPost; timeoutMs: numbe
   }
 }
 
+/**
+ * Сбой адреса (HDW1, Б3; решение 0580): доставка окончательно неуспешна, а предыдущая завершённая доставка адреса
+ * была успешной или её не было. Тогда администраторам уходит одно уведомление со ссылкой на адрес; следующие неудачи
+ * того же сбоя уведомления не ставят, успешная доставка закрывает сбой. Замок адреса: две доставки, упавшие
+ * одновременно, не уведомляют дважды. Адрес не выключается: ждущие доставки дождутся, когда приёмник оживёт.
+ */
+async function noticeFailingTx(tx: Tx, row: Claimed, admins: readonly string[]): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdw.webhook_failing:${row.endpointId}`}))`);
+  const [previous] = await tx.execute<{ status: string | null }>(sql`select ${lastFinishedSql(row.endpointId, row.deliveryId)} as status`).then((result) => result.rows);
+  if (previous?.status === 'failed') return;
+  const [endpoint] = await tx.select({ name: webhookEndpoints.name }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, row.endpointId)).limit(1);
+  if (!endpoint) return;
+  for (const userId of admins) await notifyTx(tx, { userId, kind: 'webhook_failing', payload: { webhook: endpoint.name, endpoint: row.endpointId } });
+  logEvent('warn', 'webhooks.endpoint_failing', { endpointId: row.endpointId });
+}
+
 /** Адрес не ответил: не дождались ответа, соединение не установлено или запрещено. Ответ с кодом ошибки сюда не входит. */
 const UNRESPONSIVE: ReadonlySet<string> = new Set(['timeout', 'unreachable', 'blocked_address']);
 
@@ -249,6 +267,9 @@ const UNRESPONSIVE: ReadonlySet<string> = new Set(['timeout', 'unreachable', 'bl
 async function sendRow(actor: SystemActor, now: Date, row: Claimed, opts: Parameters<typeof deliver>[1], result: WebhookDispatchResult): Promise<{ unresponsive: boolean }> {
   const outcome = await deliver(row, opts);
   const queuedRow = and(eq(webhookDeliveries.deliveryId, row.deliveryId), eq(webhookDeliveries.status, 'queued'));
+  // Администраторы для уведомления о сбое читаются до транзакции итога (вложенных транзакций нет) и только при
+  // окончательной неудаче: это редкий случай.
+  const admins = outcome.kind === 'error' && row.attempts >= WEBHOOK_MAX_ATTEMPTS ? await adminIds() : [];
   await withActor(actor, async (tx) => {
     if (outcome.kind === 'sent') {
       result.sent++;
@@ -259,8 +280,9 @@ async function sendRow(actor: SystemActor, now: Date, row: Claimed, opts: Parame
       await tx.update(webhookDeliveries).set({ status: 'failed', lastError: 'endpoint_disabled', attempts: sql`${webhookDeliveries.attempts} - 1` }).where(queuedRow);
     } else if (row.attempts >= WEBHOOK_MAX_ATTEMPTS) {
       result.failed++;
-      await tx.update(webhookDeliveries).set({ status: 'failed', lastError: outcome.error }).where(queuedRow);
+      const [closed] = await tx.update(webhookDeliveries).set({ status: 'failed', lastError: outcome.error }).where(queuedRow).returning({ deliveryId: webhookDeliveries.deliveryId });
       logEvent('warn', 'webhooks.delivery_failed', { deliveryId: row.deliveryId, endpointId: row.endpointId, error: outcome.error });
+      if (closed) await noticeFailingTx(tx, row, admins);
     } else {
       result.retried++;
       const pause = WEBHOOK_RETRY_MINUTES[row.attempts - 1] ?? WEBHOOK_RETRY_MINUTES[WEBHOOK_RETRY_MINUTES.length - 1];
@@ -324,11 +346,10 @@ async function release(actor: SystemActor, now: Date, deliveryIds: readonly stri
   );
 }
 
-/** Ночная очистка: доставки старше срока хранения журнала. */
+/** Ночная очистка: доставки старше срока хранения журнала. Пачками короткими транзакциями (HDW1, М1; решение 0516). */
 export async function cleanupDeliveriesTx(actor: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - DELIVERIES_KEEP_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) => tx.delete(webhookDeliveries).where(lt(webhookDeliveries.createdOn, before)).returning({ deliveryId: webhookDeliveries.deliveryId }));
-  return rows.length;
+  return deleteInBatches(actor, { table: webhookDeliveries, id: webhookDeliveries.deliveryId, where: lt(webhookDeliveries.createdOn, before) });
 }
 
 /**

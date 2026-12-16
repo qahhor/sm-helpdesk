@@ -18,7 +18,9 @@ import { cookies } from 'next/headers';
 import { KEY_HINTS_COOKIE, keyHintsCookieName, keyHintsOn } from '@/ui/key-hints';
 import { KeyHintsSwitch } from './KeyHintsSwitch';
 import { PasswordForm } from './PasswordForm';
-import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
+import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffPrefsAction, setMyAwayAction, unlinkStaffTelegramAction } from './actions';
+import { readStaffAway, staffAwayBounds } from '@/modules/hdu/api/staff-away';
+import { StaffAwayForm } from '@/ui/components/StaffAwayForm';
 import { firstParam } from '@/lib/search-params';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
@@ -42,6 +44,9 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
   const telegramError = firstParam(params.telegram);
   const locale = (await getLocale()) as Locale;
   const jar = await cookies();
+  // "Не назначать мне до" (HDW1, Ж; решение 0580).
+  const away = await readStaffAway(staff, staff.actor.userId);
+  const awayStatus = firstParam(params.away);
   const keyHints = keyHintsOn(jar.get(keyHintsCookieName(true))?.value ?? jar.get(KEY_HINTS_COOKIE)?.value);
   return (
     <>
@@ -105,6 +110,28 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
         savedLabel={t('common.notifications.settings.saved')}
         saved={firstParam(params.prefs) === 'saved'}
       />
+      <Card id="away" className="scroll-mt-header">
+        <CardContent className="flex flex-col gap-3 pt-6">
+          {(awayStatus === 'saved' || awayStatus === 'cleared' || awayStatus === 'invalid') && (
+            <FocusNotice>
+              <Alert tone={awayStatus === 'invalid' ? 'danger' : 'success'}>{t(`agent.account.away.${awayStatus}`)}</Alert>
+            </FocusNotice>
+          )}
+          <StaffAwayForm
+            action={setMyAwayAction}
+            until={away}
+            bounds={staffAwayBounds()}
+            labels={{
+              title: t('agent.account.away.title'),
+              hint: t('agent.account.away.hint'),
+              field: t('agent.account.away.field'),
+              save: t('agent.account.away.save'),
+              clear: t('agent.account.away.clear'),
+              current: away ? t('agent.account.away.current', { date: formatDate(new Date(`${away}T00:00:00Z`), locale, 'UTC') }) : null,
+            }}
+          />
+        </CardContent>
+      </Card>
       {/* Подсказки клавиш (план U2, шаг U2-4б; решение 0384): видны всегда, здесь выключаются. */}
       <Card data-key-hints-pref="">
         <CardContent className="flex flex-col gap-3 pt-6">

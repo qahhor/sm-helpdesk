@@ -151,7 +151,7 @@ test('администратор создаёт макрос "Запросить
   await clientContext.close();
 
   // Удаление макроса: окно подтверждения; из меню на странице обращения он исчезает.
-  await page.getByRole('link', { name: `Открыть макрос «${name}»` }).click();
+  await main(page).locator(`tr[data-macro="${name}"]`).getByRole('link', { name, exact: true }).click();
   await page.getByRole('button', { name: 'Удалить макрос' }).click();
   await page.getByRole('dialog', { name: `Удалить макрос «${name}»?` }).getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect(page).toHaveURL(/\/agent\/settings\/macros\?done=deleted/);
@@ -247,5 +247,69 @@ test('макрос со старой страницы: клиент написа
   }).toPass({ timeout: 30_000 });
   await expect(main(agent).locator('[data-macro-result]')).toContainText(`Макрос «${name}» выполнен`);
   expect((await dbRows(`select status from hdt_tickets where number = $1`, [number]))[0]).toEqual({ status: 'waiting_customer' });
+  await context.close();
+});
+
+test('HDW1 Б: правка макроса со старым входом не теряется: после входа редактор предлагает её, "Отбросить" стирает', async ({ page }) => {
+  const name = `E2E Черновик макроса ${Date.now()}`;
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/macros/new');
+  await page.getByLabel('Название макроса').fill(name);
+  await page.getByRole('button', { name: 'Действие', exact: true }).click();
+  await page.getByLabel('Действие 1: Что сделать').selectOption({ label: 'Сменить приоритет' });
+  await page.getByLabel('Действие 1: Приоритет').selectOption({ label: 'P2' });
+  const cookie = (await page.context().cookies()).find((c) => c.name.endsWith('hub.session_token'));
+  const token = decodeURIComponent(cookie!.value).split('.')[0];
+  await dbRows(`update auth.session set "freshAuthAt" = now() - interval '20 minutes' where token = $1`, [token]);
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(main(page).getByRole('link', { name: 'Войти снова' })).toBeVisible();
+  await dbRows(`update auth.session set "freshAuthAt" = now() where token = $1`, [token]);
+
+  // Возврат на редактор: правка предложена; "Вернуть" ставит название и действие.
+  await page.goto('/ru/agent/settings/macros/new');
+  const notice = main(page).locator('[data-editor-draft]');
+  await notice.getByRole('button', { name: 'Вернуть' }).click();
+  await expect(page.getByLabel('Название макроса')).toHaveValue(name);
+  await expect(page.getByLabel('Действие 1: Приоритет')).toHaveValue('p2');
+  // Ещё раз открыть: правка всё ещё на устройстве; "Отбросить" стирает её, больше не предлагается.
+  await page.goto('/ru/agent/settings/macros/new');
+  await notice.getByRole('button', { name: 'Отбросить' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByLabel('Название макроса')).toHaveValue('');
+  await page.reload();
+  await expect(page.getByLabel('Название макроса')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('HDW1 Г: меню макросов показывает, что сделает макрос, и спрашивает подтверждение перед передачей на другую линию', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const stamp = Date.now();
+  const name = `E2E На вторую линию ${stamp}`;
+  await dbRows(`insert into hdw_macros (name, actions, order_no) values ($1, $2, 9000)`, [name, JSON.stringify([{ action: 'add_note', text: `Передаю ${stamp}` }, { action: 'set_queue', queue: 'l2' }])]);
+  const number = await clientTicket(browser, `Макрос с подтверждением ${stamp}`);
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const agent = await context.newPage();
+  await agent.goto(`/ru/agent/tickets/SUP-${number}`);
+  await expect(agent.locator('form[data-ready]').first()).toBeAttached();
+  await main(agent).getByRole('button', { name: 'Макросы' }).click();
+  const item = agent.getByRole('menuitem', { name });
+  // Вторая строка пункта: виды действий словами.
+  await expect(item.locator('[data-macro-summary]')).toHaveText('Добавить внутреннюю заметку, Передать на линию');
+  await item.click();
+  const confirm = main(agent).locator('[data-macro-confirm]');
+  await expect(confirm).toContainText(`Макрос «${name}» передаст обращение на другую линию. Выполнить?`);
+  expect(await new AxeBuilder({ page: agent }).include('[data-macros]').withTags(['wcag2a', 'wcag2aa']).analyze().then((r) => r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'))).toEqual([]);
+  // Отмена: ничего не изменилось.
+  await confirm.getByRole('button', { name: 'Отмена' }).click();
+  await expect(confirm).toHaveCount(0);
+  expect((await dbRows(`select queue from hdt_tickets where number = $1`, [number]))[0]).toEqual({ queue: 'l1' });
+  // Подтверждение: макрос выполнен.
+  await expect(async () => {
+    await main(agent).getByRole('button', { name: 'Макросы' }).click();
+    await agent.getByRole('menuitem', { name }).click({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await main(agent).locator('[data-macro-confirm]').getByRole('button', { name: 'Выполнить' }).click();
+  await expect(main(agent).locator('[data-macro-result]')).toContainText(`Макрос «${name}»`);
+  expect((await dbRows(`select queue from hdt_tickets where number = $1`, [number]))[0]).toEqual({ queue: 'l2' });
   await context.close();
 });

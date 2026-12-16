@@ -1,12 +1,13 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { FormField } from '@/ui/components/form-field';
 import { saveWebhookAction, type WebhookFormState, type WebhookFormValues } from './actions';
 import { type SecretLabels, SecretOnce } from './SecretOnce';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 
 // Форма адреса вебхука (FR-ADM-11): название, адрес приёмника, подписки на события, включение. После создания
 // форма сменяется секретом подписи, который портал показывает один раз. Тексты приходят свойствами.
@@ -22,6 +23,9 @@ export type WebhookFormLabels = {
   submit: string;
   reauth: string;
   openEndpoint: string;
+  /** Пределы длины названия и адреса: константы модуля, которые клиентская форма сама не импортирует. */
+  nameMax: number;
+  urlMax: number;
   secret: SecretLabels;
 };
 
@@ -46,6 +50,9 @@ export function WebhookForm({
   endpointHref: string;
 }) {
   const [state, action, pending] = useActionState(saveWebhookAction, START);
+  // Правка формы: браузер предупредит при закрытии вкладки, пока она не отправлена (HDW1, У3; решение 0513).
+  const [edited, setEdited] = useState(false);
+  useUnsavedGuard(edited && !pending && !state.created);
   if (state.created)
     return (
       <div className="flex flex-col gap-4">
@@ -57,7 +64,7 @@ export function WebhookForm({
     );
   const values = state.values ?? defaults;
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} className="flex flex-col gap-4" onChange={() => setEdited(true)}>
       {endpointId && <input type="hidden" name="endpointId" value={endpointId} />}
       {state.error && (
         <Alert tone="danger">
@@ -72,8 +79,8 @@ export function WebhookForm({
           )}
         </Alert>
       )}
-      <FormField name="name" label={labels.name} hint={labels.nameHint} defaultValue={values.name} maxLength={120} required />
-      <FormField name="url" label={labels.url} hint={labels.urlHint} defaultValue={values.url} type="url" inputMode="url" autoComplete="off" spellCheck={false} maxLength={2000} required />
+      <FormField name="name" label={labels.name} hint={labels.nameHint} defaultValue={values.name} maxLength={labels.nameMax} required />
+      <FormField name="url" label={labels.url} hint={labels.urlHint} defaultValue={values.url} type="url" inputMode="url" autoComplete="off" spellCheck={false} maxLength={labels.urlMax} required />
       <fieldset className="flex flex-col gap-2" aria-describedby="webhook-events-hint">
         <legend className="text-sm font-medium">{labels.events}</legend>
         <p id="webhook-events-hint" className="text-sm text-muted-foreground">

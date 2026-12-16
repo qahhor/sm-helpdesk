@@ -73,6 +73,11 @@ test('администратор создаёт, правит, перестав�
   const audit = await auditOf(macroId);
   expect(audit.map((x) => x.action)).toEqual(['macro.created', 'macro.updated']);
   expect(audit[0]).toMatchObject({ actor_type: 'staff', actor_id: f.adminStaff.userId, diff: { name: 'Запросить версию и скриншот', actions: ['reply_template', 'set_status', 'add_note', 'add_tag', 'assign_me'], isEnabled: true } });
+  // Правка пишет было и стало сводками (HDW1, К3): видно, что изменилось, текстов нет.
+  expect(audit[1].diff).toEqual({
+    from: { name: 'Запросить версию и скриншот', actions: ['reply_template', 'set_status', 'add_note', 'add_tag', 'assign_me'], isEnabled: true },
+    to: { name: 'Запросить версию', actions: ['reply_template'], isEnabled: false },
+  });
   expect(JSON.stringify(audit)).not.toContain('Секретный');
   expect((await auditOf(second)).map((x) => x.action)).toEqual(['macro.created', 'macro.moved', 'macro.deleted']);
   expect(await readMacro(admin, 'не идентификатор')).toBeNull();
@@ -443,4 +448,27 @@ test('макрос со свежей страницы выполняется; с
   expect((await messagesOf(t.ticketId)).at(-1)).toMatchObject({ author_id: f.l1.userId, body: 'Взято макросом', is_internal: true });
   // Негодная версия отклоняется схемой.
   await expect(runMacro(l1, { ticketNumber: t.number, macroId, seenVersion: 'вчера' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('заметка макроса без версии страницы сверяется с версией обращения на начало макроса, а не с подставным временем (HDW1, К1)', async () => {
+  const t = f.tickets.aOrg;
+  const macroId = await macro('Заметка', [{ action: 'add_note', text: 'Заметка без версии' }]);
+  // Чужой ответ до запуска макроса не мешает: версия берётся в момент запуска.
+  await replyToTicket(await clientCtx(f.aUser), { number: t.number, body: 'Добавил скриншот' });
+  await pause();
+  const result = await runMacro(l1, { ticketNumber: t.number, macroId });
+  expect(result.actions).toEqual([{ action: 'add_note', ok: true }]);
+  expect((await messagesOf(t.ticketId)).at(-1)).toMatchObject({ body: 'Заметка без версии', is_internal: true });
+  // Подставного времени в коде больше нет: заметка берёт версию обращения из macroTicket.
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile('src/modules/hdw/api/macros.ts', 'utf8');
+  expect(source).not.toMatch(/Date\.now\(\) \+ 60_000/);
+});
+
+test('macroTicket отдаёт ту же версию обращения, что страница сотрудника', async () => {
+  const t = f.tickets.aOrg;
+  await replyToTicket(await clientCtx(f.aUser), { number: t.number, body: 'Ещё вопрос' });
+  const page = (await getAgentTicket(l1, t.number))?.version;
+  const { macroTicket } = await import('@/modules/hdt/api/macros');
+  expect((await macroTicket(l1, t.number))?.version).toBe(page);
 });

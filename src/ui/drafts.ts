@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
+import { DRAFT_PREFIX, draftKey } from './draft-key';
 
 // Черновики обращения и ответа на устройстве (UX-C-02, FR-TK-16, решение 0026 пункт 8). Ключ включает пользователя
 // и место: на общем устройстве чужой черновик не подставится. Хранилище может быть недоступно (приватный режим,
@@ -7,9 +8,9 @@ import { useMemo, useSyncExternalStore } from 'react';
 export type DraftStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export type Draft = Record<string, string>;
 
-const PREFIX = 'hub:draft:';
+const PREFIX = DRAFT_PREFIX;
 
-export const draftKey = (userId: string, scope: string): string => `${PREFIX}${userId}:${scope}`;
+export { draftKey };
 
 /** Хранилище браузера или null (сервер, запрет доступа). */
 export function browserDrafts(): DraftStore | null {

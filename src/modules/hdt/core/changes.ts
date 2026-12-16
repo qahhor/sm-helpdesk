@@ -36,6 +36,16 @@ export async function changesSinceTx(tx: Tx, ticketId: string, seen: Date, me: s
   };
 }
 
+/** Время последней записи обращения, переписки и истории: та же версия, что видит страница. */
+export async function latestEntryTx(tx: Tx, ticketId: string): Promise<string> {
+  const result = await tx.execute<{ latest: Date | string }>(sql`
+    select greatest(
+      (select created_on from hdt_tickets where ticket_id = ${ticketId}),
+      (select max(created_on) from hdt_ticket_messages where ticket_id = ${ticketId}),
+      (select max(created_on) from hdt_ticket_events where ticket_id = ${ticketId})) as latest`);
+  return new Date(result.rows[0]?.latest ?? 0).toISOString();
+}
+
 export const hasChanges = (c: ChangeSummary) => c.newMessages > 0 || c.statusChanged || c.assigneeChanged;
 
 /**

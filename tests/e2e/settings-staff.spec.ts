@@ -96,3 +96,32 @@ test('у своей строки нет действий, а care раздел �
   await signInStaff(page, staffAccount('care'));
   expect((await page.goto('/ru/agent/settings/staff'))!.status()).toBe(404);
 });
+
+test('HDW1 Ж: сотрудник ставит "Не назначать мне до" в кабинете, администратор видит отметку и снимает её', async ({ page, browser }) => {
+  const email = uniqueEmail('e2e-away');
+  const context = await browser.newContext();
+  const own = await context.newPage();
+  await acceptAndEnroll(own, { token: createStaffInvitation({ email, name: 'Отпускник', role: 'agent_l1' }), email, password: 'e2e-away-password-1' });
+  // Через три дня по поясу портала: дата для поля type=date и для текста.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date(Date.now() + 3 * 86_400_000));
+  const shown = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${day}T00:00:00Z`));
+
+  await own.goto('/ru/agent/account');
+  const card = own.locator('[data-staff-away]');
+  await expect(card.getByRole('heading', { name: 'Не назначать мне до' })).toBeVisible();
+  await card.getByLabel('Последний день').fill(day);
+  await card.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(own.locator('#away').getByRole('status')).toContainText('Отметка сохранена');
+  await expect(own.locator('[data-staff-away-current]')).toContainText(`Сейчас: не назначать до ${shown} включительно.`);
+  await context.close();
+
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/staff');
+  const row = () => page.getByRole('row', { name: new RegExp(email.replace(/[.]/g, '\\.')) });
+  await expect(row().locator('[data-staff-away-label]')).toHaveText(`Не назначать до ${shown}`);
+  await row().getByRole('button', { name: 'Управлять' }).click();
+  await expect(main(page).locator('[data-staff-away-current]')).toContainText(shown);
+  await main(page).locator('[data-staff-away]').getByRole('button', { name: 'Снять отметку' }).click();
+  await expect(main(page).getByRole('status')).toContainText('Отметка «Не назначать до» снята.');
+  await expect(row().locator('[data-staff-away-label]')).toHaveCount(0);
+});

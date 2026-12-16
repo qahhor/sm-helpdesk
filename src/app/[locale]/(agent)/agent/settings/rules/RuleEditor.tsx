@@ -11,7 +11,10 @@ import { Select } from '@/ui/components/select';
 import { ActionRows, type ActionRowsLabels, type ActionRowsOptions, fill, type Option, RowIssues } from './ActionRows';
 import { type DryRunView, dryRunRuleAction, type RuleFormState, saveRuleAction, searchRuleOrgsAction } from './actions';
 import { type ConditionDraft, FIELD_OPS, type Issue, type IssueCode, issuesAt, kindOf, otherIssues, payloadOf, type RuleDraft } from './rule-draft';
-import { formatTicketRef } from '@/lib/ticket-ref';
+import { Link } from '@/i18n/navigation';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { useEditorDraft } from '@/ui/components/editor-draft';
+import { EditorDraftNotice, type EditorDraftLabels } from '@/ui/components/editor-draft-notice';
 
 // Редактор правила автоматизации (FR-AUTO-01, 08; экран "Правило автоматизации" раздела 8.12 ТЗ). Правило читается
 // как предложение: КОГДА событие, ЕСЛИ условия, ТО действия. Правило хранится в состоянии компонента и уходит на
@@ -63,9 +66,11 @@ export type RuleEditorLabels = ActionRowsLabels & {
   save: string;
   newDisabled: string;
   reauth: string;
+  draft: EditorDraftLabels;
   ops: Record<string, string>;
   issues: Record<IssueCode | 'name' | 'actions' | 'conditions' | 'general', string>;
-  dry: { title: string; scopeHint: string; run: string; count: string; none: string; matches: string; would: string; safe: string; more: string };
+  /** open: подпись ссылки на обращение для чтения с экрана, шаблон с {ref}. */
+  dry: { title: string; scopeHint: string; run: string; count: string; none: string; matches: string; would: string; safe: string; more: string; open: string };
 };
 
 type Props = {
@@ -78,6 +83,8 @@ type Props = {
   state: ReactNode;
   /** Предустановленное правило: событие не меняется, под полем это пояснение. */
   eventLock?: string | null;
+  /** Ключ черновика несохранённой правки на устройстве (HDW1, У3). */
+  draftKey: string;
 };
 
 const RATINGS = ['1', '2', '3', '4', '5'];
@@ -228,8 +235,10 @@ function OrgPick({
   );
 }
 
-export function RuleEditor({ initial, options, labels, reauthHref, state, eventLock }: Props) {
+export function RuleEditor({ initial, options, labels, reauthHref, state, eventLock, draftKey }: Props) {
   const [draft, setDraft] = useState<RuleDraft>(initial);
+  // Несохранённая правка: предупреждение при уходе и копия на устройстве, которую редактор предложит вернуть (HDW1, У3).
+  const unsaved = useEditorDraft(draftKey, draft, initial);
   const [orgs, setOrgs] = useState<Option[]>(options.values.org ?? []);
   const [feedback, setFeedback] = useState<RuleFormState>({});
   const [dry, setDry] = useState<DryRunView | null>(null);
@@ -258,9 +267,19 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
 
   const save = () =>
     startSave(async () => {
-      // Успех уводит на страницу правила; сюда возвращается только отказ.
-      setFeedback(await saveRuleAction(JSON.stringify(payloadOf(draft))));
+      // Успех уводит на страницу правила; сюда возвращается только отказ, и тогда черновик на устройстве пишется снова:
+      // после "Войти снова" редактор предложит вернуть правку.
+      unsaved.clear();
+      const result = await saveRuleAction(JSON.stringify(payloadOf(draft)));
+      if (result.error || result.issues) unsaved.keep();
+      setFeedback(result);
     });
+  const restore = () => {
+    const value = unsaved.restore();
+    if (!value) return;
+    nextKey.current = Math.max(nextKey.current, ...value.conditions.map((row) => row.key + 1));
+    setDraft(value);
+  };
   const dryRun = () =>
     startDry(async () => {
       const { result, ...rest } = await dryRunRuleAction(JSON.stringify(payloadOf(draft)));
@@ -283,6 +302,7 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
     >
       <Card>
         <CardContent className="flex flex-col gap-5 pt-4">
+          {unsaved.pending && <EditorDraftNotice savedOn={unsaved.pending.savedOn} labels={labels.draft} onRestore={restore} onDiscard={unsaved.discard} />}
           {feedback.error && (
             <Alert tone="danger">
               {feedback.error}
@@ -307,7 +327,7 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
             <Input
               id="rule-name"
               value={draft.name}
-              maxLength={120}
+              maxLength={options.nameMax}
               aria-invalid={nameIssues.length > 0 || undefined}
               aria-describedby={nameIssues.length > 0 ? 'rule-name-hint rule-name-error' : 'rule-name-hint'}
               onChange={(event) => patch({ name: event.target.value })}
@@ -520,7 +540,10 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
                       {dry.matches.map((match) => (
                         <li key={match.number} data-dry-match={match.number} className="flex flex-col gap-1 text-sm">
                           <span className="flex flex-wrap gap-x-3">
-                            <span className="font-semibold">{formatTicketRef(match.number)}</span>
+                            {/* Новая вкладка: несохранённое правило в редакторе остаётся на месте (HDW1, У5). */}
+                            <Link href={ticketPath(match.number, 'agent')} target="_blank" rel="noopener" className="font-semibold text-link underline-offset-2 hover:underline" aria-label={fill(labels.dry.open, { ref: formatTicketRef(match.number) })}>
+                              {formatTicketRef(match.number)}
+                            </Link>
                             <span>{match.priority}</span>
                             <span className="break-all">{match.orgName}</span>
                           </span>

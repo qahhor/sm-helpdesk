@@ -461,6 +461,9 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   // администратор, дни на работе пишет система. Причины отсутствия нет. Клиент и агент не видят.
   hdu_staff_hrm: { client: 'none', app: ['insert', 'delete'] },
   hdu_staff_workdays: { client: 'none', app: IUD },
+  // "Не назначать мне до" (HDW1, Ж; решение 0580; миграция 0525): ставит сам сотрудник или администратор, читают
+  // сотрудники и система (под hub_auth система для списка сотрудников правил). Клиент и агент не видят.
+  hdu_staff_away: { client: 'none', app: IUD },
   hdu_servers: { client: 'none', auth: IU },
   hdu_staff: { client: 'none', auth: IU },
   hdu_user_profiles: { client: 'org-people' },

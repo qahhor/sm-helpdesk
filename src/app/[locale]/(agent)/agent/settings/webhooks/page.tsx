@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { listWebhooks } from '@/modules/hdw/api';
@@ -29,6 +30,7 @@ export default async function WebhooksSettingsPage({ searchParams }: { searchPar
   const r = await getTranslations('agent.settings.rules');
   const { done, error } = await searchParams;
   const endpoints = await listWebhooks(staff);
+  const d = await getDates();
   return (
     <>
       <PageHeader
@@ -54,7 +56,7 @@ export default async function WebhooksSettingsPage({ searchParams }: { searchPar
             <Table aria-label={w('listLabel')}>
               <THead>
                 <tr>
-                  {(['name', 'url', 'events', 'state', 'actions'] as const).map((column) => (
+                  {(['name', 'url', 'events', 'state'] as const).map((column) => (
                     <Th key={column}>
                       {w(`columns.${column}`)}
                     </Th>
@@ -71,13 +73,19 @@ export default async function WebhooksSettingsPage({ searchParams }: { searchPar
                     </th>
                     <td className="wrap-anywhere px-3 py-3">{endpoint.url}</td>
                     <Td>{endpoint.events.length === 0 ? w('eventsNone') : endpoint.events.map((event) => r(`events.${event}`)).join(', ')}</Td>
+                    {/* Состояние приёмника (HDW1, Б3): "Не отвечает" и время последней доставки. Отдельной кнопки "Открыть" нет: название уже ссылка (Д2). */}
                     <Td>
-                      <StatusLabel tone={endpoint.isEnabled ? 'green' : 'gray'}>{w(endpoint.isEnabled ? 'states.enabled' : 'states.disabled')}</StatusLabel>
-                    </Td>
-                    <Td>
-                      <Link href={`/agent/settings/webhooks/${endpoint.endpointId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={w('openOf', { name: endpoint.name })}>
-                        {w('open')}
-                      </Link>
+                      <span className="flex flex-col items-start gap-1">
+                        <span className="flex flex-wrap gap-1">
+                          <StatusLabel tone={endpoint.isEnabled ? 'green' : 'gray'}>{w(endpoint.isEnabled ? 'states.enabled' : 'states.disabled')}</StatusLabel>
+                          {endpoint.failing && (
+                            <span title={w('failingNote')} data-webhook-failing>
+                              <StatusLabel tone="danger">{w('failing')}</StatusLabel>
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{endpoint.lastSentOn ? w('lastSent', { time: d.calendar(endpoint.lastSentOn) }) : w('neverSent')}</span>
+                      </span>
                     </Td>
                   </Tr>
                 ))}

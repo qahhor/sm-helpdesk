@@ -22,7 +22,7 @@ import {
   ruleSetStatusTx,
   ruleSnoozeTx,
 } from '@/modules/hdt/api/automation';
-import { canHandleLine, canTransition, type Queue, TRANSFERABLE_STATUSES } from '@/modules/hdt/pref';
+import { canHandleLine, canTransition, type Queue, queueChangeRefusal } from '@/modules/hdt/pref';
 import { ruleLinkProblemTx } from '@/modules/hdp/api/links';
 import { requestCodeAnalysisBySystemTx } from '@/modules/hda/api/code-analysis';
 import type { StaffMember } from '@/modules/hdu/api/automation';
@@ -84,10 +84,13 @@ const report = (action: RuleAction['action'], result: RuleActionResult): ActionD
     ? { action, ok: true, ...(result.from !== undefined ? { from: result.from } : {}), ...(result.to !== undefined ? { to: result.to } : {}), ...(result.unchanged ? { unchanged: true } : {}) }
     : { action, ok: false, detail: result.detail };
 
-/** Кандидаты распределения по кругу: действующие сотрудники линии очереди обращения. */
+/**
+ * Кандидаты распределения по кругу: действующие сотрудники линии очереди обращения, кроме тех, кто отметил "Не
+ * назначать мне до" и чей последний день ещё не прошёл (HDW1, Ж; решение 0580).
+ */
 export function lineCandidates(roster: readonly StaffMember[], queue: string): StaffMember[] {
   const roles: readonly string[] = LINE_ROLES[queue as Queue] ?? [];
-  return roster.filter((member) => roles.includes(member.role));
+  return roster.filter((member) => roles.includes(member.role) && member.awayUntil === null);
 }
 
 async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleActionResult> {
@@ -100,6 +103,8 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       // линия продаж только продажам, care и admin, решение 0348).
       const member = (await c.roster()).find((item) => item.userId === action.userId && canHandleLine(item.role, ticket.queue));
       if (!member) return { ok: false, detail: 'user_missing' };
+      // Сотрудник отметил "Не назначать мне до" (HDW1, Ж): правило ему не назначает.
+      if (member.awayUntil !== null && ticket.assigneeId !== member.userId) return { ok: false, detail: 'user_absent' };
       return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name });
     }
     case 'assign_round_robin': {
@@ -269,12 +274,17 @@ export function describeAction(action: RuleAction, snapshot: TicketSnapshot, ref
   switch (action.action) {
     case 'set_queue':
       if (snapshot.queue === action.queue) return same(action.queue);
-      if (settled || (snapshot.queue === 'l1' && !TRANSFERABLE_STATUSES.includes(snapshot.status)) || (action.queue === 'l1' && snapshot.status === 'in_development')) return fail('transition_refused');
+      {
+        // Та же проверка, что у применения (ruleSetQueueTx): своей копии правил переходов здесь нет (HDW1, К2).
+        const refusal = queueChangeRefusal(snapshot.status, snapshot.queue, action.queue);
+        if (refusal) return fail(refusal);
+      }
       return { action: action.action, ok: true, from: snapshot.queue, to: action.queue };
     case 'assign': {
       const member = refs.roster.find((item) => item.userId === action.userId && canHandleLine(item.role, snapshot.queue));
       if (!member) return fail('user_missing');
       if (snapshot.assigneeId === member.userId) return same(member.name);
+      if (member.awayUntil !== null) return fail('user_absent');
       return { action: action.action, ok: true, from: name(snapshot.assigneeId), to: member.name };
     }
     case 'assign_round_robin': {

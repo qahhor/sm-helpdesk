@@ -155,6 +155,7 @@ export async function seedEverything() {
   );
   // Сотрудник в Verifix и его рабочий день (план INT1-6, решение 0436).
   await pools.root.query(`insert into hdu_staff_hrm (user_id, employee_id, linked_by) values ($1, $2, $3)`, [f.l1.userId, 1_000_000 + Math.floor(Math.random() * 1e9), f.adminStaff.userId]);
+  await pools.root.query(`insert into hdu_staff_away (user_id, away_until) values ($1, current_date + 3) on conflict (user_id) do nothing`, [f.care.userId]);
   await pools.root.query(`insert into hdu_staff_workdays (user_id, day, at_work, planned_minutes) values ($1, '2026-12-14', true, 480)`, [f.l1.userId]);
   await pools.root.query(`insert into hdu_context_token_uses (server_id, jti, expires_on) values ($1, 'jti-1', now() + interval '5 minutes')`, [f.server.serverId]);
   // Знания: по решению для клиентов и "только через сотрудника", чтобы проверка аудитории что-то значила.

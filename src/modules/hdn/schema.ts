@@ -99,6 +99,8 @@ export const NOTIFICATION_KINDS = [
   'kb_comment_pending',
   // Пропущенный звонок клиента в открытом обращении (веха C6, CH-48): исполнителю.
   'missed_call',
+  // Адрес вебхука перестал принимать доставки (HDW1, часть Д; решение 0580): администраторам, один раз на сбой.
+  'webhook_failing',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

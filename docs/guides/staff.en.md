@@ -67,6 +67,8 @@ In the command palette you can type a request number and open it at once.
 
 **Handing over to development.** Press «Hand over to development», enter «Task number» and «Task link» from the task manager and press «Hand over». The request gets the status «In development», the task status is shown in «Development task». When the fix is released, close the request with «Fixed in version» and the version number.
 
+**Development tasks.** The «Development tasks» menu item lists all tasks: open ones first, each with the number of requests, ideas and problems. Search by task number or title. The status of a manual task is changed by the second line and development: in the list row or in the «Development task» block on the request page with «Change status».
+
 ## 6. Solutions and publishing
 
 1. The «Solutions» tab next to «Articles» in the «Knowledge base» section («Knowledge» group): «My tasks» (your drafts and solutions under review) and «All solutions».
@@ -106,6 +108,16 @@ In the command palette you can type a request number and open it at once.
 The three preset rules (P1 message to the on-call staff, breached deadline, low rating) cannot be deleted, they can be adjusted.
 
 **Macros**: section «Macros», button «New macro». On a request page a macro runs from the «Macros» menu. If the request changed while the page was open, the macro does nothing and the page says what changed.
+
+**The rule list** is split by event: «Up» and «Down» change the order within the event. Under the rule name you see its summary in words; the «Last 7 days» column shows runs and failures. The «Has broken links» label means the rule refers to a deleted tag, template, webhook address or a disabled staff member.
+
+**An unsaved edit** of a rule, macro or webhook address is kept in the browser: if the sign-in expired, after signing in again the editor offers to restore it.
+
+**A macro that closes the request or changes the line** asks for confirmation: «Run» or «Cancel». Under the macro name the menu shows what it will do.
+
+**Webhooks.** An address labelled «Not responding» did not accept its last delivery; administrators get one notification per outage. The address is not turned off: deliveries wait. When the receiver is fixed, press «Retry failed in the last day» on the address page.
+
+**Do not assign to me until.** Before your leave, open «My profile», set the last day of your absence in the «Do not assign to me until» block and press «Save». Up to and including that day, rules do not assign requests to you and round robin skips you. Colleagues can still assign you by hand. The administrator sees the mark in the «Staff» settings section and can set or remove it on the staff card.
 
 ## 9. Metrics
 

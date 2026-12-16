@@ -4,7 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { type ChangeSummary, isHdtError } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { devTrackerMode, isHdwError, runMacro, sendToDevelopment, setDevTaskStatus, unlinkFromDevelopment } from '@/modules/hdw/api';
-import { actionTexts } from '../../settings/rules/run-text';
+import { actionTexts } from '@/ui/automation/run-text';
 import { redirectAfterTicketAction } from './action-location';
 import { run, text } from './action-run';
 

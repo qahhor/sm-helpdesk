@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { env } from '@/env';
-import { writeAudit } from '@/modules/hdc/api';
+import { deleteInBatches, writeAudit } from '@/modules/hdc/api';
 import { channelAccounts, visitorSessions } from '../schema';
 import { VISITOR_KEEP_DAYS, VISITOR_SESSION_HOURS, VISITOR_SPAM_DAYS, VISITOR_TURNS_MAX, type VisitorTurn } from '../pref';
 
@@ -137,11 +137,17 @@ export async function sessionByTokenTx(actor: SystemActor, token: string, now: D
 /**
  * Дописать реплики до передачи и продлить срок. Реплик больше предела или посетитель уже передан сотруднику: false,
  * ничего не пишется. Строка блокируется: одновременные вопросы одной сессии не теряют реплики друг друга.
+ * Реплика посетителя с ключом, который уже есть в сессии (одновременный повтор, HDH1, Б12): ничего не пишется,
+ * возвращается ответ бота на первый вопрос с этим ключом.
  */
-export async function appendTurnsTx(actor: SystemActor, sessionId: string, turns: VisitorTurn[], now: Date): Promise<boolean> {
+export async function appendTurnsTx(actor: SystemActor, sessionId: string, turns: VisitorTurn[], now: Date): Promise<boolean | { repeated: Extract<VisitorTurn, { kind: 'bot' }> | null }> {
   return withActor(actor, async (tx) => {
     const [row] = await tx.select({ turns: visitorSessions.turns, handedOffOn: visitorSessions.handedOffOn }).from(visitorSessions).where(eq(visitorSessions.sessionId, sessionId)).for('update');
-    if (!row || row.handedOffOn || row.turns.length + turns.length > VISITOR_TURNS_MAX) return false;
+    if (!row) return false;
+    const keys = new Set(turns.flatMap((t) => (t.kind === 'visitor' && t.key ? [t.key] : [])));
+    const asked = keys.size > 0 ? row.turns.findIndex((t) => t.kind === 'visitor' && t.key !== undefined && keys.has(t.key)) : -1;
+    if (asked >= 0) return { repeated: row.turns.slice(asked + 1).find((t): t is Extract<VisitorTurn, { kind: 'bot' }> => t.kind === 'bot') ?? null };
+    if (row.handedOffOn || row.turns.length + turns.length > VISITOR_TURNS_MAX) return false;
     await tx
       .update(visitorSessions)
       .set({ turns: [...row.turns, ...turns], lastActiveOn: now, expiresOn: expiry(now) })
@@ -208,15 +214,16 @@ export async function markSpamTx(actor: SystemActor, ticketId: string, staffUser
   });
 }
 
-/** Ночная очистка: сессии через 30 дней после срока и после отметки "Спам" (решение 11 плана C4). */
+/**
+ * Ночная очистка: сессии через 30 дней после срока и после отметки "Спам" (решение 11 плана C4). Пачками своими
+ * короткими транзакциями (HDH1, М4; решение 0600): после долгого простоя очистки одна транзакция не держит таблицу.
+ */
 export async function purgeSessionsTx(actor: SystemActor, now: Date): Promise<number> {
   const border = new Date(now.getTime() - VISITOR_KEEP_DAYS * 86_400_000);
   const spamBorder = new Date(now.getTime() - VISITOR_SPAM_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .delete(visitorSessions)
-      .where(and(lt(visitorSessions.expiresOn, border), or(isNull(visitorSessions.spamOn), lt(visitorSessions.spamOn, spamBorder))))
-      .returning({ sessionId: visitorSessions.sessionId }),
-  );
-  return rows.length;
+  return deleteInBatches(actor, {
+    table: visitorSessions,
+    id: visitorSessions.sessionId,
+    where: and(lt(visitorSessions.expiresOn, border), or(isNull(visitorSessions.spamOn), lt(visitorSessions.spamOn, spamBorder))),
+  });
 }

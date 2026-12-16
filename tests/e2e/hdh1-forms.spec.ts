@@ -1,0 +1,61 @@
+import { expect, type Page, test } from '@playwright/test';
+import { storageStateOf } from './helpers/staff';
+
+// HDH1, часть Г (разбор hdh-improve.md, У2, У3, У5; решение 0600): формы экрана "Каналы" после отказа сохраняют
+// введённое, ошибка открывает вкладку своей формы, "Сделать основным" спрашивает перед сменой.
+
+const main = (page: Page) => page.getByRole('main');
+
+test.describe('администратор', () => {
+  test.use({ storageState: storageStateOf('admin') });
+
+  test('У2: отказ в форме записи разговоров сохраняет основание, срок и узлы', async ({ page }) => {
+    await page.goto('/ru/agent/settings/channels?tab=recording');
+    const section = main(page).locator('[data-recording-section]');
+    await section.getByLabel('Основание').fill('Заключение юриста № 12 от 15.12.2026');
+    // Срок вне допустимого: модуль отказывает, страница не перезагружается.
+    await section.getByLabel('Срок хранения, дней').fill('0');
+    await section.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(section.getByText('Проверьте данные и повторите.')).toBeVisible();
+    await expect(section.getByLabel('Основание')).toHaveValue('Заключение юриста № 12 от 15.12.2026');
+    await expect(section.getByLabel('Срок хранения, дней')).toHaveValue('0');
+    await expect(page).toHaveURL(/\?tab=recording$/);
+  });
+
+  test('У2: отказ в подключении WhatsApp сохраняет название и идентификаторы, секреты не возвращаются', async ({ page }) => {
+    await page.goto('/ru/agent/settings/channels?tab=whatsapp');
+    const form = main(page).locator('[data-whatsapp-connect-form]');
+    test.skip((await form.count()) === 0, 'WhatsApp на этом стенде уже подключён или выключен');
+    await form.getByLabel('Название').fill('Продажи');
+    await form.getByLabel('Номер WhatsApp с кодом страны').fill('+998 90 111 22 33');
+    // Идентификатор номера не из цифр: отказ invalid_input.
+    await form.getByLabel('Идентификатор номера (Phone number ID)').fill('abc');
+    await form.getByLabel('Идентификатор бизнес-аккаунта (WABA ID)').fill('1234567');
+    await form.getByRole('button', { name: 'Подключить WhatsApp' }).click();
+    await expect(form.getByRole('alert').or(form.locator('[role="status"]')).first()).toBeVisible();
+    await expect(form.getByLabel('Название')).toHaveValue('Продажи');
+    await expect(form.getByLabel('Номер WhatsApp с кодом страны')).toHaveValue('+998 90 111 22 33');
+    await expect(form.getByLabel('Идентификатор бизнес-аккаунта (WABA ID)')).toHaveValue('1234567');
+  });
+
+  test('У3: сохранение цен WhatsApp возвращает на вкладку WhatsApp, а не на "Все каналы"', async ({ page }) => {
+    await page.goto('/ru/agent/settings/channels?tab=whatsapp');
+    const billing = main(page).locator('[data-wa-billing]');
+    test.skip((await billing.count()) === 0, 'форма цен WhatsApp на этом стенде не показывается');
+    // Те же значения: сохранение ничего не меняет, проверяется только вкладка после перехода.
+    await billing.getByRole('button', { name: 'Сохранить цены и предел' }).click();
+    await expect(page).toHaveURL(/tab=whatsapp/);
+    await expect(main(page).getByRole('navigation', { name: 'Виды каналов' }).getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('У5: "Сделать основным" сначала спрашивает, "Отмена" ничего не меняет', async ({ page }) => {
+    await page.goto('/ru/agent/settings/channels');
+    const button = main(page).getByRole('button', { name: /^Сделать основным: / }).first();
+    test.skip((await button.count()) === 0, 'на стенде нет второго канала одного вида');
+    await button.click();
+    await expect(main(page).getByTestId('confirm-submit')).toContainText('основным?');
+    await main(page).getByTestId('confirm-submit').getByRole('button', { name: 'Отмена' }).click();
+    await expect(main(page).getByTestId('confirm-submit')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/done=primary/);
+  });
+});

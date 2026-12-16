@@ -10,6 +10,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
+import { Pagination } from '@/ui/components/Pagination';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { BindPanel } from './BindPanel';
 import { formatTicketRef } from '@/lib/ticket-ref';
 
@@ -39,6 +41,14 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
   const found = search?.items ?? null;
   const done = DONE.find((code) => code === params.done);
   const error = params.error ? (ERRORS.find((code) => code === params.error) ?? 'other') : null;
+  const c = await getTranslations('common');
+  // Страница списка остаётся во всех ссылках и формах (HDH1, У1; решение 0600): выбор письма, поиск организации и
+  // итог действия не возвращают на первую страницу. Якорь #bind ведёт к панели привязки на узком экране.
+  const pageOf = (n: number) => (n > 1 ? `page=${n}` : '');
+  const hrefOf = (query: { number?: number; page: number }) => {
+    const parts = [query.number !== undefined ? `number=${query.number}` : '', pageOf(query.page)].filter(Boolean);
+    return `/agent/queues/unidentified${parts.length > 0 ? `?${parts.join('&')}` : ''}${query.number !== undefined ? '#bind' : ''}`;
+  };
 
   return (
     <>
@@ -63,7 +73,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
                   {items.map((item) => (
                     <li key={item.number} data-number={item.number}>
                       <Link
-                        href={`/agent/queues/unidentified?number=${item.number}`}
+                        href={hrefOf({ number: item.number, page })}
                         aria-current={selected?.number === item.number ? 'true' : undefined}
                         className={cn('flex flex-col gap-1 rounded-control px-2 py-3 text-sm hover:bg-card-soft', selected?.number === item.number && 'bg-card-soft')}
                       >
@@ -71,7 +81,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
                           <span className="font-semibold text-link">{formatTicketRef(item.number)}</span>
                           {visitors.has(item.authorId) ? (
                             <>
-                              <span className="rounded-control bg-card-soft px-1.5 text-xs text-secondary-foreground">{t('queues.unidentified.siteChat')}</span>
+                              <StatusLabel tone="gray">{t('queues.unidentified.siteChat')}</StatusLabel>
                               <span className="break-all">{visitors.get(item.authorId)?.name}</span>
                             </>
                           ) : (
@@ -87,22 +97,21 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
                     </li>
                   ))}
                 </ul>
-                <div className="flex gap-2 pt-3">
-                  {page > 1 && (
-                    <Link href={`/agent/queues/unidentified?page=${page - 1}`} className="text-sm text-link hover:underline">
-                      {t('queues.prev')}
-                    </Link>
-                  )}
-                  {hasMore && (
-                    <Link href={`/agent/queues/unidentified?page=${page + 1}`} className="text-sm text-link hover:underline">
-                      {t('queues.next')}
-                    </Link>
-                  )}
-                </div>
+                {(page > 1 || hasMore) && (
+                  <div className="pt-3">
+                    <Pagination
+                      label={c('pagination.label')}
+                      labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+                      firstHref={page > 2 ? hrefOf({ page: 1 }) : undefined}
+                      prevHref={page > 1 ? hrefOf({ page: page - 1 }) : undefined}
+                      nextHref={hasMore ? hrefOf({ page: page + 1 }) : undefined}
+                    />
+                  </div>
+                )}
               </CardContent>
             </Card>
             {selected ? (
-              <BindPanel item={selected} visitor={visitors.get(selected.authorId) ?? null} q={q} found={found} tooShort={search?.searchTooShort ?? false} canWrite={canWrite} />
+              <BindPanel item={selected} visitor={visitors.get(selected.authorId) ?? null} q={q} found={found} tooShort={search?.searchTooShort ?? false} canWrite={canWrite} page={page} />
             ) : (
               <Card>
                 <CardContent className="pt-6 text-sm text-secondary-foreground">{t('queues.unidentified.choose')}</CardContent>

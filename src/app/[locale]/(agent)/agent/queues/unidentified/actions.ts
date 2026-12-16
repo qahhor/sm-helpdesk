@@ -15,14 +15,17 @@ async function run(form: FormData, action: (staff: StaffContext, number: number)
   const staff = await requireStaffActor();
   const page = `/${await getLocale()}/agent/queues/unidentified`;
   const number = Number(text(form, 'number'));
+  // Страница списка, с которой пришло действие (HDH1, У1): итог и ошибка открываются на ней же.
+  const listPage = Number(text(form, 'page'));
+  const pageParam = Number.isInteger(listPage) && listPage > 1 && listPage <= 1000 ? `&page=${listPage}` : '';
   let done: string;
   try {
     done = await action(staff, number);
   } catch (error) {
     if (!isHdtError(error)) throw error;
-    redirect(`${page}?number=${Number.isInteger(number) ? number : ''}&error=${error.code}`);
+    redirect(`${page}?number=${Number.isInteger(number) ? number : ''}&error=${error.code}${pageParam}#bind`);
   }
-  redirect(`${page}?done=${done}`);
+  redirect(`${page}?done=${done}${pageParam}`);
 }
 
 export async function bindAction(form: FormData): Promise<void> {

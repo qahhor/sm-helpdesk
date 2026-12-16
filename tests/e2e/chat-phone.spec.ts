@@ -139,6 +139,8 @@ test('чат на сайте с телефона: имя и телефон, от
     expect(await phoneProblems(chat)).toEqual([]);
 
     await staff.goto(`/ru/agent/queues/unidentified?number=${number}`);
+    // Закрытие без письма через вопрос (HDH1, У5): первое нажатие спрашивает, второе подтверждает.
+    await staff.getByRole('button', { name: 'Это не клиент' }).click();
     await staff.getByRole('button', { name: 'Это не клиент' }).click();
     await expect(chat.getByText('Разговор завершён')).toBeVisible({ timeout: 20_000 });
   } finally {

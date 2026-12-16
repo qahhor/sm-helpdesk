@@ -1,12 +1,12 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { ChannelAccount } from '../adapter';
 import { testChannelEnabled } from '../adapters/test';
 import type { AccountKind, AccountStatus } from '../pref';
-import { calls, channelAccounts, channelInbound, channelUsage, waTemplates } from '../schema';
+import { calls, channelAccounts, channelInbound, channelThreads, channelUsage, visitorSessions, waTemplates } from '../schema';
 import { TRANSCRIPTION_CATEGORY } from './channel-metrics';
 
 // Модуль hdh, слой core: аккаунты каналов (план C0, решения 4, 5, 17; CH-20). Ключ вебхука случайный, в базе только
@@ -393,7 +393,7 @@ export type AccountRow = {
   lastInboundOn: Date | null;
   /** "За месяц" (ТЗ 19.14): календарный месяц по UTC, как учёт расходов WhatsApp (monthOf). */
   monthCount: number;
-  monthUnit: 'messages' | 'calls';
+  monthUnit: 'messages' | 'calls' | 'chats';
   /** Расходы месяца, только у WhatsApp: сумма оценки строкой numeric(14, 4). */
   costUsd: string | null;
   check: AccountCheck | null;
@@ -447,6 +447,26 @@ export async function listAccounts(actor: StaffActor, system: SystemActor, now: 
       .groupBy(channelInbound.accountId),
   );
   const messages = new Map(counts.map((c) => [c.accountId, c.n]));
+  // Чат сайта пишет мимо сырых событий (HDH1, Б6; решение 0600): за месяц считаются чаты посетителей, последний приём
+  // по последней активности их сессий. Сессия без аккаунта принадлежит основному чату сайта (миграция 0321).
+  const sites = loaded.accounts.filter((a) => a.kind === 'webchat_site');
+  const chatsBy = new Map<string, { n: number; last: Date | null }>();
+  if (sites.length > 0) {
+    const mainSite = (sites.find((a) => a.isPrimary) ?? sites.at(-1))?.accountId ?? null;
+    const sessions = await withActor(system, (tx) =>
+      tx
+        .select({ accountId: visitorSessions.accountId, n: sql<number>`(count(*) filter (where ${visitorSessions.createdOn} >= ${month}))::int`, last: sql<Date | null>`max(${visitorSessions.lastActiveOn})` })
+        .from(visitorSessions)
+        .groupBy(visitorSessions.accountId),
+    );
+    for (const row of sessions) {
+      const id = row.accountId ?? mainSite;
+      if (!id) continue;
+      const last = row.last ? new Date(row.last) : null;
+      const prev = chatsBy.get(id);
+      chatsBy.set(id, { n: (prev?.n ?? 0) + row.n, last: prev?.last && last ? (prev.last > last ? prev.last : last) : (prev?.last ?? last) });
+    }
+  }
   const callsBy = new Map(loaded.callCounts.map((c) => [c.accountId, c.n]));
   const costBy = new Map(loaded.costs.map((c) => [c.accountId, c.cost]));
   const approvedBy = new Map(loaded.templates.map((c) => [c.accountId, c.n]));
@@ -456,14 +476,66 @@ export async function listAccounts(actor: StaffActor, system: SystemActor, now: 
     const whatsapp = a.kind === 'whatsapp_number';
     const check: AccountCheck | null =
       a.kind === 'telegram_bot' ? { kind: 'telegram', ...telegramCheckMarkOf(config) } : whatsapp ? { kind: 'templates', approved: approvedBy.get(a.accountId) ?? 0 } : pbx ? { kind: 'recording', on: recordingOn } : null;
+    const chats = a.kind === 'webchat_site' ? chatsBy.get(a.accountId) : undefined;
+    const lastInboundOn = chats?.last && (!a.lastInboundOn || chats.last > a.lastInboundOn) ? chats.last : a.lastInboundOn;
     rows.push({
       ...a,
-      monthCount: (pbx ? callsBy : messages).get(a.accountId) ?? 0,
-      monthUnit: pbx ? 'calls' : 'messages',
+      lastInboundOn,
+      monthCount: a.kind === 'webchat_site' ? (chats?.n ?? 0) : ((pbx ? callsBy : messages).get(a.accountId) ?? 0),
+      monthUnit: pbx ? 'calls' : a.kind === 'webchat_site' ? 'chats' : 'messages',
       costUsd: whatsapp ? (costBy.get(a.accountId) ?? '0.0000') : null,
       check,
       accountingOnly: pbx && a.status === 'active' && !(await canOriginate({ accountId: a.accountId, kind: a.kind, secretRef, config })),
     });
   }
   return rows;
+}
+
+/** Переименование канала (HDH1, Б10; решение 0600): журнал с прежним и новым названием. То же название: false. */
+export async function renameAccountTx(actor: StaffActor, accountId: string, name: string): Promise<boolean | null> {
+  return withActor(actor, async (tx) => {
+    const current = (await tx.select({ name: channelAccounts.name }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1).for('update'))[0];
+    if (!current) return null;
+    if (current.name === name) return false;
+    await tx.update(channelAccounts).set({ name }).where(eq(channelAccounts.accountId, accountId));
+    await writeAudit(tx, { action: 'channel.account_changed', objectType: 'channel_account', objectId: accountId, diff: { name: { from: current.name, to: name } } });
+    return true;
+  });
+}
+
+export type DeleteAccountResult = 'deleted' | 'not_found' | 'in_use';
+
+/**
+ * Удаление канала (HDH1, Б10; решение 0600): только канал, через который ничего не приходило: нет сырых событий,
+ * диалогов, звонков и сессий чата сайта. Работавший канал выключается, история остаётся. Следы проверяет система
+ * (сырые события и сессии посетителей читает только она), удаляет администратор под своим актором с записью в журнал.
+ * Секреты, профиль, адреса сайтов и шаблоны удаляются вместе с аккаунтом (ON DELETE CASCADE). Основным становится
+ * самый ранний из оставшихся аккаунтов вида (primaryAccount). reason: откат подключения, у которого не записались
+ * секреты (К1).
+ */
+export async function deleteUnusedAccountTx(actor: StaffActor, system: SystemActor, accountId: string, reason?: 'secrets_failed'): Promise<DeleteAccountResult> {
+  const used = await withActor(system, async (tx) => {
+    const [account] = await tx.select({ kind: channelAccounts.kind, isPrimary: channelAccounts.isPrimary }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1);
+    if (!account) return null;
+    // Сессии без аккаунта принадлежат основному чату сайта (миграция 0321).
+    const sessionsOf = account.kind === 'webchat_site' && account.isPrimary ? or(eq(visitorSessions.accountId, accountId), isNull(visitorSessions.accountId)) : eq(visitorSessions.accountId, accountId);
+    if ((await tx.select({ x: sql`1` }).from(channelInbound).where(eq(channelInbound.accountId, accountId)).limit(1)).length > 0) return true;
+    if ((await tx.select({ x: sql`1` }).from(channelThreads).where(eq(channelThreads.accountId, accountId)).limit(1)).length > 0) return true;
+    if ((await tx.select({ x: sql`1` }).from(calls).where(eq(calls.accountId, accountId)).limit(1)).length > 0) return true;
+    return account.kind === 'webchat_site' && (await tx.select({ x: sql`1` }).from(visitorSessions).where(sessionsOf).limit(1)).length > 0;
+  });
+  if (used === null) return 'not_found';
+  if (used) return 'in_use';
+  try {
+    return await withActor(actor, async (tx) => {
+      const [row] = await tx.delete(channelAccounts).where(eq(channelAccounts.accountId, accountId)).returning({ kind: channelAccounts.kind, name: channelAccounts.name });
+      if (!row) return 'not_found';
+      await writeAudit(tx, { action: 'channel.account_deleted', objectType: 'channel_account', objectId: accountId, diff: { kind: row.kind, name: row.name, ...(reason ? { reason } : {}) } });
+      return 'deleted';
+    });
+  } catch (error) {
+    // Событие пришло между проверкой и удалением: строка диалога или события держит аккаунт (внешний ключ).
+    if ((error as { code?: string; cause?: { code?: string } })?.code === '23503' || (error as { cause?: { code?: string } })?.cause?.code === '23503') return 'in_use';
+    throw error;
+  }
 }

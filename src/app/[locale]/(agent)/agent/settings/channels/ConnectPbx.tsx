@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
+import { Checkbox } from '@/ui/components/checkbox';
 import { CopyButton } from '@/ui/components/copy-button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -37,7 +38,7 @@ export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: Connect
   const [state, action] = useActionState<CreateChannelState, FormData>(connectPbxAction, {});
   const address = state.created ? `${hubUrl}${state.created.webhookPath}` : null;
   return (
-    <form action={action} className="flex flex-col gap-3" data-pbx-connect-form="">
+    <form key={state.values ? JSON.stringify(state) : 'start'} action={action} className="flex flex-col gap-3" data-pbx-connect-form="">
       {state.error && <Alert tone="danger">{labels.errors[state.error] ?? labels.errors.invalid_input}</Alert>}
       {address && (
         <div className="flex flex-col gap-2" data-pbx-created="">
@@ -57,18 +58,18 @@ export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: Connect
       <div className="grid gap-3 tablet:grid-cols-2" hidden={address !== null}>
         <div className="flex flex-col gap-1">
           <Label htmlFor="pbx-name">{labels.name}</Label>
-          <Input id="pbx-name" name="name" required maxLength={100} defaultValue={labels.defaultName} />
+          <Input id="pbx-name" name="name" required maxLength={100} defaultValue={state.values?.name ?? labels.defaultName} />
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="pbx-domain">{labels.domain}</Label>
-          <Input id="pbx-domain" name="domain" required maxLength={253} aria-describedby="pbx-domain-hint" />
+          <Input id="pbx-domain" name="domain" required maxLength={253} defaultValue={state.values?.domain} aria-describedby="pbx-domain-hint" />
           <p id="pbx-domain-hint" className="text-xs text-muted-foreground">
             {labels.domainHint}
           </p>
         </div>
         <div className="flex flex-col gap-1 tablet:col-span-2">
           <Label htmlFor="pbx-ips">{labels.allowedIps}</Label>
-          <Input id="pbx-ips" name="allowedIps" maxLength={2000} aria-describedby="pbx-ips-hint" />
+          <Input id="pbx-ips" name="allowedIps" maxLength={2000} defaultValue={state.values?.allowedIps} aria-describedby="pbx-ips-hint" />
           <p id="pbx-ips-hint" className="text-xs text-muted-foreground">
             {labels.allowedIpsHint}
           </p>
@@ -81,7 +82,7 @@ export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: Connect
           </p>
         </div>
         <label className="inline-flex min-h-control items-center gap-3 text-sm tablet:col-span-2">
-          <input type="checkbox" name="originate" className="size-5 accent-primary" />
+          <Checkbox name="originate" defaultChecked={state.values?.originate === 'on'} />
           {labels.originate}
         </label>
       </div>

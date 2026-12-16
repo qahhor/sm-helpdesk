@@ -7,7 +7,7 @@ import { pbxEventKey } from '../pbx-events';
 import { pbxProviderOf } from '../pbx-providers';
 import { pbxApiFor } from './pbx-client';
 import { calls, channelAccounts } from '../schema';
-import { insertInboundOnce } from './receive';
+import { inboundGroup, insertInboundOnce } from './receive';
 import { withRecording } from './recordings';
 
 // Модуль hdh, слой core: сверка журнала звонков АТС после сбоя (веха C7, поток Д, пункт 2; ТЗ 19.20 "Обрыв и
@@ -114,7 +114,7 @@ async function reconcileOne(system: SystemActor, account: PbxRow, now: Date, hou
     if (known.has(ev.callId)) continue;
     // Ссылка на запись из журнала: как у вебхука, только шифром и только при включённой записи.
     const stored = await withRecording(account.accountId, ev, record);
-    if (await insertInboundOnce(system, account.accountId, pbxEventKey(ev), stored, new Date(ev.at * 1000))) added += 1;
+    if (await insertInboundOnce(system, account.accountId, pbxEventKey(ev), stored, new Date(ev.at * 1000), inboundGroup(account.accountId, `call:${ev.callId}`))) added += 1;
   }
   // Номера в журнал не попадают: только аккаунт, окно и числа.
   logEvent(added > 0 ? 'warn' : 'info', 'channel.pbx_reconcile', { accountId: account.accountId, status: 'done', found: answer.calls.length, added, from: from.toISOString() });

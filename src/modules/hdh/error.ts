@@ -53,6 +53,8 @@ export const HDH_ERROR_CODES = [
   'telegram_duplicate',
   // Виджеты сайтов (план EXT1-3): origin_taken адрес сайта уже у другого виджета.
   'origin_taken',
+  // Удаление канала (HDH1, Б10): через канал уже что-то приходило, его можно только выключить.
+  'channel_in_use',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

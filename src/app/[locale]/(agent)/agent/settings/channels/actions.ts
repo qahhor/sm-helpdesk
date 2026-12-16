@@ -3,7 +3,7 @@
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { connectSiteChat, connectTelegram, connectWhatsApp, createTestChannel, isHdhError, setChannelStatus, setPrimaryChannel } from '@/modules/hdh/api/accounts';
+import { connectSiteChat, connectTelegram, connectWhatsApp, createTestChannel, deleteChannel, isHdhError, renameChannel, setChannelStatus, setPrimaryChannel } from '@/modules/hdh/api/accounts';
 import { saveWhatsAppBilling, WA_CATEGORIES } from '@/modules/hdh/api/whatsapp-admin';
 import { saveChannelProfile, saveWidgetOrigins } from '@/modules/hdh/api/widgets';
 import { syncWhatsAppTemplatesNow } from '@/modules/hdh/api/whatsapp-templates';
@@ -16,9 +16,16 @@ import { groupErrorOutcome } from './group-outcome';
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken', 'warning_required', 'telegram_privacy_off', 'group_bot_admin', 'telegram_duplicate', 'origin_taken']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken', 'warning_required', 'telegram_privacy_off', 'group_bot_admin', 'telegram_duplicate', 'origin_taken', 'channel_in_use']);
 
-export type CreateChannelState = { error?: string; created?: { webhookPath: string } };
+/**
+ * values: введённое без секретов, форма после отказа берёт его заново (HDH1, У2; решение 0600). React сбрасывает
+ * неуправляемую форму после ответа действия, иначе администратор вводил бы идентификаторы ещё раз.
+ */
+export type CreateChannelState = { error?: string; created?: { webhookPath: string }; values?: Record<string, string> };
+
+/** Поля формы без секретов: что вернуть в форму после отказа. */
+const keep = (form: FormData, names: readonly string[]): Record<string, string> => Object.fromEntries(names.map((name) => [name, text(form, name)]));
 
 const text = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -84,7 +91,7 @@ export async function connectTelegramAction(): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=telegram`);
 }
 
 /** "Добавить бота" по токену от BotFather (решение 0340): ещё один бот портала со своим секретом вебхука. */
@@ -97,7 +104,7 @@ export async function connectTelegramTokenAction(form: FormData): Promise<void> 
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=telegram`);
 }
 
 /** "Сделать основным" (решение 0340): основной аккаунт вида. */
@@ -124,7 +131,7 @@ export async function connectSiteChatAction(): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=site`);
 }
 
 export async function setChannelStatusAction(form: FormData): Promise<void> {
@@ -133,6 +140,32 @@ export async function setChannelStatusAction(form: FormData): Promise<void> {
   let outcome = 'done=status';
   try {
     await setChannelStatus(staff, { accountId: text(form, 'accountId'), status: text(form, 'status') });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+}
+
+/** "Переименовать" (HDH1, Б10; решение 0600): название канала для сотрудников. */
+export async function renameChannelAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=renamed';
+  try {
+    await renameChannel(staff, { accountId: text(form, 'accountId'), name: text(form, 'name') });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+}
+
+/** "Удалить" после подтверждения (HDH1, Б10): только канал, через который ничего не приходило. */
+export async function deleteChannelAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=deleted';
+  try {
+    await deleteChannel(staff, { accountId: text(form, 'accountId') });
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
@@ -155,7 +188,7 @@ export async function connectWhatsAppAction(_previous: CreateChannelState, form:
     // Администратор переходит дальше ссылкой "Продолжить", когда перенёс адрес в кабинет Meta.
     return { created: { webhookPath: created.webhookPath } };
   } catch (error) {
-    return { error: codeOf(error) };
+    return { error: codeOf(error), values: keep(form, ['name', 'phoneNumberId', 'wabaId', 'displayPhone']) };
   }
 }
 
@@ -169,7 +202,7 @@ export async function syncWhatsAppTemplatesAction(): Promise<void> {
   } catch (error) {
     outcome = `error=${isHdhError(error) ? codeOf(error) : 'whatsapp_unavailable'}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=whatsapp`);
 }
 
 /** Цены категорий и предел расходов WhatsApp (веха C5, CH-34). */
@@ -182,7 +215,7 @@ export async function saveWhatsAppBillingAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=whatsapp`);
 }
 
 /** Подключение АТС (веха C6): адрес вебхука показывается один раз из состояния формы, страница не обновляется. */
@@ -199,7 +232,7 @@ export async function connectPbxAction(_previous: CreateChannelState, form: Form
     });
     return { created: { webhookPath: created.webhookPath } };
   } catch (error) {
-    return { error: codeOf(error) };
+    return { error: codeOf(error), values: { ...keep(form, ['name', 'domain', 'allowedIps']), originate: form.get('originate') === 'on' ? 'on' : '' } };
   }
 }
 
@@ -215,30 +248,36 @@ export async function savePbxSettingsAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}${pbxParam(accountId)}#telephony`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=telephony${pbxParam(accountId)}#telephony`);
 }
 
+/** Ответ формы записи (HDH1, У2): после отказа введённое возвращается в форму. saved: отметка времени сохранения. */
+export type RecordingFormState = {
+  error?: string;
+  saved?: number;
+  values?: { recording: boolean; recordingWarning: boolean; transcription: boolean; voiceAuto: boolean; reason: string; keepDays: string; hosts: string };
+};
+
 /** Запись и расшифровка (веха C7): включение с основанием, срок хранения, узлы записей АТС. */
-export async function saveRecordingSettingsAction(form: FormData): Promise<void> {
+export async function saveRecordingSettingsAction(_previous: RecordingFormState, form: FormData): Promise<RecordingFormState> {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const locale = await getLocale();
-  let outcome = 'done=recording';
+  const values = {
+    recording: form.get('recording') === 'on',
+    recordingWarning: form.get('recordingWarning') === 'on',
+    transcription: form.get('transcription') === 'on',
+    voiceAuto: form.get('voiceAuto') === 'on',
+    reason: text(form, 'reason'),
+    keepDays: text(form, 'keepDays').trim(),
+    hosts: text(form, 'hosts'),
+  };
   try {
-    await saveRecordingSettings(staff, {
-      recording: form.get('recording') === 'on',
-      transcription: form.get('transcription') === 'on',
-      voiceAuto: form.get('voiceAuto') === 'on',
-      reason: text(form, 'reason'),
-      warningConfigured: form.get('recordingWarning') === 'on',
-      keepDays: text(form, 'keepDays').trim(),
-      hosts: text(form, 'hosts'),
-    });
+    const { recordingWarning, ...rest } = values;
+    await saveRecordingSettings(staff, { ...rest, warningConfigured: recordingWarning });
   } catch (error) {
-    // at=recording: итог и ошибка выводятся внутри раздела "Запись и расшифровка", куда ведёт якорь (проверка C7, И5).
-    if (isHdhError(error) && error.code === 'reason_required') outcome = 'error=reason_required&at=recording';
-    else outcome = `error=${codeOf(error)}&at=recording`;
+    return { error: isHdhError(error) && (error.code === 'reason_required' || error.code === 'warning_required' || error.code === 'pbx_off') ? error.code : codeOf(error), values };
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}#pbx-recording`);
+  refresh();
+  return { saved: Date.now() };
 }
 
 /** Внутренний номер сотрудника (веха C6): пустое поле снимает номер. */
@@ -252,7 +291,7 @@ export async function setExtensionAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}${pbxParam(accountId)}#telephony`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}&tab=telephony${pbxParam(accountId)}#telephony`);
 }
 
 /** Выбранная АТС остаётся открытой после сохранения (решение 0340). Только идентификатор вида uuid. */

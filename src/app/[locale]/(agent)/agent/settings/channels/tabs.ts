@@ -14,6 +14,8 @@ const TAB_OF_DONE: Record<string, ChannelTab> = {
   site: 'site',
   origins: 'site',
   profile: 'accounts',
+  renamed: 'accounts',
+  deleted: 'accounts',
   templates: 'whatsapp',
   billing: 'whatsapp',
   pbx: 'telephony',
@@ -30,6 +32,7 @@ const TAB_OF_ERROR: Record<string, ChannelTab> = {
   telegram_privacy_off: 'telegram',
   telegram_duplicate: 'telegram',
   origin_taken: 'site',
+  channel_in_use: 'accounts',
   whatsapp_unavailable: 'whatsapp',
   pbx_off: 'telephony',
   extension_taken: 'telephony',
@@ -40,7 +43,7 @@ const TAB_OF_ERROR: Record<string, ChannelTab> = {
   group_bot_admin: 'groups',
 };
 
-export type ChannelTabParams = { tab?: string; done?: string; error?: string; at?: string; confirm?: string; group?: string; gq?: string; profile?: string };
+export type ChannelTabParams = { tab?: string; done?: string; error?: string; at?: string; confirm?: string; group?: string; gq?: string; profile?: string; rename?: string; remove?: string };
 
 const isTab = (value: string | undefined): value is ChannelTab => (CHANNEL_TABS as readonly string[]).includes(value ?? '');
 const pick = (map: Record<string, ChannelTab>, code: string | undefined) => (code && Object.hasOwn(map, code) ? map[code] : undefined);
@@ -57,7 +60,7 @@ export function channelsTabOf(params: ChannelTabParams, isAdmin: boolean): Chann
   // Действие записи помечает итог и ошибку at=recording (проверка C7, И5).
   if (params.at === 'recording') return 'recording';
   // Подтверждение выключения канала стоит у таблицы аккаунтов; выбор организации у группы (ссылка из бота ?group=).
-  if (params.confirm || params.profile) return 'accounts';
+  if (params.confirm || params.profile || params.rename || params.remove) return 'accounts';
   if (params.group) return 'groups';
   return pick(TAB_OF_DONE, params.done) ?? pick(TAB_OF_ERROR, params.error) ?? 'accounts';
 }

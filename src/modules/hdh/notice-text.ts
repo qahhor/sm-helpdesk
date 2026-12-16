@@ -1,16 +1,13 @@
 import { createTranslator } from 'next-intl';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import en from '../../../messages/en.json';
-import ru from '../../../messages/ru.json';
-import uz from '../../../messages/uz.json';
 import type { MenuButton, OutboundButton } from './adapter';
 import { CHOICE_PREFIX, DEFLECT_PREFIX, FORWARD_PREFIX, IMPACT_PREFIX, WA_ANSWER_TEMPLATE } from './pref';
+import { channelMessages } from './messages';
 
 // Модуль hdh: тексты бота в диалоге канала (веха C0). Строки только из messages/*.json (channels.bot), язык
 // отправителя, иначе язык обращения. Тема обращения это текст клиента: она обрезается и идёт без переводов строк.
 
-const MESSAGES = { ru, uz, en } as const;
 const TITLE_MAX = 60;
 
 /** Данные сообщения бота в строке очереди (channel_notice). */
@@ -19,6 +16,8 @@ export type ChannelNotice =
   | { notice: 'created_guest'; number: number }
   | { notice: 'ask'; anchor?: string; tickets: { number: number; title: string }[] }
   | { notice: 'choice_expired' }
+  // Действие (привязка, код, пересылка) не выполнилось из-за сбоя: просьба повторить вместо молчания (HDH1, Б4).
+  | { notice: 'action_failed' }
   | { notice: 'disabled' }
   | { notice: 'no_access' }
   | { notice: 'file_too_large'; mb: number; number?: number }
@@ -101,6 +100,8 @@ function shortTitle(title: string): string {
 export type NoticeText = {
   text: string;
   buttons?: OutboundButton[];
+  /** Подпись кнопки списка выбора там, где вариантов больше трёх (WhatsApp; HDH1, Б3). */
+  menu?: string;
   link?: { text: string; url: string };
   keyboard?: { rows: MenuButton[][] } | 'remove';
   /** Утверждённый шаблон WhatsApp вместо текста (веха C5): название и значения переменных; язык подставляет отправитель. */
@@ -111,7 +112,7 @@ const MENU_KEYS = { new: 'menuNew', my: 'menuMy', help: 'menuHelp' } as const;
 
 /** Клавиатура меню привязанного человека (19.7: "Новое обращение", "Мои обращения", "Справка"). */
 export function mainMenu(locale: Locale): { rows: MenuButton[][] } {
-  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
+  const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot' });
   return { rows: [[{ text: t('menuNew') }, { text: t('menuMy') }], [{ text: t('menuHelp') }]] };
 }
 
@@ -120,7 +121,7 @@ export function menuCommandOf(text: string): 'new' | 'my' | 'help' | null {
   const value = text.trim();
   if (!value || value.length > 40) return null;
   for (const locale of ['ru', 'uz', 'en'] as const) {
-    const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
+    const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot' });
     for (const [command, key] of Object.entries(MENU_KEYS)) if (t(key) === value) return command as 'new' | 'my' | 'help';
   }
   return null;
@@ -131,13 +132,13 @@ export function menuCommandOf(text: string): 'new' | 'my' | 'help' | null {
  * очищено правилами вложений; язык обращения.
  */
 export function fileLostNote(locale: Locale, fileName: string): string {
-  return createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' })('fileLostNote', { name: fileName });
+  return createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot' })('fileLostNote', { name: fileName });
 }
 
 /** Текст бота. hubUrl и locale: ссылка "Открыть в портале" ведёт на обращение или на главную портала. */
 export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string): NoticeText {
-  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
-  const ts = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'client.tickets.statuses' });
+  const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot' });
+  const ts = createTranslator({ locale, messages: channelMessages(locale), namespace: 'client.tickets.statuses' });
   const status = (value: string) => (STATUSES.has(value) ? ts(value as 'new') : value);
   const portal = (number?: number) => ({ text: t('buttonPortal'), url: number ? `${hubUrl}/${locale}/tickets/SUP-${number}` : `${hubUrl}/${locale}` });
   switch (notice.notice) {
@@ -153,8 +154,10 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       const buttons: OutboundButton[] = notice.tickets.map((x) => ({ text: t('buttonTicket', { number: x.number, title: shortTitle(x.title) }), data: `${CHOICE_PREFIX}${x.number}${tail}` }));
       buttons.push({ text: t('buttonNew'), data: `${CHOICE_PREFIX}new${tail}` });
       const first = notice.tickets[0];
-      return { text: notice.tickets.length === 1 && first ? t('askOne', { number: first.number, title: shortTitle(first.title) }) : t('askMany'), buttons };
+      return { text: notice.tickets.length === 1 && first ? t('askOne', { number: first.number, title: shortTitle(first.title) }) : t('askMany'), buttons, menu: t('buttonChoose') };
     }
+    case 'action_failed':
+      return { text: t('actionFailed') };
     case 'choice_expired':
       return { text: t('choiceExpired') };
     case 'disabled':
@@ -288,7 +291,7 @@ export const GROUP_MENU_COMMANDS = ['ticket', 'connect'] as const;
  */
 export function telegramCommandMenus(): { languageCode: Locale | null; scope: 'all_private_chats' | 'all_group_chats'; commands: { command: string; description: string }[] }[] {
   const menu = (locale: Locale, list: readonly string[]) => {
-    const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot.commands' });
+    const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot.commands' });
     return list.map((command) => ({ command, description: t(command as 'new') }));
   };
   const scopes = [

@@ -2,7 +2,7 @@ import 'server-only';
 import { and, eq, inArray, lte, lt, or, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { readSettings, writeAudit } from '@/modules/hdc/api';
+import { deleteInBatches, readSettings, writeAudit } from '@/modules/hdc/api';
 import { getSecretBox } from '@/security/secret-box';
 import type { ChannelAccount } from '../adapter';
 import { pbxApiFor } from './pbx-client';
@@ -207,17 +207,10 @@ export async function transcriptionUrl(system: SystemActor, callId: string, host
 export async function cleanupCallMediaTx(system: SystemActor, now: Date): Promise<number> {
   const { keepDays } = await recordingConfig();
   const border = new Date(now.getTime() - keepDays * 86_400_000);
-  return withActor(system, async (tx) => {
-    const recordings = await tx
-      .delete(callRecordings)
-      .where(or(lte(callRecordings.deleteAfter, now), lt(callRecordings.receivedOn, border)))
-      .returning({ id: callRecordings.recordingId });
-    const transcripts = await tx
-      .delete(callTranscripts)
-      .where(or(lte(callTranscripts.deleteAfter, now), lt(callTranscripts.createdOn, border)))
-      .returning({ id: callTranscripts.transcriptId });
-    return recordings.length + transcripts.length;
-  });
+  // Пачками своими короткими транзакциями (HDH1, М4; решение 0600): сокращение срока не удаляет всё одной транзакцией.
+  const recordings = await deleteInBatches(system, { table: callRecordings, id: callRecordings.recordingId, where: or(lte(callRecordings.deleteAfter, now), lt(callRecordings.receivedOn, border)) });
+  const transcripts = await deleteInBatches(system, { table: callTranscripts, id: callTranscripts.transcriptId, where: or(lte(callTranscripts.deleteAfter, now), lt(callTranscripts.createdOn, border)) });
+  return recordings + transcripts;
 }
 
 /**

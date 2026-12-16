@@ -369,3 +369,15 @@ test('VC1-4: точка входа голосового: токен Visitor, с�
   expect((await post(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, ...new Array(1_500_001).fill(1)]), own)).status).toBe(413);
   expect((await post(webm(), { ...own, authorization: 'Visitor nope' })).status).toBe(404);
 });
+
+test('одновременный повтор вопроса с тем же ключом: одна реплика посетителя и один ответ в ленте (HDH1, Б12)', async () => {
+  const token = await start();
+  const key = randomUUID();
+  const send = () => visitorMessage(token, { text: 'Как выгрузить заказы?', clientKey: key }, { rateKey: `kb-answer:test:${randomUUID()}` });
+  const [a, b] = await Promise.all([send(), send()]);
+  expect(a.bot?.status).toBeDefined();
+  expect(b.bot?.status).toBe(a.bot?.status);
+  const turns = (await pools.root.query(`select turns from hdh_visitor_sessions order by created_on desc limit 1`)).rows[0].turns as { kind: string; key?: string }[];
+  expect(turns.filter((t) => t.kind === 'visitor' && t.key === key)).toHaveLength(1);
+  expect(turns.filter((t) => t.kind === 'bot')).toHaveLength(1);
+});

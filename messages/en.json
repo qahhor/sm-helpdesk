@@ -2468,7 +2468,8 @@
           },
           "channel": {
             "account_created": "Channel connected",
-            "account_changed": "Channel turned on or off",
+            "account_changed": "Channel turned on or off, or renamed",
+            "account_deleted": "Unused channel deleted",
             "visitor_blocked": "Website chat visitor address blocked for 30 days (\"Spam\")",
             "phone_matched": "Channel identified by phone number",
             "group_linked": "Telegram group linked to an organization",
@@ -3895,7 +3896,7 @@
       },
       "channels": {
         "title": "Channels",
-        "intro": "Channels customers use to contact support. A disabled channel creates no tickets and replies with a link to the portal. WhatsApp and chat appear here once connected.",
+        "intro": "Channels customers use to contact support. A disabled channel creates no tickets and replies with a link to the portal. Each channel type is connected on its own tab, the full list is on the \"All channels\" tab.",
         "tabs": {
           "label": "Channel types",
           "accounts": "All channels",
@@ -3949,7 +3950,9 @@
           "recording": "Recording and transcription settings saved.",
           "primary": "Primary account chosen. Notifications, sign-in and calls from tickets go through it.",
           "profile": "Channel profile saved.",
-          "origins": "Site addresses saved."
+          "origins": "Site addresses saved.",
+          "renamed": "Channel name saved.",
+          "deleted": "Channel deleted."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3966,7 +3969,8 @@
           "warning_required": "Confirm that the recording notice is set up in the PBX: recording is not turned on without it.",
           "telegram_privacy_off": "The bot is not connected: its group privacy mode is off, so it would read every group message. Open @BotFather, send /setprivacy, choose the bot and press Enable. Then connect the bot again.",
           "telegram_duplicate": "This bot is already connected. To change its webhook address, press “Reconnect” on the bot.",
-          "origin_taken": "This site address is already linked to another chat. One site can belong to only one chat."
+          "origin_taken": "This site address is already linked to another chat. One site can belong to only one chat.",
+          "channel_in_use": "Messages or calls have already come through this channel, so it cannot be deleted. Turn the channel off instead: the conversation history stays."
         },
         "test": {
           "title": "Channel stub",
@@ -4006,7 +4010,7 @@
             "privacy": "Group privacy mode",
             "privacyOn": "on",
             "privacyOff": "off: turn it on in BotFather",
-            "noneHint": "On a server with https, press \"Reconnect\". On a machine without https this is expected: the hub telegram:poll command fetches updates.",
+            "noneHint": "On a server with https, press \"Reconnect\". On a machine without https this is expected: messages are fetched by Telegram polling, which the server administrator starts.",
             "otherHint": "Client messages do not reach the portal. Press \"Reconnect\" to point the webhook back to the portal address.",
             "off": "The bot token is not set in the server settings.",
             "notConnected": "The bot is not connected yet.",
@@ -4047,6 +4051,8 @@
           "bindOf": "Link the group {name}",
           "unbind": "Unlink",
           "unbindOf": "Unlink the group {name}",
+          "unbindQuestion": "Unlink the group {name}? New messages from it will no longer become tickets of this organization.",
+          "cancel": "Cancel",
           "pickTitle": "Organization for the group \"{name}\"",
           "search": "Organization name or tax ID",
           "searchHint": "For example, ACME or 301234567",
@@ -4074,12 +4080,23 @@
         "confirmDisableTitle": "Turn off channel {name}?",
         "confirmDisableText": "New messages from this channel will stop becoming tickets. You can turn the channel on again.",
         "confirmDisable": "Turn off",
+        "rename": "Rename",
+        "renameOf": "Rename channel {name}",
+        "renameTitle": "Name of channel {name}",
+        "renameLabel": "New name",
+        "renameHint": "Staff see the name in the channel list and on the ticket card. Clients do not see it.",
+        "renameSave": "Save",
+        "remove": "Delete",
+        "removeOf": "Delete channel {name}",
+        "confirmRemoveTitle": "Delete channel {name}?",
+        "confirmRemoveText": "Nothing has come through this channel yet. Its settings and secrets will be deleted and cannot be restored.",
+        "confirmRemove": "Delete",
         "cancel": "Cancel",
         "site": {
           "title": "Website chat",
           "text": "Chat and help for company websites, without signing in. For each chat, set the site addresses and add the one-line code to the site. Visitor tickets go to \"Unidentified\" and to the queue from the chat profile.",
           "connect": "Connect website chat",
-          "connected": "Website chat is connected. Turn it on or off in the channel list below.",
+          "connected": "Website chat is connected. Turn it on or off in the \"All channels\" tab.",
           "defaultName": "Smartup site",
           "addAnother": "Add another chat",
           "widgets": {
@@ -4097,7 +4114,7 @@
         "whatsapp": {
           "title": "WhatsApp",
           "text": "The Smartup support number in WhatsApp Business. Clients write to it, replies go there while the 24-hour window is open; after it the client gets the \"reply available\" template and an email.",
-          "off": "WhatsApp is off: the Meta app token and secret are not set on the server (WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET).",
+          "off": "WhatsApp is off: the Meta app access token and app secret are not set on the server. The server administrator adds them.",
           "connect": {
             "name": "Name",
             "defaultName": "Support WhatsApp",
@@ -4105,8 +4122,8 @@
             "wabaId": "Business account ID (WABA ID)",
             "displayPhone": "WhatsApp number with country code",
             "submit": "Connect WhatsApp",
-            "created": "The number is connected. Enter this webhook address and the WHATSAPP_VERIFY_TOKEN verify code in the Meta dashboard. The address is shown once.",
-            "invalid": "Check the fields: IDs are digits, the number has a country code. Only one number can be connected.",
+            "created": "The number is connected. In the Meta dashboard, enter this webhook address and the webhook verify token: the one from the \"Webhook verify token\" field or, if it was empty, the one set on the server. The address is shown once.",
+            "invalid": "Check the fields: IDs are digits, the number has a country code. A number with this ID may already be connected.",
             "continue": "Address is in Meta: continue",
             "secretsTitle": "Number secrets",
             "secretsHint": "All three fields or none. Empty: secrets come from the server environment, as for the first number.",
@@ -4120,7 +4137,22 @@
             "hint": "The portal sends only the smartup_ticket_answer (\"reply available\") template; create it in the Meta dashboard in three languages and submit it for approval.",
             "empty": "No templates yet. Press \"Sync templates\" after creating them in Meta.",
             "approved": "approved",
-            "notApproved": "not approved ({status})"
+            "notApproved": "not approved ({status})",
+            "statuses": {
+              "approved": "approved",
+              "pending": "in Meta review",
+              "rejected": "rejected",
+              "paused": "paused",
+              "disabled": "disabled",
+              "in_appeal": "in appeal",
+              "pending_deletion": "pending deletion",
+              "deleted": "deleted",
+              "limit_exceeded": "template limit exceeded",
+              "archived": "archived",
+              "reinstated": "reinstated",
+              "flagged": "flagged by Meta",
+              "unknown": "status unknown"
+            }
           },
           "usage": {
             "title": "Spend for {month}",
@@ -4148,7 +4180,7 @@
         "telephony": {
           "title": "Telephony",
           "text": "OnlinePBX: calls to support come into the portal. The staff member whose extension rings sees a call card; a missed call creates a ticket with a callback deadline or is added to the client's open ticket. The portal does not store call recordings.",
-          "noKey": "The PBX API key (ONLINEPBX_API_KEY) is not set on the server: calls from tickets are off, events are accepted only from PBX addresses.",
+          "noKey": "The PBX API key is not set on the server: calls from tickets are off, events are accepted only from PBX addresses. The server administrator adds the key.",
           "noCheck": "No PBX addresses and no API key: the portal cannot check calls and does not accept them. Enter the addresses OnlinePBX sends events from.",
           "connected": "PBX \"{name}\" is connected, domain {domain}.",
           "allowedIps": "PBX addresses",
@@ -4186,7 +4218,7 @@
             "transcriptionHint": "A call is transcribed only if recording is also on. Telegram and WhatsApp voice messages are transcribed when transcription is on.",
             "voiceAuto": "Transcribe voice messages right away",
             "voiceAutoHint": "Voice messages from Telegram, WhatsApp and the website chat up to 20 MB are transcribed automatically after the antivirus check. Works only when transcription is on. Calls are still transcribed on request.",
-            "transcriberOff": "The transcription service (Gemini) is not connected yet: there is no \"Transcribe\" button until it is connected.",
+            "transcriberOff": "The transcription service is not connected yet: there is no \"Transcribe\" button until it is connected.",
             "reason": "Legal basis",
             "reasonHint": "Number and date of the lawyer's opinion. Required to turn on, logged.",
             "keepDays": "Retention, days",
@@ -4216,6 +4248,8 @@
         "primary": "Primary",
         "makePrimary": "Make primary",
         "makePrimaryOf": "Make primary: {name}",
+        "makePrimaryQuestion": "Make channel {name} primary? The primary channel of its kind sends notifications and sign-in links, and for telephony places calls from the ticket.",
+        "makePrimaryConfirm": "Make primary",
         "profile": {
           "title": "Channel profile: {name}",
           "text": "The profile sets which queue new tickets from the channel go to, whether AI answers, and which greeting the customer sees. Deadlines and rights are the same for all channels.",
@@ -4239,6 +4273,7 @@
           "helpSiteHint": "The chat bot searches and answers only from this help site."
         },
         "calls": "{count, plural, one {# call} other {# calls}}",
+        "chats": "{count, plural, one {# chat} other {# chats}}",
         "none": "none",
         "connectChannel": "Connect channel",
         "connectMenu": {
@@ -4491,6 +4526,10 @@
         "results": "Organizations found",
         "bind": "Link and invite",
         "notClient": "Not a client",
+        "notClientQuestion": "Close the ticket without an email to the sender?",
+        "spamQuestion": "Close the ticket as spam? Further emails from this address will not become tickets.",
+        "spamVisitorQuestion": "Close the ticket as spam? New chats from the visitor address will be blocked for 30 days.",
+        "cancel": "Cancel",
         "spam": "Spam",
         "readOnly": "Your role allows viewing the list only.",
         "open": "Open the ticket",
@@ -5633,7 +5672,12 @@
         "transcriptQuality": {
           "title": "Machine transcript quality",
           "row": "{provider}, language {language}: correct {good}, with errors {poor} ({percent})",
-          "noLanguage": "unknown"
+          "noLanguage": "unknown",
+          "providers": {
+            "tinyasr": "Portal server",
+            "gemini": "Google Gemini",
+            "unknown": "Other service"
+          }
         },
         "names": {
           "portal": "Portal",
@@ -9165,6 +9209,7 @@
         "no_extension": "You have no extension. An administrator sets it in the channel settings.",
         "no_number": "The ticket has no client number.",
         "call_failed": "The PBX could not start the call. Try again.",
+        "call_in_progress": "A call is already starting: the PBX is ringing your extension. Wait a minute before calling again.",
         "not_found": "The ticket is not found, closed or merged.",
         "already_bound": "The ticket is created, but another staff member has already handled the call."
       },
@@ -9198,7 +9243,8 @@
         "afterTalk": "You can link the call to a ticket after the conversation.",
         "collapse": "Collapse card",
         "expand": "Expand card",
-        "media": "Recording and transcript"
+        "media": "Recording and transcript",
+        "openTicket": "Open ticket {number}"
       },
       "emptyText": "Calls appear here once the PBX is connected in the channel settings.",
       "handle": "Handle",
@@ -9209,7 +9255,6 @@
         "pageTitle": "Call recording and transcript",
         "voiceTitle": "Voice message transcript",
         "back": "Back to calls",
-        "backToTicket": "Back to ticket {number}",
         "column": "Recording",
         "open": "Open",
         "details": "Call",
@@ -9225,7 +9270,7 @@
         "transcribe": "Transcribe",
         "transcribeHint": "The audio goes to the transcription service. Only staff see the transcript.",
         "retry": "Transcribe again",
-        "pending": "The transcript is being prepared. Refresh the page in a minute.",
+        "pending": "The transcript is being prepared. The page will refresh by itself when it is ready.",
         "show": "Show transcript",
         "showHint": "Opening the text is logged.",
         "hide": "Hide transcript",
@@ -9268,7 +9313,10 @@
         },
         "rated": "Mark saved. Thank you: marks help us choose the transcription service.",
         "rowContext": ", call at {time}",
-        "off": "Call recording and transcription are turned off in the settings."
+        "off": "Call recording and transcription are turned off in the settings.",
+        "row": "{direction}, {time}",
+        "voiceCrumb": "Voice message",
+        "voiceDetails": "Details"
       }
     },
     "clientCard": {
@@ -9349,7 +9397,8 @@
         "groupStates": {
           "active": "Active",
           "blocked": "Bot removed from the group",
-          "closed": "Closed"
+          "closed": "Closed",
+          "unknown": "Status unknown"
         },
         "lastInbound": "Last message: {time}",
         "lastInboundNone": "No messages yet",
@@ -10383,7 +10432,9 @@
       "askMany": "Which request is this message about?",
       "buttonTicket": "SUP-{number}: {title}",
       "buttonNew": "New question",
+      "buttonChoose": "Choose",
       "choiceExpired": "This choice has expired. Please send your message again.",
+      "actionFailed": "Something went wrong. Please wait a minute and try again.",
       "disabled": "This channel is not accepting messages right now. Please write to us in the portal.",
       "noAccess": "This account cannot use support through this channel. Please write to us in the portal.",
       "fileTooLarge": "Files over {mb} MB cannot be sent through this channel. Upload the file to your request in the portal.",
@@ -10577,7 +10628,9 @@
           "denied": "No access to the microphone. Allow it in your browser settings or type your message.",
           "failed": "The voice message was not sent. Try again or type your message.",
           "tooLarge": "The recording is too long. Record a shorter one.",
-          "sent": "Voice message"
+          "sent": "Voice message",
+          "started": "Recording started",
+          "stopped": "Recording stopped"
         },
         "reply": "We reply within ~{minutes} min",
         "newTab": "opens in a new tab"

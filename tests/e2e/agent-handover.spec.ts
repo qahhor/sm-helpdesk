@@ -142,6 +142,8 @@ test('объединение дублей: дубль закрыт со ссыл
   const refusal = dialog.locator('[data-dialog-refusal]');
   await expect(refusal.getByRole('alert')).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(refusal).toBeFocused();
+  // Введённый номер остаётся в поле: его исправляют, а не набирают заново.
+  await expect(dialog.getByLabel('Номер основного обращения')).toHaveValue('SUP-999999');
   await dialog.getByLabel('Номер основного обращения').fill(`SUP-${mainNumber}`);
   await ticketAction(page, dup, () => dialog.getByRole('button', { name: 'Объединить', exact: true }).click());
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение закрыто как дубль' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
@@ -166,7 +168,9 @@ test('обращение за клиента: организация, участ
   await main(page).getByRole('button', { name: 'Найти' }).click();
   await main(page).getByRole('link', { name: 'ACME Trade' }).click();
   const author = main(page).getByLabel('От чьего имени');
-  // Черновик на устройстве (HDT2, И16): текст остаётся после "Изменить организацию" и возврата.
+  // Черновик на устройстве (HDT2, И16): текст остаётся после "Изменить организацию" и возврата. Ввод после загрузки
+  // скриптов формы, как у человека.
+  await expect(main(page).locator('form[data-ready]', { has: page.getByLabel('Что случилось') })).toBeVisible();
   await main(page).getByLabel('Что случилось').fill('Начато до смены организации');
   await main(page).getByRole('link', { name: 'Другая организация' }).click();
   await main(page).getByLabel('Организация или участник').fill('ACME Trade');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { FormError, revealError } from '@/ui/components/FormError';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
@@ -97,6 +97,8 @@ export function StaffTicketForm(props: Props) {
   const [authorMissing, setAuthorMissing] = useState(false);
   const shown = useMemo(() => filterAuthors(props.members, query, author), [props.members, query, author]);
   const key = draftKey(props.userId, 'staff-new-ticket');
+  // Скрипты формы загружены: черновик пишется с этого момента; браузерные тесты ждут отметку data-ready.
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
   // Отправленный черновик: при ошибке возвращается на устройство, при успехе страница уходит к обращению.
   const sent = useRef<Draft | null>(null);
   const fields = (): Draft => {
@@ -104,15 +106,20 @@ export function StaffTicketForm(props: Props) {
     const value = (name: string) => (form?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? '';
     return { title: value('title'), description: value('description') };
   };
-  // Черновик подставляется после гидратации и только в пустые поля: текст, введённый до неё, не затирается.
+  // Черновик подставляется после гидратации и только в пустые поля: текст, введённый до неё, не затирается, а
+  // сохраняется сразу (обработчика ввода до гидратации не было).
   useEffect(() => {
     const draft = loadDraft(browserDrafts(), key);
     const form = formRef.current;
-    if (!draft || !form) return;
+    if (!form) return;
+    let typed = false;
     for (const name of ['title', 'description'] as const) {
       const field = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
-      if (field && field.value === '' && draft[name]) field.value = draft[name];
+      if (!field) continue;
+      if (field.value !== '') typed = true;
+      else if (draft?.[name]) field.value = draft[name];
     }
+    if (typed) saveDraft(browserDrafts(), key, fields());
   }, [key]);
   useEffect(() => {
     if (error) revealError(errorRef.current);
@@ -181,6 +188,7 @@ export function StaffTicketForm(props: Props) {
   return (
     <form
       ref={formRef}
+      data-ready={ready ? '' : undefined}
       action={action}
       onInput={(event) => {
         const name = (event.target as HTMLInputElement).name;
@@ -291,3 +299,5 @@ export function StaffTicketForm(props: Props) {
     </form>
   );
 }
+
+const noSubscribe = () => () => {};

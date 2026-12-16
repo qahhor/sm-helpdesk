@@ -221,11 +221,11 @@ export function TicketActionForm({
 }
 
 /** Отказ внутри окна (HDT2, И13): объявляется сразу и получает фокус, окно остаётся открытым для исправления. */
-export function DialogRefusal({ text }: { text: string }) {
+export function DialogRefusal({ text, at }: { text: string; at?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
-  }, [text]);
+  }, [text, at]);
   return (
     <div ref={ref} tabIndex={-1} data-dialog-refusal="" className="outline-none">
       <Alert tone="danger">{text}</Alert>
@@ -254,13 +254,22 @@ export function DialogActionForm({
   const enhanced = useSyncExternalStore(noSubscribe, () => true, () => false);
   const { show, labels } = useContext(NoticeContext);
   const router = useRouter();
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [refusal, setRefusal] = useState<{ text: string; values: [string, string][]; at: number } | null>(null);
+  useEffect(() => {
+    // React очищает поля формы после действия: после отказа введённое возвращается, чтобы исправить и повторить.
+    const form = formRef.current;
+    if (form && refusal) restoreFields(form, refusal.values);
+  }, [refusal]);
   const send = async (form: FormData) => {
     form.set('early', '1');
+    const values = [...form.entries()].filter((entry): entry is [string, string] => typeof entry[1] === 'string');
     const notice = await action(form);
     if (!notice) return;
     if (notice.error) {
-      setRefusal(labels ? noticeText(notice, labels) : notice.error);
+      // В переходе действия: отказ показывается тем же обновлением, что очищает форму, и поля возвращаются после очистки.
+      const text = labels ? noticeText(notice, labels) : notice.error;
+      startTransition(() => setRefusal({ text, values, at: Date.now() }));
       // Обращение изменили другие: страница перечитывается, повтор пойдёт по свежему состоянию.
       if (notice.error === 'changed') startTransition(() => router.refresh());
       return;
@@ -273,9 +282,23 @@ export function DialogActionForm({
     startTransition(() => router.refresh());
   };
   return (
-    <form action={enhanced ? send : (action as unknown as (form: FormData) => Promise<void>)} className={className} {...rest}>
-      {refusal && <DialogRefusal text={refusal} />}
+    <form ref={formRef} action={enhanced ? send : (action as unknown as (form: FormData) => Promise<void>)} className={className} {...rest}>
+      {refusal && <DialogRefusal text={refusal.text} at={refusal.at} />}
       {children}
     </form>
   );
+}
+
+/** Значения полей формы из отправленного набора: флажки по наличию значения, прочие поля первым значением имени. */
+function restoreFields(form: HTMLFormElement, values: [string, string][]): void {
+  for (const field of Array.from(form.elements)) {
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.name) continue;
+    if (field instanceof HTMLInputElement && (field.type === 'hidden' || field.type === 'file')) continue;
+    if (field instanceof HTMLInputElement && (field.type === 'checkbox' || field.type === 'radio')) {
+      field.checked = values.some(([name, value]) => name === field.name && value === field.value);
+      continue;
+    }
+    const value = values.find(([name]) => name === field.name);
+    if (value) field.value = value[1];
+  }
 }

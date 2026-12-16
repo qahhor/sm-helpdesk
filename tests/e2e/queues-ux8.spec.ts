@@ -37,7 +37,8 @@ test('отбор по организации: поиск по названию, 
   expect(await seriousViolations(page)).toEqual([]);
 
   // Организация остаётся при смене другого отбора и снимается своей кнопкой.
-  await main(page).getByLabel('Приоритет').selectOption('');
+  // Подпись "Приоритет" есть и у флажка столбцов (общий Checkbox, HDT2, Д3): отбор берётся из формы поиска.
+  await page.getByRole('search', { name: 'Отбор очереди' }).getByLabel('Приоритет').selectOption('');
   await main(page).getByRole('button', { name: 'Показать' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('org') !== null);
   await chosen.getByRole('link', { name: 'Снять организацию ACME Trade' }).click();

@@ -38,7 +38,7 @@ export function ConnectWhatsApp({ hubUrl, labels }: { hubUrl: string; labels: Co
   const [state, action] = useActionState<CreateChannelState, FormData>(connectWhatsAppAction, {});
   const address = state.created ? `${hubUrl}${state.created.webhookPath}` : null;
   return (
-    <form action={action} className="flex flex-col gap-3" data-whatsapp-connect-form="">
+    <form key={state.values ? JSON.stringify(state) : 'start'} action={action} className="flex flex-col gap-3" data-whatsapp-connect-form="">
       {state.error && <Alert tone="danger">{labels.errors[state.error] ?? labels.errors.invalid_input}</Alert>}
       {address && (
         <div className="flex flex-col gap-2" data-whatsapp-created="">
@@ -58,19 +58,19 @@ export function ConnectWhatsApp({ hubUrl, labels }: { hubUrl: string; labels: Co
       <div className="grid gap-3 tablet:grid-cols-2" hidden={address !== null}>
         <div className="flex flex-col gap-1">
           <Label htmlFor="wa-name">{labels.name}</Label>
-          <Input id="wa-name" name="name" required maxLength={100} defaultValue={labels.defaultName} />
+          <Input id="wa-name" name="name" required maxLength={100} defaultValue={state.values?.name ?? labels.defaultName} />
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="wa-display">{labels.displayPhone}</Label>
-          <Input id="wa-display" name="displayPhone" required maxLength={20} inputMode="tel" />
+          <Input id="wa-display" name="displayPhone" required maxLength={20} inputMode="tel" defaultValue={state.values?.displayPhone} />
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="wa-phone-id">{labels.phoneNumberId}</Label>
-          <Input id="wa-phone-id" name="phoneNumberId" required maxLength={40} inputMode="numeric" />
+          <Input id="wa-phone-id" name="phoneNumberId" required maxLength={40} inputMode="numeric" defaultValue={state.values?.phoneNumberId} />
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="wa-waba">{labels.wabaId}</Label>
-          <Input id="wa-waba" name="wabaId" required maxLength={40} inputMode="numeric" />
+          <Input id="wa-waba" name="wabaId" required maxLength={40} inputMode="numeric" defaultValue={state.values?.wabaId} />
         </div>
         {/* Секреты этого номера (решение 0340): все три или ни одного, тогда из окружения. На экран не возвращаются. */}
         <fieldset className="flex flex-col gap-3 tablet:col-span-2" aria-describedby="wa-secrets-hint">

@@ -7,7 +7,7 @@ import { pbxProviderOf } from '../pbx-providers';
 import { WEBHOOK_BODY_MAX } from '../pref';
 import { accountByWebhookKey } from './accounts';
 import { allowedIpsOf, ipAllowed } from './calls';
-import { insertInboundOnce } from './receive';
+import { inboundGroup, insertInboundOnce } from './receive';
 import { withRecording } from './recordings';
 
 // Модуль hdh, слой core: вебхук АТС POST /api/webhooks/telephony/{key} (ТЗ 19.11, 19.16; C-T1; план C6, решение 3;
@@ -40,7 +40,7 @@ export async function receivePbxWebhook(request: Request, key: string, now: Date
   if (!ev) return ok();
   // Ссылка на запись (веха C7): при включённой записи в сырое событие ложится только её шифр, иначе она отбрасывается.
   const stored = await withRecording(account.accountId, ev, body);
-  const inboundId = await insertInboundOnce(SYSTEM, account.accountId, pbxEventKey(ev), stored, new Date(ev.at * 1000));
+  const inboundId = await insertInboundOnce(SYSTEM, account.accountId, pbxEventKey(ev), stored, new Date(ev.at * 1000), inboundGroup(account.accountId, `call:${ev.callId}`));
   // Номера в журнал не попадают: только аккаунт, вид события и признак повтора.
   logEvent('info', 'channel.pbx_webhook', { accountId: account.accountId, kind: ev.kind, duplicate: !inboundId });
   return ok();

@@ -4,10 +4,11 @@ import * as z from 'zod';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { type StaffContext } from '@/modules/hdc/api';
 import { QUEUES } from '@/modules/hdt/pref';
 import { refreshEmbedOrigins } from '@/security/embed-frame';
 import { type AccountProfile, originsOf, profilesOf, saveOriginsTx, saveProfileTx, siteWidgetOriginsByKey, widgetOrigin } from '../core/widgets';
+import { parse, requireAdmin, requireFreshAdmin } from './guards';
 import { HdhError } from '../error';
 import { ACCOUNT_PURPOSES, WIDGET_ORIGINS_MAX } from '../pref';
 import { channelAccounts } from '../schema';
@@ -21,21 +22,6 @@ export { ACCOUNT_PURPOSES };
 export const PROFILE_QUEUES = QUEUES;
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.widgets' };
-
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
-}
-
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdhError('stale_session');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdhError('invalid_input');
-  return parsed.data;
-}
 
 /** Портал на стенде разработчика: сайт виджета может быть http://localhost. */
 function allowLoopback(): boolean {

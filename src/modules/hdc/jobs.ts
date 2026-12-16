@@ -99,7 +99,11 @@ export type JobData = Record<string, string | number | boolean | null>;
 export const PGBOSS_SCHEMA = 'pgboss';
 
 /** startAfterSeconds: отложенный старт (сторожевая проверка помощника через 60 секунд, план M5b, решение 5). */
-export type JobOptions = { startAfterSeconds?: number };
+/**
+ * group: задачи одной группы фоновый процесс выполняет по одной (groupConcurrency pg-boss). Разбор событий канала
+ * группирует по диалогу: сообщения одного чата разбираются по порядку (HDH1, Б5; решение 0600).
+ */
+export type JobOptions = { startAfterSeconds?: number; group?: string };
 
 export interface JobQueue {
   send(name: JobName, data: JobData, opts?: JobOptions): Promise<void>;
@@ -167,7 +171,7 @@ export function createPgBossQueue(boss: PgBoss): JobQueue {
     async send(name, data, opts) {
       // Ключ по таблице SINGLETON_FIELDS. Ночной обход ссылок без версии идёт без ключа (short: не больше одного ждущего).
       const key = singletonKeyOf(name, data);
-      await boss.send(name, data, { ...(key ? { singletonKey: key } : {}), ...(opts?.startAfterSeconds ? { startAfter: opts.startAfterSeconds } : {}) });
+      await boss.send(name, data, { ...(key ? { singletonKey: key } : {}), ...(opts?.startAfterSeconds ? { startAfter: opts.startAfterSeconds } : {}), ...(opts?.group ? { group: { id: opts.group } } : {}) });
     },
   };
 }

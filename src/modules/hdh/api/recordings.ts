@@ -3,13 +3,14 @@ import { eq, inArray } from 'drizzle-orm';
 import { cache } from 'react';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { enqueue, FRESH_SIGN_IN_SEC, isFresh, isOwnNavigation, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { enqueue, isOwnNavigation, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { type ClientContext, currentClient, currentStaff } from '@/modules/hdu/api';
 import { ticketNumbers } from '@/modules/hdt/api/calls';
 import { voiceAttachmentFor, voiceAttachmentIdsOf } from '@/modules/hdt/api/voice';
 import { callById } from '../core/calls';
 import { forgetPersonTx, forgetVoiceTx, hasRecording, HOST_PATTERN, listenUrl, recordingConfig } from '../core/recordings';
 import { rateTranscriptTx, readTranscriptTx, requestTranscriptionTx, transcriptRow, transcriptStatesOf, type TranscriptSource, voiceTranscriptStatesOf } from '../core/transcripts';
+import { type AnyContext, isLine, parse, requireFreshAdmin, requireLine } from './guards';
 import { HdhError } from '../error';
 import {
   KEEP_DAYS_MAX,
@@ -42,29 +43,7 @@ export type { TranscriptQuality, TranscriptState } from '../pref';
 // - Расшифровка по нажатию сотрудника линии, фоновой задачей; текст и итог только сотрудникам линий, каждое открытие
 //   текста в журнале аудита. AI-помощнику и серверу MCP ничего из этого не отдаётся (C-I8).
 
-const LINE_ROLES: readonly StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'];
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.transcribe' };
-
-type AnyContext = { actor?: { type: string } } | null | undefined;
-
-const isLine = (ctx: AnyContext): ctx is StaffContext => ctx?.actor?.type === 'staff' && LINE_ROLES.includes((ctx as StaffContext).actor.staffRole);
-
-function requireLine(ctx: AnyContext): StaffActor {
-  if (!isLine(ctx)) throw new HdhError('forbidden');
-  return ctx.actor;
-}
-
-function requireFreshAdmin(ctx: StaffContext): StaffActor {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdhError('stale_session');
-  return ctx.actor;
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdhError('invalid_input');
-  return parsed.data;
-}
 
 // --- Настройки (администратор) ---
 

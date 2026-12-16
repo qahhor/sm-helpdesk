@@ -4,6 +4,7 @@ import { getDates } from '@/i18n/dates';
 import { WA_CATEGORIES, whatsappOverview } from '@/modules/hdh/api/whatsapp-admin';
 import { whatsappTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import type { StaffContext } from '@/modules/hdu/api';
+import { codeLabel } from '@/ui/agent/code-label';
 
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -26,8 +27,9 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
   const overview = await whatsappOverview(staff);
   const templates = overview.connected ? await whatsappTemplates(staff) : [];
   const locale = await getLocale();
-  // Категория Meta подписью на языке экрана; неизвестная как есть.
-  const category = (code: string) => (c.has(`categories.${code}`) ? c(`categories.${code}`) : code);
+  // Категория и статус шаблона Meta подписью на языке экрана; неизвестный код общей подписью, не кодом (HDH1, Д2).
+  const category = (code: string) => codeLabel(c, 'categories', code);
+  const templateStatus = (code: string) => codeLabel(c, 'templates.statuses', code);
   const connectLabels = {
     name: c('connect.name'),
     defaultName: c('connect.defaultName'),
@@ -79,10 +81,10 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                     {templates.map((t) => (
                       <li key={`${t.name}-${t.locale}`} className="flex flex-wrap justify-between gap-2 py-2">
                         <span>
-                          <code>{t.name}</code> · {t.locale} · {category(t.category.toLowerCase())}
+                          <code>{t.name}</code> · {t.locale} · {category(t.category)}
                         </span>
                         <span className={t.status === 'APPROVED' ? 'text-success-on-bg' : 'text-muted-foreground'}>
-                          {t.status === 'APPROVED' ? c('templates.approved') : c('templates.notApproved', { status: t.status })} · {d.dateTime(t.syncedOn)}
+                          {t.status === 'APPROVED' ? c('templates.approved') : c('templates.notApproved', { status: templateStatus(t.status) })} · {d.dateTime(t.syncedOn)}
                         </span>
                       </li>
                     ))}

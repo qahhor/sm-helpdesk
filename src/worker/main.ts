@@ -396,7 +396,9 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { inboundId } = inboundJob.parse(job?.data);
     await intakeEmail(actor('email.inbound'), inboundId);
   }));
-  await boss.work('channel.inbound', polling, ([job]) => timedJob('channel.inbound', async () => {
+  // Разные диалоги разбираются параллельно, события одного диалога по одной и по порядку приёма: задача несёт группу
+  // аккаунт:диалог, pg-boss держит в работе не больше одной задачи группы (HDH1, Б5 и М1; решение 0600).
+  await boss.work('channel.inbound', { ...polling, localConcurrency: 4, groupConcurrency: 1 }, ([job]) => timedJob('channel.inbound', async () => {
     // В задаче только идентификатор сырого события канала (веха C0): тело события в базе, разбор один раз (CH-13).
     const { inboundId } = inboundJob.parse(job?.data);
     await processChannelInbound(actor('channel.inbound'), inboundId);

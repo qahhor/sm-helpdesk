@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
 import { getOrganization, listStaff, memberForStaff } from '@/modules/hdu/api';
 import { memberPhoneForCall } from '@/modules/hdu/api/phones';
@@ -9,9 +9,10 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { TicketStatus } from '@/modules/hdt/pref';
 import { accountsOfKind, createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
 import { pbxApiFor } from '../core/pbx-client';
-import { saveAccountSecretsTx, storedSecretNames } from '../core/secrets';
+import { saveAccountSecretsTx, secretsOrRollback, storedSecretNames } from '../core/secrets';
 import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, extensionTargetOf, failOriginated, lastCallNumberOf, listCallsOf, maskedNumber, startOriginated } from '../core/calls';
 import { receivePbxWebhook as receive } from '../core/pbx-webhook';
+import { LINE_ROLES, parse, requireFreshAdmin, requireLine } from './guards';
 import { HdhError } from '../error';
 import { CALL_SUMMARY_MAX, CALLS_LIST_DAYS, PBX_PROVIDERS, type CallDirection, type CallOutcome, type CallStatus } from '../pref';
 import { staffExtensions } from '../schema';
@@ -25,26 +26,8 @@ export { isHdhError } from '../error';
 export type { CallFilter };
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.calls' };
-const LINE_ROLES: StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'];
 /** Роли линии: кому виден блок звонков в карточках (план C7, решение 10). */
 export { LINE_ROLES };
-
-function requireLine(ctx: StaffContext): StaffActor {
-  if (ctx?.actor?.type !== 'staff' || !LINE_ROLES.includes(ctx.actor.staffRole)) throw new HdhError('forbidden');
-  return ctx.actor;
-}
-
-function requireFreshAdmin(ctx: StaffContext): StaffActor {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdhError('stale_session');
-  return ctx.actor;
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdhError('invalid_input');
-  return parsed.data;
-}
 
 export { maskedNumber };
 
@@ -145,10 +128,10 @@ export type CallRowView = {
   mine: boolean;
 };
 
-/** Раздел "Звонки" (план C6, решение 9): за 30 дней, отборы "пропущенные", "не разобраны", "мои". */
 /** Звонков на странице раздела "Звонки": по нему страница считает строку "Показано" (план U2, шаг U2-12а). */
 export const CALLS_PAGE_SIZE = 50;
 
+/** Раздел "Звонки" (план C6, решение 9): за 30 дней, отборы "пропущенные", "не разобраны", "мои". */
 export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ rows: CallRowView[]; hasMore: boolean }> {
   const actor = requireLine(ctx);
   const data = parse(z.object({ filter: z.enum(['all', 'missed', 'unbound', 'mine']).default('all'), page: z.coerce.number().int().min(1).max(100).default(1) }).strict(), input);
@@ -215,7 +198,7 @@ export async function connectPbx(ctx: StaffContext, input: unknown): Promise<{ a
   const { apiKey, ...data } = parse(pbxInput, input);
   const created = await createPbxAccountTx(actor, { ...data, envSecrets: apiKey === undefined });
   if (!created) throw new HdhError('invalid_input');
-  if (apiKey !== undefined) await saveAccountSecretsTx(actor, created.accountId, { api_key: apiKey });
+  if (apiKey !== undefined) await secretsOrRollback(actor, created.accountId, { api_key: apiKey });
   return { accountId: created.accountId, webhookPath: `/api/webhooks/telephony/${created.webhookKey}` };
 }
 
@@ -372,6 +355,7 @@ export async function callFromTicket(ctx: StaffContext, input: unknown): Promise
   const clientNumber = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhoneForCall(ctx, ticket.authorId));
   if (!clientNumber) throw new HdhError('no_number');
   const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: clientNumber, ticketId: ticket.ticketId });
+  if (!callId) throw new HdhError('call_in_progress');
   await withActor(actor, (tx) => writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: callId, diff: { ticketId: ticket.ticketId } }));
   let result: Awaited<ReturnType<typeof api.originate>>;
   try {

@@ -30,6 +30,8 @@ export type CallCardLabels = {
   unconfirmed: string;
   openTickets: string;
   open: string;
+  /** Имя ссылки "Открыть" со ссылкой на обращение: строка ICU с {number} (HDH1, Д6). */
+  openTicket: string;
   linkHere: string;
   linkHereShort: string;
   ofTicket: string;
@@ -81,6 +83,8 @@ export function CallCard({ labels }: { labels: CallCardLabels }) {
 function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCardLabels; reload: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const [ticket, setTicket] = useState(card.ticketNumber ? String(card.ticketNumber) : '');
+  // Итог разговора в состоянии карточки (HDH1, У6): ответ действия с ошибкой не стирает набранный текст.
+  const [summary, setSummary] = useState('');
   const [state, action] = useActionState<BindState, FormData>(bindCallAction, null);
   useEffect(() => {
     if (state?.done) reload();
@@ -139,7 +143,7 @@ function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCa
                           {labels.linkHereShort}
                         </Button>
                       )}
-                      <Link href={ticketPath(t.number)} aria-label={`${labels.open} ${formatTicketRef(t.number)}`} className="text-link underline-offset-2 hover:underline">
+                      <Link href={ticketPath(t.number)} aria-label={fill(labels.openTicket, { number: formatTicketRef(t.number) })} className="text-link underline-offset-2 hover:underline">
                         {labels.open}
                       </Link>
                     </span>
@@ -186,7 +190,7 @@ function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCa
               )}
               <div className="flex flex-col gap-1">
                 <Label htmlFor="call-summary">{bound ? labels.summaryFor : labels.summary}</Label>
-                <Textarea id="call-summary" name="summary" maxLength={2000} required={bound} className="min-h-20" />
+                <Textarea id="call-summary" name="summary" maxLength={2000} required={bound} className="min-h-20" value={summary} onChange={(e) => setSummary(e.target.value)} />
               </div>
               <SubmitButton className="self-end">{labels.save}</SubmitButton>
             </form>

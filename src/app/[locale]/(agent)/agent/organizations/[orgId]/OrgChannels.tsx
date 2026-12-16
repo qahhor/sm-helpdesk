@@ -4,6 +4,7 @@ import { Link } from '@/i18n/navigation';
 import { HISTORY_CALLS, type IdentityKind, type OrgChannelsView } from '@/modules/hdh/api/history';
 import { HISTORY_SOURCE_DAYS, HISTORY_TICKETS } from '@/modules/hdt/api/history';
 import { ChannelIcon } from '@/ui/agent/ChannelIcon';
+import { codeLabel } from '@/ui/agent/code-label';
 import { HistoryFeed, type HistoryFeedItem } from '@/ui/agent/HistoryFeed';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { TicketRef } from '@/ui/components/TicketRef';
@@ -158,7 +159,7 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
                     {group.title ?? c('org.groupNoTitle')}
                   </span>
                   <span className="text-xs text-secondary-foreground">
-                    {group.status === 'active' || group.status === 'blocked' || group.status === 'closed' ? c(`org.groupStates.${group.status}`) : group.status}
+                    {codeLabel(c, 'org.groupStates', group.status)}
                     {' · '}
                     {group.lastInboundOn ? c('org.lastInbound', { time: d.dateTime(group.lastInboundOn) }) : c('org.lastInboundNone')}
                   </span>

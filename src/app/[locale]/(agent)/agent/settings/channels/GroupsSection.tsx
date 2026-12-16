@@ -13,7 +13,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindGroupAction, setGroupLangAction, unbindGroupAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
+import { Table, TableFrame, Td, THead, Th, Tr } from '@/ui/components/DataTable';
 
 // Раздел "Telegram: группы" экрана каналов (веха C2; ТЗ 19.14; CH-24, C-T5, C-I9). Группы, куда добавлен бот:
 // организация, язык бота, обращений за 30 дней. Привязку делают care и admin: поиск организации по названию или ИНН,
@@ -26,7 +27,8 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
   const privacy = await telegramPrivacyState(staff);
   const target = picking ? groups.find((group) => group.threadId === picking && group.status === 'active' && !group.orgId) : undefined;
   const found = target && query.trim() ? await searchOrganizations(staff, { query: query.trim() }) : null;
-  const cell = 'h-row px-3 py-2 align-middle';
+  // Заголовок строки как ячейка Td: та же высота и отступы (HDH1, Д4).
+  const rowHead = 'h-row px-3 py-2 text-start align-middle font-semibold';
   return (
     <Card id="groups" data-telegram-groups="">
       <CardContent className="flex flex-col gap-4 pt-6">
@@ -61,7 +63,7 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
         {groups.length === 0 ? (
           <p className="text-sm text-muted-foreground">{g('empty')}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <TableFrame label={g('title')}>
             <Table aria-labelledby="groups-title">
               <THead>
                 <tr>
@@ -77,15 +79,15 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                   const name = group.title ?? g('untitled');
                   return (
                     <Tr key={group.threadId} data-group={group.threadId}>
-                      <th scope="row" className={`${cell} text-start font-semibold`}>
+                      <th scope="row" className={rowHead}>
                         <span className="flex flex-col gap-1">
                           {name}
                           {group.status !== 'active' && <StatusLabel tone="gray">{g('removed')}</StatusLabel>}
                           {group.botAdmin && group.status === 'active' && <StatusLabel tone="orange">{g('botAdmin')}</StatusLabel>}
                         </span>
                       </th>
-                      <td className={cell}>{group.orgName ?? <span className="text-muted-foreground">{g('unbound')}</span>}</td>
-                      <td className={cell}>
+                      <Td>{group.orgName ?? <span className="text-muted-foreground">{g('unbound')}</span>}</Td>
+                      <Td>
                         {group.status === 'active' && (
                         <form action={setGroupLangAction} className="flex items-center gap-2">
                           <input type="hidden" name="threadId" value={group.threadId} />
@@ -101,29 +103,27 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                           </SubmitButton>
                         </form>
                         )}
-                      </td>
-                      <td className={cell}>{g('tickets', { count: group.tickets30d })}</td>
-                      <td className={cell}>
+                      </Td>
+                      <Td>{g('tickets', { count: group.tickets30d })}</Td>
+                      <Td>
                         {(group.orgId || group.status === 'active') &&
                           (group.orgId ? (
                             <form action={unbindGroupAction}>
                               <input type="hidden" name="threadId" value={group.threadId} />
-                              <SubmitButton variant="secondary" size="small" aria-label={g('unbindOf', { name })}>
-                                {g('unbind')}
-                              </SubmitButton>
+                              <ConfirmSubmit size="small" label={g('unbind')} ariaLabel={g('unbindOf', { name })} question={g('unbindQuestion', { name })} confirm={g('unbind')} cancel={g('cancel')} />
                             </form>
                           ) : (
                             <a href={`?group=${group.threadId}#group-picker`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={g('bindOf', { name })}>
                               {g('bind')}
                             </a>
                           ))}
-                      </td>
+                      </Td>
                     </Tr>
                   );
                 })}
               </tbody>
             </Table>
-          </div>
+          </TableFrame>
         )}
         {target && (
           <div id="group-picker" className="flex flex-col gap-3 border-t border-border pt-4" data-group-picker="">

@@ -3,6 +3,7 @@ import { getClientDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { Checkbox } from '@/ui/components/checkbox';
 import { saveWhatsAppConsentAction, startWhatsAppLinkAction, unlinkWhatsAppAction } from './actions';
 
 // WhatsApp в профиле клиента (веха C5; ТЗ 19.14 "Профиль > Каналы связи", CH-16, CH-35; план C5, решения 2 и 7):
@@ -54,7 +55,7 @@ export async function WhatsAppSection({
         </div>
         <form action={saveWhatsAppConsentAction} className="flex flex-col gap-2 border-t border-border pt-3">
           <label className="inline-flex min-h-control items-center gap-3 text-sm">
-            <input type="checkbox" name="consent" defaultChecked={consent && Boolean(linked)} disabled={!linked} aria-describedby="wa-consent-hint" className="size-5 accent-primary" />
+            <Checkbox name="consent" defaultChecked={consent && Boolean(linked)} disabled={!linked} aria-describedby="wa-consent-hint" />
             {t('consent')}
           </label>
           <p id="wa-consent-hint" className="text-xs text-muted-foreground">

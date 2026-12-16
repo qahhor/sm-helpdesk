@@ -4,6 +4,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { senderOrg } from '@/modules/hdu/api/guests';
 import { guestCallNumbers } from '@/modules/hdu/api/person-card';
 import { closeStuckCalls } from '../core/calls';
+import { finishGroupMoves } from '../core/groups';
 import { moveGuestCallsTx } from '../core/history';
 import { cleanupInbound as cleanup, processInbound as process, requeueStaleInbound as requeue, resolveStalePending as resolvePending } from '../core/inbound';
 import type { InboundResult } from '../pref';
@@ -39,6 +40,8 @@ export async function cleanupInbound(actor: SystemActor, now: Date): Promise<num
 export async function requeueStaleInbound(actor: SystemActor, now: Date): Promise<number> {
   const requeued = await requeue(actor, now);
   await closeStuckCalls(actor, now);
+  // Смена организации группы, второй шаг которой не дошёл (HDH1, Б11): сбой не мешает остальному обходу.
+  await finishGroupMoves(actor).catch((error: unknown) => logEvent('warn', 'channel.group_move_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
   // Очередь недоставленных событий у Telegram (веха C7, поток Д): сбой проверки не мешает остальному обходу.
   await checkTelegramBacklog(actor, now).catch((error: unknown) => logEvent('warn', 'channel.telegram_backlog_check_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
   // Сверка журнала звонков АТС после 15 минут без её событий (веха C7, поток Д, пункт 2): сбой не мешает обходу.

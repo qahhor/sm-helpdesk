@@ -3,7 +3,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { getTelegramBot } from '@/modules/hdn/api';
 import { telegramAdapter } from '../adapters/telegram';
 import { newWebhookKey, refuseTelegramConnectTx, saveTelegramAccountTx, telegramAccount } from '../core/accounts';
-import { insertInboundOnce } from '../core/receive';
+import { inboundGroup, insertInboundOnce } from '../core/receive';
 
 // Модуль hdh, слой api: проверка на тестовом боте без вебхука (веха C1; ответ владельца 0262, пункт 2). Команда hub
 // telegram:poll забирает обновления запросом getUpdates (исходящий запрос к Telegram, туннель не нужен) и записывает
@@ -27,8 +27,8 @@ export async function pollTelegramOnce(accountId: string, offset: number, timeou
     const eventId = telegramAdapter.eventId(raw);
     if (!eventId) continue;
     next = Math.max(next, Number(eventId) + 1);
-    const occurredOn = telegramAdapter.parse(raw)[0]?.occurredAt ?? null;
-    await insertInboundOnce(SYSTEM, accountId, eventId, raw, occurredOn);
+    const ev = telegramAdapter.parse(raw)[0];
+    await insertInboundOnce(SYSTEM, accountId, eventId, raw, ev?.occurredAt ?? null, inboundGroup(accountId, ev?.threadExternalId));
   }
   return { next, received: updates.length };
 }

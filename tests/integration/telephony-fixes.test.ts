@@ -215,3 +215,16 @@ test('один пропущенный звонок, два события раз
   expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_events where kind = 'missed_call' and ticket_id = $1`, [f.tickets.aOrg.ticketId])).rows[0].n).toBe(1);
   expect((await pools.root.query(`select count(*)::int as n from hdn_notifications where kind = 'missed_call' and ticket_id = $1`, [f.tickets.aOrg.ticketId])).rows[0].n).toBe(1);
 });
+
+test('двойное нажатие "Позвонить": второй запрос не идёт в АТС, пока первый звонок ждёт ответа (HDH1, Б8)', async () => {
+  const f = await seedTwoOrgs();
+  await pbxAccount();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110351', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  await setStaffExtension(staffCtx(f.adminStaff), { userId: f.l1.userId, extension: '121' });
+  const l1 = staffCtx(f.l1);
+  const results = await Promise.allSettled([callFromTicket(l1, f.tickets.aOrg.number), callFromTicket(l1, f.tickets.aOrg.number)]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'call_in_progress' } });
+  expect(pbx.originated).toHaveLength(1);
+  expect((await pools.root.query(`select count(*)::int as n from hdh_calls where external_call_id like 'pending:%'`)).rows[0].n).toBe(1);
+});

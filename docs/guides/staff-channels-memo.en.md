@@ -12,6 +12,8 @@ A client wrote to you about a problem in your personal Telegram or WhatsApp, or 
 
 ## 2. How to reply to a channel and what the client sees
 
+If the client blocked the bot, a reply does not go to the channel and Telegram notifications do not reach them. As soon as the client writes to the bot again, replies and notifications resume without a new link.
+
 - Reply only from the portal. The "Channel" field already holds the channel of the client's last message; if it is unavailable, the reason is shown next to it.
 - The client sees the reply in the chosen channel and always in the portal. The client never sees an internal note anywhere.
 - In a Telegram group only the bot replies on behalf of support. Do not give answers on the substance in the group under your own name. A private request is not posted to the group.

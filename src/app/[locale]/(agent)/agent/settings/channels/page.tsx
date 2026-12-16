@@ -15,7 +15,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Tabs } from '@/ui/components/Tabs';
 import { settingsNav } from '../sections';
-import { connectSiteChatAction, connectTelegramAction, connectTelegramTokenAction, setChannelStatusAction, setPrimaryChannelAction } from './actions';
+import { connectSiteChatAction, connectTelegramAction, connectTelegramTokenAction, deleteChannelAction, renameChannelAction, setChannelStatusAction, setPrimaryChannelAction } from './actions';
 import { TelephonySection } from './TelephonySection';
 import { TelegramCheck } from './TelegramCheck';
 import { WhatsAppSection } from './WhatsAppSection';
@@ -29,6 +29,7 @@ import { type AccountProfile, channelProfiles } from '@/modules/hdh/api/widgets'
 import { ProfileForm } from './ProfileForm';
 import { SiteWidgetsSection } from './SiteWidgetsSection';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
@@ -41,16 +42,16 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // решение 0305): вкладка в адресе (tab), после действия открывается та же вкладка по коду итога или ошибки (tabs.ts);
 // данные читаются только для открытой вкладки. Сотрудник поддержки видит одну вкладку групп, полоса вкладок скрыта.
 
-const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing', 'primary', 'profile', 'origins']);
+const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing', 'primary', 'profile', 'origins', 'renamed', 'deleted']);
 // Итоги телефонии показывает вкладка "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
 // (done=recording, at=recording) показывает вкладка "Запись разговоров" у якоря #pbx-recording (проверка C7, И5).
 const PBX_DONE = new Set(['pbx', 'extension']);
 const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'warning_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off', 'telegram_duplicate', 'origin_taken']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off', 'telegram_duplicate', 'origin_taken', 'channel_in_use']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string; profile?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string; profile?: string; rename?: string; remove?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
@@ -76,6 +77,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
   const profiles = tab === 'accounts' ? await channelProfiles(staff, accounts.filter((a) => a.kind !== 'test').map((a) => a.accountId)) : new Map<string, AccountProfile>();
   const editing = tab === 'accounts' && typeof params.profile === 'string' ? (accounts.find((account) => account.accountId === params.profile && account.kind !== 'test') ?? null) : null;
   const editingProfile = editing ? profiles.get(editing.accountId) : undefined;
+  // Переименование и удаление (HDH1, Б10; решение 0600): форма и подтверждение по параметру адреса, как у выключения.
+  const renaming = tab === 'accounts' && typeof params.rename === 'string' ? (accounts.find((account) => account.accountId === params.rename) ?? null) : null;
+  const removing = tab === 'accounts' && typeof params.remove === 'string' ? (accounts.find((account) => account.accountId === params.remove) ?? null) : null;
   const lines = await getTranslations('agent.ticket.lines');
   return (
     <>
@@ -126,6 +130,46 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                   <SubmitButton variant="danger">
                     {c('confirmDisable')}
                   </SubmitButton>
+                </form>
+                <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
+                  {c('cancel')}
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+        {renaming && (
+          <Card data-channel-rename="">
+            <CardContent className="pt-6">
+              <form action={renameChannelAction} className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold">{c('renameTitle', { name: renaming.name })}</h2>
+                <input type="hidden" name="accountId" value={renaming.accountId} />
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="channel-rename">{c('renameLabel')}</Label>
+                  <Input id="channel-rename" name="name" defaultValue={renaming.name} required maxLength={100} aria-describedby="channel-rename-hint" />
+                  <p id="channel-rename-hint" className="text-sm text-secondary-foreground">
+                    {c('renameHint')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <SubmitButton>{c('renameSave')}</SubmitButton>
+                  <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
+                    {c('cancel')}
+                  </Link>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+        {removing && (
+          <Card data-channel-remove="">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <h2 className="text-base font-semibold">{c('confirmRemoveTitle', { name: removing.name })}</h2>
+              <p className="text-sm text-secondary-foreground">{c('confirmRemoveText')}</p>
+              <div className="flex flex-wrap gap-2">
+                <form action={deleteChannelAction}>
+                  <input type="hidden" name="accountId" value={removing.accountId} />
+                  <SubmitButton variant="danger">{c('confirmRemove')}</SubmitButton>
                 </form>
                 <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
                   {c('cancel')}
@@ -236,7 +280,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                 {/* Сводная строка групп Telegram (ТЗ 19.14): сами группы на своей вкладке. */}
                 {groupSummary.total > 0 && (
                   <Tr data-channel-groups-row="">
-                    <th scope="row" className="px-3 py-3 text-start font-semibold">
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-semibold">
                       {c('groupsRow.name')}
                     </th>
                     <Td>{c('groupsRow.kind')}</Td>
@@ -246,16 +290,16 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                     <Td>{c('none')}</Td>
                     <Td>{c('none')}</Td>
                     <Td>{null}</Td>
-                    <td className="px-3 py-3">
+                    <Td>
                       <Link href="/agent/settings/channels?tab=groups" className={buttonVariants({ variant: 'secondary', size: 'small' })}>
                         {c('groupsRow.open')}
                       </Link>
-                    </td>
+                    </Td>
                   </Tr>
                 )}
                 {accounts.map((account) => (
                   <Tr key={account.accountId} data-channel-account={account.name}>
-                    <th scope="row" className="px-3 py-3 text-start font-semibold">
+                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-semibold">
                       {account.name}
                       {account.isPrimary && (
                         <span className="ms-2 align-middle" data-channel-primary="">
@@ -276,40 +320,57 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                       <CheckCell check={account.check} text={(key, values) => c(`check.${key}`, values)} date={(value) => d.dateTime(value)} none={c('none')} />
                     </Td>
                     <Td>{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</Td>
-                    <td className="flex flex-wrap gap-2 px-3 py-3">
-                      {account.kind !== 'test' && (
+                    <Td>
+                      {/* Кнопки в обёртке, а не flex у самой ячейки: ячейка с flex выпадает из строки таблицы (HDH1, Д4). */}
+                      <div className="flex flex-wrap gap-2">
+                        {account.kind !== 'test' && (
+                          <form method="get">
+                            <input type="hidden" name="profile" value={account.accountId} />
+                            <SubmitButton variant="secondary" size="small" aria-label={c('profile.editOf', { name: account.name })}>
+                              {c('profile.edit')}
+                            </SubmitButton>
+                          </form>
+                        )}
                         <form method="get">
-                          <input type="hidden" name="profile" value={account.accountId} />
-                          <SubmitButton variant="secondary" size="small" aria-label={c('profile.editOf', { name: account.name })}>
-                            {c('profile.edit')}
+                          <input type="hidden" name="rename" value={account.accountId} />
+                          <SubmitButton variant="secondary" size="small" aria-label={c('renameOf', { name: account.name })}>
+                            {c('rename')}
                           </SubmitButton>
                         </form>
-                      )}
-                      {!account.isPrimary && account.kind !== 'test' && (
-                        <form action={setPrimaryChannelAction}>
-                          <input type="hidden" name="accountId" value={account.accountId} />
-                          <SubmitButton variant="secondary" size="small" aria-label={c('makePrimaryOf', { name: account.name })}>
-                            {c('makePrimary')}
-                          </SubmitButton>
-                        </form>
-                      )}
-                      {account.status === 'active' ? (
-                        <form method="get">
-                          <input type="hidden" name="confirm" value={account.accountId} />
-                          <SubmitButton variant="secondary" size="small" aria-label={c('disableOf', { name: account.name })}>
-                            {c('disable')}
-                          </SubmitButton>
-                        </form>
-                      ) : (
-                        <form action={setChannelStatusAction}>
-                          <input type="hidden" name="accountId" value={account.accountId} />
-                          <input type="hidden" name="status" value="active" />
-                          <SubmitButton variant="secondary" size="small" aria-label={c('enableOf', { name: account.name })}>
-                            {c('enable')}
-                          </SubmitButton>
-                        </form>
-                      )}
-                    </td>
+                        {!account.isPrimary && account.kind !== 'test' && (
+                          <form action={setPrimaryChannelAction}>
+                            <input type="hidden" name="accountId" value={account.accountId} />
+                            {/* Основной канал меняет путь уведомлений и звонков: сначала вопрос (HDH1, У5). */}
+                            <ConfirmSubmit size="small" label={c('makePrimary')} ariaLabel={c('makePrimaryOf', { name: account.name })} question={c('makePrimaryQuestion', { name: account.name })} confirm={c('makePrimaryConfirm')} cancel={c('cancel')} />
+                          </form>
+                        )}
+                        {account.status === 'active' ? (
+                          <form method="get">
+                            <input type="hidden" name="confirm" value={account.accountId} />
+                            <SubmitButton variant="secondary" size="small" aria-label={c('disableOf', { name: account.name })}>
+                              {c('disable')}
+                            </SubmitButton>
+                          </form>
+                        ) : (
+                          <form action={setChannelStatusAction}>
+                            <input type="hidden" name="accountId" value={account.accountId} />
+                            <input type="hidden" name="status" value="active" />
+                            <SubmitButton variant="secondary" size="small" aria-label={c('enableOf', { name: account.name })}>
+                              {c('enable')}
+                            </SubmitButton>
+                          </form>
+                        )}
+                        {/* Удаление только у канала без приёма: работавший канал выключается (ответ владельца 15.12.2026). */}
+                        {account.lastInboundOn === null && account.monthCount === 0 && (
+                          <form method="get">
+                            <input type="hidden" name="remove" value={account.accountId} />
+                            <SubmitButton variant="secondary" size="small" aria-label={c('removeOf', { name: account.name })}>
+                              {c('remove')}
+                            </SubmitButton>
+                          </form>
+                        )}
+                      </div>
+                    </Td>
                   </Tr>
                 ))}
               </tbody>

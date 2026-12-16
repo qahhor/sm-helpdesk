@@ -74,3 +74,11 @@ test('подписи вкладок каналов на трёх языках', 
     for (const key of CHANNEL_TABS) expect(tabs[key], key).toBeTruthy();
   }
 });
+
+test('переименование и удаление канала открывают "Все каналы" (HDH1, Б10)', () => {
+  expect(channelsTabOf({ rename: 'a' }, true)).toBe('accounts');
+  expect(channelsTabOf({ remove: 'a' }, true)).toBe('accounts');
+  expect(channelsTabOf({ done: 'renamed' }, true)).toBe('accounts');
+  expect(channelsTabOf({ done: 'deleted' }, true)).toBe('accounts');
+  expect(channelsTabOf({ error: 'channel_in_use' }, true)).toBe('accounts');
+});

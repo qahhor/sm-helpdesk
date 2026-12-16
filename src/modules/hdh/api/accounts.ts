@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { type StaffContext } from '@/modules/hdc/api';
 import { getTelegramBot, type TelegramBot, TelegramError } from '@/modules/hdn/api';
 import { randomBytes } from 'node:crypto';
 import { testChannelEnabled } from '../adapters/test';
@@ -13,10 +13,12 @@ import {
   createTelegramAccountTx,
   createTestAccountTx,
   createWhatsAppAccountTx,
+  deleteUnusedAccountTx,
   listAccounts,
   monthStartOf,
   newWebhookKey,
   refuseTelegramConnectTx,
+  renameAccountTx,
   saveTelegramAccountTx,
   setAccountStatusTx,
   setPrimaryAccountTx,
@@ -27,9 +29,10 @@ import {
 import { groupSummaryTx, type GroupSummary } from '../core/groups';
 import { pbxApiFor } from '../core/pbx-client';
 import { recordingConfig } from '../core/recordings';
-import { saveAccountSecretsTx } from '../core/secrets';
+import { secretsOrRollback } from '../core/secrets';
 import { telegramBotFor, telegramBotOf } from '../core/telegram-bots';
 import { telegramCommandMenus } from '../notice-text';
+import { parse, requireAdmin, requireFreshAdmin } from './guards';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
 
@@ -42,21 +45,6 @@ export type { GroupSummary };
 export { isHdhError } from '../error';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.settings' };
-
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
-}
-
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdhError('stale_session');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdhError('invalid_input');
-  return parsed.data;
-}
 
 export type ChannelAccountsView = {
   accounts: AccountRow[];
@@ -157,7 +145,7 @@ export async function connectTelegram(ctx: StaffContext, input: unknown = {}): P
       async (i) => {
         const created = await createTelegramAccountTx(ctx.actor, i);
         if (!created) throw new HdhError('telegram_duplicate');
-        await saveAccountSecretsTx(ctx.actor, created.accountId, { token, webhook_secret: secret });
+        await secretsOrRollback(ctx.actor, created.accountId, { token, webhook_secret: secret });
         return created;
       },
       refuse({}),
@@ -234,7 +222,7 @@ export async function createTestChannel(ctx: StaffContext, input: unknown): Prom
   return { accountId: created.accountId, webhookPath: `/api/webhooks/channels/${created.webhookKey}` };
 }
 
-/** Кнопка "Подключить чат на сайте" (веха C4, CH-20; план C4, решение 10): аккаунт один на портал, сразу включён. */
+/** Кнопка "Подключить чат на сайте" (веха C4, CH-20; план C4, решение 10): первый становится основным, сразу включён (несколько сайтов: решение 0340). */
 export async function connectSiteChat(ctx: StaffContext, input: unknown): Promise<{ accountId: string }> {
   requireFreshAdmin(ctx);
   const data = parse(z.object({ name: z.string().trim().min(1).max(100) }).strict(), input);
@@ -271,7 +259,7 @@ export async function connectWhatsApp(ctx: StaffContext, input: unknown): Promis
   const created = await createWhatsAppAccountTx(ctx.actor, { ...fields, envSecrets: accessToken === undefined });
   if (!created) throw new HdhError('invalid_input');
   if (accessToken !== undefined && appSecret !== undefined && verifyToken !== undefined)
-    await saveAccountSecretsTx(ctx.actor, created.accountId, { token: accessToken, app_secret: appSecret, verify_token: verifyToken });
+    await secretsOrRollback(ctx.actor, created.accountId, { token: accessToken, app_secret: appSecret, verify_token: verifyToken });
   return { accountId: created.accountId, webhookPath: `/api/webhooks/channels/${created.webhookKey}` };
 }
 
@@ -286,4 +274,23 @@ export async function setChannelStatus(ctx: StaffContext, input: unknown): Promi
   requireFreshAdmin(ctx);
   const data = parse(z.object({ accountId: z.uuid(), status: z.enum(ACCOUNT_STATUSES) }).strict(), input);
   return setAccountStatusTx(ctx.actor, data.accountId, data.status);
+}
+
+/** Переименование канала (HDH1, Б10): название видят сотрудники в списке и в карточке обращения. */
+export async function renameChannel(ctx: StaffContext, input: unknown): Promise<boolean> {
+  requireFreshAdmin(ctx);
+  const data = parse(z.object({ accountId: z.uuid(), name: z.string().trim().min(1).max(100) }).strict(), input);
+  const renamed = await renameAccountTx(ctx.actor, data.accountId, data.name);
+  if (renamed === null) throw new HdhError('not_found');
+  return renamed;
+}
+
+/** Удаление канала (HDH1, Б10; ответ владельца 15.12.2026): только канал, через который ничего не приходило. */
+export async function deleteChannel(ctx: StaffContext, input: unknown): Promise<boolean> {
+  requireFreshAdmin(ctx);
+  const data = parse(z.object({ accountId: z.uuid() }).strict(), input);
+  const result = await deleteUnusedAccountTx(ctx.actor, SYSTEM, data.accountId);
+  if (result === 'not_found') throw new HdhError('not_found');
+  if (result === 'in_use') throw new HdhError('channel_in_use');
+  return true;
 }

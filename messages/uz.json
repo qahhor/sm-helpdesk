@@ -2466,7 +2466,8 @@
           },
           "channel": {
             "account_created": "Kanal ulandi",
-            "account_changed": "Kanal yoqildi yoki õçirib qõyildi",
+            "account_changed": "Kanal yoqildi, õçirib qõyildi yoki nomi õzgartirildi",
+            "account_deleted": "Işlatilmagan kanal õçirildi",
             "visitor_blocked": "Saytdagi çat taşrif buyuruvçisining manzili 30 kunga yopildi (\"Spam\")",
             "phone_matched": "Kanal telefon raqami bõyiça aniqlandi",
             "group_linked": "Telegram guruhi taşkilotga boğlandi",
@@ -3886,7 +3887,7 @@
       },
       "channels": {
         "title": "Kanallar",
-        "intro": "Mijozlar yordamga yozadigan kanallar. Õçirib qõyilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. WhatsApp va çat ulanişi bilan şu yerda paydo bõladi.",
+        "intro": "Mijozlar yordamga yozadigan kanallar. Õçirib qõyilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. Har bir kanal turi õz yorliğida ulanadi, umumiy rõyxat \"Barça kanallar\" yorliğida.",
         "tabs": {
           "label": "Kanal turlari",
           "accounts": "Barça kanallar",
@@ -3940,7 +3941,9 @@
           "recording": "Yozuv va matnga aylantiriş sozlamalari saqlandi.",
           "primary": "Asosiy akkaunt tanlandi. Bildirişnomalar, kiriş va murojaatdan qõnğiroqlar u orqali boradi.",
           "profile": "Kanal profili saqlandi.",
-          "origins": "Sayt manzillari saqlandi."
+          "origins": "Sayt manzillari saqlandi.",
+          "renamed": "Kanal nomi saqlandi.",
+          "deleted": "Kanal õçirildi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori õzgartiradi.",
@@ -3957,7 +3960,8 @@
           "warning_required": "Yozib oliş haqidagi ogohlantiriş ATSda sozlanganini belgilang: usiz yozib oliş yoqilmaydi.",
           "telegram_privacy_off": "Bot ulanmadi: botda guruhlardagi maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqigan bõlardi. @BotFather ni oçing, /setprivacy yuboring, botni tanlang va Enable tugmasini bosing. Sõng botni qayta ulang.",
           "telegram_duplicate": "Bu bot allaqaçon ulangan. Vebhuk manzilini almaştiriş uçun botdagi «Qayta ulaş» tugmasini bosing.",
-          "origin_taken": "Bu sayt manzili boşqa çatga boğlangan. Bitta sayt faqat bitta çatda bõlişi mumkin."
+          "origin_taken": "Bu sayt manzili boşqa çatga boğlangan. Bitta sayt faqat bitta çatda bõlişi mumkin.",
+          "channel_in_use": "Bu kanal orqali xabarlar yoki qõnğiroqlar kelgan, şuning uçun uni õçirib bõlmaydi. Kanalni õçirib qõying: yozişmalar tarixi saqlanib qoladi."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3997,7 +4001,7 @@
             "privacy": "Guruhlarda maxfiylik rejimi",
             "privacyOn": "yoqilgan",
             "privacyOff": "õçirilgan: uni BotFatherda yoqing",
-            "noneHint": "https bilan işlaydigan serverda \"Qayta ulaş\" tugmasini bosing. https bõlmagan kompyuterda bu odatiy: yangilanişlarni hub telegram:poll buyruği oladi.",
+            "noneHint": "https bilan işlaydigan serverda \"Qayta ulaş\" tugmasini bosing. https bõlmagan kompyuterda bu odatiy: xabarlarni Telegram sõrovi oladi, uni server administratori işga tuşiradi.",
             "otherHint": "Mijozlar xabarlari portalga kelmayapti. Vebxukni portal manziliga qaytariş uçun \"Qayta ulaş\" tugmasini bosing.",
             "off": "Bot tokeni server sozlamalarida berilmagan.",
             "notConnected": "Bot hali ulanmagan.",
@@ -4038,6 +4042,8 @@
           "bindOf": "{name} guruhini boğlaş",
           "unbind": "Uziş",
           "unbindOf": "{name} guruhini uziş",
+          "unbindQuestion": "{name} guruhi uzilsinmi? Undan keladigan yangi xabarlar bu taşkilot murojaatlariga aylanmaydi.",
+          "cancel": "Bekor qiliş",
           "pickTitle": "«{name}» guruhi uçun taşkilot",
           "search": "Taşkilot nomi yoki STIR",
           "searchHint": "Masalan, ACME yoki 301234567",
@@ -4065,12 +4071,23 @@
         "confirmDisableTitle": "{name} kanali õçirib qõyilsinmi?",
         "confirmDisableText": "Bu kanaldan kelgan yangi xabarlar murojaatga aylanmaydi. Kanalni qayta yoqiş mumkin.",
         "confirmDisable": "Õçirib qõyiş",
+        "rename": "Nomini õzgartiriş",
+        "renameOf": "{name} kanali nomini õzgartiriş",
+        "renameTitle": "{name} kanali nomi",
+        "renameLabel": "Yangi nom",
+        "renameHint": "Nomni xodimlar kanallar rõyxatida va murojaat kartoçkasida kõradi. Mijozga u kõrsatilmaydi.",
+        "renameSave": "Saqlaş",
+        "remove": "Õçiriş",
+        "removeOf": "{name} kanalini õçiriş",
+        "confirmRemoveTitle": "{name} kanali õçirilsinmi?",
+        "confirmRemoveText": "Bu kanal orqali hali heç narsa kelmagan. Uning sozlamalari va maxfiy kalitlari õçiriladi, ularni qaytarib bõlmaydi.",
+        "confirmRemove": "Õçiriş",
         "cancel": "Bekor qiliş",
         "site": {
           "title": "Saytdagi çat",
           "text": "Kompaniya saytlari uçun kirişsiz çat va yordam. Har bir çat uçun sayt manzillarini kiriting va saytga bir qatorli kodni joylang. Taşrif buyuruvçilarning murojaatlari \"Aniqlanmaganlar\"ga va çat profilidagi navbatga tuşadi.",
           "connect": "Saytdagi çatni ulaş",
-          "connected": "Saytdagi çat ulangan. Uni quyidagi kanallar rõyxatida yoqiş yoki õçirib qõyiş mumkin.",
+          "connected": "Saytdagi çat ulangan. Uni \"Barça kanallar\" yorliğida yoqiş yoki õçirib qõyiş mumkin.",
           "defaultName": "Smartup sayti",
           "addAnother": "Yana çat qõşiş",
           "widgets": {
@@ -4088,7 +4105,7 @@
         "whatsapp": {
           "title": "WhatsApp",
           "text": "Smartup qõllab-quvvatlaşining WhatsApp Business raqami. Mijozlar unga yozadi, javoblar sutkalik oyna oçiq ekan õşa yerga ketadi; keyin mijoz \"javob bor\" şabloni va xat oladi.",
-          "off": "WhatsApp õçirib qõyilgan: serverda Meta ilovasining tokeni va siri berilmagan (WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET).",
+          "off": "WhatsApp õçirib qõyilgan: serverda Meta ilovasining kiriş tokeni va siri berilmagan. Ularni server administratori qõşadi.",
           "connect": {
             "name": "Nomi",
             "defaultName": "Qõllab-quvvatlaş WhatsApp",
@@ -4096,8 +4113,8 @@
             "wabaId": "Biznes-akkaunt identifikatori (WABA ID)",
             "displayPhone": "Mamlakat kodi bilan WhatsApp raqami",
             "submit": "WhatsApp ni ulaş",
-            "created": "Raqam ulandi. Uşbu vebhuk manzilini va WHATSAPP_VERIFY_TOKEN tekşiruv kodini Meta kabinetida kõrsating. Manzil bir marta kõrsatiladi.",
-            "invalid": "Maydonlarni tekşiring: identifikatorlar raqamlardan, raqam mamlakat kodi bilan. Faqat bitta raqam ulanadi.",
+            "created": "Raqam ulandi. Meta kabinetida uşbu vebhuk manzilini va vebhuk tekşiruv kodini kõrsating: \"Vebhuk tekşiruv kodi\" maydonidagi kod yoki, maydon bõş bõlsa, serverda berilgan kod. Manzil bir marta kõrsatiladi.",
+            "invalid": "Maydonlarni tekşiring: identifikatorlar raqamlardan, raqam mamlakat kodi bilan. Bu identifikatorli raqam allaqaçon ulangan bõlişi mumkin.",
             "continue": "Manzil Metaga õtkazildi: davom etiş",
             "secretsTitle": "Raqam sirlari",
             "secretsHint": "Uçala maydon yoki heç biri. Bõş: sirlar server muhitidan, birinçi raqamdagi kabi.",
@@ -4111,7 +4128,22 @@
             "hint": "Portal faqat smartup_ticket_answer (\"javob bor\") şablonini yuboradi; uni Meta kabinetida uç tilda yarating va tasdiqlaşga yuboring.",
             "empty": "Hozirça şablonlar yõq. Meta da yaratgandan keyin \"Şablonlarni sinxronlaş\" ni bosing.",
             "approved": "tasdiqlangan",
-            "notApproved": "tasdiqlanmagan ({status})"
+            "notApproved": "tasdiqlanmagan ({status})",
+            "statuses": {
+              "approved": "tasdiqlangan",
+              "pending": "Meta tekşiruvida",
+              "rejected": "rad etilgan",
+              "paused": "tõxtatilgan",
+              "disabled": "õçirib qõyilgan",
+              "in_appeal": "şikoyat kõrilmoqda",
+              "pending_deletion": "olib taşlanmoqda",
+              "deleted": "olib taşlangan",
+              "limit_exceeded": "şablonlar çegarasidan oşgan",
+              "archived": "arxivda",
+              "reinstated": "qayta tiklangan",
+              "flagged": "Meta belgilagan",
+              "unknown": "holati noma'lum"
+            }
           },
           "usage": {
             "title": "{month} xarajatlari",
@@ -4139,7 +4171,7 @@
         "telephony": {
           "title": "Telefoniya",
           "text": "OnlinePBX ATS: qõllab-quvvatlaşga qõnğiroqlar portalga tuşadi. Içki raqami jiringlayotgan xodimda qõnğiroq kartasi çiqadi; õtkazib yuborilgan qõnğiroq qayta qõnğiroq muddati bilan murojaat yaratadi yoki mijozning oçiq murojaatiga qõşiladi. Suhbat yozuvlarini portal saqlamaydi.",
-          "noKey": "Serverda ATS API kaliti (ONLINEPBX_API_KEY) berilmagan: murojaatdan qõnğiroq õçirib qõyilgan, hodisalar faqat ATS manzillaridan qabul qilinadi.",
+          "noKey": "Serverda ATS API kaliti berilmagan: murojaatdan qõnğiroq õçirib qõyilgan, hodisalar faqat ATS manzillaridan qabul qilinadi. Kalitni server administratori qõşadi.",
           "noCheck": "ATS manzillari berilmagan, API kaliti ham yõq: portal qõnğiroqlarni tekşira olmaydi va qabul qilmaydi. OnlinePBX hodisalarni yuboradigan manzillarni kiriting.",
           "connected": "\"{name}\" ATS ulangan, domen {domain}.",
           "allowedIps": "ATS manzillari",
@@ -4177,7 +4209,7 @@
             "transcriptionHint": "Qõnğiroq faqat yozuv ham yoqilgan bõlsa matnga aylantiriladi. Telegram va WhatsApp ovozli xabarlari matnga aylantiriş yoqilganda aylantiriladi.",
             "voiceAuto": "Ovozli xabarlarni darhol matnga aylantiriş",
             "voiceAutoHint": "Telegram, WhatsApp va sayt çatidan 20 MB gaça ovozli xabarlar antivirus tekşiruvidan keyin õzi matnga aylantiriladi. Faqat matnga aylantiriş yoqilganda işlaydi. Qõnğiroqlar avvalgidek tugma bilan.",
-            "transcriberOff": "Matnga aylantiriş xizmati (Gemini) hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
+            "transcriberOff": "Matnga aylantiriş xizmati hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
             "reason": "Asos",
             "reasonHint": "Yurist xulosasining raqami va sanasi. Yoqişda majburiy, jurnalga yoziladi.",
             "keepDays": "Saqlaş muddati, kun",
@@ -4207,6 +4239,8 @@
         "primary": "Asosiy",
         "makePrimary": "Asosiy qiliş",
         "makePrimaryOf": "Asosiy qiliş: {name}",
+        "makePrimaryQuestion": "{name} kanali asosiy qilinsinmi? Õz turidagi asosiy kanal orqali bildirişnomalar va kiriş, telefoniyada esa murojaatdan qõnğiroqlar boradi.",
+        "makePrimaryConfirm": "Asosiy qiliş",
         "profile": {
           "title": "Kanal profili: {name}",
           "text": "Profil kanaldan kelgan yangi murojaatlar qaysi navbatga tuşişini, AI javob berişini va mijoz qanday salomlaşuvni kõrişini belgilaydi. Muddatlar va huquqlar barça kanallar uçun bir xil.",
@@ -4230,6 +4264,7 @@
           "helpSiteHint": "Çat-bot maqolalarni faqat şu yordamdan qidiradi va javob beradi."
         },
         "calls": "{count, plural, one {# qõnğiroq} other {# qõnğiroq}}",
+        "chats": "{count, plural, one {# çat} other {# çat}}",
         "none": "yõq",
         "connectChannel": "Kanal ulaş",
         "connectMenu": {
@@ -4482,6 +4517,10 @@
         "results": "Topilgan taşkilotlar",
         "bind": "Boğlaş va taklif qiliş",
         "notClient": "Bu mijoz emas",
+        "notClientQuestion": "Murojaat yuboruvçiga xatsiz yopilsinmi?",
+        "spamQuestion": "Murojaat spam sifatida yopilsinmi? Bu manzildan keyingi xatlar murojaatga aylanmaydi.",
+        "spamVisitorQuestion": "Murojaat spam sifatida yopilsinmi? Taşrif buyuruvçi manzilidan yangi çatlar 30 kunga yopiladi.",
+        "cancel": "Bekor qiliş",
         "spam": "Spam",
         "readOnly": "Rolingiz faqat rõyxatni kõrişga ruxsat beradi.",
         "open": "Murojaatni oçiş",
@@ -5618,7 +5657,12 @@
         "transcriptQuality": {
           "title": "Maşina matnining sifati",
           "row": "{provider}, til {language}: tõğri {good}, xatolar bilan {poor} ({percent})",
-          "noLanguage": "aniqlanmagan"
+          "noLanguage": "aniqlanmagan",
+          "providers": {
+            "tinyasr": "Portal serveri",
+            "gemini": "Google Gemini",
+            "unknown": "Boşqa xizmat"
+          }
         },
         "names": {
           "portal": "Portal",
@@ -9072,6 +9116,7 @@
         "no_extension": "Sizda içki raqam yõq. Uni administrator kanallar sozlamalarida belgilaydi.",
         "no_number": "Murojaatda mijoz raqami yõq.",
         "call_failed": "ATS qõnğiroqni boşlay olmadi. Yana urinib kõring.",
+        "call_in_progress": "Qõnğiroq allaqaçon boşlangan: ATS içki raqamingizga qõnğiroq qilmoqda. Qayta qõnğiroq qilişdan oldin bir daqiqa kuting.",
         "not_found": "Murojaat topilmadi, yopilgan yoki birlaştirilgan.",
         "already_bound": "Murojaat yaratildi, lekin qõnğiroqni boşqa xodim allaqaçon kõrib çiqqan."
       },
@@ -9105,7 +9150,8 @@
         "afterTalk": "Qõnğiroqni murojaatga suhbatdan keyin boğlaş mumkin.",
         "collapse": "Kartani yiğiş",
         "expand": "Kartani oçiş",
-        "media": "Yozuv va matni"
+        "media": "Yozuv va matni",
+        "openTicket": "{number} murojaatini oçiş"
       },
       "emptyText": "ATS kanallar sozlamalarida ulanganda qõnğiroqlar şu yerda paydo bõladi.",
       "handle": "Kõrib çiqiş",
@@ -9116,7 +9162,6 @@
         "pageTitle": "Qõnğiroq yozuvi va matni",
         "voiceTitle": "Ovozli xabar matni",
         "back": "Qõnğiroqlarga",
-        "backToTicket": "{number} murojaatiga",
         "column": "Yozuv",
         "open": "Oçiş",
         "details": "Qõnğiroq",
@@ -9132,7 +9177,7 @@
         "transcribe": "Matnga aylantiriş",
         "transcribeHint": "Ovoz matnga aylantiriş xizmatiga yuboriladi. Matnni faqat xodimlar kõradi.",
         "retry": "Qayta matnga aylantiriş",
-        "pending": "Matn tayyorlanmoqda. Bir daqiqadan sõng sahifani yangilang.",
+        "pending": "Matn tayyorlanmoqda. Matn tayyor bõlganda sahifa õzi yangilanadi.",
         "show": "Matnni kõrsatiş",
         "showHint": "Matnni oçiş jurnalga yoziladi.",
         "hide": "Matnni yaşiriş",
@@ -9175,7 +9220,10 @@
         },
         "rated": "Belgi saqlandi. Rahmat: belgilar bõyiça matnga aylantiriş xizmatini tanlaymiz.",
         "rowContext": ", {time} qõnğiroği",
-        "off": "Suhbatlarni yozib oliş va matnga aylantiriş sozlamalarda õçirilgan."
+        "off": "Suhbatlarni yozib oliş va matnga aylantiriş sozlamalarda õçirilgan.",
+        "row": "{direction}, {time}",
+        "voiceCrumb": "Ovozli xabar",
+        "voiceDetails": "Ma'lumotlar"
       }
     },
     "clientCard": {
@@ -9256,7 +9304,8 @@
         "groupStates": {
           "active": "Amalda",
           "blocked": "Bot guruhdan çiqarilgan",
-          "closed": "Yopilgan"
+          "closed": "Yopilgan",
+          "unknown": "Holati noma'lum"
         },
         "lastInbound": "Oxirgi xabar: {time}",
         "lastInboundNone": "Hali xabar bõlmagan",
@@ -10290,7 +10339,9 @@
       "askMany": "Xabar qaysi murojaatga tegişli?",
       "buttonTicket": "SUP-{number}: {title}",
       "buttonNew": "Yangi savol",
+      "buttonChoose": "Tanlaş",
       "choiceExpired": "Tanlov eskirdi. Xabarni qaytadan yuboring.",
+      "actionFailed": "Bajarib bõlmadi. Bir daqiqa kutib, qaytadan urinib kõring.",
       "disabled": "Bu kanal hozir xabarlarni qabul qilmaydi. Bizga portalda yozing.",
       "noAccess": "Bu hisob qaydnomasida bu kanal orqali qõllab-quvvatlaşga kiriş yõq. Bizga portalda yozing.",
       "fileTooLarge": "{mb} MB dan katta fayl bu kanal orqali uzatilmaydi. Uni portaldagi murojaatga yuklang.",
@@ -10484,7 +10535,9 @@
           "denied": "Mikrofonga ruxsat yõq. Uni brauzer sozlamalarida yoqing yoki matn bilan yozing.",
           "failed": "Ovozli xabar yuborilmadi. Yana urinib kõring yoki matn bilan yozing.",
           "tooLarge": "Yozuv juda uzun. Qisqaroq yozing.",
-          "sent": "Ovozli xabar"
+          "sent": "Ovozli xabar",
+          "started": "Yozuv boşlandi",
+          "stopped": "Yozuv tõxtatildi"
         },
         "reply": "~{minutes} daqiqa içida javob beramiz",
         "newTab": "yangi varaqda oçiladi"

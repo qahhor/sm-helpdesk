@@ -67,7 +67,12 @@ export async function setGroupOrgTx(actor: StaffActor, system: SystemActor, inpu
     )[0] as (GroupThread & { status: string }) | undefined;
     // Привязать можно только группу, где бот есть; отвязать при любом состоянии (проверка C2).
     if (!thread || !isMessaging(thread.accountKind) || thread.orgId === input.orgId || (input.orgId && thread.status !== 'active')) return false;
-    await tx.update(channelThreads).set({ orgId: input.orgId, linkedBy: input.orgId ? actor.userId : null }).where(eq(channelThreads.threadId, thread.threadId));
+    // Отметка linksStale: связи прежних обращений ещё не сняты (HDH1, Б11). Снимает их система следующим шагом или
+    // минутный обход, если процесс упал между шагами.
+    await tx
+      .update(channelThreads)
+      .set({ orgId: input.orgId, linkedBy: input.orgId ? actor.userId : null, settings: sql`${channelThreads.settings} || '{"linksStale": true}'::jsonb` })
+      .where(eq(channelThreads.threadId, thread.threadId));
     await writeAudit(tx, {
       action: input.orgId ? 'channel.group_linked' : 'channel.group_unlinked',
       objectType: 'channel_thread',
@@ -86,10 +91,35 @@ export async function setGroupOrgTx(actor: StaffActor, system: SystemActor, inpu
     return true;
   });
   if (!changed) return false;
-  // Обращения прежней организации больше не получают сообщений из этой группы и не пишут в неё.
-  await withActor(system, (tx) => tx.update(ticketChannelLinks).set({ isActive: false }).where(eq(ticketChannelLinks.threadId, input.threadId)));
+  await finishGroupMoveTx(system, input.threadId);
   await wakeOutbox();
   return true;
+}
+
+/**
+ * Второй шаг смены организации группы (HDH1, Б11; решение 0600): обращения прежней организации больше не получают
+ * сообщений из группы и не пишут в неё. Связи меняет только система, поэтому это отдельная транзакция; она же снимает
+ * отметку linksStale.
+ */
+async function finishGroupMoveTx(system: SystemActor, threadId: string): Promise<void> {
+  await withActor(system, async (tx) => {
+    // audit-exempt: смену организации группы журнал уже записал первым шагом (channel.group_linked или group_unlinked)
+    await tx.update(ticketChannelLinks).set({ isActive: false }).where(and(eq(ticketChannelLinks.threadId, threadId), eq(ticketChannelLinks.isActive, true)));
+    await tx.update(channelThreads).set({ settings: sql`${channelThreads.settings} - 'linksStale'` }).where(eq(channelThreads.threadId, threadId));
+  });
+}
+
+/** Минутный обход (HDH1, Б11): группы с отметкой linksStale, у которых второй шаг смены организации не дошёл. */
+export async function finishGroupMoves(system: SystemActor): Promise<number> {
+  const rows = await withActor(system, (tx) =>
+    tx
+      .select({ threadId: channelThreads.threadId })
+      .from(channelThreads)
+      .where(and(eq(channelThreads.kind, 'group'), sql`${channelThreads.settings} ? 'linksStale'`))
+      .limit(100),
+  );
+  for (const row of rows) await finishGroupMoveTx(system, row.threadId);
+  return rows.length;
 }
 
 /**
@@ -196,4 +226,18 @@ export async function groupSummaryTx(actor: StaffActor, since: Date): Promise<Gr
       .where(and(eq(channelThreads.kind, 'group'), gte(ticketChannelLinks.createdOn, since)));
     return { linked: groups?.linked ?? 0, total: groups?.total ?? 0, tickets: tickets?.n ?? 0 };
   });
+}
+
+/**
+ * Действующие группы, где у бота права администратора (HDH1, М8; решение 0600): отдельный счёт по всем группам, а не
+ * среди первых 200 строк списка.
+ */
+export async function adminGroupsCountTx(actor: StaffActor): Promise<number> {
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({ n: count() })
+      .from(channelThreads)
+      .where(and(eq(channelThreads.kind, 'group'), eq(channelThreads.status, 'active'), sql`${channelThreads.settings} ->> 'botAdmin' = 'true'`)),
+  );
+  return Number(row?.n ?? 0);
 }

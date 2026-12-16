@@ -6,7 +6,7 @@ import type { ChannelAccount, ChannelAdapter } from '../adapter';
 import { adapterFor } from '../adapters';
 import { WEBHOOK_BODY_MAX } from '../pref';
 import { accountByWebhookKey } from './accounts';
-import { insertInboundOnce } from './receive';
+import { inboundGroup, insertInboundOnce } from './receive';
 
 // Модуль hdh, слой core: вебхук канала POST /api/webhooks/channels/{key} (ТЗ 19.15, 19.16; C-T1, CH-13; план C0,
 // решение 4). Обработчик только проверяет и записывает, разбор идёт в фоновом процессе. Любая ошибка (нет аккаунта,
@@ -33,7 +33,8 @@ export async function receiveChannelWebhook(request: Request, key: string): Prom
   if (adapter.split) return receiveBatch(adapter, account, raw);
   const id = adapter.eventId(raw);
   if (!id) return notFound();
-  const inboundId = await insertInboundOnce(SYSTEM, account.accountId, id, raw, occurredOf(adapter, raw));
+  const meta = metaOf(adapter, account.accountId, raw);
+  const inboundId = await insertInboundOnce(SYSTEM, account.accountId, id, raw, meta.occurredOn, meta.group);
   // Текст события в журнал не попадает: только аккаунт, число событий и признак повтора.
   logEvent('info', 'channel.webhook', { accountId: account.accountId, events: 1, duplicate: !inboundId });
   return ok();
@@ -53,15 +54,18 @@ async function receiveBatch(adapter: ChannelAdapter, account: ChannelAccount, ra
     const id = adapter.eventId(event);
     if (!id) continue;
     kept += 1;
-    if (await insertInboundOnce(SYSTEM, account.accountId, id, event, occurredOf(adapter, event))) fresh += 1;
+    const meta = metaOf(adapter, account.accountId, event);
+    if (await insertInboundOnce(SYSTEM, account.accountId, id, event, meta.occurredOn, meta.group)) fresh += 1;
   }
   logEvent('info', 'channel.webhook', { accountId: account.accountId, events: kept, skipped: all.length - kept, duplicate: kept > 0 && fresh === 0 });
   return ok();
 }
 
-function occurredOf(adapter: ChannelAdapter, event: unknown): Date | null {
-  const occurredOn = adapter.parse(event)[0]?.occurredAt ?? null;
-  return occurredOn && !Number.isNaN(occurredOn.getTime()) ? occurredOn : null;
+/** Время события по каналу и группа задачи разбора по диалогу (HDH1, Б5). */
+function metaOf(adapter: ChannelAdapter, accountId: string, event: unknown): { occurredOn: Date | null; group: string | null } {
+  const ev = adapter.parse(event)[0];
+  const occurredOn = ev?.occurredAt ?? null;
+  return { occurredOn: occurredOn && !Number.isNaN(occurredOn.getTime()) ? occurredOn : null, group: inboundGroup(accountId, ev?.threadExternalId) };
 }
 
 const ok = () => new Response(null, { status: 200, headers: { 'Cache-Control': 'no-store' } });

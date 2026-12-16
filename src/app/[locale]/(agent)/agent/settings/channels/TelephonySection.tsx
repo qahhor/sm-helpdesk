@@ -7,6 +7,7 @@ import { Link } from '@/i18n/navigation';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 
 import { Card, CardContent } from '@/ui/components/card';
+import { Checkbox } from '@/ui/components/checkbox';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SaveBar } from '@/ui/components/SaveBar';
@@ -104,7 +105,7 @@ export async function TelephonySection({ staff, selected, done, error }: { staff
                 </p>
               </div>
               <label className="inline-flex min-h-control items-center gap-3 text-sm">
-                <input type="checkbox" name="originate" defaultChecked={account.originate} aria-describedby="pbx-originate-hint" className="size-5 accent-primary" />
+                <Checkbox name="originate" defaultChecked={account.originate} aria-describedby="pbx-originate-hint" />
                 {c('originate')}
               </label>
               <p id="pbx-originate-hint" className="text-xs text-muted-foreground">

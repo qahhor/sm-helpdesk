@@ -54,7 +54,7 @@ const KEYS = [
   'phonePlaceholder',
 ] as const;
 
-const VOICE_KEYS = ['record', 'consent', 'allow', 'cancel', 'recording', 'stop', 'send', 'remove', 'preview', 'denied', 'failed', 'tooLarge', 'sent'] as const;
+const VOICE_KEYS = ['record', 'consent', 'allow', 'cancel', 'recording', 'stop', 'send', 'remove', 'preview', 'denied', 'failed', 'tooLarge', 'sent', 'started', 'stopped'] as const;
 
 /** Ключ виджета из кода вставки (план EXT1-3): 32 шестнадцатеричных знака, иначе основной чат сайта. */
 const widgetKey = (value: string | string[] | undefined): string | null => (typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) ? value : null);

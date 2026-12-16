@@ -17,7 +17,7 @@ import { TriageBar } from './TriageBar';
 type PageData = NonNullable<Awaited<ReturnType<typeof loadTicketPage>>>;
 
 /** Итоги "Позвонить" (веха C6) из адреса: только известные коды. */
-const CALL_RESULTS = new Set(['started', 'pbx_off', 'call_unavailable', 'no_extension', 'no_number', 'call_failed', 'not_found', 'already_bound']);
+const CALL_RESULTS = new Set(['started', 'pbx_off', 'call_unavailable', 'no_extension', 'no_number', 'call_failed', 'call_in_progress', 'not_found', 'already_bound']);
 
 type NoticesProps = {
   staff: StaffContext;

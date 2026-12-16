@@ -9,7 +9,8 @@ import { logEvent } from '@/lib/log';
 import { TelegramError } from '@/modules/hdn/api';
 import { telegramBotFor } from '../core/telegram-bots';
 import { telegramAccount, telegramCheckMarkOf } from '../core/accounts';
-import { type GroupRow, groupForBindTx, listGroupsTx, refuseGroupBindTx, setGroupBotAdminTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
+import { adminGroupsCountTx, type GroupRow, groupForBindTx, listGroupsTx, refuseGroupBindTx, setGroupBotAdminTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
+import { parse, requireCare } from './guards';
 import { HdhError } from '../error';
 
 // Модуль hdh, слой api: группы проектов на экране "Настройки > Каналы" (веха C2; CH-24, C-T5, C-I9; ТЗ 19.14).
@@ -19,16 +20,6 @@ import { HdhError } from '../error';
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.groups' };
 
 export type GroupView = GroupRow & { orgName: string | null };
-
-function requireCare(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || (ctx.actor.staffRole !== 'care' && ctx.actor.staffRole !== 'admin')) throw new HdhError('forbidden');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdhError('invalid_input');
-  return parsed.data;
-}
 
 export async function channelGroups(ctx: StaffContext): Promise<GroupView[]> {
   requireCare(ctx);
@@ -91,8 +82,7 @@ export async function telegramPrivacyState(ctx: StaffContext): Promise<{ privacy
   const account = await telegramAccount(ctx.actor);
   if (!account) return { privacyOff: false, adminGroups: 0, checkedOn: null };
   const mark = telegramCheckMarkOf(account.config);
-  const groups = await listGroupsTx(ctx.actor, new Date());
-  return { ...mark, adminGroups: groups.filter((g) => g.status === 'active' && g.botAdmin).length };
+  return { ...mark, adminGroups: await adminGroupsCountTx(ctx.actor) };
 }
 
 export async function unbindGroup(ctx: StaffContext, input: unknown): Promise<void> {

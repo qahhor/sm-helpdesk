@@ -8,6 +8,7 @@ import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { RowsLimit } from '@/ui/components/RowsLimit';
+import { codeLabel } from '@/ui/agent/code-label';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
 import { cell, Explain, numeric } from '../_view/parts';
@@ -48,9 +49,9 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
         <div className="grid grid-cols-1 gap-4">
           <Card className="overflow-x-auto" id="metrics-sources" data-block="sources">
             <CardHeader>
-              <h2 className="text-base font-semibold">{t('metrics.sources.title')}</h2>
+              <h2 id="metrics-sources-title" className="text-base font-semibold">{t('metrics.sources.title')}</h2>
             </CardHeader>
-            <Table>
+            <Table aria-labelledby="metrics-sources-title">
               <THead>
                 <tr>
                   <Th>{t('metrics.sources.source')}</Th>
@@ -78,10 +79,10 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
           {/* Каналы (FR-MET-10; план M6, задача 8): портал, виджет (Web и приложение вместе), почта, сотрудник. */}
           <Card className="overflow-x-auto" id="metrics-channels" data-block="channels">
             <CardHeader>
-              <h2 className="text-base font-semibold">{t('metrics.channels.title')}</h2>
+              <h2 id="metrics-channels-title" className="text-base font-semibold">{t('metrics.channels.title')}</h2>
               <Explain label={t('metrics.explain')}>{t('metrics.channels.hint')}</Explain>
             </CardHeader>
-            <Table>
+            <Table aria-labelledby="metrics-channels-title">
               <THead>
                 <tr>
                   <Th>{t('metrics.channels.channel')}</Th>
@@ -119,7 +120,7 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
       {/* Показатели каналов (веха C7, CH-19; решение 0275). Столбец расходов есть, только когда расходы пришли в ответе. */}
       <Card className="overflow-x-auto" id="metrics-channel-report" data-block="channel-report">
         <CardHeader>
-          <h2 className="text-base font-semibold">{t('metrics.channelReport.title')}</h2>
+          <h2 id="metrics-channel-report-title" className="text-base font-semibold">{t('metrics.channelReport.title')}</h2>
           <Explain label={t('metrics.explain')}>
             {t('metrics.channelReport.hint')} {t('metrics.channelReport.liveHint', { minutes: channelReport.liveSlaMinutes })}
           </Explain>
@@ -129,7 +130,7 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
           <EmptyState heading="h3" title={t('metrics.channelReport.empty.title')} text={t('metrics.channelReport.empty.text')} />
         ) : (
           <>
-            <Table>
+            <Table aria-labelledby="metrics-channel-report-title">
               <THead>
                 <tr>
                   <Th>{t('metrics.channelReport.channel')}</Th>
@@ -192,7 +193,7 @@ async function ChannelsContent({ staff, query }: { staff: StaffContext; query: M
                     {channelReport.transcriptQuality.map((row) => (
                       <li key={`${row.provider}-${row.language ?? ''}`}>
                         {t('metrics.channelReport.transcriptQuality.row', {
-                          provider: row.provider,
+                          provider: codeLabel(t, 'metrics.channelReport.transcriptQuality.providers', row.provider),
                           language: row.language ? row.language.toUpperCase() : t('metrics.channelReport.transcriptQuality.noLanguage'),
                           good: row.good,
                           poor: row.poor,

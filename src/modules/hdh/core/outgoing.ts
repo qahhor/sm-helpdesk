@@ -1,6 +1,6 @@
 import 'server-only';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { createTranslator } from 'next-intl';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
@@ -10,9 +10,8 @@ import { enqueueThreadTx, threadNoticeSinceTx } from '@/modules/hdn/api/outbox';
 import { messageForChannel, replyFilesForChannel, ticketBriefs } from '@/modules/hdt/api/channel-intake';
 import { channelOwnerInTx, whatsappAccountInTx } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import en from '../../../../messages/en.json';
-import ru from '../../../../messages/ru.json';
-import uz from '../../../../messages/uz.json';
+import { usesEnvBot } from './telegram-bots';
+import { markTelegramBlocked } from '@/modules/hdu/api/recipients';
 import type { OutboundFile, OutboundMessage } from '../adapter';
 import { adapterFor } from '../adapters';
 import { type ChannelNotice, type NoticeText, noticeText } from '../notice-text';
@@ -20,13 +19,13 @@ import { AI_PREFIX, CHANNEL_OF_KIND, IDENTITY_OF_KIND, MESSAGING_KINDS, WA_ANSWE
 import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks, waTemplates } from '../schema';
 import { groupChangeAuditTx } from './groups';
 import { spendLimitReached } from './usage';
+import { channelMessages } from '../messages';
 
 // Модуль hdh, слой core: исходящие в канал (ТЗ 19.6 "куда уходит ответ"; CH-11, CH-17; план C0, решения 12, 13, 15).
 // Ответ сотрудника всегда сохранён в портале; в канал уходит, только если сотрудник выбрал доступный канал. Строка
 // очереди ставится в транзакции ответа (enqueueReplyTx), отправляет её фоновый процесс через адаптер (threadSender).
 // Внешний идентификатор отправленного сообщения записывается ссылкой: по нему приходят отметки доставки и ответы.
 
-const MESSAGES = { ru, uz, en } as const;
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.send' };
 const isMessaging = (kind: string): kind is MessagingKind => (MESSAGING_KINDS as readonly string[]).includes(kind);
 
@@ -433,7 +432,7 @@ export const threadSenderImpl: ThreadSender = {
       // Обращение стало личным или группа перепривязана после постановки: в группу проекта не уходит (C-T6, проверка C2).
       if (thread.kind === 'group' && reply.visibility !== 'org') return { kind: 'blocked', reason: 'ticket_private' };
       if (thread.kind === 'group' && thread.orgId !== reply.orgId) return { kind: 'blocked', reason: 'group_moved' };
-      const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
+      const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot' });
       const answer = aiAnswerOf(row.payload);
       if (answer?.clarify && reply.authorType === 'ai') {
         // Уточняющий вопрос: в группу не уходит (кнопки нажал бы любой участник), в личный диалог кнопками.
@@ -471,7 +470,7 @@ export const threadSenderImpl: ThreadSender = {
       threadExternalId: thread.externalId,
       ...(replyTo ? { replyToExternalId: replyTo } : {}),
       text: adapter.capabilities.buttons ? message.text : buttonsAsText(message.text, message.buttons),
-      ...(adapter.capabilities.buttons && message.buttons ? { buttons: message.buttons } : {}),
+      ...(adapter.capabilities.buttons && message.buttons ? { buttons: message.buttons, ...(message.menu ? { menu: message.menu } : {}) } : {}),
       ...(message.link ? { link: message.link } : {}),
       // Клавиатура меню только у канала, который её показывает (веха C1, решение 6).
       ...(message.keyboard && adapter.capabilities.keyboard ? { keyboard: message.keyboard } : {}),
@@ -511,6 +510,9 @@ export const threadSenderImpl: ThreadSender = {
         // Блокировку группы видно в журнале той же транзакцией (аудит удобства 06.12.2026, А9; план UX7, решение 2).
         await groupChangeAuditTx(tx, thread, 'blocked', reason);
       });
+      // Человек заблокировал основной бот: уведомления в Telegram тоже прекращаются, с записью в журнал (HDH1, Б7).
+      // Снимает отметку его следующее сообщение боту (inbound.ts, telegramReachable).
+      if (result.reason === 'bot_blocked' && thread.kind !== 'group' && account.kind === 'telegram_bot' && usesEnvBot(account)) await markTelegramBlocked(thread.externalId);
       return { kind: 'blocked', reason: result.reason };
     }
     throw new Error(`канал: ${result.reason.slice(0, 100)}`);

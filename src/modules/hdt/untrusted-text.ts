@@ -9,7 +9,7 @@ const LINK = /\b(?:[a-z][a-z0-9+.-]{1,15}:\/\/|www\.)[^\s<>"']+/giu;
  * Текст без ссылок: ссылка заменяется отметкой с именем узла. По узлу видно, куда она вела, но скопировать
  * и открыть её нельзя.
  */
-export function withoutLinks(text: string, locale: string): string {
+function withoutLinks(text: string, locale: string): string {
   return text.replace(LINK, (link) => {
     try {
       const host = new URL(/^www\./i.test(link) ? `http://${link}` : link).hostname;

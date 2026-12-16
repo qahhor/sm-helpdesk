@@ -10,25 +10,22 @@ import { wakeAutomation } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { finishGuestMerge, pendingGuestMerges } from '@/modules/hdu/api/guests';
 import { moveGuestTx, unidentifiedSinceTx } from '../core/unidentified';
+import { requireSystem } from '../guard';
 
 export { isHdtError } from '../error';
 
 // Задачи фонового процесса над вложениями (решение 0028) и пересчёт сроков обращения системой (решение 0032). Вызывает только система. Фоновый процесс берёт
 // этот файл слоя api напрямую, а не общий api.ts: тот тянет за собой страницы входа и Next.js.
 
-function assertSystem(actor: SystemActor): void {
-  if (actor.type !== 'system') throw new Error('Задачи фонового процесса выполняет только система');
-}
-
 /** Проверка загруженного файла (задача attachment.scan). */
 export function scanAttachment(actor: SystemActor, attachmentId: unknown): Promise<ScanStatus> {
-  assertSystem(actor);
+  requireSystem(actor);
   return scanCore(parseInput(attachmentIdInput, attachmentId));
 }
 
 /** Обход зависших и брошенных загрузок (расписание attachment.sweep). */
 export function sweepAttachments(actor: SystemActor): Promise<{ requeued: number; removed: number; failed: number }> {
-  assertSystem(actor);
+  requireSystem(actor);
   return sweepCore();
 }
 
@@ -36,13 +33,13 @@ export function sweepAttachments(actor: SystemActor): Promise<{ requeued: number
 
 /** Пересчёт сроков обращения системой: после действия клиента и досчётом задачи раз в минуту. */
 export function refreshTicketSla(actor: SystemActor, ticketId: string, now: Date = new Date()): Promise<SlaState | null> {
-  assertSystem(actor);
+  requireSystem(actor);
   return withActor(actor, (tx) => refreshSla(tx, ticketId, now));
 }
 
 /** Обращения, где пересчёт не прошёл (решение 2 плана M3). */
 export function needsSlaRefresh(actor: SystemActor, limit: number = SWEEP_BATCH): Promise<string[]> {
-  assertSystem(actor);
+  requireSystem(actor);
   return withActor(actor, (tx) => needsSlaRefreshTx(tx, limit));
 }
 
@@ -73,7 +70,7 @@ export type { MinuteResult } from '../core/housekeeping';
 
 /** Нарушения сроков, отложенные, автозакрытие, досчёт сроков, присутствие (расписание tickets.minute). */
 export async function ticketsMinute(actor: SystemActor, now: Date = new Date(), hooks: { guestMoved?: GuestMovedHook } = {}): Promise<MinuteResult> {
-  assertSystem(actor);
+  requireSystem(actor);
   const result = await ticketsMinuteTx(actor, now);
   result.guestsMerged = await applyGuestMerges(actor, hooks.guestMoved);
   // Письма автозакрытия, напоминаний, нарушений и праздников уже в очереди: отправка будится после фиксации.
@@ -99,7 +96,7 @@ export type GuestMovedHook = (guestUserId: string, userId: string) => Promise<un
  * становятся passive. Сбой одного слияния не останавливает остальные: оно повторится следующим шагом.
  */
 export async function applyGuestMerges(actor: SystemActor, onMoved?: GuestMovedHook): Promise<number> {
-  assertSystem(actor);
+  requireSystem(actor);
   let applied = 0;
   for (const merge of await pendingGuestMerges(MERGE_BATCH)) {
     try {

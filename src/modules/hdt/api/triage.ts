@@ -12,6 +12,8 @@ import { AI_HANDOFF_REASONS, type AiHandoffReason, TICKET_TYPES, type TicketType
 import { ticketEvents, tickets } from '../schema';
 import { ticketFactsTx } from '../core/ticket-facts';
 import { isTicketFacts, type TicketFacts } from './ticket-facts';
+import { requireStaff } from '../guard';
+import { parseInput } from '../input';
 
 // Модуль hdt, слой api: принятие предложений разбора (план M5b, задача 7, решение 18; FR-TRI-02). Поле обращения
 // меняется только по нажатию сотрудника, который ведёт обращения (product только читает): строка обращения
@@ -79,8 +81,8 @@ export async function acceptTriage(ctx: StaffContext, input: unknown): Promise<{
 export type TicketAiState = { aiState: string; aiReplyCount: number; aiHandoffReason: AiHandoffReason | null; aiHandoffOn: Date | null; title: string; description: string };
 
 export async function ticketAiState(ctx: StaffContext, ticketId: string): Promise<TicketAiState | null> {
-  if (ctx.actor.type !== 'staff') throw new HdtError('forbidden');
-  const id = z.uuid().parse(ticketId);
+  requireStaff(ctx);
+  const id = parseInput(z.uuid(), ticketId);
   const facts = await withActor(ctx.actor, (tx) => ticketFactsTx(tx, { ticketId: id }));
   return facts ? ticketAiStateFor(ctx, facts) : null;
 }

@@ -131,10 +131,6 @@ async function mainOf(tx: Tx, dupId: string): Promise<{ authorId: string; visibi
 }
 
 /**
- * Уведомление в портале каждому, кто видит обращение; письмо и сообщение в Telegram по его каналам (решения 3 и 4
- * вехи M4b): о своих обращениях хотя бы один внешний канал, об обращениях коллег по настройке.
- */
-/**
  * Письмо автору о закрытии обращения несёт ссылку оценки (FR-TK-11, UX-C-07). Объединённому дублю оценка не нужна.
  * Коллегам ссылка не уходит: оценку ставит только автор.
  */
@@ -181,6 +177,10 @@ async function aiIntoChannelTx(tx: Tx, ticketId: string, ticket: TicketInfo, mes
   return queued ? { outboxId: queued.outboxId, userId: ticket.authorId } : undefined;
 }
 
+/**
+ * Уведомление в портале каждому, кто видит обращение; письмо и сообщение в Telegram по его каналам (решения 3 и 4
+ * вехи M4b): о своих обращениях хотя бы один внешний канал, об обращениях коллег по настройке.
+ */
 async function tell(
   tx: Tx,
   ticketId: string,
@@ -491,12 +491,15 @@ export async function oncallP1Tx(tx: Tx, ticketId: string): Promise<boolean> {
         priority: tickets.priority,
         firstRespondedOn: tickets.firstRespondedOn,
         oncallNotifiedOn: tickets.oncallNotifiedOn,
+        status: tickets.status,
+        mergedIntoId: tickets.mergedIntoId,
       })
       .from(tickets)
       .where(eq(tickets.ticketId, ticketId))
       .limit(1)
   )[0];
-  if (!t || t.priority !== 'p1' || t.firstRespondedOn || t.oncallNotifiedOn) return false;
+  // Решённое, закрытое и дубль дежурных не будят, даже если первого ответа не было (закрыто как спам; HDT2, Б26).
+  if (!t || t.priority !== 'p1' || t.firstRespondedOn || t.oncallNotifiedOn || t.mergedIntoId || t.status === 'resolved' || t.status === 'closed') return false;
   await tx.update(tickets).set({ oncallNotifiedOn: sql`now()` }).where(eq(tickets.ticketId, ticketId));
   // Без темы обращения: это текст клиента, письмо и сообщение дежурным его не показывают, хранить незачем (решение 0041;
   // разбор модуля hdt, план MR1, пункт Ж).

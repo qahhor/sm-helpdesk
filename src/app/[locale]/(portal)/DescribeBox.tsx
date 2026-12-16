@@ -7,6 +7,7 @@ import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { TICKET_QUESTION_MAX, ticketQuestion } from '@/ui/kb/search-client';
+import { chatHref } from './describe-href';
 import { type SuggestLabels, Suggestions } from './tickets/new/Suggestions';
 
 // Поле "Опишите проблему или вопрос" на главной кабинета (ТЗ 8.3; план U1, решение 10; решение 0302). Пока клиент
@@ -55,7 +56,8 @@ export function DescribeBox({ sessionId, labels, note }: { sessionId: string; la
         <Button type="submit">{labels.report}</Button>
         {labels.chat !== null && (
           <Button asChild variant="secondary">
-            <Link href="/chat">{labels.chat}</Link>
+            {/* Описанное уходит в поле первого сообщения чата (HDT2, И20). */}
+            <Link href={chatHref(text)}>{labels.chat}</Link>
           </Button>
         )}
       </div>

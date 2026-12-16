@@ -10,6 +10,7 @@ import type { Period } from '../metrics-util';
 import { QA_COMMENT_MAX, QA_CRITERIA, QA_REVIEWS_MAX, type QaCriterion, REPORT_REVIEW_ROLES } from '../pref';
 import { type QaAgentSummary, qaSummary } from '../qa';
 import { metricsPeriod } from './metrics';
+import { requireStaff } from '../guard';
 
 // Модуль hdt, слой api: проверка ответов сотрудника по чек-листу (план SQ1, шаг SQ1-5; решение 0425). Проверяют
 // Customer Care и администратор, свои ответы не проверяют. Сотрудник видит свои проверки и свою сводку. Это оценка
@@ -23,10 +24,6 @@ export { QA_COMMENT_MAX, QA_CRITERIA };
 
 export function canReviewQa(ctx: StaffContext): boolean {
   return ctx?.actor?.type === 'staff' && REVIEWER_ROLES.includes(ctx.actor.staffRole);
-}
-
-function requireStaff(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
 }
 
 export type QaReviewView = {

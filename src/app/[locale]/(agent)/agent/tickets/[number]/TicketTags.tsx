@@ -41,7 +41,7 @@ export async function TicketTags({ number, tags, known, canWrite }: Props) {
                     size={null}
                     aria-label={t('remove', { name: tag.name })}
                     title={t('remove', { name: tag.name })}
-                    className="size-6 rounded-chip text-secondary-foreground"
+                    className="size-row-icon rounded-chip text-secondary-foreground"
                   >
                     <X aria-hidden className="size-4" />
                   </SubmitButton>

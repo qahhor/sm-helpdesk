@@ -12,6 +12,7 @@ import { isHdtError } from '../error';
 import { AI_FEEDBACK_CHOICES, aiFeedback } from './ai-feedback';
 import { embedAiView, type EmbedAiView } from './embed-ai';
 import { replyPeek } from './reply-peek';
+import { logFailure } from '../guard';
 
 // Обращения в виджете (план M6, задачи 5 и 6; FR-WG-06; решения 12, 13 и 14). Обработчики /api/embed/form,
 // /api/embed/tickets и /api/embed/tickets/{номер}. Токен виджета в заголовке Authorization (withEmbedRequest),
@@ -78,10 +79,10 @@ export function handleEmbedTickets(request: Request, opts: { afterCreate?: After
       const created = await createWidgetTicket(ctx, body, { platform: ctx.platform });
       const sessionId = (body as { suggestSession?: unknown } | null)?.suggestSession;
       // Сбой записи исхода подсказки обращение не отменяет.
-      if (opts.afterCreate && sessionId) await opts.afterCreate(ctx, { sessionId, ticketId: created.ticketId }).catch(() => undefined);
+      if (opts.afterCreate && sessionId) await opts.afterCreate(ctx, { sessionId, ticketId: created.ticketId }).catch(logFailure('widget.suggest_outcome_failed', undefined));
       // Подтверждение со сроком первого ответа (UX6, К12; образец 8.13 "Ответим сегодня до 12:05"). Сбой чтения
       // срока обращение не отменяет: виджет покажет подтверждение без срока.
-      const view = await getTicket(ctx, String(created.number)).catch(() => null);
+      const view = await getTicket(ctx, String(created.number)).catch(logFailure('widget.next_reply_failed', null));
       return Response.json({ number: created.number, nextReply: view ? nextReplyOf(view) : null }, { status: 201 });
     } catch (error) {
       return hdtProblem(error);
@@ -135,7 +136,7 @@ const attachmentOf = (a: TicketView['attachments'][number]): EmbedAttachment => 
  * Клиентская проекция страницы обращения для виджета. Ответ сотрудника подписан поддержкой, без имени (FR-LINE-07).
  * Ответ AI-помощника несёт автора ai и данные ответа (волна 7, T1; FR-AI-08): клиент видит, что ответил AI.
  */
-export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: TicketView, locale: Locale, richText?: RichTextOf): Promise<EmbedTicketView> {
+async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: TicketView, locale: Locale, richText?: RichTextOf): Promise<EmbedTicketView> {
   const lastAiId = view.messages.filter((m) => m.authorType === 'ai').at(-1)?.messageId ?? null;
   const canResolve = view.isMine || ctx.actor.orgRole === 'client_admin';
   const messages: EmbedMessage[] = [];

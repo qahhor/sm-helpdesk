@@ -95,6 +95,8 @@ test.describe('первая линия', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('ACME Trade');
     // Вкладка "Обращения" по умолчанию: обращения организации таблицей, "Обращение за клиента" в шапке.
     await expect(page.getByTestId('org-tickets')).toBeVisible();
+    // Все обращения организации отбором org очереди "Все" (HDT2, И17), а не поиском по названию.
+    await expect(page.getByTestId('org-all-tickets')).toHaveAttribute('href', /\/agent\/queues\?queue=all&org=[0-9a-f-]{36}$/);
     await expect(page.getByRole('link', { name: 'Обращение за клиента' })).toHaveAttribute('href', /\/ru\/agent\/tickets\/new\?org=/);
     await page.locator('[data-tab="people"]').click();
     await expect(page.getByRole('row', { name: /Алишер/ })).toBeVisible();

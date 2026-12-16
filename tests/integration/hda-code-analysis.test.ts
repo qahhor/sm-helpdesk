@@ -5,7 +5,7 @@ import { dispatchAgentEvents, handleAgentEvent, setAgentEventsForTests } from '@
 import { codeAnalysisState, markAnalysisTimeouts, requestCodeAnalysis } from '@/modules/hda/api/code-analysis';
 import { StubAgentEventSender } from '@/modules/hda/testing';
 import { processEvents } from '@/modules/hdc/api';
-import { getAgentTicket } from '@/modules/hdt/api/agent';
+import { getAgentTicket } from '@/modules/hdt/api/agent-ticket-view';
 import { getTicket } from '@/modules/hdt/api';
 import { createMcpClient } from '../helpers/mcp-client';
 import { seedAgentToken } from './helpers/agent';

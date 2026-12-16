@@ -25,7 +25,7 @@ const detailsInput = z.object({
   comment: z.preprocess((value) => (typeof value !== 'string' || value.trim() === '' ? undefined : value), z.string().overwrite(cleanUserText).trim().max(2000).optional()),
 });
 
-export type RateByLinkResult = { ok: true; number: number } | { ok: false; code: 'link_invalid' | 'already_rated' | 'not_closed' | 'reason_required' | 'rate_limited' };
+export type RateByLinkResult = { ok: true; number: number } | { ok: false; code: 'link_invalid' | 'already_rated' | 'not_closed' | 'not_rateable' | 'reason_required' | 'rate_limited' };
 
 const secrets = (): string[] => {
   const cfg = replyConfig();
@@ -53,26 +53,43 @@ export async function rateByLink(input: unknown, request: { ip: string | null })
   // Предел на обращение: подпись у ссылки одна на все оценки, перебирать нечего, но запросы к базе ограничены.
   if (!(await consumeRateLimit(`csat-link:${parsed.number}`, RATE_RULES.csatLinkPerTicket)).allowed) return { ok: false, code: 'rate_limited' };
 
-  const ticket = (await withActor(SYSTEM, (tx) => tx.select({ orgId: tickets.orgId, authorId: tickets.authorId }).from(tickets).where(eq(tickets.number, parsed.number)).limit(1)))[0];
-  if (!ticket || ticket.authorId !== parsed.userId) return { ok: false, code: 'link_invalid' };
-  const role = await replyRole(parsed.userId, ticket.orgId);
-  if (!role) return { ok: false, code: 'link_invalid' };
-  const client: ClientActor = { type: 'client', userId: parsed.userId, orgId: ticket.orgId, orgRole: role };
+  const outcome = await rateAsAuthor(
+    parsed.number,
+    parsed.userId,
+    { score: link.data.score, ...(link.data.score <= 3 && details.data.reason ? { reason: details.data.reason } : {}), ...(details.data.comment ? { comment: details.data.comment } : {}) },
+    { byLink: true, ip: request.ip },
+  );
+  if (outcome === 'invalid') return { ok: false, code: 'link_invalid' };
+  if (outcome === 'already_rated') return { ok: false, code: 'already_rated' };
+  // Закрытое отказывает только без решения или как дубль (решения 0317, 0555): "ещё не закрыто" там неправда (HDT2, К17).
+  if (outcome === 'refused_closed') return { ok: false, code: 'not_rateable' };
+  if (outcome === 'refused') return { ok: false, code: 'not_closed' };
+  return { ok: true, number: parsed.number };
+}
+
+type RateOutcome = 'rated' | 'invalid' | 'already_rated' | 'refused' | 'refused_closed';
+
+/**
+ * Оценка автором по подписанной ссылке или кнопке, общая для письма и Telegram (HDT2, К22): обращение и автор
+ * проверяются от имени системы, оценку ставит rateTx от имени автора, правила будятся после фиксации. Не автор,
+ * отключённый участник и несуществующее обращение дают одно invalid. Отказ перехода у закрытого обращения отдельный.
+ */
+async function rateAsAuthor(number: number, userId: string, rating: Parameters<typeof rateTx>[2], opts: Parameters<typeof rateTx>[3]): Promise<RateOutcome> {
+  const ticket = (await withActor(SYSTEM, (tx) => tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.number, number)).limit(1)))[0];
+  if (!ticket || ticket.authorId !== userId) return 'invalid';
+  const role = await replyRole(userId, ticket.orgId);
+  if (!role) return 'invalid';
+  const client: ClientActor = { type: 'client', userId, orgId: ticket.orgId, orgRole: role };
   try {
-    await rateTx(
-      client,
-      parsed.number,
-      { score: link.data.score, ...(link.data.score <= 3 && details.data.reason ? { reason: details.data.reason } : {}), ...(details.data.comment ? { comment: details.data.comment } : {}) },
-      { byLink: true, ip: request.ip },
-    );
+    await rateTx(client, number, rating, opts);
   } catch (error) {
     if (!isHdtError(error)) throw error;
-    if (error.code === 'already_rated') return { ok: false, code: 'already_rated' };
-    if (error.code === 'transition_refused') return { ok: false, code: 'not_closed' };
-    return { ok: false, code: 'link_invalid' };
+    if (error.code === 'already_rated') return 'already_rated';
+    if (error.code === 'transition_refused') return ticket.status === 'closed' ? 'refused_closed' : 'refused';
+    return 'invalid';
   }
   await wakeAutomation();
-  return { ok: true, number: parsed.number };
+  return 'rated';
 }
 
 export type RateByTelegramResult = CsatCallbackResult;
@@ -96,19 +113,10 @@ export async function rateByTelegram(userId: string, data: string): Promise<Rate
     };
   }
   if (!(await consumeRateLimit(`csat-link:${parsed.number}`, RATE_RULES.csatLinkPerTicket)).allowed) return { ok: false, code: 'rate_limited' };
-  const ticket = (await withActor(SYSTEM, (tx) => tx.select({ orgId: tickets.orgId, authorId: tickets.authorId }).from(tickets).where(eq(tickets.number, parsed.number)).limit(1)))[0];
-  if (!ticket || ticket.authorId !== userId) return { ok: false, code: 'invalid' };
-  const role = await replyRole(userId, ticket.orgId);
-  if (!role) return { ok: false, code: 'invalid' };
-  const client: ClientActor = { type: 'client', userId, orgId: ticket.orgId, orgRole: role };
-  try {
-    await rateTx(client, parsed.number, { score: parsed.score, ...(parsed.reason ? { reason: parsed.reason } : {}) }, { byLink: true, ip: null, channel: 'telegram' });
-  } catch (error) {
-    if (!isHdtError(error)) throw error;
-    if (error.code === 'already_rated') return { ok: false, code: 'already_rated' };
-    if (error.code === 'transition_refused') return { ok: false, code: 'not_closed' };
-    return { ok: false, code: 'invalid' };
-  }
-  await wakeAutomation();
+  const outcome = await rateAsAuthor(parsed.number, userId, { score: parsed.score, ...(parsed.reason ? { reason: parsed.reason } : {}) }, { byLink: true, ip: null, channel: 'telegram' });
+  if (outcome === 'invalid') return { ok: false, code: 'invalid' };
+  if (outcome === 'already_rated') return { ok: false, code: 'already_rated' };
+  // Ответ кнопкой короче: у канала один код отказа перехода (решение 0422).
+  if (outcome === 'refused' || outcome === 'refused_closed') return { ok: false, code: 'not_closed' };
   return { ok: true, number: parsed.number, score: parsed.score };
 }

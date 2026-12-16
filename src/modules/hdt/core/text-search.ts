@@ -11,7 +11,7 @@ import { tickets } from '../schema';
 // вызывающий ищет прежним containsText.
 
 /** Сколько идентификаторов берётся из Typesense за раз (api/search: per_page до 250). */
-export const TEXT_SEARCH_LIMIT = 250;
+const TEXT_SEARCH_LIMIT = 250;
 
 export type TextSearch = { ids: string[]; truncated: boolean };
 

@@ -1,10 +1,11 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
 import type { ClientCategory, SlaConfig } from '@/modules/hdr/api';
 import { readSlaConfig, slaPolicyFor } from '@/modules/hdr/api';
 import { orgFactsTx } from '@/modules/hdu/api/automation';
+import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import {
   CALLBACK_SLA_DEFAULT_MIN,
   CALLBACK_SLA_SETTING,
@@ -34,14 +35,18 @@ export async function liveSlaMinutes(tx: Tx): Promise<number> {
 }
 
 /** Срок перезвона по пропущенному звонку в рабочих минутах: настройка, иначе 30 (ТЗ 19.18, решение 85; веха C6). */
-export async function callbackSlaMinutes(tx: Tx): Promise<number> {
+async function callbackSlaMinutes(tx: Tx): Promise<number> {
   const value = await readSettingTx(tx, CALLBACK_SLA_SETTING);
   return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 480 ? value : CALLBACK_SLA_DEFAULT_MIN;
 }
 
 /** Срок первого ответа линии продаж в рабочих минутах: настройка, иначе 15 (EXT1-5, решение 0348, ответ владельца 2). */
 export async function salesSlaMinutes(tx: Tx): Promise<number> {
-  const value = await readSettingTx(tx, SALES_SLA_SETTING);
+  return salesMinutesOf(await readSettingTx(tx, SALES_SLA_SETTING));
+}
+
+/** Срок первого ответа продаж по значению настройки: рабочих минут от 1 до 480, иначе по умолчанию. */
+export function salesMinutesOf(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 480 ? value : SALES_SLA_DEFAULT_MIN;
 }
 
@@ -120,6 +125,14 @@ export type SlaStarts = {
   /** Начало срока решения: base. */
   resolution: Date;
 };
+
+/**
+ * Какие сроки идут у обращения в "Неопознанных" (ТЗ 19.18, решение 85; HDT2, Б14): срок перед клиентом начинается
+ * после привязки. До неё нарушаются только срок живого чата и срок перезвона по пропущенному звонку, а срок первого
+ * ответа по приоритету и срок решения не нарушаются и не дают событий "скоро" и "нарушен".
+ */
+export const FIRST_RESPONSE_SLA_RUNS: SQL = or(ne(tickets.orgId, SERVICE_ORG_ID), isNotNull(tickets.callbackSlaOn), and(eq(tickets.mode, 'live'), isNotNull(tickets.liveSlaOn)))!;
+export const RESOLUTION_SLA_RUNS: SQL = ne(tickets.orgId, SERVICE_ORG_ID);
 
 /**
  * Начала сроков одной формулой для пересчёта, очереди и страницы обращения (аудит 06.12.2026, С4; решение 0320): подсветка

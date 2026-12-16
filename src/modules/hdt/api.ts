@@ -79,6 +79,7 @@ export {
   CSV_MAX_ROWS,
   exportFileName,
   exportMetrics,
+  openMetricsExport,
   getMetrics,
   getMetricsBreakdown,
   getSlaBreakdown,
@@ -141,13 +142,8 @@ export {
   listFilters,
   renameFilter,
   assignTicket,
-  getAgentTicket,
-  type AgentFileView,
-  type AgentTicketView,
-  type AgentTimelineEntry,
   type ChannelIcon,
   listQueue,
-  markTicketRead,
   QUEUE_KEYS,
   queueKeysFor,
   QUEUE_PAGE_SIZE,
@@ -172,16 +168,6 @@ export {
   type QueueKey,
   queueCounts,
   queueSidebar,
-  canExportQueue,
-  exportQueue,
-  openQueueExport,
-  queueCsvStream,
-  type QueueExportStream,
-  getQueueView,
-  saveQueueView,
-  type QueueExport,
-  type QueueExportColumn,
-  type QueueView,
   type QueueRow,
   type QueueSort,
   type SavedFilter,
@@ -194,6 +180,8 @@ export {
   snoozeTicket,
   takeTicket,
 } from './api/agent';
+export { type AgentFileView, type AgentTimelineEntry, type AgentTicketView, getAgentTicket, markTicketRead } from './api/agent-ticket-view';
+export { type QueueView, getQueueView, saveQueueView, type QueueExportColumn, type QueueExport, canExportQueue, type QueueExportStream, openQueueExport, exportQueue, queueCsvStream } from './api/queue-export';
 export { SWEEP_BATCH, WAIT_GAME_DEFAULT, WAIT_GAME_SECONDS_MAX, WAIT_GAME_SECONDS_MIN } from './pref';
 // Расчёт момента "отложить до" для формы рабочего места (UX-A-11).
 export { type SnoozePreset, snoozeTarget, zonedToDate } from './sla';
@@ -212,6 +200,7 @@ export {
   CSAT_REASONS,
   DEVELOPMENT_ROLES,
   IMPACTS,
+  isDevelopmentRole,
   INTAKE_CHANNELS,
   MAX_FILES_PER_MESSAGE,
   PILOT_METRICS,
@@ -251,10 +240,7 @@ type ServerTicketOptions = { knownProblemId?: string };
  */
 export async function createTicket(ctx: ClientActorContext, input: unknown, opts: ServerTicketOptions = {}): Promise<{ number: number; ticketId: string }> {
   const data = parseInput(createTicketInput, input);
-  if (new Set(data.attachmentIds).size > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
-  if (data.moduleId && !(await isActiveModule(ctx.actor, data.moduleId))) throw new HdtError('invalid_input');
-  const limit = await consumeRateLimit(rateKey('ticket-create:user', ctx.actor.userId), RATE_RULES.ticketCreatePerUser);
-  if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+  await beforeClientTicket(ctx, data);
   // Режим B виджета (план M6, задача 8; решения 11 и 12): форма открыта из загрузчика. Источник widget_web и контекст
   // из подсказок; платформы нет, её знает только проверенный токен. Признак влияет только на показатели.
   const { widget, context: rawContext, ...fields } = data;
@@ -266,24 +252,45 @@ export async function createTicket(ctx: ClientActorContext, input: unknown, opts
     attachmentIds: [...new Set(data.attachmentIds)],
     ...(widget && { source: 'widget_web' as const, context: hasContext ? context : null }),
   });
+  // У режима B, как в панели виджета, сигнатура из кода и текста ошибки (решение 0055).
+  await afterClientTicket(ctx, ticketId, data, hasContext ? { errorCode: context.errorCode, errorText: context.errorText } : null, opts);
+  return { number, ticketId };
+}
+
+/** Проверки до создания обращения клиентом, общие для портала и виджета: число файлов, модуль, предел в час. */
+async function beforeClientTicket(ctx: ClientActorContext, data: { attachmentIds: string[]; moduleId?: string | null }): Promise<void> {
+  if (new Set(data.attachmentIds).size > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
+  if (data.moduleId && !(await isActiveModule(ctx.actor, data.moduleId))) throw new HdtError('invalid_input');
+  const limit = await consumeRateLimit(rateKey('ticket-create:user', ctx.actor.userId), RATE_RULES.ticketCreatePerUser);
+  if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+}
+
+/**
+ * Цепочка после фиксации обращения клиента, общая для портала и виджета (HDT2, К22): сроки, сигнатура, помощник,
+ * письмо и правила. Сигнатуру ошибки (план M5, задача 8) считает сервер от имени системы до разбора правил, клиент её
+ * не задаёт; её сбой обращение не отменяет. Помощник первой линии (план M5b, решение 4) от имени системы. Письмо с
+ * номером уже в очереди (FR-NT-09): отправка будится после фиксации, событие для правил тоже записано.
+ */
+async function afterClientTicket(
+  ctx: ClientActorContext,
+  ticketId: string,
+  data: { description: string; moduleId?: string | null },
+  errorContext: { errorCode?: string; errorText?: string } | null,
+  opts: ServerTicketOptions,
+): Promise<void> {
   await refreshSlaAfterClient(ticketId);
-  // Сигнатура ошибки из описания (план M5, задача 8): считает сервер от имени системы до разбора правил, клиент её
-  // не задаёт. У режима B, как в панели виджета, из кода и текста ошибки (решение 0055). Сбой сигнатуры обращение не отменяет.
   await recordTicketSignature({
     ticketId,
     orgId: ctx.actor.orgId,
     authorId: ctx.actor.userId,
     description: data.description,
-    context: hasContext ? { errorCode: context.errorCode, errorText: context.errorText } : null,
+    context: errorContext,
     moduleId: data.moduleId ?? null,
     ...(opts.knownProblemId ? { knownProblemId: opts.knownProblemId } : {}),
   });
-  // Помощник первой линии (план M5b, решение 4): после фиксации, от имени системы.
   await startAssistant({ ticketId, orgId: ctx.actor.orgId });
-  // Письмо с номером уже в очереди (FR-NT-09): отправка будится после фиксации. Событие для правил тоже записано.
   await wakeOutbox();
   await wakeAutomation();
-  return { number, ticketId };
 }
 
 /**
@@ -294,10 +301,7 @@ export async function createTicket(ctx: ClientActorContext, input: unknown, opts
  */
 export async function createWidgetTicket(ctx: ClientActorContext, input: unknown, opts: ServerTicketOptions & { platform: 'web' | 'android' | 'ios' }): Promise<{ number: number; ticketId: string }> {
   const data = parseInput(widgetTicketInput, input);
-  if (new Set(data.attachmentIds).size > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
-  if (data.moduleId && !(await isActiveModule(ctx.actor, data.moduleId))) throw new HdtError('invalid_input');
-  const limit = await consumeRateLimit(rateKey('ticket-create:user', ctx.actor.userId), RATE_RULES.ticketCreatePerUser);
-  if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+  await beforeClientTicket(ctx, data);
   const context: TicketContext = { ...stripUndefined(data.context), platform: opts.platform };
   const { number, ticketId } = await createTicketTx(ctx.actor, {
     description: data.description,
@@ -311,19 +315,7 @@ export async function createWidgetTicket(ctx: ClientActorContext, input: unknown
     source: opts.platform === 'web' ? 'widget_web' : 'widget_mobile',
     context,
   });
-  await refreshSlaAfterClient(ticketId);
-  await recordTicketSignature({
-    ticketId,
-    orgId: ctx.actor.orgId,
-    authorId: ctx.actor.userId,
-    description: data.description,
-    context: { errorCode: context.errorCode, errorText: context.errorText },
-    moduleId: data.moduleId ?? null,
-    ...(opts.knownProblemId ? { knownProblemId: opts.knownProblemId } : {}),
-  });
-  await startAssistant({ ticketId, orgId: ctx.actor.orgId });
-  await wakeOutbox();
-  await wakeAutomation();
+  await afterClientTicket(ctx, ticketId, data, { errorCode: context.errorCode, errorText: context.errorText }, opts);
   return { number, ticketId };
 }
 

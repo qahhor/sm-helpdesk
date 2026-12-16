@@ -49,7 +49,7 @@ async function ticketPeopleMany(actor: Actor, ticketIds: readonly string[]): Pro
   return byOrg;
 }
 /** Снимок получателей обращения или null, если обращения для актора нет: транзакция сама ответит "не найдено". */
-export async function ticketPeopleSnapshot(actor: Actor, ref: TicketRef): Promise<IdentitySnapshot | null> {
+async function ticketPeopleSnapshot(actor: Actor, ref: TicketRef): Promise<IdentitySnapshot | null> {
   const people = await ticketPeople(actor, ref);
   return people ? readIdentitySnapshot(people.orgId, people.userIds) : null;
 }

@@ -45,7 +45,7 @@ test('подвал очереди подсказывает J, K, Enter и X, а 
 });
 
 const labels = Object.fromEntries(
-  ['confirm', 'reopen', 'reopenHint', 'reopenClosed', 'createNew', 'toOrg', 'toPrivate', 'watch', 'unwatch', 'rateTitle', 'rateScore', 'rateReason', 'rateReasonHint', 'rateComment', 'rateSubmit', 'closeRequested'].map((k) => [k, `[${k}]`]),
+  ['confirm', 'reopen', 'reopenHint', 'reopenHintClosed', 'reopenClosed', 'createNew', 'toOrg', 'toPrivate', 'watch', 'unwatch', 'rateTitle', 'rateScore', 'rateReason', 'rateReasonHint', 'rateComment', 'rateSubmit', 'closeRequested'].map((k) => [k, `[${k}]`]),
 ) as Record<string, string>;
 const actions = (part?: 'main' | 'side') =>
   html(

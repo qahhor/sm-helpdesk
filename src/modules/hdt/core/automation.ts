@@ -4,13 +4,13 @@ import type { Tx } from '@/db/client';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import type { DomainEventKind } from '@/modules/hdc/pref';
 import { readSlaConfig, tagsByIdTx } from '@/modules/hdr/api';
-import { lineLeads } from '@/modules/hdu/api/recipients';
+import { lineLeadIds, type StaffMember } from '@/modules/hdu/api/automation';
 import { canTransition, type Impact, type Priority, type Queue, queueChangeRefusal, SETTLED_STATUSES, type TicketSource, type TicketStatus, type TicketType } from '../pref';
 import { lineTransfers, ticketEvents, ticketMessages, tickets, ticketTags } from '../schema';
 import { isHdtError } from '../error';
 import { type LockedTicket } from './agent-actions';
 import { canAddTagTx } from './tags';
-import { transferPickupTx } from './lines';
+import { lineSettingsTx, transferPickupTx } from './lines';
 import { notifyTicketTx, oncallP1Tx } from './notify';
 import { calendarFor, refreshSla, soonMoment } from './sla';
 
@@ -81,7 +81,7 @@ async function unassign(tx: Tx, ticket: LockedTicket): Promise<void> {
  * (HDT1, Б5; миграция 0518, решение 0552).
  */
 export async function ruleSetQueueTx(tx: Tx, ticket: LockedTicket, queue: Queue): Promise<RuleActionResult> {
-  const from = ticket.queue as Queue;
+  const from = ticket.queue;
   if (from === queue) return unchanged(queue);
   if (ticket.mergedIntoId) return refused('merged');
   const refusal = queueChangeRefusal(ticket.status, from, queue);
@@ -97,7 +97,7 @@ export async function ruleSetQueueTx(tx: Tx, ticket: LockedTicket, queue: Queue)
     toLine: queue,
     reasonCode: 'rule',
     byUser: null,
-    pickupDueOn: await transferPickupTx(tx, ticket.priority as Priority, queue),
+    pickupDueOn: await transferPickupTx(tx, ticket.priority, queue, await lineSettingsTx(tx)),
   });
   // Линия продаж со своим сроком первого ответа (EXT1-5, решение 0348): срок пересчитывается при входе и выходе.
   if (from === 'sales' || queue === 'sales') await refreshSla(tx, ticket.ticketId, new Date(), { queue });
@@ -230,7 +230,10 @@ export async function ruleSetStatusTx(tx: Tx, ticket: LockedTicket, to: TicketSt
   // "Решено" требует итога, его выбирает сотрудник (FR-AG-09): правило этот статус не ставит.
   if (to === 'resolved' || to === 'new' || !canTransition(from, to)) return refused('transition_refused');
   await record(tx, ticket, { kind: 'status', payload: { from, to }, audit: 'ticket.status_changed' });
-  await refreshSla(tx, ticket.ticketId, new Date(), { status: to, ...(to === 'closed' ? { closedOn: sql`now()` } : {}) });
+  // Закрытие из "Ждём вашего ответа" ставит итог "Клиент не ответил", как автозакрытие (решение 0555; HDT2, Б13):
+  // без итога клиенту уходили ссылки оценки обращения, которое никто не решал.
+  const noResponse = from === 'waiting_customer' && to === 'closed' ? { resolutionType: 'no_response' as const } : {};
+  await refreshSla(tx, ticket.ticketId, new Date(), { status: to, ...(to === 'closed' ? { closedOn: sql`now()` } : {}), ...noResponse });
   await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: { from, to }, byRule: true });
   ticket.status = to;
   await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'status', actorUserId: null, to });
@@ -258,12 +261,14 @@ export async function ruleNotifyBreachTx(
   tx: Tx,
   ticket: LockedTicket,
   deadline: 'first_response' | 'resolution',
-  admins: () => Promise<readonly string[]>,
+  roster: () => Promise<readonly StaffMember[]>,
 ): Promise<RuleActionResult> {
-  // У линии нет руководителя: уведомление получают администраторы портала (аудит 06.12.2026, С5; решение 0282). Их
-  // список даёт модуль правил из справочника сотрудников прогона.
-  let leads: string[] = await lineLeads(ticket.queue === 'l1' || ticket.queue === 'sales' ? ticket.queue : 'l2');
-  if (leads.length === 0) leads = [...(await admins())];
+  // Руководители и администраторы из справочника сотрудников прогона правил: он читается один раз на прогон, а не
+  // отдельной транзакцией под блокировкой обращения (HDT2, К13). У линии нет руководителя: уведомление получают
+  // администраторы портала (аудит 06.12.2026, С5; решение 0282).
+  const staff = await roster();
+  let leads = lineLeadIds(staff, ticket.queue === 'l1' || ticket.queue === 'sales' ? ticket.queue : 'l2');
+  if (leads.length === 0) leads = staff.filter((member) => member.role === 'admin').map((member) => member.userId);
   if (leads.length === 0) return refused('no_recipients');
   await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'sla_breach', actorUserId: null, breach: deadline, leads });
   return done();
@@ -371,7 +376,7 @@ export async function ruleTicketFactsTx(tx: Tx, ticketIds: readonly string[], op
     for (const row of rows)
       facts.set(row.ticketId, {
         ...row,
-        queue: row.queue as Queue,
+        queue: row.queue,
         lastStaffMessageOn: staffOn.get(row.ticketId) ?? null,
         tagIds: tagRows.filter((tag) => tag.ticketId === row.ticketId).map((tag) => tag.tagId),
       });

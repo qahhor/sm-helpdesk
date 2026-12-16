@@ -8,6 +8,7 @@ import {
   type AvailabilityRow,
   assignLiveChatTx,
   availabilityRowsTx,
+  liveChatsOfAbsentTx,
   liveChatsOfTx,
   type LiveAssignResult,
   offlineMissingTx,
@@ -22,6 +23,7 @@ import { HdtError } from '../error';
 import { parseInput } from '../input';
 import { agentAvailability } from '../schema';
 import { AVAILABILITY_STATUSES, LIVE_CHAT_ROLES, MAX_LIVE_CHATS_LIMIT } from '../pref';
+import { logFailure, requireSystem } from '../guard';
 
 // Модуль hdt, слой api: доступность сотрудников для онлайн-чата и распределение живых чатов (веха C3, ТЗ 19.9,
 // CH-38, CH-39; план C3, решения 4-6; решение 0268). Состояние сотрудник задаёт только себе, предел меняет
@@ -29,10 +31,6 @@ import { AVAILABILITY_STATUSES, LIVE_CHAT_ROLES, MAX_LIVE_CHATS_LIMIT } from '..
 
 const statusInput = z.object({ status: z.enum(AVAILABILITY_STATUSES) }).strict();
 const maxInput = z.object({ userId: z.uuid(), max: z.number().int().min(1).max(MAX_LIVE_CHATS_LIMIT) }).strict();
-
-function assertSystem(actor: SystemActor): void {
-  if (actor.type !== 'system') throw new Error('Распределение чатов выполняет только система');
-}
 
 export const canGoLive = (role: string) => (LIVE_CHAT_ROLES as readonly string[]).includes(role);
 
@@ -45,8 +43,9 @@ export async function setAvailability(ctx: Pick<StaffContext, 'actor'>, input: u
   if (!canGoLive(ctx.actor.staffRole)) throw new HdtError('forbidden');
   await setOwnAvailabilityTx(ctx.actor, data.status, now);
   // Сбой распределения не превращает сохранённое состояние в ошибку (проверка C3, находка 13).
-  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign' }, now).catch(() => 0);
-  else await releaseLiveChatsOf({ type: 'system', job: 'chat.assign' }, [ctx.actor.userId], now).catch(() => 0);
+  // Сбой пишется в журнал работы: чаты, оставшиеся за ушедшим, снимет следующий шаг chat.tick (HDT2, К14, К24).
+  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign' }, now).catch(logFailure('chat.distribute_failed', 0));
+  else await releaseLiveChatsOf({ type: 'system', job: 'chat.assign' }, [ctx.actor.userId], now).catch(logFailure('chat.release_failed', 0));
 }
 
 /**
@@ -70,7 +69,7 @@ export async function signOutAvailability(ctx: Pick<StaffContext, 'actor'>, now:
  * (событие истории и журнал аудита в транзакции снятия и в транзакции назначения). Возвращает число чатов.
  */
 async function releaseLiveChatsOf(actor: SystemActor, userIds: readonly string[], now: Date): Promise<number> {
-  assertSystem(actor);
+  requireSystem(actor);
   if (userIds.length === 0) return 0;
   const chats = await withActor(actor, (tx) => liveChatsOfTx(tx, userIds));
   for (const ticketId of chats) await recheckLiveAssignee(actor, ticketId, now);
@@ -80,7 +79,7 @@ async function releaseLiveChatsOf(actor: SystemActor, userIds: readonly string[]
 /** Признак открытого рабочего места: перепроверка потока событий сотрудника раз в минуту. Сбой не мешает потоку. */
 export async function touchAvailability(ctx: Pick<StaffContext, 'actor'>, now: Date = new Date()): Promise<void> {
   if (!canGoLive(ctx.actor.staffRole)) return;
-  await touchOwnAvailabilityTx(ctx.actor, now).catch(() => undefined);
+  await touchOwnAvailabilityTx(ctx.actor, now).catch(logFailure('chat.touch_failed', undefined));
 }
 
 /** Предел одновременных чатов сотрудника (решение 4): только администратор. */
@@ -101,7 +100,7 @@ export function listAvailability(ctx: Pick<StaffContext, 'actor'>): Promise<Avai
 
 /** Назначить живой чат сотруднику на линии. Справочник сотрудников читается свежим: смена роли действует сразу. */
 export async function assignLiveChat(actor: SystemActor, ticketId: string, now: Date = new Date()): Promise<LiveAssignResult> {
-  assertSystem(actor);
+  requireSystem(actor);
   const roster = await staffRoster();
   return withActor(actor, (tx) => assignLiveChatTx(tx, ticketId, roster, now));
 }
@@ -120,7 +119,7 @@ export async function tryAssignLiveChat(actor: SystemActor, ticketId: string, no
  * других линий (проверка C3, находка 2); сбой одного чата не останавливает остальные. Возвращает число назначенных.
  */
 export async function distributeWaitingChats(actor: SystemActor, now: Date = new Date(), limit = 50): Promise<number> {
-  assertSystem(actor);
+  requireSystem(actor);
   const roster = await staffRoster();
   const waiting = await withActor(actor, (tx) => waitingLiveChatsTx(tx, limit));
   let assigned = 0;
@@ -137,7 +136,7 @@ export async function distributeWaitingChats(actor: SystemActor, now: Date = new
 
 /** Чат вернулся в живой режим: недоступный исполнитель снимается, чат распределяется заново (решение 8). */
 export async function recheckLiveAssignee(actor: SystemActor, ticketId: string, now: Date = new Date()): Promise<void> {
-  assertSystem(actor);
+  requireSystem(actor);
   try {
     const released = await withActor(actor, (tx) => releaseUnavailableAssigneeTx(tx, ticketId, now));
     if (released) await tryAssignLiveChat(actor, ticketId, now);
@@ -151,7 +150,7 @@ export async function recheckLiveAssignee(actor: SystemActor, ticketId: string, 
  * справочнике сотрудников с ролью чата, затем распределение ждущих чатов.
  */
 export async function availabilityTick(actor: SystemActor, now: Date = new Date()): Promise<{ offline: number; assigned: number }> {
-  assertSystem(actor);
+  requireSystem(actor);
   const roster = await staffRoster();
   const live = roster.filter((m) => canGoLive(m.role)).map((m) => m.userId);
   const left = await withActor(actor, async (tx) => {
@@ -161,10 +160,10 @@ export async function availabilityTick(actor: SystemActor, now: Date = new Date(
   });
   const offline = left.stale.length;
   // Живые чаты ушедших не остаются за ними: клиент в чате ждёт сейчас (проверка 07.12.2026). Сбой не обрывает шаг.
-  await releaseLiveChatsOf(actor, [...left.stale, ...left.missing], now).catch((error: unknown) => {
-    console.error(`Чаты ушедших с линии не освобождены: ${error instanceof Error ? error.message : 'ошибка'}`);
-    return 0;
-  });
+  await releaseLiveChatsOf(actor, [...left.stale, ...left.missing], now).catch(logFailure('chat.release_failed', 0));
+  // Чаты, оставшиеся за тем, кто уже не на линии: прежнее освобождение сорвалось (HDT2, К14).
+  const orphans = await withActor(actor, (tx) => liveChatsOfAbsentTx(tx));
+  for (const ticketId of orphans) await recheckLiveAssignee(actor, ticketId, now);
   const assigned = await distributeWaitingChats(actor, now);
   return { offline, assigned };
 }

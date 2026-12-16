@@ -7,8 +7,8 @@ import type { StaffMember } from '@/modules/hdu/api/automation';
 // назначение его по имени в пробном прогоне описано тем же отказом user_absent, что при применении.
 
 const NOW = new Date('2026-12-15T10:00:00Z');
-const here: StaffMember = { userId: '019a0000-0000-7000-8000-0000000000a1', name: 'Азиз', role: 'agent_l1', awayUntil: null };
-const away: StaffMember = { userId: '019a0000-0000-7000-8000-0000000000a2', name: 'Дилноза', role: 'agent_l1', awayUntil: '2026-12-20' };
+const here: StaffMember = { userId: '019a0000-0000-7000-8000-0000000000a1', name: 'Азиз', role: 'agent_l1', awayUntil: null, isLead: false };
+const away: StaffMember = { userId: '019a0000-0000-7000-8000-0000000000a2', name: 'Дилноза', role: 'agent_l1', awayUntil: '2026-12-20', isLead: false };
 const refs: DryRunRefs = { roster: [here, away], tags: new Map(), templates: new Map(), endpoints: new Map() };
 const snapshot = { status: 'new', queue: 'l1', assigneeId: null } as unknown as TicketSnapshot;
 

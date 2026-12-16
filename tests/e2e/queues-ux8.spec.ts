@@ -62,6 +62,8 @@ test('сохранённый список хранит тег и организ�
   await save.getByLabel('Название списка').fill(`ACME с тегом ${stamp}`);
   await save.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(main(page).getByText('Список сохранён')).toBeVisible();
+  // Итог получает фокус (HDT2, И18).
+  await expect(main(page).locator('[data-focus-notice]')).toBeFocused();
 
   const saved = main(page).getByRole('navigation', { name: 'Очереди' }).locator('[data-saved-filter]').filter({ hasText: `ACME с тегом ${stamp}` });
   const link = saved.getByRole('link', { name: `ACME с тегом ${stamp}` });

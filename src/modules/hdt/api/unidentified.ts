@@ -105,7 +105,7 @@ export async function bindTicket(ctx: StaffContext, input: unknown): Promise<{ i
 }
 
 /**
- * "Пригласить отправителя": повтор приглашения после сбоя или приглашение отправителя, которого определили по домену
+ * "Пригласить отправителя": повтор членства и приглашения после сбоя или приглашение отправителя, которого определили по домену
  * (отметка "отправитель не подтверждён"). Прежнее ждущее приглашение заменяется: остаётся одно.
  */
 export async function inviteSender(ctx: StaffContext, numberValue: unknown): Promise<{ invited: boolean }> {
@@ -115,6 +115,9 @@ export async function inviteSender(ctx: StaffContext, numberValue: unknown): Pro
   if (!ticket) throw new HdtError('not_found');
   if (ticket.orgId === SERVICE_ORG_ID) throw new HdtError('transition_refused');
   if (!(await guestSenders([ticket.authorId])).has(ticket.authorId)) throw new HdtError('transition_refused');
+  // Членство гостя пишется после привязки отдельно: если тогда оно не записалось, повтор его добавляет. Есть уже:
+  // ничего не меняется (HDT2, К16).
+  await addGuestMembership(ticket.authorId, ticket.orgId);
   try {
     await inviteGuest(ctx, { guestUserId: ticket.authorId, orgId: ticket.orgId });
   } catch (error) {

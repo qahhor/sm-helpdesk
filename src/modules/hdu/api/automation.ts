@@ -16,6 +16,16 @@ export function staffRoster(): Promise<StaffMember[]> {
   return staffDirectoryTx({ writersOnly: false });
 }
 
+/**
+ * Руководители линии из справочника (те же роли, что lineLeadsTx): первая линия agent_l1, линия продаж sales,
+ * вторая линия и Customer Care agent_l2 и care. Справочник читается до транзакции, поэтому отдельного чтения таблицы
+ * сотрудников внутри транзакции обращения нет (HDT2, К13).
+ */
+export function lineLeadIds(roster: readonly StaffMember[], line: 'l1' | 'l2' | 'sales'): string[] {
+  const roles: readonly string[] = line === 'l1' ? ['agent_l1'] : line === 'sales' ? ['sales'] : ['agent_l2', 'care'];
+  return roster.filter((member) => member.isLead && roles.includes(member.role)).map((member) => member.userId);
+}
+
 export type OrgFacts = { name: string; category: 'A' | 'B' | 'C' | 'D' | null };
 
 /** Название и категория организаций в транзакции сотрудника или системы: условия правил и пробный прогон. */

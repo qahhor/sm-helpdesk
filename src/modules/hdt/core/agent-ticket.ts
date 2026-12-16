@@ -4,7 +4,6 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { Tag } from '@/modules/hdr/api';
 import { attachments, lineTransfers, ticketEvents, ticketMessages, ticketReads, tickets } from '../schema';
-import { pickupDueTx } from './lines';
 import { finalMainNumberTx } from './merged-into';
 import { ticketTagsTx } from './tags';
 import { type TimelineWindow, timelineWindowTx } from './timeline';
@@ -35,7 +34,8 @@ export async function readAgentTicketTx(
   seenOn: Date | null;
   /** Окно истории: порядок записей, есть ли записи раньше, время самой новой записи всей истории. */
   window: Pick<TimelineWindow, 'order' | 'hasEarlier' | 'latestOn'>;
-  transfer: { toLine: string; pickupDueOn: Date | null; pickedUpOn: Date | null } | null;
+  /** Последняя передача; срок "взять" по текущему приоритету пересчитывает вызывающий (HDT2, К18). */
+  transfer: { toLine: string; pickupDueOn: Date | null; pickedUpOn: Date | null; createdOn: Date } | null;
   mergedIntoNumber: number | null;
   tags: Tag[];
   /** Последняя записка второй линии AI-сотрудника (веха M8b, решение 19): показывается в окне передачи как черновик. */
@@ -103,12 +103,7 @@ export async function readAgentTicketTx(
       .where(eq(lineTransfers.ticketId, ticket.ticketId))
       .orderBy(desc(lineTransfers.createdOn))
       .limit(1);
-    // Срок "взять в работу" по текущему приоритету (HDT1, Б6; ТЗ стр. 3260, решение 0552): подъём до P1 после передачи
-    // сокращает срок. Считается при показе от момента передачи: строку передачи после записи не меняют (0025).
-    // Календарь без рабочего времени: остаётся срок, записанный при передаче.
-    const transfer = lastTransfer && !lastTransfer.pickedUpOn && lastTransfer.toLine !== 'l1' && lastTransfer.toLine !== 'sales' && lastTransfer.pickupDueOn
-      ? { ...lastTransfer, pickupDueOn: await pickupDueTx(tx, ticket.priority, lastTransfer.createdOn).catch(() => lastTransfer.pickupDueOn) }
-      : lastTransfer;
+    const transfer = lastTransfer;
     // Чтение обращения сотрудником оставляет след в журнале аудита (аудит 23.11.2026, находка S8), не чаще раза
     // в час на пару сотрудник и обращение. Запись идёт на сервере в транзакции чтения: от действий страницы она
     // не зависит, её нельзя пропустить, отключив скрипты. Отметку "просмотрено" (seen_on) эта запись не трогает.

@@ -7,6 +7,7 @@ import { captureQueries, plansFor, seedBulkTickets } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 import { expectWithin } from './helpers/timing';
+import { openMetricsExport } from '@/modules/hdt/api/metrics/export';
 
 // Показатели поддержки (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решения 14-16; пункты 6 и 7
 // раздела "На что смотреть"). Набор из 200 обращений с известными ответами: времена заданы явно, ожидаемые числа
@@ -673,4 +674,26 @@ describe('50 тысяч обращений', () => {
     expect(big.rows).toHaveLength(50_000);
     expect(buildCsv(big.columns, big.rows, { notice: 'Показаны первые 50000 строк' }).split('\r\n')[0]).toBe('﻿Показаны первые 50000 строк');
   }, 240_000);
+});
+
+test('HDT2 М23: выгрузка обращений пачками по ключу даёт те же строки, что целиком, и не читает со смещением', async () => {
+  await seedMetrics();
+  // Время создания с микросекундами и одно на пару строк: ключ пачки не теряет и не повторяет строки.
+  await pools.root.query(`update hdt_tickets set created_on = date_trunc('minute', created_on) + interval '0.123456 seconds' + (number / 2) * interval '1 microsecond'`);
+  const care = staffCtx(f.care);
+  const whole = await exportMetrics(care, { ...WEEK, report: 'requests' }, NOW);
+  const { result: out, queries } = await captureQueries(async () => {
+    const opened = await openMetricsExport(care, { ...WEEK, report: 'requests' }, { now: NOW, batchSize: 7 });
+    const rows: unknown[][] = [];
+    let batches = 0;
+    for await (const batch of opened.batches()) {
+      batches += 1;
+      rows.push(...batch);
+    }
+    return { opened, rows, batches };
+  });
+  expect(out.rows).toEqual(whole.rows);
+  expect(out.batches).toBe(Math.ceil(200 / 7));
+  expect(out.opened).toMatchObject({ report: 'requests', truncated: false, columns: whole.columns });
+  expect(queries.filter((q) => /\boffset\b/i.test(q.text))).toEqual([]);
 });

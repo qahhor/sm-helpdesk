@@ -151,3 +151,12 @@ test('ответ на решённое "Спасибо!" не открывает
   await deliver({ to: [signedTo(t.number, f.aUser.userId)], text: 'А почему снова не работает?' });
   expect((await pools.root.query(`select status from hdt_tickets where ticket_id = $1`, [t.ticketId])).rows[0].status).toBe('in_progress');
 });
+
+test('HDT2 Б19: ответ на обращение, закрытое дольше срока повторного открытия, создаёт новое со ссылкой на прежнее (FR-TK-12)', async () => {
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set status = 'closed', resolved_on = now() - interval '40 days', closed_on = now() - interval '40 days', resolution_type = 'solved' where ticket_id = $1`, [t.ticketId]);
+  const { result } = await deliver({ to: [signedTo(t.number, f.aUser.userId)], text: 'Опять не печатается накладная' });
+  expect(result).toBe('new');
+  const fresh = (await pools.root.query(`select related_ticket_id, org_id from hdt_tickets where ticket_id <> $1 and description like 'Опять не печатается%'`, [t.ticketId])).rows;
+  expect(fresh).toEqual([{ related_ticket_id: t.ticketId, org_id: f.orgA.orgId }]);
+});

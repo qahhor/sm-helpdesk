@@ -5,19 +5,7 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { type AuditAction, emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { closeTriageByEditTx } from '@/modules/hda/api/triage';
 import { HdtError } from '../error';
-import {
-  canHandleLine,
-  canTransition,
-  DEVELOPMENT_ROLES,
-  isDevelopmentRole,
-  type EventKind,
-  type Priority,
-  type Queue,
-  type ResolutionType,
-  canWriteTickets,
-  type TicketStatus,
-  type TicketType,
-} from '../pref';
+import { canBeAssignee, canHandleLine, canTransition, canWriteTickets, DEVELOPMENT_ROLES, type EventKind, isDevelopmentRole, type Priority, type Queue, type ResolutionType, type TicketStatus, type TicketType } from '../pref';
 import { lineTransfers, ticketEvents, tickets } from '../schema';
 import { assertUnchangedTx } from './changes';
 import { refreshSla, type TicketPatch } from './sla';
@@ -175,12 +163,15 @@ export async function changeAssigneeTx(tx: Tx, actor: StaffActor, ticket: Locked
  */
 export async function markPickedUpTx(tx: Tx, actor: StaffActor, ticket: LockedTicket): Promise<void> {
   if (ticket.queue === 'l1') return;
-  // Линию продаж берут продажи (EXT1-5): отметку ставит та роль, что ведёт линию, а не вторая линия.
-  if (ticket.queue === 'sales' ? actor.staffRole !== 'sales' : !(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) return;
+  // Взяла роль, которая ведёт линию (EXT1-5: продажи, Customer Care и администратор; вторая линия: вторая линия).
+  // Отмечается любая невзятая передача на эту линию, а не только с первой (HDT2, Б15): правило или вторая линия тоже
+  // передают в продажи и Customer Care.
+  // Отметку ставит сам взявший (триггер базы): при назначении руководителем это руководитель.
+  if (!canBeAssignee(actor.staffRole, ticket.queue)) return;
   await tx
     .update(lineTransfers)
     .set({ pickedUpOn: sql`now()`, pickedUpBy: actor.userId })
-    .where(and(eq(lineTransfers.ticketId, ticket.ticketId), eq(lineTransfers.fromLine, 'l1'), isNull(lineTransfers.pickedUpOn)));
+    .where(and(eq(lineTransfers.ticketId, ticket.ticketId), eq(lineTransfers.toLine, ticket.queue), isNull(lineTransfers.pickedUpOn)));
 }
 
 /** "Взять себе" (FR-AG-02): исполнитель я, новое становится "В работе". Уже взял другой: already_taken. */
@@ -200,6 +191,14 @@ export async function takeTx(actor: StaffActor, number: number, myName: string):
   });
 }
 
+/**
+ * Дубль закрыт навсегда (решение 0031): поля, исполнитель и отложение у него не меняются, работа идёт в основном
+ * (HDT2, Б26). Заметку оставить можно, она идёт своим путём.
+ */
+function refuseMerged(ticket: LockedTicket): void {
+  if (ticket.mergedIntoId) throw new HdtError('merged');
+}
+
 export async function assignTx(
   actor: StaffActor,
   number: number,
@@ -209,18 +208,18 @@ export async function assignTx(
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
+    refuseMerged(ticket);
     // Обращение второй линии ведёт вторая линия (решение 0031, пункты 15 и 26): назначает, переназначает и снимает
     // исполнителя только она, и исполнитель только из неё. Иначе поле "Исполнитель" обходило бы запрет "Взять себе"
     // (разбор модуля hdt, план MR1, пункт А).
-    if (ticket.queue !== 'l1' && ticket.queue !== 'sales') {
-      if (!isDevelopmentRole(actor.staffRole)) throw new HdtError('forbidden');
-      if (assignee && !isDevelopmentRole(assignee.role)) throw new HdtError('invalid_input');
-    }
+    if (ticket.queue !== 'l1' && ticket.queue !== 'sales' && !isDevelopmentRole(actor.staffRole)) throw new HdtError('forbidden');
     // Исполнитель только из ролей, которые ведут эту линию (EXT1-5): продажи не исполнители поддержки и наоборот.
-    if (assignee && !canHandleLine(assignee.role, ticket.queue)) throw new HdtError('invalid_input');
+    if (assignee && !canBeAssignee(assignee.role, ticket.queue)) throw new HdtError('invalid_input');
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     await changeAssigneeTx(tx, actor, ticket, assignee?.id ?? null, assignee?.name ?? null);
     await flushTicketTx(tx, ticket);
+    // Руководитель линии назначил исполнителя: передача взята (HDT2, Б15).
+    if (assignee) await markPickedUpTx(tx, actor, ticket);
   });
 }
 
@@ -236,6 +235,8 @@ export async function setStatusTx(
     await assertUnchangedTx(tx, ticket.ticketId, opts.seen, actor.userId);
     await changeStatusTx(tx, actor, ticket, to, opts);
     await flushTicketTx(tx, ticket);
+    // Линия сменила статус переданного ей обращения: передача взята (HDT2, Б15).
+    await markPickedUpTx(tx, actor, ticket);
     await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: to === 'resolved' ? 'resolved' : 'status', actorUserId: actor.userId, to });
   });
 }
@@ -270,6 +271,7 @@ export async function setPriorityTx(actor: StaffActor, number: number, priority:
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
+    refuseMerged(ticket);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     // Причина нужна при смене приоритета (FR-SLA-03); подтверждение того же приоритета без неё (аудит 06.12.2026, Р-4).
     if (!reason && ticket.priority !== priority) throw new HdtError('reason_required');
@@ -288,6 +290,7 @@ export async function setTypeTx(actor: StaffActor, number: number, type: TicketT
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
+    refuseMerged(ticket);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.type === type) return;
     await tx.update(tickets).set({ type }).where(eq(tickets.ticketId, ticket.ticketId));
@@ -301,6 +304,7 @@ export async function setModuleTx(actor: StaffActor, number: number, moduleId: s
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
+    refuseMerged(ticket);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.moduleId === moduleId) return;
     await tx.update(tickets).set({ moduleId }).where(eq(tickets.ticketId, ticket.ticketId));
@@ -314,6 +318,7 @@ export async function snoozeTx(actor: StaffActor, number: number, until: Date | 
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
+    refuseMerged(ticket);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     await tx.update(tickets).set({ snoozedUntil: until, snoozeReturnedOn: null }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'snooze', payload: { until: until?.toISOString() ?? null }, audit: 'ticket.snoozed' });

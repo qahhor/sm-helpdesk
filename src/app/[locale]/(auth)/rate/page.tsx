@@ -15,7 +15,7 @@ import { PageTitle } from '@/ui/components/typography';
 // почтовый сканер, который открыл ссылку первым, оценку не ставит. Ставит её только нажатие кнопки.
 // Вход не нужен: правом служит подпись ссылки. Страница показывает только номер обращения, без его текста.
 
-const ERRORS = ['link_invalid', 'already_rated', 'not_closed', 'reason_required', 'rate_limited'] as const;
+const ERRORS = ['link_invalid', 'already_rated', 'not_closed', 'not_rateable', 'reason_required', 'rate_limited'] as const;
 const REASONS = ['slow', 'not_solved', 'unclear', 'other'] as const;
 
 export default async function RatePage({ searchParams }: PageProps<'/[locale]/rate'>) {

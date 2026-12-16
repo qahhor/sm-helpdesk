@@ -1,6 +1,6 @@
 import 'server-only';
 import { signalSupportTypingTx } from './chat';
-import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, replyChannels } from '@/modules/hdc/api';
@@ -143,11 +143,17 @@ async function ticketIdOf(tx: Tx, number: number): Promise<string> {
   return row.ticketId;
 }
 
+/** Сколько дней хранится несохранённый в ответ черновик (HDT2, М24). */
+const DRAFT_KEEP_DAYS = 30;
+
 /** Черновик сотрудника (FR-AG-21): пустой текст удаляет черновик. */
 export async function saveDraftTx(actor: StaffActor, number: number, body: string, internal: boolean): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticketId = await ticketIdOf(tx, number);
+    // Свои черновики, забытые больше DRAFT_KEEP_DAYS дней, удаляет сам автор (HDT2, М24): удалять чужие черновики
+    // политика RLS не даёт никому, кроме автора, а фоновой задаче для этого пришлось бы её расширять.
+    await tx.delete(replyDrafts).where(and(eq(replyDrafts.userId, actor.userId), lt(replyDrafts.modifiedOn, sql`now() - make_interval(days => ${DRAFT_KEEP_DAYS})`)));
     // Отложенное сохранение опоздало и принесло уже отправленный текст: черновик не воскрешается (FR-AG-21).
     const [last] = await tx
       .select({ body: ticketMessages.body })

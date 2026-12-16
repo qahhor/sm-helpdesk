@@ -1,7 +1,7 @@
 import 'server-only';
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { type ResolutionType, type TicketStatus } from '../pref';
+import { OPEN_STATUSES, type ResolutionType, type TicketStatus } from '../pref';
 import { ticketMessages, tickets } from '../schema';
 import { recordStatusAuditTx } from './status-change';
 import { lockRuleTicketTx } from './automation';
@@ -17,7 +17,7 @@ import { refreshSla } from './sla';
 // истории и записью журнала. Вторую строку "обращение, рассылка" не даёт уникальный индекс hdt_ticket_messages_u2:
 // при конфликте ничего не пишется, ни письма, ни перехода.
 
-const OPEN: readonly TicketStatus[] = ['new', 'in_progress', 'waiting_customer', 'in_development'];
+const OPEN = OPEN_STATUSES;
 
 export type ProblemMessageInput = {
   ticketId: string;

@@ -28,12 +28,12 @@ import { attachments, tickets } from '../schema';
 // app.hdt_purge_tickets и пишет запись журнала аудита с числом. Обращение, чей файл хранилище не удалило, в пачку не
 // идёт и ждёт следующего прогона. Функция и политики базы сами не пропускают обращение не по сроку и актора не системы.
 
-export const RETENTION_ENABLED_SETTING = 'retention.client_data_enabled';
+const RETENTION_ENABLED_SETTING = 'retention.client_data_enabled';
 /** Удаление обращений по сроку (решение 0511): по умолчанию выключено, отдельно от удаления вложений. */
-export const RETENTION_TICKETS_SETTING = 'retention.tickets_enabled';
+const RETENTION_TICKETS_SETTING = 'retention.tickets_enabled';
 /** Вложения: год после закрытия обращения. Обращения: три года после окончания договора. */
-export const ATTACHMENT_RETENTION_DAYS = 365;
-export const TICKET_RETENTION_YEARS = 3;
+const ATTACHMENT_RETENTION_DAYS = 365;
+const TICKET_RETENTION_YEARS = 3;
 /** Файлов в пачке: остальное в следующую ночь. */
 const BATCH = 500;
 /** Пачек за прогон, если в пачках были неудачи удаления: следующая пачка идёт после неудачных строк. */

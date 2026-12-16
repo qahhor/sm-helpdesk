@@ -8,6 +8,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { QUEUE_LIST, QUEUE_NAV, queueLink } from '@/ui/agent/queue-nav-style';
 import { SectionLabel } from '@/ui/components/typography';
 import { deleteFilterAction, renameFilterAction } from './actions';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 // Боковая панель страницы очередей (FR-AG-01, FR-AG-11): очереди со счётчиками, "Неопознанные", благодарности
 // и сохранённые фильтры. Серверный компонент. Вынесен из страницы (аудит 23.11.2026, находка A8).
@@ -81,10 +82,12 @@ export async function QueueNav({ location, keys, counts, filters, unidentified }
                 </Link>
                 {filter.isMine && (
                   <details className="px-3">
-                    <summary className="cursor-pointer text-xs text-secondary-foreground hover:text-foreground">
-                      {t('queues.edit')}
-                      <span className="sr-only">: {filter.name}</span>
-                    </summary>
+                    <DisclosureSummary className="text-xs text-secondary-foreground hover:text-foreground">
+                      <span>
+                        {t('queues.edit')}
+                        <span className="sr-only">: {filter.name}</span>
+                      </span>
+                    </DisclosureSummary>
                     <div className="mt-2 flex flex-col gap-2">
                       <form action={renameFilterAction} className="flex flex-col gap-2">
                         <input type="hidden" name="filterId" value={filter.filterId} />

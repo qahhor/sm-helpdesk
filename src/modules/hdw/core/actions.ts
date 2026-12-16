@@ -22,7 +22,7 @@ import {
   ruleSetStatusTx,
   ruleSnoozeTx,
 } from '@/modules/hdt/api/automation';
-import { canHandleLine, canTransition, type Queue, queueChangeRefusal } from '@/modules/hdt/pref';
+import { canBeAssignee, canHandleLine, canTransition, type Queue, queueChangeRefusal } from '@/modules/hdt/pref';
 import { ruleLinkProblemTx } from '@/modules/hdp/api/links';
 import { requestCodeAnalysisBySystemTx } from '@/modules/hda/api/code-analysis';
 import type { StaffMember } from '@/modules/hdu/api/automation';
@@ -101,7 +101,8 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
     case 'assign': {
       // Назначить можно только действующего сотрудника, который ведёт обращения этой линии (ТЗ 5.2: не product;
       // линия продаж только продажам, care и admin, решение 0348).
-      const member = (await c.roster()).find((item) => item.userId === action.userId && canHandleLine(item.role, ticket.queue));
+      // Исполнитель второй линии и Customer Care только из второй линии, как у "Назначить" сотрудника (HDT2, Б17).
+      const member = (await c.roster()).find((item) => item.userId === action.userId && canBeAssignee(item.role, ticket.queue));
       if (!member) return { ok: false, detail: 'user_missing' };
       // Сотрудник отметил "Не назначать мне до" (HDW1, Ж): правило ему не назначает.
       if (member.awayUntil !== null && ticket.assigneeId !== member.userId) return { ok: false, detail: 'user_absent' };
@@ -163,7 +164,7 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       // Какой срок нарушен, говорит событие sla_breached. Другое событие срока не несёт: уведомлять не о чем.
       const deadline = c.eventPayload?.deadline;
       if (deadline !== 'first_response' && deadline !== 'resolution') return { ok: false, detail: 'event_mismatch' };
-      return ruleNotifyBreachTx(tx, ticket, deadline, async () => (await c.roster()).filter((item) => item.role === 'admin').map((item) => item.userId));
+      return ruleNotifyBreachTx(tx, ticket, deadline, c.roster);
     }
     case 'notify_csat_low':
       return ruleNotifyCsatLowTx(tx, ticket, (await c.roster()).filter((item) => item.role === CSAT_LOW_ROLE).map((item) => item.userId));

@@ -10,6 +10,7 @@ import { devTaskStatusAction, sendToDevAction, unlinkDevAction } from './dev-act
 import { DevTaskDialog } from './DevTaskDialog';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { SideBlock } from './SideBlock';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 // Блок "Задача разработки" в боковой панели обращения (раздел 8.4 "РАЗРАБОТКА", FR-DEV-02, 05, 06; план M8,
 // задача 7). Номер задачи это обычная внешняя ссылка: портал по ней не ходит. Блок видят все сотрудники, формы
@@ -72,7 +73,7 @@ export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mo
           {canManage && task.tracker === 'manual' && (
             // Форма статуса за раскрытием (HDW1, У8): блок в боковой панели короче, пока статус не меняют.
             <details data-dev-task-edit>
-              <summary className="cursor-pointer text-sm text-link underline-offset-2 hover:underline">{t('editStatus')}</summary>
+              <DisclosureSummary className="text-sm text-link underline-offset-2 hover:underline">{t('editStatus')}</DisclosureSummary>
               <form action={actions.status} className="mt-2 flex flex-col gap-1">
                 {hidden}
                 <input type="hidden" name="devTaskId" value={task.devTaskId} />

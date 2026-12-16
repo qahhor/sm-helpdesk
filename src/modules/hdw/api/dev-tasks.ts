@@ -8,7 +8,7 @@ import type { Tx } from '@/db/client';
 import { findProblemForDevTaskTx, problemForDevTaskTx } from '@/modules/hdp/api/dev-task';
 import { devHandOverSourceTx, devHandOverTx, devLockTicketTx, devTaskHistoryTx, devTicketRefTx } from '@/modules/hdt/api/dev-tasks';
 import { devTaskUrlOrNull } from '../dev-task-url';
-import { applyDevTaskStatusTx, type DevTask, type DevTaskListItem, devTaskByRefTx, devTaskOfProblemTx, devTaskOfTicketTx, type LinkInput, linkProblemTx, linkTicketTx, listDevTasksTx, lockDevTaskTx, unlinkProblemTx, unlinkTicketTx } from '../core/dev-tasks';
+import { applyDevTaskStatusTx, closeLeadsFor, type DevTask, type DevTaskListItem, devTaskByRefTx, devTaskOfProblemTx, devTaskOfTicketTx, type LinkInput, linkProblemTx, linkTicketTx, listDevTasksTx, lockDevTaskTx, unlinkProblemTx, unlinkTicketTx } from '../core/dev-tasks';
 import { devTrackerMode, getDevTracker } from '../dev-tracker';
 import { HdwError } from '../error';
 import { externalId, localPortal, parse, requireDeveloper, staffPageUrl } from './guards';
@@ -194,11 +194,12 @@ export async function unlinkFromDevelopment(ctx: StaffContext, input: unknown): 
 export async function setDevTaskStatus(ctx: StaffContext, input: unknown): Promise<void> {
   requireDeveloper(ctx);
   const data = parse(statusInput, input);
+  const leads = await closeLeadsFor(data.status);
   const { reminded } = await withActor(ctx.actor, async (tx) => {
     const task = await lockDevTaskTx(tx, data.devTaskId);
     if (!task) throw new HdwError('not_found');
     if (task.tracker !== 'manual') throw new HdwError('not_manual');
-    return applyDevTaskStatusTx(tx, task, { status: data.status, ...(data.version !== undefined ? { version: data.version } : {}) }, ctx.actor);
+    return applyDevTaskStatusTx(tx, task, { status: data.status, ...(data.version !== undefined ? { version: data.version } : {}) }, ctx.actor, leads);
   });
   if (reminded > 0) await wakeOutbox();
 }

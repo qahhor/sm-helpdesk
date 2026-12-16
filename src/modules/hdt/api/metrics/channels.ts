@@ -1,14 +1,9 @@
-import "server-only";
-import { withActor } from "@/db/with-actor";
-import type { StaffContext } from "@/modules/hdu/api";
-import {
-  channelMessageCountersTx,
-  channelRespondedRowsTx,
-  channelTicketCountersTx,
-  type GroupTicketSql,
-  type Range,
-} from "../../core/metrics";
-import { liveSlaMinutes } from "../../core/sla";
+import 'server-only';
+import { withActor } from '@/db/with-actor';
+import type { StaffContext } from '@/modules/hdu/api';
+import { type Range } from '../../core/metrics';
+import { channelMessageCountersTx, channelRespondedRowsTx, channelTicketCountersTx, type GroupTicketSql } from '../../core/metrics-channels';
+import { liveSlaMinutes } from '../../core/sla';
 import {
   average,
   CHANNEL_REPORT_ROWS,
@@ -16,8 +11,8 @@ import {
   channelReportKey,
   percent,
   type Period,
-} from "../../metrics-util";
-import { workingMinutesBetween } from "../../sla";
+} from '../../metrics-util';
+import { workingMinutesBetween } from '../../sla';
 import {
   METRICS_ROW_CAP,
   type Share,
@@ -25,7 +20,7 @@ import {
   requireStaff,
   resolvePeriod,
   share,
-} from "./shared";
+} from './shared';
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -74,7 +69,7 @@ export async function metricsPeriod(
 
 /** Источники, у которых описание обращения пишет клиент: оно считается его первым сообщением. У звонка описание пишет сотрудник. */
 const DESCRIBED_BY_CLIENT = new Set<ChannelReportKey>(
-  CHANNEL_REPORT_ROWS.filter((channel) => channel !== "phone"),
+  CHANNEL_REPORT_ROWS.filter((channel) => channel !== 'phone'),
 );
 
 /**
@@ -152,8 +147,8 @@ export async function channelTicketStats(
     timeZone: config.calendar.timeZone,
     rows,
     callback: share(
-      sum(counted, "phone", (row) => row.callbackOk),
-      sum(counted, "phone", (row) => row.callbackTotal),
+      sum(counted, 'phone', (row) => row.callbackOk),
+      sum(counted, 'phone', (row) => row.callbackTotal),
     ),
     liveSlaMinutes: live,
     capped: responded.length > METRICS_ROW_CAP,

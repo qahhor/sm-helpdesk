@@ -11,7 +11,7 @@ import { ticketMessages, tickets } from '../schema';
 // внутреннюю заметку отсекает условие is_internal. Текст режется здесь и ещё раз в загрузчике.
 
 /** Длина строки превью, знаков. */
-export const REPLY_PEEK_MAX = 140;
+const REPLY_PEEK_MAX = 140;
 const REPLY_AUTHORS = ['staff', 'ai', 'system'] as const;
 
 export type ReplyPeek = { count: number; number: number | null; text: string | null };

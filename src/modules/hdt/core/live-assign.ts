@@ -53,13 +53,32 @@ export async function setMaxLiveChatsTx(admin: StaffActor, userId: string, max: 
 
 export type AvailabilityRow = { userId: string; status: AvailabilityStatus; maxLiveChats: number; liveChats: number; seenOn: Date | null };
 
-/** Доступность сотрудников с числом их живых открытых чатов: раздел "Чаты" и карточка сотрудника. */
-export async function availabilityRowsTx(tx: Tx): Promise<AvailabilityRow[]> {
+/**
+ * Доступность сотрудников с числом их живых открытых чатов: раздел "Чаты" и карточка сотрудника. activeOr: только
+ * не "Не на линии" и строка этого сотрудника (раздел "Чаты", HDT2, М20): ушедшим чаты не считаются.
+ */
+export async function availabilityRowsTx(tx: Tx, opts: { activeOr?: string } = {}): Promise<AvailabilityRow[]> {
   const result = await tx.execute<{ user_id: string; status: AvailabilityStatus; max_live_chats: number; live: number; seen_on: Date | string | null }>(sql`
     select a.user_id, a.status, a.max_live_chats, a.seen_on,
            (select count(*)::int from hdt_tickets t where t.assignee_id = a.user_id and t.mode = 'live' and t.status in (${sql.join(OPEN.map((s) => sql`${s}`), sql`, `)})) as live
-      from hdt_agent_availability a`);
+      from hdt_agent_availability a
+     ${opts.activeOr ? sql`where a.status <> 'offline' or a.user_id = ${opts.activeOr}::uuid` : sql``}`);
   return result.rows.map((r) => ({ userId: r.user_id, status: r.status, maxLiveChats: r.max_live_chats, liveChats: r.live, seenOn: r.seen_on ? new Date(r.seen_on) : null }));
+}
+
+/**
+ * Отметка раздела "Чаты" (HDT2, М20): меняется, когда меняются живые чаты (новый, назначение, ответ, статус) или
+ * состояние сотрудников на линии. Страница опрашивает её и перечитывается только при изменении.
+ */
+export async function chatsStampTx(tx: Tx): Promise<string> {
+  const open = sql.join(OPEN.map((s) => sql`${s}`), sql`, `);
+  const result = await tx.execute<{ chats: number; chats_on: string | null; agents: number; agents_on: string | null }>(sql`
+    select (select count(*)::int from hdt_tickets t where t.mode = 'live' and t.merged_into_id is null and t.status in (${open})) as chats,
+           (select max(t.modified_on)::text from hdt_tickets t where t.mode = 'live' and t.merged_into_id is null and t.status in (${open})) as chats_on,
+           (select count(*)::int from hdt_agent_availability a where a.status <> 'offline') as agents,
+           (select max(a.status_changed_on)::text from hdt_agent_availability a) as agents_on`);
+  const row = result.rows[0];
+  return row ? `${row.chats}|${row.chats_on ?? ''}|${row.agents}|${row.agents_on ?? ''}` : '';
 }
 
 /** Система: 10 минут без открытого рабочего места переводят в "Не на линии" (решение 4). Возвращает таких сотрудников. */
@@ -100,11 +119,26 @@ export async function liveChatsOfTx(tx: Tx, userIds: readonly string[]): Promise
 }
 
 /**
+ * Живые открытые чаты, исполнитель которых не "На линии" (или строки доступности нет): освобождение при уходе с линии
+ * сорвалось, а следующий шаг chat.tick ушедших заново не находит (HDT2, К14). Перепроверка снимает их по одному.
+ */
+export async function liveChatsOfAbsentTx(tx: Tx, limit = 200): Promise<string[]> {
+  const rows = await tx.execute<{ ticket_id: string }>(sql`
+    select t.ticket_id from hdt_tickets t
+     where t.mode = 'live' and t.assignee_id is not null and t.merged_into_id is null
+       and t.status in (${sql.join(OPEN.map((s) => sql`${s}`), sql`, `)})
+       and not exists (select 1 from hdt_agent_availability a where a.user_id = t.assignee_id and a.status = 'online')
+     order by t.created_on
+     limit ${limit}`);
+  return rows.rows.map((r) => r.ticket_id);
+}
+
+/**
  * Кому назначить чат (ответ владельца 1): на линии, рабочее место открыто не позже 10 минут назад, живых открытых
  * чатов меньше предела; меньше живых чатов, при равенстве тот, кому чат назначали раньше всех, затем по
  * идентификатору. Под блокировкой транзакции: два процесса не превысят предел и не выберут по устаревшим числам.
  */
-export async function pickLiveAgentTx(tx: Tx, candidates: readonly string[], now: Date): Promise<string | null> {
+async function pickLiveAgentTx(tx: Tx, candidates: readonly string[], now: Date): Promise<string | null> {
   const ids = [...new Set(candidates)];
   if (ids.length === 0) return null;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdt.live_assign'))`);

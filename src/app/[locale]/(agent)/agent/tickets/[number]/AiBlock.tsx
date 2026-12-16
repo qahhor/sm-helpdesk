@@ -14,6 +14,7 @@ import { FreeAnswerBlock } from './FreeAnswerBlock';
 import { ReplyFromSolution } from './ReplyFromSolution';
 import { SideBlock } from './SideBlock';
 import { ticketTriage } from './triage-strip';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 // Блок AI в правой колонке страницы обращения (экран 8.12 "Блок AI в обращении у сотрудника"; UX-A-12, FR-AI-13,
 // FR-TRI-02, FR-TRI-03; план M5b, задача 7). Состояние помощника и причина передачи, число ответов, резюме с пометкой
@@ -63,7 +64,7 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
           <p className="text-xs text-secondary-foreground">{t('ai.unverifiedHint')}</p>
           {/* Рядом с резюме всегда исходный текст обращения (FR-AI-13). */}
           <details className="rounded-control border border-border p-2">
-            <summary className="cursor-pointer">{t('ai.original')}</summary>
+            <DisclosureSummary>{t('ai.original')}</DisclosureSummary>
             <p className="mt-2 whitespace-pre-wrap break-words" data-ai-original>
               {state.description}
             </p>

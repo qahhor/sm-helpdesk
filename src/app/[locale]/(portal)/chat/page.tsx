@@ -6,6 +6,7 @@ import { chatView } from '@/modules/hdt/api/chat';
 import { clientChatEnabled, requireClientActor } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
+import { chatFirstBody } from '../describe-href';
 import { ChatStart } from './ChatStart';
 import { PageTitle } from '@/ui/components/typography';
 
@@ -15,7 +16,7 @@ export const generateMetadata = localizedTitle('client.chat.title');
 // переход к нему (переписка, полоса чата, ответ без обновления страницы). Нет: поле первого сообщения.
 // Чат не включён организации (решение 0304): страница объясняет это и ведёт к форме обращения, а не переадресует молча:
 // человек пришёл по закладке или ссылке и должен понять, почему чата нет.
-export default async function ChatPage() {
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const client = await requireClientActor();
   const locale = await getLocale();
   const t = await getTranslations('client.chat');
@@ -37,6 +38,7 @@ export default async function ChatPage() {
     <>
       <PageTitle>{t('title')}</PageTitle>
       <ChatStart
+        initialBody={chatFirstBody((await searchParams).q)}
         locale={locale}
         userId={client.actor.userId}
         labels={{

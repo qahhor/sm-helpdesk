@@ -3,7 +3,7 @@ import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
-import { canHandleLine, DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, nextInQueue, queueSidebar, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
+import { canHandleLine, isDevelopmentRole, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, nextInQueue, queueSidebar, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
 import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
@@ -64,7 +64,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   // Линии (FR-LINE-03, 04): передать может тот, кто ведёт обращения, с первой линии; вернуть вторая линия, care, admin.
   const canTransfer = canWrite && ticket.line === 'l1' && TRANSFERABLE_STATUSES.includes(ticket.status);
   const canReturn =
-    (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole) &&
+    isDevelopmentRole(staff.actor.staffRole) &&
     ticket.line !== 'l1' &&
     ticket.line !== 'sales' &&
     ticket.status !== 'resolved' &&
@@ -92,7 +92,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   ]);
   // Кнопка "Передать в разработку" есть, когда переход разрешён (из "В работе") или обращение уже "В разработке", но
   // ещё без задачи.
-  const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
+  const canDevelop = isDevelopmentRole(staff.actor.staffRole);
   const canHandOver = canDevelop && !devTask && ticket.mergedInto === null && (ticket.status === 'in_progress' || ticket.status === 'in_development');
   const { queue: fromQueue, sort: fromSort } = readQueueLocation(search, 'mine');
   const triage = await triageOf(staff, search, ticket.number);

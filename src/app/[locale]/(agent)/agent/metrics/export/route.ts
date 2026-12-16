@@ -11,11 +11,12 @@ import {
   buildCsv,
   CSV_MAX_ROWS,
   exportFileName,
-  exportMetrics,
   exportNps,
   exportStaffKpi,
   isHdtError,
   NPS_REPORT,
+  openMetricsExport,
+  queueCsvStream,
   STAFF_KPI_REPORT,
 } from "@/modules/hdt/api";
 import { currentStaff } from "@/modules/hdu/api";
@@ -62,49 +63,78 @@ export async function GET(
     const report = query.get("report");
     // Ответы NPS (план SQ1, решение 0421): те же права, предел и журнал, что у отчёта низких оценок. Отчёт "Сотрудники"
     // (план INT1, решение 0431) считает свой модуль показателей с тем же пределом и журналом.
+    const t = await getTranslations({ locale, namespace: "agent.metrics" });
+    // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёты показателей идут
+    // потоком пачками (HDT2, М23): выгрузка обращений периода до 50 тысяч строк не собирается
+    // в памяти целиком. Права, предел и журнал проверяются до первой строки.
+    if (
+      report !== CHANNELS_REPORT &&
+      report !== NPS_REPORT &&
+      report !== STAFF_KPI_REPORT
+    ) {
+      const opened = await openMetricsExport(staff, {
+        report: report ?? undefined,
+        ...period,
+        locale,
+        org: query.get("org") ?? undefined,
+      });
+      const pilot = opened.report === "pilot";
+      async function* translated() {
+        for await (const batch of opened.batches())
+          yield pilot
+            ? batch.map(([key, ...rest]) => [
+                t(`pilot.metrics.${String(key)}`),
+                ...rest,
+              ])
+            : batch;
+      }
+      const stream = queueCsvStream(
+        opened.columns.map((column) => t(`csv.columns.${column}`)),
+        translated(),
+        {
+          notice: opened.truncated
+            ? t("export.truncated", { count: CSV_MAX_ROWS })
+            : undefined,
+        },
+      );
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${exportFileName(opened.report, opened.period)}"`,
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     const out =
       report === CHANNELS_REPORT
         ? await exportChannelReport(staff, period)
         : report === NPS_REPORT
           ? await exportNps(staff, period)
-          : report === STAFF_KPI_REPORT
-            ? await exportStaffKpi(staff, period)
-            : await exportMetrics(staff, {
-                report: report ?? undefined,
-                ...period,
-                locale,
-                org: query.get("org") ?? undefined,
-              });
-    const t = await getTranslations({ locale, namespace: "agent.metrics" });
+          : await exportStaffKpi(staff, period);
     const roles = await getTranslations({
       locale,
       namespace: "agent.settings.staff.roles",
     });
-    // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёт "Каналы": название канала.
+    // Отчёт "Каналы": название канала; NPS: группа словами; "Сотрудники": роль словами.
     const rows =
-      out.report === "pilot"
+      out.report === CHANNELS_REPORT
         ? out.rows.map(([key, ...rest]) => [
-            t(`pilot.metrics.${String(key)}`),
+            t(`channelReport.names.${String(key)}`),
             ...rest,
           ])
-        : out.report === CHANNELS_REPORT
-          ? out.rows.map(([key, ...rest]) => [
-              t(`channelReport.names.${String(key)}`),
+        : out.report === NPS_REPORT
+          ? out.rows.map((row) =>
+              row.map((value, index) =>
+                index === 5 ? t(`nps.groupCodes.${String(value)}`) : value,
+              ),
+            )
+          : out.rows.map(([name, role, ...rest]) => [
+              name,
+              role && roles.has(String(role)) ? roles(String(role)) : "",
               ...rest,
-            ])
-          : out.report === NPS_REPORT
-            ? out.rows.map((row) =>
-                row.map((value, index) =>
-                  index === 5 ? t(`nps.groupCodes.${String(value)}`) : value,
-                ),
-              )
-            : out.report === STAFF_KPI_REPORT
-              ? out.rows.map(([name, role, ...rest]) => [
-                  name,
-                  role && roles.has(String(role)) ? roles(String(role)) : "",
-                  ...rest,
-                ])
-              : out.rows;
+            ]);
     const csv = buildCsv(
       out.columns.map((column) => t(`csv.columns.${column}`)),
       rows,

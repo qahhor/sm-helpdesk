@@ -12,8 +12,7 @@ export const NESTED_TX_ALLOWED: ReadonlySet<string> = new Set<string>([
   'app>auth src/modules/hdu/core/recipients.ts#organizationNameTx',
   // Справочник сотрудников для имён в ответах внутри транзакции чтения.
   'app>auth src/modules/hdu/core/staff-lookup.ts#staffDirectoryTx',
-  // Руководители линии и сотрудники роли для уведомлений сотрудникам.
-  'app>auth src/modules/hdu/core/recipients.ts#lineLeadsTx',
+  // Сотрудники роли для уведомлений сотрудникам (руководителей линии читают до транзакции: HDT2, К13).
   'app>auth src/modules/hdu/core/recipients.ts#staffIdsWithRoleTx',
   // Запасной путь уведомления клиенту: получателя не было в снимке или транзакцию открыл путь без обёртки.
   'app>auth src/modules/hdu/core/recipients.ts#replyRolesTx',

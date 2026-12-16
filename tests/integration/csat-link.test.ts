@@ -124,3 +124,11 @@ test('обращение уже оценено: письмо о повторно
   expect(mails).toHaveLength(1);
   expect(mails[0].payload.rateUrl).toBeUndefined();
 });
+
+test('HDT2 К17: закрытое без решения обращение по ссылке не оценивается, и отказ говорит именно это', async () => {
+  const t = f.tickets.aMine;
+  await pools.root.query(`update hdt_tickets set status = 'closed', closed_on = now(), resolution_type = 'no_response' where ticket_id = $1`, [t.ticketId]);
+  expect(await rateByLink({ token: token(t.number, f.aUser.userId), score: 5 }, { ip: '203.0.113.9' })).toEqual({ ok: false, code: 'not_rateable' });
+  await pools.root.query(`update hdt_tickets set status = 'resolved', closed_on = null, resolution_type = 'solved' where ticket_id = $1`, [t.ticketId]);
+  expect(await rateByLink({ token: token(t.number, f.aUser.userId), score: 5 }, { ip: '203.0.113.9' })).toEqual({ ok: false, code: 'not_closed' });
+});

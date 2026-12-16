@@ -3,15 +3,11 @@ import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
-import { HdtError } from '../error';
 import { ticketMessages, tickets } from '../schema';
+import { requireStaff } from '../guard';
 
 // Модуль hdt, слой api: данные обращений для разбора ответов помощника (план M5b, задача 8; FR-AI-16). Только
 // сотрудники; модуль hda по ним находит строку журнала вызова и показывает список разбора.
-
-function requireStaff(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
-}
 
 export type AiMessageRef = { messageId: string; ticketId: string; orgId: string; number: number; createdOn: Date };
 

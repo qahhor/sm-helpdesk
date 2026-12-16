@@ -17,9 +17,10 @@ import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 
 export type ChatStartLabels = { intro: string; placeholder: string; send: string; sending: string; errorSend: string; errorRate: string; unsent: UnsentLabels & { newRequest: string } };
 
-export function ChatStart({ locale, userId, labels }: { locale: string; userId: string; labels: ChatStartLabels }) {
+/** initialBody: текст с главной кабинета (HDT2, И20); клиент проверяет его и отправляет сам. */
+export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale: string; userId: string; labels: ChatStartLabels; initialBody?: string }) {
   const router = useRouter();
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(initialBody);
   const [error, setError] = useState<string | null>(null);
   const created = useRef<number | null>(null);
   const queue = useUnsent({
@@ -54,9 +55,8 @@ export function ChatStart({ locale, userId, labels }: { locale: string; userId: 
     <form onSubmit={send} className="flex flex-col gap-3">
       <p className="text-secondary-foreground">{labels.intro}</p>
       {shownError && <Alert tone="danger">{shownError}</Alert>}
-      <Label htmlFor="chat-first" className="sr-only">
-        {labels.placeholder}
-      </Label>
+      {/* Подпись видна (HDT2, И23): подсказка в поле пропадает при вводе. */}
+      <Label htmlFor="chat-first">{labels.placeholder}</Label>
       <Textarea
         id="chat-first"
         value={body}
@@ -83,6 +83,10 @@ export function ChatStart({ locale, userId, labels }: { locale: string; userId: 
           </Link>
         }
       />
+      {/* Отправка объявляется программе экранного доступа (HDT2, И23). */}
+      <p role="status" className="sr-only">
+        {busy ? labels.sending : ''}
+      </p>
       <Button type="submit" disabled={busy || !body.trim()} className="self-end">
         {busy ? labels.sending : labels.send}
       </Button>

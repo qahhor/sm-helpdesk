@@ -120,6 +120,18 @@ test('повтор приглашения после сбоя: одно приг
   expect(await pendingInvitations('bobur@unknown.uz')).toHaveLength(1);
 });
 
+test('HDT2 К16: членство гостя не записалось при привязке: "Пригласить отправителя" его добавляет', async () => {
+  const t = await unknownLetter();
+  const l1 = staffCtx(f.l1);
+  await bindTicket(l1, { number: t.number, orgId: f.orgA.orgId });
+  const author = (await ticketRow(t.ticket_id)).author_id as string;
+  // Сбой между привязкой и записью членства: обращение уже в организации, членства нет.
+  await pools.root.query(`delete from hdu_memberships where user_id = $1 and org_id = $2`, [author, f.orgA.orgId]);
+  expect(await inviteSender(l1, t.number)).toEqual({ invited: true });
+  const rows = await pools.root.query(`select source from hdu_memberships where user_id = $1 and org_id = $2`, [author, f.orgA.orgId]);
+  expect(rows.rows).toEqual([{ source: 'guest' }]);
+});
+
 test('"Спам": обращение закрыто без письма, следующее письмо с адреса без обращения', async () => {
   const t = await unknownLetter('spammer@unknown.uz');
   const outboxBefore = (await pools.root.query(`select count(*)::int as n from hdn_outbox`)).rows[0].n;

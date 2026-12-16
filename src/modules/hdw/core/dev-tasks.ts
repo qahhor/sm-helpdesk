@@ -4,6 +4,7 @@ import type { Tx } from '@/db/client';
 import { containsText } from '@/db/contains';
 import type { StaffActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
+import { lineLeads } from '@/modules/hdu/api/recipients';
 import { problemDevTaskChangedTx } from '@/modules/hdp/api/dev-task';
 import { devTaskClosedTx, ticketNumbersTx } from '@/modules/hdt/api/dev-tasks';
 import { HdwError } from '../error';
@@ -44,6 +45,17 @@ const columns = {
 };
 
 const isClosed = (status: DevTaskStatus): boolean => DEV_TASK_CLOSED.includes(status);
+
+export type CloseLeads = { l1: readonly string[]; l2: readonly string[] };
+/**
+ * Руководители линий для напоминания о закрытой задаче: читаются до транзакции и только для закрывающего статуса
+ * (HDT2, К13). Таблица сотрудников закрыта для hub_app, внутри транзакции её чтение держало бы два соединения.
+ */
+export async function closeLeadsFor(status: DevTaskStatus): Promise<CloseLeads> {
+  if (!isClosed(status)) return { l1: [], l2: [] };
+  const [l1, l2] = await Promise.all([lineLeads('l1'), lineLeads('l2')]);
+  return { l1, l2 };
+}
 
 /** Задача по номеру без учёта регистра (индекс hdw_dev_tasks_u1). */
 export async function devTaskByRefTx(tx: Tx, tracker: DevTrackerKind, ref: string): Promise<DevTask | null> {
@@ -191,7 +203,7 @@ export type StatusChange = { status: DevTaskStatus; version?: string | null; url
  * статус обращений не меняется (FR-DEV-05). Задачу открыли снова: отметка снимается, следующее закрытие напомнит
  * опять. Повтор того же статуса ничего не меняет и не напоминает. Возвращает число напоминаний.
  */
-export async function applyDevTaskStatusTx(tx: Tx, task: DevTask, change: StatusChange, actor: StaffActor | null): Promise<{ changed: boolean; reminded: number }> {
+export async function applyDevTaskStatusTx(tx: Tx, task: DevTask, change: StatusChange, actor: StaffActor | null, leads: CloseLeads): Promise<{ changed: boolean; reminded: number }> {
   const version = change.version === undefined ? task.version : change.version;
   const url = change.url ?? task.url;
   const changed = task.status !== change.status || task.version !== version || task.url !== url;
@@ -223,7 +235,7 @@ export async function applyDevTaskStatusTx(tx: Tx, task: DevTask, change: Status
   const problemsNotified = changed && problemIds.length > 0 ? await problemDevTaskChangedTx(tx, problemIds, { ref: task.externalId, status: change.status, version }, actor?.userId ?? null) : 0;
   if (!closed || task.closedNotifiedOn !== null) return { changed, reminded: problemsNotified };
   const closedTask = { ref: task.externalId, status: change.status, version };
-  const reminded = await devTaskClosedTx(tx, links.flatMap((link) => (link.ticketId ? [link.ticketId] : [])), closedTask, actor);
+  const reminded = await devTaskClosedTx(tx, links.flatMap((link) => (link.ticketId ? [link.ticketId] : [])), closedTask, actor, leads);
   // Идеи этой задачи (план M7, решение 18): статус идеи не меняется, модуль идей уведомляет роль product.
   const ideaIds = links.flatMap((link) => (link.ideaId ? [link.ideaId] : []));
   const ideasNotified = ideaIds.length > 0 ? await ideaDevTaskClosedTx(tx, ideaIds, closedTask) : 0;

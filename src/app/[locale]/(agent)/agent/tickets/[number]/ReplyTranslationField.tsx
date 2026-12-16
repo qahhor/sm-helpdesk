@@ -5,6 +5,7 @@ import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { replyTranslationResultAction, translateReplyAction } from './actions';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Перевод ответа на язык клиента в поле ответа (веха CMP1-1, часть В; решение 0350, поправка 14.3 ТЗ). Кнопка
 // переводит текст сотрудника моделью и показывает перевод рядом с оригиналом; сотрудник правит перевод и отмечает
@@ -100,7 +101,7 @@ export function ReplyTranslationField({ number, body, labels, onBlockedChange }:
           )}
           <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex min-h-control items-center gap-3 text-sm">
-              <input type="checkbox" name="translationReviewed" className="size-5 accent-primary" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />
+              <Checkbox name="translationReviewed" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />
               {labels.reviewed}
             </label>
             <Button

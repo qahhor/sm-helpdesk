@@ -6,7 +6,7 @@ import type { DevTracker } from '../dev-tracker';
 import { DevTrackerUnavailableError, DevTrackerUnknownStatusError } from '../dev-tracker/smartup';
 import type { DevTaskStatus } from '../pref';
 import { devTasks } from '../schema';
-import { applyDevTaskStatusTx, devTaskByRefTx, lockDevTaskTx } from './dev-tasks';
+import { applyDevTaskStatusTx, closeLeadsFor, devTaskByRefTx, lockDevTaskTx } from './dev-tasks';
 
 // Модуль hdw, слой core: статус задачи разработки из таск-менеджера Smartup (FR-DEV-04, 05; план M8, задача 8).
 // Два входа с одним итогом: вебхук (applyTrackerUpdate) и опрос раз в 15 минут (syncDevTasksTx). Пишет только
@@ -43,11 +43,12 @@ export async function applyTrackerUpdate(
   now: Date = new Date(),
 ): Promise<{ changed: boolean; reminded: number } | null> {
   requireSystem(actor);
+  const leads = await closeLeadsFor(update.status);
   return withActor(actor, async (tx) => {
     const found = await devTaskByRefTx(tx, 'smartup', ref);
     const task = found ? await lockDevTaskTx(tx, found.devTaskId) : null;
     if (!task) return null;
-    return applyDevTaskStatusTx(tx, task, { status: update.status, ...(update.version !== undefined ? { version: update.version } : {}), ...(update.url !== undefined ? { url: update.url } : {}), synced: now }, null);
+    return applyDevTaskStatusTx(tx, task, { status: update.status, ...(update.version !== undefined ? { version: update.version } : {}), ...(update.url !== undefined ? { url: update.url } : {}), synced: now }, null, leads);
   });
 }
 

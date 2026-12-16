@@ -73,7 +73,9 @@ export async function requestCloseAction(formData: FormData): Promise<void> {
 
 export async function reopenAction(formData: FormData): Promise<void> {
   const client = await requireClientActor();
-  await run(formData, (number) => reopenTicket(client, { number }), 'reopened');
+  // Причина необязательна (HDT2, И15): пустая не отправляется, непустая становится сообщением клиента.
+  const body = String(formData.get('body') ?? '').trim();
+  await run(formData, (number) => reopenTicket(client, { number, ...(body ? { body } : {}) }), 'reopened');
 }
 
 /**
@@ -101,7 +103,9 @@ export async function rateFormAction(state: RateState, formData: FormData): Prom
 
 export async function visibilityAction(formData: FormData): Promise<void> {
   const client = await requireClientActor();
-  await run(formData, (number) => setTicketVisibility(client, { number, visibility: formData.get('visibility') }), 'visibility');
+  // Два итога (HDT2, И14): клиент видит, кому теперь видно обращение.
+  const visibility = formData.get('visibility');
+  await run(formData, (number) => setTicketVisibility(client, { number, visibility }), visibility === 'private' ? 'visibility_private' : 'visibility_org');
 }
 
 export async function watchAction(formData: FormData): Promise<void> {

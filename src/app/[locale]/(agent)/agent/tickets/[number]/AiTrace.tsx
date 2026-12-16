@@ -3,6 +3,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { AI_TRACE_LIMIT, type AiTrace as Trace } from '@/modules/hda/api/trace';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 // "Ход ответа Теза" в блоке AI страницы обращения (план GAP1, пункт CR-5; решение 0522; идея Hugo Observability).
 // Свёрнутая шкала вызовов модели по обращению: время, цель, итог, решение кода, причина передачи, уверенность, найденные
@@ -22,7 +23,7 @@ export async function AiTrace({ trace }: { trace: Trace }) {
 
   return (
     <details className="rounded-control border border-border p-2" data-ai-trace>
-      <summary className="cursor-pointer font-semibold">{t('ai.trace.title')}</summary>
+      <DisclosureSummary className="font-semibold">{t('ai.trace.title')}</DisclosureSummary>
       <p className="mt-2 text-xs text-secondary-foreground" data-ai-trace-total>
         {t('ai.trace.total', { count: trace.total.count, seconds: seconds(trace.total.latencyMs), cost: cost(trace.total.costUsd) })}
       </p>

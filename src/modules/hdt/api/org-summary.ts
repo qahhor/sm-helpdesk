@@ -1,12 +1,12 @@
 import 'server-only';
-import { and, desc, eq, gte, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { ClientActor, StaffActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
 import { HdtError } from '../error';
 import { z } from 'zod';
 import { parseInput } from '../input';
-import { SETTLED_STATUSES, TICKET_STATUSES, type TicketStatus } from '../pref';
+import { OPEN_STATUSES, SETTLED_STATUSES, TICKET_STATUSES, type TicketStatus } from '../pref';
 import { tickets } from '../schema';
 import { canSeeBreakdown } from './metrics';
 
@@ -17,6 +17,8 @@ import { canSeeBreakdown } from './metrics';
 export type OrgTicketSummary = { total: number; open: number; byStatus: Record<TicketStatus, number> };
 
 const CLOSED = SETTLED_STATUSES;
+/** Не решённые и не закрытые: перечнем, чтобы индекс (org_id, status) брал только их. */
+const OPEN = OPEN_STATUSES;
 
 export async function orgTicketSummary(ctx: { actor: ClientActor }): Promise<OrgTicketSummary> {
   const actor = ctx.actor;
@@ -77,13 +79,15 @@ export async function orgTicketPulse(ctx: StaffContext, orgId: string, now: Date
   const [row] = await withActor(actor, (tx) =>
     tx
       .select({
-        open: sql<number>`count(*) filter (where ${notInArray(tickets.status, [...CLOSED])})::int`,
+        open: sql<number>`count(*) filter (where ${inArray(tickets.status, OPEN)})::int`,
         recent: sql<number>`count(*) filter (where ${recent})::int`,
         csatAverage: sql<number | null>`avg(${tickets.csatScore}) filter (where ${recent})::float8`,
         rated: sql<number>`count(${tickets.csatScore}) filter (where ${recent})::int`,
       })
       .from(tickets)
-      .where(and(eq(tickets.orgId, id), isNull(tickets.mergedIntoId))),
+      // Отбор только открытых и недавних (HDT2, М17): индексы (org_id, status) и (org_id, created_on) читают их, а не
+      // всю историю организации на каждом показе обращения.
+      .where(and(eq(tickets.orgId, id), isNull(tickets.mergedIntoId), or(inArray(tickets.status, OPEN), recent))),
   );
   const seeRating = canSeeBreakdown(ctx);
   return {

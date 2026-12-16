@@ -163,8 +163,11 @@ test.describe('живой чат в виджете Smartup', () => {
     try {
       const staff = await staffContext.newPage();
       await staff.goto('/ru/agent/chats');
+      // Страница ожила: кнопки 'Сохранить' нет, выбор уходит сам.
+      await expect(staff.getByRole('button', { name: 'Сохранить' })).toHaveCount(0);
       await staff.getByLabel('Моё состояние').selectOption('online');
-      await staff.getByRole('button', { name: 'Сохранить' }).click();
+      // Выбор сохраняется сразу (HDT2, И19).
+      await expect(staff.locator('[data-availability-state]')).toHaveText('Сохранено');
       await expect(staff.getByLabel('Моё состояние')).toHaveValue('online');
 
       await openHost(page, { key, persona, hints: { form: 'order_list', appVersion: '5.12.0' } });

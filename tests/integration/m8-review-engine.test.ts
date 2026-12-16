@@ -107,8 +107,9 @@ test('C1: сбой чтения руководителей линии и сот�
   await pools.root.query(`update hdt_tickets set status = 'closed', resolved_on = now(), closed_on = now(), sla_paused_on = now() where ticket_id = $1`, [rated.ticketId]);
   await rateTicket(await clientCtx(f.bUser), { number: rated.number, score: 1, reason: 'not_solved' });
   const t0 = Date.now();
-  fail.leads = 1;
-  fail.roster = 1;
+  // Руководителей линии нарушение срока берёт из справочника сотрудников прогона, как и низкая оценка (HDT2, К13):
+  // два сбоя чтения справочника, по одному на событие.
+  fail.roster = 2;
   expect(await drainAt(t0)).toMatchObject({ processed: 0, failed: 2 });
   expect((await pools.root.query(`select count(*)::int as n from hdn_notifications where kind in ('sla_breach', 'csat_low')`)).rows[0].n).toBe(0);
   expect(await drainAt(t0 + 11 * SECOND)).toMatchObject({ processed: 2, failed: 0 });

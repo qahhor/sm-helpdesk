@@ -8,6 +8,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { flagAiAnswerAction } from './ai-actions';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 // "Отметить ответ как неверный" у сообщения помощника (план M5b, задача 8; FR-AI-16, экран 8.12). Раскрывающаяся форма
 // без скриптов: причина из закрытого списка и необязательный комментарий. Отметку видят только сотрудники. Отметка
@@ -28,7 +29,7 @@ export async function FlagAiAnswer({ number, messageId }: { number: number; mess
   const id = `flag-${messageId}`;
   return (
     <details className="text-sm" data-flag-ai>
-      <summary className="cursor-pointer text-link">{t('open')}</summary>
+      <DisclosureSummary className="text-link">{t('open')}</DisclosureSummary>
       <form action={flagAiAnswerAction} className="mt-2 flex flex-col gap-2">
         <input type="hidden" name="number" value={number} />
         <input type="hidden" name="messageId" value={messageId} />

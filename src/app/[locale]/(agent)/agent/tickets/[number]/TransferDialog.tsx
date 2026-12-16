@@ -9,8 +9,10 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { transferAction } from './routing-actions';
+import { DialogActionForm } from './TicketActionForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TRANSFER_OPEN } from './transfer-event';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Передача на вторую линию (FR-LINE-03, 8.12): окно поверх обращения, три обязательных поля, без них кнопка
 // неактивна. Памятка первой линии для модуля и типа с флажками (FR-LINE-10), срок перед клиентом не меняется
@@ -54,7 +56,6 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState('');
   const [needed, setNeeded] = useState('');
-  const complete = reason !== '' && checked.trim() !== '' && needed.trim() !== '';
   // Окно открывает и кнопка "На вторую линию" у поля ответа (решение 0389 п.32): одно окно на странице.
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -81,7 +82,7 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
             <p className="text-xs text-secondary-foreground">{labels.memoHint}</p>
           </section>
         )}
-        <form action={transferAction} className="flex flex-col gap-4">
+        <DialogActionForm action={transferAction} onDone={() => setOpen(false)} className="flex flex-col gap-4">
           <input type="hidden" name="number" value={number} />
           <div className="flex flex-col gap-1">
             <Label htmlFor="transfer-reason">{labels.reason}</Label>
@@ -99,7 +100,7 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
             {regulation}
             {items.map((item) => (
               <label key={item} className="inline-flex min-h-control items-center gap-3 text-sm">
-                <input type="checkbox" name="checklist" value={item} className="size-5 accent-primary" />
+                <Checkbox name="checklist" value={item} />
                 {item}
               </label>
             ))}
@@ -122,11 +123,10 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
                 {labels.cancel}
               </Button>
             </DialogClose>
-            <SubmitButton disabled={!complete}>
-              {labels.submit}
-            </SubmitButton>
+            {/* Кнопка доступна всегда (HDT2, И24): незаполненное поле объясняет проверка браузера у самого поля. */}
+            <SubmitButton>{labels.submit}</SubmitButton>
           </div>
-        </form>
+        </DialogActionForm>
       </DialogContent>
     </Dialog>
   );

@@ -18,7 +18,9 @@ test('передача в продажи и обратно: пояснение, 
   await (await headerMenu(page, 'more')).getByRole('button', { name: 'Передать в продажи' }).click();
   const dialog = page.getByRole('dialog', { name: 'Передать в продажи' });
   const submit = dialog.getByRole('button', { name: 'Передать', exact: true });
-  await expect(submit).toBeDisabled();
+  // Пустое пояснение объясняет браузер у поля (HDT2, И24).
+  await submit.click();
+  await expect(dialog.getByLabel('Пояснение для продаж')).toBeFocused();
   await dialog.getByLabel('Пояснение для продаж').fill('Клиент спрашивает цену модуля склада');
   await ticketAction(page, number, () => submit.click());
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение передано в продажи' })).toBeVisible({ timeout: NOTICE_TIMEOUT });

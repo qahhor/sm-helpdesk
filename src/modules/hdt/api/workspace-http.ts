@@ -7,7 +7,7 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { isHdtError } from '../error';
 import { numberInput } from '../input';
 import { listPresence, syncPresence } from './agent-messages';
-import { markTicketRead } from './agent';
+import { markTicketRead } from './agent-ticket-view';
 
 // Модуль hdt, слой api: служебные запросы страницы обращения и оболочки рабочего места (план IMP2, решение 3):
 // присутствие (POST /api/agent/presence - своя отметка и список коллег, GET - только список), отметка просмотра

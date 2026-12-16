@@ -1,9 +1,9 @@
 import 'server-only';
-import type { StaffContext } from '@/modules/hdu/api';
 import { mergeTx } from '../core/merge';
 import { type HdtErrorCode, isHdtError } from '../error';
 import { logEvent, stripDbErrorValues } from '@/lib/log';
 import { bulkInput, mergeInput, parseInput } from '../input';
+import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { assignTicket } from './agent';
 import { returnToL1, transferToL2 } from './lines';
 import { wakeAutomation } from '@/modules/hdc/api';
@@ -29,10 +29,12 @@ export type BulkResult = { done: number[]; refused: { number: number; code: HdtE
 export async function bulkAction(ctx: StaffContext, input: unknown): Promise<BulkResult> {
   const data = parseInput(bulkInput, input);
   const result: BulkResult = { done: [], refused: [] };
+  // Справочник назначаемых один раз на пачку, а не на каждое обращение (HDT2, К22).
+  const roster = data.action === 'assign' && data.assigneeId !== null ? await listAssignableStaff(ctx) : undefined;
   try {
     for (const number of [...new Set(data.numbers)]) {
       try {
-        if (data.action === 'assign') await assignTicket(ctx, { number, assigneeId: data.assigneeId });
+        if (data.action === 'assign') await assignTicket(ctx, { number, assigneeId: data.assigneeId }, { roster });
         else if (data.action === 'duplicate') await mergeTx(ctx.actor, number, data.intoNumber);
         else if (data.to === 'l2') await transferToL2(ctx, { number, reason: data.reason, checked: data.checked, needed: data.needed });
         else await returnToL1(ctx, { number, explanation: data.explanation });

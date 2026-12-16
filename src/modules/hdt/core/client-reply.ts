@@ -1,8 +1,8 @@
 import 'server-only';
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { emitEventTx } from '@/modules/hdc/api';
-import type { TicketSource } from '../pref';
+import { emitEventTx, readSettingTx } from '@/modules/hdc/api';
+import { REOPEN_DAYS_SETTING, reopenDaysOf, type TicketSource } from '../pref';
 import { HdtError } from '../error';
 import { ticketMessages, tickets } from '../schema';
 import { recordStatusAuditTx } from './status-change';
@@ -30,9 +30,22 @@ export type ClientReplyInput = {
 
 /** Пишет сообщение и всё, что за ним следует. Строка обращения блокируется. Возвращает сообщение. */
 export async function clientReplyTx(tx: Tx, input: ClientReplyInput): Promise<{ messageId: string }> {
-  const current = (await tx.select({ status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1).for('update'))[0];
+  const current = (
+    await tx
+      .select({ status: tickets.status, closedOn: tickets.closedOn, mergedIntoId: tickets.mergedIntoId })
+      .from(tickets)
+      .where(eq(tickets.ticketId, input.ticketId))
+      .limit(1)
+      .for('update')
+  )[0];
   // Обращение скрыто политикой или удалено: понятный отказ, а не ошибка 500 (HDT1, К8; решение 0554).
   if (!current) throw new HdtError('not_found');
+  // Дубль не открывается, закрытое дольше срока тоже (FR-TK-12, решение 0031). Вызывающие проверяют это до
+  // транзакции, здесь то же под блокировкой: обращение могли закрыть или слить между выбором и записью (HDT2, Б28).
+  // Повтор задачи разбора увидит новое состояние и создаст новое обращение или пойдёт в основное.
+  if (current.mergedIntoId) throw new HdtError('merged');
+  if (current.status === 'closed' && (!current.closedOn || Date.now() - current.closedOn.getTime() > reopenDaysOf(await readSettingTx(tx, REOPEN_DAYS_SETTING)) * 86_400_000))
+    throw new HdtError('reopen_expired');
   // Благодарность на решённое (FR-TK-14): сообщение сохраняется, обращение остаётся решённым.
   const thanks = current.status === 'resolved' && !input.hasFiles && isThanks(input.body);
   const [message] = await tx

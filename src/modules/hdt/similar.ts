@@ -3,13 +3,15 @@
 // ранжируют одинаково. Сначала обращения с той же сигнатурой ошибки, затем того же модуля с общими словами темы.
 
 /** Слово темы: буквы и цифры от стольких знаков. */
-export const SIMILAR_WORD_MIN = 4;
+const SIMILAR_WORD_MIN = 4;
+/** Слово темы для поиска: предел длины из SIMILAR_WORD_MIN, а не повтором числа (HDT2, К26). */
+const WORD = new RegExp(`[\\p{L}\\p{N}]{${SIMILAR_WORD_MIN},}`, 'gu');
 /** Слов темы не больше стольких (как у инструмента MCP до волны). */
 const WORDS_MAX = 50;
 
 /** Слова темы без учёта регистра, от 4 знаков, не больше 50 первых. */
 export function titleWords(text: string): Set<string> {
-  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).slice(0, WORDS_MAX));
+  return new Set((text.toLowerCase().match(WORD) ?? []).slice(0, WORDS_MAX));
 }
 
 /**

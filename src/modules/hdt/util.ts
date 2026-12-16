@@ -88,7 +88,7 @@ const LETTER = /[\p{L}\p{N}_]/u;
  * роли. Русские слова и английские коды, регистр не важен. В текстах интерфейса по-русски "L1" и "L2" не пишут
  * (проверка слов), поэтому подсказка называет "@Вторая линия", а "@L2" работает для привычки. Администратора отдельно не зовут: это не линия.
  */
-export const TEAM_MENTIONS: Readonly<Record<string, string>> = {
+const TEAM_MENTIONS: Readonly<Record<string, string>> = {
   l1: 'agent_l1',
   'первая линия': 'agent_l1',
   l2: 'agent_l2',

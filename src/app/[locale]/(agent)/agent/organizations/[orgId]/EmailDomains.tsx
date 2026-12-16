@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { addDomainAction, removeDomainAction } from './actions';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Домены почты организации (FR-EM-06, решение 15 вехи M4). Видят все сотрудники-люди, меняют Customer Care и администратор.
@@ -28,9 +29,16 @@ export async function EmailDomains({ orgId, domains, canManage }: { orgId: strin
                   <form action={removeDomainAction}>
                     <input type="hidden" name="orgId" value={orgId} />
                     <input type="hidden" name="domain" value={domain} />
-                    <SubmitButton variant="ghost" size="small">
-                      {t('remove')}
-                    </SubmitButton>
+                    {/* Подтверждение с именем домена (HDT2, И22): после "Убрать" письма с домена перестают находить организацию. */}
+                    <ConfirmSubmit
+                      variant="ghost"
+                      size="small"
+                      label={t('remove')}
+                      ariaLabel={t('removeOf', { domain })}
+                      question={t('removeQuestion', { domain })}
+                      confirm={t('remove')}
+                      cancel={t('cancel')}
+                    />
                   </form>
                 )}
               </li>

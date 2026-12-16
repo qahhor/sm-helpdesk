@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { mergeAction } from './routing-actions';
+import { DialogActionForm } from './TicketActionForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Объединение дублей (FR-AG-07, решение 4): это обращение закрывается как дубль со ссылкой на основное.
@@ -15,9 +16,9 @@ export type MergeLabels = { open: string; title: string; text: string; into: str
 
 /** triggerClassName: вид кнопки по месту (пункт меню "Ещё" в шапке обращения). */
 export function MergeDialog({ number, labels, triggerClassName = 'w-full' }: { number: number; labels: MergeLabels; triggerClassName?: string }) {
-  const [into, setInto] = useState('');
+  const [open, setOpen] = useState(false);
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="secondary" className={triggerClassName}>
           {labels.open}
@@ -26,11 +27,11 @@ export function MergeDialog({ number, labels, triggerClassName = 'w-full' }: { n
       <DialogContent closeLabel={labels.close}>
         <DialogTitle>{labels.title}</DialogTitle>
         <DialogDescription>{labels.text}</DialogDescription>
-        <form action={mergeAction} className="flex flex-col gap-4">
+        <DialogActionForm action={mergeAction} onDone={() => setOpen(false)} className="flex flex-col gap-4">
           <input type="hidden" name="number" value={number} />
           <div className="flex flex-col gap-1">
             <Label htmlFor="merge-into">{labels.into}</Label>
-            <Input id="merge-into" name="into" required maxLength={20} placeholder="SUP-1042" value={into} onChange={(event) => setInto(event.target.value)} />
+            <Input id="merge-into" name="into" required maxLength={20} placeholder="SUP-1042" />
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
@@ -38,11 +39,10 @@ export function MergeDialog({ number, labels, triggerClassName = 'w-full' }: { n
                 {labels.cancel}
               </Button>
             </DialogClose>
-            <SubmitButton disabled={into.trim() === ''}>
-              {labels.submit}
-            </SubmitButton>
+            {/* Кнопка доступна всегда (HDT2, И24): пустое поле объясняет проверка браузера у самого поля. */}
+            <SubmitButton>{labels.submit}</SubmitButton>
           </div>
-        </form>
+        </DialogActionForm>
       </DialogContent>
     </Dialog>
   );

@@ -12,6 +12,7 @@ import { bindAction, notClientAction, spamAction } from './actions';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 // Панель привязки письма (экран по образцу 8.12): от кого, имя из письма, подсказка по домену, поиск организации по
 // названию и ИНН, кнопки "Привязать и пригласить", "Это не клиент", "Спам". Роль product видит панель без кнопок.
@@ -81,7 +82,8 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite, p
                 {t('find')}
               </SubmitButton>
             </form>
-            {found && found.length === 0 && <p className="text-sm text-muted-foreground">{tooShort ? ta('orgs.searchTooShort') : t('notFound')}</p>}
+            {/* Пустой результат общим EmptyState (HDT2, Д6). */}
+            {found && found.length === 0 && <EmptyState size="compact" kind="no-results" text={tooShort ? ta('orgs.searchTooShort') : t('notFound')} />}
             {found && found.length > 0 && (
               <ul className="flex flex-col gap-2" aria-label={t('results')}>
                 {found.map((org) => (

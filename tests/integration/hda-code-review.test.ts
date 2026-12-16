@@ -5,7 +5,7 @@ import { issueTicketRunTokenTx } from '@/modules/hda/agent/run-token';
 import { approveCodeEntry, codeEntryCard, editCodeEntry, ticketCodeKnowledge } from '@/modules/hda/api/code-knowledge';
 import { markAnalysisTimeouts, requestCodeAnalysis, requestCodeAnalysisBySystemTx } from '@/modules/hda/api/code-analysis';
 import { codeTemplateSignature } from '@/modules/hda/api/code-match';
-import { getAgentTicket } from '@/modules/hdt/api/agent';
+import { getAgentTicket } from '@/modules/hdt/api/agent-ticket-view';
 import { buildTicketTextDocs } from '@/modules/hdt/api/search-docs';
 import { withActor } from '@/db/with-actor';
 import { uniqueReport } from '../helpers/code-scan';

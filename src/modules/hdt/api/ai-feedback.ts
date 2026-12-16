@@ -33,7 +33,7 @@ const input = z.strictObject({
 });
 
 /** Может ли клиент нажать "Помогло" (решение 0096): автор обращения или администратор клиента. */
-export function canResolveByAi(actor: ClientActor, authorId: string): boolean {
+function canResolveByAi(actor: ClientActor, authorId: string): boolean {
   return actor.userId === authorId || actor.orgRole === 'client_admin';
 }
 

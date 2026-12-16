@@ -1,17 +1,17 @@
-import "server-only";
-import { type SystemActor, withActor } from "@/db/with-actor";
-import { readSlaConfig } from "@/modules/hdr/api";
-import type { StaffContext } from "@/modules/hdu/api";
-import { assistantStatsTx } from "../../core/metrics";
-import { HdtError } from "../../error";
+import 'server-only';
+import { type SystemActor, withActor } from '@/db/with-actor';
+import { readSlaConfig } from '@/modules/hdr/api';
+import type { StaffContext } from '@/modules/hdu/api';
+import { assistantStatsTx } from '../../core/metrics-ai';
+import { HdtError } from '../../error';
 import {
   average,
   median,
   parsePeriod,
   percent,
   type Period,
-} from "../../metrics-util";
-import { requireStaff, resolvePeriod } from "./shared";
+} from '../../metrics-util';
+import { requireStaff, resolvePeriod } from './shared';
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -47,16 +47,16 @@ export async function assistantMetricsForAgent(
   input: { from: string; to: string },
   now: Date = new Date(),
 ): Promise<
-  Omit<AssistantMetrics, "period"> & { period: { from: Date; to: Date } }
+  Omit<AssistantMetrics, 'period'> & { period: { from: Date; to: Date } }
 > {
-  if (system.type !== "system") throw new HdtError("forbidden");
+  if (system.type !== 'system') throw new HdtError('forbidden');
   const config = await withActor(system, readSlaConfig);
   const period = parsePeriod(
-    { period: "custom", from: input.from, to: input.to },
+    { period: 'custom', from: input.from, to: input.to },
     now,
     config.calendar.timeZone,
   );
-  if (!period) throw new HdtError("invalid_input");
+  if (!period) throw new HdtError('invalid_input');
   const stats = await withActor(system, (tx) =>
     assistantStatsTx(tx, { from: period.from, to: period.to }),
   );

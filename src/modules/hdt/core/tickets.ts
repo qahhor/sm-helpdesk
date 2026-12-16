@@ -193,7 +193,20 @@ export async function createTicketForClientTx(
  */
 export async function createEmailTicketTx(
   tx: Tx,
-  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean; source?: TicketSource; impact?: Impact; queue?: Queue },
+  input: {
+    orgId: string;
+    authorId: string;
+    title: string;
+    body: string;
+    locale: string;
+    visibility: Visibility;
+    senderUnconfirmed: boolean;
+    source?: TicketSource;
+    impact?: Impact;
+    queue?: Queue;
+    /** Прежнее обращение той же организации: ответ письмом на закрытое дольше срока (FR-TK-12; HDT2, Б19). */
+    relatedTicketId?: string;
+  },
 ): Promise<{ ticketId: string; number: number }> {
   // Письмо или сообщение канала (веха C0, CH-10): тот же путь создания, отличается только источник.
   const source = input.source ?? 'email';
@@ -216,6 +229,7 @@ export async function createEmailTicketTx(
       senderUnconfirmed: input.senderUnconfirmed,
       // Очередь из профиля аккаунта канала (план EXT1-3); у письма и канала без профиля первая линия.
       ...(input.queue ? { queue: input.queue } : {}),
+      ...(input.relatedTicketId ? { relatedTicketId: input.relatedTicketId } : {}),
     })
     .returning({ ticketId: tickets.ticketId, number: tickets.number });
   if (!row) throw new Error('hdt: обращение из письма или канала не создано');
@@ -316,7 +330,7 @@ export async function clientTicketId(actor: ClientActor, number: number): Promis
  * "откуда пришло" (план M9, решение 12), отметки "ответ уже был в знаниях" (волна W9, решение 0184) и сигнатуры ошибки (план M5, задача 8: по сигнатуре видно, у кого ещё та же
  * ошибка). Политики RLS закрывают строки, а не колонки, поэтому внутренние колонки запрос клиента не выбирает вовсе.
  */
-export const STAFF_ONLY_TICKET_COLUMNS = ['csatReviewNote', 'csatReviewedBy', 'csatReviewedOn', 'errorSignature', 'intakeChannel', 'knowledgeArticleId', 'knowledgeMarkedBy', 'knowledgeMarkedOn'] as const;
+const STAFF_ONLY_TICKET_COLUMNS = ['csatReviewNote', 'csatReviewedBy', 'csatReviewedOn', 'errorSignature', 'intakeChannel', 'knowledgeArticleId', 'knowledgeMarkedBy', 'knowledgeMarkedOn'] as const;
 type StaffOnlyColumn = (typeof STAFF_ONLY_TICKET_COLUMNS)[number];
 const allTicketColumns = getTableColumns(tickets);
 const clientTicketColumns = Object.fromEntries(

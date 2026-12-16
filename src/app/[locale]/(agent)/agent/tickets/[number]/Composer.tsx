@@ -27,6 +27,7 @@ import { useHotkey } from '@/ui/hotkeys/bus';
 import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
 import { KeyHint } from '@/ui/components/KeyHint';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Поле ответа агента (FR-AG-03, 8.4): ответ клиенту или внутренняя заметка. Режимы различаются цветом токена,
 // подписью поля и текстом кнопки. Черновик на сервере через секунду после ввода и при уходе со страницы
@@ -511,7 +512,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
               )}
               {!internal && (
                 <label className="inline-flex min-h-control items-center gap-3 text-sm">
-                  <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />
+                  <Checkbox name="waitForClient" />
                   {labels.waitForClient}
                 </label>
               )}

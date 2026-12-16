@@ -1,13 +1,13 @@
-import "server-only";
-import * as z from "zod";
-import { withActor } from "@/db/with-actor";
-import { listActiveModules, moduleCodesTx } from "@/modules/hdr/api";
-import { namesOf, type StaffContext } from "@/modules/hdu/api";
-import { orgFactsTx } from "@/modules/hdu/api/automation";
-import { breakdownTx, type Range } from "../../core/metrics";
-import { HdtError } from "../../error";
-import { parseInput } from "../../input";
-import { percent, type Period } from "../../metrics-util";
+import 'server-only';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
+import { listActiveModules, moduleCodesTx } from '@/modules/hdr/api';
+import { namesOf, type StaffContext } from '@/modules/hdu/api';
+import { orgFactsTx } from '@/modules/hdu/api/automation';
+import { breakdownTx, type Range } from '../../core/metrics';
+import { HdtError } from '../../error';
+import { parseInput } from '../../input';
+import { percent, type Period } from '../../metrics-util';
 import {
   BREAKDOWN_MAX_PAGES,
   BREAKDOWN_PAGE,
@@ -15,7 +15,7 @@ import {
   metricsLineOf,
   periodInput,
   resolvePeriod,
-} from "./shared";
+} from './shared';
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -39,7 +39,7 @@ export type Breakdown = {
 };
 
 const breakdownInput = periodInput.extend({
-  by: z.enum(["org", "module"]),
+  by: z.enum(['org', 'module']),
   pages: z.coerce.number().int().min(1).max(BREAKDOWN_MAX_PAGES).optional(),
   locale: z.string().max(10).optional(),
 });
@@ -47,7 +47,7 @@ const breakdownInput = periodInput.extend({
 export async function breakdownItems(
   ctx: StaffContext,
   range: Range,
-  by: "org" | "module",
+  by: 'org' | 'module',
   now: Date,
   limit: number,
   locale: string,
@@ -62,13 +62,13 @@ export async function breakdownItems(
       .flatMap((row) => (row.key ? [row.key] : []));
     return {
       rows: found,
-      orgs: by === "org" ? await orgFactsTx(tx, keys) : null,
-      codes: by === "module" ? await moduleCodesTx(tx, keys) : null,
+      orgs: by === 'org' ? await orgFactsTx(tx, keys) : null,
+      codes: by === 'module' ? await moduleCodesTx(tx, keys) : null,
     };
   });
   // Название модуля на языке страницы; отключённый модуль показывается кодом.
   const modules =
-    by === "module"
+    by === 'module'
       ? new Map(
           (await listActiveModules(ctx.actor, locale)).map((m) => [
             m.moduleId,
@@ -79,7 +79,7 @@ export async function breakdownItems(
   const nameOf = (key: string | null) =>
     key === null
       ? null
-      : by === "org"
+      : by === 'org'
         ? (orgs?.get(key)?.name ?? null)
         : (modules?.get(key) ?? codes?.get(key) ?? null);
   return {
@@ -106,7 +106,7 @@ export async function getMetricsBreakdown(
   input: unknown,
   now: Date = new Date(),
 ): Promise<Breakdown> {
-  if (!canSeeBreakdown(ctx)) throw new HdtError("forbidden");
+  if (!canSeeBreakdown(ctx)) throw new HdtError('forbidden');
   const data = parseInput(breakdownInput, input ?? {});
   const { period } = await resolvePeriod(ctx, data, now);
   const pages = data.pages ?? 1;
@@ -116,7 +116,7 @@ export async function getMetricsBreakdown(
     data.by,
     now,
     pages * BREAKDOWN_PAGE,
-    data.locale ?? "ru",
+    data.locale ?? 'ru',
   );
   return { period, pages, ...found };
 }
@@ -141,7 +141,7 @@ export type SlaBreakdownItem = {
 export type SlaBreakdown = { period: Period; items: SlaBreakdownItem[] };
 
 const slaBreakdownInput = periodInput.extend({
-  by: z.enum(["queue", "assignee"]),
+  by: z.enum(['queue', 'assignee']),
 });
 
 /**
@@ -154,7 +154,7 @@ export async function getSlaBreakdown(
   input: unknown,
   now: Date = new Date(),
 ): Promise<SlaBreakdown> {
-  if (!canSeeBreakdown(ctx)) throw new HdtError("forbidden");
+  if (!canSeeBreakdown(ctx)) throw new HdtError('forbidden');
   const data = parseInput(slaBreakdownInput, input ?? {});
   const { period } = await resolvePeriod(ctx, data, now);
   const rows = await withActor(ctx.actor, (tx) =>
@@ -164,7 +164,7 @@ export async function getSlaBreakdown(
     }),
   );
   const names =
-    data.by === "assignee"
+    data.by === 'assignee'
       ? await namesOf(
           ctx.actor,
           rows.flatMap((row) => (row.key ? [row.key] : [])),
@@ -218,7 +218,7 @@ export async function orgSlaSummary(
 ): Promise<OrgSlaSummary | null> {
   if (!canSeeBreakdown(ctx)) return null;
   const id = z.uuid().safeParse(orgId);
-  if (!id.success) throw new HdtError("invalid_input");
+  if (!id.success) throw new HdtError('invalid_input');
   const { period } = await resolvePeriod(
     ctx,
     { period: String(ORG_SLA_DAYS) },
@@ -228,7 +228,7 @@ export async function orgSlaSummary(
     breakdownTx(
       tx,
       { from: period.from, to: period.to, orgId: id.data },
-      "org",
+      'org',
       now,
       { limit: 1, offset: 0 },
     ),

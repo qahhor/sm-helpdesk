@@ -24,8 +24,11 @@ test('SC3: чат из виджета, сотрудник видит его в �
   const staffContext = await browser.newContext({ storageState: storageStateOf('l1') });
   const staff = await staffContext.newPage();
   await staff.goto('/ru/agent/chats');
+  // Страница ожила: кнопки 'Сохранить' нет, выбор уходит сам.
+  await expect(staff.getByRole('button', { name: 'Сохранить' })).toHaveCount(0);
   await staff.getByLabel('Моё состояние').selectOption('online');
-  await staff.getByRole('button', { name: 'Сохранить' }).click();
+  // Выбор сохраняется сразу (HDT2, И19).
+  await expect(staff.locator('[data-availability-state]')).toHaveText('Сохранено');
   await expect(staff.getByLabel('Моё состояние')).toHaveValue('online');
 
   // Клиент открывает виджет на экране "Новый заказ": организация создаётся при обмене токена.

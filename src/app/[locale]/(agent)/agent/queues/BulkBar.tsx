@@ -13,6 +13,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { bulkQueueAction, type BulkState } from './actions';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { bulkOutcome } from './bulk-labels';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Массовые действия в очереди (FR-AG-20, UX-A-10): назначить, передать на вторую линию с запиской, вернуть на
 // первую с пояснением, закрыть как дубль, привязать к известной проблеме (веха M5c). Флажки строк принадлежат этой форме (атрибут form). Итог по каждому.
@@ -56,7 +57,7 @@ export function SelectAllRows({ label }: { label: string }) {
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = selected > 0 && !all;
   }, [selected, all]);
-  return <input ref={ref} type="checkbox" className="size-5 accent-primary" aria-label={label} checked={all} disabled={total === 0} onChange={(event) => checkAllRows(event.target.checked)} data-select-all="" />;
+  return <Checkbox ref={ref} aria-label={label} checked={all} disabled={total === 0} onChange={(event) => checkAllRows(event.target.checked)} data-select-all="" />;
 }
 
 type Option = { value: string; label: string };

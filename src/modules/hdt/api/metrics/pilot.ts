@@ -1,34 +1,31 @@
-import "server-only";
-import * as z from "zod";
-import { withActor } from "@/db/with-actor";
+import 'server-only';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
 import {
   FRESH_SIGN_IN_SEC,
   isFresh,
   lockSettingTx,
   readSetting,
   writeSettingTx,
-} from "@/modules/hdc/api";
-import { getEnv } from "@/env";
+} from '@/modules/hdc/api';
+import { getEnv } from '@/env';
 import {
   aiAnsweredTickets,
   COVERAGE_TICKETS_BATCH,
   mergedCandidateTickets,
-} from "@/modules/hda/api/coverage";
-import { pilotRunStats } from "@/modules/hda/api/metrics";
-import { COVERAGE_BATCH, helpLinkArticles } from "@/modules/hdk/api/coverage";
-import { getOrganization, type StaffContext } from "@/modules/hdu/api";
-import { orgFactsTx } from "@/modules/hdu/api/automation";
-import {
-  knowledgeShareCountersTx,
-  pilotCountersTx,
-  type Range,
-} from "../../core/metrics";
-import { HdtError } from "../../error";
+} from '@/modules/hda/api/coverage';
+import { pilotRunStats } from '@/modules/hda/api/metrics';
+import { COVERAGE_BATCH, helpLinkArticles } from '@/modules/hdk/api/coverage';
+import { getOrganization, type StaffContext } from '@/modules/hdu/api';
+import { orgFactsTx } from '@/modules/hdu/api/automation';
+import { type Range } from '../../core/metrics';
+import { knowledgeShareCountersTx, pilotCountersTx } from '../../core/metrics-ai';
+import { HdtError } from '../../error';
 import {
   countKnowledgeShare,
   type KnowledgeShareCounts,
-} from "../../knowledge-share";
-import { parseInput } from "../../input";
+} from '../../knowledge-share';
+import { parseInput } from '../../input';
 import {
   PILOT_METRICS,
   PILOT_ORGS_MAX,
@@ -36,9 +33,9 @@ import {
   PILOT_TARGETS,
   type PilotMetricKey,
   REPORT_REVIEW_ROLES,
-} from "../../pref";
-import { percent, type Period } from "../../metrics-util";
-import { resolvePeriod } from "./shared";
+} from '../../pref';
+import { percent, type Period } from '../../metrics-util';
+import { resolvePeriod } from './shared';
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -51,7 +48,7 @@ const PILOT_ROLES: readonly string[] = REPORT_REVIEW_ROLES;
 /** Сводку пилота видят Customer Care и администратор (решение 13). */
 export function canSeePilot(ctx: StaffContext): boolean {
   return (
-    ctx?.actor?.type === "staff" && PILOT_ROLES.includes(ctx.actor.staffRole)
+    ctx?.actor?.type === 'staff' && PILOT_ROLES.includes(ctx.actor.staffRole)
   );
 }
 
@@ -70,7 +67,7 @@ export async function isPilotOrg(
   ctx: StaffContext,
   orgId: string,
 ): Promise<boolean> {
-  if (!canSeePilot(ctx)) throw new HdtError("forbidden");
+  if (!canSeePilot(ctx)) throw new HdtError('forbidden');
   return (await pilotOrgIds()).includes(orgId);
 }
 
@@ -85,15 +82,15 @@ export async function setPilotOrg(
   input: unknown,
   now: Date = new Date(),
 ): Promise<void> {
-  if (ctx?.actor?.type !== "staff" || ctx.actor.staffRole !== "admin")
-    throw new HdtError("forbidden");
+  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin')
+    throw new HdtError('forbidden');
   if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC))
-    throw new HdtError("stale_session");
+    throw new HdtError('stale_session');
   const data = parseInput(pilotOrgInput, input);
   // В пилот входит только организация клиента: служебная "Неопознанные" (kind = 'service') нет (проверка M9, M4).
   const org = await getOrganization(ctx, data.orgId);
-  if (!org || (data.pilot && org.kind !== "client"))
-    throw new HdtError("not_found");
+  if (!org || (data.pilot && org.kind !== 'client'))
+    throw new HdtError('not_found');
   // Чтение и запись списка одной транзакцией с блокировкой строки настройки: одновременные отметки не теряются (M4).
   await withActor(ctx.actor, async (tx) => {
     const parsed = pilotIdsSchema.safeParse(
@@ -103,7 +100,7 @@ export async function setPilotOrg(
     const next = data.pilot
       ? [...new Set([...current, data.orgId])]
       : current.filter((id) => id !== data.orgId);
-    if (next.length > PILOT_ORGS_MAX) throw new HdtError("invalid_input");
+    if (next.length > PILOT_ORGS_MAX) throw new HdtError('invalid_input');
     if (
       next.length === current.length &&
       next.every((id, i) => id === current[i])
@@ -118,7 +115,7 @@ export type PilotRow = {
   /** Доля в процентах, расход в долларах; пусто: считать не из чего (или показатель ведётся вне портала). */
   value: number | null;
   target: number | null;
-  direction: "min" | "max" | null;
+  direction: 'min' | 'max' | null;
   /** Цель выполнена; пусто: значения или цели нет. */
   met: boolean | null;
   /** Из скольких посчитана доля (обращений, оценок, ответов). */
@@ -131,7 +128,7 @@ export type PilotRow = {
  * Итог правила решения ТЗ 83 (16.6): доля пришедших мимо портала в Telegram больше доли вопросов с готовым ответом в
  * знаниях: сначала Telegram (вехи C0-C2), иначе этап 2. Нет одного из чисел: null. Выбор записывает владелец.
  */
-export type Rule83 = "telegram" | "stage2";
+export type Rule83 = 'telegram' | 'stage2';
 
 export type PilotSummary = {
   period: Period;
@@ -152,7 +149,7 @@ export async function pilotSummary(
   input: unknown,
   now: Date = new Date(),
 ): Promise<PilotSummary> {
-  if (!canSeePilot(ctx)) throw new HdtError("forbidden");
+  if (!canSeePilot(ctx)) throw new HdtError('forbidden');
   const { period, config } = await resolvePeriod(ctx, input, now);
   const ids = await pilotOrgIds();
   const names = await withActor(ctx.actor, (tx) => orgFactsTx(tx, ids));
@@ -171,7 +168,7 @@ export async function pilotSummary(
     };
   const orgIds = orgs.map((org) => org.orgId);
   // Пилот поддержки: обращения линии продаж в его показатели не входят (EXT1-5, решение 0348).
-  const range: Range = { from: period.from, to: period.to, line: "support" };
+  const range: Range = { from: period.from, to: period.to, line: 'support' };
   const c = await withActor(ctx.actor, (tx) =>
     pilotCountersTx(tx, range, orgIds, now),
   );
@@ -225,7 +222,7 @@ export async function pilotSummary(
     const met =
       value === null || target === null || direction === null
         ? null
-        : direction === "min"
+        : direction === 'min'
           ? value >= target
           : value <= target;
     const row: PilotRow = {
@@ -236,7 +233,7 @@ export async function pilotSummary(
       met,
       base: values[key].base,
     };
-    if (key === "knowledge_share")
+    if (key === 'knowledge_share')
       row.parts = {
         ai: knowledge.ai,
         link: knowledge.link,
@@ -251,8 +248,8 @@ export async function pilotSummary(
     telegram === null || ready === null
       ? null
       : telegram > ready
-        ? "telegram"
-        : "stage2";
+        ? 'telegram'
+        : 'stage2';
   return {
     period,
     timeZone: config.calendar.timeZone,

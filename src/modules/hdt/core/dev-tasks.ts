@@ -3,7 +3,6 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { StaffActor } from '@/db/with-actor';
 import { moduleCodesTx } from '@/modules/hdr/api';
-import { lineLeads } from '@/modules/hdu/api/recipients';
 import { HdtError } from '../error';
 import { DEVELOPMENT_ROLES, type Priority, type TicketStatus, type TicketType } from '../pref';
 import { ticketEvents, tickets } from '../schema';
@@ -16,7 +15,7 @@ import { notifyTicketTx } from './notify';
 // сроки, событие для правил, письмо клиенту). Запись истории о задаче всегда внутренняя: клиент её не видит.
 
 /** Передавать в разработку могут роли, которым разрешён статус "В разработке" (ТЗ 5.2). */
-export function assertCanDevelop(actor: StaffActor): void {
+function assertCanDevelop(actor: StaffActor): void {
   assertCanWrite(actor);
   if (!(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdtError('forbidden');
 }
@@ -65,7 +64,14 @@ export async function devTaskHistoryTx(tx: Tx, ticket: { ticketId: string; orgId
  * истории и напоминание исполнителю, а без исполнителя руководителям линии обращения (как при нарушении срока).
  * Статус обращения не меняется. Возвращает число обращений, по которым ушло напоминание.
  */
-export async function devTaskClosedTx(tx: Tx, ticketIds: readonly string[], task: { ref: string; status: string; version: string | null }, actor: StaffActor | null): Promise<number> {
+export async function devTaskClosedTx(
+  tx: Tx,
+  ticketIds: readonly string[],
+  task: { ref: string; status: string; version: string | null },
+  actor: StaffActor | null,
+  /** Руководители линий, прочитанные до транзакции (HDT2, К13). */
+  lineLeads: { l1: readonly string[]; l2: readonly string[] },
+): Promise<number> {
   const ids = [...new Set(ticketIds)];
   if (ids.length === 0) return 0;
   const rows = await tx
@@ -73,14 +79,8 @@ export async function devTaskClosedTx(tx: Tx, ticketIds: readonly string[], task
     .from(tickets)
     .where(and(inArray(tickets.ticketId, ids), eq(tickets.status, 'in_development')))
     .orderBy(tickets.number);
-  const leads = new Map<'l1' | 'l2', string[]>();
   for (const row of rows) {
-    let recipients = row.assigneeId ? [row.assigneeId] : null;
-    if (!recipients) {
-      const line = row.queue === 'l1' ? 'l1' : 'l2';
-      recipients = leads.get(line) ?? (await lineLeads(line));
-      leads.set(line, recipients);
-    }
+    const recipients = row.assigneeId ? [row.assigneeId] : [...lineLeads[row.queue === 'l1' ? 'l1' : 'l2']];
     await notifyTicketTx(tx, { ticketId: row.ticketId, kind: 'dev_task_closed', actorUserId: null, leads: recipients, devTaskRef: task.ref });
     await devTaskHistoryTx(tx, row, actor, { action: 'closed', ref: task.ref, status: task.status, ...(task.version ? { version: task.version } : {}) });
   }

@@ -16,6 +16,7 @@ import { SnoozeControl } from './SnoozeControl';
 import { primaryTicketAction, statusMenuTransitions } from './ticket-layout';
 import { TicketActionForm } from './TicketActionForm';
 import { TransferDialog } from './TransferDialog';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Действия в шапке обращения сотрудника (план U1, решение 5; аудит 08.12.2026, Н-01; решение 0300): одна основная
 // кнопка по ситуации ("Взять себе" или "Решено"), меню "Статус", "Передать" и меню "Ещё" (отложить, объединить,
@@ -53,7 +54,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
   const publish = (
     // Решение из обращения (план M5, задача 7; S5): черновик готовит модель, публикует сотрудник.
     <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" name="publishSolution" className="mt-1 size-4 accent-primary" />
+      <Checkbox name="publishSolution" className="mt-0.5" />
       <span>
         <span className="font-medium">{t('ticket.controls.publishSolution')}</span>
         <span className="block text-xs text-secondary-foreground">{t('ticket.controls.publishSolutionHint')}</span>

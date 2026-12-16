@@ -4,7 +4,7 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, readSetting, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
-import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, REOPEN_DAYS_DEFAULT, REOPEN_DAYS_SETTING, type TicketMode, type TicketStatus, UNSOLVED_RESOLUTIONS, type Visibility } from '../pref';
+import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, OPEN_STATUSES, REOPEN_DAYS_SETTING, reopenDaysOf, type TicketMode, type TicketStatus, UNSOLVED_RESOLUTIONS, type Visibility } from '../pref';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { recordStatusAuditTx } from './status-change';
 import { sentWithKeyTx } from './client-key';
@@ -111,15 +111,15 @@ async function addClientMessage(
 }
 
 /**
- * Ответ клиента (FR-TK-08). "Ждём вашего ответа" и "Решено" переходят в "В работе", кроме благодарности на
- * решённое (FR-TK-14, решение 0026, пункт 4). В закрытое обращение ответить нельзя: его открывают заново.
- */
-/**
  * Итог ответа клиента. duplicate: сообщение с этим ключом клиента уже записано (повтор отправки после сбоя, C7):
  * ничего не изменилось, ticketId и messageId указывают на записанное раньше.
  */
 export type ReplyResult = { ticketId: string; number: number; messageId: string | null; duplicate: boolean };
 
+/**
+ * Ответ клиента (FR-TK-08). "Ждём вашего ответа" и "Решено" переходят в "В работе", кроме благодарности на
+ * решённое (FR-TK-14, решение 0026, пункт 4). В закрытое обращение ответить нельзя: его открывают заново.
+ */
 export async function replyTx(
   actor: ClientActor,
   number: number,
@@ -161,7 +161,7 @@ export async function replyTx(
 }
 
 /** Открытые статусы, в которых клиент может попросить закрыть обращение (решение 0317). */
-const CLOSE_REQUEST_STATUSES: readonly TicketStatus[] = ['new', 'in_progress', 'waiting_customer', 'in_development'];
+const CLOSE_REQUEST_STATUSES = OPEN_STATUSES;
 
 /** Может ли клиент попросить закрыть обращение: открытое, необъединённое, без прежней просьбы; автор или администратор клиента. */
 export function canRequestClose(ticket: { status: TicketStatus; mergedIntoId: string | null; closeRequestedOn: Date | null; authorId: string }, actor: ClientActor): boolean {
@@ -190,8 +190,7 @@ export async function requestCloseTx(actor: ClientActor, number: number, body?: 
 
 /** Срок повторного открытия, дней: настройка tickets.reopen_days, иначе 14 (FR-TK-12). */
 export async function reopenDays(): Promise<number> {
-  const value = await readSetting(REOPEN_DAYS_SETTING);
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 365 ? value : REOPEN_DAYS_DEFAULT;
+  return reopenDaysOf(await readSetting(REOPEN_DAYS_SETTING));
 }
 
 /** "Решение подошло": resolved → closed (FR-TK-10). */
@@ -202,6 +201,8 @@ export async function confirmTx(actor: ClientActor, number: number): Promise<voi
     if (ticket.authorId !== actor.userId && actor.orgRole !== 'client_admin') throw new HdtError('forbidden');
     if (ticket.status !== 'resolved') throw new HdtError('transition_refused');
     await changeStatus(tx, actor, ticket, 'closed', { closedOn: new Date() });
+    // Письмо о закрытии со ссылками оценки: автор узнаёт, даже если подтвердил администратор клиента (HDT2, Б18).
+    await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'status', actorUserId: actor.userId, to: 'closed' });
   });
 }
 

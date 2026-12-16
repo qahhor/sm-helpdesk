@@ -12,7 +12,7 @@ import { rankSimilar } from '../similar';
 // не показываются.
 
 /** Строк в блоке. */
-export const SIMILAR_SHOWN = 5;
+const SIMILAR_SHOWN = 5;
 /** Новых обращений модуля, среди которых ищутся общие слова темы (как у инструмента MCP). */
 const MODULE_POOL = 200;
 

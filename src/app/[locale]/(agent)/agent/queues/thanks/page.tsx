@@ -2,7 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { listThanks } from '@/modules/hdt/api';
+import { isHdtError, listThanks } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
@@ -14,12 +14,17 @@ export const generateMetadata = localizedTitle('agent.queues.thanks.title');
 // "Не открыли обращение" (FR-TK-14): ответы клиентов на решённые обращения, которые распознаны как благодарность
 // и обращение заново не открыли. Сотрудник проверяет, не пропущен ли за "спасибо" новый вопрос.
 
-export default async function ThanksPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default async function ThanksPage({ searchParams }: { searchParams: Promise<{ after?: string | string[] }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const d = await getDates();
-  const page = Math.max(1, Math.min(1000, Number((await searchParams).page) || 1));
-  const { items, hasMore } = await listThanks(staff, { page });
+  // Ключ листания (HDT2, М24): негодный ключ показывает первую страницу.
+  const raw = (await searchParams).after;
+  const after = typeof raw === 'string' ? raw : undefined;
+  const { items, next } = await listThanks(staff, after ? { after } : {}).catch((error: unknown) => {
+    if (isHdtError(error) && error.code === 'invalid_input') return listThanks(staff, {});
+    throw error;
+  });
   return (
     <>
       <PageHeader
@@ -52,13 +57,13 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
           </Card>
         )}
         <div className="flex gap-2">
-          {page > 1 && (
-            <Link href={`/agent/queues/thanks?page=${page - 1}`} className="text-sm text-link hover:underline">
-              {t('queues.prev')}
+          {after && (
+            <Link href="/agent/queues/thanks" className="text-sm text-link hover:underline">
+              {t('queues.thanks.first')}
             </Link>
           )}
-          {hasMore && (
-            <Link href={`/agent/queues/thanks?page=${page + 1}`} className="text-sm text-link hover:underline">
+          {next && (
+            <Link href={`/agent/queues/thanks?after=${next}`} className="text-sm text-link hover:underline">
               {t('queues.next')}
             </Link>
           )}

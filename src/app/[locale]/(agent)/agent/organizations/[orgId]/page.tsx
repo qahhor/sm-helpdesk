@@ -21,6 +21,7 @@ import {
   requireStaffActor,
 } from "@/modules/hdu/api";
 import { Alert } from "@/ui/components/alert";
+import { FocusNotice } from "@/ui/components/FocusNotice";
 import { buttonVariants } from "@/ui/components/button";
 import { InfoList } from "@/ui/components/InfoList";
 import { RecordPage } from "@/ui/components/RecordPage";
@@ -204,7 +205,9 @@ export default async function OrganizationPage({
         />
       }
       notices={
-        <>
+        // Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода.
+        (done || error) && (
+        <FocusNotice className="flex flex-col gap-2 empty:hidden">
           {error && DOMAIN_ERRORS.has(error) && query.domain !== undefined && (
             <Alert tone="danger">{t(`orgs.domains.errors.${error}`)}</Alert>
           )}
@@ -247,7 +250,8 @@ export default async function OrganizationPage({
           {done && DONE.has(done) && (
             <Alert tone="success">{t(`orgs.done.${done}`)}</Alert>
           )}
-        </>
+        </FocusNotice>
+        )
       }
       asideLabel={t("orgs.info")}
       // Таблице участников (семь колонок с полем телефона) нужна вся ширина: на вкладке "Люди" сведений справа нет.
@@ -408,7 +412,7 @@ export default async function OrganizationPage({
       }
     >
       {tab === "tickets" && (
-        <OrgTickets staff={staff} orgId={org.orgId} orgName={org.name} />
+        <OrgTickets staff={staff} orgId={org.orgId} />
       )}
       {tab === "people" && (
         <OrgPeople

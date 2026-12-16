@@ -4,12 +4,14 @@ import { containsText } from '@/db/contains';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { HdtError } from '../error';
-import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, type TicketSource, type TicketStatus } from '../pref';
+import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, SETTLED_STATUSES, type TicketSource, type TicketStatus } from '../pref';
 import { queueViews, savedFilters, type SavedQuery, ticketMessages, tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import type { Tag } from '@/modules/hdr/api';
 import type { QueueKey, QueueSort } from './agent-queue-keys';
 import { ticketTagsTx } from './tags';
+import { FIRST_RESPONSE_SLA_RUNS, RESOLUTION_SLA_RUNS } from './sla';
+import { UNIDENTIFIED_OPEN } from './unidentified';
 
 // Модуль hdt, слой core: очереди рабочего места (FR-AG-01, FR-AG-10, FR-AG-14, FR-AG-18; план M3, задача 5).
 // Читает сотрудник под своим актором: политики RLS отдают ему все обращения, а условия очереди задаёт код.
@@ -60,7 +62,7 @@ export type QueueRecord = {
   tags: Tag[];
 };
 
-const OPEN = notInArray(tickets.status, ['resolved', 'closed']);
+const OPEN = notInArray(tickets.status, [...SETTLED_STATUSES]);
 /** Ближайший срок: первого ответа, пока его не было, иначе решения. */
 const dueOn = sql<Date | null>`case when ${tickets.firstRespondedOn} is null then ${tickets.firstResponseDueOn} else ${tickets.resolutionDueOn} end`.mapWith(
   tickets.firstResponseDueOn,
@@ -123,8 +125,9 @@ function queueBaseWhere(queue: QueueKey, me: string): SQL | undefined {
         or(
           isNotNull(tickets.firstResponseBreachedOn),
           isNotNull(tickets.resolutionBreachedOn),
-          and(isNull(tickets.firstRespondedOn), lt(tickets.firstResponseDueOn, sql`now()`)),
-          and(ne(tickets.status, 'waiting_customer'), lt(tickets.resolutionDueOn, sql`now()`)),
+          // До привязки "Неопознанных" срок перед клиентом не идёт (HDT2, Б14), как у отметок минутной задачи.
+          and(isNull(tickets.firstRespondedOn), lt(tickets.firstResponseDueOn, sql`now()`), FIRST_RESPONSE_SLA_RUNS),
+          and(ne(tickets.status, 'waiting_customer'), lt(tickets.resolutionDueOn, sql`now()`), RESOLUTION_SLA_RUNS),
         ),
       );
     case 'all':
@@ -422,7 +425,7 @@ export async function queueSidebarTx(actor: StaffActor): Promise<{ counts: Recor
     const [row] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(tickets)
-      .where(and(eq(tickets.orgId, SERVICE_ORG_ID), ne(tickets.status, 'closed')));
+      .where(UNIDENTIFIED_OPEN);
     return { counts, filters, unidentified: row?.n ?? 0 };
   });
 }
@@ -475,11 +478,22 @@ export async function deleteFilterTx(actor: StaffActor, filterId: string): Promi
 
 export const THANKS_PAGE_SIZE = 50;
 
-/** Сообщения клиентов-благодарностей, новые первыми, на одну строку больше страницы. */
-export async function thanksRowsTx(actor: StaffActor, page: number): Promise<{ number: number; orgId: string; body: string; createdOn: Date }[]> {
+/**
+ * Сообщения клиентов-благодарностей, новые первыми, на одну строку больше страницы. after: ключ последней строки
+ * прошлой страницы, время в микросекундах эпохи и идентификатор сообщения (HDT2, М24): без смещения, время из базы без
+ * потери микросекунд.
+ */
+export async function thanksRowsTx(actor: StaffActor, after?: { micros: string; messageId: string }): Promise<{ number: number; orgId: string; body: string; createdOn: Date; key: string }[]> {
+  const at = after ? sql`(timestamptz 'epoch' + ${after.micros}::bigint * interval '1 microsecond')` : null;
   return withActor(actor, (tx) =>
     tx
-      .select({ number: tickets.number, orgId: tickets.orgId, body: ticketMessages.body, createdOn: ticketMessages.createdOn })
+      .select({
+        number: tickets.number,
+        orgId: tickets.orgId,
+        body: ticketMessages.body,
+        createdOn: ticketMessages.createdOn,
+        key: sql<string>`(extract(epoch from ${ticketMessages.createdOn}) * 1000000)::bigint::text || '.' || ${ticketMessages.messageId}::text`,
+      })
       .from(ticketMessages)
       .innerJoin(tickets, eq(tickets.ticketId, ticketMessages.ticketId))
       // Благодарность, которую модель не подтвердила и обращение открыто заново (план M5b, задача 9), в списке нет.
@@ -487,11 +501,11 @@ export async function thanksRowsTx(actor: StaffActor, page: number): Promise<{ n
         and(
           eq(ticketMessages.isThanks, true),
           sql`not exists (select 1 from hdt_ticket_events e where e.ticket_id = ${ticketMessages.ticketId} and e.kind = 'status' and e.payload ->> 'reason' = 'ai_thanks' and e.payload ->> 'messageId' = ${ticketMessages.messageId}::text)`,
+          at && after ? sql`${ticketMessages.createdOn} <= ${at} and (${ticketMessages.createdOn} < ${at} or ${ticketMessages.messageId} < ${after.messageId}::uuid)` : undefined,
         ),
       )
-      .orderBy(desc(ticketMessages.createdOn))
-      .limit(THANKS_PAGE_SIZE + 1)
-      .offset((page - 1) * THANKS_PAGE_SIZE),
+      .orderBy(desc(ticketMessages.createdOn), desc(ticketMessages.messageId))
+      .limit(THANKS_PAGE_SIZE + 1),
   );
 }
 

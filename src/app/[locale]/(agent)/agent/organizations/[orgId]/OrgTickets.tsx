@@ -12,15 +12,16 @@ import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Вкладка "Обращения" карточки организации (план U1, шаг U1-6; аудит 08.12.2026, Н-16 и Р-7; решение 0306): последние
 // обращения организации свежими сверху тем же сервисом, что лента "Все каналы" (ticketsOfOrg, под актором сотрудника и
-// политиками RLS). Полный список: очередь "Все" с поиском по названию организации.
+// политиками RLS). Полный список: очередь "Все" с отбором по организации.
 
-export async function OrgTickets({ staff, orgId, orgName }: { staff: StaffContext; orgId: string; orgName: string }) {
+export async function OrgTickets({ staff, orgId }: { staff: StaffContext; orgId: string }) {
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.clientCard.tickets');
   const d = await getDates();
   const { rows, hasMore } = await ticketsOfOrg(staff, orgId);
-  const name = orgName.trim();
-  const all = name.length >= 3 ? `/agent/queues?${new URLSearchParams({ queue: 'all', q: name.slice(0, 200) }).toString()}` : null;
+  // Все обращения организации отбором org очереди "Все" (HDT2, И17): поиск по названию находил и чужие обращения,
+  // в тексте которых есть это название, и не находил короткие названия.
+  const all = `/agent/queues?${new URLSearchParams({ queue: 'all', org: orgId }).toString()}`;
   if (rows.length === 0)
     return (
       <Card>

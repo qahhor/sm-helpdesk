@@ -38,7 +38,7 @@ const hintText = (max: number) => optional(z.string().overwrite(cleanUserText).t
  * Контекст обращения из подсказок виджета (план M6, решения 10 и 11). Подсказки не подписаны: они идут только в поля
  * контекста, сигнатуру и предзаполнение и никогда не влияют на права. Платформу берёт сервер из токена, а не отсюда.
  */
-export const widgetContextInput = z.strictObject({
+const widgetContextInput = z.strictObject({
   moduleCode: optional(z.string().regex(HINT_CODE)),
   screen: optional(z.string().regex(HINT_CODE)),
   version: hintText(32),
@@ -99,7 +99,7 @@ const body = z.string().overwrite(cleanUserText).trim().min(1).max(20000);
  * Ключ сообщения, созданный устройством клиента (веха C7, поток Д; решение 0277): повтор отправки с тем же ключом
  * сервер узнаёт и второго сообщения не пишет. Только UUID: устройство создаёт его crypto.randomUUID().
  */
-export const clientKeyInput = optional(z.uuid());
+const clientKeyInput = optional(z.uuid());
 
 export const replyInput = z.object({ number: numberInput, body, attachmentIds: z.array(z.uuid()).max(100).default([]), clientKey: clientKeyInput });
 
@@ -316,7 +316,8 @@ export const staffCreateInput = createTicketInput.omit({ relatedNumber: true, wi
 });
 
 /** Страница списка благодарностей. */
-export const thanksInput = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
+/** "Не открыли обращение" (HDT2, М24): ключ последней показанной строки "микросекунды.идентификатор", без смещения. */
+export const thanksInput = z.object({ after: z.string().regex(/^\d{1,17}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).optional() });
 
 /** Следующее обращение очереди (FR-AG-17). */
 export const nextInput = queueInput.extend({ queue: z.enum(QUEUE_KEYS).default('mine'), afterNumber: numberInput });

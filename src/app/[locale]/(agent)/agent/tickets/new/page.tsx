@@ -8,6 +8,7 @@ import { callForNewTicket } from '@/modules/hdh/api/calls';
 import { getOrganization, pageMembersForStaff, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { memberPhones } from '@/modules/hdu/api/phones';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -61,7 +62,12 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
       />
       <div className="flex max-w-3xl flex-col gap-4">
         {call && <Alert tone="info">{t('calls.newTicketNote')}</Alert>}
-        {error && <Alert tone="danger">{t.has(`newTicket.errors.${error}`) ? t(`newTicket.errors.${error}`) : t('newTicket.errors.invalid_input')}</Alert>}
+        {/* Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода. */}
+        {error && (
+          <FocusNotice>
+            <Alert tone="danger">{t.has(`newTicket.errors.${error}`) ? t(`newTicket.errors.${error}`) : t('newTicket.errors.invalid_input')}</Alert>
+          </FocusNotice>
+        )}
         {!org ? (
           <Card>
             <CardContent className="flex flex-col gap-3 pt-6">
@@ -105,6 +111,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                 <EmptyState size="compact" text={t('newTicket.noMembers')} />
               ) : (
                 <StaffTicketForm
+                  userId={staff.actor.userId}
                   key={org.orgId}
                   orgId={org.orgId}
                   {...(call ? { callId: call.callId } : {})}

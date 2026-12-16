@@ -1,9 +1,9 @@
-import "server-only";
-import * as z from "zod";
-import { withActor } from "@/db/with-actor";
-import { cleanUserText } from "@/modules/hdc/pref";
-import { namesOf, type StaffContext } from "@/modules/hdu/api";
-import { orgFactsTx } from "@/modules/hdu/api/automation";
+import 'server-only';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
+import { cleanUserText } from '@/modules/hdc/pref';
+import { namesOf, type StaffContext } from '@/modules/hdu/api';
+import { orgFactsTx } from '@/modules/hdu/api/automation';
 import {
   lineEventsTx,
   lowRatingsTx,
@@ -13,9 +13,9 @@ import {
   respondedRowsTx,
   saveCsatReviewTx,
   sourceCountersTx,
-} from "../../core/metrics";
-import { HdtError } from "../../error";
-import { numberInput, parseInput } from "../../input";
+} from '../../core/metrics';
+import { HdtError } from '../../error';
+import { numberInput, parseInput } from '../../input';
 import {
   channelOfSource,
   combineCounters,
@@ -26,8 +26,8 @@ import {
   type Period,
   TICKET_CHANNELS,
   type TicketChannel,
-} from "../../metrics-util";
-import { workingMinutesBetween } from "../../sla";
+} from '../../metrics-util';
+import { workingMinutesBetween } from '../../sla';
 import {
   CSAT_REVIEW_MAX,
   LOW_RATINGS_LIMIT,
@@ -42,7 +42,7 @@ import {
   resolvePeriod,
   timing,
   withoutProblemsOf,
-} from "./shared";
+} from './shared';
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -81,7 +81,7 @@ export type MetricsView = {
   /** Обращения, привязанные к известным проблемам, исключены (FR-KP-13). */
   withoutProblems: boolean;
   /** Срез поддержки или продаж (EXT1-5). */
-  line: "support" | "sales";
+  line: 'support' | 'sales';
   timeZone: string;
   overview: MetricsOverview;
   sources: { source: string; count: number; percent: number | null }[];
@@ -271,7 +271,7 @@ export async function saveCsatReview(
   ctx: StaffContext,
   input: unknown,
 ): Promise<void> {
-  if (!canReviewCsat(ctx)) throw new HdtError("forbidden");
+  if (!canReviewCsat(ctx)) throw new HdtError('forbidden');
   const data = parseInput(reviewInput, input);
   await saveCsatReviewTx(ctx.actor, data.number, data.note);
 }

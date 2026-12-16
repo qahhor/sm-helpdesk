@@ -3,9 +3,11 @@ import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
 import { orgSummaries } from '@/modules/hdu/api/staff-lookup';
-import { type AvailabilityRow, availabilityRowsTx, type LiveChatRow, liveChatsTx } from '../core/live-assign';
+import { type AvailabilityRow, availabilityRowsTx, chatsStampTx, type LiveChatRow, liveChatsTx } from '../core/live-assign';
+import { requireStaff } from '../guard';
 import { LIVE_LINE_ROLES, LIVE_SEEN_TIMEOUT_MIN, MAX_LIVE_CHATS_DEFAULT } from '../pref';
 import { canGoLive } from './availability';
+import { logFailure } from '../guard';
 
 // Модуль hdt, слой api: раздел "Чаты" рабочего места (веха C3, ТЗ 19.14; план C3, решение 12). Отдельный файл: его
 // берут только страницы, фоновый процесс его не тянет.
@@ -24,8 +26,8 @@ export type ChatsBoard = {
  * очередь AI (сейчас отвечает помощник); моё состояние и предел; сколько сотрудников на линии.
  */
 export async function chatsBoard(ctx: StaffContext): Promise<ChatsBoard> {
-  const { rows, availability } = await withActor(ctx.actor, async (tx) => ({ rows: await liveChatsTx(tx, 200), availability: await availabilityRowsTx(tx) }));
-  const orgs = await orgSummaries(ctx, [...new Set(rows.map((r) => r.orgId))]).catch(() => new Map<string, { name: string }>());
+  const { rows, availability } = await withActor(ctx.actor, async (tx) => ({ rows: await liveChatsTx(tx, 200), availability: await availabilityRowsTx(tx, { activeOr: ctx.actor.userId }) }));
+  const orgs = await orgSummaries(ctx, [...new Set(rows.map((r) => r.orgId))]).catch(logFailure('chats.org_names_failed', new Map<string, { name: string }>()));
   const item = ({ orgId, ...rest }: LiveChatRow): LiveChatItem => ({ ...rest, orgName: orgs.get(orgId)?.name ?? '', visitor: orgId === SERVICE_ORG_ID });
   // Ждущие и очередь AI своей линии (решение 5): администратор видит все линии.
   const role = ctx.actor.staffRole;
@@ -39,4 +41,10 @@ export async function chatsBoard(ctx: StaffContext): Promise<ChatsBoard> {
     me: { status: own?.status ?? 'offline', maxLiveChats: own?.maxLiveChats ?? MAX_LIVE_CHATS_DEFAULT, liveChats: own?.liveChats ?? 0, canGoLive: canGoLive(ctx.actor.staffRole) },
     online: availability.filter((a) => a.status === 'online' && (a.seenOn?.getTime() ?? 0) >= border).length,
   };
+}
+
+/** Отметка раздела "Чаты" для опроса страницы (HDT2, М20): лёгкий запрос вместо перерисовки страницы каждые 10 с. */
+export async function chatsBoardStamp(ctx: StaffContext): Promise<string> {
+  requireStaff(ctx);
+  return withActor(ctx.actor, chatsStampTx);
 }

@@ -172,7 +172,7 @@ export async function orgNps(ctx: StaffContext, orgId: string, now: Date = new D
 
 export const NPS_REPORT = 'nps';
 /** Колонки выгрузки: ключи agent.metrics.csv.columns (подписи на языке сотрудника подставляет обработчик адреса). */
-export const NPS_EXPORT_COLUMNS = ['answered', 'org', 'category', 'user', 'score', 'group', 'comment', 'reviewNote', 'reviewedBy', 'reviewed'] as const;
+const NPS_EXPORT_COLUMNS = ['answered', 'org', 'category', 'user', 'score', 'group', 'comment', 'reviewNote', 'reviewedBy', 'reviewed'] as const;
 
 export type NpsExport = { report: typeof NPS_REPORT; period: Period; columns: readonly string[]; rows: CsvValue[][]; truncated: boolean };
 

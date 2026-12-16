@@ -41,6 +41,7 @@ import { listFooter } from '@/ui/components/list-footer';
 import { listRange } from '@/ui/hotkeys/rows';
 import { QueueNavSkeleton, QueuePreviewSkeleton, QueueRowsSkeleton } from '@/ui/agent/WorkspaceSkeletons';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Card } from '@/ui/components/card';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { buttonVariants } from '@/ui/components/button';
@@ -69,6 +70,8 @@ import { formatTicketRef } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { priorityText } from '@/ui/ticket-status';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 export const generateMetadata = localizedTitle('agent.queues.title');
 
@@ -325,12 +328,17 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
           <>
             {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
             <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
-            {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
-            {params.done === 'filter_renamed' && <Alert tone="success">{t('queues.done.filterRenamed')}</Alert>}
-            {params.done === 'filter_deleted' && <Alert tone="success">{t('queues.done.filterDeleted')}</Alert>}
-            {params.error === 'filter_missing' && <Alert tone="danger">{t('queues.errors.filterMissing')}</Alert>}
-            {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
-            {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
+            {/* Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода. */}
+            {(params.done || params.error) && (
+              <FocusNotice className="flex flex-col gap-2 empty:hidden">
+                {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
+                {params.done === 'filter_renamed' && <Alert tone="success">{t('queues.done.filterRenamed')}</Alert>}
+                {params.done === 'filter_deleted' && <Alert tone="success">{t('queues.done.filterDeleted')}</Alert>}
+                {params.error === 'filter_missing' && <Alert tone="danger">{t('queues.errors.filterMissing')}</Alert>}
+                {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
+                {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
+              </FocusNotice>
+            )}
             {orgFound && (
               <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-org-results="">
                 {orgFound.items.length === 0 ? (
@@ -370,7 +378,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
           {/* Столбцы и выгрузка очереди в CSV (MR12, решение 0509; правило интерфейса 5 ТЗ). */}
           <div className="flex flex-wrap items-start gap-3">
             <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
-              <summary className="cursor-pointer text-sm font-medium">{t('queues.columnsTitle')}</summary>
+              <DisclosureSummary className="text-sm font-medium">{t('queues.columnsTitle')}</DisclosureSummary>
               <form action={saveQueueViewAction} className="mt-3 flex flex-col gap-2">
                 <input type="hidden" name="queue" value={queue} />
                 <input type="hidden" name="sort" value={sort} />
@@ -384,7 +392,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 <p className="text-sm text-muted-foreground">{t('queues.columnsHint')}</p>
                 {QUEUE_HIDEABLE_COLUMNS.map((column) => (
                   <label key={column} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="show" value={column} defaultChecked={!view.hidden.includes(column)} className="size-4 accent-primary" />
+                    <Checkbox name="show" value={column} defaultChecked={!view.hidden.includes(column)} />
                     {t(`queues.columns.${column}`)}
                   </label>
                 ))}
@@ -398,7 +406,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             )}
           </div>
           <details className="rounded-control border border-border bg-card p-3">
-            <summary className="cursor-pointer text-sm font-medium">{t('queues.saveTitle')}</summary>
+            <DisclosureSummary className="text-sm font-medium">{t('queues.saveTitle')}</DisclosureSummary>
             <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
               <input type="hidden" name="queue" value={queue} />
               <input type="hidden" name="sort" value={sort} />
@@ -416,7 +424,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 <Input id="filter-name" name="name" required maxLength={80} />
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="isShared" className="size-4 accent-primary" />
+                <Checkbox name="isShared" />
                 {t('queues.shareFilter')}
               </label>
               <SubmitButton variant="secondary">
@@ -596,12 +604,10 @@ async function QueueList({
     switch (column) {
       case 'select':
         return (
-          <input
-            type="checkbox"
+          <Checkbox
             name="numbers"
             value={row.number}
             form={BULK_FORM_ID}
-            className="size-5 accent-primary"
             aria-label={t('queues.bulk.select', { number: formatTicketRef(row.number) })}
           />
         );

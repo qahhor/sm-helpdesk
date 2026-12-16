@@ -6,6 +6,7 @@ import { siteVisitors } from '@/modules/hdh/api/visitor-staff';
 import { canWriteTickets, listUnidentified } from '@/modules/hdt/api';
 import { requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -59,8 +60,13 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
       />
       <div className="flex flex-col gap-3">
         <p className="max-w-3xl text-secondary-foreground">{t('queues.unidentified.intro')}</p>
-        {done && <Alert tone={done === 'boundNoInvite' ? 'info' : 'success'}>{t(`queues.unidentified.done.${done}`)}</Alert>}
-        {error && <Alert tone="danger">{t(`queues.unidentified.errors.${error}`)}</Alert>}
+        {/* Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода. */}
+        {(done || error) && (
+          <FocusNotice className="flex flex-col gap-2">
+            {done && <Alert tone={done === 'boundNoInvite' ? 'info' : 'success'}>{t(`queues.unidentified.done.${done}`)}</Alert>}
+            {error && <Alert tone="danger">{t(`queues.unidentified.errors.${error}`)}</Alert>}
+          </FocusNotice>
+        )}
         {count === 0 ? (
           <Card>
             <EmptyState title={t('queues.unidentified.emptyTitle')} text={t('queues.unidentified.emptyText')} />

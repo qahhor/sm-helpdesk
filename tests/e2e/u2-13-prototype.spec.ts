@@ -43,8 +43,14 @@ test.describe('обращение клиента', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await seriousAxe(page)).toEqual([]);
 
-    // "Сделать личным" из колонки работает как раньше.
+    // "Сделать личным" из колонки: сначала вопрос с последствием (HDT2, И14), затем итог с фокусом без отметки в адресе (И18).
     await facts.getByRole('button', { name: 'Сделать личным' }).click();
+    const ask = page.getByRole('dialog', { name: 'Сделать обращение личным?' });
+    await expect(ask).toContainText('Коллеги из организации перестанут его видеть');
+    await ask.getByRole('button', { name: 'Сделать личным' }).click();
+    await expect(page.locator('[data-focus-notice]')).toContainText('Обращение видно только вам.');
+    await expect(page.locator('[data-focus-notice]')).toBeFocused();
+    await expect(page).not.toHaveURL(/done=/);
     await expect(facts.getByRole('button', { name: 'Показать коллегам' })).toBeVisible();
     await expect(facts).toContainText('Только я');
   });

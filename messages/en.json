@@ -422,7 +422,6 @@
         "all": "All",
         "search": "Number or text",
         "find": "Search",
-        "more": "Show more",
         "nothing": "Nothing found. Change the search conditions.",
         "tooShort": "Enter at least 3 characters. A request number can be entered in full.",
         "limited": "Too many searches in a row. Wait a minute and try again. Search by request number is not limited.",
@@ -487,7 +486,7 @@
         "send": "Send",
         "confirm": "Resolved, thanks",
         "reopen": "Not resolved",
-        "reopenHint": "If the problem is back, reopen the request.",
+        "reopenHint": "If the problem is back, press \"Not resolved\".",
         "reopenClosed": "Reopen",
         "createNew": "Create a new one on this topic",
         "toOrg": "Show to colleagues",
@@ -517,18 +516,20 @@
           "done": "Your rating: {score} of 5"
         },
         "done": {
-          "replied": "Reply sent",
-          "confirmed": "Thank you, the request is closed",
-          "reopened": "The request is in progress again",
-          "rated": "Thank you for the rating",
-          "visibility": "Visibility changed",
-          "watched": "You are following the request",
-          "unwatched": "You no longer follow the request",
+          "replied": "Reply sent.",
+          "confirmed": "Thank you, the request is closed.",
+          "reopened": "The request is in progress again.",
+          "rated": "Thank you for the rating.",
+          "visibility": "Visibility changed.",
+          "watched": "You are following the request.",
+          "unwatched": "You no longer follow the request.",
           "ai_helped": "Glad it helped. The request is resolved.",
           "ai_not_helped": "I passed your request to staff.",
           "ai_need_staff": "I passed your request to staff.",
           "ai_picked": "Here is the chosen solution.",
-          "already_reported": "You have already reported this problem. We will post here as soon as it is fixed."
+          "already_reported": "You have already reported this problem. We will post here as soon as it is fixed.",
+          "visibility_private": "Only you can see the request.",
+          "visibility_org": "Colleagues from your organization can see the request."
         },
         "otherOrg": {
           "text": "Request {number} belongs to {org}. Switch to it to open the request.",
@@ -584,6 +585,21 @@
           "impact": "Impact",
           "visibility": "Who can see",
           "due": "Reply by"
+        },
+        "reopenHintClosed": "If the problem is back, press \"Reopen\".",
+        "privateConfirm": {
+          "title": "Make the request private?",
+          "text": "Only you will see the request. Colleagues from your organization will stop seeing it and getting notifications about it.",
+          "cancel": "Cancel",
+          "close": "Close window"
+        },
+        "reopenDialog": {
+          "title": "Not resolved?",
+          "text": "The request goes back to work. Tell us what is wrong: staff will see it in the conversation.",
+          "reason": "What is wrong (optional)",
+          "submit": "Back to work",
+          "cancel": "Cancel",
+          "close": "Close window"
         }
       },
       "files": {
@@ -1433,7 +1449,10 @@
         "done": {
           "added": "Domain added.",
           "removed": "Domain removed."
-        }
+        },
+        "removeOf": "Remove domain {domain}",
+        "removeQuestion": "Remove domain {domain}? Emails from it will no longer go to this organization.",
+        "cancel": "Cancel"
       },
       "aiConsent": "Consent of {date}, basis: {ref}",
       "aiConsentNone": "No consent recorded.",
@@ -1574,7 +1593,9 @@
           "linked": "Organization linked to the installation.",
           "refreshed": "Snapshot refreshed.",
           "unlinked": "Link removed."
-        }
+        },
+        "unlinkQuestion": "Unlink installation {name}? The licence snapshot will stop updating.",
+        "cancel": "Cancel"
       },
       "smartupTasks": {
         "title": "Smartup tasks",
@@ -4566,6 +4587,7 @@
         "intro": "Client replies to resolved tickets recognized as thanks: the ticket stayed resolved. Check that no new question hides behind the \"thank you\".",
         "emptyTitle": "No such replies",
         "emptyText": "Client thanks that did not reopen a ticket will appear here.",
+        "first": "Back to newest",
         "hint": "Client thanks after resolution: the ticket stayed resolved"
       },
       "preview": {
@@ -9212,7 +9234,9 @@
         "online": "Online",
         "away": "Away",
         "offline": "Offline",
-        "apply": "Save"
+        "apply": "Save",
+        "saving": "Saving",
+        "saved": "Saved"
       },
       "online": "Online: {count, plural, one {# agent} other {# agents}}",
       "empty": {
@@ -9566,6 +9590,7 @@
         "link_invalid": "This link does not work. You can rate the request on its page in the portal.",
         "already_rated": "This request already has a rating. Thank you.",
         "not_closed": "The request is not closed yet. You can rate it after it is closed.",
+        "not_rateable": "This request cannot be rated: it was closed without a solution or merged into another one.",
         "reason_required": "Choose what went wrong.",
         "rate_limited": "Too many attempts. Try again in an hour."
       },

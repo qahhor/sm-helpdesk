@@ -17,7 +17,7 @@ test.beforeEach(({}, testInfo) => {
 });
 test.use({ storageState: storageStateOf('l1') });
 
-test('передача на вторую линию: кнопка неактивна без трёх полей, памятка с флажками, возврат с пояснением; клиент линий не видит', async ({ page, browser }) => {
+test('передача на вторую линию: пустое поле объясняет браузер у поля, памятка с флажками, возврат с пояснением; клиент линий не видит', async ({ page, browser }) => {
   // Общая памятка для ошибок, как её вела вторая линия (care) на этапе 1. С вехи K4 памятки только читаются и
   // переносятся в регламенты (KB-54, решение 0237): памятка кладётся в базу, а экран показывает её без формы правки.
   const [careUser] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('care').email]);
@@ -37,13 +37,16 @@ test('передача на вторую линию: кнопка неактив
   await page.getByRole('button', { name: 'Передать на вторую линию' }).click();
   const dialog = page.getByRole('dialog', { name: 'Передать на вторую линию' });
   const submit = dialog.getByRole('button', { name: 'Передать на вторую', exact: true });
-  await expect(submit).toBeDisabled();
-  await dialog.getByLabel('Причина').selectOption({ label: 'Похоже на ошибку в продукте' });
-  await expect(submit).toBeDisabled();
-  await dialog.getByLabel('Что уже проверено').fill('Период месяц, у другого пользователя отчёт строится');
-  await expect(submit).toBeDisabled();
-  await dialog.getByLabel('Что требуется от второй линии').fill('Проверить права на склады');
+  // Кнопка доступна всегда (HDT2, И24): незаполненное обязательное поле браузер отмечает и ставит в него фокус.
   await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Причина')).toBeFocused();
+  await dialog.getByLabel('Причина').selectOption({ label: 'Похоже на ошибку в продукте' });
+  await dialog.getByLabel('Что уже проверено').fill('Период месяц, у другого пользователя отчёт строится');
+  await submit.click();
+  await expect(dialog.getByLabel('Что требуется от второй линии')).toBeFocused();
+  await dialog.getByLabel('Что требуется от второй линии').fill('Проверить права на склады');
   await expect(dialog).toContainText('Срок перед клиентом не меняется');
   await dialog.getByLabel('Уточнён период отчёта').check();
   await ticketAction(page, number, () => submit.click());
@@ -60,7 +63,8 @@ test('передача на вторую линию: кнопка неактив
   // Возврат на первую линию в меню "Ещё" шапки (решение 0300).
   await (await headerMenu(carePage, 'more')).getByRole('button', { name: 'Вернуть на первую линию' }).click();
   const back = carePage.getByRole('dialog', { name: 'Вернуть на первую линию' });
-  await expect(back.getByRole('button', { name: 'Вернуть', exact: true })).toBeDisabled();
+  await back.getByRole('button', { name: 'Вернуть', exact: true }).click();
+  await expect(back.getByLabel('Пояснение для первой линии')).toBeFocused();
   await back.getByLabel('Пояснение для первой линии').fill('Права в порядке, уточните склад у клиента');
   await ticketAction(carePage, number, () => back.getByRole('button', { name: 'Вернуть', exact: true }).click());
   await expect(carePage.getByRole('main').getByRole('status').filter({ hasText: 'Обращение возвращено на первую линию' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
@@ -132,6 +136,12 @@ test('объединение дублей: дубль закрыт со ссыл
   await openSettledTicket(page, dup);
   await (await headerMenu(page, 'more')).getByRole('button', { name: 'Объединить с основным' }).click();
   const dialog = page.getByRole('dialog', { name: 'Объединить дубли' });
+  // Отказ внутри окна (HDT2, И13): окно остаётся открытым, текст отказа в нём и с фокусом, номер можно исправить.
+  await dialog.getByLabel('Номер основного обращения').fill('SUP-999999');
+  await dialog.getByRole('button', { name: 'Объединить', exact: true }).click();
+  const refusal = dialog.locator('[data-dialog-refusal]');
+  await expect(refusal.getByRole('alert')).toBeVisible({ timeout: NOTICE_TIMEOUT });
+  await expect(refusal).toBeFocused();
   await dialog.getByLabel('Номер основного обращения').fill(`SUP-${mainNumber}`);
   await ticketAction(page, dup, () => dialog.getByRole('button', { name: 'Объединить', exact: true }).click());
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение закрыто как дубль' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
@@ -156,6 +166,14 @@ test('обращение за клиента: организация, участ
   await main(page).getByRole('button', { name: 'Найти' }).click();
   await main(page).getByRole('link', { name: 'ACME Trade' }).click();
   const author = main(page).getByLabel('От чьего имени');
+  // Черновик на устройстве (HDT2, И16): текст остаётся после "Изменить организацию" и возврата.
+  await main(page).getByLabel('Что случилось').fill('Начато до смены организации');
+  await main(page).getByRole('link', { name: 'Другая организация' }).click();
+  await main(page).getByLabel('Организация или участник').fill('ACME Trade');
+  await main(page).getByRole('button', { name: 'Найти' }).click();
+  await main(page).getByRole('link', { name: 'ACME Trade' }).click();
+  await expect(main(page).getByLabel('Что случилось')).toHaveValue('Начато до смены организации');
+  const formUrl = page.url();
   await author.selectOption((await author.locator('option', { hasText: 'Алишер' }).first().getAttribute('value')) ?? '');
   await main(page).getByLabel('Откуда пришло').selectOption('phone');
   // Приоритет и другие поля под "Подробнее" (план UX8, решение 7).
@@ -173,6 +191,9 @@ test('обращение за клиента: организация, участ
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение создано' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Сведения об обращении' })).toContainText('создано сотрудником');
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
+  // Обращение создано: черновик снят, новая форма пустая.
+  await page.goto(formUrl);
+  await expect(main(page).getByLabel('Что случилось')).toHaveValue('');
 
   const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
   const client = await clientContext.newPage();

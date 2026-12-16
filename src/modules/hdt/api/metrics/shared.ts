@@ -1,26 +1,26 @@
-import "server-only";
-import * as z from "zod";
-import { withActor } from "@/db/with-actor";
+import 'server-only';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
 import {
   type Priority,
   readSlaConfig,
   type SlaConfig,
-} from "@/modules/hdr/api";
-import type { StaffContext } from "@/modules/hdu/api";
-import type { Counters } from "../../core/metrics";
-import { calendarFor } from "../../core/sla";
-import { HdtError } from "../../error";
-import { parseInput } from "../../input";
-import { METRICS_BREAKDOWN_ROLES, REPORT_REVIEW_ROLES } from "../../pref";
+} from '@/modules/hdr/api';
+import type { StaffContext } from '@/modules/hdu/api';
+import type { Counters } from '../../core/metrics';
+import { calendarFor } from '../../core/sla';
+import { HdtError } from '../../error';
+import { parseInput } from '../../input';
+import { METRICS_BREAKDOWN_ROLES, REPORT_REVIEW_ROLES } from '../../pref';
 import {
   average,
   median,
   parsePeriod,
   percent,
   type Period,
-} from "../../metrics-util";
-import { workingMinutesBetween } from "../../sla";
-import { noProtoKeys } from "@/lib/no-proto";
+} from '../../metrics-util';
+import { workingMinutesBetween } from '../../sla';
+import { noProtoKeys } from '@/lib/no-proto';
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -35,26 +35,23 @@ export const BREAKDOWN_MAX_PAGES = 40;
 export const LOW_RATINGS_LIMIT = 200;
 export const CSAT_REVIEW_MAX = 2000;
 export const METRICS_REPORTS = [
-  "orgs",
-  "modules",
-  "low_ratings",
-  "requests",
-  "pilot",
+  'orgs',
+  'modules',
+  'low_ratings',
+  'requests',
+  'pilot',
 ] as const;
 export type MetricsReport = (typeof METRICS_REPORTS)[number];
 
 const BREAKDOWN_ROLES: readonly string[] = METRICS_BREAKDOWN_ROLES;
 const REVIEW_ROLES: readonly string[] = REPORT_REVIEW_ROLES;
 
-export function requireStaff(ctx: StaffContext): void {
-  const actor = ctx?.actor as { type?: string } | undefined;
-  if (actor?.type !== "staff") throw new HdtError("forbidden");
-}
+export { requireStaff } from '../../guard';
 
 /** Срез по организациям и выгрузка (решение 14): Customer Care, продукт, администратор и руководители линий. */
 export function canSeeBreakdown(ctx: StaffContext): boolean {
   return (
-    ctx?.actor?.type === "staff" &&
+    ctx?.actor?.type === 'staff' &&
     (BREAKDOWN_ROLES.includes(ctx.actor.staffRole) || ctx.isLead === true)
   );
 }
@@ -62,7 +59,7 @@ export function canSeeBreakdown(ctx: StaffContext): boolean {
 /** Заметку о разборе низкой оценки пишут Customer Care и администратор (решение 14). */
 export function canReviewCsat(ctx: StaffContext): boolean {
   return (
-    ctx?.actor?.type === "staff" && REVIEW_ROLES.includes(ctx.actor.staffRole)
+    ctx?.actor?.type === 'staff' && REVIEW_ROLES.includes(ctx.actor.staffRole)
   );
 }
 
@@ -80,21 +77,21 @@ export const periodInput = z.object({
 export const metricsLineOf = (
   ctx: StaffContext,
   input: unknown,
-): "support" | "sales" => {
+): 'support' | 'sales' => {
   const value =
-    typeof input === "object" && input !== null
+    typeof input === 'object' && input !== null
       ? (input as { line?: unknown }).line
       : undefined;
-  if (value === "sales" || value === "support") return value;
-  return ctx.actor.staffRole === "sales" ? "sales" : "support";
+  if (value === 'sales' || value === 'support') return value;
+  return ctx.actor.staffRole === 'sales' ? 'sales' : 'support';
 };
 /** Фильтр "без известных проблем" (FR-KP-13): галочка формы или true. */
 export const withoutProblemsOf = (input: unknown): boolean => {
   const value =
-    typeof input === "object" && input !== null
+    typeof input === 'object' && input !== null
       ? (input as { noProblems?: unknown }).noProblems
       : undefined;
-  return value === true || value === "on" || value === "1" || value === "true";
+  return value === true || value === 'on' || value === '1' || value === 'true';
 };
 
 export type Share = { total: number; ok: number; percent: number | null };
@@ -126,7 +123,7 @@ export async function resolvePeriod(
   const data = parseInput(periodInput, input ?? {});
   const config = await withActor(ctx.actor, readSlaConfig);
   const period = parsePeriod(data, now, config.calendar.timeZone);
-  if (!period) throw new HdtError("invalid_input");
+  if (!period) throw new HdtError('invalid_input');
   return { period, config };
 }
 

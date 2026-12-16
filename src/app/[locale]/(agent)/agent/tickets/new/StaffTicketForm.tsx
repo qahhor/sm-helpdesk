@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
+import { browserDrafts, clearDraft, type Draft, draftKey, loadDraft, saveDraft } from '@/ui/drafts';
 import { submitKept } from '@/ui/submit-kept';
 import { createForClientAction } from './actions';
 import { type AuthorOption, authorLabel, filterAuthors } from './author-filter';
@@ -19,6 +20,8 @@ import { type AuthorOption, authorLabel, filterAuthors } from './author-filter';
 // звонка оформляется без прокрутки; канал, тип, влияние, приоритет, модуль, видимость и язык под "Подробнее" со
 // значениями по умолчанию. Канал без звонка значения по умолчанию не имеет и обязателен, поэтому тогда он стоит сверху.
 // Автор выбирается явно: первый участник не подставляется, подсказка звонка выбирает своего.
+// Тема и описание хранятся черновиком на устройстве (HDT2, И16): текст не теряется при уходе со страницы и при
+// "Изменить организацию". Ключ без организации: начатый со звонка текст переходит к выбранной заново организации.
 
 type Option = { value: string; label: string };
 
@@ -54,6 +57,8 @@ export type StaffTicketLabels = {
 
 type Props = {
   orgId: string;
+  /** Сотрудник: ключ черновика на устройстве. */
+  userId: string;
   members: AuthorOption[];
   intakeChannels: Option[];
   types: Option[];
@@ -91,9 +96,29 @@ export function StaffTicketForm(props: Props) {
   const [query, setQuery] = useState('');
   const [authorMissing, setAuthorMissing] = useState(false);
   const shown = useMemo(() => filterAuthors(props.members, query, author), [props.members, query, author]);
+  const key = draftKey(props.userId, 'staff-new-ticket');
+  // Отправленный черновик: при ошибке возвращается на устройство, при успехе страница уходит к обращению.
+  const sent = useRef<Draft | null>(null);
+  const fields = (): Draft => {
+    const form = formRef.current;
+    const value = (name: string) => (form?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? '';
+    return { title: value('title'), description: value('description') };
+  };
+  // Черновик подставляется после гидратации и только в пустые поля: текст, введённый до неё, не затирается.
+  useEffect(() => {
+    const draft = loadDraft(browserDrafts(), key);
+    const form = formRef.current;
+    if (!draft || !form) return;
+    for (const name of ['title', 'description'] as const) {
+      const field = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (field && field.value === '' && draft[name]) field.value = draft[name];
+    }
+  }, [key]);
   useEffect(() => {
     if (error) revealError(errorRef.current);
-  }, [error]);
+    if (error && sent.current) saveDraft(browserDrafts(), key, sent.current);
+    sent.current = null;
+  }, [error, key]);
   // Незаполненное поле под свёрнутым "Подробнее" браузер показать не может: раздел раскрывается сам. invalid не
   // всплывает, поэтому слушатель стоит на фазе перехвата.
   useEffect(() => {
@@ -157,9 +182,17 @@ export function StaffTicketForm(props: Props) {
     <form
       ref={formRef}
       action={action}
+      onInput={(event) => {
+        const name = (event.target as HTMLInputElement).name;
+        if (name === 'title' || name === 'description') saveDraft(browserDrafts(), key, fields());
+      }}
       onSubmit={(event) => {
         if (pending || uploading) event.preventDefault();
-        else submitKept(event, action);
+        else {
+          sent.current = fields();
+          clearDraft(browserDrafts(), key);
+          submitKept(event, action);
+        }
       }}
       className="flex flex-col gap-3"
     >

@@ -77,6 +77,8 @@ export type StaffMember = {
   role: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' | 'sales';
   /** "Не назначать мне до" (HDW1, Ж): последний день отсутствия, если он ещё не прошёл; иначе null. */
   awayUntil: string | null;
+  /** Руководитель линии (FR-SLA-06): получает нарушения сроков и закрытие задач разработки без исполнителя. */
+  isLead: boolean;
 };
 
 /**
@@ -92,6 +94,7 @@ export async function staffDirectoryTx(opts: { writersOnly: boolean }): Promise<
         userId: staff.userId,
         name: authUser.name,
         role: staff.role,
+        isLead: staff.isLead,
         // Отметка действует по свой последний день включительно, день по поясу портала.
         awayUntil: sql<string | null>`case when ${staffAway.awayUntil} >= (now() at time zone ${TIME_ZONE})::date then ${staffAway.awayUntil}::text end`,
       })

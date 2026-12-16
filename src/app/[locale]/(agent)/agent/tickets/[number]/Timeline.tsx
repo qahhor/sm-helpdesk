@@ -16,6 +16,7 @@ import { priorityText } from '@/ui/ticket-status';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { RefreshWhilePending } from '@/ui/components/RefreshWhilePending';
 import type { TranscriptState } from '@/modules/hdh/api/recordings';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 /** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
 const DELIVERY_TONE: Record<string, 'gray' | 'blue' | 'green' | 'teal' | 'danger'> = { queued: 'gray', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger' };
@@ -242,7 +243,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
             {/* Ответ ушёл клиенту машинным переводом (CMP1-1, часть В): текст сотрудника до перевода, клиенту не виден. */}
             {originals?.has(entry.id) && (
               <details className="text-sm" data-original={entry.id}>
-                <summary className="cursor-pointer text-link">{t('ticket.replyTranslation.original')}</summary>
+                <DisclosureSummary className="text-link">{t('ticket.replyTranslation.original')}</DisclosureSummary>
                 <p className="mt-1 whitespace-pre-wrap break-words text-secondary-foreground">{originals.get(entry.id)!.body}</p>
               </details>
             )}

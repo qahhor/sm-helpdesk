@@ -2,9 +2,9 @@ import 'server-only';
 import { and, desc, gte, inArray, isNull } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { HdtError } from '../error';
 import { SETTLED_STATUSES } from '../pref';
 import { tickets } from '../schema';
+import { requireSystem } from '../guard';
 
 // Модуль hdt, слой api: темы обращений для пробелов в знаниях (веха K4, задача 5; KB-26; решение 9 плана K4; решение
 // 0235). Для ночной задачи kb.gaps модуля hdk, только системе. Отдаётся заголовок обращения, язык, модуль и время:
@@ -13,13 +13,9 @@ import { tickets } from '../schema';
 export type TicketTopic = { ticketId: string; title: string; locale: string; moduleId: string | null; on: Date };
 
 /** Обращений за один вызов: при большем числе берутся последние. */
-export const GAP_TICKETS_MAX = 5000;
+const GAP_TICKETS_MAX = 5000;
 /** Итоги "решено" и "обходной путь": у остальных (дубль, не воспроизводится, так задумано, исправлено в версии) статьи не ждут. */
 const SOLVED = ['solved', 'workaround'];
-
-function requireSystem(system: SystemActor): void {
-  if (system?.type !== 'system') throw new HdtError('forbidden');
-}
 
 /**
  * Обращения, решённые с момента since без статьи: итог "решено" или "обходной путь", решение не привязано, отметки

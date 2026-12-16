@@ -1,22 +1,20 @@
 import { getTranslations } from 'next-intl/server';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { AVAILABILITY_STATUSES } from '@/modules/hdt/api/availability';
-import { chatsBoard, type LiveChatItem } from '@/modules/hdt/api/chats-board';
+import { chatsBoard, chatsBoardStamp, type LiveChatItem } from '@/modules/hdt/api/chats-board';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 import { wholeListFooter } from '@/ui/components/list-footer';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
-import { Select } from '@/ui/components/select';
 import { StatusCounters } from '@/ui/components/StatusCounters';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { firstParam } from '@/lib/search-params';
-import { setAvailabilityAction } from './actions';
+import { AvailabilityForm } from './AvailabilityForm';
 import { ChatsLive } from './ChatsLive';
 import { WaitTimer } from './WaitTimer';
-import { SubmitButton } from '@/ui/components/SubmitButton';
 
 export const generateMetadata = localizedTitle('agent.chats.title');
 
@@ -35,7 +33,11 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
   const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const t = await getTranslations('agent.chats');
   const a = await getTranslations('agent');
+  // Отметка до чтения доски: изменение во время показа страница увидит на следующем опросе (HDT2, М20).
+  const stamp = await chatsBoardStamp(staff);
   const board = await chatsBoard(staff);
+  // Время показа для таймеров ожидания до загрузки скриптов (HDT2, И26).
+  const renderedAt = new Date().getTime();
   const params = await searchParams;
   const view: View = VIEWS.find((value) => value === firstParam(params.view)) ?? 'all';
   const timerLabels = { soon: t('timer.soon'), breached: t('timer.breached') };
@@ -46,28 +48,23 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <ChatsLive />
+      <ChatsLive stamp={stamp} />
       <ListPage
         title={t('title')}
         breadcrumbs={[{ label: a('nav.groups.work') }, { label: t('title') }]}
         breadcrumbsLabel={a('breadcrumbs')}
         action={
           board.me.canGoLive ? (
-            <form action={setAvailabilityAction} className="flex items-center gap-2">
-              <label htmlFor="chat-status" className="text-sm text-secondary-foreground">
-                {t('status.label')}
-              </label>
-              <Select id="chat-status" name="status" defaultValue={board.me.status}>
-                {AVAILABILITY_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`status.${s}`)}
-                  </option>
-                ))}
-              </Select>
-              <SubmitButton variant="secondary" size="small">
-                {t('status.apply')}
-              </SubmitButton>
-            </form>
+            <AvailabilityForm
+              value={board.me.status}
+              labels={{
+                label: t('status.label'),
+                apply: t('status.apply'),
+                saving: t('status.saving'),
+                saved: t('status.saved'),
+                options: AVAILABILITY_STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) })),
+              }}
+            />
           ) : undefined
         }
         intro={
@@ -127,6 +124,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                         since={(chat.lastMessageOn ?? chat.createdOn).toISOString()}
                         due={chat.firstRespondedOn ? null : (chat.firstResponseDueOn?.toISOString() ?? null)}
                         start={chat.createdOn.toISOString()}
+                        serverNow={renderedAt}
                         labels={timerLabels}
                       />
                     )}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
 import { handleMcpRequest } from '@/modules/hda/api/agent';
-import { getAgentTicket } from '@/modules/hdt/api/agent';
+import { getAgentTicket } from '@/modules/hdt/api/agent-ticket-view';
 import { createMcpClient } from '../helpers/mcp-client';
 import { seedAgentToken } from './helpers/agent';
 import { staffCtx } from './helpers/auth';

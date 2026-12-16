@@ -19,6 +19,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { getClientDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { CopyButton } from '@/ui/components/copy-button';
@@ -268,6 +269,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       confirm: t('page.confirm'),
       reopen: t('page.reopen'),
       reopenHint: t('page.reopenHint'),
+      reopenHintClosed: t('page.reopenHintClosed'),
       reopenClosed: t('page.reopenClosed'),
       createNew: t('page.createNew'),
       toOrg: t('page.toOrg'),
@@ -293,6 +295,20 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         close: t('page.closeRequest.close'),
       },
       closeRequested: t('page.closeRequest.pending'),
+      privateConfirm: {
+        title: t('page.privateConfirm.title'),
+        text: t('page.privateConfirm.text'),
+        cancel: t('page.privateConfirm.cancel'),
+        close: t('page.privateConfirm.close'),
+      },
+      reopenDialog: {
+        title: t('page.reopenDialog.title'),
+        text: t('page.reopenDialog.text'),
+        reason: t('page.reopenDialog.reason'),
+        submit: t('page.reopenDialog.submit'),
+        cancel: t('page.reopenDialog.cancel'),
+        close: t('page.reopenDialog.close'),
+      },
     },
   };
   return (
@@ -360,8 +376,13 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           </div>
         </div>
       )}
-      {done && t.has(`page.done.${done}`) && <Alert tone="success">{t(`page.done.${done}`)}</Alert>}
-      {error && <Alert tone="danger">{t.has(`errors.${error}`) ? t(`errors.${error}`) : t('errors.invalid_input')}</Alert>}
+      {/* Итог получает фокус, отметка уходит из адреса (HDT2, И18): перечитывание не повторяет итог. */}
+      {((done && t.has(`page.done.${done}`)) || error) && (
+        <FocusNotice className="flex flex-col gap-2" dropParams={['done', 'error']}>
+          {done && t.has(`page.done.${done}`) && <Alert tone="success">{t(`page.done.${done}`)}</Alert>}
+          {error && <Alert tone="danger">{t.has(`errors.${error}`) ? t(`errors.${error}`) : t('errors.invalid_input')}</Alert>}
+        </FocusNotice>
+      )}
 
       <KnownProblemBlock client={client} number={ticket.number} />
 

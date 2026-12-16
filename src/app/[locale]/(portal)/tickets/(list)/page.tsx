@@ -14,6 +14,7 @@ import { FiltersToggle } from '../FiltersToggle';
 import { TicketList } from '../TicketList';
 import { Select } from '@/ui/components/select';
 import { PageTitle } from '@/ui/components/typography';
+import { Pagination } from '@/ui/components/Pagination';
 
 export const generateMetadata = localizedTitle('client.nav.tickets');
 
@@ -33,6 +34,7 @@ function scopeQuery(search: Search, scope: 'mine' | 'org'): string {
 export default async function ClientTicketsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const client = await requireClientActor();
   const t = await getTranslations('client');
+  const c = await getTranslations('common');
   const d = await getClientDates();
   const search = await searchParams;
   const filters = { scope: search.scope === 'mine' ? 'mine' : 'org', status: search.status, type: search.type, q: search.q, cursor: search.cursor };
@@ -44,7 +46,12 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
     if (!isHdtError(error)) throw error;
   }
   const filtered = Boolean(search.status || search.type || search.q || search.scope === 'mine');
-  const next = page.nextCursor ? `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), cursor: page.nextCursor })}` : null;
+  // Листание общим Pagination по курсору (HDT2, И21; решение 0298): "Далее" и "В начало" с теми же условиями.
+  const kept = Object.fromEntries(Object.entries({ ...filters, cursor: undefined }).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  const listHref = (cursor?: string) => {
+    const query = new URLSearchParams(cursor ? { ...kept, cursor } : kept).toString();
+    return query ? `/tickets?${query}` : '/tickets';
+  };
 
   return (
     // Список на всю сетку кабинета (решение 0302): строкам и фильтрам нужна ширина, а не ширина чтения.
@@ -160,11 +167,12 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
           />
         )}
       </Card>
-      {next && (
-        <Button asChild variant="secondary" className="self-center">
-          <Link href={`/tickets${next}`}>{t('tickets.list.more')}</Link>
-        </Button>
-      )}
+      <Pagination
+        label={c('pagination.label')}
+        labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+        firstHref={search.cursor ? listHref() : undefined}
+        nextHref={page.nextCursor ? listHref(page.nextCursor) : undefined}
+      />
     </div>
   );
 }

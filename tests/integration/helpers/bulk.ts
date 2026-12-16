@@ -1,3 +1,5 @@
+import type { Pool } from 'pg';
+import { getAuthPool } from '@/db/auth-client';
 import { getAppPool } from '@/db/client';
 import type { Actor } from '@/db/with-actor';
 import { asActor, pools } from './db';
@@ -80,13 +82,21 @@ export type Captured = { text: string; values: unknown[] };
 
 /**
  * Записывает запросы, которые функция портала отправила в базу через пул приложения. Служебные команды транзакции
- * и установка актора не записываются.
+ * и установка актора не записываются. opts.identity: ещё и пул таблиц идентичности (withIdentity, роль hub_auth).
  */
-export async function captureQueries<T>(fn: () => Promise<T>): Promise<{ result: T; queries: Captured[] }> {
-  const pool = getAppPool();
+export async function captureQueries<T>(fn: () => Promise<T>, opts: { identity?: boolean } = {}): Promise<{ result: T; queries: Captured[] }> {
   const queries: Captured[] = [];
+  const restore = [getAppPool(), ...(opts.identity ? [getAuthPool()] : [])].map((pool) => wrapPool(pool, queries));
+  try {
+    return { result: await fn(), queries };
+  } finally {
+    for (const undo of restore) undo();
+  }
+}
+
+/** Пул отдаёт клиента с обёрткой над query: текст и параметры уходят в список. Возвращает отмену обёртки. */
+function wrapPool(pool: Pool, queries: Captured[]): () => void {
   const original = pool.connect.bind(pool);
-  // Пул отдаёт клиента с обёрткой над query: текст и параметры уходят в список.
   (pool as unknown as { connect: unknown }).connect = async () => {
     const client = await original();
     const query = client.query.bind(client) as (...args: unknown[]) => unknown;
@@ -106,11 +116,33 @@ export async function captureQueries<T>(fn: () => Promise<T>): Promise<{ result:
     };
     return client;
   };
-  try {
-    return { result: await fn(), queries };
-  } finally {
+  return () => {
     (pool as unknown as { connect: unknown }).connect = original;
-  }
+  };
+}
+
+/**
+ * Выполненный план (HDT2, М19): узлы чтения таблицы с числом повторов и прочитанными страницами. План без выполнения
+ * показывает подзапрос один раз, даже если он идёт на каждую строку; полный просмотр индекса в нём не виден.
+ * Без параллельных исполнителей: иначе число повторов считало бы и их.
+ */
+export async function scansOf(actor: Actor, query: Captured, table: string): Promise<{ node: string; loops: number; buffers: number }[]> {
+  return asActor(pools.app, actor, async (client) => {
+    await client.query('set local max_parallel_workers_per_gather = 0');
+    const rows = (await client.query({ text: `explain (analyze, buffers, format json) ${query.text}`, values: query.values })).rows as { 'QUERY PLAN': unknown }[];
+    const found: { node: string; loops: number; buffers: number }[] = [];
+    // Страницы узла без страниц вложенных узлов: подзапрос на каждую строку числится внутри узла чтения таблицы.
+    const pages = (node: Record<string, unknown>) => Number(node['Shared Hit Blocks'] ?? 0) + Number(node['Shared Read Blocks'] ?? 0);
+    const walk = (node: Record<string, unknown>) => {
+      const children = (node.Plans as Record<string, unknown>[] | undefined) ?? [];
+      if (node['Relation Name'] === table)
+        found.push({ node: `${String(node['Node Type'])}${node['Index Name'] ? ` ${String(node['Index Name'])}` : ''}`, loops: Number(node['Actual Loops']), buffers: pages(node) - children.reduce((n, child) => n + pages(child), 0) });
+      for (const child of children) walk(child);
+    };
+    const plan = rows[0]?.['QUERY PLAN'];
+    for (const top of (Array.isArray(plan) ? plan : [plan]) as { Plan: Record<string, unknown> }[]) walk(top.Plan);
+    return found;
+  });
 }
 
 /** План запроса под ролью приложения с настройками актора: как его выполнит портал. */

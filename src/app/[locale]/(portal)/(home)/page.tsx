@@ -83,7 +83,7 @@ export default async function ClientHomePage() {
       <div className="flex min-w-0 flex-col gap-6 laptop:col-start-2 laptop:row-span-2 laptop:row-start-1">
         <Card>
           {items.length === 0 ? (
-            <EmptyState withTez title={t('home.myTickets')} text={t('tickets.empty')} />
+            <EmptyState withTez title={t('tickets.emptyTitle')} text={t('tickets.emptyText')} />
           ) : (
             <>
               <div className="flex items-center justify-between px-4 pt-4">

@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { DEVELOPMENT_ROLES } from '@/modules/hdt/api';
+import { isDevelopmentRole } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { DEV_TASK_QUERY_MAX, DEV_TASK_STATUSES, DEV_TASK_VERSION_MAX, type DevTaskStatus, listDevTasks } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
@@ -47,7 +47,7 @@ export default async function DevTasksPage({ searchParams }: { searchParams: Pro
   const done = firstParam(search.done);
   const error = firstParam(search.error);
   const { items, nextCursor } = await listDevTasks(staff, { state, ...(q ? { query: q } : {}), cursor });
-  const canManage = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
+  const canManage = isDevelopmentRole(staff.actor.staffRole);
   const filtered = state !== 'all' || q !== '';
   /** Адрес списка с отбором: отбор переживает листание. */
   const href = (next: { cursor?: string | null } = {}) => {

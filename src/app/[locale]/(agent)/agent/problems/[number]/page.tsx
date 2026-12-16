@@ -25,7 +25,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { DevTaskBlock } from '../../tickets/[number]/DevTaskBlock';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, readDevTaskForProblem } from '@/modules/hdw/api/dev-tasks';
-import { DEVELOPMENT_ROLES } from '@/modules/hdt/api';
+import { isDevelopmentRole } from '@/modules/hdt/api';
 import { addSignatureAction, problemDevTaskLinkAction, problemDevTaskStatusAction, problemDevTaskUnlinkAction, prepareBroadcastAction, problemShownAction, problemStatusAction, problemTranslationAction, removeSignatureAction, requestTranslationAction, saveProblemAction } from '../actions';
 import { PROBLEM_STATUS_TONE } from '../status-tone';
 import { AgentDraftBlock } from './AgentDraftBlock';
@@ -95,7 +95,7 @@ export default async function AgentProblemPage({ params, searchParams }: { param
   const tickets = tab === 'tickets' ? await problemTickets(staff, { number: card.number, ...(after ? { after } : {}) }) : { items: [], next: null };
   const c = await getTranslations('common');
   const servers = tab === 'outage' ? await serverOptions(staff.actor) : [];
-  const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
+  const canDevelop = isDevelopmentRole(staff.actor.staffRole);
   const authors = await namesOf(staff.actor, [...new Set(updates.map((u) => u.authorId))]);
   const categories = Object.entries(card.categories)
     .map(([key, count]) => `${key === 'none' ? s('info.categoryNone') : key} ${count}`)

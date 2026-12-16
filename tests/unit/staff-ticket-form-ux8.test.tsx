@@ -49,6 +49,7 @@ const render = (extra: { callId?: string; defaultAuthor?: string } = {}) =>
   renderToStaticMarkup(
     <StaffTicketForm
       orgId="o1"
+      userId="u1"
       members={members}
       intakeChannels={['telegram', 'phone'].map(option)}
       types={['bug', 'question'].map(option)}

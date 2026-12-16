@@ -61,7 +61,12 @@ test.describe('Customer Care', () => {
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 
     await card(page).getByRole('button', { name: 'Снять привязку' }).click();
+    // Подтверждение с названием установки (HDT2, И22): первое нажатие только спрашивает.
+    await expect(card(page).getByTestId('confirm-submit')).toContainText('Снять привязку к установке Установка e2e?');
+    await card(page).getByTestId('confirm-submit').getByRole('button', { name: 'Снять привязку' }).click();
     await expect(page.getByRole('main').getByRole('status')).toContainText('Привязка снята.');
+    // Итог получает фокус (HDT2, И18).
+    await expect(page.locator('[data-focus-notice]')).toBeFocused();
     await expect(card(page)).toContainText('Биллинг Smartup не подключён');
     // Прежние прогоны оставляют записи на той же организации: ищется запись именно этой установки.
     expect(await dbRows(`select diff from hdc_audit_log where action = 'org.billing_unlinked' and object_id = $1 and diff->>'instanceId' = $2`, [orgId, String(instanceId)])).toEqual([{ diff: { instanceId } }]);

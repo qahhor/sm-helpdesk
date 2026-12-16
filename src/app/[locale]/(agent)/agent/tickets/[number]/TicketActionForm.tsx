@@ -219,3 +219,63 @@ export function TicketActionForm({
     </form>
   );
 }
+
+/** Отказ внутри окна (HDT2, И13): объявляется сразу и получает фокус, окно остаётся открытым для исправления. */
+export function DialogRefusal({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, [text]);
+  return (
+    <div ref={ref} tabIndex={-1} data-dialog-refusal="" className="outline-none">
+      <Alert tone="danger">{text}</Alert>
+    </div>
+  );
+}
+
+/**
+ * Форма окна действия обращения (HDT2, И13): "Объединить", "Передать", "Вернуть". Отказ показывается в самом окне,
+ * а не за затемнённым фоном; успех закрывает окно (onDone), показывает итог над перепиской и перечитывает страницу,
+ * как TicketActionForm. До загрузки скриптов обычная форма действия сервера.
+ */
+export function DialogActionForm({
+  action,
+  onDone,
+  children,
+  className,
+  ...rest
+}: {
+  action: (form: FormData) => Promise<TicketActionNotice | null>;
+  onDone: () => void;
+  children: ReactNode;
+  className?: string;
+  'data-sales-move'?: string;
+}) {
+  const enhanced = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const { show, labels } = useContext(NoticeContext);
+  const router = useRouter();
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const send = async (form: FormData) => {
+    form.set('early', '1');
+    const notice = await action(form);
+    if (!notice) return;
+    if (notice.error) {
+      setRefusal(labels ? noticeText(notice, labels) : notice.error);
+      // Обращение изменили другие: страница перечитывается, повтор пойдёт по свежему состоянию.
+      if (notice.error === 'changed') startTransition(() => router.refresh());
+      return;
+    }
+    setRefusal(null);
+    const secure = window.location.protocol === 'https:' ? '; secure' : '';
+    document.cookie = `${TICKET_NOTICE_COOKIE}=${noticeCookieValue(notice)}; path=${window.location.pathname}; max-age=60; samesite=lax${secure}`;
+    show(notice);
+    onDone();
+    startTransition(() => router.refresh());
+  };
+  return (
+    <form action={enhanced ? send : (action as unknown as (form: FormData) => Promise<void>)} className={className} {...rest}>
+      {refusal && <DialogRefusal text={refusal} />}
+      {children}
+    </form>
+  );
+}

@@ -15,7 +15,7 @@ import { canSeeBreakdown } from './metrics';
 
 const DAY = 86_400_000;
 /** Организаций в расчёте списка. */
-export const CLIENT_HEALTH_ORG_CAP = 5000;
+const CLIENT_HEALTH_ORG_CAP = 5000;
 /** Строк в списке "нужно внимание". */
 export const CLIENT_ATTENTION_LIMIT = 200;
 

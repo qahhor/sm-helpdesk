@@ -422,7 +422,6 @@
         "all": "Hammasi",
         "search": "Raqam yoki matn",
         "find": "Qidiriş",
-        "more": "Yana kõrsatiş",
         "nothing": "Heç narsa topilmadi. Qidiruv şartlarini õzgartiring.",
         "tooShort": "Kamida 3 ta belgi kiriting. Murojaat raqamini tõliq kiritiş mumkin.",
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
@@ -487,7 +486,7 @@
         "send": "Yuboriş",
         "confirm": "Hal bõldi, rahmat",
         "reopen": "Hal bõlmadi",
-        "reopenHint": "Muammo qaytgan bõlsa, murojaatni qayta oçing.",
+        "reopenHint": "Muammo qaytgan bõlsa, \"Hal bõlmadi\" tugmasini bosing.",
         "reopenClosed": "Qayta oçiş",
         "createNew": "Şu mavzuda yangisini yaratiş",
         "toOrg": "Hamkasblarga kõrsatiş",
@@ -517,18 +516,20 @@
           "done": "Sizning bahoingiz: 5 dan {score}"
         },
         "done": {
-          "replied": "Javob yuborildi",
-          "confirmed": "Rahmat, murojaat yopildi",
-          "reopened": "Murojaat yana işlanmoqda",
-          "rated": "Baho uçun rahmat",
-          "visibility": "Kõriniş õzgartirildi",
-          "watched": "Siz murojaatni kuzatyapsiz",
-          "unwatched": "Siz endi murojaatni kuzatmaysiz",
+          "replied": "Javob yuborildi.",
+          "confirmed": "Rahmat, murojaat yopildi.",
+          "reopened": "Murojaat yana işlanmoqda.",
+          "rated": "Baho uçun rahmat.",
+          "visibility": "Kõriniş õzgartirildi.",
+          "watched": "Siz murojaatni kuzatyapsiz.",
+          "unwatched": "Siz endi murojaatni kuzatmaysiz.",
           "ai_helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
           "ai_not_helped": "Murojaatni xodimga õtkazdim.",
           "ai_need_staff": "Murojaatni xodimga õtkazdim.",
           "ai_picked": "Tanlangan yeçimni kõrsatdim.",
-          "already_reported": "Siz bu muammo haqida allaqaçon xabar bergansiz. Tuzatişimiz bilan şu yerda xabar beramiz."
+          "already_reported": "Siz bu muammo haqida allaqaçon xabar bergansiz. Tuzatişimiz bilan şu yerda xabar beramiz.",
+          "visibility_private": "Murojaatni faqat siz kõrasiz.",
+          "visibility_org": "Murojaatni taşkilotdagi hamkasblaringiz kõradi."
         },
         "otherOrg": {
           "text": "{number} murojaati {org} taşkilotiga tegişli. Murojaatni oçiş uçun unga õting.",
@@ -584,6 +585,21 @@
           "impact": "Işga ta'siri",
           "visibility": "Kim kõradi",
           "due": "Javob muddati"
+        },
+        "reopenHintClosed": "Muammo qaytgan bõlsa, \"Qayta oçiş\" tugmasini bosing.",
+        "privateConfirm": {
+          "title": "Murojaat şaxsiy qilinsinmi?",
+          "text": "Murojaatni faqat siz kõrasiz. Taşkilotdagi hamkasblar uni kõrmaydi va u haqda xabar olmaydi.",
+          "cancel": "Bekor qiliş",
+          "close": "Oynani yopiş"
+        },
+        "reopenDialog": {
+          "title": "Muammo hal bõlmadimi?",
+          "text": "Murojaat yana işga qaytadi. Nima notõğri ekanini yozing: xodim buni yozişmada kõradi.",
+          "reason": "Nima notõğri (ixtiyoriy)",
+          "submit": "Işga qaytariş",
+          "cancel": "Bekor qiliş",
+          "close": "Oynani yopiş"
         }
       },
       "files": {
@@ -1433,7 +1449,10 @@
         "done": {
           "added": "Domen qõşildi.",
           "removed": "Domen olib taşlandi."
-        }
+        },
+        "removeOf": "{domain} domenini olib taşlaş",
+        "removeQuestion": "{domain} domeni olib taşlansinmi? Undan kelgan xatlar endi bu taşkilotga tuşmaydi.",
+        "cancel": "Bekor qiliş"
       },
       "aiConsent": "Rozilik sanasi {date}, asos: {ref}",
       "aiConsentNone": "Rozilik belgisi yõq.",
@@ -1574,7 +1593,9 @@
           "linked": "Taşkilot õrnatmaga boğlandi.",
           "refreshed": "Surat yangilandi.",
           "unlinked": "Boğlaş olindi."
-        }
+        },
+        "unlinkQuestion": "{name} õrnatmasiga boğlaniş bekor qilinsinmi? Litsenziya nusxasi endi yangilanmaydi.",
+        "cancel": "Bekor qiliş"
       },
       "smartupTasks": {
         "title": "Smartup vazifalari",
@@ -4566,6 +4587,7 @@
         "intro": "Hal qilingan murojaatlarga mijozlarning minnatdorçilik deb tanilgan javoblari: murojaat hal qilingan holda qoldi. \"Rahmat\" ortida yangi savol yõqligini tekşiring.",
         "emptyTitle": "Bunday javoblar yõq",
         "emptyText": "Bu yerda murojaatni qayta oçmagan mijoz minnatdorçiliklari paydo bõladi.",
+        "first": "Yangilariga",
         "hint": "Hal qilingandan keyingi mijoz minnatdorçiligi: murojaat hal qilingan holda qoldi"
       },
       "preview": {
@@ -9212,7 +9234,9 @@
         "online": "Liniyada",
         "away": "Vaqtinça yõq",
         "offline": "Liniyada emas",
-        "apply": "Saqlaş"
+        "apply": "Saqlaş",
+        "saving": "Saqlanmoqda",
+        "saved": "Saqlandi"
       },
       "online": "Liniyada: {count} xodim",
       "empty": {
@@ -9566,6 +9590,7 @@
         "link_invalid": "Havola mos kelmadi. Bahoni portaldagi murojaat sahifasida qõyiş mumkin.",
         "already_rated": "Bu murojaatga baho allaqaçon qõyilgan. Rahmat.",
         "not_closed": "Murojaat hali yopilmagan. Uni yopilgandan keyin baholaş mumkin.",
+        "not_rateable": "Bu murojaat baholanmaydi: u yeçimsiz yopilgan yoki boşqasi bilan birlaştirilgan.",
         "reason_required": "Nima notõğri bõlganini tanlang.",
         "rate_limited": "Urinişlar juda kõp. Bir soatdan keyin urinib kõring."
       },

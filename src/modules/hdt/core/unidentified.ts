@@ -1,10 +1,11 @@
 import 'server-only';
-import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { blockSenderTx } from '@/modules/hdn/api/inbound';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { HdtError } from '../error';
+import { TICKET_STATUSES } from '../pref';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { recordStatusAuditTx } from './status-change';
 import { lockAgentTicket } from './agent-actions';
@@ -14,6 +15,12 @@ import { refreshSla } from './sla';
 // в служебной организации. Сотрудник привязывает обращение к организации клиента, закрывает как "Это не клиент" или
 // "Спам". Обращения гостя переходят пользователю, когда тот доказал владение адресом (hdu_guest_merges).
 
+/**
+ * Открытые "Неопознанные": статусы перечнем, а не "не закрыто". Так индекс (org_id, status) читает только их, а не
+ * всю историю служебной организации на каждом показе очередей (HDT2, М16).
+ */
+export const UNIDENTIFIED_OPEN: SQL = and(eq(tickets.orgId, SERVICE_ORG_ID), inArray(tickets.status, TICKET_STATUSES.filter((status) => status !== 'closed')))!;
+
 /** Строк на странице очереди. */
 export const UNIDENTIFIED_PAGE_SIZE = 50;
 
@@ -22,7 +29,7 @@ export type UnidentifiedRow = { ticketId: string; number: number; title: string;
 /** Открытые обращения служебной организации, новые первыми, и их число. */
 export async function unidentifiedRowsTx(actor: StaffActor, page: number): Promise<{ rows: UnidentifiedRow[]; count: number }> {
   return withActor(actor, async (tx) => {
-    const open = and(eq(tickets.orgId, SERVICE_ORG_ID), ne(tickets.status, 'closed'));
+    const open = UNIDENTIFIED_OPEN;
     const rows = await tx
       .select({ ticketId: tickets.ticketId, number: tickets.number, title: tickets.title, authorId: tickets.authorId, createdOn: tickets.createdOn })
       .from(tickets)
@@ -38,7 +45,7 @@ export async function unidentifiedRowsTx(actor: StaffActor, page: number): Promi
 /** Число открытых обращений в "Неопознанных": для ссылки в очередях. */
 export async function unidentifiedCountTx(actor: StaffActor): Promise<number> {
   const rows = await withActor(actor, (tx) =>
-    tx.select({ n: sql<number>`count(*)::int` }).from(tickets).where(and(eq(tickets.orgId, SERVICE_ORG_ID), ne(tickets.status, 'closed'))),
+    tx.select({ n: sql<number>`count(*)::int` }).from(tickets).where(UNIDENTIFIED_OPEN),
   );
   return rows[0]?.n ?? 0;
 }

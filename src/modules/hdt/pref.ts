@@ -28,6 +28,8 @@ export const CHAT_OPEN_STATUSES = ['new', 'in_progress', 'waiting_customer', 'in
 export const OPEN_STATUSES: readonly TicketStatus[] = CHAT_OPEN_STATUSES;
 /** Решённое и закрытое: итог есть, сроки на паузе, правила и передачи не действуют (HDT1, К2; решение 0554). */
 export const SETTLED_STATUSES: readonly TicketStatus[] = ['resolved', 'closed'];
+/** Срок не идёт или ход клиента: "Ждём клиента", решённое и закрытое показываются спокойными (HDT2, К19). */
+export const CALM_STATUSES: readonly TicketStatus[] = ['waiting_customer', ...SETTLED_STATUSES];
 
 /** Доступность сотрудника для онлайн-чата (веха C3, CH-38; план C3, решение 4). */
 export const AVAILABILITY_STATUSES = ['online', 'away', 'offline'] as const;
@@ -60,7 +62,7 @@ export const CHAT_CREATE_RULE = { limit: 1, windowSec: 5 } as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Разрешённые переходы статуса (раздел 7.2). Любой другой переход сервис отклоняет. */
-export const TRANSITIONS: Readonly<Record<TicketStatus, readonly TicketStatus[]>> = {
+const TRANSITIONS: Readonly<Record<TicketStatus, readonly TicketStatus[]>> = {
   new: ['in_progress', 'waiting_customer'],
   in_progress: ['waiting_customer', 'in_development', 'resolved'],
   waiting_customer: ['in_progress', 'resolved', 'closed'],
@@ -112,6 +114,14 @@ export function canHandleLine(role: string, queue: string): boolean {
   if (!(STAFF_WRITE_ROLES as readonly string[]).includes(role)) return false;
   if (role === 'sales') return queue === 'sales';
   return queue !== 'sales' || (SALES_LINE_ROLES as readonly string[]).includes(role);
+}
+/**
+ * Может ли сотрудник этой роли быть исполнителем обращения линии: роль ведёт линию, а исполнитель второй линии и
+ * Customer Care только из второй линии (решение 0031, п. 15; MR1). Одна проверка для "Назначить", правил и возврата
+ * на первую линию (HDT2, Б16, Б17).
+ */
+export function canBeAssignee(role: string, queue: string): boolean {
+  return canHandleLine(role, queue) && (queue === 'l1' || queue === 'sales' || isDevelopmentRole(role));
 }
 /** Кто ставит "В разработке" и возвращает обращение на первую линию (ТЗ 5.2, FR-LINE-04). */
 export const DEVELOPMENT_ROLES = ['agent_l2', 'care', 'admin'] as const;
@@ -281,7 +291,11 @@ export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
 /** Срок повторного открытия закрытого обращения, дней (FR-TK-12). Меняется настройкой tickets.reopen_days. */
-export const REOPEN_DAYS_DEFAULT = 14;
+const REOPEN_DAYS_DEFAULT = 14;
+/** Срок повторного открытия из значения настройки: целое 0-365, иначе 14 (FR-TK-12). */
+export function reopenDaysOf(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 365 ? value : REOPEN_DAYS_DEFAULT;
+}
 export const REOPEN_DAYS_SETTING = 'tickets.reopen_days';
 
 /** Страница списка обращений. */
@@ -329,6 +343,8 @@ export const TRANSFERABLE_STATUSES: readonly TicketStatus[] = ['new', 'in_progre
 export function queueChangeRefusal(status: TicketStatus, from: Queue, to: Queue): 'transition_refused' | null {
   if (SETTLED_STATUSES.includes(status)) return 'transition_refused';
   if (from === 'l1' && !TRANSFERABLE_STATUSES.includes(status)) return 'transition_refused';
+  // В продажи и из продаж только из тех статусов, что у сотрудника (transferSalesTx; HDT2, Б24).
+  if ((from === 'sales') !== (to === 'sales') && !TRANSFERABLE_STATUSES.includes(status)) return 'transition_refused';
   if (to === 'l1' && status === 'in_development') return 'transition_refused';
   return null;
 }

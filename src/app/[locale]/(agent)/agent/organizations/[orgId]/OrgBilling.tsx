@@ -6,6 +6,7 @@ import { Label } from '@/ui/components/label';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { InfoList } from '@/ui/components/InfoList';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { linkBillingAction, refreshBillingAction, unlinkBillingAction } from './actions';
 
@@ -91,7 +92,14 @@ export async function OrgBilling({ staff, orgId, view, query }: { staff: StaffCo
               )}
               <form action={unlinkBillingAction}>
                 {hidden}
-                <SubmitButton variant="ghost">{t('unlink')}</SubmitButton>
+                {/* Подтверждение с названием установки (HDT2, И22). */}
+                <ConfirmSubmit
+                  variant="ghost"
+                  label={t('unlink')}
+                  question={t('unlinkQuestion', { name: link.instanceName ?? String(link.instanceId) })}
+                  confirm={t('unlink')}
+                  cancel={t('cancel')}
+                />
               </form>
             </div>
           )}

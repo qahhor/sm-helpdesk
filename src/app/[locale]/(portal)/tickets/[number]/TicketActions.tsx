@@ -1,5 +1,8 @@
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
+import { Label } from '@/ui/components/label';
+import { Textarea } from '@/ui/components/textarea';
 import { Link } from '@/i18n/navigation';
 import { confirmAction, reopenAction, visibilityAction, watchAction } from './actions';
 import { CloseRequestDialog, type CloseRequestLabels } from './CloseRequestDialog';
@@ -13,6 +16,8 @@ export type TicketActionLabels = {
   confirm: string;
   reopen: string;
   reopenHint: string;
+  /** Подсказка у закрытого обращения: слова его кнопки "Открыть снова" (HDT2, И25). */
+  reopenHintClosed: string;
   reopenClosed: string;
   createNew: string;
   toOrg: string;
@@ -33,6 +38,10 @@ export type TicketActionLabels = {
   closeRequest: CloseRequestLabels;
   /** Пометка после просьбы закрыть. */
   closeRequested: string;
+  /** Вопрос перед "Сделать личным" (HDT2, И14): коллеги перестанут видеть обращение. */
+  privateConfirm: { title: string; text: string; cancel: string; close: string };
+  /** Окно "Не решено" с необязательной причиной (HDT2, И15). */
+  reopenDialog: { title: string; text: string; reason: string; submit: string; cancel: string; close: string };
 };
 
 export function TicketActions({
@@ -56,15 +65,27 @@ export function TicketActions({
 }) {
   const hidden = <input type="hidden" name="number" value={number} />;
   const closed = status === 'closed';
-  const visibilityForm = can.changeVisibility && (
-    <form action={visibilityAction}>
-      {hidden}
-      <input type="hidden" name="visibility" value={visibility === 'org' ? 'private' : 'org'} />
-      <Button type="submit" variant="secondary">
-        {visibility === 'org' ? labels.toPrivate : labels.toOrg}
-      </Button>
-    </form>
-  );
+  // "Сделать личным" снимает видимость и подписки коллег: сначала вопрос с последствием (HDT2, И14). Обратное
+  // действие ничего не отнимает и уходит одним нажатием.
+  const visibilityForm =
+    can.changeVisibility &&
+    (visibility === 'org' ? (
+      <ConfirmDialog
+        action={visibilityAction}
+        fields={{ number: String(number), visibility: 'private' }}
+        tone="primary"
+        triggerVariant="secondary"
+        labels={{ open: labels.toPrivate, confirm: labels.toPrivate, ...labels.privateConfirm }}
+      />
+    ) : (
+      <form action={visibilityAction}>
+        {hidden}
+        <input type="hidden" name="visibility" value="org" />
+        <Button type="submit" variant="secondary">
+          {labels.toOrg}
+        </Button>
+      </form>
+    ));
   const watchForm = can.watch && (
     <form action={watchAction}>
       {hidden}
@@ -97,20 +118,27 @@ export function TicketActions({
               </Button>
             </form>
           )}
+          {/* "Не решено" с необязательной причиной: она уходит в переписку сообщением клиента (HDT2, И15). */}
           {can.reopen && (
-            <form action={reopenAction}>
-              {hidden}
-              <Button type="submit" variant="secondary">
-                {closed ? labels.reopenClosed : labels.reopen}
-              </Button>
-            </form>
+            <ConfirmDialog
+              action={reopenAction}
+              fields={{ number: String(number) }}
+              tone="primary"
+              triggerVariant="secondary"
+              labels={{ open: closed ? labels.reopenClosed : labels.reopen, confirm: labels.reopenDialog.submit, ...labels.reopenDialog }}
+            >
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="reopen-reason">{labels.reopenDialog.reason}</Label>
+                <Textarea id="reopen-reason" name="body" rows={3} maxLength={2000} />
+              </div>
+            </ConfirmDialog>
           )}
           {own.visibility && visibilityForm}
           {own.watch && watchForm}
         </div>
       )}
       {can.requestClose && <CloseRequestDialog number={number} labels={labels.closeRequest} />}
-      {can.reopen && <p className="text-sm text-muted-foreground">{labels.reopenHint}</p>}
+      {can.reopen && <p className="text-sm text-muted-foreground">{closed ? labels.reopenHintClosed : labels.reopenHint}</p>}
       {closed && !can.reopen && (
         <Link href={`/tickets/new?related=${number}`} className="self-start text-link underline underline-offset-2">
           {labels.createNew}

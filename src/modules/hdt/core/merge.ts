@@ -6,7 +6,7 @@ import { writeAudit } from '@/modules/hdc/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { HdtError } from '../error';
 import { replyRoles } from '@/modules/hdu/api/recipients';
-import type { TicketStatus, Visibility } from '../pref';
+import { canHandleLine, type Queue, type TicketStatus, type Visibility } from '../pref';
 import { ticketEvents, tickets, ticketWatchers } from '../schema';
 import { recordStatusAuditTx } from './status-change';
 import { assertCanWrite } from './agent-actions';
@@ -19,7 +19,7 @@ import { withActorForTicket } from './notice-identity';
 // основному обращению. Клиент дубля видит событие "объединено"; номер основного страница покажет, только если основное
 // ему видно, поэтому в событии дубля номера нет. В основном обращении событие внутреннее.
 
-type Node = { ticketId: string; orgId: string; authorId: string; number: number; status: TicketStatus; mergedIntoId: string | null; visibility: Visibility };
+type Node = { ticketId: string; orgId: string; authorId: string; number: number; status: TicketStatus; mergedIntoId: string | null; visibility: Visibility; queue: Queue };
 
 const MAX_CHAIN = 20;
 /** Сколько раз объединение перечитывает цепочку, если её успели продлить между чтением и блокировкой. */
@@ -33,6 +33,7 @@ const NODE = {
   status: tickets.status,
   mergedIntoId: tickets.mergedIntoId,
   visibility: tickets.visibility,
+  queue: tickets.queue,
 };
 
 /** Конечное основное обращение без блокировок (HDT1, М6): блокировки по цепочке шли не по порядку и давали дедлок. */
@@ -93,6 +94,9 @@ export async function mergeTx(actor: StaffActor, number: number, intoNumber: num
       if (!main || !main.mergedIntoId) break;
     }
     if (!dup || !main) throw new HdtError('not_found');
+    // Обе линии должна вести роль сотрудника (решение 0348): иначе триггер базы отказывал ошибкой 42501, а сотрудник
+    // видел страницу ошибки (HDT2, Б23).
+    if (!canHandleLine(actor.staffRole, dup.queue) || !canHandleLine(actor.staffRole, main.queue)) throw new HdtError('forbidden');
     if (main.mergedIntoId || main.ticketId === dup.ticketId || main.orgId !== dup.orgId) throw new HdtError('merge_refused');
     // "Неопознанные" - общая служебная организация разных гостей: сливаются только обращения одного гостя (план HDT1, Б3).
     if (dup.orgId === SERVICE_ORG_ID && main.authorId !== dup.authorId) throw new HdtError('merge_refused');

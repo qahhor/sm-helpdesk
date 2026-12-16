@@ -9,6 +9,8 @@ import { refreshSla } from '../core/sla';
 import { HdtError } from '../error';
 import { ticketMessages, tickets } from '../schema';
 import { recordStatusAuditTx } from '../core/status-change';
+import { requireSystem } from '../guard';
+import { parseInput } from '../input';
 
 // Модуль hdt, слой api: сообщение клиента для перевода и определения благодарности (план M5b, задача 9; FR-AG-11,
 // FR-TK-14, решение 24). Модулю hda отдаётся только текст одного публичного сообщения клиента: ни темы, ни описания,
@@ -73,8 +75,8 @@ export async function thanksOnClientReply(ticketId: string): Promise<void> {
  * событие с его идентификатором. Обращение уже не решено или сообщение не благодарность: ничего, false.
  */
 export async function reopenAfterAiThanks(actor: SystemActor, messageId: string): Promise<boolean> {
-  if (actor.type !== 'system') throw new HdtError('forbidden');
-  const id = z.uuid().parse(messageId);
+  requireSystem(actor);
+  const id = parseInput(z.uuid(), messageId);
   const done = await withActor(actor, async (tx) => {
     const [message] = await tx.select({ ticketId: ticketMessages.ticketId, isThanks: ticketMessages.isThanks }).from(ticketMessages).where(eq(ticketMessages.messageId, id)).limit(1);
     if (!message?.isThanks) return false;

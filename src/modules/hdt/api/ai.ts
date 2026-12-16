@@ -13,6 +13,7 @@ import { AI_HANDOFF_REASONS, type AiHandoffReason, type AiPayload } from '../pre
 import { tickets } from '../schema';
 import { withActorForTicket } from '../core/notice-identity';
 import { tryAssignLiveChat } from './availability';
+import { requireSystem } from '../guard';
 
 // Модуль hdt, слой api: помощник первой линии в обращении (план M5b, задача 3). Узкий файл для фонового процесса и
 // модуля hda: включение при создании, ответ и вопрос помощника, передача сотруднику. Только актор system: решения
@@ -21,10 +22,6 @@ import { tryAssignLiveChat } from './availability';
 export { AI_HANDOFF_REASONS, AI_REPLY_LIMIT, AI_SILENCE_SEC, type AiHandoffReason, type AiPayload, type AiState } from '../pref';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'ai.start' };
-
-function assertSystem(actor: SystemActor): void {
-  if (actor.type !== 'system') throw new HdtError('forbidden');
-}
 
 /**
  * Включение помощника после фиксации создания обращения (решение 4). Источник решает вызывающий: портал, виджет и
@@ -91,7 +88,7 @@ export async function postAiMessage(
     thenHandoff?: ThenHandoff;
   },
 ): Promise<string> {
-  assertSystem(actor);
+  requireSystem(actor);
   const ticketId = uuid.parse(input.ticketId);
   const payload = answerPayload.parse(input.payload) as Extract<AiPayload, { kind: 'answer' | 'clarify' }>;
   const thenHandoff = input.thenHandoff ? thenHandoffInput.parse({ ...input.thenHandoff, questionIds: [...input.thenHandoff.questionIds] }) : undefined;
@@ -152,7 +149,7 @@ export async function postAiNotice(
     mail?: AiNoticeMail;
   },
 ): Promise<string> {
-  assertSystem(actor);
+  requireSystem(actor);
   const ticketId = uuid.parse(input.ticketId);
   const payload = noticePayload.parse(input.payload) as Extract<AiPayload, { kind: 'known_problem' | 'outage' }>;
   const handoff = thenHandoffInput.parse({ ...input.handoff, questionIds: [...input.handoff.questionIds] });
@@ -189,7 +186,7 @@ const handoffInput = z.strictObject({
  * передаче: язык обращения, если вызывающий не назвал другой (язык, определённый кодом, решение 16).
  */
 export async function aiHandoff(actor: SystemActor, input: { ticketId: string; reason: AiHandoffReason; questionIds: readonly string[]; now?: Date; locale?: string }): Promise<boolean> {
-  assertSystem(actor);
+  requireSystem(actor);
   const data = handoffInput.parse({ ...input, questionIds: [...input.questionIds] });
   const done = await withActorForTicket(actor, { ticketId: data.ticketId }, async (tx) => {
     const [row] = await tx.select({ locale: tickets.locale }).from(tickets).where(eq(tickets.ticketId, data.ticketId)).limit(1);
@@ -210,14 +207,14 @@ export type { FirstLineTicket } from '../core/ai';
 
 /** Обращение для задачи первой линии (решения 7, 22): поля перечня 14.3 и состояние помощника. */
 export async function firstLineTicket(actor: SystemActor, ticketId: string): Promise<FirstLineTicket | null> {
-  assertSystem(actor);
+  requireSystem(actor);
   const id = uuid.parse(ticketId);
   return withActor(actor, (tx) => firstLineTicketTx(tx, id));
 }
 
 /** Обращения, где помощник молчит дольше 60 секунд (сторожевая проверка, решение 5). */
 export async function silentAssistantTickets(actor: SystemActor, now: Date, limit = 100, ticketId?: string): Promise<string[]> {
-  assertSystem(actor);
+  requireSystem(actor);
   return withActor(actor, (tx) => silentAssistantTx(tx, now, limit, ticketId));
 }
 

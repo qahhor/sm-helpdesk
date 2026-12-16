@@ -250,7 +250,7 @@ async function firstAttempt(inboundId: string): Promise<boolean> {
 async function intoTicket(actor: SystemActor, letter: Letter, ticket: Ticket, userId: string | null): Promise<InboundClass> {
   // Закрытое дольше срока повторного открытия не открывается (FR-TK-12): письмо становится новым обращением.
   if (ticket.status === 'closed' && (!ticket.closedOn || Date.now() - ticket.closedOn.getTime() > (await reopenDays()) * 86_400_000))
-    return newTicket(actor, letter);
+    return newTicket(actor, letter, ticket);
   const client = userId ? await publisher(letter, userId, ticket) : null;
   if (client) return publishReply(actor, letter, ticket, client);
   // Заметки на проверку ограничены: подписанный адрес виден в пересланном письме, адрес участника подделывается
@@ -307,7 +307,7 @@ async function colleaguesInCopy(addresses: string[], orgId: string, authorId: st
  * Новое обращение из письма (FR-EM-01, FR-EM-05, FR-EM-07, решения 18 и 19). Сверх 10 в час с адреса: rate_limited
  * без обращения. Опознанному письмо "создано" с номером и ссылкой, неопознанному только номер, не чаще раза в час.
  */
-async function newTicket(actor: SystemActor, letter: Letter): Promise<InboundClass> {
+async function newTicket(actor: SystemActor, letter: Letter, previous?: Ticket): Promise<InboundClass> {
   const { row } = letter;
   // Предел для подтверждённого клиента с DMARC свой: подделки под его адрес не исчерпывают его (замечание I7).
   const limitKey = letter.owner ? rateKey('email-ticket:user', letter.owner.userId) : rateKey('email-ticket:sender', row.fromAddress);
@@ -336,6 +336,8 @@ async function newTicket(actor: SystemActor, letter: Letter): Promise<InboundCla
       locale: sender.locale,
       visibility: sender.visibility,
       senderUnconfirmed: sender.senderUnconfirmed,
+      // Новое обращение ссылается на прежнее, только если отправитель из той же организации (FR-TK-12; HDT2, Б19).
+      ...(previous && previous.orgId === sender.orgId ? { relatedTicketId: previous.ticketId } : {}),
     });
     created = { ticketId: ticket.ticketId, body };
     for (const userId of watchers)

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, readSetting } from '@/modules/hdc/api';
@@ -25,7 +25,7 @@ import { addWorkingDays, holidaysReminderYear } from '../sla';
 import { systemText, type SystemTextKey } from '../system-text';
 import { aiReopenedTx } from './ai';
 import { notifyTicketTx } from './notify';
-import { calendarFor, needsSlaRefreshTx, refreshSla, slaPhase, slaStarts, soonMoment } from './sla';
+import { calendarFor, FIRST_RESPONSE_SLA_RUNS, needsSlaRefreshTx, refreshSla, RESOLUTION_SLA_RUNS, slaPhase, slaStarts, soonMoment } from './sla';
 import { jobStepRunner, logEvent } from '@/lib/log';
 import { withTicketsPeople } from './notice-identity';
 
@@ -67,12 +67,6 @@ async function daySetting(code: DaySetting): Promise<number> {
 type RowFailures = Set<string>;
 
 /**
- * Пачка шага в своей точке сохранения (разбор модуля hdt, план MR1, пункт В). Если она падает, обращения пачки
- * повторяются по одному, каждое в своей точке: сбойное пропускается с событием hdt.minute_row_failed (шаг и
- * обращение, без текста клиента), остальные записываются. Раньше одна испорченная строка откатывала всю пачку
- * и, первой по сроку, блокировала её каждую минуту.
- */
-/**
  * Причина сбоя строки без параметров запроса: текст ошибки построителя содержит значения запроса, а среди них может
  * быть текст клиента (тема в уведомлении). В журнал идут первая строка ошибки базы и её код.
  */
@@ -83,6 +77,12 @@ function rowError(error: unknown): { error: string; code?: string } {
   return { error: message.startsWith('Failed query') ? 'ошибка запроса' : message.slice(0, 200), ...(code ? { code } : {}) };
 }
 
+/**
+ * Пачка шага в своей точке сохранения (разбор модуля hdt, план MR1, пункт В). Если она падает, обращения пачки
+ * повторяются по одному, каждое в своей точке: сбойное пропускается с событием hdt.minute_row_failed (шаг и
+ * обращение, без текста клиента), остальные записываются. Раньше одна испорченная строка откатывала всю пачку
+ * и, первой по сроку, блокировала её каждую минуту.
+ */
 async function rowsIsolated<T extends { ticketId: string }>(
   tx: Tx,
   failures: RowFailures,
@@ -147,6 +147,7 @@ async function markBreaches(actor: SystemActor, now: Date, failures: RowFailures
           // Пока отвечает помощник, нарушение не ставится: передача начнёт срок заново (план M5b, решение 15).
           ne(tickets.aiState, 'active'),
           notInArray(tickets.status, SETTLED),
+          FIRST_RESPONSE_SLA_RUNS,
         ),
       )
       .orderBy(asc(tickets.firstResponseDueOn))
@@ -156,7 +157,7 @@ async function markBreaches(actor: SystemActor, now: Date, failures: RowFailures
     const resolution = await tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, queue: tickets.queue })
       .from(tickets)
-      .where(and(isNull(tickets.resolutionBreachedOn), lt(tickets.resolutionDueOn, now), isNull(tickets.slaPausedOn), notInArray(tickets.status, SETTLED)))
+      .where(and(isNull(tickets.resolutionBreachedOn), lt(tickets.resolutionDueOn, now), isNull(tickets.slaPausedOn), notInArray(tickets.status, SETTLED), RESOLUTION_SLA_RUNS))
       .orderBy(asc(tickets.resolutionDueOn))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
@@ -194,7 +195,7 @@ async function markBreaches(actor: SystemActor, now: Date, failures: RowFailures
  */
 async function markSoon(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   return withActor(actor, async (tx) => {
-    const pick = (soonOn: typeof tickets.firstResponseSoonOn, dueOn: typeof tickets.firstResponseDueOn, extra?: ReturnType<typeof or>) =>
+    const pick = (soonOn: typeof tickets.firstResponseSoonOn, dueOn: typeof tickets.firstResponseDueOn, extra?: SQL) =>
       tx
         .select({
           ticketId: tickets.ticketId,
@@ -215,8 +216,8 @@ async function markSoon(actor: SystemActor, now: Date, failures: RowFailures): P
         .orderBy(asc(soonOn))
         .limit(SWEEP_BATCH)
         .for('update', { skipLocked: true });
-    const first = await pick(tickets.firstResponseSoonOn, tickets.firstResponseDueOn);
-    const resolution = await pick(tickets.resolutionSoonOn, tickets.resolutionDueOn, or(isNull(tickets.slaPausedOn), inArray(tickets.status, SETTLED)));
+    const first = await pick(tickets.firstResponseSoonOn, tickets.firstResponseDueOn, FIRST_RESPONSE_SLA_RUNS);
+    const resolution = await pick(tickets.resolutionSoonOn, tickets.resolutionDueOn, and(or(isNull(tickets.slaPausedOn), inArray(tickets.status, SETTLED)), RESOLUTION_SLA_RUNS));
     if (first.length + resolution.length === 0) return 0;
     const config = await readSlaConfig(tx);
     const due = [
@@ -272,6 +273,14 @@ async function returnSnoozed(actor: SystemActor, now: Date, failures: RowFailure
   });
 }
 
+/**
+ * Граница предварительного отбора для "N рабочих дней": N рабочих дней бывают короче N суток (начало вечером, конец
+ * в укороченную субботу), поэтому запас в сутки. Точную проверку по календарю делает отбор под блокировкой (HDT2, Б27).
+ */
+function earliestRipe(now: Date, days: number): Date {
+  return new Date(now.getTime() - Math.max(days - 1, 0) * DAY_MS);
+}
+
 /** Закрыть системой: статус, событие, сообщение клиенту на языке обращения, журнал, сроки. */
 async function closeBySystem(
   tx: Tx,
@@ -298,10 +307,10 @@ async function closeBySystem(
 async function autoClose(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   const resolvedDays = await daySetting(AUTOCLOSE_RESOLVED_SETTING);
   const waitingDays = await daySetting(AUTOCLOSE_WAITING_SETTING);
-  const resolvedDue = and(eq(tickets.status, 'resolved'), lte(tickets.resolvedOn, new Date(now.getTime() - resolvedDays * DAY_MS)));
+  const resolvedDue = and(eq(tickets.status, 'resolved'), lte(tickets.resolvedOn, earliestRipe(now, resolvedDays)));
   const waitingDue = and(
     eq(tickets.status, 'waiting_customer'),
-    lte(tickets.waitingCustomerSince, new Date(now.getTime() - waitingDays * DAY_MS)),
+    lte(tickets.waitingCustomerSince, earliestRipe(now, waitingDays)),
     or(isNull(tickets.lastClientMessageOn), lte(tickets.lastClientMessageOn, tickets.waitingCustomerSince)),
   );
   // Кандидаты читаются без блокировки, чтобы получатели писем о закрытии были прочитаны до транзакции (проверка
@@ -349,7 +358,7 @@ async function remindWaiting(actor: SystemActor, now: Date, failures: RowFailure
   if (reminderDays >= waitingDays) return 0;
   const remindDue = and(
     eq(tickets.status, 'waiting_customer'),
-    lte(tickets.waitingCustomerSince, new Date(now.getTime() - reminderDays * DAY_MS)),
+    lte(tickets.waitingCustomerSince, earliestRipe(now, reminderDays)),
     or(isNull(tickets.waitingRemindedOn), lt(tickets.waitingRemindedOn, tickets.waitingCustomerSince)),
     or(isNull(tickets.lastClientMessageOn), lte(tickets.lastClientMessageOn, tickets.waitingCustomerSince)),
   );

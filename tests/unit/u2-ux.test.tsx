@@ -47,10 +47,12 @@ test('страницы настроек передают подписи поло
   for (const file of [
     'src/app/[locale]/(agent)/agent/settings/ai/page.tsx',
     'src/app/[locale]/(agent)/agent/settings/channels/TelephonySection.tsx',
-    'src/app/[locale]/(agent)/agent/settings/channels/RecordingSection.tsx',
     'src/app/[locale]/(agent)/agent/settings/channels/WhatsAppSection.tsx',
   ])
     expect(readFileSync(file, 'utf8'), file).toMatch(/<SaveBar labels=\{await saveBarLabels\(\)\}>/);
+  // Форма записи клиентская (HDH1, Г3): подписи берёт серверная обёртка и передаёт форме.
+  expect(readFileSync('src/app/[locale]/(agent)/agent/settings/channels/RecordingSection.tsx', 'utf8')).toMatch(/saveBar: await saveBarLabels\(\)/);
+  expect(readFileSync('src/app/[locale]/(agent)/agent/settings/channels/RecordingForm.tsx', 'utf8')).toMatch(/<SaveBar labels=\{labels\.saveBar\}>/);
   for (const locale of ['ru', 'en', 'uz']) {
     const bar = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')).common.saveBar;
     expect(bar?.unsaved && bar?.undo && bar?.key, locale).toBeTruthy();

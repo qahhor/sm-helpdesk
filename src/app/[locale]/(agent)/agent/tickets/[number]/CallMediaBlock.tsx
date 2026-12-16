@@ -22,7 +22,7 @@ export async function CallMediaBlock({ staff, ticketId }: { staff: StaffContext;
           {items.map((item) => (
             <li key={item.callId} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
-                {t(`direction.${item.direction}`)}, {d.dateTime(item.startedOn)}
+                {t('media.row', { direction: t(`direction.${item.direction}`), time: d.dateTime(item.startedOn) })}
               </span>
               {/* Видимый текст ссылки входит в её имя, время звонка только дополнением для чтения с экрана (WCAG 2.5.3). */}
               <Link href={`/agent/calls/${item.callId}`} className="text-link underline-offset-2 hover:underline">

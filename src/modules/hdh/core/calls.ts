@@ -1,8 +1,8 @@
 import 'server-only';
+import { createTranslator } from 'next-intl';
 import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
-import { createTranslator } from 'next-intl';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { formatDateTime } from '@/i18n/format';
@@ -12,9 +12,6 @@ import { activeTicketOfAuthor, addCallSummaryTx, addCallTx, addMissedCall, addOu
 import { staffRoster } from '@/modules/hdu/api/automation';
 import { phoneOwner, resolveChannelSender } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import en from '../../../../messages/en.json';
-import ru from '../../../../messages/ru.json';
-import uz from '../../../../messages/uz.json';
 import type { ChannelAccount } from '../adapter';
 import { HdhError } from '../error';
 import { type PbxEvent, storedPbxEvent } from '../pbx-events';
@@ -22,6 +19,7 @@ import { type InboundResult, MISSED_ACTIVE_HOURS, MISSED_MERGE_MIN, MISSED_MIN_R
 import { calls, channelAccounts, staffExtensions } from '../schema';
 import { pbxApiFor } from './pbx-client';
 import { profileOf } from './widgets';
+import { channelMessages } from '../messages';
 
 // Модуль hdh, слой core: звонки АТС (веха C6; ТЗ 19.11, CH-06, CH-46, CH-47, CH-48, CH-51; план C6, решения 2-8;
 // решение 0271). Событие АТС уже записано один раз (приём каналов, CH-13); здесь оно меняет строку звонка:
@@ -29,7 +27,6 @@ import { profileOf } from './widgets';
 // АТС без такой проверки: только если адреса АТС заданы в настройках аккаунта (ответ владельца 0271, п. 3).
 // Пропущенный входящий ложится событием в недавнее обращение или создаёт обращение "Пропущенный звонок".
 
-const MESSAGES = { ru, uz, en } as const;
 const STALE_MS = 86_400_000;
 // Обход зависших звонков: АТС не прислала завершение. Пороги те же, что держат карточку звонка у сотрудника
 // (currentCallOf): звонок без ответа дольше 10 минут считается пропущенным, разговор дольше 4 часов завершённым.
@@ -289,7 +286,7 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
   // Неизвестный номер: гость "Неопознанных" вида call (миграция 0281), номер ничего не подтверждает (C-T4).
   const author = row.userId && row.orgId ? { orgId: row.orgId, authorId: row.userId, locale: null } : await guestOf(number);
   const locale = author.locale ?? 'ru';
-  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.calls' });
+  const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.calls' });
   await newMissedCallTicket(system, {
     orgId: author.orgId,
     authorId: author.authorId,
@@ -327,8 +324,8 @@ export async function currentCallOf(actor: StaffActor): Promise<CallRow | null> 
         and(
           eq(calls.staffUserId, actor.userId),
           or(
-            and(eq(calls.status, 'ringing'), gte(calls.startedOn, sql`now() - interval '10 minutes'`)),
-            and(eq(calls.status, 'answered'), gte(calls.startedOn, sql`now() - interval '4 hours'`)),
+            and(eq(calls.status, 'ringing'), gte(calls.startedOn, sql`now() - make_interval(mins => ${STUCK_RINGING_MIN})`)),
+            and(eq(calls.status, 'answered'), gte(calls.startedOn, sql`now() - make_interval(hours => ${STUCK_ANSWERED_HOURS})`)),
             and(
               eq(calls.status, 'ended'),
               gte(calls.endedOn, sql`now() - interval '30 minutes'`),
@@ -446,8 +443,24 @@ export async function lastCallNumberOf(actor: StaffActor, ticketId: string): Pro
  * Запрос звонка из обращения: строка звонка с обращением и сотрудником ставится до запроса к АТС (первое событие
  * АТС присоединится к ней), разбор уже сделан: звонок привязан к обращению сам.
  */
-export async function startOriginated(system: SystemActor, input: { accountId: string; staffUserId: string; extension: string; number: string; ticketId: string }): Promise<string> {
+export async function startOriginated(system: SystemActor, input: { accountId: string; staffUserId: string; extension: string; number: string; ticketId: string }): Promise<string | null> {
   return withActor(system, async (tx) => {
+    // Двойное нажатие или вторая вкладка (HDH1, Б8; решение 0600): пока прежний звонок сотрудника ждёт события АТС,
+    // второй не начинается. Блокировка по сотруднику держит проверку и вставку вместе.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hdh-originate:${input.staffUserId}`}, 0))`);
+    const [busy] = await tx
+      .select({ callId: calls.callId })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.staffUserId, input.staffUserId),
+          like(calls.externalCallId, 'pending:%'),
+          eq(calls.status, 'ringing'),
+          gte(calls.createdOn, sql`now() - make_interval(secs => ${ORIGINATE_MATCH_S})`),
+        ),
+      )
+      .limit(1);
+    if (busy) return null;
     const [row] = await tx
       .insert(calls)
       .values({

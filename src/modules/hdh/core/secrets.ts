@@ -7,6 +7,7 @@ import { getSecretBox } from '@/security/secret-box';
 import type { ChannelAccount } from '../adapter';
 import type { AccountSecretName } from '../pref';
 import { accountSecrets } from '../schema';
+import { deleteUnusedAccountTx } from './accounts';
 
 // Модуль hdh, слой core: секреты аккаунта канала (план EXT1-2, решение 2; решение 0340). Токен бота, секрет вебхука,
 // секрет приложения Meta, ключ API АТС хранятся зашифрованными (формат v1., ключ ENCRYPTION_KEY), как токен бота
@@ -114,3 +115,18 @@ export async function resealAccountSecrets(actor: SystemActor): Promise<{ reseal
     return { resealed, failed };
   });
 }
+
+/**
+ * Секреты нового аккаунта (HDH1, К1; решение 0600). Секреты пишет система, аккаунт создаёт администратор: одной
+ * транзакцией их не записать. Сбой записи удаляет только что созданный аккаунт, чтобы не остался канал без секретов,
+ * и уходит наружу: администратор видит ошибку и повторяет подключение.
+ */
+export async function secretsOrRollback(actor: StaffActor, accountId: string, values: Partial<Record<AccountSecretName, string>>): Promise<void> {
+  try {
+    await saveAccountSecretsTx(actor, accountId, values);
+  } catch (error) {
+    await deleteUnusedAccountTx(actor, SYSTEM, accountId, 'secrets_failed').catch(() => 'in_use');
+    throw error;
+  }
+}
+

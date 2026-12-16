@@ -27,6 +27,7 @@ import {
   type VisitorSessionRow,
 } from '../core/visitor';
 import { profileOf, siteWidgetByKey } from '../core/widgets';
+import { parse } from './guards';
 import { HdhError } from '../error';
 import type { AccountPurpose } from '../pref';
 import { VISITOR_PICKS_MAX, VISITOR_TEXT_MAX, VISITOR_TURNS_MAX, VISITOR_VOICE_MAX_BYTES, VISITOR_VOICE_TYPES, type VisitorArticle, type VisitorTurn } from '../pref';
@@ -64,11 +65,6 @@ const askInput = z.strictObject({ text: z.string().trim().min(1).max(VISITOR_TEX
 const rateInput = z.strictObject({ answerId: z.uuid(), helped: z.boolean() });
 const viewInput = z.strictObject({ after: z.uuid().optional(), state: z.literal('1').optional() });
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdhError('invalid_input');
-  return parsed.data;
-}
 
 /** Страница, с которой открыт чат: только адрес http(s) без учётных данных, иначе пусто. Подсказка сотруднику. */
 function cleanPage(value: string | null | undefined): string | null {
@@ -202,7 +198,10 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
     reply.status === 'pending'
       ? { kind: 'bot', at, status: 'pending', answerId: reply.answerId, pollToken: reply.pollToken, articles: [] }
       : { kind: 'bot', at, status: reply.status === 'no_answer' ? 'no_answer' : 'limited', articles: reply.articles.slice(0, VISITOR_PICKS_MAX).map(article) };
-  if (!(await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now))) throw new HdhError('turns_full');
+  const written = await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now);
+  // Одновременный повтор с тем же ключом (HDH1, Б12): в ленте остаётся первая пара, посетитель получает её ответ.
+  if (typeof written === 'object') return { bot: written.repeated };
+  if (!written) throw new HdhError('turns_full');
   return { bot };
 }
 

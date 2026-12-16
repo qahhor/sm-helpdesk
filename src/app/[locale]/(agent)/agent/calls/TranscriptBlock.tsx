@@ -6,6 +6,7 @@ import { Alert } from '@/ui/components/alert';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { rateTranscriptAction, transcribeAction } from './media-actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { TranscriptRefresh } from './TranscriptRefresh';
 
 // Блок "Расшифровка" (веха C7; ТЗ 19.11, CH-50, CH-30; решение 0273): состояние, кнопка "Расшифровать" и текст по
 // нажатию "Показать расшифровку". Текст приходит только в ответе страницы с show=1, и это открытие пишется в журнал
@@ -35,7 +36,15 @@ export async function TranscriptBlock({ source, href, access, transcript, text, 
         {t('transcript')}
       </h2>
       {!access.transcriber && access.transcription && <p className="text-sm text-muted-foreground">{t('transcriberOff')}</p>}
-      {transcript?.state === 'pending' && <p className="text-sm text-secondary-foreground">{t('pending')}</p>}
+      {transcript?.state === 'pending' && (
+        <>
+          {/* Опрос раз в 10 секунд, пока готовится (HDH1, У10): сотруднику не нужно обновлять страницу самому. */}
+          <p className="text-sm text-secondary-foreground" data-transcript-pending="">
+            {t('pending')}
+          </p>
+          <TranscriptRefresh />
+        </>
+      )}
       {transcript?.state === 'failed' && transcript.failure && <Alert tone="danger">{t(`failed.${transcript.failure}`)}</Alert>}
       {canRequest && (
         <form action={transcribeAction} className="flex flex-col gap-1">

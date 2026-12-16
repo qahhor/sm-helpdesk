@@ -87,6 +87,8 @@ export const AUDIT_ACTIONS = [
   // Аккаунты каналов этапа 3 (веха C0, CH-20): создание и включение или выключение. Ключа вебхука в журнале нет.
   'channel.account_created',
   'channel.account_changed',
+  // Удаление канала, через который ничего не приходило, и откат подключения без секретов (HDH1, Б10, К1).
+  'channel.account_deleted',
   'channel.visitor_blocked',
   // Аккаунт канала опознан по номеру телефона (веха C1, CH-15): привязка phone_match.
   'channel.phone_matched',

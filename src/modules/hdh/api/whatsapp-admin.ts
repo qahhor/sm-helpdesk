@@ -5,6 +5,7 @@ import { type SystemActor, withActor } from '@/db/with-actor';
 import { FRESH_SIGN_IN_SEC, isFresh, writeSettingTx } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { monthOf, waLimit, waPrices } from '../core/usage';
+import { requireAdmin } from './guards';
 import { HdhError } from '../error';
 import { TRANSCRIPTION_USAGE_CATEGORY, WA_LIMIT_SETTING, WA_PRICES_SETTING } from '../pref';
 import { channelUsage } from '../schema';
@@ -29,10 +30,6 @@ export type WhatsAppOverview = {
   limit: number | null;
   prices: Record<WaCategory, number>;
 };
-
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
-}
 
 export async function whatsappOverview(ctx: StaffContext, now: Date = new Date()): Promise<WhatsAppOverview> {
   requireAdmin(ctx);

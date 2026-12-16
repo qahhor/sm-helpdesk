@@ -2,7 +2,6 @@ import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
-import { getEnv } from '@/env';
 import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, deleteInBatches, enqueue, peekRateLimit, rateKey, writeAudit } from '@/modules/hdc/api';
@@ -32,6 +31,7 @@ import { consumeWhatsAppLink } from '@/modules/hdu/api/whatsapp';
 import { opsAlertHasTargets, sendOpsAlert } from '@/modules/hdn/api/ops';
 import { aiHandoff } from '@/modules/hdt/api/ai';
 import { organizationName } from '@/modules/hdu/api/recipients';
+import { telegramReachable } from '@/modules/hdu/api/telegram';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import type { ChannelAccount, ChannelAdapter, InboundEvent } from '../adapter';
 import { adapterFor } from '../adapters';
@@ -73,6 +73,7 @@ import { accountById } from './accounts';
 import { applyPbxEvent } from './calls';
 import { groupChangeAuditTx } from './groups';
 import { keepRecording } from './recordings';
+import { inboundGroup } from './receive';
 import { askForWindow } from './outgoing';
 import { monthOf, monthSpendTx, recordBillableTx, waLimit } from './usage';
 import { usesEnvBot } from './telegram-bots';
@@ -91,6 +92,17 @@ type Ctx = { system: SystemActor; row: Row; account: ChannelAccount & { kind: Me
 type Sender = Exclude<ChannelSender, { state: 'none' }>;
 type Locale = 'ru' | 'uz' | 'en';
 
+
+/**
+ * Сбой необязательного шага разбора (исход подсказки, передача сотруднику, подтверждение кнопки) не останавливает
+ * разбор, но оставляет след в журнале (HDH1, К4; решение 0600).
+ */
+const quiet =
+  <T = undefined>(code: string, fallback?: T) =>
+  (error: unknown): T | undefined => {
+    logEvent('warn', code, { error: error instanceof Error ? error.message : 'ошибка' });
+    return fallback;
+  };
 const isMessaging = (kind: string): kind is MessagingKind => (MESSAGING_KINDS as readonly string[]).includes(kind);
 const cut = (text: string, max: number) => {
   const chars = Array.from(text);
@@ -99,7 +111,6 @@ const cut = (text: string, max: number) => {
 
 // --- Приём ---
 
-export { insertInboundOnce } from './receive';
 
 /**
  * Обход неразобранных событий (19.20 "сообщение не теряется"): строка без итога старше 5 минут снова получает задачу,
@@ -111,8 +122,9 @@ export async function requeueStaleInbound(system: SystemActor, now: Date): Promi
   const refBefore = new Date(now.getTime() - DELIVERY_REF_RETRY_MS);
   const rows = await withActor(system, (tx) =>
     tx
-      .select({ inboundId: channelInbound.inboundId })
+      .select({ inboundId: channelInbound.inboundId, accountId: channelInbound.accountId, kind: channelAccounts.kind, raw: channelInbound.raw })
       .from(channelInbound)
+      .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelInbound.accountId))
       .where(
         and(
           isNull(channelInbound.processedOn),
@@ -123,7 +135,12 @@ export async function requeueStaleInbound(system: SystemActor, now: Date): Promi
       )
       .limit(200),
   );
-  for (const row of rows) await enqueue('channel.inbound', { inboundId: row.inboundId });
+  // Повтор идёт в группе своего диалога, как первая постановка (HDH1, Б5). Звонок АТС без группы: его события
+  // разбираются без общего состояния диалога.
+  for (const row of rows) {
+    const group = isMessaging(row.kind) ? inboundGroup(row.accountId, adapterFor(row.kind)?.parse(row.raw)[0]?.threadExternalId) : null;
+    await enqueue('channel.inbound', { inboundId: row.inboundId }, group ? { group } : undefined);
+  }
   return rows.length;
 }
 
@@ -168,16 +185,19 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
     if (!applied) logEvent('info', 'channel.delivery_without_ref', { inboundId: row.inboundId, accountId: row.accountId, attempts: row.attempts });
     return finishRow(system, row, 'delivery');
   }
-  // Событие старше суток по времени канала (C-T2): повтор старого события ничего не создаёт.
-  if (Date.now() - ev.occurredAt.getTime() > STALE_EVENT_MS) return finishRow(system, row, 'stale');
+  // Событие старше суток по времени канала (C-T2): повтор старого события ничего не создаёт. Возраст считается к
+  // моменту приёма, а не разбора: простой фонового процесса не делает принятые сообщения устаревшими (HDH1, Б2).
+  if (row.receivedOn.getTime() - ev.occurredAt.getTime() > STALE_EVENT_MS) return finishRow(system, row, 'stale');
   // Привязка, вход и язык клиентского бота (веха C1, решение 3): прежний обработчик, даже если канал выключен для
   // переписки: запасной вход из бота (решение 94) не зависит от переписки.
   // Привязка и вход идут через основной бот портала (бот из окружения, решение 0340): уведомления потом шлёт он же.
   if (messaging.kind === 'telegram_bot' && usesEnvBot(messaging) && isIdentityEvent(ev)) return runIdentity(system, row, messaging, ev);
   const thread = await ensureThread(system, messaging.accountId, ev);
+  // Человек снова пишет основному боту: уведомления в Telegram возобновляются вместе с диалогом (HDH1, Б7).
+  if (messaging.kind === 'telegram_bot' && usesEnvBot(messaging) && thread.kind === 'private') await telegramReachable(ev.sender.externalId);
   const ctx: Ctx = { system, row, account: messaging, adapter, ev, thread };
   // Нажатие кнопки: снять ожидание у человека. Сбой не мешает разбору.
-  if (ev.kind === 'button' && adapter.ack) await adapter.ack(messaging, ev).catch(() => {});
+  if (ev.kind === 'button' && adapter.ack) await adapter.ack(messaging, ev).catch(quiet('channel.ack_failed'));
 
   // Группы проектов (веха C2): только явные действия, переписка вне обращений не хранится.
   if (thread.kind === 'group') return runGroup(ctx);
@@ -267,6 +287,8 @@ async function runIdentity(system: SystemActor, row: Row, account: Ctx['account'
     await runIdentityEvent(cont?.code ? withStartCode(row.raw, cont.code) : row.raw);
   } catch (error) {
     logEvent('error', 'channel.identity_failed', { accountId: account.accountId, error: error instanceof Error ? error.name : 'error' });
+    // Код уже стёрт из события и повтор задачи действие не повторит: клиент получает просьбу повторить (HDH1, Б4).
+    await noticeActionFailed(system, account, ev);
     return 'command';
   }
   const linkedNow = (await channelVerified(kind, ev.sender.externalId)) === 'linked';
@@ -284,6 +306,21 @@ async function runIdentity(system: SystemActor, row: Row, account: Ctx['account'
     await wakeOutbox();
   }
   return 'command';
+}
+
+/**
+ * Действие, отмеченное разобранным до вызова (привязка, код WhatsApp), не выполнилось из-за сбоя: бот просит
+ * повторить, а не молчит (HDH1, Б4; решение 0600). Сбой самого сообщения только в журнал: событие уже закрыто.
+ */
+async function noticeActionFailed(system: SystemActor, account: Ctx['account'], ev: InboundEvent): Promise<void> {
+  try {
+    const thread = await ensureThread(system, account.accountId, ev);
+    const sender = await resolveChannelSender({ kind: IDENTITY_OF_KIND[account.kind], externalId: ev.sender.externalId });
+    await withActor(system, (tx) => enqueueNoticesTx(tx, { account, thread }, [{ notice: 'action_failed' }], sender.locale ?? 'ru'));
+    await wakeOutbox();
+  } catch (error) {
+    logEvent('error', 'channel.action_failed_notice', { accountId: account.accountId, error: error instanceof Error ? error.name : 'error' });
+  }
 }
 
 /** Сырое событие /start с одним кодом привязки, без номера обращения: так его ждёт прежний обработчик бота. */
@@ -312,7 +349,14 @@ async function runWhatsAppLink(ctx: Ctx, code: string, number: number | null): P
     return done.length > 0;
   });
   if (!claimed) return 'command';
-  const result = await consumeWhatsAppLink(code, { externalId: ctx.ev.sender.externalId, displayName: (ctx.ev.sender.displayName ?? '').slice(0, 100) });
+  let result: Awaited<ReturnType<typeof consumeWhatsAppLink>>;
+  try {
+    result = await consumeWhatsAppLink(code, { externalId: ctx.ev.sender.externalId, displayName: (ctx.ev.sender.displayName ?? '').slice(0, 100) });
+  } catch (error) {
+    logEvent('error', 'channel.whatsapp_link_failed', { accountId: ctx.account.accountId, error: error instanceof Error ? error.name : 'error' });
+    await noticeActionFailed(ctx.system, ctx.account, ctx.ev);
+    return 'command';
+  }
   if (result.status === 'linked') {
     const sender = await resolveChannelSender({ kind: 'whatsapp', externalId: ctx.ev.sender.externalId });
     await withActor(ctx.system, async (tx) => {
@@ -579,8 +623,30 @@ async function openTicketsOfThread(system: SystemActor, threadId: string, userId
       .orderBy(desc(ticketChannelLinks.createdOn))
       .limit(100),
   );
-  const briefs = await ownOpen(await ticketBriefs(system, links.map((l) => l.ticketId)), userId);
+  const briefs = await ownOpen(await followMerged(system, await ticketBriefs(system, links.map((l) => l.ticketId))), userId);
   return briefs.sort((a, b) => b.modifiedOn.getTime() - a.modifiedOn.getTime());
+}
+
+/** Шагов по цепочке объединений: столько же держит модуль обращений при объединении. */
+const MERGE_HOPS = 5;
+
+/**
+ * Объединённое обращение заменяется главным (HDH1, Б1; решение 0600): переписка в канале продолжается в нём, а не
+ * в новом обращении. Связь диалога с главным обращением ставит запись сообщения (hooks.record), дальше ответы
+ * сотрудника по главному уходят в этот диалог. Модуль обращений слоем ниже и сам связи каналов не переносит.
+ */
+async function followMerged(system: SystemActor, briefs: ChannelTicketBrief[]): Promise<ChannelTicketBrief[]> {
+  const out = new Map<string, ChannelTicketBrief>();
+  let current = briefs;
+  for (let hop = 0; current.length > 0 && hop <= MERGE_HOPS; hop++) {
+    const next: string[] = [];
+    for (const brief of current) {
+      if (brief.mergedIntoId === null) out.set(brief.ticketId, brief);
+      else if (!out.has(brief.mergedIntoId)) next.push(brief.mergedIntoId);
+    }
+    current = next.length > 0 ? await ticketBriefs(system, [...new Set(next)]) : [];
+  }
+  return [...out.values()];
 }
 
 export async function resolveTicket(system: SystemActor, thread: Thread, ev: InboundEvent, userId: string): Promise<Route | { kind: 'ignore' }> {
@@ -595,7 +661,7 @@ export async function resolveTicket(system: SystemActor, thread: Thread, ev: Inb
           .limit(1),
       )
     )[0];
-    const ticket = ref ? (await ownOpen(await ticketBriefs(system, [ref.ticketId]), userId))[0] : undefined;
+    const ticket = ref ? (await ownOpen(await followMerged(system, await ticketBriefs(system, [ref.ticketId])), userId))[0] : undefined;
     if (ticket) return { kind: 'ticket', ticket, reply: true };
   }
   // 2. Группа: без явного действия ничего.
@@ -954,10 +1020,10 @@ async function runDeflect(ctx: Ctx, sender: Sender, data: string): Promise<Inbou
   const client = waiting ? await clientOf(sender) : null;
   if (!waiting || !client) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
   if (choice === 'n') {
-    await recordSuggestNotHelped({ actor: client }, { sessionId: anchor }).catch(() => {});
+    await recordSuggestNotHelped({ actor: client }, { sessionId: anchor }).catch(quiet('channel.suggest_outcome_failed'));
     return finish(ctx, 'button', [{ notice: 'impact', anchor }], sender);
   }
-  await recordSolutionFeedback({ actor: client }, { number: Number(number), outcome: 'helped', sessionId: anchor }).catch(() => {});
+  await recordSolutionFeedback({ actor: client }, { number: Number(number), outcome: 'helped', sessionId: anchor }).catch(quiet('channel.suggest_outcome_failed'));
   return finish(ctx, 'button', [{ notice: 'deflected' }], sender, waiting.map((r) => r.inboundId), 'deflected');
 }
 
@@ -988,7 +1054,7 @@ async function runImpact(ctx: Ctx, sender: Sender, data: string): Promise<Inboun
   await closeRows(ctx, [ctx.row.inboundId], 'button');
   // Обращение создано после показа подсказки: исход сессии подсказки ticket_created, как в портале.
   const client = createdId ? await clientOf(sender) : null;
-  if (client && createdId) await recordSuggestTicket({ actor: client }, { sessionId: anchor, ticketId: createdId }).catch(() => {});
+  if (client && createdId) await recordSuggestTicket({ actor: client }, { sessionId: anchor, ticketId: createdId }).catch(quiet('channel.suggest_outcome_failed'));
   return 'button';
 }
 
@@ -1148,7 +1214,7 @@ async function runGroup(ctx: Ctx): Promise<InboundResult> {
       hooks(ctx, lang, { notices: () => [], pending: null }),
     );
     // AI-помощник в группе отвечает один раз (19.7.7): ответ клиента в цепочке передаёт обращение сотруднику.
-    if (done && (await groupAiPosted(ctx, replyTicket.ticketId))) await aiHandoff({ type: 'system', job: 'channel.group' }, { ticketId: replyTicket.ticketId, reason: 'reply_limit', questionIds: [] }).catch(() => false);
+    if (done && (await groupAiPosted(ctx, replyTicket.ticketId))) await aiHandoff({ type: 'system', job: 'channel.group' }, { ticketId: replyTicket.ticketId, reason: 'reply_limit', questionIds: [] }).catch(quiet('channel.group_handoff_failed', false));
     return done ? 'message' : 'duplicate';
   }
   // Новое обращение: /ticket в ответ на сообщение (автор и текст исходного сообщения) или упоминание бота.
@@ -1341,11 +1407,8 @@ async function runStaff(ctx: Ctx, staff: StaffContext): Promise<InboundResult> {
     const anchorRow = (await withActor(ctx.system, (tx) => tx.select().from(channelInbound).where(eq(channelInbound.inboundId, pending.anchor)).limit(1)))[0];
     const guest = Boolean(anchorRow && ctx.adapter.parse(anchorRow.raw)[0]?.forwarded?.externalUserId);
     const state: ForwardState = { ...pending, list: ctx.row.inboundId, options };
-    const wrote = await withActor(ctx.system, async (tx) => {
-      await setForwardTx(tx, ctx.thread.threadId, state);
-      return true;
-    });
-    if (wrote) return finish(ctx, 'command', [options.length > 0 ? forwardNotice(state, guest, null) : { notice: 'forward_nothing', anchor: state.list, guest }], lang);
+    await withActor(ctx.system, (tx) => setForwardTx(tx, ctx.thread.threadId, state));
+    return finish(ctx, 'command', [options.length > 0 ? forwardNotice(state, guest, null) : { notice: 'forward_nothing', anchor: state.list, guest }], lang);
   }
   return finish(ctx, 'command', [{ notice: 'staff_help' }], lang);
 }
@@ -1413,7 +1476,12 @@ async function runForwardChoice(ctx: Ctx, staff: StaffContext, data: string): Pr
     // Строка события отмечается без ссылки на обращение: номер обращения бот сообщает сотруднику.
     return done(null, [{ notice: 'forward_created', number: created.number, person: option.person }], 'message');
   } catch (error) {
-    if (!isHdtError(error)) throw error;
+    if (!isHdtError(error)) {
+      // Сбой не по правилам обращений (база, сеть): отметка пересланного снимается, повтор задачи кнопки создаст
+      // обращение, а не ответит "выбор устарел" (HDH1, Б4).
+      await withActor(ctx.system, (tx) => tx.update(channelInbound).set({ processedOn: null, result: 'awaiting_choice' }).where(and(eq(channelInbound.inboundId, anchorRow.inboundId), isNull(channelInbound.ticketId))));
+      throw error;
+    }
     await withActor(ctx.system, (tx) => tx.update(channelInbound).set({ result: 'failed' }).where(eq(channelInbound.inboundId, anchorRow.inboundId)));
     return done(null, [{ notice: 'forward_failed' }], 'failed');
   }
@@ -1529,5 +1597,3 @@ export async function cleanupInbound(system: SystemActor, now: Date): Promise<nu
   return deleteInBatches(system, { table: channelInbound, id: channelInbound.inboundId, where: lt(channelInbound.receivedOn, before) });
 }
 
-/** Адрес портала для ссылок бота (отправка). */
-export const hubUrl = () => getEnv().HUB_URL;

@@ -71,6 +71,8 @@ test('SC4: чат на сайте, ответ по публичной стать
 
   // "Это не клиент": разговор у посетителя завершается.
   await staff.goto(`/ru/agent/queues/unidentified?number=${number}`);
+  // Закрытие без письма через вопрос (HDH1, У5): первое нажатие спрашивает, второе подтверждает.
+  await staff.getByRole('button', { name: 'Это не клиент' }).click();
   await staff.getByRole('button', { name: 'Это не клиент' }).click();
   await expect(page.getByText('Разговор завершён')).toBeVisible({ timeout: 20_000 });
   await staffContext.close();

@@ -339,3 +339,13 @@ export async function getBotLink(waitMs: number = BOT_LINK_WAIT_MS): Promise<str
     clearTimeout(timer);
   }
 }
+
+/**
+ * Человек написал основному боту в личном чате (HDH1, Б7; решение 0600): Telegram доставил сообщение, значит бот не
+ * заблокирован. Отметка блокировки снимается, уведомления в Telegram снова идут без новой привязки. Журнал
+ * telegram.bot_unblocked только при смене.
+ */
+export async function telegramReachable(externalId: string): Promise<void> {
+  if (!/^\d{1,20}$/.test(externalId)) return;
+  await clearTelegramBlock(externalId);
+}

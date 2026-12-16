@@ -14,6 +14,8 @@ Mijoz muammo haqida şaxsiy Telegram yoki WhatsApp'ingizga yozdi yoki şaxsiy ra
 
 ## 2. Kanalga qanday javob beriladi va mijoz nimani kõradi
 
+Mijoz botni bloklagan bõlsa, javob kanalga ketmaydi va Telegram bildirişnomalari unga kelmaydi. Mijoz botga qayta yozişi bilan javoblar va bildirişnomalar yangi boğlaşsiz davom etadi.
+
 - Faqat portaldan javob bering. "Kanal" maydonida mijozning oxirgi xabari kelgan kanal tanlangan bõladi; kanal işlamasa, yonida sababi yoziladi.
 - Mijoz javobni tanlangan kanalda va har doim portalda kõradi. Içki eslatmani mijoz heç qayerda kõrmaydi.
 - Telegram guruhida qõllab-quvvatlaş nomidan faqat bot javob beradi. Guruhda õz nomingizdan mazmunli javob bermang. Şaxsiy murojaat guruhga çiqarilmaydi.

@@ -23,6 +23,10 @@ export type VoiceLabels = {
   failed: string;
   tooLarge: string;
   sent: string;
+  /** Объявление диктору: запись началась (HDH1, У12). */
+  started: string;
+  /** Объявление диктору: запись остановлена. */
+  stopped: string;
 };
 
 const MAX_MS = 120_000;
@@ -60,6 +64,8 @@ export function VoiceButton({ labels, request, onSent }: { labels: VoiceLabels; 
   const canRecord = useSyncExternalStore(noop, supported, () => false);
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [error, setError] = useState<string | null>(null);
+  // Начало и конец записи объявляются один раз вежливой живой областью; таймер скрыт от диктора (HDH1, У12).
+  const [announce, setAnnounce] = useState<'started' | 'stopped' | null>(null);
   const recorder = useRef<Recorder | null>(null);
   const url = step.kind === 'preview' || step.kind === 'sending' ? step.url : null;
 
@@ -71,6 +77,7 @@ export function VoiceButton({ labels, request, onSent }: { labels: VoiceLabels; 
   async function record() {
     rememberConsent();
     setError(null);
+    setAnnounce(null);
     setStep({ kind: 'recording', ms: 0 });
     try {
       const { startRecording } = await import('./voice-recorder');
@@ -80,9 +87,11 @@ export function VoiceButton({ labels, request, onSent }: { labels: VoiceLabels; 
         onTick: (ms) => setStep((current) => (current.kind === 'recording' ? { kind: 'recording', ms } : current)),
         onDone: (recording) => {
           recorder.current = null;
+          setAnnounce('stopped');
           setStep(recording ? { kind: 'preview', recording, url: URL.createObjectURL(recording.blob) } : { kind: 'idle' });
         },
       });
+      setAnnounce((current) => current ?? 'started');
     } catch {
       // Посетитель запретил микрофон или его нет.
       setError(labels.denied);
@@ -104,6 +113,10 @@ export function VoiceButton({ labels, request, onSent }: { labels: VoiceLabels; 
 
   return (
     <div className="flex flex-col gap-2" data-site-chat-voice={step.kind}>
+      {/* Живая область стоит на странице всегда: текст, вставленный вместе с областью, диктор может пропустить. */}
+      <p role="status" aria-live="polite" className="sr-only" data-site-chat-voice-announce="">
+        {announce === 'started' ? labels.started : announce === 'stopped' ? labels.stopped : ''}
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive-on-bg">
           {error}
@@ -131,7 +144,9 @@ export function VoiceButton({ labels, request, onSent }: { labels: VoiceLabels; 
       )}
       {step.kind === 'recording' && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span role="status">{labels.recording.replace('{time}', clock(step.ms))}</span>
+          <span aria-hidden="true" className="tabular-nums">
+            {labels.recording.replace('{time}', clock(step.ms))}
+          </span>
           <Button type="button" onClick={() => recorder.current?.stop()}>
             {labels.stop}
           </Button>

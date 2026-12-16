@@ -82,6 +82,8 @@ export type OutboundMessage = {
   replyToExternalId?: string;
   /** Кнопки под сообщением, каждая своей строкой. */
   buttons?: OutboundButton[];
+  /** Подпись кнопки, которая открывает список выбора (WhatsApp, больше трёх вариантов; HDH1, Б3). */
+  menu?: string;
   link?: { text: string; url: string };
   /** Клавиатура меню под полем ввода (веха C1, решение 6) или её снятие. Канал без клавиатуры её не показывает. */
   keyboard?: { rows: MenuButton[][] } | 'remove';

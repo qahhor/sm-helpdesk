@@ -2,6 +2,9 @@ import { getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import type { HelpSiteChoice } from '@/modules/hdk/api/help-sites';
 import { ACCOUNT_PURPOSES, type AccountProfile, PROFILE_QUEUES } from '@/modules/hdh/api/widgets';
+import { Link } from '@/i18n/navigation';
+import { buttonVariants } from '@/ui/components/button';
+import { Checkbox } from '@/ui/components/checkbox';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -14,6 +17,7 @@ import { saveChannelProfileAction } from './actions';
 export async function ProfileForm({ accountId, profile, back, sites, locale }: { accountId: string; profile: AccountProfile; back: 'accounts' | 'site'; sites?: HelpSiteChoice[]; locale?: Locale }) {
   const c = await getTranslations('agent.settings.channels.profile');
   const lines = await getTranslations('agent.ticket.lines');
+  const ch = await getTranslations('agent.settings.channels');
   const id = (name: string) => `profile-${accountId}-${name}`;
   return (
     <form action={saveChannelProfileAction} className="flex flex-col gap-3" data-channel-profile={accountId}>
@@ -61,7 +65,7 @@ export async function ProfileForm({ accountId, profile, back, sites, locale }: {
         </div>
       )}
       <label className="flex items-start gap-2">
-        <input type="checkbox" name="aiEnabled" defaultChecked={profile.aiEnabled} aria-describedby={id('ai-hint')} className="size-5 accent-primary" />
+        <Checkbox name="aiEnabled" defaultChecked={profile.aiEnabled} aria-describedby={id('ai-hint')} />
         <span className="flex flex-col gap-1">
           <span>{c('ai')}</span>
           <span id={id('ai-hint')} className="text-sm text-muted-foreground">
@@ -69,10 +73,16 @@ export async function ProfileForm({ accountId, profile, back, sites, locale }: {
           </span>
         </span>
       </label>
-      <div>
+      <div className="flex flex-wrap gap-2">
         <SubmitButton size="small" variant="secondary">
           {c('save')}
         </SubmitButton>
+        {/* Профиль из списка каналов открыт отдельной карточкой: "Отмена" закрывает её без сохранения (HDH1, У11). */}
+        {back === 'accounts' && (
+          <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'ghost', size: 'small' })}>
+            {ch('cancel')}
+          </Link>
+        )}
       </div>
     </form>
   );

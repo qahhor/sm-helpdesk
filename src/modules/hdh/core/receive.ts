@@ -11,8 +11,9 @@ import { channelAccounts, channelInbound } from '../schema';
 /**
  * Записывает событие один раз (CH-13). null: такое событие аккаунта уже есть, повтор. Повтор события, которое ещё не
  * разобрано (задача не поставилась или истекла), ставит задачу снова: канал повторяет доставку, событие не теряется.
+ * group: ключ диалога из inboundGroup, задачи одного диалога разбираются по одной и по порядку (HDH1, Б5).
  */
-export async function insertInboundOnce(system: SystemActor, accountId: string, externalEventId: string, raw: unknown, occurredOn: Date | null): Promise<string | null> {
+export async function insertInboundOnce(system: SystemActor, accountId: string, externalEventId: string, raw: unknown, occurredOn: Date | null, group: string | null = null): Promise<string | null> {
   const { id, retry } = await withActor(system, async (tx) => {
     const inserted = await tx
       .insert(channelInbound)
@@ -36,6 +37,11 @@ export async function insertInboundOnce(system: SystemActor, accountId: string, 
     return { id: null, retry: existing?.inboundId ?? null };
   });
   const queued = id ?? retry;
-  if (queued) await enqueue('channel.inbound', { inboundId: queued });
+  if (queued) await enqueue('channel.inbound', { inboundId: queued }, group ? { group } : undefined);
   return id;
+}
+
+/** Группа задачи разбора: аккаунт и диалог (чат, звонок). Без диалога задача идёт без группы. */
+export function inboundGroup(accountId: string, threadKey: string | null | undefined): string | null {
+  return threadKey ? `${accountId}:${threadKey}` : null;
 }

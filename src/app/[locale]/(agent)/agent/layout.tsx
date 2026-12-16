@@ -48,6 +48,7 @@ async function callCardLabels() {
     unconfirmed: t('unconfirmed'),
     openTickets: t('openTickets'),
     open: t('open'),
+    openTicket: t.raw('openTicket') as string,
     linkHere: t.raw('linkHere') as string,
     linkHereShort: t('linkHereShort'),
     ofTicket: t.raw('ofTicket') as string,

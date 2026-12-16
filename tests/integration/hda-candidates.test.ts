@@ -8,6 +8,7 @@ import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { type EmbeddingProvider, EmbeddingUnavailableError, setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder, stubVector } from '@/modules/hdk/embeddings/stub';
 import { createTicket } from '@/modules/hdt/api';
+import { resolvedWithoutSolution } from '@/modules/hdt/api/solution-source';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -262,4 +263,22 @@ test('обход: обработанные в начале окна не зас�
   expect(queued()).toContain(fresh);
   expect(queued()).not.toContain(first);
   expect(queued()).not.toContain(second);
+});
+
+// Проверка HDA1 16.12: resolved_on хранит микросекунды, а Date в курсоре только миллисекунды. Без усечения последняя
+// строка страницы снова приходила первой на следующей: счёт заданий рос на повторах, и обход раньше упирался в предел.
+test('обход: курсор по времени решения с микросекундами не повторяет строки на следующей странице', async () => {
+  const ids = [await closed(f.aUser, { daysAgo: 3 }), await closed(f.aUser, { daysAgo: 2 }), await closed(f.aUser, { daysAgo: 1 })];
+  await pools.root.query(`update hdt_tickets set resolved_on = date_trunc('second', resolved_on) + interval '0.123456 seconds' where ticket_id = any($1)`, [ids]);
+  const since = new Date(Date.now() - 7 * 86_400_000);
+  const seen: string[] = [];
+  let after: { resolvedOn: Date; ticketId: string } | undefined;
+  for (let page = 0; page < 20; page++) {
+    const found = await resolvedWithoutSolution(SYSTEM, { since, resolutions: ['solved', 'workaround'], limit: 1, ...(after ? { after } : {}) });
+    if (found.length === 0) break;
+    seen.push(found[0]!.ticketId);
+    after = { resolvedOn: found[0]!.resolvedOn, ticketId: found[0]!.ticketId };
+  }
+  expect(new Set(seen).size).toBe(seen.length);
+  expect(seen).toEqual(expect.arrayContaining(ids));
 });

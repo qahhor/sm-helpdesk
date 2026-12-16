@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { containsText } from '@/db/contains';
 import type { StaffActor } from '@/db/with-actor';
@@ -244,7 +244,8 @@ export type DevTaskFilter = { state: 'all' | 'open' | 'closed'; query: string | 
 /**
  * Страница списка задач: открытые сверху, затем недавно изменённые, при равенстве по идентификатору. Все три ключа
  * идут по убыванию, поэтому курсор (идентификатор последней строки) сравнивается одной строкой значений и не теряет
- * задачи с одинаковым временем. Поиск по части номера задачи без учёта регистра, знаки шаблона ищутся как есть.
+ * задачи с одинаковым временем. Поиск по части номера или названия задачи без учёта регистра, знаки шаблона ищутся
+ * как есть.
  * Работает в транзакции сотрудника: читать задачи и привязки может любой сотрудник (политики *_internal_select).
  */
 export async function listDevTasksTx(tx: Tx, filter: DevTaskFilter, limit: number): Promise<{ items: DevTaskListItem[]; nextCursor: string | null }> {
@@ -257,7 +258,7 @@ export async function listDevTasksTx(tx: Tx, filter: DevTaskFilter, limit: numbe
     .where(
       and(
         filter.state === 'open' ? sql`${open}` : filter.state === 'closed' ? sql`not ${open}` : undefined,
-        filter.query ? containsText(devTasks.externalId, filter.query) : undefined,
+        filter.query ? or(containsText(devTasks.externalId, filter.query), containsText(devTasks.title, filter.query)) : undefined,
         filter.cursor
           ? sql`(${open}, ${devTasks.modifiedOn}, ${devTasks.devTaskId}) < (select (c.status not in (${sql.join(DEV_TASK_CLOSED.map((status) => sql`${status}`), sql`, `)})), c.modified_on, c.dev_task_id from hdw_dev_tasks c where c.dev_task_id = ${filter.cursor})`
           : undefined,

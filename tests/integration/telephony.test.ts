@@ -175,6 +175,40 @@ test('SC7: пропущенный с неизвестного номера да�
   expect(await call('call-e3')).toMatchObject({ status: 'missed', ticket_id: null });
 });
 
+test('два пропущенных с одного номера, разобранные параллельно: одно обращение и два события (проверка HDH1, разбор по 4 задачи)', async () => {
+  await seedTwoOrgs();
+  const account = await pbxAccount();
+  const number = '998901110251';
+  for (const uuid of ['call-p1', 'call-p2']) {
+    pbx.known.add(uuid);
+    await deliver(account, incoming(uuid, number, { date: nowS() - 20 }));
+  }
+  // Завершения обоих звонков приходят разом и разбираются одновременно, как после молчания АТС.
+  for (const uuid of ['call-p1', 'call-p2']) expect((await post(account.key, { event: 'call-missed', uuid, direction: 'inbound', caller: number, callee: '712000000', date: nowS() })).status).toBe(200);
+  const rows = (await pools.root.query(`select inbound_id from hdh_inbound where account_id = $1 and processed_on is null`, [account.accountId])).rows;
+  expect(rows).toHaveLength(2);
+  await Promise.all(rows.map((r) => processInbound(CHANNEL_SYSTEM, r.inbound_id as string)));
+  const [p1, p2] = [await call('call-p1'), await call('call-p2')];
+  expect(p1.ticket_id).not.toBeNull();
+  expect(p2.ticket_id).toBe(p1.ticket_id);
+  expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_events where ticket_id = $1 and kind = 'missed_call'`, [p1.ticket_id])).rows[0].n).toBe(2);
+});
+
+test('событие АТС разобрано через 26 часов после приёма не устарело; присланное через сутки после звонка устарело (проверка HDH1, решение 0600 п. 2)', async () => {
+  const account = await pbxAccount();
+  pbx.known.add('call-s1');
+  const at = nowS() - 26 * 3600;
+  // Принято вовремя, а фоновый процесс стоял больше суток.
+  expect((await post(account.key, incoming('call-s1', '998901110261', { date: at }))).status).toBe(200);
+  const inboundId = (await pools.root.query(`update hdh_inbound set received_on = to_timestamp($2) where account_id = $1 returning inbound_id`, [account.accountId, at])).rows[0].inbound_id as string;
+  expect(await processInbound(CHANNEL_SYSTEM, inboundId)).toBe('message');
+  expect(await call('call-s1')).toBeDefined();
+  // АТС прислала событие через сутки после звонка: устарело, как раньше.
+  pbx.known.add('call-s2');
+  expect(await deliver(account, incoming('call-s2', '998901110262', { date: at }))).toBe('stale');
+  expect(await call('call-s2')).toBeUndefined();
+});
+
 test('пропущенный от опознанного клиента с открытым обращением за сутки: событие в нём и уведомление исполнителю (CH-48)', async () => {
   const f = await seedTwoOrgs();
   const account = await pbxAccount();

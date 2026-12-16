@@ -113,7 +113,7 @@ Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan mud
 
 **Qoidalar rõyxati** hodisalar bõyiça bõlingan: «Yuqoriga» va «Pastga» hodisa içida tartibni õzgartiradi. Qoida nomi ostida uning qisqa mazmuni, «7 kunda» ustuni işlaşlar va rad etişlarni kõrsatadi. «Işlamaydigan havolalar bor» belgisi qoida õçirilgan teg, şablon, vebhuk manzili yoki õçirilgan xodimga havola qilişini bildiradi.
 
-**Saqlanmagan tahrir** (qoida, makros, vebhuk manzili) brauzerda saqlanadi: kiriş eskirgan bõlsa, qayta kirgandan keyin muharrir uni qaytarişni taklif qiladi.
+**Saqlanmagan tahrir** (qoida, makros) brauzerda saqlanadi: kiriş eskirgan bõlsa, qayta kirgandan keyin muharrir uni qaytarişni taklif qiladi.
 
 **Murojaatni yopadigan yoki liniyani õzgartiradigan makros** tasdiq sõraydi: «Bajariş» yoki «Bekor qiliş». Menyuda makros nomi ostida u nima qilişi kõrinadi.
 

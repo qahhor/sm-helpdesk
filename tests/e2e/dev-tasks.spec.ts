@@ -102,7 +102,7 @@ test('S4: вторая линия передаёт обращение в раз�
 
   // Агент отмечает задачу готовой и указывает версию. Форма статуса за раскрытием (HDW1, У8).
   await block.getByText('Изменить статус', { exact: true }).click();
-  await block.getByLabel('Статус задачи').selectOption({ label: 'Готова' });
+  await block.getByLabel('Статус задачи', { exact: true }).selectOption({ label: 'Готова' });
   await block.getByLabel('Версия с исправлением').fill('5.14.2');
   await block.getByRole('button', { name: 'Сохранить статус' }).click();
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Статус задачи сохранён' })).toBeVisible();
@@ -115,7 +115,7 @@ test('S4: вторая линия передаёт обращение в раз�
 
   // Напоминание агенту в портале ведёт на обращение.
   await page.goto('/ru/agent/notifications');
-  const notice = main(page).getByRole('button', { name: new RegExp(`Задача разработки закрыта: проверьте и сообщите клиенту\\. Обращение SUP-${number}`) });
+  const notice = main(page).getByRole('link', { name: new RegExp(`Задача разработки закрыта: проверьте и сообщите клиенту\\. Обращение SUP-${number}`) });
   await expect(notice).toBeVisible();
   expect(await seriousAxe(page)).toEqual([]);
   await notice.click();
@@ -149,7 +149,7 @@ test('HDW1 Е: экран "Задачи разработки": вторая ли
   await dbRows(`delete from hdn_notifications where kind = 'dev_task_closed' and user_id = $1`, [l2?.id]);
 
   await page.goto('/ru/agent/dev-tasks');
-  await page.getByLabel('Номер задачи').fill(ref);
+  await page.getByLabel('Номер или название задачи').fill(ref);
   await page.getByRole('button', { name: 'Показать' }).click();
   await expect(page).toHaveURL(new RegExp(`q=${ref}`));
   const row = main(page).locator(`tr[data-dev-task-row="${ref}"]`);
@@ -157,7 +157,7 @@ test('HDW1 Е: экран "Задачи разработки": вторая ли
   await expect(row).toContainText('обращений: 1');
   expect(await seriousAxe(page)).toEqual([]);
   await row.getByText('Изменить статус', { exact: true }).click();
-  await row.getByLabel('Статус задачи').selectOption({ label: 'Готова' });
+  await row.getByLabel('Статус задачи', { exact: true }).selectOption({ label: 'Готова' });
   await row.getByLabel('Версия с исправлением').fill('5.14.3');
   await row.getByRole('button', { name: 'Сохранить' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Статус задачи сохранён' })).toBeVisible();

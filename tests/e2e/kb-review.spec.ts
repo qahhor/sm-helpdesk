@@ -477,7 +477,7 @@ test('the bell opens the review page of a translation in its language', async ({
   await expect(author).toHaveURL(/flowDone=submitted$/);
   await authorContext.close();
   await publisher.goto('/ru/agent/notifications');
-  await publisher.getByRole('button', { name: `Статья ${number} ждёт вашей проверки` }).first().click();
+  await publisher.getByRole('link', { name: `Статья ${number} ждёт вашей проверки` }).first().click();
   await expect(publisher).toHaveURL(new RegExp(`/ru/agent/kb/review/${number}\\?locale=uz$`));
   await expect(publisher.getByTestId('review-decision')).toBeVisible();
   await publisherContext.close();

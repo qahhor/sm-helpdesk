@@ -50,6 +50,22 @@ test('удаление канала без диалогов: строки нет
   await expect(deleteChannel(admin, { accountId })).rejects.toMatchObject({ code: 'not_found' });
 });
 
+test('удаление основного канала: основным становится самый ранний из оставшихся того же вида (проверка HDH1, решение 0600 п. 6)', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  const primary = (kind: string) => pools.root.query(`select account_id from hdh_accounts where kind = $1 and is_primary`, [kind]).then((r) => r.rows.map((x) => x.account_id as string));
+  await pools.root.query(`delete from hdh_accounts where kind = 'webchat_site'`);
+  const first = await connectSiteChat(admin, { name: uid('Сайт') });
+  const second = await connectSiteChat(admin, { name: uid('Сайт') });
+  const third = await connectSiteChat(admin, { name: uid('Сайт') });
+  expect(await primary('webchat_site')).toEqual([first.accountId]);
+  expect(await deleteChannel(admin, { accountId: first.accountId })).toBe(true);
+  expect(await primary('webchat_site')).toEqual([second.accountId]);
+  expect((await audit(first.accountId)).at(-1)?.diff).toMatchObject({ kind: 'webchat_site', primaryTo: second.accountId });
+  // Удаление не основного основной не трогает.
+  expect(await deleteChannel(admin, { accountId: third.accountId })).toBe(true);
+  expect(await primary('webchat_site')).toEqual([second.accountId]);
+});
+
 test('канал с перепиской не удаляется: отказ channel_in_use, предлагается выключение (Б10)', async () => {
   const admin = staffCtx(await staffWithRole('admin'));
   const created = await createTestChannel(admin, { name: 'Рабочий' });

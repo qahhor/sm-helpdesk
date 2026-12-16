@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { getAiClient } from '../client';
-import type { AiClient } from '../client/types';
+import { type AiClient, AiResponseError, AiUnavailableError } from '../client/types';
 import { runAi } from './run';
 import { escapeData, unescapeData } from '../util';
 
@@ -157,7 +157,14 @@ export async function pretranslateMessages(input: {
 export function uiTranslationCall(system: SystemActor): UiTranslateCall | null {
   if (!getAiClient()) return null;
   return async (prompt, data) => {
-    const outcome = await runAi(system, { purpose: 'ui_translation', orgId: null, refId: null, system: prompt, data, schema: answer, maxTokens: 16_000 });
+    let outcome: Awaited<ReturnType<typeof runAi<z.infer<typeof answer>>>>;
+    try {
+      outcome = await runAi(system, { purpose: 'ui_translation', orgId: null, refId: null, system: prompt, data, schema: answer, maxTokens: 16_000 });
+    } catch (error) {
+      // Сеть, срок или негодный ответ модели: консоль пишет "Модель не ответила", а не падает (проверка HDA1 16.12).
+      if (error instanceof AiUnavailableError || error instanceof AiResponseError) throw Object.assign(new Error(`hda: перевод строк интерфейса: ${error.code}`), { code: 'unavailable' });
+      throw error;
+    }
     if (outcome.status === 'ok') return outcome.value;
     throw Object.assign(new Error(`hda: перевод строк интерфейса: ${outcome.status}`), { code: outcome.status });
   };

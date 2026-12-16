@@ -126,7 +126,9 @@ test('FR-IDEA-12: режим API создаёт задачу в таск-мен�
   expect(created).toBe(true);
   expect(tracker.created).toHaveLength(1);
   expect(tracker.created[0]).toMatchObject({ title: 'Печать накладных пачкой', kind: 'feature' });
-  expect(tracker.created[0]?.sourceUrl).toMatch(new RegExp(`/ru/agent/ideas/I-${idea.number}$`));
+  // Ссылка без языка в пути: язык выбирает портал по профилю того, кто открыл (решение 0580, п. 4).
+  expect(tracker.created[0]?.sourceUrl).toMatch(new RegExp(`[^/]/agent/ideas/I-${idea.number}$`));
+  expect(tracker.created[0]?.sourceUrl).not.toContain('/ru/');
   expect(JSON.stringify(tracker.created[0])).not.toContain(f.orgB.name);
   expect(JSON.stringify(tracker.created[0])).not.toContain(f.bUser.name);
   expect((await ideaRow(idea)).status).toBe('in_development');

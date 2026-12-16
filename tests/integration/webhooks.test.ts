@@ -607,6 +607,10 @@ test('HDW1 Д: первый окончательный сбой после ус�
   // Тот же сбой: второго уведомления нет.
   await fail();
   expect(await failingNotices()).toHaveLength(admins.length);
+  // "Повторить неуспешные" при лежащем приёмнике: доставки снова ждут, но это тот же сбой, второго уведомления нет.
+  expect(await retryFailedWebhookDeliveries(admin, { endpointId })).toEqual({ queued: 2 });
+  expect(await dispatchWebhooks(SYSTEM)).toMatchObject({ failed: 2 });
+  expect(await failingNotices()).toHaveLength(admins.length);
   // Успех закрывает сбой, следующий сбой уведомит снова.
   code = 200;
   await sendTestWebhook(admin, { endpointId });

@@ -278,3 +278,26 @@ test('перевод строк интерфейса: строка журнал�
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, cost_usd, outcome) values (null, 'ui_translation', 'claude-haiku-5-5', 2, 'ok')`);
   await expect(pretranslateMessages({ source: { common: { save: 'Сохранить' } }, from: 'ru', to: 'kk', toName: 'казахский', glossary: [], translate })).rejects.toMatchObject({ code: 'limited' });
 });
+
+// Проверка HDA1 16.12: один запуск перевода интерфейса это до полутора сотен пачек. Суточный предел 300 он не тратит и
+// в него не упирается, иначе черновики сотрудников вставали бы до конца суток. Сбой модели даёт код unavailable:
+// консоль пишет понятное сообщение и файл не трогает.
+test('перевод строк интерфейса: суточный предел 300 не тратит и в него не упирается; сбой модели даёт unavailable', async () => {
+  stub.respond = (call) => ({ segments: [...call.data.matchAll(/<segment id="([^"]+)">([\s\S]*?)<\/segment>/g)].map((m) => ({ id: m[1], text: `KK:${m[2]}` })) });
+  const translate = uiTranslationCall({ type: 'system', job: 'cli' })!;
+  const source = { common: { save: 'Сохранить' } };
+  await setting('ai.daily_limit', 1);
+  await pools.root.query(`insert into hda_runs (org_id, purpose, outcome) values (null, 'solution_draft', 'ok')`);
+  // Суточный предел исчерпан черновиком: перевод интерфейса всё равно идёт.
+  expect((await pretranslateMessages({ source, from: 'ru', to: 'kk', toName: 'казахский', glossary: [], translate })).translated).toBe(1);
+  // Вызовы перевода интерфейса не тратят суточный предел: без черновика решение снова проходит.
+  await pools.root.query(`delete from hda_runs where purpose = 'solution_draft'`);
+  await pools.root.query(`insert into hda_runs (org_id, purpose, outcome) select null, 'ui_translation', 'ok' from generate_series(1, 5)`);
+  const translator = stub.respond;
+  stub.respond = () => ({ ok: true });
+  expect((await call({ purpose: 'solution_draft', userId: null, ticketId: null })).status).toBe('ok');
+  stub.respond = translator;
+  // Модель не ответила: ошибка с кодом unavailable.
+  stub.broken = 'not_json';
+  await expect(pretranslateMessages({ source, from: 'ru', to: 'kk', toName: 'казахский', glossary: [], translate })).rejects.toMatchObject({ code: 'unavailable' });
+});

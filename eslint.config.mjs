@@ -207,6 +207,8 @@ const eslintConfig = defineConfig([
     'dist/**',
     // Собранный загрузчик виджета (pnpm widget:build): исходник src/widget/loader.js проверяется.
     'public/widget/**',
+    // Рабочие копии параллельных сессий (git worktree) со своими .next и node_modules: их проверяют в своей папке.
+    '.claude/**',
   ]),
 ]);
 

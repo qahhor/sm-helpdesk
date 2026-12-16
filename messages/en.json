@@ -3407,7 +3407,8 @@
           "confirm": "Delete",
           "cancel": "Cancel",
           "close": "Close",
-          "rules": "Rules call this endpoint: {rules}. Their \"Call webhook\" action will not run until you pick another endpoint."
+          "rules": "Rules call this endpoint: {rules}. Their \"Call webhook\" action will not run until you pick another endpoint.",
+          "ruleName": "\"{name}\""
         },
         "deliveries": {
           "title": "Delivery log",
@@ -9525,7 +9526,7 @@
         "all": "All",
         "open": "Open",
         "closed": "Closed",
-        "query": "Task number",
+        "query": "Task number or title",
         "apply": "Show"
       },
       "change": "Change status",

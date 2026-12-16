@@ -45,7 +45,7 @@ test('открытые сверху, затем по времени измене
   await expect(listDevTasks((await clientCtx(f.aUser)) as never, {})).rejects.toMatchObject({ code: 'forbidden' });
 });
 
-test('отбор открытых и закрытых, поиск по номеру без учёта регистра', async () => {
+test('отбор открытых и закрытых, поиск по номеру и названию без учёта регистра', async () => {
   for (const ref of ['DEV-10', 'DEV-11', 'OPS-7']) {
     const { number } = await createProblem(l2, { internalTitle: ref });
     const { devTaskId } = await linkDevTaskToProblem(l2, { problemNumber: number, ...task(ref) });
@@ -55,6 +55,8 @@ test('отбор открытых и закрытых, поиск по номе�
   expect(refs((await listDevTasks(l2, { state: 'closed' })).items)).toEqual(['DEV-11']);
   expect(refs((await listDevTasks(l2, { query: 'dev-1' })).items).sort()).toEqual(['DEV-10', 'DEV-11']);
   expect(refs((await listDevTasks(l2, { query: 'ops', state: 'closed' })).items)).toEqual([]);
+  // Поиск по названию задачи (HDW1, Е): в номере OPS-7 слова "задача" нет.
+  expect(refs((await listDevTasks(l2, { query: 'задача ops' })).items)).toEqual(['OPS-7']);
   // Знаки шаблона LIKE в поиске ищутся как есть.
   expect((await listDevTasks(l2, { query: '%' })).items).toEqual([]);
   await expect(listDevTasks(l2, { state: 'archived' })).rejects.toMatchObject({ code: 'invalid_input' });

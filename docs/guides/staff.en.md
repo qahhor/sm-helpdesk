@@ -111,7 +111,7 @@ The three preset rules (P1 message to the on-call staff, breached deadline, low 
 
 **The rule list** is split by event: «Up» and «Down» change the order within the event. Under the rule name you see its summary in words; the «Last 7 days» column shows runs and failures. The «Has broken links» label means the rule refers to a deleted tag, template, webhook address or a disabled staff member.
 
-**An unsaved edit** of a rule, macro or webhook address is kept in the browser: if the sign-in expired, after signing in again the editor offers to restore it.
+**An unsaved edit** of a rule or macro is kept in the browser: if the sign-in expired, after signing in again the editor offers to restore it.
 
 **A macro that closes the request or changes the line** asks for confirmation: «Run» or «Cancel». Under the macro name the menu shows what it will do.
 

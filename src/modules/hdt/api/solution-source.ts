@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
-import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { setErrorSignatureTx, type SolutionSource, solutionSourceOf, type TicketMissingSignature, type TicketSearchKey, ticketSearchKeyOf, ticketsMissingSignatureOf } from '../core/solution-source';
 import { HdtError } from '../error';
@@ -85,6 +85,9 @@ export async function resolvedWithoutSolution(actor: SystemActor, input: unknown
   const parsed = candidateInput.safeParse(input);
   if (!parsed.success) throw new HdtError('invalid_input');
   const { since, resolutions, limit, after } = parsed.data;
+  // Курсор по времени решения с точностью до миллисекунды: resolved_on хранит микросекунды, а Date в курсоре нет, и без
+  // усечения последняя строка страницы снова приходила первой (проверка HDA1 16.12; так же в списке кандидатов).
+  const resolvedMs = sql`date_trunc('milliseconds', ${tickets.resolvedOn})`;
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, resolvedOn: tickets.resolvedOn })
@@ -96,10 +99,10 @@ export async function resolvedWithoutSolution(actor: SystemActor, input: unknown
           isNull(tickets.solutionId),
           isNull(tickets.mergedIntoId),
           gte(tickets.resolvedOn, since),
-          after ? or(gt(tickets.resolvedOn, after.resolvedOn), and(eq(tickets.resolvedOn, after.resolvedOn), gt(tickets.ticketId, after.ticketId))) : undefined,
+          after ? sql`(${resolvedMs}, ${tickets.ticketId}) > (${after.resolvedOn.toISOString()}::timestamptz, ${after.ticketId}::uuid)` : undefined,
         ),
       )
-      .orderBy(asc(tickets.resolvedOn), asc(tickets.ticketId))
+      .orderBy(asc(resolvedMs), asc(tickets.ticketId))
       .limit(limit),
   );
   return rows.flatMap((row) => (row.resolvedOn ? [{ ticketId: row.ticketId, orgId: row.orgId, resolvedOn: row.resolvedOn }] : []));

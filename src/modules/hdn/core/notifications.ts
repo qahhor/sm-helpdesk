@@ -57,6 +57,31 @@ export async function holidaysReminderSentTx(tx: Tx, year: number): Promise<bool
   return rows.length > 0;
 }
 
+/**
+ * Получил ли кто-то из адресатов уведомление этого вида с этим значением поля payload позже момента since (null:
+ * когда-либо). Нужен уведомлению "один раз за сбой" (решение 0580, п. 10): сбой закрывает успех, а не повтор доставок.
+ * Отбор по адресатам идёт по индексу hdn_notifications_i1.
+ */
+export async function noticeSentSinceTx(
+  tx: Tx,
+  n: { userIds: readonly string[]; kind: NotificationKind; key: string; value: string; since: Date | null },
+): Promise<boolean> {
+  if (n.userIds.length === 0) return false;
+  const rows = await tx
+    .select({ id: notifications.notificationId })
+    .from(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, [...n.userIds]),
+        eq(notifications.kind, n.kind),
+        sql`${notifications.payload} ->> ${n.key} = ${n.value}`,
+        n.since ? sql`${notifications.createdOn} > ${n.since}` : undefined,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function unreadCountTx(actor: PersonActor): Promise<number> {
   const rows = await withActor(actor, (tx) =>
     tx

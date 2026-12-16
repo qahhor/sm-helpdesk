@@ -5,7 +5,7 @@ import { type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { logEvent } from '@/lib/log';
 import { deleteInBatches, type DomainEvent, enqueue, writeAudit } from '@/modules/hdc/api';
-import { notifyTx } from '@/modules/hdn/api/notifications';
+import { noticeSentSinceTx, notifyTx } from '@/modules/hdn/api/notifications';
 import { moduleCodesTx, tagsByIdTx } from '@/modules/hdr/api';
 import { adminIds } from '@/modules/hdu/api/recipients';
 import { ruleTicketFactsTx } from '@/modules/hdt/api/automation';
@@ -15,7 +15,7 @@ import { DELIVERIES_KEEP_DAYS, type DeliveryKind, WEBHOOK_BODY_BUDGET_BYTES, WEB
 import { type WebhookBody, webhookDeliveries, webhookEndpoints, webhookSecrets } from '../schema';
 import { DELIVERY_HEADER, EVENT_HEADER, SIGNATURE_HEADER, signatureHeader } from '../webhook-sign';
 import type { WebhookDeliverer } from './actions';
-import { lastFinishedSql, secretContext } from './webhooks';
+import { secretContext } from './webhooks';
 
 // Модуль hdw, слой core: доставка исходящих вебхуков (FR-AUTO-10; план M8, задача 5, решения 9-11).
 //
@@ -242,15 +242,21 @@ async function deliver(row: Claimed, opts: { post: GuardedPost; timeoutMs: numbe
 }
 
 /**
- * Сбой адреса (HDW1, Б3; решение 0580): доставка окончательно неуспешна, а предыдущая завершённая доставка адреса
- * была успешной или её не было. Тогда администраторам уходит одно уведомление со ссылкой на адрес; следующие неудачи
- * того же сбоя уведомления не ставят, успешная доставка закрывает сбой. Замок адреса: две доставки, упавшие
- * одновременно, не уведомляют дважды. Адрес не выключается: ждущие доставки дождутся, когда приёмник оживёт.
+ * Сбой адреса (HDW1, Б3; решение 0580): доставка окончательно неуспешна, а уведомления о сбое этого адреса после
+ * последней успешной доставки ещё не было. Тогда администраторам уходит одно уведомление со ссылкой на адрес;
+ * следующие неудачи того же сбоя уведомления не ставят, успешная доставка закрывает сбой. Сбой узнаётся по самому
+ * уведомлению, а не по предыдущей доставке: "Повторить неуспешные" возвращает упавшие доставки в очередь, и по
+ * доставкам тот же сбой выглядел бы новым. Замок адреса: две доставки, упавшие одновременно, не уведомляют дважды.
+ * Адрес не выключается: ждущие доставки дождутся, когда приёмник оживёт.
  */
 async function noticeFailingTx(tx: Tx, row: Claimed, admins: readonly string[]): Promise<void> {
+  if (admins.length === 0) return;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdw.webhook_failing:${row.endpointId}`}))`);
-  const [previous] = await tx.execute<{ status: string | null }>(sql`select ${lastFinishedSql(row.endpointId, row.deliveryId)} as status`).then((result) => result.rows);
-  if (previous?.status === 'failed') return;
+  const [sent] = await tx
+    .select({ on: sql<Date | null>`max(${webhookDeliveries.modifiedOn})`.mapWith(webhookDeliveries.modifiedOn) })
+    .from(webhookDeliveries)
+    .where(and(eq(webhookDeliveries.endpointId, row.endpointId), eq(webhookDeliveries.status, 'sent')));
+  if (await noticeSentSinceTx(tx, { userIds: admins, kind: 'webhook_failing', key: 'endpoint', value: row.endpointId, since: sent?.on ?? null })) return;
   const [endpoint] = await tx.select({ name: webhookEndpoints.name }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, row.endpointId)).limit(1);
   if (!endpoint) return;
   for (const userId of admins) await notifyTx(tx, { userId, kind: 'webhook_failing', payload: { webhook: endpoint.name, endpoint: row.endpointId } });

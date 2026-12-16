@@ -77,7 +77,7 @@ test('block of a public article goes through both Help steps on the block page a
   await expect(task).toContainText('Шаг 1 из 2');
   await expect(task.getByRole('link', { name: blockName })).toHaveAttribute('href', `/ru/agent/kb/blocks/${blockId}#block-ru`);
   await tech.goto('/ru/agent/notifications');
-  await tech.getByRole('button', { name: 'Повторно используемый блок ждёт вашей проверки' }).first().click();
+  await tech.getByRole('link', { name: 'Повторно используемый блок ждёт вашей проверки' }).first().click();
   await expect(tech).toHaveURL(new RegExp(`/ru/agent/kb/blocks/${blockId}`));
   // Вторая линия утверждает шаг, но не публикует.
   await expect(tech.getByRole('button', { name: 'Опубликовать черновик: Русский' })).toHaveCount(0);

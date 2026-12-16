@@ -123,6 +123,11 @@ async function exhausted(
       if (input.orgId && (await freeAnswerCallsTodayTx(tx, input.orgId)) >= AI_FREE_ANSWER_ORG_DAILY_LIMIT) return { limit: 'org' as const };
       return reserve(tx, true);
     });
+  // Перевод строк интерфейса из консоли (HDA1, часть В, решение 0564): месячный предел и отключение всех, без суточного
+  // предела 300. Один запуск это до полутора сотен пачек: в пределе 300 он останавливался бы на середине и до конца
+  // суток оставлял сотрудников без черновиков и переводов (проверка HDA1 16.12).
+  if (input.purpose === 'ui_translation')
+    return withActor(system, async (tx) => ((await activeCutoffTx(tx, input.orgId)) === 'all' ? { limit: 'budget' as const } : reserve(tx, false)));
   const firstLine = AI_USER_LIMIT_PURPOSES.includes(input.purpose);
   // Суточный предел читается до транзакции (проверка качества, Q11): чтение настройки открывает свою транзакцию.
   const dailyLimit = firstLine ? 0 : await aiDailyLimit();

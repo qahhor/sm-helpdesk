@@ -122,7 +122,7 @@ async function createReviewedArticle(browser: Browser) {
   // Рецензент получил уведомление и задачу "Шаг 1 из 2" в "Моих задачах".
   const reviewer = await staffPage(browser, 'l2');
   await reviewer.goto('/ru/agent/notifications');
-  await expect(reviewer.getByRole('button', { name: `Статья ${number} ждёт вашей проверки` }).first()).toBeVisible();
+  await expect(reviewer.getByRole('link', { name: `Статья ${number} ждёт вашей проверки` }).first()).toBeVisible();
   await reviewer.goto('/ru/agent');
   await openStaffSection(reviewer, 'Знания', 'Мои задачи');
   const waiting = reviewer.locator('section[data-group="waitingReview"]');

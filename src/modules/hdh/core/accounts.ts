@@ -528,9 +528,19 @@ export async function deleteUnusedAccountTx(actor: StaffActor, system: SystemAct
   if (used) return 'in_use';
   try {
     return await withActor(actor, async (tx) => {
-      const [row] = await tx.delete(channelAccounts).where(eq(channelAccounts.accountId, accountId)).returning({ kind: channelAccounts.kind, name: channelAccounts.name });
+      const [row] = await tx.delete(channelAccounts).where(eq(channelAccounts.accountId, accountId)).returning({ kind: channelAccounts.kind, name: channelAccounts.name, isPrimary: channelAccounts.isPrimary });
       if (!row) return 'not_found';
-      await writeAudit(tx, { action: 'channel.account_deleted', objectType: 'channel_account', objectId: accountId, diff: { kind: row.kind, name: row.name, ...(reason ? { reason } : {}) } });
+      // Удалён основной: флаг переходит к самому раннему из оставшихся того же вида в той же транзакции. Иначе вид
+      // оставался без основного, и следующий подключённый аккаунт молча становился основным (проверка HDH1 16.12).
+      let primaryTo: string | null = null;
+      if (row.isPrimary && row.kind !== 'test') {
+        const [next] = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, row.kind)).orderBy(asc(channelAccounts.createdOn), asc(channelAccounts.accountId)).limit(1).for('update');
+        if (next) {
+          await tx.update(channelAccounts).set({ isPrimary: true }).where(eq(channelAccounts.accountId, next.accountId));
+          primaryTo = next.accountId;
+        }
+      }
+      await writeAudit(tx, { action: 'channel.account_deleted', objectType: 'channel_account', objectId: accountId, diff: { kind: row.kind, name: row.name, ...(primaryTo ? { primaryTo } : {}), ...(reason ? { reason } : {}) } });
       return 'deleted';
     });
   } catch (error) {

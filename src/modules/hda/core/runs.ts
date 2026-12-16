@@ -44,13 +44,13 @@ const NOT_CALLS: AiOutcome[] = ['limited', 'repeated'];
 
 /**
  * Вызовы модели за текущие сутки по Ташкенту на черновики и переводы (решение 13 M5). Первая линия, ответы по
- * справке (веха K4) и тень свободных ответов (HDA1, решение 0564) считаются отдельно.
+ * справке (веха K4), тень свободных ответов и перевод строк интерфейса (HDA1, решение 0564) считаются отдельно.
  */
 export async function callsTodayTx(tx: Tx): Promise<number> {
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(aiRuns)
-    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES, 'free_answer'])));
+    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES, 'free_answer', 'ui_translation'])));
   return row?.count ?? 0;
 }
 

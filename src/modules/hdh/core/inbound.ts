@@ -36,6 +36,7 @@ import { replyRole } from '@/modules/hdu/api/recipients';
 import type { ChannelAccount, ChannelAdapter, InboundEvent } from '../adapter';
 import { adapterFor } from '../adapters';
 import { type ChannelNotice, fileLostNote, menuCommandOf } from '../notice-text';
+import { storedPbxEvent } from '../pbx-events';
 import {
   ACTIVE_WITHIN_MS,
   CONTINUE_FOCUS_MS,
@@ -135,10 +136,12 @@ export async function requeueStaleInbound(system: SystemActor, now: Date): Promi
       )
       .limit(200),
   );
-  // Повтор идёт в группе своего диалога, как первая постановка (HDH1, Б5). Звонок АТС без группы: его события
-  // разбираются без общего состояния диалога.
+  // Повтор идёт в группе своего диалога, как первая постановка (HDH1, Б5): у сообщения чат, у события АТС звонок.
   for (const row of rows) {
-    const group = isMessaging(row.kind) ? inboundGroup(row.accountId, adapterFor(row.kind)?.parse(row.raw)[0]?.threadExternalId) : null;
+    const pbxCall = row.kind === 'pbx' ? storedPbxEvent(row.raw)?.callId : undefined;
+    const group = isMessaging(row.kind)
+      ? inboundGroup(row.accountId, adapterFor(row.kind)?.parse(row.raw)[0]?.threadExternalId)
+      : inboundGroup(row.accountId, pbxCall ? `call:${pbxCall}` : null);
     await enqueue('channel.inbound', { inboundId: row.inboundId }, group ? { group } : undefined);
   }
   return rows.length;
@@ -160,7 +163,7 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   const account = await accountById(system, row.accountId);
   // События АТС (веха C6): свой путь, звонок не сообщение (ТЗ 19.15, интерфейс Telephony).
   if (account?.kind === 'pbx') {
-    const result = await applyPbxEvent(system, account, row.raw);
+    const result = await applyPbxEvent(system, account, row.raw, new Date(), row.receivedOn);
     // Веха C7: шифр ссылки на запись из сырого события в hdh_call_recordings и стирание из события одной транзакцией.
     await keepRecording(system, account, row);
     return finishRow(system, row, result);

@@ -82,13 +82,15 @@ type CallRow = typeof calls.$inferSelect;
 
 /**
  * Событие АТС на строку звонка. Итог разбора строки приёма: message (применено), ignored (не наш или не подтверждён),
- * stale (старше суток), disabled (АТС выключена).
+ * stale (АТС прислала событие позже суток после звонка), disabled (АТС выключена). Возраст считается от приёма строки
+ * (receivedOn), а не от разбора: простой фонового процесса не делает принятые вовремя события устаревшими (решение
+ * 0600, п. 2; проверка HDH1 16.12).
  */
-export async function applyPbxEvent(system: SystemActor, account: ChannelAccount, raw: unknown, now: Date = new Date()): Promise<InboundResult> {
+export async function applyPbxEvent(system: SystemActor, account: ChannelAccount, raw: unknown, now: Date = new Date(), receivedOn: Date = now): Promise<InboundResult> {
   const ev = storedPbxEvent(raw);
   if (!ev) return 'ignored';
   if (account.status !== 'active') return 'disabled';
-  if (now.getTime() - ev.at * 1000 > STALE_MS) return 'stale';
+  if (receivedOn.getTime() - ev.at * 1000 > STALE_MS) return 'stale';
   const at = new Date(Math.min(ev.at * 1000, now.getTime()));
   let call = await findCall(system, account.accountId, ev.callId);
   if (!call) {
@@ -262,7 +264,7 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
       await tx.update(calls).set({ ticketId }).where(eq(calls.callId, row.callId));
     },
   };
-  const [recent] = await withActor(system, (tx) =>
+  const recentOf = (tx: Tx) =>
     tx
       .select({ ticketId: calls.ticketId })
       .from(calls)
@@ -276,8 +278,8 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
         ),
       )
       .orderBy(desc(calls.startedOn))
-      .limit(1),
-  );
+      .limit(1);
+  const [recent] = await withActor(system, recentOf);
   if (recent?.ticketId && ((await addMissedCall(system, { ticketId: recent.ticketId, payload, link })) || state.taken)) return;
   if (row.userId && row.orgId) {
     const active = await activeTicketOfAuthor(system, { authorId: row.userId, orgId: row.orgId, since: new Date(at.getTime() - MISSED_ACTIVE_HOURS * 3_600_000) });
@@ -287,7 +289,22 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
   const author = row.userId && row.orgId ? { orgId: row.orgId, authorId: row.userId, locale: null } : await guestOf(number);
   const locale = author.locale ?? 'ru';
   const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.calls' });
-  await newMissedCallTicket(system, {
+  // Разбор идёт по 4 задачи, а звонки одного номера в разных группах (группа задачи: звонок). Два пропущенных с одного
+  // номера, разобранные одновременно, оба не видели обращения друг друга и создавали два. Создание обращения берёт
+  // замок номера и под ним заново ищет свежий пропущенный с обращением: нашёлся, значит звонок идёт событием в него
+  // (проверка HDH1 16.12). Номер в замке только хешем: в таблицу задач он не попадает.
+  const lead: { ticketId: string | null } = { ticketId: null };
+  const create = {
+    claim: async (tx: Tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hdh.missed:${number}`}, 0))`);
+      if (!(await link.claim(tx))) return false;
+      const [other] = await recentOf(tx);
+      lead.ticketId = other?.ticketId ?? null;
+      return lead.ticketId === null;
+    },
+    attach: link.attach,
+  };
+  const created = await newMissedCallTicket(system, {
     orgId: author.orgId,
     authorId: author.authorId,
     unconfirmed: author.orgId !== SERVICE_ORG_ID,
@@ -296,9 +313,10 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
     body: t('missedBody', { time: formatDateTime(at, locale) }),
     at,
     payload,
-    link,
+    link: create,
     queue: (await profileOf(system, row.accountId)).queue,
   });
+  if (!created && !state.taken && lead.ticketId) await addMissedCall(system, { ticketId: lead.ticketId, payload, link });
 }
 
 async function guestOf(number: string): Promise<{ orgId: string; authorId: string; locale: 'ru' | 'uz' | 'en' | null }> {

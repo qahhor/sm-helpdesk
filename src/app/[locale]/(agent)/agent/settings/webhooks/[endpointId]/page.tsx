@@ -264,7 +264,7 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
           labels={{
             open: w('delete.open'),
             title: w('delete.title', { name: endpoint.name }),
-            text: callers.length > 0 ? `${w('delete.text')} ${w('delete.rules', { rules: callers.map((name) => `«${name}»`).join(', ') })}` : w('delete.text'),
+            text: callers.length > 0 ? `${w('delete.text')} ${w('delete.rules', { rules: callers.map((name) => w('delete.ruleName', { name })).join(', ') })}` : w('delete.text'),
             confirm: w('delete.confirm'),
             cancel: w('delete.cancel'),
             close: w('delete.close'),

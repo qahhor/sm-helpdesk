@@ -3407,7 +3407,8 @@
           "confirm": "Õçiriş",
           "cancel": "Bekor qiliş",
           "close": "Yopiş",
-          "rules": "Manzilni qoidalar çaqiradi: {rules}. Ularning «Vebhukni çaqiriş» amali siz boşqa manzil tanlamaguningizça bajarilmaydi."
+          "rules": "Manzilni qoidalar çaqiradi: {rules}. Ularning «Vebhukni çaqiriş» amali siz boşqa manzil tanlamaguningizça bajarilmaydi.",
+          "ruleName": "«{name}»"
         },
         "deliveries": {
           "title": "Yetkazişlar jurnali",
@@ -9525,7 +9526,7 @@
         "all": "Hammasi",
         "open": "Oçiq",
         "closed": "Yopilgan",
-        "query": "Vazifa raqami",
+        "query": "Vazifa raqami yoki nomi",
         "apply": "Kõrsatiş"
       },
       "change": "Holatni õzgartiriş",

@@ -23,6 +23,8 @@ import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveAiReplyLimitsAction, saveSpikeSettingsAction } from './actions';
 import { AI_TABS, aiTabOf } from './tabs';
+import { AiEnabledToggle } from './AiEnabledToggle';
+import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.settings.ai.title');
 
@@ -146,20 +148,17 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             </Card>
 
             <TabForm action={saveAiSettingsAction} title={a('general.title')} save={a('save')}>
-              <label className="inline-flex min-h-control items-center gap-3">
-                <input type="checkbox" name="enabled" defaultChecked={view.enabled} className="size-5 accent-primary" aria-describedby="ai-enabled-hint" />
-                {a('general.enabled')}
-              </label>
+              <AiEnabledToggle initial={view.enabled} labels={{ enabled: a('general.enabled'), confirm: a('general.disableConfirm'), warning: a('general.disableWarning') }} />
               <p id="ai-enabled-hint" className="text-sm text-secondary-foreground">
                 {a('general.enabledHint')}
               </p>
               <label className="inline-flex min-h-control items-center gap-3">
-                <input type="checkbox" name="triageEnabled" defaultChecked={view.triageEnabled} className="size-5 accent-primary" />
+                <Checkbox name="triageEnabled" defaultChecked={view.triageEnabled} />
                 {a('general.triageEnabled')}
               </label>
               <div className="flex flex-col gap-1">
                 <label className="inline-flex min-h-control items-center gap-3">
-                  <input type="checkbox" name="newOrgDefault" defaultChecked={view.newOrgDefault} aria-describedby="ai-new-org-hint" className="size-5 accent-primary" />
+                  <Checkbox name="newOrgDefault" defaultChecked={view.newOrgDefault} aria-describedby="ai-new-org-hint" />
                   {a('general.newOrgDefault')}
                 </label>
                 <p id="ai-new-org-hint" className="text-sm text-secondary-foreground">
@@ -181,7 +180,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
               </div>
               <div className="flex flex-col gap-1">
                 <label className="inline-flex min-h-control items-center gap-3">
-                  <input type="checkbox" name="readActions" defaultChecked={view.readActions} aria-describedby="ai-read-actions-hint" className="size-5 accent-primary" />
+                  <Checkbox name="readActions" defaultChecked={view.readActions} aria-describedby="ai-read-actions-hint" />
                   {a('general.readActions')}
                 </label>
                 <p id="ai-read-actions-hint" className="text-sm text-secondary-foreground">
@@ -221,7 +220,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 <p className="text-sm text-secondary-foreground">{a('general.fieldsOffHint')}</p>
                 {TRIAGE_FIELDS.map((field) => (
                   <label key={field} className="inline-flex min-h-control items-center gap-3">
-                    <input type="checkbox" name="triageFieldsOff" value={field} defaultChecked={view.triageFieldsOff.includes(field)} className="size-5 accent-primary" />
+                    <Checkbox name="triageFieldsOff" value={field} defaultChecked={view.triageFieldsOff.includes(field)} />
                     {a(`fields.${field}`)}
                   </label>
                 ))}
@@ -234,7 +233,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           <TabForm action={saveKbAnswerSettingsAction} testId="kb-answer-settings" title={a('kbAnswer.title')} intro={a('kbAnswer.intro')} save={a('kbAnswer.save')}>
             <div className="flex flex-col gap-1">
               <label className="inline-flex min-h-control items-center gap-3">
-                <input type="checkbox" name="enabled" defaultChecked={kbAnswer.enabled} aria-describedby="kb-answer-enabled-hint" className="size-5 accent-primary" />
+                <Checkbox name="enabled" defaultChecked={kbAnswer.enabled} aria-describedby="kb-answer-enabled-hint" />
                 {a('kbAnswer.enabled')}
               </label>
               <p id="kb-answer-enabled-hint" className="text-sm text-secondary-foreground">
@@ -243,7 +242,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
             </div>
             <div className="flex flex-col gap-1">
               <label className="inline-flex min-h-control items-center gap-3">
-                <input type="checkbox" name="clarify" defaultChecked={kbAnswer.clarify} aria-describedby="kb-answer-clarify-hint" className="size-5 accent-primary" />
+                <Checkbox name="clarify" defaultChecked={kbAnswer.clarify} aria-describedby="kb-answer-clarify-hint" />
                 {a('kbAnswer.clarify')}
               </label>
               <p id="kb-answer-clarify-hint" className="text-sm text-secondary-foreground">
@@ -264,7 +263,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         {candidates && (
           <TabForm action={saveCandidateSettingsAction} testId="candidate-settings" title={a('candidates.title')} intro={a('candidates.intro')} save={a('candidates.save')}>
             <label className="inline-flex min-h-control items-center gap-3">
-              <input type="checkbox" name="enabled" defaultChecked={candidates.enabled} className="size-5 accent-primary" />
+              <Checkbox name="enabled" defaultChecked={candidates.enabled} />
               {a('candidates.enabled')}
             </label>
             <div className="grid gap-4 tablet:grid-cols-3">

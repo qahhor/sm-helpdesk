@@ -1,8 +1,9 @@
 import 'server-only';
 import * as z from 'zod';
-import { aiEnvModels, getAiClient } from '../client';
+import type { SystemActor } from '@/db/with-actor';
+import { getAiClient } from '../client';
 import type { AiClient } from '../client/types';
-import { modelForPurpose } from '../pref';
+import { runAi } from './run';
 import { escapeData, unescapeData } from '../util';
 
 // Модуль hda, слой api: предварительный перевод файла нового языка интерфейса (FR-I18N-10; волна 7, T4; решение 0161).
@@ -101,9 +102,13 @@ ${terms || '(глоссарий пуст)'}
 
 export type PretranslateResult = { messages: MessageTree; total: number; translated: number; /** Ключи строк, оставленных на исходном языке. */ kept: string[] };
 
+/** Один вызов модели на пачку строк: подсказка и данные, ответ по схеме; сбой бросается. */
+export type UiTranslateCall = (system: string, data: string) => Promise<z.infer<typeof answer>>;
+
 /**
- * Черновик файла нового языка. client: клиент модели (настоящий или заглушка); сбой модели бросается. Строки идут
- * пачками: не больше batchSize строк и 12 000 знаков.
+ * Черновик файла нового языка. translate: вызов модели (uiTranslationCall: общий путь с журналом и месячным пределом)
+ * или client и model напрямую (заглушка в тестах); сбой модели бросается. Строки идут пачками: не больше batchSize
+ * строк и 12 000 знаков.
  */
 export async function pretranslateMessages(input: {
   source: MessageTree;
@@ -111,10 +116,10 @@ export async function pretranslateMessages(input: {
   to: string;
   toName: string;
   glossary: readonly GlossaryTerm[];
-  client: AiClient;
-  model: string;
   batchSize?: number;
-}): Promise<PretranslateResult> {
+} & ({ translate: UiTranslateCall } | { client: AiClient; model: string })): Promise<PretranslateResult> {
+  const translate: UiTranslateCall =
+    'translate' in input ? input.translate : async (system, data) => (await input.client.complete({ model: input.model, system, data, schema: answer, maxTokens: 16_000 })).value;
   const entries = flatten(input.source, '', []);
   const system = systemText(input.from, input.toName, input.to, input.glossary);
   const texts = new Map<string, string>();
@@ -131,7 +136,7 @@ export async function pretranslateMessages(input: {
       at++;
     }
     const data = `<strings>\n${batch.map((item) => `<segment id="${item.id}">${escapeData(item.text)}</segment>`).join('\n')}\n</strings>`;
-    const { value } = await input.client.complete({ model: input.model, system, data, schema: answer, maxTokens: 16_000 });
+    const value = await translate(system, data);
     const byId = new Map(value.segments.map((segment) => [segment.id, unescapeData(segment.text).trim()]));
     for (const item of batch) {
       const translated = byId.get(item.id);
@@ -143,8 +148,17 @@ export async function pretranslateMessages(input: {
   return { messages: rebuild(input.source, '', texts), total: entries.length, translated: texts.size, kept };
 }
 
-/** Клиент и модель перевода из окружения (ключ Anthropic или AI_STUB=1). Нет ни того ни другого: null. */
-export function uiTranslationClient(): { client: AiClient; model: string } | null {
-  const client = getAiClient();
-  return client ? { client, model: modelForPurpose('translation', {}, aiEnvModels()) } : null;
+/**
+ * Вызов модели для команды консоли (HDA1, часть В, решение 0564): цель ui_translation через общий путь, со строкой
+ * журнала hda_runs, резервом месячного предела, моделью из настройки и проверкой эха подсказки. Организации нет: в
+ * модель уходят только строки messages и глоссарий. Модель не настроена (нет ключа Anthropic и AI_STUB): null.
+ * Предел исчерпан или модель не ответила: бросается ошибка с кодом.
+ */
+export function uiTranslationCall(system: SystemActor): UiTranslateCall | null {
+  if (!getAiClient()) return null;
+  return async (prompt, data) => {
+    const outcome = await runAi(system, { purpose: 'ui_translation', orgId: null, refId: null, system: prompt, data, schema: answer, maxTokens: 16_000 });
+    if (outcome.status === 'ok') return outcome.value;
+    throw Object.assign(new Error(`hda: перевод строк интерфейса: ${outcome.status}`), { code: outcome.status });
+  };
 }

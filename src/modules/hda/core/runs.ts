@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { AI_DAY_TIME_ZONE, AI_KB_PURPOSES, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
+import { AI_CLIENT_PURPOSES, AI_DAY_TIME_ZONE, AI_KB_PURPOSES, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
 import { type AiSpendScope, aiMonthSpend, aiOrgCutoffs, aiPublicCutoffs, aiRuns, aiSpendReservations } from '../schema';
 
 // Модуль hda, слой core: журнал вызовов модели (план M5, задача 5, решения 2 и 13; план M5b, задача 1, решения 11, 12).
@@ -43,18 +43,30 @@ export const currentMonth = sql<string>`date_trunc('month', now() at time zone $
 const NOT_CALLS: AiOutcome[] = ['limited', 'repeated'];
 
 /**
- * Вызовы модели за текущие сутки по Ташкенту на черновики и переводы (решение 13 M5). Первая линия и ответы по
- * справке (веха K4) считаются отдельно.
+ * Вызовы модели за текущие сутки по Ташкенту на черновики и переводы (решение 13 M5). Первая линия, ответы по
+ * справке (веха K4) и тень свободных ответов (HDA1, решение 0564) считаются отдельно.
  */
 export async function callsTodayTx(tx: Tx): Promise<number> {
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(aiRuns)
-    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES])));
+    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES, 'free_answer'])));
   return row?.count ?? 0;
 }
 
-/** Вызовы целей с пределом пользователя за сутки по Ташкенту: у пользователя и у организации (решение 11). */
+/** Вызовы тени свободных ответов организации за сутки по Ташкенту (HDA1, решение 0564). */
+export async function freeAnswerCallsTodayTx(tx: Tx, orgId: string): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(aiRuns)
+    .where(and(eq(aiRuns.orgId, orgId), eq(aiRuns.purpose, 'free_answer'), gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS)));
+  return row?.count ?? 0;
+}
+
+/**
+ * Вызовы целей с пределом пользователя за сутки по Ташкенту: у пользователя все такие цели, у организации только цели
+ * клиента (решение 11; HDA1, решение 0564: переводы и сводка сотрудника предел организации не тратят).
+ */
 export async function firstLineCallsTodayTx(tx: Tx, who: { userId: string | null; orgId: string | null }): Promise<{ user: number; userHour: number; org: number }> {
   const calls = and(notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES]));
   const base = and(gte(aiRuns.createdOn, dayStart), calls);
@@ -65,7 +77,9 @@ export async function firstLineCallsTodayTx(tx: Tx, who: { userId: string | null
     userHour: who.userId
       ? await count(and(notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_USER_HOURLY_PURPOSES]), gte(aiRuns.createdOn, sql`now() - interval '1 hour'`), eq(aiRuns.userId, who.userId)))
       : 0,
-    org: who.orgId ? await count(and(base, eq(aiRuns.orgId, who.orgId))) : 0,
+    org: who.orgId
+      ? await count(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_CLIENT_PURPOSES]), eq(aiRuns.orgId, who.orgId)))
+      : 0,
   };
 }
 
@@ -116,7 +130,9 @@ export type SpendCheck = {
  * Блокировка держится до конца транзакции проверки, вызов модели идёт после неё.
  */
 export async function reserveSpendTx(tx: Tx, check: SpendCheck): Promise<{ reservationId: string } | { limit: 'budget' | 'cutoff' }> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hda.month_spend'))`);
+  // Ключ блокировки по разделу (HDA1, часть И, находка М5): расход, резервы и доли считаются внутри раздела, и всплеск
+  // вопросов посетителей справки (public) не задерживает резервы помощника (assistant).
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hda.month_spend.${check.scope}`}))`);
   const reserved = async (orgId: string | null) => {
     const [row] = await tx
       .select({ usd: sql<string>`coalesce(sum(${aiSpendReservations.usd}), 0)` })

@@ -209,68 +209,68 @@ function ticketOf(
   numbers: Awaited<ReturnType<typeof numbersOf>>,
   redact: Redactor,
 ): ToolOutcome<unknown> {
-    const text = (value: string | null) => (value === null ? null : cap(redact(row.orgId, value), MESSAGE_MAX));
-    const messages = items
-      .filter((item) => item.itemKind === 'message')
-      .map((item) => {
-        const author = PEOPLE_TYPES.has(item.authorType) ? `${item.authorType}:${item.authorNo ?? 0}` : item.authorType;
-        const kind: 'public' | 'internal_note' | 'agent_note' = !item.isInternal ? 'public' : item.authorType === 'agent' ? 'agent_note' : 'internal_note';
-        const body = text(item.body ?? '') ?? '';
-        return {
-          author,
-          kind,
-          created_on: item.createdOn.toISOString(),
-          ...(item.aiKind ? { ai_kind: item.aiKind.slice(0, 30) } : {}),
-          ...(item.aiSolutionNumber !== null ? { solution_number: item.aiSolutionNumber } : {}),
-          ...(item.aiProblemNumber !== null ? { problem_number: item.aiProblemNumber } : {}),
-          ...(item.authorType === 'client' ? { untrusted_customer_text: body } : { untrusted_text: body }),
-        };
-      });
-    const transfers = items
-      .filter((item) => item.itemKind === 'line_transfer')
-      .slice(0, 50)
-      .map((item) => ({
+  const text = (value: string | null) => (value === null ? null : cap(redact(row.orgId, value), MESSAGE_MAX));
+  const messages = items
+    .filter((item) => item.itemKind === 'message')
+    .map((item) => {
+      const author = PEOPLE_TYPES.has(item.authorType) ? `${item.authorType}:${item.authorNo ?? 0}` : item.authorType;
+      const kind: 'public' | 'internal_note' | 'agent_note' = !item.isInternal ? 'public' : item.authorType === 'agent' ? 'agent_note' : 'internal_note';
+      const body = text(item.body ?? '') ?? '';
+      return {
+        author,
+        kind,
         created_on: item.createdOn.toISOString(),
-        from_line: item.fromLine,
-        to_line: item.toLine,
-        reason_code: item.reasonCode,
-        untrusted_text: { checked: text(item.checked), needed: text(item.needed), explanation: text(item.explanation) },
-      }));
-    const ticket = {
-      number: row.number,
-      status: row.status,
-      priority: row.priority,
-      impact: row.impact,
-      type: row.type,
-      queue: row.queue,
-      module: code(row.moduleId),
-      locale: row.locale,
-      source: row.source,
-      created_on: row.createdOn.toISOString(),
-      org: orgOf(row),
-      signature: row.errorSignature,
-      known_problem: numbers.problem(row.knownProblemId),
-      solution: numbers.solution(row.solutionId),
-      resolution_type: row.resolutionType,
-      ai_state: row.aiState,
-      ai_handoff_reason: row.aiHandoffReason,
-      sla: {
-        first_response_due_on: iso(row.firstResponseDueOn),
-        resolution_due_on: iso(row.resolutionDueOn),
-        first_responded_on: iso(row.firstRespondedOn),
-        resolved_on: iso(row.resolvedOn),
-        closed_on: iso(row.closedOn),
-        first_response_breached_on: iso(row.firstResponseBreachedOn),
-        resolution_breached_on: iso(row.resolutionBreachedOn),
-        paused_on: iso(row.slaPausedOn),
-        client_waiting_since: iso(row.clientWaitingSince),
-      },
-      untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), description: cap(redact(row.orgId, customerDescription(row)), DESCRIPTION_MAX) },
-      messages: messages.slice(0, MESSAGES_MAX),
-      messages_truncated: messages.length > MESSAGES_MAX,
-      transfers,
-    };
-    return { result: { notice: AGENT_NOTICE, ticket }, objectRefs: [{ kind: 'ticket' as const, ref: row.number }] };
+        ...(item.aiKind ? { ai_kind: item.aiKind.slice(0, 30) } : {}),
+        ...(item.aiSolutionNumber !== null ? { solution_number: item.aiSolutionNumber } : {}),
+        ...(item.aiProblemNumber !== null ? { problem_number: item.aiProblemNumber } : {}),
+        ...(item.authorType === 'client' ? { untrusted_customer_text: body } : { untrusted_text: body }),
+      };
+    });
+  const transfers = items
+    .filter((item) => item.itemKind === 'line_transfer')
+    .slice(0, 50)
+    .map((item) => ({
+      created_on: item.createdOn.toISOString(),
+      from_line: item.fromLine,
+      to_line: item.toLine,
+      reason_code: item.reasonCode,
+      untrusted_text: { checked: text(item.checked), needed: text(item.needed), explanation: text(item.explanation) },
+    }));
+  const ticket = {
+    number: row.number,
+    status: row.status,
+    priority: row.priority,
+    impact: row.impact,
+    type: row.type,
+    queue: row.queue,
+    module: code(row.moduleId),
+    locale: row.locale,
+    source: row.source,
+    created_on: row.createdOn.toISOString(),
+    org: orgOf(row),
+    signature: row.errorSignature,
+    known_problem: numbers.problem(row.knownProblemId),
+    solution: numbers.solution(row.solutionId),
+    resolution_type: row.resolutionType,
+    ai_state: row.aiState,
+    ai_handoff_reason: row.aiHandoffReason,
+    sla: {
+      first_response_due_on: iso(row.firstResponseDueOn),
+      resolution_due_on: iso(row.resolutionDueOn),
+      first_responded_on: iso(row.firstRespondedOn),
+      resolved_on: iso(row.resolvedOn),
+      closed_on: iso(row.closedOn),
+      first_response_breached_on: iso(row.firstResponseBreachedOn),
+      resolution_breached_on: iso(row.resolutionBreachedOn),
+      paused_on: iso(row.slaPausedOn),
+      client_waiting_since: iso(row.clientWaitingSince),
+    },
+    untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), description: cap(redact(row.orgId, customerDescription(row)), DESCRIPTION_MAX) },
+    messages: messages.slice(0, MESSAGES_MAX),
+    messages_truncated: messages.length > MESSAGES_MAX,
+    transfers,
+  };
+  return { result: { notice: AGENT_NOTICE, ticket }, objectRefs: [{ kind: 'ticket' as const, ref: row.number }] };
 }
 
 /**
@@ -332,16 +332,16 @@ export const similarTickets = defineTool({
     return {
       redact: scopeOf(rows),
       finish: (redact: Redactor) => {
-    const items = rows.map((row) => ({
-      number: row.number,
-      status: row.status,
-      created_on: row.createdOn.toISOString(),
-      same_org: row.orgId === base.orgId,
-      signature_match: base.errorSignature !== null && row.errorSignature === base.errorSignature,
-      org: orgOf(row),
-      untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), excerpt: agentExcerpt(redact(row.orgId, customerDescription(row)), 300) },
-    }));
-    return { result: { notice: AGENT_NOTICE, items }, objectRefs: ticketRefs([{ number: base.number }, ...items]) };
+        const items = rows.map((row) => ({
+          number: row.number,
+          status: row.status,
+          created_on: row.createdOn.toISOString(),
+          same_org: row.orgId === base.orgId,
+          signature_match: base.errorSignature !== null && row.errorSignature === base.errorSignature,
+          org: orgOf(row),
+          untrusted_customer_text: { title: cap(redact(row.orgId, row.title), TITLE_MAX), excerpt: agentExcerpt(redact(row.orgId, customerDescription(row)), 300) },
+        }));
+        return { result: { notice: AGENT_NOTICE, items }, objectRefs: ticketRefs([{ number: base.number }, ...items]) };
       },
     };
   },

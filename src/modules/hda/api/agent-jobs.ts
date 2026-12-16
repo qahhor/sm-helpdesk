@@ -15,7 +15,7 @@ import { type AgentEventKind, type AgentEventSource, type AgentEventTicket, agen
 import { issueTicketRunTokenTx, revokeTicketRunTokenTx, type RunToken } from '../agent/run-token';
 import { createHttpAgentEventSender } from '../agent/sender/http';
 import type { AgentEventSender } from '../agent/sender/types';
-import { createProblemFromSignature, problemNumbersTx, signaturesWithProblemTx } from '@/modules/hdp/api/agent-drafts';
+import { createProblemFromSignatureTx, linkSignatureTickets, problemNumbersTx, signaturesWithProblemTx } from '@/modules/hdp/api/agent-drafts';
 import { PROBLEM_WRITER_ROLES } from '@/modules/hdp/pref';
 import { signatureOrgCountsTx, signatureTicketIdsTx } from '@/modules/hdt/api/known-problems';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
@@ -43,7 +43,7 @@ export async function spikeSettings(): Promise<SpikeSettings> {
 }
 
 function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdaError('forbidden');
+  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdaError('forbidden');
 }
 
 export async function spikeSettingsView(ctx: StaffContext): Promise<SpikeSettings> {
@@ -111,7 +111,7 @@ export type SpikeView = { spikeId: string; signature: string; orgCount: number; 
 
 /** Всплески за 7 суток для блока "Всплески сигнатур": все сотрудники. */
 export async function listSpikes(ctx: StaffContext): Promise<SpikeView[]> {
-  if (ctx.actor.type !== 'staff') throw new HdaError('forbidden');
+  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
   return withActor(ctx.actor, async (tx) => {
     const rows = await tx
       .select()
@@ -139,19 +139,21 @@ const fromSpikeInput = z.strictObject({ spikeId: z.uuid(), internalTitle: z.stri
 
 /** "Создать известную проблему" по всплеску: роль ведения проблем, обращения окна привязываются, всплеск ссылается на проблему. */
 export async function createProblemFromSpike(ctx: StaffContext, input: unknown): Promise<{ number: number }> {
-  if (ctx.actor.type !== 'staff' || !(PROBLEM_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdaError('forbidden');
+  if (ctx?.actor?.type !== 'staff' || !(PROBLEM_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdaError('forbidden');
   const parsed = fromSpikeInput.safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
-  const actor = ctx.actor;
-  const spike = await withActor(actor, async (tx) => {
-    const [row] = await tx.select().from(signatureSpikes).where(eq(signatureSpikes.spikeId, parsed.data.spikeId)).limit(1);
-    if (!row || row.problemId) return null;
+  // Одна транзакция (HDA1, часть К, находка К8): строка всплеска под блокировкой, проблема, сигнатура и ссылка на неё
+  // вместе. Второе нажатие ждёт блокировку и видит ссылку: not_found, второй проблемы нет. Обращения привязываются
+  // после фиксации, каждое своей короткой транзакцией (план HDP1, Г, М3).
+  const problem = await withActor(ctx.actor, async (tx) => {
+    const [row] = await tx.select().from(signatureSpikes).where(eq(signatureSpikes.spikeId, parsed.data.spikeId)).limit(1).for('update');
+    if (!row || row.problemId) throw new HdaError('not_found');
     const ticketIds = await signatureTicketIdsTx(tx, { signature: row.signature, since: new Date(row.detectedOn.getTime() - row.windowMinutes * 60_000), until: row.detectedOn });
-    return { row, ticketIds };
+    const created = await createProblemFromSignatureTx(tx, ctx, { internalTitle: parsed.data.internalTitle, signature: row.signature, ticketIds });
+    await tx.update(signatureSpikes).set({ problemId: created.problemId }).where(eq(signatureSpikes.spikeId, row.spikeId));
+    return created;
   });
-  if (!spike) throw new HdaError('not_found');
-  const problem = await createProblemFromSignature(ctx, { internalTitle: parsed.data.internalTitle, signature: spike.row.signature, ticketIds: spike.ticketIds });
-  await withActor(actor, (tx) => tx.update(signatureSpikes).set({ problemId: problem.problemId }).where(eq(signatureSpikes.spikeId, spike.row.spikeId)));
+  await linkSignatureTickets(ctx, problem);
   return { number: problem.number };
 }
 

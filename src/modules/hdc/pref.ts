@@ -651,6 +651,8 @@ export const RATE_RULES = {
   ideaEditPerUser: { limit: 30, windowSec: 3600 },
   /** Подписка и отписка: 60 в час на пользователя (решение 20). */
   ideaFollowPerUser: { limit: 60, windowSec: 3600 },
+  /** Машинный перевод проблемы или объявления на язык: один запрос в минуту (план HDP1, Б9): каждый вызов платный. */
+  hdpTranslatePerTarget: { limit: 1, windowSec: 60 },
 } as const satisfies Record<string, RateRule>;
 
 /** Версия политики: дата вида 2026-12-01. Она же попадает в учётную запись пользователя. */

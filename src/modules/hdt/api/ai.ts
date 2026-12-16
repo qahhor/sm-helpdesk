@@ -216,9 +216,9 @@ export async function firstLineTicket(actor: SystemActor, ticketId: string): Pro
 }
 
 /** Обращения, где помощник молчит дольше 60 секунд (сторожевая проверка, решение 5). */
-export async function silentAssistantTickets(actor: SystemActor, now: Date, limit = 100): Promise<string[]> {
+export async function silentAssistantTickets(actor: SystemActor, now: Date, limit = 100, ticketId?: string): Promise<string[]> {
   assertSystem(actor);
-  return withActor(actor, (tx) => silentAssistantTx(tx, now, limit));
+  return withActor(actor, (tx) => silentAssistantTx(tx, now, limit, ticketId));
 }
 
 /** Клиент ответил в обращении с включённым помощником: помощник отвечает снова (FR-AI-09), сторож проверит через 60 секунд. */

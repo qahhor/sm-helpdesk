@@ -2,8 +2,8 @@ import type { Locale } from '@/i18n/locales';
 import type { ArticleType } from '@/modules/hdk/pref';
 import { scanText } from '@/modules/hdc/pref';
 import type { QualityBlock } from '@/modules/hdk/quality-plan';
-import type { Redaction } from './assemble';
-import { escapeData, orgRedactions, REDACTED, redactTerms, replaceAddresses, sanitizeForAi } from './util';
+import { type Redaction, redactionTerms } from './assemble';
+import { escapeData, redactTerms, replaceAddresses, sanitizeForAi } from './util';
 
 // Модуль hda: вход модели проверки качества статьи (веха K5, поток В, задача 8; цель kb_quality; ТЗ 14.3 с решением
 // владельца 0245: "текст версии статьи любого вида без адресов ссылок и изображений, её вид, язык и версия Smartup").
@@ -21,13 +21,6 @@ const VERSION_MAX = 20;
 
 type Term = { term: string; label: string; stem?: boolean };
 const NO_REDACTION: Redaction = { clientNames: [], staffNames: [], orgTerms: [] };
-function redactionTerms(redaction: Redaction): Term[] {
-  return [
-    ...redaction.clientNames.map((term) => ({ term, label: REDACTED.client })),
-    ...redaction.staffNames.map((term) => ({ term, label: REDACTED.staff })),
-    ...orgRedactions(redaction.orgTerms, REDACTED.org),
-  ];
-}
 
 /**
  * Текст блока для модели: имена и организация меткой, затем почта и телефоны (почта содержит домен), затем адреса,

@@ -7,6 +7,7 @@ import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { AiMark } from '@/ui/components/AiMark';
 import { createSolutionFromEntryAction, requestAnalysisAction } from './code-actions';
 import { SideBlock } from './SideBlock';
 
@@ -57,7 +58,7 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
               <Link href={`/agent/code-knowledge/${encodeURIComponent(entry.key)}`} className="break-all font-semibold text-link underline underline-offset-2">
                 {entry.key}
               </Link>
-              {entry.status === 'approved' ? <StatusLabel tone="green">{t('approved')}</StatusLabel> : <StatusLabel tone="orange">{t('unverified')}</StatusLabel>}
+              {entry.status === 'approved' ? <StatusLabel tone="green">{t('approved')}</StatusLabel> : <AiMark label={t('unverified')} />}
             </p>
             <p className="font-medium">{t('conditions')}</p>
             <p className="whitespace-pre-wrap break-words">{entry.conditions}</p>

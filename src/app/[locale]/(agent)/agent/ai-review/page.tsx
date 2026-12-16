@@ -5,16 +5,13 @@ import { Link } from '@/i18n/navigation';
 import { AI_REVIEW_RESULTS } from '@/modules/hda/api/constants';
 import { type AiReviewRow, aiReviewList } from '@/modules/hda/api/review';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Alert } from '@/ui/components/alert';
-
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
-import { Select } from '@/ui/components/select';
-import { reviewAiAnswerAction } from './actions';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { EmptyState } from '@/ui/components/EmptyState';
-import { SubmitButton } from '@/ui/components/SubmitButton';
+import { FilterChips } from '@/ui/components/FilterChips';
+import { ReviewRowForm } from './ReviewRowForm';
 
 export const generateMetadata = localizedTitle('agent.aiReview.title');
 
@@ -26,15 +23,17 @@ const REVIEWERS: readonly string[] = ['agent_l2', 'care', 'admin'];
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
 
-export default async function AiReviewPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
+export default async function AiReviewPage({ searchParams }: { searchParams: Promise<{ scope?: string; before?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const r = await getTranslations('agent.aiReview');
   const d = await getDates();
   const params = await searchParams;
-  const list = await aiReviewList(staff);
+  // По умолчанию неразобранные (HDA1, часть Д, находка Б8): разобранное уходит из списка, старое не выпадает.
+  const scope = params.scope === 'all' ? 'all' : 'open';
+  const list = await aiReviewList(staff, { scope, ...(params.before ? { before: params.before } : {}) }).catch(() => aiReviewList(staff, { scope }));
   const canReview = REVIEWERS.includes(staff.actor.staffRole);
-  const error = params.error === 'forbidden' || params.error === 'invalid_input' ? params.error : null;
+  const results = Object.fromEntries(AI_REVIEW_RESULTS.map((value) => [value, r(`results.${value}`)]));
 
   const section = (key: 'flagged' | 'lowRated' | 'sample', rows: AiReviewRow[]) => (
     <Card key={key} data-testid={`ai-review-${key}`}>
@@ -77,19 +76,18 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
                   <td className={cell}>{row.rating ?? ''}</td>
                   <td className={cell}>
                     {canReview ? (
-                      <form action={reviewAiAnswerAction} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="runId" value={row.runId} />
-                        <Select name="result" defaultValue={row.reviewResult ?? 'no_change'} aria-label={r('resultLabel', { ticket: formatTicketRef(row.number) })}>
-                          {AI_REVIEW_RESULTS.map((value) => (
-                            <option key={value} value={value}>
-                              {r(`results.${value}`)}
-                            </option>
-                          ))}
-                        </Select>
-                        <SubmitButton variant="secondary" size="small">
-                          {r('save')}
-                        </SubmitButton>
-                      </form>
+                      <ReviewRowForm
+                        runId={row.runId}
+                        current={row.reviewResult}
+                        labels={{
+                          choose: r('choose'),
+                          save: r('save'),
+                          saved: r('done'),
+                          aria: r('resultLabel', { ticket: formatTicketRef(row.number) }),
+                          results,
+                          errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input') },
+                        }}
+                      />
                     ) : (
                       (row.reviewResult ? r(`results.${row.reviewResult}`) : <span className="text-muted-foreground">{r('noResult')}</span>)
                     )}
@@ -108,9 +106,20 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
       <PageHeader title={r('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: r('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <div className="flex flex-col gap-4">
         <p className="text-secondary-foreground">{r('intro')}</p>
-        {params.done === '1' && <Alert tone="success">{r('done')}</Alert>}
-        {error && <Alert tone="danger">{r(`errors.${error}`)}</Alert>}
+        <FilterChips
+          label={r('scopeLabel')}
+          current={scope}
+          items={[
+            { key: 'open', href: '/agent/ai-review', label: r('scopeOpen') },
+            { key: 'all', href: '/agent/ai-review?scope=all', label: r('scopeAll') },
+          ]}
+        />
         {section('flagged', list.flagged)}
+        {list.nextBefore && (
+          <Link href={`/agent/ai-review?${new URLSearchParams({ ...(scope === 'all' ? { scope } : {}), before: list.nextBefore }).toString()}`} className="self-start text-link underline" data-testid="ai-review-more">
+            {r('moreFlagged')}
+          </Link>
+        )}
         {section('lowRated', list.lowRated)}
         {section('sample', list.sample)}
       </div>

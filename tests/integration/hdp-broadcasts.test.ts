@@ -314,3 +314,32 @@ test('закрытие без открытых привязанных обращ
   const [history] = await listBroadcasts(l2, empty);
   expect(history).toMatchObject({ broadcastId, kind: 'closing', status: 'done', recipientsCount: 0 });
 });
+
+// План HDP1, Д, Б1: повторное "Подготовить" того же автора, проблемы и вида правит свой черновик. Тот же текст перевод
+// не ставит снова; другой текст снимает машинные переводы и ставит их заново.
+test('повторная подготовка правит свой черновик; перевод ставится заново только при другом тексте', async () => {
+  const first = await prepareBroadcast(l2, { number: problem, kind: 'update', body: UPDATE, locale: 'ru' });
+  const translateJobs = () => jobs.sent.filter((j) => j.name === 'problems.translate' && j.data.broadcastId === first.broadcastId);
+  await runBroadcastTranslationJob(system, translateJobs()[0]!.data);
+  expect((await broadcastDraft(l2, first.broadcastId))?.machine).toEqual({ uz: UPDATE });
+
+  const same = await prepareBroadcast(l2, { number: problem, kind: 'update', body: UPDATE, locale: 'ru' });
+  expect(same.broadcastId).toBe(first.broadcastId);
+  expect(translateJobs()).toHaveLength(1);
+  expect((await broadcastDraft(l2, first.broadcastId))?.machine).toEqual({ uz: UPDATE });
+
+  const changed = await prepareBroadcast(l2, { number: problem, kind: 'update', body: 'Исправление выйдет завтра.', locale: 'ru' });
+  expect(changed.broadcastId).toBe(first.broadcastId);
+  expect(translateJobs()).toHaveLength(2);
+  expect(await broadcastDraft(l2, first.broadcastId)).toMatchObject({ body: 'Исправление выйдет завтра.', machine: {} });
+  expect((await pools.root.query(`select count(*)::int as n from hdp_broadcasts where problem_id = (select problem_id from hdp_problems where number = $1)`, [problem])).rows[0].n).toBe(1);
+
+  // Другой вид и другой автор: свои черновики.
+  const closing = await prepareBroadcast(l2, { number: problem, kind: 'closing', body: 'Исправлено.', locale: 'ru' });
+  expect(closing.broadcastId).not.toBe(first.broadcastId);
+  const other = await prepareBroadcast(staffCtx(await staffWithRole('agent_l2')), { number: problem, kind: 'update', body: UPDATE, locale: 'ru' });
+  expect(other.broadcastId).not.toBe(first.broadcastId);
+  // Подтверждённый черновик больше не правится: новая подготовка даёт новый.
+  await confirmBroadcast(l2, { broadcastId: first.broadcastId, translations: { uz: 'Ertaga.' }, fallbackToOriginal: false });
+  expect((await prepareBroadcast(l2, { number: problem, kind: 'update', body: UPDATE, locale: 'ru' })).broadcastId).not.toBe(first.broadcastId);
+});

@@ -43,6 +43,24 @@ export async function markSuggestionsTx(tx: Tx, ids: readonly string[], status: 
     .where(and(inArray(aiTriageSuggestions.suggestionId, [...ids]), eq(aiTriageSuggestions.status, 'pending')));
 }
 
+/**
+ * Ручная смена поля закрывает ждущие предложения этого поля (HDA1, часть Г, решение 0564): то же значение, что у
+ * предложения, принято, другое отклонено. Возвращает число закрытых.
+ */
+export async function closeSuggestionsByEditTx(tx: Tx, input: { ticketId: string; field: TriageField; value: string | null; userId: string; now: Date }): Promise<number> {
+  const pending = await tx
+    .select({ suggestionId: aiTriageSuggestions.suggestionId, value: aiTriageSuggestions.value })
+    .from(aiTriageSuggestions)
+    .where(and(eq(aiTriageSuggestions.ticketId, input.ticketId), eq(aiTriageSuggestions.field, input.field), eq(aiTriageSuggestions.status, 'pending')))
+    .for('update');
+  const same = pending.filter((row) => row.value === input.value).map((row) => row.suggestionId);
+  const other = pending.filter((row) => row.value !== input.value).map((row) => row.suggestionId);
+  // audit-exempt: журнал пишет вызывающий setTypeTx и setModuleTx (hdt) действием ticket.type_changed или ticket.module_changed той же транзакцией
+  await markSuggestionsTx(tx, same, 'accepted', input.userId, input.now);
+  await markSuggestionsTx(tx, other, 'rejected', input.userId, input.now);
+  return pending.length;
+}
+
 /** Поля, которые ночная задача отключила и администратор ещё не включил обратно (FR-TRI-04). */
 export async function activeFieldOffsTx(tx: Tx): Promise<{ offId: string; field: TriageField; share: number; decisions: number; createdOn: Date }[]> {
   const rows = await tx

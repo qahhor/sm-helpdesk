@@ -224,7 +224,7 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await agent.goto(`/ru/agent/tickets/SUP-${number}`);
   // Перевод виден только сотруднику, рядом с оригиналом, с пометкой; в переписку не попадает.
   await agent.getByRole('button', { name: 'Перевести' }).first().click();
-  await expect(agent.getByText('Перевод готовится.').first()).toBeVisible();
+  await expect(agent.getByText('Перевод готовится, появится здесь сам.', { exact: false }).first()).toBeVisible();
   await expect.poll(async () => (await dbRows<{ status: string }>(`select t.status from hda_message_translations t join hdt_tickets k on k.ticket_id = t.ticket_id where k.number = $1`, [number]))[0]?.status, { timeout: 30_000 }).toBe('ready');
   await agent.reload();
   const translation = agent.locator('[data-translation]');

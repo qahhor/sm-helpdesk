@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
@@ -49,6 +49,8 @@ export async function lowRatedAiTickets(ctx: StaffContext, sinceDays = 90, limit
       .select({ ticketId: tickets.ticketId })
       .from(tickets)
       .where(and(isNotNull(tickets.csatScore), lt(tickets.csatScore, 4), gt(tickets.aiReplyCount, 0), sql`${tickets.createdOn} > now() - make_interval(days => ${sinceDays})`))
+      // Новые первыми (HDA1, часть Д): без порядка предел 100 брал случайные строки.
+      .orderBy(desc(tickets.createdOn))
       .limit(limit),
   );
   return rows.map((r) => r.ticketId);

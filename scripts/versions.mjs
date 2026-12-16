@@ -33,7 +33,7 @@ process.on('uncaughtException', (error) => {
 
 // Модели AI и версия API (разбор модуля hda, план MR3, задача Н): из кода, чтобы список не отставал.
 function aiModels() {
-  const pref = read('src/modules/hda/pref.ts');
+  const pref = read('src/modules/hda/pref/calls.ts');
   const client = read('src/modules/hda/client/anthropic.ts');
   const models = /export const AI_MODELS = \[([^\]]+)\]/.exec(pref)?.[1].match(/'[^']+'/g)?.map((m) => m.slice(1, -1)) ?? [];
   const beta = /SERVER_FALLBACK_BETA = '([^']+)'/.exec(pref)?.[1];
@@ -42,9 +42,9 @@ function aiModels() {
   return [
     '| Что | Значение | Где задано |',
     '|---|---|---|',
-    `| Модели (закрытый список) | ${models.map((m) => `\`${m}\``).join(', ')} | \`AI_MODELS\` в \`src/modules/hda/pref.ts\` |`,
+    `| Модели (закрытый список) | ${models.map((m) => `\`${m}\``).join(', ')} | \`AI_MODELS\` в \`src/modules/hda/pref/calls.ts\` |`,
     `| Версия Messages API | \`${version}\` | \`ANTHROPIC_VERSION\` в \`src/modules/hda/client/anthropic.ts\` |`,
-    `| Бета запасного пути сервера | \`${beta}\` | \`SERVER_FALLBACK_BETA\` в \`src/modules/hda/pref.ts\` |`,
+    `| Бета запасного пути сервера | \`${beta}\` | \`SERVER_FALLBACK_BETA\` в \`src/modules/hda/pref/calls.ts\` |`,
   ].join('\n');
 }
 

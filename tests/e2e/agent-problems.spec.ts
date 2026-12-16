@@ -62,12 +62,22 @@ test('проблема из обращения: перенос полей, пр�
   await ru.getByLabel('Публичное название').fill('Не проводятся накладные');
   await ru.getByLabel('Что происходит').fill('У ACME Trade не проводятся накладные');
   await ru.getByRole('button', { name: 'Сохранить текст' }).click();
-  await expect(main(page).getByText('название или ИНН организации')).toBeVisible();
+  await expect(main(page).getByText('название или ИНН организации').first()).toBeVisible();
+  // План HDP1, Б: ввод остаётся в полях, найденный кусок показан у формы.
+  await expect(ru.getByLabel('Что происходит')).toHaveValue('У ACME Trade не проводятся накладные');
+  await expect(page.getByTestId('problem-text-ru-error').locator('mark')).toContainText('ACME Trade');
   await page.locator('[data-locale="ru"]').getByLabel('Публичное название').fill('Не проводятся накладные');
   await page.locator('[data-locale="ru"]').getByLabel('Что происходит').fill('После обновления накладные не проводятся. Исправляем.');
   await page.locator('[data-locale="ru"]').getByRole('button', { name: 'Сохранить текст' }).click();
   await expect(main(page).getByText('Текст сохранён')).toBeVisible();
-  await main(page).getByRole('button', { name: 'Показать клиентам' }).click();
+  // План HDP1, В: "Показать клиентам" в шапке открывает окно с текстом, который увидит клиент; отмена ничего не меняет.
+  await page.getByTestId('problem-show').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('problem-show-preview')).toContainText('После обновления накладные не проводятся. Исправляем.');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  expect(await dbRows(`select show_to_clients from hdp_problems where number = $1`, [problem])).toEqual([{ show_to_clients: false }]);
+  await page.getByTestId('problem-show').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Показать клиентам' }).click();
   await expect(main(page).getByText('Проблема показывается клиентам')).toBeVisible();
   expect(await dbRows(`select show_to_clients from hdp_problems where number = $1`, [problem])).toEqual([{ show_to_clients: true }]);
 

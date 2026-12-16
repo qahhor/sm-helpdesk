@@ -4,7 +4,7 @@
 -- отменило бы ждущие доставки, и события за время сбоя пропали бы.
 --
 -- Перечень: все виды NOTIFICATION_KINDS (src/modules/hdn/schema.ts), как в 0281, плюс webhook_failing. Новое
--- ограничение NOT VALID, проверка прежних строк отдельной миграцией 0524 (правило миграций, решение 0244).
+-- ограничение NOT VALID, проверка прежних строк отдельной миграцией 0534 (правило миграций, решение 0244).
 
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE hdn_notifications DROP CONSTRAINT hdn_notifications_c1;

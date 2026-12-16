@@ -5,7 +5,7 @@ import { type SystemActor, withActor } from '@/db/with-actor';
 import type { KnownProblemLinker, StaffContext } from '@/modules/hdc/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { linkLockedTicketTx, linkTicketTx, unlinkTicketTx } from '../core/links';
-import { activeProblemBySignatureTx, listProblemsTx, problemTx, requireProblemTx } from '../core/problems';
+import { activeProblemBySignatureTx, listProblemsTx, problemsByNumbersTx, requireProblemTx } from '../core/problems';
 import { HdpError, isHdpError } from '../error';
 import { parseInput } from '../input';
 import { isActiveProblem, PROBLEM_NUMBER_MAX } from '../pref';
@@ -138,12 +138,9 @@ export async function ruleLinkProblemTx(
 
 /** Номера активных проблем из списка: ссылка правила проверяется при сохранении (решение 11). */
 export async function activeProblemNumbersTx(tx: Tx, numbers: readonly number[]): Promise<Set<number>> {
-  const found = new Set<number>();
-  for (const number of new Set(numbers)) {
-    const problem = await problemTx(tx, { number });
-    if (problem && isActiveProblem(problem.status)) found.add(number);
-  }
-  return found;
+  // Один запрос на весь список (план HDP1, А, М4), а не запрос на номер.
+  const rows = await problemsByNumbersTx(tx, numbers);
+  return new Set(rows.filter((row) => isActiveProblem(row.status)).map((row) => row.number));
 }
 
 /** Активные проблемы для списка в редакторе правил: номер и внутреннее название (видит только администратор). */

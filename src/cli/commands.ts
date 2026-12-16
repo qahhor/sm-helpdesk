@@ -19,7 +19,7 @@ import { transferPlaybooks } from '@/modules/hdk/api/regulations';
 import { checkGlossaryCsv, importGlossary } from '@/modules/hdk/api/glossary';
 import { distributeToModuleSections } from '@/modules/hdk/api/spaces';
 import { runIdeaCycle } from '@/modules/hdi/api/cycle-job';
-import { type MessageTree, parseGlossary, pretranslateMessages, uiTranslationClient } from '@/modules/hda/api/ui-translate';
+import { type MessageTree, parseGlossary, pretranslateMessages, uiTranslationCall } from '@/modules/hda/api/ui-translate';
 
 // Команда hub для консоли сервера (FR-ID-12, решение 0015): первый администратор, сброс доступа
 // сотрудника, реестр серверов Smartup, проверка правил сигнатур ошибок на корпусе (план M5, задача 8). Работает от актора system, каждое изменение пишется в журнал аудита.
@@ -647,12 +647,21 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           io.err(`Файл messages/${from}.json или глоссарий не прочитан.`);
           return 1;
         }
-        const ai = uiTranslationClient();
-        if (!ai) {
+        const translate = uiTranslationCall(ACTOR);
+        if (!translate) {
           io.err('Модель не настроена: задайте ANTHROPIC_API_KEY (или AI_STUB=1 для проверки без модели).');
           return 1;
         }
-        const result = await pretranslateMessages({ source, from, to, toName: typeof values.name === 'string' && values.name !== '' ? values.name : to, glossary: parseGlossary(glossaryText), ...ai });
+        let result: Awaited<ReturnType<typeof pretranslateMessages>>;
+        try {
+          result = await pretranslateMessages({ source, from, to, toName: typeof values.name === 'string' && values.name !== '' ? values.name : to, glossary: parseGlossary(glossaryText), translate });
+        } catch (error) {
+          // Вызов идёт общим путём (HDA1): месячный предел исчерпан или модель не ответила. Файл не записан.
+          const code = error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : '';
+          if (code !== 'limited' && code !== 'unavailable') throw error;
+          io.err(code === 'limited' ? 'Месячный предел расходов на AI исчерпан: перевод остановлен, файл не записан.' : 'Модель не ответила: перевод остановлен, файл не записан. Повторите позже.');
+          return 1;
+        }
         await writeFile(out, `${JSON.stringify(result.messages, null, 2)}\n`, 'utf8');
         io.out(`Черновик языка ${to}: ${out}. Строк ${result.total}, переведено ${result.translated}, оставлено на исходном языке ${result.kept.length}.`);
         for (const key of result.kept.slice(0, 50)) io.out(`  не переведено: ${key}`);

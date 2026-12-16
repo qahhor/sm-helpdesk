@@ -230,3 +230,20 @@ test('глоссарий перевода: пары и запрещённые в
   expect(data.match(/<\/glossary>/g)).toHaveLength(1);
   expect(TRANSLATION_SYSTEM).toContain('<glossary>');
 });
+
+// HDA1, часть В (решение 0564): имена делятся на слова в одном месте для всех целей; большой список имён (все
+// сотрудники портала) не меняет порядка "длинные первыми".
+test('имя участника вырезается и по словам у всех сборок, включая черновик решения', () => {
+  const redaction = { clientNames: ['Алишер Каримов'], staffNames: ['Дилшод Рахимов'], orgTerms: [] };
+  const draft = assembleDraftData({ locale: 'ru', title: 'Тема', description: 'Алишер пишет', messages: [{ role: 'staff', body: 'Ответил Дилшод' }], redaction });
+  expect(draft).not.toContain('Алишер');
+  expect(draft).not.toContain('Дилшод');
+  expect(draft).toContain('Клиент пишет');
+  expect(draft).toContain('Ответил Сотрудник');
+});
+
+test('тысячи имён: длинное имя заменяется целиком раньше своего слова, метки по роли', () => {
+  const staff = Array.from({ length: 3000 }, (_, i) => `Сотрудник${i} Фамилия${i}`);
+  const terms = [...staff.map((term) => ({ term, label: 'Сотрудник' })), { term: 'Иван Петров', label: 'Клиент' }, { term: 'Иван', label: 'Сотрудник' }];
+  expect(redactTerms('Иван Петров и Иван, Сотрудник7 Фамилия7', terms)).toBe('Клиент и Сотрудник, Сотрудник');
+});

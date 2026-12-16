@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { processEvents } from '@/modules/hdc/api';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
-import { aiReviewList, flagAiAnswer, reviewAiAnswer } from '@/modules/hda/api/review';
+import { aiAnswerFlag, aiReviewList, flagAiAnswer, reviewAiAnswer } from '@/modules/hda/api/review';
 import { aiHandoff, postAiMessage } from '@/modules/hdt/api/ai';
 import { createTicket, getAgentTicket, getTicket, listQueue, postStaffMessage, queueCounts, reopenTicket, replyToTicket } from '@/modules/hdt/api';
 import { aiFeedback } from '@/modules/hdt/api/ai-feedback';
@@ -118,7 +118,9 @@ test('/agent/ai-review: отмеченные, ответы в обращения
   await reviewAiAnswer(l2, { runId: flagged.runId, result: 'solution_fixed' });
   expect((await pools.root.query(`select review_result from hda_runs where run_id = $1`, [flagged.runId])).rows[0].review_result).toBe('solution_fixed');
   expect((await pools.root.query(`select 1 from hdc_audit_log where action = 'ticket.ai_answer_reviewed'`)).rowCount).toBe(1);
-  expect((await aiReviewList(l2)).flagged[0]!.reviewResult).toBe('solution_fixed');
+  // Разобранный уходит из списка "не разобрано" (по умолчанию) и остаётся в "все" (HDA1, часть Д).
+  expect((await aiReviewList(l2)).flagged).toEqual([]);
+  expect((await aiReviewList(l2, { scope: 'all' })).flagged[0]!.reviewResult).toBe('solution_fixed');
   await expect(aiReviewList({ actor: f.aUser.actor } as never)).rejects.toMatchObject({ code: 'forbidden' });
 });
 
@@ -207,4 +209,31 @@ test('находка I3: переход в "После AI" не прошёл п�
   expect((await queue('after_ai')).map((r) => r.number)).toContain(a.number);
   await ticketsMinute({ type: 'system', job: 'tickets.minute' });
   await expectAfterAi(a.ticketId, a.number);
+});
+
+// HDA1, часть Д (решение 0564; находка У5): повторная отметка не перезаписывает первую, у ответа видна текущая отметка.
+test('отметка "неверно" одна: повтор отклоняется conflict, первая причина и автор остаются; текущая отметка читается', async () => {
+  const a = await answered();
+  expect(await aiAnswerFlag(staffCtx(f.l1), { messageId: a.messageId })).toBeNull();
+  await flagAiAnswer(staffCtx(f.l1), { messageId: a.messageId, reason: 'wrong_solution', comment: '' });
+  const l2 = staffCtx(await staffWithRole('agent_l2'));
+  await expect(flagAiAnswer(l2, { messageId: a.messageId, reason: 'other', comment: 'другое' })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await pools.root.query(`select flagged_by, flag_reason from hda_runs where run_id = $1`, [a.runId])).rows[0]).toEqual({ flagged_by: f.l1.userId, flag_reason: 'wrong_solution' });
+  expect(await aiAnswerFlag(l2, { messageId: a.messageId })).toMatchObject({ reason: 'wrong_solution', flaggedOn: expect.any(Date), byMe: false });
+  expect(await aiAnswerFlag(staffCtx(f.l1), { messageId: a.messageId })).toMatchObject({ byMe: true });
+  await expect(aiAnswerFlag({ actor: f.aUser.actor } as never, { messageId: a.messageId })).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+// HDA1, часть Д (находка Б8): разбор по умолчанию показывает неразобранные, старые не выпадают; листание курсором.
+test('разбор ответов AI: неразобранные по умолчанию, листание курсором before', async () => {
+  const first = await answered();
+  const second = await answered();
+  for (const a of [first, second]) await flagAiAnswer(staffCtx(f.l1), { messageId: a.messageId, reason: 'wrong_solution', comment: '' });
+  await pools.root.query(`update hda_runs set flagged_on = now() - interval '1 day' where run_id = $1`, [first.runId]);
+  const page1 = await aiReviewList(staffCtx(f.l1), { limit: 1 });
+  expect(page1.flagged.map((r) => r.number)).toEqual([second.number]);
+  expect(page1.nextBefore).not.toBeNull();
+  const page2 = await aiReviewList(staffCtx(f.l1), { limit: 1, before: page1.nextBefore! });
+  expect(page2.flagged.map((r) => r.number)).toEqual([first.number]);
+  await expect(aiReviewList(staffCtx(f.l1), { scope: 'nonsense' })).rejects.toMatchObject({ code: 'invalid_input' });
 });

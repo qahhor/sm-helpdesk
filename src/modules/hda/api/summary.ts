@@ -12,8 +12,10 @@ import { assembleSummaryData } from '../assemble';
 import { HdaError } from '../error';
 import { AI_FIRST_LINE_TIMEOUT_MS } from '../pref';
 import { aiTicketSummaries, type TicketSummaryValue } from '../schema';
-import { unescapeData } from '../util';
+import { errorCode, LOCALE_NAMES, unescapeData } from '../util';
 import { callAi } from './run';
+import { redactionOf } from '../redaction';
+import { requireAiWriter, isAiWriter } from '../roles';
 
 // Модуль hda, слой api: сводка переписки для сотрудника по кнопке "Сводка" (веха CMP1-1, часть Б; решение 0350,
 // поправка 14.3 ТЗ). В модель уходят только тема, описание и публичные сообщения клиента и сотрудников открытого
@@ -24,8 +26,6 @@ import { callAi } from './run';
 
 export { isHdaError } from '../error';
 
-const WRITE_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin'];
-const LOCALE_NAMES: Record<string, string> = { ru: 'русский', uz: 'узбекский (латиница)', en: 'английский' };
 const TTL_HOURS = 24;
 /** С какого числа публичных сообщений нужна сводка: короткую переписку сотрудник прочитает быстрее. */
 export const SUMMARY_MIN_MESSAGES = 6;
@@ -34,11 +34,6 @@ const OPEN_STATUSES: readonly string[] = ['new', 'in_progress', 'waiting_custome
 const locale = z.enum(['ru', 'uz', 'en']);
 const requestInput = z.strictObject({ ticketId: z.uuid(), locale });
 const viewInput = z.strictObject({ ticketId: z.uuid(), locale });
-
-function requireWriter(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
-  if (!WRITE_ROLES.includes(ctx.actor.staffRole)) throw new HdaError('forbidden');
-}
 
 /** Сводка готова к показу: без неё кнопка "Сводка". */
 export type TicketSummaryView = {
@@ -55,7 +50,7 @@ export async function ticketSummary(ctx: StaffContext, input: unknown): Promise<
   if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
   const parsed = viewInput.safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
-  if (!WRITE_ROLES.includes(ctx.actor.staffRole)) return { canRequest: false, current: null };
+  if (!isAiWriter(ctx)) return { canRequest: false, current: null };
   const source = await ticketSolutionSource(ctx.actor, { ticketId: parsed.data.ticketId });
   if (!source || !eligible(source)) return { canRequest: false, current: null };
   const profile = await orgAiProfile(ctx.actor, { orgId: source.orgId, userIds: [] });
@@ -78,9 +73,12 @@ export async function ticketSummary(ctx: StaffContext, input: unknown): Promise<
   return { canRequest: true, current: row ? { status: row.status, summary: row.status === 'ready' ? row.summary : null } : null };
 }
 
+/** Сводка "готовится" дольше этого срока считается потерянной (HDA1, часть А). */
+const PENDING_LOST_MS = 3 * 60_000;
+
 /** "Сводка": строка "готовится" и задание ai.ticket_summary. Повтор для того же состояния переписки даёт ту же строку. */
 export async function requestTicketSummary(ctx: StaffContext, input: unknown): Promise<{ summaryId: string }> {
-  requireWriter(ctx);
+  requireAiWriter(ctx);
   const parsed = requestInput.safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   const source = await ticketSolutionSource(ctx.actor, { ticketId: parsed.data.ticketId });
@@ -97,13 +95,18 @@ export async function requestTicketSummary(ctx: StaffContext, input: unknown): P
       .returning({ id: aiTicketSummaries.summaryId });
     if (inserted[0]) return { id: inserted[0].id, fresh: true };
     const [row] = await tx
-      .select({ id: aiTicketSummaries.summaryId, status: aiTicketSummaries.status })
+      .select({ id: aiTicketSummaries.summaryId, status: aiTicketSummaries.status, modifiedOn: aiTicketSummaries.modifiedOn })
       .from(aiTicketSummaries)
       .where(and(eq(aiTicketSummaries.ticketId, key.ticketId), eq(aiTicketSummaries.messageCount, key.messageCount), eq(aiTicketSummaries.locale, key.locale)))
       .limit(1);
     if (!row) throw new HdaError('invalid_input');
-    // Неудачную сводку повторное нажатие ставит снова, как перевод сообщения; готовую и готовящуюся не трогает.
-    return { id: row.id, fresh: row.status === 'failed' };
+    // Неудачную сводку повторное нажатие ставит снова, как перевод сообщения; готовую не трогает. "Готовится" дольше
+    // 3 минут значит, что задание потеряно (срок задания 2 минуты, повторов нет): ставится снова, отметка времени
+    // обновляется, чтобы следующие нажатия его не дублировали (HDA1, часть А; как перевод сообщения в MR3, Е).
+    const lost = row.status === 'pending' && Date.now() - row.modifiedOn.getTime() > PENDING_LOST_MS;
+    // audit-exempt: служебная строка задания, статус остаётся pending, обновляется только отметка времени
+    if (lost) await tx.update(aiTicketSummaries).set({ status: 'pending' }).where(eq(aiTicketSummaries.summaryId, row.id));
+    return { id: row.id, fresh: row.status === 'failed' || lost };
   });
   if (result.fresh) await enqueue('ai.ticket_summary', { summaryId: result.id });
   return { summaryId: result.id };
@@ -145,7 +148,6 @@ export async function runTicketSummaryJob(system: SystemActor, data: unknown): P
     await finish({ status: 'failed' });
     return 'failed';
   }
-  const names = (staffSide: boolean) => profile.people.filter((p) => p.isStaff === staffSide).map((p) => p.name);
   try {
     const outcome = await callAi(system, {
       purpose: 'ticket_summary',
@@ -161,7 +163,7 @@ export async function runTicketSummaryJob(system: SystemActor, data: unknown): P
         // Письмо хранится с цитатой; в модель письма уходят без цитат (ТЗ 14.3; 0057, I1s).
         description: source.source === 'email' ? stripQuote(source.description) : source.description,
         messages: source.messages.map((m) => ({ role: m.authorType, body: m.body })),
-        redaction: { clientNames: [...names(false), ...profile.memberNames], staffNames: names(true), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+        redaction: redactionOf(profile),
       }),
       schema: summarySchema,
       maxTokens: 800,
@@ -175,7 +177,7 @@ export async function runTicketSummaryJob(system: SystemActor, data: unknown): P
     await finish({ status: 'ready', summary: { asks: unescapeData(value.asks), done: unescapeData(value.done), open: value.open.map(unescapeData) } });
     return 'ready';
   } catch (error) {
-    logEvent('warn', 'ai.ticket_summary_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'ai.ticket_summary_failed', { code: errorCode(error) });
     await finish({ status: 'failed' });
     return 'failed';
   }

@@ -66,7 +66,8 @@ export async function flagAiAnswerAction(form: FormData): Promise<void> {
     await flagAiAnswer(staff, { messageId: text(form, 'messageId'), reason: text(form, 'reason'), comment: text(form, 'comment') });
   } catch (error) {
     if (!isHdaError(error)) throw error;
-    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : 'invalid_input'}`);
+    // Ответ уже отметил другой сотрудник (HDA1, часть Д): страница покажет его отметку.
+    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : error.code === 'conflict' ? 'changed' : 'invalid_input'}`);
   }
   return redirectAfterTicketAction(`${page}?done=flagged`);
 }

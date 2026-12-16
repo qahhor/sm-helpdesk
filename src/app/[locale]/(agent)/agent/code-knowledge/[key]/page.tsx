@@ -16,7 +16,9 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
-import { approveEntryAction, editEntryAction, rejectEntryAction } from '../actions';
+import { approveEntryAction, rejectEntryAction } from '../actions';
+import { EntryEditForm } from './EntryEditForm';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { CODE_STATUS_TONE } from '../status-tone';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
@@ -41,6 +43,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
+  const c = await getTranslations('common');
   const d = await getDates();
   const key = safeDecode((await params).key);
   const search = await searchParams;
@@ -123,7 +126,15 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
           {editable && (
             <details className="rounded-card border border-border bg-card p-4">
               <summary className="cursor-pointer font-semibold">{s('card.edit')}</summary>
-              <form action={editEntryAction} className="mt-3 flex flex-col gap-3">
+              <EntryEditForm
+                labels={{
+                  save: s('card.save'),
+                  errors: Object.fromEntries(['invalid_input', 'forbidden', 'stale_session', 'not_found', 'conflict'].map((code) => [code, s(`errors.${code}`)])),
+                  fallback: s('errors.not_found'),
+                  reload: s('card.openFresh'),
+                  reloadHref: `/agent/code-knowledge/${encodeURIComponent(card.key)}`,
+                }}
+              >
                 {versioned}
                 <p className="text-sm text-secondary-foreground">{s('card.editHint', { example: '{product}' })}</p>
                 {CODE_TEMPLATE_LOCALES.map((locale) => (
@@ -157,10 +168,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
                     ))}
                   </Select>
                 </div>
-                <SubmitButton className="self-start">
-                  {s('card.save')}
-                </SubmitButton>
-              </form>
+              </EntryEditForm>
             </details>
           )}
         </div>
@@ -175,14 +183,20 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
                   </form>
                 )}
                 {card.status !== 'rejected' && (
-                  <form action={rejectEntryAction} className="flex flex-col gap-2">
-                    {hidden}
-                    <Label htmlFor="code-reason">{s('card.reason')}</Label>
-                    <Textarea id="code-reason" name="reason" rows={2} maxLength={500} />
-                    <SubmitButton variant="secondary" className="self-start">
-                      {s('card.reject')}
-                    </SubmitButton>
-                  </form>
+                  // Отклонение спрашивает подтверждение (HDA1, часть Е, находка У3): причина внутри окна.
+                  <ConfirmDialog
+                    action={rejectEntryAction}
+                    fields={{ key: card.key }}
+                    tone="danger"
+                    triggerVariant="secondary"
+                    testId="code-entry-reject-open"
+                    labels={{ open: s('card.reject'), title: s('card.rejectTitle'), text: s('card.rejectText'), confirm: s('card.reject'), cancel: s('card.cancel'), close: c('close') }}
+                  >
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="code-reason">{s('card.reason')}</Label>
+                      <Textarea id="code-reason" name="reason" rows={2} maxLength={500} />
+                    </div>
+                  </ConfirmDialog>
                 )}
               </CardContent>
             </Card>

@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
-import { PROBLEM_WRITER_ROLES, problemRef } from '@/modules/hdp/api';
-import { listProblems, problemOfTicketFor } from '@/modules/hdp/api/problems';
+import { isProblemWriter, problemRef } from '@/modules/hdp/api';
+import { activeProblemOptions, problemOfTicketFor } from '@/modules/hdp/api/problems';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -23,9 +23,10 @@ export async function KnownProblemBlock({ staff, facts, canLink }: { staff: Staf
   const t = await getTranslations('agent.ticket.knownProblem');
   const s = await getTranslations('agent.problems');
   const problem = await problemOfTicketFor(staff, facts);
-  const canCreate = canLink && !problem && (PROBLEM_WRITER_ROLES as readonly string[]).includes(staff.actor.staffRole);
-  // Активные проблемы подсказкой поля привязки: их десятки (решение 27 плана M5c).
-  const active = canLink && !problem ? await listProblems(staff, { status: 'active' }) : [];
+  const canCreate = canLink && !problem && isProblemWriter(staff);
+  // Активные проблемы подсказкой поля привязки (решение 27 плана M5c): только номер и название, модуль обращения первым
+  // (план HDP1, Г, М5).
+  const active = canLink && !problem ? await activeProblemOptions(staff, { moduleId: facts.moduleId }) : [];
   const hidden = <input type="hidden" name="ticketNumber" value={number} />;
   return (
     <SideBlock title={t('title')} data-known-problem="">

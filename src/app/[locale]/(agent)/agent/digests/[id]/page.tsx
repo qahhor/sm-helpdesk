@@ -2,7 +2,6 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { digestCard } from '@/modules/hda/api/digests';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -14,6 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { markReviewedAction } from '../actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.digests.title');
 
@@ -65,9 +65,8 @@ export default async function DigestPage({ params, searchParams }: { params: Pro
                 <ul className="flex flex-wrap gap-3">
                   {card.ticketNumbers.map((n) => (
                     <li key={n}>
-                      <Link href={`/agent/tickets/${n}`} className="text-link underline underline-offset-2">
-                        #{n}
-                      </Link>
+                      {/* Номер как везде, SUP-N (HDA1, часть З, находка Д5; решение 0298). */}
+                      <TicketRef number={n} />
                     </li>
                   ))}
                 </ul>

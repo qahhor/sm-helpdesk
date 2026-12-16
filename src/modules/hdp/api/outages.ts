@@ -4,25 +4,21 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { distinctOrgCountTx } from '@/modules/hdt/api/known-problems';
 import { serverOptions } from '@/modules/hdu/api/servers';
 import { requireProblemTx } from '../core/problems';
 import { HdpError } from '../error';
 import { parseInput, problemNumberInput } from '../input';
-import { ANNOUNCEMENT_WRITER_ROLES, OUTAGE_POSTMORTEM_MAX, OUTAGE_SERVERS_MAX, OUTAGE_SEVERITIES, type OutageSeverity, PROBLEM_KINDS, PROBLEM_WRITER_ROLES, type ProblemKind } from '../pref';
+import { OUTAGE_POSTMORTEM_MAX, OUTAGE_SERVERS_MAX, OUTAGE_SEVERITIES, type OutageSeverity, PROBLEM_KINDS, type ProblemKind } from '../pref';
 import { announcements, announcementTranslations, problems } from '../schema';
 import { pgErrorCode } from '../util';
+import { isAnnouncer, requireProblemWriter } from './roles';
 
 // Модуль hdp, слой api: сбой сервиса как вид известной проблемы (план SQ1, шаг SQ1-3, решение 0423). Сбой ведут те же
 // сотрудники, что проблему (agent_l2, care, admin): вид, важность, затронутые серверы, начало, обнаружение,
 // восстановление и разбор после сбоя. Объявление о сбое выпускается обычным объявлением со ссылкой на проблему
 // (care и admin); при восстановлении действующие объявления сбоя заканчиваются, если восстановление отметил тот, кто
 // ведёт объявления. Привязка обращений и рассылка обновлений общие с проблемой. Клиент полей сбоя не видит.
-
-function requireWriter(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(PROBLEM_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdpError('forbidden');
-}
-
-export const canAnnounceOutage = (ctx: StaffContext): boolean => ctx.actor.type === 'staff' && (ANNOUNCEMENT_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
 
 const moment = z.iso.datetime({ offset: true }).nullable();
 
@@ -36,6 +32,8 @@ const saveInput = z
     detectedOn: moment,
     restoredOn: moment,
     postmortem: z.string().trim().max(OUTAGE_POSTMORTEM_MAX),
+    /** Подтверждение "удалить поля сбоя" при смене вида на ошибку (план HDP1, В, Б5). */
+    clearFields: z.boolean().optional(),
   })
   // Важность только у сбоя; обнаружение и восстановление не раньше начала, восстановление только при известном начале.
   .refine((v) => v.kind === 'outage' || v.severity === null)
@@ -134,7 +132,7 @@ export type SaveOutageResult = { endedAnnouncements: number; activeAnnouncements
  * разбора.
  */
 export async function saveOutage(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<SaveOutageResult> {
-  requireWriter(ctx);
+  requireProblemWriter(ctx);
   const data = parseInput(saveInput, input);
   const serverIds = [...new Set(data.serverIds)];
   if (serverIds.length > 0) {
@@ -155,7 +153,14 @@ export async function saveOutage(ctx: StaffContext, input: unknown, now: Date = 
     return await withActor(ctx.actor, async (tx) => {
       const problem = await requireProblemTx(tx, { number: data.number }, { lock: true });
       if (problem.status === 'closed') throw new HdpError('problem_closed');
-      const [before] = await tx.select({ restoredOn: problems.restoredOn }).from(problems).where(eq(problems.problemId, problem.problemId));
+      const [before] = await tx
+        .select({ kind: problems.kind, severity: problems.severity, serverIds: problems.serverIds, startedOn: problems.startedOn, detectedOn: problems.detectedOn, restoredOn: problems.restoredOn, postmortem: problems.postmortem })
+        .from(problems)
+        .where(eq(problems.problemId, problem.problemId));
+      // Смена вида на "ошибку" стирает поля сбоя (Б5): при заполненных полях только с подтверждением, журнал это пишет.
+      const filled = before?.kind === 'outage' && (before.severity !== null || before.serverIds.length > 0 || before.startedOn !== null || before.detectedOn !== null || before.restoredOn !== null || before.postmortem !== null);
+      const clearing = !outage && filled;
+      if (clearing && !data.clearFields) throw new HdpError('outage_fields_filled');
       await tx.update(problems).set(values).where(eq(problems.problemId, problem.problemId));
       await writeAudit(tx, {
         action: 'problem.outage_saved',
@@ -170,10 +175,11 @@ export async function saveOutage(ctx: StaffContext, input: unknown, now: Date = 
           detectedOn: values.detectedOn?.toISOString() ?? null,
           restoredOn: values.restoredOn?.toISOString() ?? null,
           postmortem: values.postmortem !== null,
+          ...(clearing ? { fieldsCleared: true } : {}),
         },
       });
       const restoredNow = values.restoredOn !== null && !before?.restoredOn;
-      const ended = restoredNow && canAnnounceOutage(ctx) ? await endOutageAnnouncementsTx(tx, problem.problemId, now) : 0;
+      const ended = restoredNow && isAnnouncer(ctx) ? await endOutageAnnouncementsTx(tx, problem.problemId, now) : 0;
       const [active] = await tx
         .select({ n: sql<number>`count(*)::int` })
         .from(announcements)
@@ -228,7 +234,6 @@ export async function outageMetrics(ctx: StaffContext, value: unknown): Promise<
         detect: sql<number | null>`avg(${minutes(problems.detectedOn)})::float8`,
         restore: sql<number | null>`avg(${minutes(problems.restoredOn)})::float8`,
         tickets: sql<number>`coalesce(sum(${problems.ticketCount}), 0)::int`,
-        orgs: sql<number>`coalesce(sum(${problems.orgCount}), 0)::int`,
       })
       .from(problems)
       .where(where);
@@ -247,6 +252,9 @@ export async function outageMetrics(ctx: StaffContext, value: unknown): Promise<
       .where(where)
       .orderBy(sql`${problems.startedOn} desc`, problems.number)
       .limit(OUTAGE_ROWS);
+    // Организация в нескольких сбоях периода считается один раз (план HDP1, З, Б6): сумма org_count её повторяет.
+    const ids = await tx.select({ id: problems.problemId }).from(problems).where(where);
+    const orgs = await distinctOrgCountTx(tx, ids.map((r) => r.id));
     const t = total!;
     const round = (value: number | null) => (value === null ? null : Math.round(value));
     return {
@@ -257,7 +265,7 @@ export async function outageMetrics(ctx: StaffContext, value: unknown): Promise<
       averageMinutesToDetect: round(t.detect),
       averageMinutesToRestore: round(t.restore),
       ticketCount: t.tickets,
-      orgCount: t.orgs,
+      orgCount: orgs,
       rows: rows.map((row) => ({ ...row, startedOn: row.startedOn!, minutes: round(row.minutes) })),
     };
   });

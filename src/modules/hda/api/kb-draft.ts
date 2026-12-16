@@ -7,6 +7,7 @@ import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleArticleDraftData, type DraftSourceBlock, type DraftTicket } from '../assemble-kb-draft';
 import { activeCutoffTx } from '../core/runs';
 import { type RunOutcome, runAi } from './run';
+import { redactionOf } from '../redaction';
 
 export type { DraftSourceBlock } from '../assemble-kb-draft';
 
@@ -79,7 +80,6 @@ async function draftTicket(actor: StaffActor | SystemActor, ref: TicketRef): Pro
   const authorIds = [ticket.authorId, ...(ticket.assigneeId ? [ticket.assigneeId] : []), ...ticket.messages.flatMap((m) => (m.authorId ? [m.authorId] : []))];
   const profile = await orgAiProfile(actor, { orgId: ticket.orgId, userIds: authorIds });
   if (!profile || !profile.isAiEnabled) return { ok: false, reason: 'ai_disabled', number: ticket.number };
-  const names = (staffSide: boolean) => profile.people.filter((p) => p.isStaff === staffSide).map((p) => p.name);
   return {
     ok: true,
     ticket: {
@@ -91,7 +91,7 @@ async function draftTicket(actor: StaffActor | SystemActor, ref: TicketRef): Pro
       // В модель письма уходят без цитат (ТЗ 14.3; 0057, I1s), как у черновика решения.
         description: ticket.source === 'email' ? stripQuote(ticket.description) : ticket.description,
         messages: ticket.messages.map((m) => ({ role: m.authorType, body: m.body })),
-        redaction: { clientNames: [...names(false), ...profile.memberNames], staffNames: names(true), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+        redaction: redactionOf(profile),
       },
     },
   };

@@ -13,8 +13,10 @@ import { HdaError } from '../error';
 import { thanksCallsTodayTx } from '../core/runs';
 import { AI_FIRST_LINE_TIMEOUT_MS, AI_THANKS_PER_TICKET_DAY } from '../pref';
 import { aiMessageTranslations } from '../schema';
-import { unescapeData } from '../util';
+import { errorCode, LOCALE_NAMES, unescapeData } from '../util';
 import { callAi } from './run';
+import { redactionOf } from '../redaction';
+import { requireAiWriter } from '../roles';
 
 // Модуль hda, слой api: перевод сообщения клиента по кнопке "Перевести" и уточнение благодарности (план M5b, задача 9;
 // FR-AG-11, FR-TK-14, решение 24; перечень 14.3). В модель уходит только текст одного публичного сообщения клиента
@@ -24,8 +26,6 @@ import { callAi } from './run';
 
 export { isHdaError } from '../error';
 
-const WRITE_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin'];
-const LOCALE_NAMES: Record<string, string> = { ru: 'русский', uz: 'узбекский (латиница)', en: 'английский' };
 const TTL_HOURS = 24;
 
 function requireStaff(ctx: StaffContext): void {
@@ -35,10 +35,9 @@ function requireStaff(ctx: StaffContext): void {
 async function redactionFor(actor: SystemActor | StaffContext['actor'], message: ClientMessageForAi) {
   const profile = await orgAiProfile(actor, { orgId: message.orgId, userIds: [message.authorId] });
   if (!profile) return null;
-  const people = profile.people.filter((p) => !p.isStaff).map((p) => p.name);
   return {
     isAiEnabled: profile.isAiEnabled,
-    redaction: { clientNames: [...people, ...profile.memberNames], staffNames: profile.people.filter((p) => p.isStaff).map((p) => p.name), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+    redaction: redactionOf(profile),
   };
 }
 
@@ -49,8 +48,7 @@ const requestInput = z.strictObject({ messageId: z.uuid(), locale: z.enum(['ru',
 
 /** "Перевести" у сообщения клиента: строка "готовится" и задание ai.message_translation. Повторная просьба возвращает ту же строку. */
 export async function requestMessageTranslation(ctx: StaffContext, input: unknown): Promise<{ translationId: string }> {
-  requireStaff(ctx);
-  if (!WRITE_ROLES.includes(ctx.actor.staffRole)) throw new HdaError('forbidden');
+  requireAiWriter(ctx);
   const parsed = requestInput.safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   const message = await clientMessageForAi(ctx.actor, parsed.data.messageId);
@@ -150,7 +148,7 @@ export async function runMessageTranslationJob(system: SystemActor, data: unknow
     await finish({ status: 'ready', text: unescapeData(outcome.value.text) });
     return 'ready';
   } catch (error) {
-    logEvent('warn', 'ai.message_translation_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'ai.message_translation_failed', { code: errorCode(error) });
     await finish({ status: 'failed' });
     return 'failed';
   }
@@ -204,7 +202,7 @@ export async function runThanksJob(system: SystemActor, data: unknown): Promise<
     });
     if (outcome.status !== 'ok' || outcome.value.thanks) return 'kept';
   } catch (error) {
-    logEvent('warn', 'ai.thanks_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'ai.thanks_failed', { code: errorCode(error) });
     return 'kept';
   }
   return (await reopenAfterAiThanks(system, messageId)) ? 'reopened' : 'skipped';

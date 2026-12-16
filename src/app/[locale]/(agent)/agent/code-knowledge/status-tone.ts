@@ -1,5 +1,7 @@
 import type { CodeEntryStatus } from '@/modules/hda/api/constants';
+import { AI_UNVERIFIED_TONE } from '@/ui/components/AiMark';
 import type { StatusTone } from '@/ui/components/StatusLabel';
 
 // Цвет метки статуса записи каталога ошибок и заметки о модуле (8.11: цвет не единственный носитель смысла, рядом текст).
-export const CODE_STATUS_TONE: Record<CodeEntryStatus, StatusTone> = { draft: 'purple', approved: 'green', rejected: 'gray', removed: 'gray' };
+// Черновик ждёт проверки человеком: тот же тон, что у пометки "AI, не проверено" в обращении (HDA1, находка Д4).
+export const CODE_STATUS_TONE: Record<CodeEntryStatus, StatusTone> = { draft: AI_UNVERIFIED_TONE, approved: 'green', rejected: 'gray', removed: 'gray' };

@@ -120,3 +120,21 @@ test('инструмент signature_spikes: сигнатура, числа и �
   expect(items[0]!.ticket_numbers).not.toContain(b.number);
   expect(JSON.stringify(items)).not.toMatch(/ACME|Globex|Initech/);
 });
+
+test('проблема из всплеска и ссылка на неё одной транзакцией: два нажатия разом дают одну проблему (HDA1, К8)', async () => {
+  await ticket(f.orgA.orgId);
+  await ticket(f.orgB.orgId);
+  await ticket(orgC);
+  await runSpikeDetection(SYSTEM);
+  const [spike] = await listSpikes(staffCtx(f.l1));
+  const l2 = staffCtx(await staffWithRole('agent_l2'));
+  const results = await Promise.allSettled([
+    createProblemFromSpike(l2, { spikeId: spike!.spikeId, internalTitle: 'Всплеск разом 1' }),
+    createProblemFromSpike(l2, { spikeId: spike!.spikeId, internalTitle: 'Всплеск разом 2' }),
+  ]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'not_found' } });
+  expect((await pools.root.query(`select count(*)::int as n from hdp_problem_signatures where signature = $1`, [SIG])).rows[0].n).toBe(1);
+  const linked = (await pools.root.query(`select problem_id from hda_signature_spikes where spike_id = $1`, [spike!.spikeId])).rows[0].problem_id;
+  expect(linked).not.toBeNull();
+});

@@ -7,6 +7,7 @@ import {
   createProblemFromTicket,
   listProblems,
   problemCard,
+  problemTickets,
   removeProblemSignature,
   requestProblemTranslation,
   saveProblem,
@@ -182,8 +183,10 @@ test('карточка: обращения, организации, катего
   await saveProblem(l2, { number, internalTitle: 'Накладные не проводятся', moduleId: null, workaroundNumber: null });
   const card = await problemCard(l2, number);
   expect(card).toMatchObject({ number, internalTitle: 'Накладные не проводятся', ticketCount: 3, orgCount: 2, categories: { A: 1, C: 1 } });
-  expect(card?.tickets.map((t) => t.number).sort()).toEqual([f.tickets.aOrg.number, f.tickets.aMine.number, f.tickets.bOrg.number].sort());
-  expect(card?.tickets.find((t) => t.number === f.tickets.bOrg.number)).toMatchObject({ orgName: 'Globex' });
+  // Обращения читает вкладка страницами (план HDP1, Г, М1).
+  const { items } = await problemTickets(l2, { number });
+  expect(items.map((t) => t.number).sort()).toEqual([f.tickets.aOrg.number, f.tickets.aMine.number, f.tickets.bOrg.number].sort());
+  expect(items.find((t) => t.number === f.tickets.bOrg.number)).toMatchObject({ orgName: 'Globex' });
   expect((await listProblems(l2, { q: 'наклад' })).map((p) => p.number)).toEqual([number]);
   expect((await listProblems(l2, { q: `KP-${number}` })).map((p) => p.number)).toEqual([number]);
   expect(await listProblems(l2, { q: 'отчёт' })).toEqual([]);

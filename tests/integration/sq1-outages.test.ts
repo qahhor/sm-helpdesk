@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { saveAnnouncement } from '@/modules/hdp/api/announcements';
 import { outageMetrics, outageOf, saveOutage } from '@/modules/hdp/api/outages';
 import { createProblem, listProblems } from '@/modules/hdp/api/problems';
+import { linkTicketToProblem } from '@/modules/hdp/api/links';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -38,9 +39,16 @@ test('сбой ведёт вторая линия: поля, журнал без
   expect((await asActor(pools.app, f.aUser.actor, (c) => c.query(`select * from hdp_problems`))).rowCount).toBe(0);
   const view = await pools.root.query(`select column_name from information_schema.columns where table_name = 'hdp_problems_public'`);
   expect(view.rows.map((r) => r.column_name)).not.toContain('postmortem');
-  // Вид "ошибка" снимает поля сбоя.
-  await saveOutage(l2, { number, kind: 'bug', ...empty, severity: null });
+  // Вид "ошибка" при заполненных полях сбоя (план HDP1, В, Б5): без подтверждения отказ, поля на месте; с
+  // подтверждением поля сняты, журнал пишет fieldsCleared.
+  await expect(saveOutage(l2, { number, kind: 'bug', ...empty })).rejects.toMatchObject({ code: 'outage_fields_filled' });
+  expect(await outageOf(l2, number)).toMatchObject({ kind: 'outage', severity: 'sev1', postmortem: 'Закончилось место на диске базы' });
+  await saveOutage(l2, { number, kind: 'bug', ...empty, clearFields: true });
   expect(await outageOf(l2, number)).toMatchObject({ kind: 'bug', severity: null, serverIds: [], startedOn: null, postmortem: null });
+  const cleared = await pools.root.query(`select diff from hdc_audit_log where action = 'problem.outage_saved' order by created_on desc limit 1`);
+  expect(cleared.rows[0].diff).toMatchObject({ number, kind: 'bug', fieldsCleared: true });
+  // Ошибка без полей сбоя: подтверждение не нужно.
+  await saveOutage(l2, { number, kind: 'bug', ...empty });
 });
 
 test('неверные поля сбоя отклоняются схемой и базой', async () => {
@@ -117,4 +125,24 @@ test('показатели сбоев периода: число по важно
   expect(after.downtimeMinutes - before.downtimeMinutes).toBe(60);
   expect(after.rows.find((row) => row.number === a.number)).toMatchObject({ severity: 'sev1', minutes: 60 });
   expect(after.rows.find((row) => row.number === b.number)).toMatchObject({ minutes: null });
+});
+
+// План HDP1, З, Б6: организация, чьи обращения в двух сбоях периода, считается один раз.
+test('показатели сбоев: организация в двух сбоях периода считается один раз', async () => {
+  const f = await seedTwoOrgs();
+  const l2 = staffCtx(await staffWithRole('agent_l2'));
+  const base = new Date(Date.now() - 5 * HOUR);
+  const from = new Date(base.getTime() - HOUR);
+  const to = new Date();
+  const before = await outageMetrics(l2, { from, to });
+  const a = await createProblem(l2, { internalTitle: 'Сбой склада' });
+  const b = await createProblem(l2, { internalTitle: 'Сбой отчётов' });
+  for (const p of [a, b]) await saveOutage(l2, { number: p.number, kind: 'outage', ...empty, startedOn: iso(base) });
+  await linkTicketToProblem(l2, { ticketNumber: f.tickets.aOrg.number, problemNumber: a.number });
+  await linkTicketToProblem(l2, { ticketNumber: f.tickets.aMine.number, problemNumber: b.number });
+  await linkTicketToProblem(l2, { ticketNumber: f.tickets.bOrg.number, problemNumber: b.number });
+  const after = await outageMetrics(l2, { from, to });
+  expect(after.ticketCount - before.ticketCount).toBe(3);
+  // Организация А в обоих сбоях, Б в одном: две разные организации, а не три.
+  expect(after.orgCount - before.orgCount).toBe(2);
 });

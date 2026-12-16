@@ -1065,7 +1065,9 @@
         "emptyText": "If something does not work, describe it in a request.",
         "fixedOn": "Fixed on {date}",
         "active": "In progress",
-        "fixed": "Fixed"
+        "fixed": "Fixed",
+        "affectedHint": "We will create a request about this problem for your organization and tell you there when it is fixed.",
+        "affectedFailed": "Could not report the problem. Try again in a minute."
       },
       "homeLink": "Known problems",
       "announcementsLink": "Announcements"
@@ -3681,7 +3683,9 @@
             "shadow": "Shadow: staff only"
           },
           "readActions": "Read actions in shadow",
-          "readActionsHint": "In shadow mode Tez can look up a ticket status by number, the client's open tickets, known issues and support hours. It reads as the client and changes nothing; the client does not see the result."
+          "readActionsHint": "In shadow mode Tez can look up a ticket status by number, the client's open tickets, known issues and support hours. It reads as the client and changes nothing; the client does not see the result.",
+          "disableWarning": "The assistant will stop answering clients of every organization: new tickets go straight to staff.",
+          "disableConfirm": "Yes, turn the assistant off"
         },
         "fields": {
           "module": "Module",
@@ -3714,7 +3718,8 @@
           "kb_release_draft": "Release item draft",
           "ticket_summary": "Conversation summary for staff",
           "reply_translation": "Translation of a staff reply into the client language",
-          "free_answer": "Assistant free answer from sources"
+          "free_answer": "Assistant free answer from sources",
+          "ui_translation": "Interface strings pre-translation (console)"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3895,7 +3900,11 @@
           "off": "The portal issues single-request tokens in events only from the token chosen for events. There is one such token.",
           "set": "Choose for events",
           "clear": "Remove the mark",
-          "mark": "For events"
+          "mark": "For events",
+          "setTitle": "Use “{name}” for events?",
+          "setText": "Ticket events go to the agent with tokens issued from this token. The mark moves off any other token: there is only one.",
+          "clearTitle": "Remove the events mark from “{name}”?",
+          "clearText": "Until an events token is chosen, no single-ticket tokens are issued in events."
         },
         "calls": {
           "title": "Call log",
@@ -5194,7 +5203,9 @@
           "title": "title \"{value}\" instead of \"{now}\"",
           "solution": "similar solution",
           "acceptTitle": "Accept title"
-        }
+        },
+        "similarity": "similarity {value}",
+        "similarityHint": "How close the solution is to the ticket: from 0 to 1"
       },
       "aiReasons": {
         "customer_request": "the client asked for staff",
@@ -5210,7 +5221,8 @@
         "no_text": "ticket without text",
         "language": "language not supported",
         "known_problem": "known problem",
-        "outage": "outage in progress"
+        "outage": "outage in progress",
+        "staff_replied": "a staff member replied"
       },
       "flag": {
         "open": "Mark the answer as wrong",
@@ -5225,11 +5237,14 @@
           "should_handoff": "Should have been handed to staff",
           "wrong_language": "Wrong language",
           "other": "Other"
-        }
+        },
+        "chooseReason": "Choose a reason",
+        "flagged": "Flagged as wrong: {reason}, {date}",
+        "flaggedByMe": "You flagged it as wrong: {reason}, {date}"
       },
       "translate": {
         "button": "Translate",
-        "pending": "The translation is being prepared. Refresh the page in a few seconds.",
+        "pending": "The translation is being prepared and will appear here. If it does not, refresh the page.",
         "failed": "The translation failed.",
         "machine": "Machine translation",
         "hint": "Not a basis for actions with rights, data or payments"
@@ -5414,7 +5429,7 @@
       "chatSummary": {
         "title": "Conversation summary",
         "button": "Summary",
-        "pending": "The summary is being prepared. Refresh the page in a few seconds.",
+        "pending": "The summary is being prepared and will appear here. If it does not, refresh the page.",
         "failed": "The summary failed. Try again.",
         "unverified": "AI, not reviewed",
         "hint": "Check it against the conversation: the client does not see the summary.",
@@ -5893,7 +5908,8 @@
         "missesLocale": "Language",
         "missesCount": "Queries",
         "missesNoModule": "No module selected",
-        "missesRecent": "Recent queries"
+        "missesRecent": "Recent queries",
+        "actionsColumn": "Actions"
       },
       "assistant": {
         "title": "AI assistant",
@@ -6850,7 +6866,12 @@
       "errors": {
         "forbidden": "Second line, care and admin write the review result.",
         "invalid_input": "Check the selected result."
-      }
+      },
+      "choose": "Choose a result",
+      "scopeLabel": "Which answers to show",
+      "scopeOpen": "Not reviewed",
+      "scopeAll": "All",
+      "moreFlagged": "More flagged"
     },
     "problems": {
       "title": "Known problems",
@@ -6933,7 +6954,13 @@
         "save": "Save text",
         "accept": "Accept translation",
         "translate": "Translate from the original language",
-        "empty": "No text in this language"
+        "empty": "No text in this language",
+        "states": {
+          "own": "Staff text",
+          "machine": "Machine translation, not accepted",
+          "accepted": "Translation accepted",
+          "empty": "No text"
+        }
       },
       "signatures": {
         "title": "Signatures",
@@ -6943,7 +6970,9 @@
         "remove": "Remove",
         "add": "Add signature",
         "addHint": "From signatures of linked tickets",
-        "manual": "Signature (32 characters)"
+        "manual": "Signature (32 characters)",
+        "removeTitle": "Remove signature {signature}?",
+        "removeText": "New requests with this error will stop linking to the problem on their own. Requests already linked stay linked."
       },
       "tickets": {
         "none": "No linked tickets",
@@ -6951,7 +6980,8 @@
         "title": "Subject",
         "status": "Status",
         "org": "Organization",
-        "created": "Created"
+        "created": "Created",
+        "pages": "Pages of problem requests"
       },
       "updates": {
         "none": "No updates yet"
@@ -6975,7 +7005,9 @@
         "too_many": "No more than 100 tickets at a time",
         "translation_required": "There is no text in the language of some recipients: write it or choose to send the original text",
         "broadcast_closed": "This broadcast is already confirmed",
-        "no_recipients": "There are no open linked tickets: nobody to send to"
+        "no_recipients": "There are no open linked tickets: nobody to send to",
+        "stale_session": "An announcement for all clients needs a sign-in no older than 15 minutes.",
+        "outage_fields_filled": "Changing the type to Product bug deletes the outage fields, and they cannot be restored. Tick Delete outage fields and save again."
       },
       "findings": {
         "phone": "phone number",
@@ -7009,7 +7041,8 @@
         "outage_saved": "Outage details saved",
         "outage_ended": "Restoration marked, outage announcements ended",
         "outage_active": "Restoration marked. Outage announcements are still showing: end them in \"Announcements\"",
-        "outage_announced": "Outage announcement published"
+        "outage_announced": "Outage announcement published",
+        "proposalsResult": "Requests linked: {linked}. Skipped: {skipped}."
       },
       "broadcast": {
         "title": "Write an update to everyone",
@@ -7036,7 +7069,12 @@
           "sending": "Sending",
           "done": "Sent",
           "partial": "Partially delivered"
-        }
+        },
+        "translating": "The translation is being prepared. It usually takes less than a minute.",
+        "refresh": "Refresh",
+        "editOriginal": "Edit the original text",
+        "editHint": "Saved in this same draft, translations are prepared again.",
+        "saveOriginal": "Save text"
       },
       "devTask": {
         "none": "No task",
@@ -7119,7 +7157,29 @@
           "create": "Publish announcement",
           "defaultTitle": "Smartup service disruption",
           "defaultBody": "We know about the disruption and are already restoring the service. We will let you know when everything works again."
-        }
+        },
+        "clearFields": "Delete outage fields",
+        "clearFieldsHint": "Only needed when you change the type to Product bug: severity, servers, times and the post-outage review will be deleted and cannot be restored."
+      },
+      "proposalSkip": {
+        "unchanged": "already on this problem",
+        "already_linked": "on another problem",
+        "ticket_closed": "closed",
+        "problem_closed": "problem closed",
+        "not_found": "not found"
+      },
+      "form": {
+        "findings": "What was found in the text:",
+        "reauth": "Sign in again"
+      },
+      "showConfirm": {
+        "title": "Show the problem to clients?",
+        "text": "Clients will see this text on the Known problems page and on their requests. Linked now: {tickets} requests, {orgs} organizations.",
+        "language": "{locale} language"
+      },
+      "confirm": {
+        "cancel": "Cancel",
+        "close": "Close"
       }
     },
     "announcements": {
@@ -7146,18 +7206,31 @@
         "server": "Server",
         "module": "Module",
         "none": "Not selected",
-        "audienceHint": "Pick a server for the \"Smartup server\" audience and a module for the \"Module\" audience",
         "startsOn": "Show from (Tashkent)",
         "endsOn": "Show until (Tashkent)",
         "periodHint": "No longer than 90 days",
         "title": "Title",
-        "body": "Text"
+        "body": "Text",
+        "audienceAllHint": "An announcement to all clients needs a recent sign-in: no older than 15 minutes."
       },
       "done": {
         "saved": "Announcement saved",
         "ended": "Announcement ended",
         "translation": "Text saved",
         "translating": "The translation is being prepared. Refresh the page in a minute"
+      },
+      "scopes": {
+        "label": "Announcement filter",
+        "current": "Active and scheduled",
+        "ended": "Ended",
+        "pages": "Pages of ended announcements"
+      },
+      "emptyEnded": "No ended announcements",
+      "edit": "Edit",
+      "saveChanges": "Save changes",
+      "endConfirm": {
+        "title": "End the announcement now?",
+        "text": "Clients stop seeing it at once. To show it again, create a new announcement."
       }
     },
     "candidates": {
@@ -7229,7 +7302,16 @@
         "forbidden": "This action is not available to your role",
         "invalid_input": "Check the form fields",
         "not_found": "Solution or candidate not found"
-      }
+      },
+      "similarRef": "No. {number}. {title}",
+      "similarNumber": "Solution No. {number}",
+      "similarPercent": "(similarity {percent}%)",
+      "rejectTitle": "Reject the candidate?",
+      "rejectText": "The candidate leaves the queue. It comes back only if new similar tickets are added to it.",
+      "cancel": "Cancel",
+      "pages": "Queue pages",
+      "firstPage": "Back to the start",
+      "nextPage": "Next candidates"
     },
     "aiStaff": {
       "mark": "AI staff, not verified",
@@ -7325,7 +7407,8 @@
         "label": "Filter entries",
         "status": "Status",
         "all": "All",
-        "apply": "Show"
+        "apply": "Show",
+        "search": "Key or error code"
       },
       "statuses": {
         "draft": "Draft",
@@ -7379,7 +7462,11 @@
           "approved": "Entry approved. Its template now recognizes the error in new tickets.",
           "rejected": "Entry rejected.",
           "edited": "Changes saved."
-        }
+        },
+        "cancel": "Cancel",
+        "openFresh": "Open the current entry in a new tab",
+        "rejectTitle": "Reject the entry?",
+        "rejectText": "The entry will not reach hints for staff and the agent. Approving it brings it back."
       },
       "errors": {
         "invalid_input": "Check the fields: the template is plain text without regular expressions and has at least 15 letters outside placeholders; each field is at most 10 lines of 300 characters, with no code and no invisible characters.",
@@ -7423,8 +7510,14 @@
         "reject": "Reject",
         "done": "The module list is updated.",
         "doneRejected": "Module note rejected.",
-        "empty": "The module map is empty"
-      }
+        "empty": "The module map is empty",
+        "approveTitle": "Apply note {code} to the directory?",
+        "approveText": "The portal module directory will change: this shows in tickets, filters and rules.",
+        "rejectTitle": "Reject note {code}?",
+        "rejectText": "The directory stays as is; the note leaves the drafts."
+      },
+      "pages": "Catalog pages",
+      "previous": "Previous entries"
     },
     "kb": {
       "discovery": {

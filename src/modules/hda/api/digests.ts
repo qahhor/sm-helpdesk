@@ -23,7 +23,7 @@ export type DigestRow = { id: string; kind: ReportKind; title: string; status: '
 export type DigestCard = DigestRow & { body: string; reviewedOn: Date | null; reviewedBy: string | null; ticketNumbers: number[]; numbers: Partial<Record<(typeof REPORT_CHAT_KEYS)[number], number>> };
 
 function requireStaff(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff') throw new HdaError('forbidden');
+  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
 }
 
 const listInput = z.strictObject({

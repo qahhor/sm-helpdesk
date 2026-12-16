@@ -15,7 +15,7 @@ import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
 import { reconcileAiSpend, runAiBudget } from '@/modules/hda/api/budget';
 import { checkAiEnvModels } from '@/modules/hda/api/config';
-import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
+import { AI_FIRST_LINE_CONCURRENCY, AI_FREE_ANSWER_CONCURRENCY, runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { cleanupReplyTranslations, runReplyTranslationJob } from '@/modules/hda/api/reply-translate';
@@ -440,11 +440,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (result.orgsCut > 0 || result.allCut) console.info(`AI: расход ${result.spentUsd} из ${result.budgetUsd} долларов, отключено организаций ${result.orgsCut}${result.allCut ? ', помощник отключён для всех' : ''}`);
     if (result.publicCut) console.info('AI: исчерпан месячный предел ответов справки посетителям, ответы выключены до конца месяца');
   }));
-  await boss.work('ai.first_line', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ai.first_line', async () => {
+  // Параллельность первой линии и тени (HDA1, часть А, решение 0564): было 2 и 1.
+  await boss.work('ai.first_line', { ...polling, localConcurrency: AI_FIRST_LINE_CONCURRENCY }, ([job]) => timedJob('ai.first_line', async () => {
     // Ответ первой линии (план M5b, задача 4): в задании только идентификатор обращения. Сбой внутри ведёт к передаче.
     await runFirstLineJob(actor('ai.first_line'), job?.data);
   }));
-  await boss.work('ai.free_answer', polling, ([job]) => timedJob('ai.free_answer', async () => {
+  await boss.work('ai.free_answer', { ...polling, localConcurrency: AI_FREE_ANSWER_CONCURRENCY }, ([job]) => timedJob('ai.free_answer', async () => {
     // Свободный ответ помощника в режиме "тень" (решение 0450, HG1-3): в задании обращение, язык и найденные статьи.
     await runFreeAnswerJob(actor('ai.free_answer'), job?.data);
   }));

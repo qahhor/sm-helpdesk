@@ -159,6 +159,8 @@ Taşkilotni AI orqali kõrib çiqişni Customer Care va administrator taşkilot 
 
 Murojaat kartasining õng tomonida AI-yordamçi bloki: topşiriş sababi, javoblar soni, asl matn yonida «AI, tekşirilmagan» belgisi bilan qisqaça mazmun, topilgan yeçimlar va saralaş takliflari. Murojaat maydoni faqat «Qabul qiliş» yoki «Hammasini qabul qiliş» tugmasi bilan õzgaradi. Yordamçining notõğri javobini xabari ostidagi «Javobni notõğri deb belgilaş» havolasi bilan belgilang: u «AI javoblari tahlili»ga tuşadi. Boşqa tildagi mijoz xabarini «Tarjima qiliş» tugmasi bilan tarjima qiliş mumkin: tarjimani faqat xodimlar kõradi.
 
+Xodim mijozga oçiq javob berişi bilan yordamçi tõxtaydi: murojaat «xodim javob berdi» sababi bilan odamlarga õtadi. AI javobi notõğri deb faqat bir marta belgilanadi, takroriy urinişda qõyilgan belgi kõrsatiladi. «AI javoblari tahlili» sukut bõyiça kõrib çiqilmagan javoblarni kõrsatadi, qator natijasi darhol saqlanadi. Yozişma xulosasi va xabar tarjimasi õzi paydo bõladi, sahifani yangilaş şart emas. Nomzodni yoki «Koddan bilimlar» yozuvini rad etiş, modul eslatmasini qõllaş va AI'ni õçiriş tasdiqlaşni sõraydi.
+
 ## 12. Ma'lum muammolar, e'lonlar va nomzodlar
 
 **Ma'lum muammo.** Murojaatda «Ma'lum muammo» bloki: «Ma'lum muammo yaratiş» (ikkinçi liniya, Customer Care, administrator) içki nom, modul va signaturani õtkazadi va murojaatni boğlaydi; ommaviy matn kartoçkada alohida yoziladi, mijoz mavzusi unga õtmaydi. Murojaatni murojaatlarni yurituvçi istalgan xodim boğlaşi mumkin: murojaat blokida, navbatda ommaviy (100 tagaça) yoki qoida bilan. Xuddi şu xatoli yangi murojaatlar signatura bõyiça õzi boğlanadi. Mijozlarga kõrsatiş faqat telefon, poçta, STIR va taşkilot nomlarisiz ommaviy matn bilan yoqiladi.

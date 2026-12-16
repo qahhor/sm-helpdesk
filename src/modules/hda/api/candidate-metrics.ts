@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, lt, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -33,7 +33,9 @@ export async function candidateMetrics(ctx: StaffContext, value: unknown): Promi
         rejected: decidedIn('rejected'),
       })
       .from(solutionCandidates)
-      .where(sql`${solutionCandidates.createdOn} < ${to.toISOString()}::timestamptz`);
+      // Нижняя граница (HDA1, часть И, находка М4): в счёт идут только строки, созданные или решённые за период, без
+      // прохода по всей таблице до конца периода.
+      .where(and(lt(solutionCandidates.createdOn, to), or(gte(solutionCandidates.createdOn, from), gte(solutionCandidates.decidedOn, from))));
     const accepted = await tx
       .select({ articleId: solutionCandidates.articleId, createdOn: solutionCandidates.createdOn })
       .from(solutionCandidates)

@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { LOCALES } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
-import { HDP_ERROR_CODES } from '@/modules/hdp/api';
+import { HDP_ERROR_CODES, isAnnouncer } from '@/modules/hdp/api';
 import { listStaffAnnouncements } from '@/modules/hdp/api/announcements';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -20,6 +20,12 @@ import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { announcementTranslationAction, endAnnouncementAction, requestAnnouncementTranslationAction, saveAnnouncementAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { toSupportInput } from '../../../datetime-input';
+import { PUBLIC_FINDING_KINDS } from '@/modules/hdp/api';
+import { KeptForm } from '../problems/KeptForm';
+import { Pagination } from '@/ui/components/Pagination';
+import { Tabs } from '@/ui/components/Tabs';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 
 export const generateMetadata = localizedTitle('agent.announcements.title');
 
@@ -28,15 +34,14 @@ export const generateMetadata = localizedTitle('agent.announcements.title');
 // принятием и досрочное окончание. Пишут care и admin; остальные сотрудники видят список. Время полей: Ташкент.
 
 const DONE = ['saved', 'ended', 'translation', 'translating'];
-const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'org', 'ai_phrase'];
 const STATE_TONE: Record<string, StatusTone> = { scheduled: 'blue', active: 'green', ended: 'gray' };
-/** Значение поля datetime-local во времени Ташкента. */
-const local = (date: Date) => new Date(date.getTime() + 5 * 3_600_000).toISOString().slice(0, 16);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function AgentAnnouncementsPage({ searchParams }: { searchParams: Promise<{ status?: string; kinds?: string }> }) {
+export default async function AgentAnnouncementsPage({ searchParams }: { searchParams: Promise<{ status?: string; kinds?: string; scope?: string; after?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.announcements');
+  const c = await getTranslations('common');
   const tp = await getTranslations('agent.problems');
   const ca = await getTranslations('client.announcements');
   const locale = await getLocale();
@@ -46,16 +51,98 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
   const code = status.startsWith('error-') ? status.slice(6) : null;
   const kinds = (firstParam(search.kinds) ?? '')
     .split(',')
-    .filter((k) => FINDING_KINDS.includes(k))
+    .filter((k) => (PUBLIC_FINDING_KINDS as readonly string[]).includes(k))
     .map((k) => tp(`findings.${k}`))
     .join(', ');
-  const canWrite = staff.actor.staffRole === 'care' || staff.actor.staffRole === 'admin';
-  const list = await listStaffAnnouncements(staff);
+  const canWrite = isAnnouncer(staff);
+  // Формы с текстом не теряют ввод (план HDP1, Б): ошибка и найденные куски у формы.
+  const kept = { findings: tp('form.findings'), reauth: tp('form.reauth'), reauthHref: `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/announcements`)}` };
+  // Два отбора (план HDP1, Г, М2): действующие и запланированные по умолчанию, закончившиеся страницами по 50.
+  const scope = firstParam(search.scope) === 'ended' ? 'ended' : 'current';
+  const rawAfter = firstParam(search.after) ?? '';
+  const after = UUID.test(rawAfter) ? rawAfter : undefined;
+  const { items: list, next } = await listStaffAnnouncements(staff, { scope, ...(after ? { after } : {}) });
+  const scopeHref = (value: 'current' | 'ended', cursor?: string) =>
+    value === 'current' ? '/agent/announcements' : `/agent/announcements?scope=ended${cursor ? `&after=${cursor}` : ''}`;
   const modules = await listActiveModules(staff.actor, locale);
   const servers = canWrite ? await serverOptions(staff.actor) : [];
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   const now = new Date();
   const when = (date: Date) => d.dateTime(date);
+  // Поля объявления для создания и правки (план HDP1, Е, Б2). Сервер виден только при аудитории "Сервер Smartup",
+  // модуль только при "Модуль" (У5): переключает CSS по выбранной аудитории, без скриптов.
+  type Values = { kind: string; audience: string; serverId: string | null; moduleId: string | null; startsOn: Date; endsOn: Date; title: string; body: string };
+  const fields = (id: string, v: Values) => (
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`${id}-kind`}>{s('fields.kind')}</Label>
+        <Select id={`${id}-kind`} name="kind" defaultValue={v.kind}>
+          {(['maintenance', 'outage', 'news'] as const).map((value) => (
+            <option key={value} value={value}>
+              {ca(`kinds.${value}`)}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`${id}-audience`}>{s('fields.audience')}</Label>
+        <Select id={`${id}-audience`} name="audience" defaultValue={v.audience} aria-describedby={`${id}-audience-hint`}>
+          {(['all', 'server', 'module'] as const).map((value) => (
+            <option key={value} value={value}>
+              {s(`audiences.${value}`)}
+            </option>
+          ))}
+        </Select>
+        <p id={`${id}-audience-hint`} className="text-xs text-muted-foreground">
+          {s('fields.audienceAllHint')}
+        </p>
+      </div>
+      <div className="hidden flex-col gap-1 group-has-[option[value=server]:checked]/ann:flex" data-audience-field="server">
+        <Label htmlFor={`${id}-server`}>{s('fields.server')}</Label>
+        <Select id={`${id}-server`} name="serverId" defaultValue={v.serverId ?? ''}>
+          <option value="">{s('fields.none')}</option>
+          {servers.map((server) => (
+            <option key={server.serverId} value={server.serverId}>
+              {server.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="hidden flex-col gap-1 group-has-[option[value=module]:checked]/ann:flex" data-audience-field="module">
+        <Label htmlFor={`${id}-module`}>{s('fields.module')}</Label>
+        <Select id={`${id}-module`} name="moduleId" defaultValue={v.moduleId ?? ''}>
+          <option value="">{s('fields.none')}</option>
+          {modules.map((m) => (
+            <option key={m.moduleId} value={m.moduleId}>
+              {m.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1 tablet:col-start-1">
+        <Label htmlFor={`${id}-starts`}>{s('fields.startsOn')}</Label>
+        <Input id={`${id}-starts`} name="startsOn" type="datetime-local" required defaultValue={toSupportInput(v.startsOn)} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`${id}-ends`}>{s('fields.endsOn')}</Label>
+        <Input id={`${id}-ends`} name="endsOn" type="datetime-local" required defaultValue={toSupportInput(v.endsOn)} aria-describedby={`${id}-ends-hint`} />
+        <p id={`${id}-ends-hint`} className="text-xs text-muted-foreground">
+          {s('fields.periodHint')}
+        </p>
+      </div>
+      <div className="flex flex-col gap-1 tablet:col-span-2">
+        <Label htmlFor={`${id}-title`}>{s('fields.title')}</Label>
+        <Input id={`${id}-title`} name="title" required maxLength={200} defaultValue={v.title} />
+      </div>
+      <div className="flex flex-col gap-1 tablet:col-span-2">
+        <Label htmlFor={`${id}-body`}>{s('fields.body')}</Label>
+        <Textarea id={`${id}-body`} name="body" rows={3} maxLength={3000} defaultValue={v.body} aria-describedby={`${id}-body-hint`} />
+        <p id={`${id}-body-hint`} className="text-xs text-muted-foreground">
+          {tp('public.hint')}
+        </p>
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -69,85 +156,24 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
               <h2 className="text-lg font-semibold">{s('create')}</h2>
             </CardHeader>
             <CardContent>
-              <form action={saveAnnouncementAction} className="grid gap-3 tablet:grid-cols-2">
+              <KeptForm action={saveAnnouncementAction} labels={kept} className="group/ann grid gap-3 tablet:grid-cols-2" testId="announcement-form">
                 <input type="hidden" name="locale" value={locale} />
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ann-kind">{s('fields.kind')}</Label>
-                  <Select id="ann-kind" name="kind" defaultValue="maintenance">
-                    {(['maintenance', 'outage', 'news'] as const).map((value) => (
-                      <option key={value} value={value}>
-                        {ca(`kinds.${value}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ann-audience">{s('fields.audience')}</Label>
-                  <Select id="ann-audience" name="audience" defaultValue="all">
-                    {(['all', 'server', 'module'] as const).map((value) => (
-                      <option key={value} value={value}>
-                        {s(`audiences.${value}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ann-server">{s('fields.server')}</Label>
-                  <Select id="ann-server" name="serverId" defaultValue="" aria-describedby="ann-audience-hint">
-                    <option value="">{s('fields.none')}</option>
-                    {servers.map((server) => (
-                      <option key={server.serverId} value={server.serverId}>
-                        {server.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ann-module">{s('fields.module')}</Label>
-                  <Select id="ann-module" name="moduleId" defaultValue="" aria-describedby="ann-audience-hint">
-                    <option value="">{s('fields.none')}</option>
-                    {modules.map((m) => (
-                      <option key={m.moduleId} value={m.moduleId}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <p id="ann-audience-hint" className="text-xs text-muted-foreground tablet:col-span-2">
-                  {s('fields.audienceHint')}
-                </p>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ann-starts">{s('fields.startsOn')}</Label>
-                  <Input id="ann-starts" name="startsOn" type="datetime-local" required defaultValue={local(now)} />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="ann-ends">{s('fields.endsOn')}</Label>
-                  <Input id="ann-ends" name="endsOn" type="datetime-local" required defaultValue={local(new Date(now.getTime() + 86_400_000))} aria-describedby="ann-ends-hint" />
-                  <p id="ann-ends-hint" className="text-xs text-muted-foreground">
-                    {s('fields.periodHint')}
-                  </p>
-                </div>
-                <div className="flex flex-col gap-1 tablet:col-span-2">
-                  <Label htmlFor="ann-title">{s('fields.title')}</Label>
-                  <Input id="ann-title" name="title" required maxLength={200} />
-                </div>
-                <div className="flex flex-col gap-1 tablet:col-span-2">
-                  <Label htmlFor="ann-body">{s('fields.body')}</Label>
-                  <Textarea id="ann-body" name="body" rows={3} maxLength={3000} aria-describedby="ann-body-hint" />
-                  <p id="ann-body-hint" className="text-xs text-muted-foreground">
-                    {tp('public.hint')}
-                  </p>
-                </div>
+                {fields('ann', { kind: 'maintenance', audience: 'all', serverId: null, moduleId: null, startsOn: now, endsOn: new Date(now.getTime() + 86_400_000), title: '', body: '' })}
                 <SubmitButton className="self-start">
                   {s('save')}
                 </SubmitButton>
-              </form>
+              </KeptForm>
             </CardContent>
           </Card>
         )}
+        <Tabs
+          label={s('scopes.label')}
+          current={scope}
+          items={(['current', 'ended'] as const).map((value) => ({ key: value, label: s(`scopes.${value}`), href: scopeHref(value) }))}
+        />
         {list.length === 0 ? (
           <Card>
-            <EmptyState title={s('empty')} text={s('emptyText')} />
+            <EmptyState title={scope === 'ended' ? s('emptyEnded') : s('empty')} text={s('emptyText')} />
           </Card>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -171,10 +197,21 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
                       {original?.body && <p className="whitespace-pre-wrap break-words text-sm">{original.body}</p>}
                       {canWrite && a.state !== 'ended' && (
                         <div className="flex flex-col gap-3">
+                          <details className="rounded-control border border-border p-2" data-testid="announcement-edit">
+                            <summary className="cursor-pointer text-sm font-medium">{s('edit')}</summary>
+                            <KeptForm action={saveAnnouncementAction} labels={kept} className="group/ann mt-3 grid gap-3 tablet:grid-cols-2">
+                              <input type="hidden" name="announcementId" value={a.announcementId} />
+                              <input type="hidden" name="locale" value={a.sourceLocale} />
+                              {fields(`ann-${a.announcementId}`, { ...a, title: original?.title ?? '', body: original?.body ?? '' })}
+                              <SubmitButton variant="secondary" className="self-start">
+                                {s('saveChanges')}
+                              </SubmitButton>
+                            </KeptForm>
+                          </details>
                           {LOCALES.filter((l) => l !== a.sourceLocale).map((lang) => {
                             const text = a.texts.find((x) => x.locale === lang);
                             return (
-                              <form key={lang} action={announcementTranslationAction} className="flex flex-col gap-1 rounded-control border border-border p-2" lang={lang}>
+                              <KeptForm key={lang} action={announcementTranslationAction} labels={kept} className="flex flex-col gap-1 rounded-control border border-border p-2" lang={lang}>
                                 <input type="hidden" name="announcementId" value={a.announcementId} />
                                 <input type="hidden" name="locale" value={lang} />
                                 <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -198,15 +235,17 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
                                     {tp('public.translate')}
                                   </SubmitButton>
                                 </div>
-                              </form>
+                              </KeptForm>
                             );
                           })}
-                          <form action={endAnnouncementAction}>
-                            <input type="hidden" name="announcementId" value={a.announcementId} />
-                            <SubmitButton variant="danger" size="small">
-                              {s('end')}
-                            </SubmitButton>
-                          </form>
+                          <ConfirmDialog
+                            action={endAnnouncementAction}
+                            fields={{ announcementId: a.announcementId }}
+                            tone="danger"
+                            size="small"
+                            testId="announcement-end"
+                            labels={{ open: s('end'), title: s('endConfirm.title'), text: s('endConfirm.text'), confirm: s('end'), cancel: tp('confirm.cancel'), close: tp('confirm.close') }}
+                          />
                         </div>
                       )}
                     </CardContent>
@@ -215,6 +254,14 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
               );
             })}
           </ul>
+        )}
+        {(next || after) && (
+          <Pagination
+            label={s('scopes.pages')}
+            labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+            firstHref={after ? scopeHref(scope) : undefined}
+            nextHref={next ? scopeHref(scope, next) : undefined}
+          />
         )}
       </div>
     </>

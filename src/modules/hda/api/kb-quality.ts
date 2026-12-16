@@ -10,6 +10,7 @@ import type { Redaction } from '../assemble';
 import { assembleQualityData } from '../assemble-quality';
 import { AiUnavailableError } from '../client/types';
 import { callAi } from './run';
+import { redactionOf } from '../redaction';
 
 // Модуль hda, слой api: проверка качества статьи Claude (веха K5, поток В, задача 8; KB-10, цель kb_quality, уровень
 // модели quality; ТЗ 14.3 с решением владельца 0245). Данные собирает assembleQualityData из блоков, которые выбрал
@@ -73,15 +74,15 @@ export async function qualitySourceRedaction(system: SystemActor, sources: reado
   const clientNames: string[] = [];
   const staffNames: string[] = [];
   const orgTerms: string[] = [];
-  const split = (name: string) => [name, ...name.split(/\s+/)];
   for (const source of sources) {
     const ticket = await ticketSolutionSource(system, { ticketId: source.ticketId });
     const userIds = ticket ? [ticket.authorId, ...(ticket.assigneeId ? [ticket.assigneeId] : []), ...ticket.messages.flatMap((m) => (m.authorId ? [m.authorId] : []))] : [];
     const profile = await orgAiProfile(system, { orgId: source.orgId, userIds: [...new Set(userIds)] });
     if (!profile || !profile.isAiEnabled) return { status: 'refused' };
-    for (const person of profile.people) (person.isStaff ? staffNames : clientNames).push(...split(person.name));
-    clientNames.push(...profile.memberNames.flatMap(split));
-    orgTerms.push(profile.name, ...(profile.inn ? [profile.inn] : []));
+    const redaction = redactionOf(profile);
+    clientNames.push(...redaction.clientNames);
+    staffNames.push(...redaction.staffNames);
+    orgTerms.push(...redaction.orgTerms);
   }
   const unique = (values: string[]) => [...new Set(values.filter((value) => value.trim().length > 0))];
   return { status: 'ok', redaction: { clientNames: unique(clientNames), staffNames: unique(staffNames), orgTerms: unique(orgTerms) } };

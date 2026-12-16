@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { aiHandoff, postAiMessage } from '@/modules/hdt/api/ai';
-import { createTicket, createTicketForClient, listQueue, queueCounts } from '@/modules/hdt/api';
+import { createTicket, createTicketForClient, getAgentTicket, listQueue, mergeTicket, postStaffMessage, queueCounts, replyToTicket } from '@/modules/hdt/api';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { deliver as deliverTo, inboundPerTest, type Letter } from './helpers/inbound';
@@ -186,4 +186,34 @@ test('четвёртого ответа нет (FR-AI-09)', async () => {
   const { ticketId } = await portalTicket();
   await pools.root.query(`update hdt_tickets set ai_reply_count = 3 where ticket_id = $1`, [ticketId]);
   await expect(postAiMessage(SYSTEM, { ticketId, payload: { kind: 'answer', introId: 'likely_solution', articleId: ARTICLE, articleNumber: 1042, locale: 'ru' } })).rejects.toMatchObject({ code: 'transition_refused' });
+});
+
+// HDA1, часть Б (решение 0564): помощник не передаёт закрытое и слитое обращение; публичный ответ сотрудника его
+// останавливает с причиной staff_replied.
+
+test('передача на решённом, закрытом или слитом обращении ничего не меняет и не пишет клиенту', async () => {
+  const main = await portalTicket();
+  const dup = await portalTicket({ description: 'Дубль: при печати накладной выходит пустой лист' });
+  await mergeTicket(staffCtx(f.l1), { number: dup.number, intoNumber: main.number });
+  const before = (await pools.root.query(`select count(*)::int as n from hdt_ticket_messages where ticket_id = $1`, [dup.ticketId])).rows[0].n;
+  expect(await aiHandoff(SYSTEM, { ticketId: dup.ticketId, reason: 'low_confidence', questionIds: [], now: new Date() })).toBe(false);
+  expect(await ticket(dup.ticketId)).toMatchObject({ status: 'closed', ai_handoff_reason: null });
+  expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_messages where ticket_id = $1`, [dup.ticketId])).rows[0].n).toBe(before);
+  expect((await pools.root.query(`select 1 from hdc_domain_events where ticket_id = $1 and kind = 'ai_handoff'`, [dup.ticketId])).rowCount).toBe(0);
+});
+
+test('публичный ответ сотрудника останавливает помощника: staff_replied, журнал, ответ клиента не будит первую линию; заметка не останавливает', async () => {
+  const { number, ticketId } = await portalTicket();
+  const version = async () => (await getAgentTicket(staffCtx(f.l1), number))!.version;
+  await postStaffMessage(staffCtx(f.l1), { number, body: 'Внутренняя заметка', internal: true, seenVersion: await version() });
+  expect((await ticket(ticketId)).ai_state).toBe('active');
+  await postStaffMessage(staffCtx(f.l1), { number, body: 'Смотрю, напишу через пять минут', internal: false, seenVersion: await version() });
+  expect(await ticket(ticketId)).toMatchObject({ ai_state: 'handed_off', ai_handoff_reason: 'staff_replied' });
+  expect((await pools.root.query(`select diff from hdc_audit_log where object_id = $1 and action = 'ticket.ai_handoff'`, [ticketId])).rows).toEqual([{ diff: { reason: 'staff_replied' } }]);
+  expect((await pools.root.query(`select is_internal, payload from hdt_ticket_events where ticket_id = $1 and kind = 'ai_handoff'`, [ticketId])).rows).toEqual([{ is_internal: true, payload: { reason: 'staff_replied' } }]);
+  // Клиенту сообщения "передали сотруднику" нет: сотрудник уже ответил сам.
+  expect((await pools.root.query(`select 1 from hdt_ticket_messages where ticket_id = $1 and author_type = 'ai'`, [ticketId])).rowCount).toBe(0);
+  jobs.sent.length = 0;
+  await replyToTicket(await clientCtx(f.aUser), { number, body: 'Жду' });
+  expect(jobs.sent.filter((j) => j.name === 'ai.first_line')).toEqual([]);
 });

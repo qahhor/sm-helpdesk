@@ -150,14 +150,18 @@ describe('обещания, эхо подсказки, язык, длина, р�
 });
 
 describe('миграция и вход модели (HG1-3)', () => {
-  test('миграция 0400 перечисляет все цели AI_PURPOSES в hda_runs_c1 без проверки, 0401 проверяет прежние строки', async () => {
+  test('последняя миграция с hda_runs_c1 перечисляет все цели AI_PURPOSES без проверки, следующая проверяет прежние строки', async () => {
     const { readdirSync, readFileSync } = await import('node:fs');
     const { AI_PURPOSES } = await import('@/modules/hda/pref');
-    const sqlOf = (n: string) => readFileSync(`drizzle/${readdirSync('drizzle').find((file) => file.startsWith(`${n}_`))!}`, 'utf8');
-    const sql = sqlOf('0400');
+    // Цели добавляются новыми миграциями (0400 свободный ответ, 0530 перевод интерфейса, HDA1): сверяется последняя.
+    const files = readdirSync('drizzle').filter((file) => file.endsWith('.sql')).sort();
+    const sqlOf = (file: string) => readFileSync(`drizzle/${file}`, 'utf8');
+    const last = files.filter((file) => /ADD CONSTRAINT hda_runs_c1\b/.test(sqlOf(file))).at(-1)!;
+    expect(last >= '0400').toBe(true);
+    const sql = sqlOf(last);
     expect(AI_PURPOSES.filter((purpose) => !sql.includes(`'${purpose}'`))).toEqual([]);
     expect(sql).toMatch(/\)\) NOT VALID;/);
-    expect(sqlOf('0401')).toMatch(/VALIDATE CONSTRAINT hda_runs_c1/);
+    expect(files.filter((file) => file > last).some((file) => /VALIDATE CONSTRAINT hda_runs_c1\b/.test(sqlOf(file)))).toBe(true);
   });
 
   test('вход свободного ответа: источники с номерами, обращение без имён, почты и телефонов', async () => {
@@ -212,7 +216,7 @@ describe('действия чтения (HG1-6)', () => {
 
   test('заготовка модели просит действие по словам обращения только с подсказкой действий', async () => {
     const { defaultStubResponse } = await import('@/modules/hda/client/stub');
-    const { FREE_ANSWER_ACTIONS_SYSTEM, FREE_ANSWER_SYSTEM } = await import('@/modules/hda/free-answer/run');
+    const { FREE_ANSWER_ACTIONS_SYSTEM, FREE_ANSWER_SYSTEM } = await import('@/modules/hda/free-answer/prompts');
     const data = (text: string) => `Язык ответа: русский\n<ticket>\n<msg role="client">${text}</msg>\n</ticket>\n<sources>\n</sources>`;
     const ask = (system: string, text: string) => defaultStubResponse({ model: 'stub', system, data: data(text), maxTokens: 100 });
     expect(ask(FREE_ANSWER_ACTIONS_SYSTEM, 'Что с SUP-12?')).toEqual({ answerable: false, text: '', call: { name: 'ticket_status', ticketNumber: 12 } });

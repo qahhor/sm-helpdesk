@@ -24,6 +24,12 @@ export const PROBLEM_WRITER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 
 /** Вид проблемы (план SQ1, решение 0423): ошибка продукта или сбой сервиса. */
 export const PROBLEM_KINDS = ['bug', 'outage'] as const;
+
+/**
+ * Виды находок проверки публичного текста, у которых есть подпись на экране (план HDP1, часть А, К2): одним списком
+ * для карточки проблемы, окна рассылки и объявлений. Неизвестный вид страница не показывает подписью.
+ */
+export const PUBLIC_FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'org', 'ai_phrase'] as const;
 export type ProblemKind = (typeof PROBLEM_KINDS)[number];
 /** Важность сбоя: sev1 Smartup недоступен, sev2 не работает важная часть, sev3 частичный сбой. */
 export const OUTAGE_SEVERITIES = ['sev1', 'sev2', 'sev3'] as const;

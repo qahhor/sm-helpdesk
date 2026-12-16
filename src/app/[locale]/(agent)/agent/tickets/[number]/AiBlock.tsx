@@ -7,6 +7,7 @@ import { ticketAiStateFor } from '@/modules/hdt/api/triage';
 import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { AiMark } from '@/ui/components/AiMark';
 import { acceptTriageAction } from './property-actions';
 import { AiTrace } from './AiTrace';
 import { FreeAnswerBlock } from './FreeAnswerBlock';
@@ -54,7 +55,7 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
         <section className="flex flex-col gap-1" aria-labelledby="ai-summary">
           <h4 id="ai-summary" className="flex flex-wrap items-center gap-2 font-semibold">
             {t('ai.summary')}
-            <StatusLabel tone="orange">{t('ai.unverified')}</StatusLabel>
+            <AiMark label={t('ai.unverified')} />
           </h4>
           <p className="break-words" data-ai-summary>
             {summary.value}
@@ -79,7 +80,10 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
             {block.found.map((f) => (
               <li key={f.number} className="flex flex-col items-start gap-1" data-ai-found={f.number}>
                 <span className="flex gap-2">
-                  <span className="tabular-nums text-secondary-foreground">{format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}</span>
+                  {/* Число подписано (HDA1, часть Д, находка У10): без подписи "0,83" непонятно. */}
+                  <span className="tabular-nums text-secondary-foreground" title={t('ai.similarityHint')}>
+                    {t('ai.similarity', { value: format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 }) })}
+                  </span>
                   <Link href={`/agent/solutions/${f.number}`} className="break-words text-link underline">
                     {f.title ?? `#${f.number}`}
                   </Link>

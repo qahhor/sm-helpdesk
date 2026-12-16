@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { assembleIdeaTranslationData, assemblePublicTextData, assembleTranslationData, type GlossaryPair, type TranslationSegment } from '../assemble';
-import { unescapeData } from '../util';
+import { LOCALE_NAMES, unescapeData } from '../util';
 import { type RunOutcome, runAi } from './run';
 
 // Модуль hda, слой api: машинный перевод решения (ТЗ FR-SOL-06, 14.3, поправка 101; план M5, задача 6, решение 9).
@@ -26,7 +26,6 @@ export const translationSchema = z.object({
   segments: z.array(z.object({ id: z.string().min(1).max(80), text: z.string().max(10_000) })).max(3000),
 });
 
-const LOCALE_NAMES: Record<string, string> = { ru: 'русский', uz: 'узбекский (латиница)', en: 'английский' };
 
 /** Перевод кусков решения от имени системы. Сбой модели бросается: задача повторит вызов. */
 export async function requestTranslation(

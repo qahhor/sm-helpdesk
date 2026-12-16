@@ -113,6 +113,17 @@ test('страница проблем: активные и исправленн�
   for (const item of list) expect(Object.keys(item).sort()).toEqual(CARD_KEYS);
 });
 
+// План HDP1, Ж, У6: новые сверху внутри активных и внутри исправленных.
+test('страница проблем: активные выше исправленных, в каждой группе новые сверху', async () => {
+  const olderActive = await shownProblem();
+  const olderFixed = await shownProblem();
+  const newerActive = await shownProblem();
+  const newerFixed = await shownProblem();
+  for (const number of [olderFixed, newerFixed]) await setProblemStatus(l2, { number, status: 'fixed' });
+  const list = await listPublicProblems(await clientCtx(f.aUser), { locale: 'ru' });
+  expect(list.map((p) => p.number)).toEqual([newerActive, olderActive, newerFixed, olderFixed]);
+});
+
 test('"Меня это тоже затронуло": привязанное обращение одним нажатием; второе нажатие возвращает тот же номер', async () => {
   const number = await shownProblem();
   const ctx = await clientCtx(f.aUser);

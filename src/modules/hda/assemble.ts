@@ -13,15 +13,23 @@ export type DraftMessage = { role: 'client' | 'staff'; body: string };
 /** Что вырезать: имена людей (меткой роли) и название, ИНН организации. */
 export type Redaction = { clientNames: readonly string[]; staffNames: readonly string[]; orgTerms: readonly string[] };
 
-function cleanText(text: string, redaction: Redaction): string {
-  const terms = [
-    ...redaction.clientNames.map((term) => ({ term, label: REDACTED.client })),
-    ...redaction.staffNames.map((term) => ({ term, label: REDACTED.staff })),
-    // Название целиком и каждое значимое слово по основе: "Ромашке" вместо "Ромашка" тоже вырезается (0057, I3s).
+/**
+ * Слова для вырезания (HDA1, часть В, решение 0564): имя целиком и по словам ("Алишер Каримов" ловит и "Алишер") у всех
+ * сборок одинаково, название организации целиком и каждое значимое слово по основе ("Ромашке" вместо "Ромашка", 0057,
+ * I3s). Раньше слова имени делила каждая сборка сама, а черновик решения не делил вовсе.
+ */
+export function redactionTerms(redaction: Redaction): { term: string; label: string; stem?: boolean }[] {
+  const words = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
+  return [
+    ...words(redaction.clientNames).map((term) => ({ term, label: REDACTED.client })),
+    ...words(redaction.staffNames).map((term) => ({ term, label: REDACTED.staff })),
     ...orgRedactions(redaction.orgTerms, REDACTED.org),
   ];
+}
+
+function cleanText(text: string, redaction: Redaction): string {
   // Сначала та же нормализация, что у sanitizeForAi: имя с невидимым соединителем внутри не уходит мимо замены.
-  return escapeData(sanitizeForAi(redactTerms(scanText(text), terms)));
+  return escapeData(sanitizeForAi(redactTerms(scanText(text), redactionTerms(redaction))));
 }
 
 /**
@@ -80,10 +88,50 @@ export const REPLY_TRANSLATION_MAX_CHARS = 3000;
  * до 3000 знаков, внутри <agent_reply>, и пары глоссария, найденные в тексте. Переписки, заметок и вложений в типе нет.
  */
 export function assembleReplyTranslationData(input: { from: string; to: string; text: string; glossary?: readonly GlossaryPair[]; redaction: Redaction }): string {
-  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
-  const body = clip(cleanText(input.text, redaction), REPLY_TRANSLATION_MAX_CHARS);
-  return `Перевод с ${input.from} на ${input.to}\n<agent_reply>\n${body}\n</agent_reply>${glossaryTag(input.glossary ?? [])}`;
+  return replyTranslationInput(input, false).data;
+}
+
+/** Метка-место вырезанного в переводе ответа: [[n]]. */
+const SLOT = /\[\[(\d{1,3})\]\]/g;
+
+/**
+ * Тот же вход перевода ответа, но вырезанное стоит пронумерованной меткой [[n]] (HDA1, часть В, решение 0564): в модель
+ * уходит то же, что с метками "Клиент" и "[email]", а код после ответа ставит исходные слова на место (restoreSlots).
+ * slots: номер метки и исходный текст, только метки, вошедшие во вход. Текст сотрудника уже содержит [[n]]: меток-мест
+ * нет (slots null), вырезанное остаётся обычной меткой.
+ */
+export function assembleReplyTranslationWithSlots(input: { from: string; to: string; text: string; glossary?: readonly GlossaryPair[]; redaction: Redaction }): {
+  data: string;
+  slots: ReadonlyMap<number, string> | null;
+} {
+  return replyTranslationInput(input, !new RegExp(SLOT.source).test(input.text));
+}
+
+function replyTranslationInput(input: { from: string; to: string; text: string; glossary?: readonly GlossaryPair[]; redaction: Redaction }, withSlots: boolean) {
+  const found: string[] = [];
+  const mark = withSlots
+    ? (match: string) => {
+        found.push(match);
+        return `[[${found.length}]]`;
+      }
+    : (_: string, label: string) => label;
+  const cleaned = escapeData(sanitizeForAi(redactTerms(scanText(input.text), redactionTerms(input.redaction), mark), mark));
+  const body = clip(cleaned, REPLY_TRANSLATION_MAX_CHARS);
+  // Обрезанный хвост мог унести метки: ждать в ответе модели нужно только вошедшие.
+  const slots = withSlots ? new Map([...body.matchAll(SLOT)].map((m) => [Number(m[1]), found[Number(m[1]) - 1]!] as const)) : null;
+  return { data: `Перевод с ${input.from} на ${input.to}\n<agent_reply>\n${body}\n</agent_reply>${glossaryTag(input.glossary ?? [])}`, slots };
+}
+
+/**
+ * Исходные слова на место меток [[n]] в переводе. Каждая метка входа должна стоять ровно один раз, других меток нет:
+ * иначе null, перевод не получился (модель потеряла имя или придумала метку).
+ */
+export function restoreSlots(text: string, slots: ReadonlyMap<number, string> | null): string | null {
+  if (!slots) return text;
+  const seen = new Map<number, number>();
+  for (const m of text.matchAll(SLOT)) seen.set(Number(m[1]), (seen.get(Number(m[1])) ?? 0) + 1);
+  if (seen.size !== slots.size || [...slots.keys()].some((n) => seen.get(n) !== 1)) return null;
+  return text.replace(SLOT, (_, n: string) => slots.get(Number(n))!);
 }
 
 /**
@@ -92,7 +140,7 @@ export function assembleReplyTranslationData(input: { from: string; to: string; 
  * автора и название его организации вырезаны. Комментариев, вложений, автора и организации в типе нет вовсе.
  */
 export function assembleIdeaTranslationData(input: { from: string; to: string; title: string; body: string; redaction: { names: readonly string[]; orgTerms: readonly string[] } }): string {
-  const terms = [...input.redaction.names.map((term) => ({ term, label: REDACTED.client })), ...orgRedactions(input.redaction.orgTerms, REDACTED.org)];
+  const terms = redactionTerms({ clientNames: input.redaction.names, staffNames: [], orgTerms: input.redaction.orgTerms });
   const clean = (text: string) => escapeData(sanitizeForAi(redactTerms(scanText(text), terms)));
   return `Перевод с ${input.from} на ${input.to}\n<idea>\n<title>${clean(input.title)}</title>\n<body>${clip(clean(input.body), 12_000)}</body>\n</idea>`;
 }
@@ -131,18 +179,15 @@ export function assembleFirstLineData(input: { title: string; description: strin
 /** Строки обращения во входе первой линии и свободного ответа: тема, описание и последние ответы клиента после очистки. */
 function ticketLines(input: { title: string; description: string; clientMessages: readonly string[]; redaction: Redaction }): string[] {
   const L = FIRST_LINE_LIMITS;
-  // Имя вырезается целиком и по словам: "Алишер Каримов" ловит и "Алишер".
-  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
   // Пределы считаются по тексту клиента, теги сообщений в них не входят и посередине не обрезаются.
-  const title = clip(cleanText(input.title, redaction), L.total);
-  const description = clip(cleanText(input.description, redaction), Math.min(L.description, L.total - title.length));
+  const title = clip(cleanText(input.title, input.redaction), L.total);
+  const description = clip(cleanText(input.description, input.redaction), Math.min(L.description, L.total - title.length));
   // Ответы клиента: последние в пределах 3000 знаков, каждый в своём теге; у самого старого из вошедших остаётся конец.
   let left = Math.max(0, Math.min(L.messages, L.total - title.length - description.length));
   const replies: string[] = [];
   for (const m of [...input.clientMessages].reverse()) {
     if (left <= 0) break;
-    const text = tail(cleanText(m, redaction), left);
+    const text = tail(cleanText(m, input.redaction), left);
     left -= text.length + 1;
     replies.unshift(messageTag('client', text, 'reply'));
   }
@@ -170,9 +215,7 @@ export function assembleFreeAnswerData(input: {
   redaction: Redaction;
 }): { data: string; ticketText: string; sources: FreeAnswerSourceInput[] } {
   const lines = ticketLines(input);
-  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
-  const sources = input.sources.map((s) => ({ ref: s.ref, title: sanitizeForAi(s.title), text: clip(s.clientText ? unescapeData(cleanText(s.text, redaction)) : sanitizeForAi(s.text), FIRST_LINE_LIMITS.solution) }));
+  const sources = input.sources.map((s) => ({ ref: s.ref, title: sanitizeForAi(s.title), text: clip(s.clientText ? unescapeData(cleanText(s.text, input.redaction)) : sanitizeForAi(s.text), FIRST_LINE_LIMITS.solution) }));
   const tagged = sources.map((s) => `<source ref="${s.ref}">\nЗаголовок: ${escapeData(s.title)}\n${escapeData(s.text)}\n</source>`);
   return {
     data: `Язык ответа: ${input.language}\n<ticket>\n${lines.join('\n')}\n</ticket>\n<sources>\n${tagged.map((s) => `${s}\n`).join('')}</sources>`,
@@ -187,9 +230,7 @@ export function assembleFreeAnswerData(input: {
  * благодарности.
  */
 export function assembleMessageData(input: { tag: 'message' | 'reply'; to?: string; text: string; redaction: Redaction }): string {
-  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
-  const body = clip(cleanText(input.text, redaction), 3000);
+  const body = clip(cleanText(input.text, input.redaction), 3000);
   return `${input.to ? `Язык перевода: ${input.to}\n` : ''}<${input.tag}>\n${body}\n</${input.tag}>`;
 }
 
@@ -205,15 +246,13 @@ export const SUMMARY_INPUT_MAX_CHARS = 8000;
  * вошедших остаётся конец. Длинная переписка теряет начало, а не последнее сообщение клиента.
  */
 export function assembleSummaryData(input: { locale: string; title: string; description: string; messages: readonly DraftMessage[]; redaction: Redaction }): string {
-  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  const redaction: Redaction = { ...input.redaction, clientNames: split(input.redaction.clientNames), staffNames: split(input.redaction.staffNames) };
-  const title = clip(cleanText(input.title, redaction), 300);
-  const description = clip(cleanText(input.description, redaction), 1500 - title.length);
+  const title = clip(cleanText(input.title, input.redaction), 300);
+  const description = clip(cleanText(input.description, input.redaction), 1500 - title.length);
   let left = SUMMARY_INPUT_MAX_CHARS - title.length - description.length;
   const messages: string[] = [];
   for (const m of [...input.messages].reverse()) {
     if (left <= 0) break;
-    const text = tail(cleanText(m.body, redaction), left);
+    const text = tail(cleanText(m.body, input.redaction), left);
     left -= text.length + 1;
     messages.unshift(messageTag(m.role, text));
   }

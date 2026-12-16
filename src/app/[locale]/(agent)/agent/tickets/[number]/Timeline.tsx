@@ -14,6 +14,7 @@ import type { TicketPageSearch } from './loader';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { priorityText } from '@/ui/ticket-status';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { RefreshWhilePending } from '@/ui/components/RefreshWhilePending';
 import type { TranscriptState } from '@/modules/hdh/api/recordings';
 
 /** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
@@ -258,7 +259,13 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
                     <p className="whitespace-pre-wrap break-words">{found.text}</p>
                   </section>
                 );
-              if (found?.status === 'pending') return <p className="text-sm text-secondary-foreground" data-translation-pending>{t('ticket.translate.pending')}</p>;
+              if (found?.status === 'pending')
+                return (
+                  <p className="text-sm text-secondary-foreground" data-translation-pending role="status">
+                    {t('ticket.translate.pending')}
+                    <RefreshWhilePending />
+                  </p>
+                );
               if (!translations.canTranslate) return null;
               return (
                 <form action={translateMessageAction}>

@@ -6,6 +6,7 @@ import { stripQuote } from '@/modules/hdn/api/inbound';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleDraftData } from '../assemble';
 import { type RunOutcome, runAi } from './run';
+import { redactionOf } from '../redaction';
 
 // Модуль hda, слой api: черновик решения из закрытого обращения (ТЗ 11.10, FR-SOL-03, 14.3; план M5, задачи 5 и 7,
 // решение 15). Отбор данных до вызова:
@@ -54,8 +55,6 @@ export async function requestSolutionDraft(system: SystemActor, input: { ticketI
   const authorIds = [ticket.authorId, ...(ticket.assigneeId ? [ticket.assigneeId] : []), ...ticket.messages.flatMap((m) => (m.authorId ? [m.authorId] : []))];
   const profile = await orgAiProfile(system, { orgId: ticket.orgId, userIds: authorIds });
   if (!profile || !profile.isAiEnabled) return { status: 'refused', reason: 'ai_disabled' };
-  const split = (name: string) => [name, ...name.split(/\s+/)];
-  const names = (staffSide: boolean) => profile.people.filter((p) => p.isStaff === staffSide).flatMap((p) => split(p.name));
   const data = assembleDraftData({
     locale: input.locale,
     title: ticket.title,
@@ -63,7 +62,7 @@ export async function requestSolutionDraft(system: SystemActor, input: { ticketI
     // (ТЗ 14.3; 0057, I1s): в цитате чужие имена и текст третьих лиц.
     description: ticket.source === 'email' ? stripQuote(ticket.description) : ticket.description,
     messages: ticket.messages.map((m) => ({ role: m.authorType, body: m.body })),
-    redaction: { clientNames: [...names(false), ...profile.memberNames.flatMap(split)], staffNames: names(true), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+    redaction: redactionOf(profile),
   });
   return runAi(system, {
     purpose: 'solution_draft',

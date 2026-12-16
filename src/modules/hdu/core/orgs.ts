@@ -375,8 +375,12 @@ export async function orgSmartupOf(actor: ClientActor): Promise<OrgSmartup> {
   return rows[0] ?? { moduleIds: [], version: null };
 }
 
-/** memberNames: имена всех участников организации, и тех, кто в переписке не писал (0057, I3s). */
-export type OrgAiProfile = { name: string; inn: string | null; isAiEnabled: boolean; people: { userId: string; name: string; isStaff: boolean }[]; memberNames: string[] };
+/**
+ * memberNames: имена всех участников организации, и тех, кто в переписке не писал (0057, I3s), и имена их каналов связи
+ * (HDA1, часть В). staffNames: имена всех сотрудников портала: клиент пишет "Дилшод обещал перезвонить" и о сотруднике,
+ * который в обращении не отвечал (HDA1, часть В, как у обезличивания агента, решение 8 M8b).
+ */
+export type OrgAiProfile = { name: string; inn: string | null; isAiEnabled: boolean; people: { userId: string; name: string; isStaff: boolean }[]; memberNames: string[]; staffNames: string[] };
 
 /** Сколько имён участников организации берётся для вырезания: у организации их обычно десятки. */
 const MEMBER_NAMES_MAX = 2000;
@@ -397,12 +401,20 @@ export async function orgAiProfileOf(actor: SystemActor | StaffActor, orgId: str
     const people = ids.length === 0 ? [] : await tx.select({ userId: userProfiles.userId, name: userProfiles.name, isStaff: userProfiles.isStaff }).from(userProfiles).where(inArray(userProfiles.userId, ids));
     // Участники организации в любом состоянии: имя бывшего сотрудника клиента тоже его данные.
     const members = await tx
-      .select({ name: userProfiles.name })
+      .select({ userId: memberships.userId, name: userProfiles.name })
       .from(memberships)
       .innerJoin(userProfiles, eq(userProfiles.userId, memberships.userId))
       .where(eq(memberships.orgId, orgId))
       .limit(MEMBER_NAMES_MAX);
-    return { ...org, people, memberNames: members.map((m) => m.name).filter((name): name is string => Boolean(name)) };
+    // Имена каналов связи участников и людей переписки (ник Telegram, имя отправителя письма): тоже их данные.
+    const channelUsers = [...new Set([...members.map((m) => m.userId), ...ids])];
+    const channels =
+      channelUsers.length === 0
+        ? []
+        : await tx.select({ name: contactIdentities.displayName }).from(contactIdentities).where(inArray(contactIdentities.userId, channelUsers)).limit(MEMBER_NAMES_MAX);
+    const staffRows = await tx.select({ name: userProfiles.name }).from(userProfiles).where(eq(userProfiles.isStaff, true)).limit(MEMBER_NAMES_MAX);
+    const names = (rows: readonly { name: string | null }[]) => [...new Set(rows.flatMap((row) => (row.name?.trim() ? [row.name.trim()] : [])))];
+    return { ...org, people, memberNames: names([...members, ...channels]), staffNames: names(staffRows) };
   });
 }
 

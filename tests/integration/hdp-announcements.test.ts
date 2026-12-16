@@ -119,7 +119,7 @@ test('пишут только care и admin с журналом аудита; п
     'announcement.saved',
     'announcement.ended',
   ]);
-  expect((await listStaffAnnouncements(care)).map((a) => a.state)).toEqual(['ended']);
+  expect((await listStaffAnnouncements(care, { scope: 'ended' })).items.map((a) => a.state)).toEqual(['ended']);
 });
 
 test('машинный перевод клиенту не виден до принятия', async () => {
@@ -144,7 +144,7 @@ test('правка текста оригинала снимает приняти
   // Сотрудник меняет текст на языке оригинала: принятый перевод устарел.
   await announce({ announcementId: id, title: 'Работы перенесены', body: 'Работы перенесены на час позже.' });
   expect(await uzbek()).toEqual(['ru:Работы перенесены']);
-  const [row] = (await listStaffAnnouncements(care)).filter((a) => a.announcementId === id);
+  const [row] = (await listStaffAnnouncements(care)).items.filter((a) => a.announcementId === id);
   expect(row!.texts.find((t) => t.locale === 'uz')).toMatchObject({ isMachine: true, accepted: false });
   // Правка через окно перевода на языке оригинала действует так же; тот же текст ничего не снимает.
   await saveAnnouncementTranslation(care, { announcementId: id, locale: 'uz', title: 'Ishlar', body: 'Kechasi portal 30 daqiqa ishlamaydi.', acceptMachine: true });

@@ -20,6 +20,7 @@ import { recordDecisionTx } from '../core/runs';
 import { AI_DAY_TIME_ZONE, CANDIDATE_DEFAULTS, CANDIDATE_LOOKBACK_DAYS, CANDIDATE_RESOLUTIONS, CANDIDATE_SETTINGS, CANDIDATE_VECTOR_ATTEMPTS } from '../pref';
 import { aiRuns, type CandidateFinding, candidateSources, solutionCandidates } from '../schema';
 import { candidateMergeDecision, distinctOrgCount, returnsFromRejected } from './merge';
+import { redactionOf } from '../redaction';
 
 // Модуль hda, кандидаты в решения (ТЗ 7.16, FR-CAND-01, 02, 03, 05, 07, 09, 14.3; план M5c, задача 9, решения 26-28).
 // Обход ai.candidates_sweep раз в 15 минут ставит задание ai.candidate на каждое обращение, решённое за 7 суток с итогом
@@ -31,6 +32,8 @@ import { candidateMergeDecision, distinctOrgCount, returnsFromRejected } from '.
 
 const DRAFT_MAX_TOKENS = 1500;
 const SWEEP_MAX = 200;
+/** Страниц окна за один обход: 50 по 200, до 10 000 обращений за семь суток. */
+const SWEEP_PAGES = 50;
 const EMBED_MAX = 200;
 
 export type CandidateConfig = { enabled: boolean; dailyLimit: number; publishedSimilarity: number; mergeSimilarity: number };
@@ -66,26 +69,38 @@ async function processedTx(tx: Tx, ticketIds: readonly string[]): Promise<Set<st
   return new Set([...runs.flatMap((r) => (r.ticketId ? [r.ticketId] : [])), ...sources.map((s) => s.ticketId)]);
 }
 
-/** Обход (решение 26): ставит задание на каждое подходящее обращение. Идемпотентен: повтор ничего не добавит. */
-export async function runCandidatesSweep(system: SystemActor, opts: { now?: Date } = {}): Promise<{ queued: number }> {
+/**
+ * Обход (решение 26): ставит задание на каждое подходящее обращение, не больше SWEEP_MAX за раз. Идемпотентен: повтор
+ * ничего не добавит. Окно читается страницами (HDA1, часть Г): обработанные обращения начала окна не заслоняют новые.
+ * pageSize только для тестов.
+ */
+export async function runCandidatesSweep(system: SystemActor, opts: { now?: Date; pageSize?: number } = {}): Promise<{ queued: number }> {
   requireSystem(system);
   const config = await candidateConfig();
   if (!config.enabled) return { queued: 0 };
   const now = opts.now ?? new Date();
   const since = new Date(now.getTime() - CANDIDATE_LOOKBACK_DAYS * 86_400_000);
-  const found = await resolvedWithoutSolution(system, { since, resolutions: [...CANDIDATE_RESOLUTIONS], limit: SWEEP_MAX });
-  if (found.length === 0) return { queued: 0 };
-  const ids = found.map((t) => t.ticketId);
-  const withSource = await ticketsWithSolutionSource(system, ids);
-  const done = await withActor(system, (tx) => processedTx(tx, ids));
+  const pageSize = opts.pageSize ?? SWEEP_MAX;
   const aiOn = new Map<string, boolean>();
   let queued = 0;
-  for (const t of found) {
-    if (withSource.has(t.ticketId) || done.has(t.ticketId)) continue;
-    if (!aiOn.has(t.orgId)) aiOn.set(t.orgId, (await orgAiProfile(system, { orgId: t.orgId, userIds: [] }))?.isAiEnabled === true);
-    if (!aiOn.get(t.orgId)) continue;
-    await enqueue('ai.candidate', { ticketId: t.ticketId });
-    queued += 1;
+  let after: { resolvedOn: Date; ticketId: string } | undefined;
+  for (let page = 0; page < SWEEP_PAGES && queued < SWEEP_MAX; page++) {
+    const found = await resolvedWithoutSolution(system, { since, resolutions: [...CANDIDATE_RESOLUTIONS], limit: pageSize, ...(after ? { after } : {}) });
+    if (found.length === 0) break;
+    const ids = found.map((t) => t.ticketId);
+    const withSource = await ticketsWithSolutionSource(system, ids);
+    const done = await withActor(system, (tx) => processedTx(tx, ids));
+    for (const t of found) {
+      if (queued >= SWEEP_MAX) break;
+      if (withSource.has(t.ticketId) || done.has(t.ticketId)) continue;
+      if (!aiOn.has(t.orgId)) aiOn.set(t.orgId, (await orgAiProfile(system, { orgId: t.orgId, userIds: [] }))?.isAiEnabled === true);
+      if (!aiOn.get(t.orgId)) continue;
+      await enqueue('ai.candidate', { ticketId: t.ticketId });
+      queued += 1;
+    }
+    if (found.length < pageSize) break;
+    const last = found.at(-1)!;
+    after = { resolvedOn: last.resolvedOn, ticketId: last.ticketId };
   }
   return { queued };
 }
@@ -172,15 +187,13 @@ export async function runCandidateJob(system: SystemActor, data: unknown): Promi
   const profile = await orgAiProfile(system, { orgId: ticket.orgId, userIds: authorIds });
   // Выключенная AI-обработка организации: модель не вызывается вовсе (14.3).
   if (!profile || !profile.isAiEnabled) return 'refused';
-  const split = (name: string) => [name, ...name.split(/\s+/)];
-  const names = (staffSide: boolean) => profile.people.filter((p) => p.isStaff === staffSide).flatMap((p) => split(p.name));
   const locale = ['ru', 'uz', 'en'].includes(ticket.locale) ? ticket.locale : 'ru';
   const input = assembleDraftData({
     locale,
     title: ticket.title,
     description: ticket.source === 'email' ? stripQuote(ticket.description) : ticket.description,
     messages: ticket.messages.map((m) => ({ role: m.authorType, body: m.body })),
-    redaction: { clientNames: [...names(false), ...profile.memberNames.flatMap(split)], staffNames: names(true), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+    redaction: redactionOf(profile),
   });
   let outcome: Awaited<ReturnType<typeof callAi<SolutionDraft>>>;
   try {

@@ -278,7 +278,7 @@ export const staffHrm = pgTable('hdu_staff_hrm', {
   modifiedOn: moment('modified_on').notNull().defaultNow(),
 });
 
-// "Не назначать мне до" (HDW1, часть Ж; решение 0580; миграция 0525): последний день, когда правила не назначают
+// "Не назначать мне до" (HDW1, часть Ж; решение 0580; миграция 0535): последний день, когда правила не назначают
 // сотруднику обращения. Ставит сам сотрудник или администратор. Причины отсутствия нет.
 export const staffAway = pgTable('hdu_staff_away', {
   userId: uuid('user_id').primaryKey(),

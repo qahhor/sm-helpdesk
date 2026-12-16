@@ -115,7 +115,7 @@ test('the candidate queue follows the level in the internal space', async () => 
   const to = new Date(Date.now() + 86_400_000);
   // Рецензент "Внутреннего" без роли этапа 1 видит очередь, показатели и отклоняет кандидата (журнал от его имени).
   const reviewer = await member('product', 3, ['internal']);
-  expect((await listCandidates(staffCtx(reviewer), {})).map((c) => c.candidateId)).toEqual([id]);
+  expect((await listCandidates(staffCtx(reviewer), {})).rows.map((c) => c.candidateId)).toEqual([id]);
   expect((await candidateCard(staffCtx(reviewer), { id }))?.candidateId).toBe(id);
   expect(await canSeeCandidateMetrics(staffCtx(reviewer))).toBe(true);
   expect((await candidateMetrics(staffCtx(reviewer), { from, to })).created).toBe(1);

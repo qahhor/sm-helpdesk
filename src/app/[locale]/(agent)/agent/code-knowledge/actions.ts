@@ -38,7 +38,13 @@ export async function rejectEntryAction(form: FormData): Promise<void> {
   await run(`/agent/code-knowledge/${encodeURIComponent(key)}`, 'rejected', () => rejectCodeEntry(staff, { key, ...(reason ? { reason } : {}) }));
 }
 
-export async function editEntryAction(form: FormData): Promise<void> {
+export type EditEntryState = { error: string | null };
+
+/**
+ * Правка записи каталога (HDA1, часть Е, находка У2): ошибка возвращается в форму, ввод остаётся в полях (форма
+ * отправляется submitKept). Успех: страница записи с итогом "edited".
+ */
+export async function editEntryState(_prev: EditEntryState, form: FormData): Promise<EditEntryState> {
   const staff = await requireStaffActor();
   const key = text(form, 'key');
   const templates = Object.fromEntries(CODE_TEMPLATE_LOCALES.flatMap((locale) => (text(form, `template_${locale}`).trim() ? [[locale, text(form, `template_${locale}`)]] : [])));
@@ -46,9 +52,13 @@ export async function editEntryAction(form: FormData): Promise<void> {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  await run(`/agent/code-knowledge/${encodeURIComponent(key)}`, 'edited', () =>
-    editCodeEntry(staff, { key, version: text(form, 'version'), conditions: text(form, 'conditions'), userCause: text(form, 'userCause'), whatToCheck, kind: text(form, 'kind'), templates }),
-  );
+  try {
+    await editCodeEntry(staff, { key, version: text(form, 'version'), conditions: text(form, 'conditions'), userCause: text(form, 'userCause'), whatToCheck, kind: text(form, 'kind'), templates });
+  } catch (error) {
+    if (!isHdaError(error)) throw error;
+    return { error: error.code };
+  }
+  redirect(`/${await getLocale()}/agent/code-knowledge/${encodeURIComponent(key)}?done=edited`);
 }
 
 export async function approveModuleAction(form: FormData): Promise<void> {

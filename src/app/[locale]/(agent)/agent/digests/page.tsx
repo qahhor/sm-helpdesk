@@ -79,7 +79,7 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
             <Table aria-label={s('title')} data-testid="agent-digests">
               <THead>
                 <tr>
-                  {(['date', 'kind', 'title', 'author', 'mark'] as const).map((column) => (
+                  {(['date', 'kind', 'title', 'mark'] as const).map((column) => (
                     <Th key={column}>
                       {s(`columns.${column}`)}
                     </Th>
@@ -89,14 +89,13 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
               <tbody>
                 {items.map((row) => (
                   <Tr key={row.id} data-digest-row={row.id}>
-                    <td className="whitespace-nowrap px-3 py-3">{d.dateTime(row.createdOn)}</td>
+                    <Td className="whitespace-nowrap">{d.dateTime(row.createdOn)}</Td>
                     <Td>{s(`kinds.${row.kind}`)}</Td>
-                    <td className="break-words px-3 py-3">
+                    <Td className="break-words">
                       <Link href={`/agent/digests/${row.id}`} className="text-link underline underline-offset-2">
                         {row.title}
                       </Link>
-                    </td>
-                    <Td>{s('author')}</Td>
+                    </Td>
                     <Td>{row.status === 'reviewed' ? <StatusLabel tone="green">{s('statuses.reviewed')}</StatusLabel> : <AgentMark label={t('aiStaff.mark')} />}</Td>
                   </Tr>
                 ))}

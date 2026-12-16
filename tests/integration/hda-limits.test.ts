@@ -3,6 +3,7 @@ import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { runAiBudget } from '@/modules/hda/api/budget';
 import { callAi } from '@/modules/hda/api/run';
+import { pretranslateMessages, uiTranslationCall } from '@/modules/hda/api/ui-translate';
 import { aiSettingsView, liftAiCutoff, saveAiModels, saveAiSettings } from '@/modules/hda/api/settings';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { staffCtx } from './helpers/auth';
@@ -226,4 +227,54 @@ test('часовой предел пользователя считает отв
   await setting('ai.org_daily_limit', 10000);
   await pools.root.query(`insert into hda_runs (org_id, purpose, outcome, user_id) select $1, 'message_translation', 'ok', $2 from generate_series(1, 20)`, [f.orgA.orgId, f.aUser.userId]);
   expect((await call()).status).toBe('ok');
+});
+
+// HDA1, часть А (решение 0564): тень свободных ответов со своим пределом и отключением организации, предел организации
+// только по целям клиента.
+
+test('тень свободного ответа: отключение организации останавливает её, общий суточный предел 300 она не тратит', async () => {
+  await setting('ai.daily_limit', 1);
+  await pools.root.query(`insert into hda_runs (org_id, purpose, outcome) select $1, 'free_answer', 'ok' from generate_series(1, 5)`, [f.orgA.orgId]);
+  // Пять вызовов тени не съели предел 300 (здесь 1): черновик решения проходит.
+  expect((await call({ purpose: 'solution_draft', userId: null, ticketId: null })).status).toBe('ok');
+  // Отключение организации по доле бюджета останавливает тень.
+  await pools.root.query(`insert into hda_org_cutoffs (org_id, month, reason) values ($1, date_trunc('month', now() at time zone 'Asia/Tashkent')::date, 'budget_share')`, [f.orgA.orgId]);
+  expect(await call({ purpose: 'free_answer', userId: null })).toEqual({ status: 'limited', limit: 'cutoff' });
+});
+
+test('тень свободного ответа: свой суточный предел 150 на организацию', async () => {
+  await pools.root.query(`insert into hda_runs (org_id, purpose, outcome) select $1, 'free_answer', 'ok' from generate_series(1, 149)`, [f.orgA.orgId]);
+  expect((await call({ purpose: 'free_answer', userId: null })).status).toBe('ok');
+  expect(await call({ purpose: 'free_answer', userId: null, data: '<ticket>другой текст</ticket>' })).toEqual({ status: 'limited', limit: 'org' });
+  // Другая организация свой предел не делит.
+  expect((await call({ purpose: 'free_answer', userId: null, orgId: f.orgB.orgId, ticketId: f.tickets.bOrg.ticketId })).status).toBe('ok');
+});
+
+test('переводы и сводка сотрудника не тратят суточный предел организации для первой линии и считаются на сотрудника', async () => {
+  await setting('ai.user_daily_limit', 5);
+  await setting('ai.org_daily_limit', 3);
+  await pools.root.query(`insert into hda_runs (org_id, purpose, outcome, user_id) select $1, p, 'ok', $2 from unnest(array['message_translation', 'ticket_summary', 'reply_translation', 'reply_translation']) p`, [
+    f.orgA.orgId,
+    f.l1.userId,
+  ]);
+  // Четыре вызова сотрудника не остановили первую линию организации (предел 3).
+  expect((await call()).status).toBe('ok');
+  // Сотрудник упирается в свой предел (5): ещё один перевод проходит, следующий нет.
+  expect((await call({ purpose: 'reply_translation', userId: f.l1.userId, data: '<agent_reply>1</agent_reply>' })).status).toBe('ok');
+  expect(await call({ purpose: 'reply_translation', userId: f.l1.userId, data: '<agent_reply>2</agent_reply>' })).toEqual({ status: 'limited', limit: 'user' });
+});
+
+// HDA1, часть В (решение 0564; находка Г5): предварительный перевод интерфейса командой консоли идёт общим путём:
+// строка журнала цели ui_translation без организации и пользователя, месячный предел останавливает перевод.
+test('перевод строк интерфейса: строка журнала ui_translation, месячный предел останавливает', async () => {
+  stub.respond = (call) => ({ segments: [...call.data.matchAll(/<segment id="([^"]+)">([\s\S]*?)<\/segment>/g)].map((m) => ({ id: m[1], text: `KK:${m[2]}` })) });
+  const cli: SystemActor = { type: 'system', job: 'cli' };
+  const translate = uiTranslationCall(cli)!;
+  const result = await pretranslateMessages({ source: { common: { save: 'Сохранить' } }, from: 'ru', to: 'kk', toName: 'казахский', glossary: [], translate });
+  expect(result.messages).toEqual({ common: { save: 'KK:Сохранить' } });
+  expect((await pools.root.query(`select purpose, org_id, user_id, outcome from hda_runs`)).rows).toEqual([{ purpose: 'ui_translation', org_id: null, user_id: null, outcome: 'ok' }]);
+
+  await setting('ai.monthly_budget_usd', 1);
+  await pools.root.query(`insert into hda_runs (org_id, purpose, model, cost_usd, outcome) values (null, 'ui_translation', 'claude-haiku-5-5', 2, 'ok')`);
+  await expect(pretranslateMessages({ source: { common: { save: 'Сохранить' } }, from: 'ru', to: 'kk', toName: 'казахский', glossary: [], translate })).rejects.toMatchObject({ code: 'limited' });
 });

@@ -23,6 +23,8 @@ import { asksHuman, matchRestrictedTopic } from '../topics';
 import { type FirstLineOutput, firstLineOutput } from './schema';
 import { saveTriage } from './triage';
 import { enqueueFreeAnswer } from '../free-answer/run';
+import { redactionOf } from '../redaction';
+import { errorCode } from '../util';
 
 // Модуль hda: задача первой линии (ТЗ 11.12, FR-AI-01..07, 11, 12, 20, FR-TRI-05; план M5b, задача 4, решения 5, 7, 8,
 // 12, 13, 16, 17, 21, 22). Модель советует, код решает:
@@ -76,7 +78,7 @@ export function setFirstLineTimeoutForTests(ms: number | null): void {
 }
 
 export type FirstLineResult =
-  | { status: 'skipped'; why: 'not_found' | 'not_active' | 'busy' }
+  | { status: 'skipped'; why: 'not_found' | 'not_active' | 'busy' | 'closed' }
   | { status: 'answered'; articleId: string }
   | { status: 'clarified' }
   | { status: 'handed_off'; reason: AiHandoffReason };
@@ -107,6 +109,8 @@ export async function runFirstLine(system: SystemActor, ticketId: string, opts: 
   const t = await firstLineTicket(system, ticketId);
   if (!t) return { status: 'skipped', why: 'not_found' };
   if (t.aiState !== 'active') return { status: 'skipped', why: 'not_active' };
+  // Решённое, закрытое или слитое (слитое закрывается) обращение помощник не трогает (HDA1, часть Б).
+  if (t.status === 'resolved' || t.status === 'closed') return { status: 'skipped', why: 'closed' };
   const handoff = async (reason: AiHandoffReason, questionIds: readonly string[] = [], locale?: Locale): Promise<FirstLineResult> => {
     await aiHandoff(system, { ticketId, reason, questionIds: questionsFor(t.type, questionIds), now: now(), ...(locale ? { locale } : {}) });
     return { status: 'handed_off', reason };
@@ -115,7 +119,7 @@ export async function runFirstLine(system: SystemActor, ticketId: string, opts: 
     return await decide(system, t, handoff, now);
   } catch (error) {
     // Любой сбой ведёт к передаче (11.12): обращение у сотрудников, клиент получил подтверждение.
-    logEvent('warn', 'ai.first_line_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'ai.first_line_failed', { code: errorCode(error) });
     return handoff('ai_failure');
   }
 }
@@ -180,22 +184,15 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
     (s): s is AssistantSolution => s !== null,
   );
   const known = new Map(solutions.map((s) => [s.articleId, s]));
-  // Режим "тень" свободных ответов (решение 0450, HG1-3): отдельное задание по тем же статьям, клиент его не видит.
-  // P1 сюда не доходит без точного совпадения и в тень не идёт: у P1 своё правило (FR-AI-07). С действиями чтения
-  // (HG1-6, решение 0451) задание ставится и без статей: ответ может дать результат действия.
-  if (config.freeMode === 'shadow' && (solutions.length > 0 || config.readActions) && t.priority !== 'p1') {
-    await enqueueFreeAnswer({ ticketId: t.ticketId, locale: lang, articles: confident.filter((s) => known.has(s.articleId)).map((s) => ({ number: s.number, locale: s.locale, ...(s.part === undefined ? {} : { part: s.part }) })) });
-  }
   const scoreOf = new Map<string, FoundSolution>(confident.map((s) => [s.articleId, s]));
 
   // 5. Один вызов модели (решения 12, 22).
-  const people = profile.people.filter((p) => !p.isStaff).map((p) => p.name);
   const data = assembleFirstLineData({
     title: text.title,
     description: text.description,
     clientMessages: text.messages,
     solutions: solutions.map((s) => ({ id: s.articleId, title: s.title, text: s.text })),
-    redaction: { clientNames: [...people, ...profile.memberNames], staffNames: profile.people.filter((p) => p.isStaff).map((p) => p.name), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+    redaction: redactionOf(profile),
   });
   const outcome = await callAi(system, {
     purpose: 'first_line',
@@ -216,6 +213,13 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
   });
   if (outcome.status === 'unavailable') return handoff('ai_failure', [], lang);
   if (outcome.status === 'limited') return handoff('ai_limit', [], lang);
+  // Режим "тень" свободных ответов (решение 0450, HG1-3): отдельное задание по тем же статьям, клиент его не видит.
+  // P1 сюда не доходит без точного совпадения и в тень не идёт: у P1 своё правило (FR-AI-07). С действиями чтения
+  // (HG1-6, решение 0451) задание ставится и без статей: ответ может дать результат действия. Только после настоящего
+  // вызова первой линии: на повтор текста и на исчерпанный предел тень не тратится (HDA1, часть А, решение 0564).
+  if (outcome.status === 'ok' && config.freeMode === 'shadow' && (solutions.length > 0 || config.readActions) && t.priority !== 'p1') {
+    await enqueueFreeAnswer({ ticketId: t.ticketId, locale: lang, articles: confident.filter((s) => known.has(s.articleId)).map((s) => ({ number: s.number, locale: s.locale, ...(s.part === undefined ? {} : { part: s.part }) })) });
+  }
   const runId = outcome.runId;
   const record = (decision: Parameters<typeof recordDecision>[2]) => recordDecision(system, runId, decision);
 
@@ -239,15 +243,18 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
     const prior = outcome.prior;
     const chosen = prior.decision === 'answer' && prior.solutionId ? known.get(prior.solutionId) : undefined;
     if (chosen && chosen.invariantsOk) return answer(system, t, chosen, 'likely_solution', scoreOf.get(chosen.articleId)?.score ?? null, record, now);
-    await record({ decision: 'handoff', handoffReason: 'low_confidence' });
-    return handoff('low_confidence', [], lang);
+    // Прошлое решение было передачей: её причина повторяется (обязательная тема, просьба человека), чтобы правила по
+    // причине сработали и на повтор (HDA1, часть Б). Ответ, решение которого больше не найдено: low_confidence.
+    const reason: AiHandoffReason = prior.decision === 'handoff' && prior.handoffReason ? prior.handoffReason : 'low_confidence';
+    await record({ decision: 'handoff', handoffReason: reason });
+    return handoff(reason, [], lang);
   }
   const out: FirstLineOutput = outcome.value;
   // Найденные решения для блока AI сотрудника и предложения разбора из того же вызова (FR-TRI-05). Сбой записи разбора
   // ответ клиенту не задерживает.
   await recordFound(system, runId, confident.map((s) => ({ articleId: s.articleId, number: s.number, score: Math.round(s.score * 1e6) / 1e6 })));
   await saveTriage(system, { ticket: t, runId, advice: out.triage }).catch((error: unknown) => {
-    logEvent('warn', 'ai.triage_save_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'ai.triage_save_failed', { code: errorCode(error) });
   });
 
   // 6. Правила кода сильнее ответа модели: флаги модели только добавляют передачу.
@@ -355,7 +362,9 @@ async function answer(
     if (isRefused(error)) return { status: 'skipped', why: 'busy' };
     throw error;
   }
-  await record({ decision: opts.thenHandoff ? 'handoff' : 'answer', solutionId: chosen.articleId, confidence: score, ...(opts.thenHandoff ? { handoffReason: opts.thenHandoff.reason } : {}) });
+  // Клиент получил решение: это ответ, даже если следом передача (P1). Причина передачи остаётся в строке, чтобы "Неверно"
+  // и показатели находили этот ответ, как покрытие (HDA1, часть Б).
+  await record({ decision: 'answer', solutionId: chosen.articleId, confidence: score, ...(opts.thenHandoff ? { handoffReason: opts.thenHandoff.reason } : {}) });
   return { status: 'answered', articleId: chosen.articleId };
 }
 
@@ -365,8 +374,7 @@ async function answer(
  */
 export async function runWatchdog(system: SystemActor, input: { ticketId?: string; now?: Date } = {}): Promise<number> {
   const now = input.now ?? new Date();
-  const silent = await silentAssistantTickets(system, now);
-  const targets = input.ticketId ? silent.filter((id) => id === input.ticketId) : silent;
+  const targets = await silentAssistantTickets(system, now, 100, input.ticketId);
   let handed = 0;
   for (const ticketId of targets) {
     if (await aiHandoff(system, { ticketId, reason: 'ai_failure', questionIds: [], now })) handed++;

@@ -137,7 +137,7 @@ test('поиск решений, идей, известных проблем, к
     for (const tab of ['popular', 'new'] as const) await probe(`listIdeas ${q}`, () => listIdeas(client, { tab, locale: 'ru', q }));
     await probe(`searchIdeaDocuments ${q}`, () => searchIdeaDocuments(client.actor, { text: q, locale: 'ru', limit: 5 }));
     expect(await probe(`listProblems ${q}`, () => listProblems(l1, { q })) ?? []).toEqual([]);
-    expect(await probe(`listCandidates ${q}`, () => listCandidates(l2, { q })) ?? []).toEqual([]);
+    expect((await probe(`listCandidates ${q}`, () => listCandidates(l2, { q })))?.rows ?? []).toEqual([]);
     expect(await probe(`findUserIds ${q}`, () => findUserIds(l1, q)) ?? []).toEqual([]);
     // Запасной путь поиска организаций (ILIKE): Typesense в тестах нет.
     expect((await probe(`searchOrganizations ${q}`, () => searchOrganizations(l1, { query: q })))?.items ?? []).toEqual([]);

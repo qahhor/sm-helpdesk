@@ -91,6 +91,12 @@ test('строка M5c 16.2: кандидат не находится подск
   expect(done.status).toBe('published');
   await runIndexJob(INDEX, { articleId: article.article_id });
   expect(await found()).toEqual([true, true, true, true]);
+
+  // HDA1, часть Г (находка У8): у нового кандидата похожее решение с номером и заголовком, а не только сходство.
+  const next = await candidate(f.bUser);
+  const similar = (await candidateCard(l2, { id: next }))!.similar;
+  expect(similar).toMatchObject({ articleId: article.article_id, number: articleNumber, title: WORDS });
+  expect(similar!.similarity).toBeGreaterThan(0.5);
 });
 
 test('объединить с решением: источники к решению, "пригодилось сотрудникам" растёт; отклонить только с причиной; журнал на каждое', async () => {
@@ -109,7 +115,7 @@ test('объединить с решением: источники к решен
   await expect(rejectCandidate(l2, { id: third })).rejects.toMatchObject({ code: 'invalid_input' });
   await rejectCandidate(l2, { id: third, reason: 'too_specific', comment: 'Только у одного клиента' });
   expect((await pools.root.query(`select status, reject_reason, rejected_at_source_count from hda_solution_candidates where candidate_id = $1`, [third])).rows[0]).toEqual({ status: 'rejected', reject_reason: 'too_specific', rejected_at_source_count: 1 });
-  expect((await listCandidates(l2, { status: 'rejected' })).map((c) => c.candidateId)).toEqual([third]);
+  expect((await listCandidates(l2, { status: 'rejected' })).rows.map((c) => c.candidateId)).toEqual([third]);
 
   const actions = (await pools.root.query(`select action from hdc_audit_log where action like 'candidate.%' order by created_on`)).rows.map((r) => r.action);
   expect(actions).toEqual(['candidate.accepted', 'candidate.merged', 'candidate.rejected']);
@@ -122,5 +128,27 @@ test('product ничего не делает с кандидатами; перв
   await expect(candidateCard(product, { id })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(candidateToDraft(product, { id }, LABELS, newId)).rejects.toMatchObject({ code: 'forbidden' });
   await expect(rejectCandidate(product, { id, reason: 'other' })).rejects.toMatchObject({ code: 'forbidden' });
-  expect((await listCandidates(staffCtx(f.l1), {})).map((c) => c.candidateId)).toEqual([id]);
+  expect((await listCandidates(staffCtx(f.l1), {})).rows.map((c) => c.candidateId)).toEqual([id]);
+});
+
+test('очередь кандидатов листается курсором, без обрезки на 200 (HDA1, часть И, У7)', async () => {
+  const first = await candidate();
+  // Ещё два кандидата с другим числом источников: порядок по источникам, потом по времени.
+  const ids = [first];
+  for (const n of [3, 2]) {
+    const id = randomUUID();
+    await pools.root.query(
+      `insert into hda_solution_candidates (candidate_id, title, problem, steps, locale, status, source_count, org_count)
+       select $1, title, problem, steps, locale, 'new', $2, 1 from hda_solution_candidates where candidate_id = $3`,
+      [id, n, first],
+    );
+    ids.push(id);
+  }
+  const page1 = await listCandidates(l2, { limit: 2 });
+  expect(page1.rows.map((c) => c.candidateId)).toEqual([ids[1], ids[2]]);
+  expect(page1.next).not.toBeNull();
+  const page2 = await listCandidates(l2, { limit: 2, after: page1.next! });
+  expect(page2.rows.map((c) => c.candidateId)).toEqual([first]);
+  expect(page2.next).toBeNull();
+  await expect(listCandidates(l2, { after: 'не курсор' })).rejects.toMatchObject({ code: 'invalid_input' });
 });

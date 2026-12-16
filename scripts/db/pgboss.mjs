@@ -31,7 +31,8 @@ export const QUEUES = {
   // ведёт к передаче сотруднику. Сторожевая проверка без повторов: минутная проверка по расписанию её страхует.
   // Кандидаты в решения (веха M5c, задача 9): повтор задания безопасен, модель второй раз не вызывается.
   'ai.candidates_sweep': { policy: 'short', retryLimit: 0, expireInSeconds: 600, deleteAfterSeconds: 86_400 },
-  'ai.candidate': { policy: 'standard', retryLimit: 2, retryDelay: 300, retryBackoff: true, retryDelayMax: 1800, expireInSeconds: 300 },
+  // Кандидат: одна задача на обращение в очереди или в работе (HDA1, решение 0564; было standard без ключа).
+  'ai.candidate': { policy: 'exclusive', retryLimit: 2, retryDelay: 300, retryBackoff: true, retryDelayMax: 1800, expireInSeconds: 300 },
   'ai.candidates_embed': { policy: 'short', retryLimit: 1, retryDelay: 600, expireInSeconds: 1800 },
   'ai.first_line': { policy: 'stately', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   'ai.watchdog': { policy: 'standard', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },

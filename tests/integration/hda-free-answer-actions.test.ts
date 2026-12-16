@@ -69,7 +69,7 @@ test('статус своего обращения: два вызова, рез�
   await actionsOn();
   const { ticketId } = await ticket(`Какой статус моего обращения #${f.tickets.aOrg.number}?`);
   await runFirstLine(SYSTEM, ticketId);
-  expect(freeJobs().map((j) => j.data)).toEqual([{ ticketId, locale: 'ru', articles: '' }]);
+  expect(freeJobs().map((j) => j.data)).toEqual([{ ticketId, locale: 'ru', articles: '', queuedOn: expect.any(String) }]);
 
   stub.calls.length = 0;
   expect(await runFreeAnswerJob(FREE, freeJobs()[0]!.data)).toBe('passed');

@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { setErrorSignatureTx, type SolutionSource, solutionSourceOf, type TicketMissingSignature, type TicketSearchKey, ticketSearchKeyOf, ticketsMissingSignatureOf } from '../core/solution-source';
 import { HdtError } from '../error';
@@ -67,26 +67,42 @@ export async function ticketsMissingSignature(actor: SystemActor, input: unknown
   return ticketsMissingSignatureOf(actor, parsed.data);
 }
 
-const candidateInput = z.strictObject({ since: z.date(), resolutions: z.array(z.string().regex(/^[a-z_]{1,40}$/)).min(1).max(6), limit: z.int().positive().max(1000) });
+const candidateInput = z.strictObject({
+  since: z.date(),
+  resolutions: z.array(z.string().regex(/^[a-z_]{1,40}$/)).min(1).max(6),
+  limit: z.int().positive().max(1000),
+  /** Страница после этой строки (HDA1, часть Г): обход идёт по окну дальше, чем первые limit строк. */
+  after: z.strictObject({ resolvedOn: z.date(), ticketId: z.uuid() }).optional(),
+});
 
 /**
  * Решённые и закрытые обращения окна без решения из базы (план M5c, задача 9, решение 26): итог из списка, решены не
  * раньше since, solution_id пусто. Источники решений, журнал вызовов и выключенную AI-обработку проверяет модуль hda.
  * Только система.
  */
-export async function resolvedWithoutSolution(actor: SystemActor, input: unknown): Promise<{ ticketId: string; orgId: string }[]> {
+export async function resolvedWithoutSolution(actor: SystemActor, input: unknown): Promise<{ ticketId: string; orgId: string; resolvedOn: Date }[]> {
   if (actor.type !== 'system') throw new HdtError('forbidden');
   const parsed = candidateInput.safeParse(input);
   if (!parsed.success) throw new HdtError('invalid_input');
-  const { since, resolutions, limit } = parsed.data;
-  return withActor(actor, (tx) =>
+  const { since, resolutions, limit, after } = parsed.data;
+  const rows = await withActor(actor, (tx) =>
     tx
-      .select({ ticketId: tickets.ticketId, orgId: tickets.orgId })
+      .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, resolvedOn: tickets.resolvedOn })
       .from(tickets)
-      .where(and(inArray(tickets.status, [...SETTLED_STATUSES]), inArray(tickets.resolutionType, resolutions), isNull(tickets.solutionId), isNull(tickets.mergedIntoId), gte(tickets.resolvedOn, since)))
-      .orderBy(asc(tickets.resolvedOn))
+      .where(
+        and(
+          inArray(tickets.status, [...SETTLED_STATUSES]),
+          inArray(tickets.resolutionType, resolutions),
+          isNull(tickets.solutionId),
+          isNull(tickets.mergedIntoId),
+          gte(tickets.resolvedOn, since),
+          after ? or(gt(tickets.resolvedOn, after.resolvedOn), and(eq(tickets.resolvedOn, after.resolvedOn), gt(tickets.ticketId, after.ticketId))) : undefined,
+        ),
+      )
+      .orderBy(asc(tickets.resolvedOn), asc(tickets.ticketId))
       .limit(limit),
   );
+  return rows.flatMap((row) => (row.resolvedOn ? [{ ticketId: row.ticketId, orgId: row.orgId, resolvedOn: row.resolvedOn }] : []));
 }
 
 /**

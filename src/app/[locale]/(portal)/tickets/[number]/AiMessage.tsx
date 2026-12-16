@@ -8,7 +8,7 @@ import { isLocale } from '@/i18n/locales';
 import type { ClientContext } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { TezMark } from '@/ui/brand/TezMark';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { DocView } from '@/ui/doc/DocView';
 import { aiFeedbackAction } from './actions';
 
@@ -63,9 +63,8 @@ function Buttons({
           <input type="hidden" name="messageId" value={messageId} />
           <input type="hidden" name="choice" value={c.choice} />
           {'articleId' in c && c.articleId && <input type="hidden" name="articleId" value={c.articleId} />}
-          <Button type="submit" variant={c.choice === 'helped' ? 'primary' : 'secondary'}>
-            {c.label}
-          </Button>
+          {/* Состояние отправки (HDA1, часть Ж, находка У9): на медленной связи клиент не жмёт второй раз. */}
+          <SubmitButton variant={c.choice === 'helped' ? 'primary' : 'secondary'}>{c.label}</SubmitButton>
         </form>
       ))}
     </div>

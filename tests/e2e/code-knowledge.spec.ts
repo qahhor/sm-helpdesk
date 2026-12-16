@@ -58,8 +58,24 @@ test('очередь утверждения: новые записи выдел�
   expect(await dbRows(`select status from hda_code_error_entries where key = $1`, [orders])).toEqual([{ status: 'approved' }]);
 
   await page.goto(`/ru/agent/code-knowledge/${encodeURIComponent(stock)}`);
-  await main(page).getByLabel('Причина отклонения, если нужна').fill('Не та причина');
-  await main(page).getByRole('button', { name: 'Отклонить' }).click();
+  // Правка, пока запись изменилась (новое сканирование): ничего не сохранено, ввод остался, есть ссылка на свежую запись
+  // (HDA1, часть Е, находка У2).
+  await main(page).locator('summary', { hasText: 'Править' }).click();
+  const edit = main(page).getByTestId('code-entry-edit');
+  await edit.getByLabel('Когда возникает').fill('Условие из правки сотрудника');
+  await dbRows(`begin; set local session_replication_role = replica; update hda_code_error_entries set modified_on = now() where key = '${stock.replace(/'/g, "''")}'; commit`);
+  await edit.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(main(page).getByTestId('code-entry-edit-error')).toContainText('Запись изменилась');
+  await expect(edit.getByLabel('Когда возникает')).toHaveValue('Условие из правки сотрудника');
+  await expect(main(page).getByTestId('code-entry-edit-error').getByRole('link')).toHaveAttribute('target', '_blank');
+
+  // Отклонение спрашивает подтверждение, причина в окне (HDA1, часть Е, находка У3).
+  await page.goto(`/ru/agent/code-knowledge/${encodeURIComponent(stock)}`);
+  await main(page).getByTestId('code-entry-reject-open').click();
+  const rejectDialog = page.getByRole('dialog');
+  await expect(rejectDialog).toContainText('Отклонить запись?');
+  await rejectDialog.getByLabel('Причина отклонения, если нужна').fill('Не та причина');
+  await rejectDialog.getByRole('button', { name: 'Отклонить' }).click();
   await expect(main(page).getByText('Запись отклонена.')).toBeVisible();
   expect(await dbRows(`select status, reject_reason from hda_code_error_entries where key = $1`, [stock])).toEqual([{ status: 'rejected', reject_reason: 'Не та причина' }]);
 

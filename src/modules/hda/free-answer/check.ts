@@ -2,6 +2,7 @@ import type { Locale } from '@/i18n/locales';
 import { findInText, isAllowedDomain } from '@/modules/hdk/api/text-checks';
 import { normalizeApostrophes, detectLanguage } from '../language';
 import { echoesSystemPrompt, maskObfuscatedContacts } from '../util';
+import { EMAIL_STRICT_SOURCE } from '@/lib/contact-patterns';
 
 // Модуль hda: проверка свободного ответа помощника перед показом клиенту (решение 0450, FR-AI-03 в новой редакции;
 // план HG1, шаг HG1-2). Чистые функции без базы и без модели.
@@ -45,7 +46,7 @@ const CITATION = /\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g;
 const LIST_MARKER = /^[ \t]*(?:\d{1,2}[.)]|[-*•])[ \t]+/gm;
 const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"'«»()]+/gi;
 // Части адресов ограничены длиной (решение 0480, R1): без предела длинный текст разбирался за квадратичное время.
-const EMAIL_IN_TEXT = /[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
+const EMAIL_IN_TEXT = new RegExp(EMAIL_STRICT_SOURCE, 'gu');
 const DOMAIN_IN_TEXT = /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\p{L}\p{N}_-])/giu;
 const NUMBER = /\d{1,3}(?:[   ,.]\d{3})+(?!\d)|\d+/g;
 const QUOTED = /«([^«»]+)»|"([^"]+)"|“([^“”]+)”|„([^„“”]+)[“”]/g;

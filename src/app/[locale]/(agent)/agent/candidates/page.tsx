@@ -4,7 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { canWorkCandidates, listCandidates } from '@/modules/hda/api/candidate-actions';
+import { canWorkCandidates, isCandidateCursor, listCandidates } from '@/modules/hda/api/candidate-actions';
 import { CANDIDATE_STATUSES, type CandidateStatus } from '@/modules/hda/api/constants';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -26,7 +26,7 @@ export const generateMetadata = localizedTitle('agent.candidates.title');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function AgentCandidatesPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; q?: string }> }) {
+export default async function AgentCandidatesPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; q?: string; after?: string }> }) {
   const staff = await requireStaffActor();
   // Право на очередь идёт от уровня во "Внутреннем", а не от роли (волна W15, решения 0221 и 0224). Нет права: как нет страницы.
   if (!(await canWorkCandidates(staff))) notFound();
@@ -39,7 +39,10 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
   const status = (CANDIDATE_STATUSES as readonly string[]).includes(rawStatus) ? (rawStatus as CandidateStatus) : 'new';
   const moduleId = UUID.test(firstParam(search.module) ?? '') ? firstParam(search.module) : undefined;
   const q = (firstParam(search.q) ?? '').trim().slice(0, 200);
-  const rows = await listCandidates(staff, { status, ...(moduleId ? { moduleId } : {}), ...(q ? { q } : {}) });
+  const after = firstParam(search.after);
+  const filters = { status, ...(moduleId ? { moduleId } : {}), ...(q ? { q } : {}) };
+  const { rows, next } = await listCandidates(staff, { ...filters, ...(isCandidateCursor(after) ? { after } : {}) });
+  const pageHref = (cursor?: string) => `/agent/candidates?${new URLSearchParams({ ...(status !== 'new' ? { status } : {}), ...(moduleId ? { module: moduleId } : {}), ...(q ? { q } : {}), ...(cursor ? { after: cursor } : {}) }).toString()}`;
   const modules = await listActiveModules(staff.actor, locale);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   return (
@@ -96,20 +99,35 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
               <tbody>
                 {rows.map((row) => (
                   <Tr key={row.candidateId}>
-                    <td className="break-words px-3 py-3">
+                    <Td className="break-words">
                       <Link href={`/agent/candidates/${row.candidateId}`} className="text-link underline underline-offset-2">
                         {row.title}
                       </Link>
-                    </td>
+                    </Td>
                     <Td>{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</Td>
                     <Td className="tabular-nums">{row.sourceCount}</Td>
                     <Td className="tabular-nums">{row.orgCount}</Td>
-                    <td className="whitespace-nowrap px-3 py-3">{d.date(row.createdOn)}</td>
+                    <Td className="whitespace-nowrap">{d.date(row.createdOn)}</Td>
                   </Tr>
                 ))}
               </tbody>
             </Table>
           </Card>
+        )}
+        {/* Очередь страницами (HDA1, часть И, У7): к началу и следующие, фильтры сохраняются. */}
+        {(after || next) && (
+          <nav aria-label={s('pages')} className="flex flex-wrap gap-4 text-sm">
+            {after && (
+              <Link href={pageHref()} className="text-link underline underline-offset-2">
+                {s('firstPage')}
+              </Link>
+            )}
+            {next && (
+              <Link href={pageHref(next)} className="text-link underline underline-offset-2" data-testid="candidates-next">
+                {s('nextPage')}
+              </Link>
+            )}
+          </nav>
         )}
       </div>
     </>

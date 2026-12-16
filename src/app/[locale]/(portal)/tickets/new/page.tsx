@@ -49,7 +49,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
   const moduleAnnouncements = announcements.filter((a) => a.audience === 'module' && a.moduleId);
   return (
     <>
-      <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
+      <Link href="/tickets" className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>
       {/* Заголовок и форма на карточке, как на холсте (метка Н1; план U2, шаг U2-5и). */}

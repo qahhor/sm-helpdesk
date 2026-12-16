@@ -132,3 +132,27 @@ test('сводки старше 24 часов удаляются', async () => {
   expect(await cleanupTicketSummaries({ type: 'system', job: 'ai.budget' })).toBe(1);
   expect((await pools.root.query(`select summary_id from hda_ticket_summaries`)).rows.map((r) => r.summary_id)).toEqual([fresh]);
 });
+
+test('сводка "готовится" дольше 3 минут считается потерянной: повторное нажатие ставит задание снова (HDA1, часть А)', async () => {
+  await conversation();
+  const { summaryId } = await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' });
+  // Свежая строка "готовится": повтор задание не ставит.
+  await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' });
+  expect(jobs.sent.filter((j) => j.name === 'ai.ticket_summary')).toHaveLength(1);
+  await pools.root.query(`begin; set local session_replication_role = replica; update hda_ticket_summaries set modified_on = now() - interval '4 minutes' where summary_id = '${summaryId}'; commit;`);
+  expect((await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' })).summaryId).toBe(summaryId);
+  expect(jobs.sent.filter((j) => j.name === 'ai.ticket_summary')).toHaveLength(2);
+});
+
+test('сводка (HDA1, часть В): имя сотрудника портала, который в обращении не участвует, тоже не уходит в модель', async () => {
+  const other = await staffWithRole('agent_l2');
+  const name = 'Дилшод Рахимов';
+  await pools.root.query(`update auth."user" set name = $2 where id = $1`, [other.userId, name]);
+  await conversation();
+  await message('staff', `Передал обращение коллеге ${name} из второй линии`);
+  const { summaryId } = await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' });
+  expect(await runTicketSummaryJob(SYSTEM, { summaryId })).toBe('ready');
+  const sent = stub.calls[0]!.data;
+  expect(sent).toContain('Передал обращение коллеге');
+  for (const word of name.split(/\s+/).filter((w) => w.length >= 3)) expect(sent, word).not.toContain(word);
+});

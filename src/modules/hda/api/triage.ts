@@ -5,7 +5,7 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
-import { activeFieldOffsTx, latestFoundTx, liftFieldOffTx, markSuggestionsTx, type SuggestionRow, suggestionsTx } from '../core/triage';
+import { activeFieldOffsTx, closeSuggestionsByEditTx, latestFoundTx, liftFieldOffTx, markSuggestionsTx, type SuggestionRow, suggestionsTx } from '../core/triage';
 import { HdaError } from '../error';
 import type { TriageField } from '../pref';
 
@@ -43,6 +43,11 @@ export async function triageBlock(ctx: StaffContext, input: unknown, opts: { loc
 export async function pendingTriageTx(tx: Tx, ticketId: string, fields: readonly TriageField[] | 'all'): Promise<SuggestionRow[]> {
   const rows = await suggestionsTx(tx, ticketId, { lock: true });
   return rows.filter((r) => r.status === 'pending' && (fields === 'all' || fields.includes(r.field)));
+}
+
+/** Сотрудник сам сменил поле: ждущие предложения поля закрываются (HDA1, часть Г). Вызывает hdt в своей транзакции. */
+export async function closeTriageByEditTx(tx: Tx, input: { ticketId: string; field: 'module' | 'type'; value: string | null; userId: string }): Promise<void> {
+  await closeSuggestionsByEditTx(tx, { ...input, now: new Date() });
 }
 
 export async function markTriageAcceptedTx(tx: Tx, ids: readonly string[], userId: string, now: Date): Promise<void> {

@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { type AuditAction, emitEventTx, writeAudit } from '@/modules/hdc/api';
+import { closeTriageByEditTx } from '@/modules/hda/api/triage';
 import { HdtError } from '../error';
 import {
   canHandleLine,
@@ -40,6 +41,8 @@ export type LockedTicket = {
   snoozedUntil: Date | null;
   snoozeReturnedOn: Date | null;
   mergedIntoId: string | null;
+  /** Состояние помощника: публичный ответ сотрудника останавливает его тем же обновлением строки (HDA1, решение 0564). */
+  aiState: string;
 };
 
 /** Роли, которые ведут обращения: product только читает (ТЗ 5.2, миграция 0021). */
@@ -66,6 +69,7 @@ export async function lockAgentTicket(tx: Tx, number: number, actor?: StaffActor
       snoozedUntil: tickets.snoozedUntil,
       snoozeReturnedOn: tickets.snoozeReturnedOn,
       mergedIntoId: tickets.mergedIntoId,
+      aiState: tickets.aiState,
     })
     .from(tickets)
     .where(eq(tickets.number, number))
@@ -288,6 +292,8 @@ export async function setTypeTx(actor: StaffActor, number: number, type: TicketT
     if (ticket.type === type) return;
     await tx.update(tickets).set({ type }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'type', payload: { from: ticket.type, to: type }, audit: 'ticket.type_changed' });
+    // Предложение разбора этого поля закрыто решением сотрудника (HDA1, часть Г).
+    await closeTriageByEditTx(tx, { ticketId: ticket.ticketId, field: 'type', value: type, userId: actor.userId });
   });
 }
 
@@ -299,6 +305,7 @@ export async function setModuleTx(actor: StaffActor, number: number, moduleId: s
     if (ticket.moduleId === moduleId) return;
     await tx.update(tickets).set({ moduleId }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'module', payload: { from: ticket.moduleId, to: moduleId }, audit: 'ticket.module_changed' });
+    await closeTriageByEditTx(tx, { ticketId: ticket.ticketId, field: 'module', value: moduleId, userId: actor.userId });
   });
 }
 

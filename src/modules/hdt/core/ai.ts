@@ -244,6 +244,9 @@ export async function handoffTx(
 ): Promise<boolean> {
   const t = await lockAi(tx, input.ticketId);
   if (t.aiState !== 'active') return false;
+  // Решённое, закрытое и слитое (слитое закрывается) обращение не передаётся: пока модель думала, его закрыл сотрудник
+  // (HDA1, часть Б). Иначе клиент получил бы "передали сотруднику" в закрытом дубле, а срок первого ответа начался бы снова.
+  if (t.status === 'resolved' || t.status === 'closed') return false;
   const status: TicketStatus = t.status === 'waiting_customer' ? 'in_progress' : t.status;
   if (status !== t.status) await aiStatusTx(tx, t, status);
   const due = await refreshSla(tx, t.ticketId, input.now, {
@@ -337,10 +340,12 @@ export async function firstLineTicketTx(tx: Tx, ticketId: string): Promise<First
  * Обращения, где помощник должен был ответить, но молчит (решение 5, слой б): включён, нет ни ответа, ни передачи
  * дольше 60 секунд после создания, или клиент ответил дольше 60 секунд назад, а помощник после этого молчит.
  */
-export async function silentAssistantTx(tx: Tx, now: Date, limit: number): Promise<string[]> {
+export async function silentAssistantTx(tx: Tx, now: Date, limit: number, ticketId?: string): Promise<string[]> {
+  // Сторож по одному обращению проверяет только его (HDA1, часть А): общий список на 100 мог его не содержать.
+  const one = ticketId ? sql`and t.ticket_id = ${ticketId}` : sql``;
   const rows = await tx.execute<{ ticket_id: string }>(sql`
     select t.ticket_id from hdt_tickets t
-     where t.ai_state = 'active'
+     where t.ai_state = 'active' ${one}
        and t.status not in ('resolved', 'closed')
        and (
          (not exists (select 1 from hdt_ticket_messages m where m.ticket_id = t.ticket_id and m.author_type = 'ai')
@@ -352,6 +357,23 @@ export async function silentAssistantTx(tx: Tx, now: Date, limit: number): Promi
      order by t.created_on
      limit ${limit}`);
   return rows.rows.map((r) => r.ticket_id);
+}
+
+/**
+ * Публичный ответ сотрудника останавливает помощника (HDA1, часть Б, решение 0564): состояние handed_off с причиной
+ * staff_replied. Поля строки (staffRepliedPatch) пишутся тем же обновлением, что ответ, исполнитель и сроки (аудит
+ * 23.11.2026, находка P8): вызывающий кладёт их в накопленные изменения заблокированной строки, если помощник активен,
+ * а после записи вызывает staffRepliedTx. Сообщения клиенту, нового срока первого ответа и события правил нет.
+ */
+export function staffRepliedPatch(now: Date): { aiState: 'handed_off'; aiHandoffReason: AiHandoffReason; aiHandoffOn: Date } {
+  return { aiState: 'handed_off', aiHandoffReason: 'staff_replied', aiHandoffOn: now };
+}
+
+/** Внутреннее событие истории и журнал аудита передачи по ответу сотрудника, в той же транзакции. */
+export async function staffRepliedTx(tx: Tx, input: { ticketId: string; orgId: string; staffUserId: string }): Promise<void> {
+  const reason: AiHandoffReason = 'staff_replied';
+  await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: input.ticketId, kind: 'ai_handoff', actorType: 'staff', actorId: input.staffUserId, payload: { reason }, isInternal: true });
+  await writeAudit(tx, { action: 'ticket.ai_handoff', objectType: 'ticket', objectId: input.ticketId, orgId: input.orgId, diff: { reason } });
 }
 
 /** Последнее сообщение помощника в обращении и состояние обращения: проверка нажатия кнопки клиентом. */

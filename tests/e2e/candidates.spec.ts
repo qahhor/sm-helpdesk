@@ -86,3 +86,22 @@ test('кандидат стал черновиком, опубликован п�
   await expect(portal.getByTestId('suggestions').getByRole('link', { name: title })).toBeVisible({ timeout: 10_000 });
   await client.close();
 });
+
+test('отклонение кандидата спрашивает подтверждение, причина выбирается в окне (HDA1, часть Е)', async ({ page }) => {
+  const [row] = await dbRows<{ candidate_id: string }>(
+    `insert into hda_solution_candidates (locale, title, problem, source_count, org_count) values ('ru', $1, 'Текст кандидата', 1, 1) returning candidate_id`,
+    [`Кандидат ${tag()} для отклонения`],
+  );
+  await page.goto(`/ru/agent/candidates/${row!.candidate_id}`);
+  await page.getByTestId('candidate-reject-open').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Отклонить кандидата?');
+  // Без причины окно не отправляется.
+  await dialog.getByRole('button', { name: 'Отклонить' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Причина отклонения').selectOption({ label: 'Слишком частный случай' });
+  await dialog.getByRole('button', { name: 'Отклонить' }).click();
+  await expect(page.getByText('Кандидат отклонён')).toBeVisible();
+  expect(await dbRows(`select status, reject_reason from hda_solution_candidates where candidate_id = $1`, [row!.candidate_id])).toEqual([{ status: 'rejected', reject_reason: 'too_specific' }]);
+  expect(await seriousAxe(page)).toEqual([]);
+});

@@ -14,6 +14,8 @@ import { activeFieldOffsTx, hasSuggestionsTx, insertSuggestionsTx } from '../cor
 import { AI_FIRST_LINE_TIMEOUT_MS, type TriageField } from '../pref';
 import { safeTriageSummary, safeTriageTitle } from '../triage-text';
 import { firstLineOutput } from './schema';
+import { redactionOf } from '../redaction';
+import { errorCode } from '../util';
 
 // Модуль hda: предложения разбора (план M5b, задача 7, решения 6, 18; FR-TRI-01..05). Источник: тот же вызов первой
 // линии (FR-TRI-05) или отдельный вызов ai.triage на быстрой модели, когда помощник не отвечает (решение 6). Модель
@@ -76,13 +78,12 @@ export async function runTriage(system: SystemActor, ticketId: string): Promise<
   if (!profile?.isAiEnabled) return 'skipped';
   if (await withActor(system, (tx) => hasSuggestionsTx(tx, t.ticketId))) return 'skipped';
   const description = t.source === 'email' ? stripQuote(t.description) : t.description;
-  const people = profile.people.filter((p) => !p.isStaff).map((p) => p.name);
   const data = assembleFirstLineData({
     title: t.title,
     description,
     clientMessages: t.clientMessages,
     solutions: [],
-    redaction: { clientNames: [...people, ...profile.memberNames], staffNames: profile.people.filter((p) => p.isStaff).map((p) => p.name), orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])] },
+    redaction: redactionOf(profile),
   });
   try {
     const outcome = await callAi(system, {
@@ -106,7 +107,7 @@ export async function runTriage(system: SystemActor, ticketId: string): Promise<
     return 'saved';
   } catch (error) {
     // Разбор необязателен: сбой модели обращение не задерживает, оно уже у сотрудников.
-    logEvent('warn', 'ai.triage_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'ai.triage_failed', { code: errorCode(error) });
     return 'failed';
   }
 }

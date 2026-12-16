@@ -19,8 +19,7 @@ import { tokenFormProps } from '../form-labels';
 import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
 import { TicketRef } from '@/ui/components/TicketRef';
-import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Tr } from '@/ui/components/DataTable';
+import { Table, THead, Td, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
@@ -63,6 +62,16 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
           { label: token.name },
         ]}
         breadcrumbsLabel={t('breadcrumbs')}
+        action={
+          // Главное действие в шапке (HDA1, часть Е, находка У12): раньше "Отозвать" стояло под журналом на 50 строк.
+          revoked ? undefined : (
+            <ConfirmDialog
+              action={revokeTokenAction}
+              fields={{ tokenId: token.tokenId }}
+              labels={{ open: a('revoke.open'), title: a('revoke.title', { name: token.name }), text: a('revoke.text'), confirm: a('revoke.confirm'), cancel: a('revoke.cancel'), close: a('revoke.close') }}
+            />
+          )
+        }
       />
       <SettingsLayout {...await settingsNav('agents')}>
         {done && DONE.has(done) && <Alert tone="success">{a(`done.${done}`)}</Alert>}
@@ -130,13 +139,22 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
             </CardHeader>
             <CardContent className="flex flex-col items-start gap-3">
               <p className="text-sm text-secondary-foreground">{a(token.isEventParent ? 'eventParent.on' : 'eventParent.off')}</p>
-              <form action={eventParentAction}>
-                <input type="hidden" name="tokenId" value={token.tokenId} />
-                {token.isEventParent && <input type="hidden" name="clear" value="1" />}
-                <SubmitButton variant="secondary">
-                  {a(token.isEventParent ? 'eventParent.clear' : 'eventParent.set')}
-                </SubmitButton>
-              </form>
+              {/* Смена получателя событий агента с подтверждением (HDA1, часть Е, находка У12). */}
+              <ConfirmDialog
+                action={eventParentAction}
+                fields={{ tokenId: token.tokenId, ...(token.isEventParent ? { clear: '1' } : {}) }}
+                tone="primary"
+                triggerVariant="secondary"
+                testId="token-event-parent-open"
+                labels={{
+                  open: a(token.isEventParent ? 'eventParent.clear' : 'eventParent.set'),
+                  title: a(token.isEventParent ? 'eventParent.clearTitle' : 'eventParent.setTitle', { name: token.name }),
+                  text: a(token.isEventParent ? 'eventParent.clearText' : 'eventParent.setText'),
+                  confirm: a(token.isEventParent ? 'eventParent.clear' : 'eventParent.set'),
+                  cancel: a('revoke.cancel'),
+                  close: a('revoke.close'),
+                }}
+              />
             </CardContent>
           </Card>
         )}
@@ -153,24 +171,22 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                   <THead>
                     <tr>
                       {(['time', 'tool', 'status', 'objects', 'duration'] as const).map((column) => (
-                        <th key={column} scope="col" className="px-2 py-2 text-start font-medium">
-                          {a(`calls.columns.${column}`)}
-                        </th>
+                        <Th key={column}>{a(`calls.columns.${column}`)}</Th>
                       ))}
                     </tr>
                   </THead>
                   <tbody>
                     {log.items.map((item) => (
                       <Tr key={item.callId} data-agent-call={item.tool}>
-                        <td className="whitespace-nowrap px-2 py-2">{time(item.createdOn)}</td>
-                        <td className="px-2 py-2">
+                        <Td className="whitespace-nowrap">{time(item.createdOn)}</Td>
+                        <Td>
                           <code className="wrap-anywhere font-mono">{item.tool}</code>
                           {item.isRun && <span className="block text-muted-foreground">{a('calls.run')}</span>}
-                        </td>
-                        <td className="px-2 py-2">
+                        </Td>
+                        <Td>
                           <StatusLabel tone={STATUS_TONES[item.status]}>{a(`calls.statuses.${item.status}`)}</StatusLabel>
-                        </td>
-                        <td className="wrap-anywhere px-2 py-2">
+                        </Td>
+                        <Td className="wrap-anywhere">
                           {item.objectRefs.length === 0
                             ? a('calls.noObjects')
                             : item.objectRefs.map((ref, index) => (
@@ -183,8 +199,8 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                                   )}
                                 </span>
                               ))}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-2 tabular-nums">{a('calls.ms', { ms: item.durationMs })}</td>
+                        </Td>
+                        <Td className="whitespace-nowrap tabular-nums">{a('calls.ms', { ms: item.durationMs })}</Td>
                       </Tr>
                     ))}
                   </tbody>
@@ -206,13 +222,6 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
           </CardContent>
         </Card>
 
-        {!revoked && (
-          <ConfirmDialog
-            action={revokeTokenAction}
-            fields={{ tokenId: token.tokenId }}
-            labels={{ open: a('revoke.open'), title: a('revoke.title', { name: token.name }), text: a('revoke.text'), confirm: a('revoke.confirm'), cancel: a('revoke.cancel'), close: a('revoke.close') }}
-          />
-        )}
       </SettingsLayout>
     </>
   );

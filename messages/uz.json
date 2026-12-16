@@ -3622,7 +3622,9 @@
             "shadow": "Soya: faqat xodimlar kõradi"
           },
           "readActions": "Soyada õqiş amallari",
-          "readActionsHint": "Soya rejimida Tez murojaat holatini raqami bõyiça, mijozning oçiq murojaatlarini, ma'lum muammolarni va iş vaqtini õzi kõra oladi. Mijoz nomidan õqiydi, heç narsani õzgartirmaydi; mijoz natijani kõrmaydi."
+          "readActionsHint": "Soya rejimida Tez murojaat holatini raqami bõyiça, mijozning oçiq murojaatlarini, ma'lum muammolarni va iş vaqtini õzi kõra oladi. Mijoz nomidan õqiydi, heç narsani õzgartirmaydi; mijoz natijani kõrmaydi.",
+          "disableWarning": "Yordamçi barça taşkilotlar mijozlariga javob bermay qõyadi: yangi murojaatlar darhol xodimlarga õtadi.",
+          "disableConfirm": "Ha, yordamçini õçiriş"
         },
         "fields": {
           "module": "Modul",
@@ -3655,7 +3657,8 @@
           "kb_release_draft": "Reliz bandlari qoralamasi",
           "ticket_summary": "Xodim uçun yozişmalar xulosasi",
           "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş",
-          "free_answer": "Yordamçining manbalar bõyiça erkin javobi"
+          "free_answer": "Yordamçining manbalar bõyiça erkin javobi",
+          "ui_translation": "Interfeys satrlarining dastlabki tarjimasi (konsol)"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3836,7 +3839,11 @@
           "off": "Hodisalarda bitta murojaat uçun tokenlarni portal faqat hodisalar uçun tanlangan tokendan çiqaradi. Bunday token bitta.",
           "set": "Hodisalar uçun tanlaş",
           "clear": "Belgini olib taşlaş",
-          "mark": "Hodisalar uçun"
+          "mark": "Hodisalar uçun",
+          "setTitle": "«{name}» hodisalar uçun tanlansinmi?",
+          "setText": "Murojaatlar bõyiça hodisalar agentga şu tokendan çiqarilgan tokenlar bilan boradi. Boşqa tokendagi belgi olib taşlanadi: bunday token bitta.",
+          "clearTitle": "«{name}» dan «Hodisalar uçun» belgisi olinsinmi?",
+          "clearText": "Hodisalar uçun token tanlanmagunça, hodisalarda bitta murojaat uçun tokenlar çiqarilmaydi."
         },
         "calls": {
           "title": "Çaqiruvlar jurnali",
@@ -5121,7 +5128,9 @@
           "title": "«{now}» õrniga «{value}» sarlavhasi",
           "solution": "õxşaş yeçim",
           "acceptTitle": "Sarlavhani qabul qiliş"
-        }
+        },
+        "similarity": "õxşaşlik {value}",
+        "similarityHint": "Yeçim murojaatga qançalik õxşaş: 0 dan 1 gaça"
       },
       "aiReasons": {
         "customer_request": "mijoz xodimni sõradi",
@@ -5137,7 +5146,8 @@
         "no_text": "matnsiz murojaat",
         "language": "til qõllab-quvvatlanmaydi",
         "known_problem": "ma'lum muammo",
-        "outage": "nosozlik davom etmoqda"
+        "outage": "nosozlik davom etmoqda",
+        "staff_replied": "xodim javob berdi"
       },
       "flag": {
         "open": "Javobni notõğri deb belgilaş",
@@ -5152,11 +5162,14 @@
           "should_handoff": "Xodimga topşiriş kerak edi",
           "wrong_language": "Boşqa til",
           "other": "Boşqa"
-        }
+        },
+        "chooseReason": "Sababni tanlang",
+        "flagged": "Notõğri deb belgilangan: {reason}, {date}",
+        "flaggedByMe": "Siz notõğri deb belgiladingiz: {reason}, {date}"
       },
       "translate": {
         "button": "Tarjima qiliş",
-        "pending": "Tarjima tayyorlanmoqda. Bir neça soniyadan sõng sahifani yangilang.",
+        "pending": "Tarjima tayyorlanmoqda, õzi şu yerda paydo bõladi. Bõlmasa, sahifani yangilang.",
         "failed": "Tarjima çiqmadi.",
         "machine": "Maşina tarjimasi",
         "hint": "Huquqlar, ma'lumotlar va tõlov bilan boğliq harakatlar uçun asos emas"
@@ -5341,7 +5354,7 @@
       "chatSummary": {
         "title": "Yozişma xulosasi",
         "button": "Xulosa",
-        "pending": "Xulosa tayyorlanmoqda. Bir neça soniyadan sõng sahifani yangilang.",
+        "pending": "Xulosa tayyorlanmoqda, õzi şu yerda paydo bõladi. Bõlmasa, sahifani yangilang.",
         "failed": "Xulosa çiqmadi. Yana urinib kõring.",
         "unverified": "AI, tekşirilmagan",
         "hint": "Yozişma bilan soliştiring: mijoz xulosani kõrmaydi.",
@@ -5820,7 +5833,8 @@
         "missesLocale": "Til",
         "missesCount": "Sõrovlar",
         "missesNoModule": "Modul tanlanmagan",
-        "missesRecent": "Oxirgi sõrovlar"
+        "missesRecent": "Oxirgi sõrovlar",
+        "actionsColumn": "Amallar"
       },
       "assistant": {
         "title": "AI-yordamçi",
@@ -6777,7 +6791,12 @@
       "errors": {
         "forbidden": "Tahlil natijasini ikkinçi liniya, care va administrator yozadi.",
         "invalid_input": "Tanlangan natijani tekşiring."
-      }
+      },
+      "choose": "Natijani tanlang",
+      "scopeLabel": "Qaysi javoblarni kõrsatiş",
+      "scopeOpen": "Kõrib çiqilmagan",
+      "scopeAll": "Hammasi",
+      "moreFlagged": "Yana belgilanganlar"
     },
     "problems": {
       "title": "Ma'lum muammolar",
@@ -7208,7 +7227,16 @@
         "forbidden": "Bu amal rolingiz uçun mavjud emas",
         "invalid_input": "Forma maydonlarini tekşiring",
         "not_found": "Yeçim yoki nomzod topilmadi"
-      }
+      },
+      "similarRef": "№{number}. {title}",
+      "similarNumber": "Yeçim №{number}",
+      "similarPercent": "(õxşaşlik {percent}%)",
+      "rejectTitle": "Nomzodni rad etişmi?",
+      "rejectText": "Nomzod navbatdan çiqadi. Unga yangi õxşaş murojaatlar qõşilsagina qaytadi.",
+      "cancel": "Bekor qiliş",
+      "pages": "Navbat sahifalari",
+      "firstPage": "Navbat boşiga",
+      "nextPage": "Keyingi nomzodlar"
     },
     "aiStaff": {
       "mark": "AI-xodim, tekşirilmagan",
@@ -7304,7 +7332,8 @@
         "label": "Yozuvlarni saralaş",
         "status": "Holat",
         "all": "Hammasi",
-        "apply": "Kõrsatiş"
+        "apply": "Kõrsatiş",
+        "search": "Kalit yoki xato kodi"
       },
       "statuses": {
         "draft": "Qoralama",
@@ -7358,7 +7387,11 @@
           "approved": "Yozuv tasdiqlandi. Uning şabloni endi yangi murojaatlardagi xatoni taniydi.",
           "rejected": "Yozuv rad etildi.",
           "edited": "Tahrir saqlandi."
-        }
+        },
+        "cancel": "Bekor qiliş",
+        "openFresh": "Yangi yozuvni yangi oynada oçiş",
+        "rejectTitle": "Yozuvni rad etişmi?",
+        "rejectText": "Yozuv xodimlar va agent uçun maslahatlarga tuşmaydi. Uni tasdiqlab qaytariş mumkin."
       },
       "errors": {
         "invalid_input": "Maydonlarni tekşiring: şablon oddiy matn, muntazam ifodalarsiz va õrinbosarlardan taşqari kamida 15 harf, har bir maydon 300 belgidan iborat 10 qatordan oşmasin, kod va kõrinmas belgilarsiz.",
@@ -7402,8 +7435,14 @@
         "reject": "Rad etiş",
         "done": "Modullar ma'lumotnomasi yangilandi.",
         "doneRejected": "Modul haqidagi eslatma rad etildi.",
-        "empty": "Modullar xaritasi hozirça bõş"
-      }
+        "empty": "Modullar xaritasi hozirça bõş",
+        "approveTitle": "{code} eslatmasini ma'lumotnomaga qõllaşmi?",
+        "approveText": "Portal modullari ma'lumotnomasi õzgaradi: bu murojaatlar, saralaşlar va qoidalarda kõrinadi.",
+        "rejectTitle": "{code} eslatmasini rad etişmi?",
+        "rejectText": "Ma'lumotnoma õzgarmaydi, eslatma qoralamalardan çiqadi."
+      },
+      "pages": "Katalog sahifalari",
+      "previous": "Oldingi yozuvlar"
     },
     "kb": {
       "discovery": {

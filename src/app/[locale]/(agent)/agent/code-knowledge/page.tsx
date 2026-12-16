@@ -8,6 +8,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
@@ -26,7 +27,7 @@ export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 const METRIC_DAYS = 30;
 const FILTERS = [...CODE_ENTRY_STATUSES, 'all'] as const;
 
-export default async function CodeKnowledgePage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+export default async function CodeKnowledgePage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string; q?: string }> }) {
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
@@ -34,8 +35,10 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
   const statusRaw = firstParam(search.status) ?? 'draft';
   const status = (FILTERS as readonly string[]).includes(statusRaw) ? (statusRaw as (typeof FILTERS)[number]) : 'draft';
   const page = Math.min(1000, Math.max(0, Number.parseInt(firstParam(search.page) ?? '0', 10) || 0));
-  const [list, metrics] = await Promise.all([listCodeEntries(staff, { status, page }), codeKnowledgeMetrics(staff, { days: METRIC_DAYS })]);
-  const next = list.hasMore ? `/agent/code-knowledge?${new URLSearchParams({ status, page: String(page + 1) }).toString()}` : null;
+  const q = (firstParam(search.q) ?? '').trim().slice(0, 200);
+  const [list, metrics] = await Promise.all([listCodeEntries(staff, { status, page, ...(q ? { q } : {}) }), codeKnowledgeMetrics(staff, { days: METRIC_DAYS })]);
+  const pageHref = (n: number) => `/agent/code-knowledge?${new URLSearchParams({ status, ...(q ? { q } : {}), ...(n > 0 ? { page: String(n) } : {}) }).toString()}`;
+  const next = list.hasMore ? pageHref(page + 1) : null;
   return (
     <>
       <PageHeader title={s('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
@@ -60,6 +63,11 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
                 </option>
               ))}
             </Select>
+          </div>
+          {/* Поиск по ключу и коду ошибки (HDA1, часть И, У7): каталог в тысячи записей иначе листается вслепую. */}
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="code-q">{s('filters.search')}</Label>
+            <Input id="code-q" name="q" type="search" defaultValue={q} maxLength={200} />
           </div>
           <SubmitButton variant="secondary">
             {s('filters.apply')}
@@ -96,7 +104,7 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
                     <Td>
                       <span className="flex flex-wrap gap-1">
                         <StatusLabel tone={CODE_STATUS_TONE[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>
-                        {row.highlighted && <StatusLabel tone="orange">{s(`changes.${row.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
+                        {row.highlighted && <StatusLabel tone="blue">{s(`changes.${row.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
                       </span>
                     </Td>
                   </Tr>
@@ -105,10 +113,19 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
             </Table>
           </Card>
         )}
-        {next && (
-          <Link href={next} className="self-start text-link underline underline-offset-2">
-            {s('more')}
-          </Link>
+        {(page > 0 || next) && (
+          <nav aria-label={s('pages')} className="flex flex-wrap gap-4 text-sm">
+            {page > 0 && (
+              <Link href={pageHref(page - 1)} className="text-link underline underline-offset-2">
+                {s('previous')}
+              </Link>
+            )}
+            {next && (
+              <Link href={next} className="text-link underline underline-offset-2">
+                {s('more')}
+              </Link>
+            )}
+          </nav>
         )}
       </div>
     </>

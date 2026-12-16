@@ -28,11 +28,12 @@ const SNAPSHOT: [name: string, data: Record<string, string>, key: string | undef
   ['ai.first_line', { ticketId: 't' }, 't'],
   ['ai.triage', { ticketId: 't' }, 't'],
   ['channel.transcribe', { transcriptId: 't' }, 't'],
+  // HDA1 (решение 0564): сводка на строку, кандидат на обращение.
+  ['ai.ticket_summary', { summaryId: 's' }, 's'],
+  ['ai.candidate', { ticketId: 't' }, 't'],
   // Без ключа: одинаковые задачи этих видов не сливаются.
-  ['ai.candidate', { ticketId: 't' }, undefined],
   ['ai.watchdog', { ticketId: 't' }, undefined],
   ['ai.free_answer', { ticketId: 't', locale: 'ru', articles: '' }, undefined],
-  ['ai.ticket_summary', { summaryId: 's' }, undefined],
   ['announcements.translate', { announcementId: 'a', locale: 'uz' }, undefined],
   ['problems.translate', { broadcastId: 'b', locale: 'uz' }, undefined],
   ['kb.ocr', { mediaId: 'm' }, undefined],
@@ -48,7 +49,7 @@ test.each(SNAPSHOT)('%s: ключ одиночки как у прежнего к
 test('новое поле в данных не меняет ключ: у первой линии ключ обращение, а не сообщение', () => {
   expect(singletonKeyOf('ai.first_line', { ticketId: 't', messageId: 'm' })).toBe('t');
   expect(singletonKeyOf('kb.index', { articleId: 'a', attachmentId: 'x' })).toBe('a');
-  expect(singletonKeyOf('ai.candidate', { ticketId: 't', messageId: 'm' })).toBeUndefined();
+  expect(singletonKeyOf('ai.watchdog', { ticketId: 't', messageId: 'm' })).toBeUndefined();
 });
 
 test('поле ключа без строкового значения: задача без ключа', () => {

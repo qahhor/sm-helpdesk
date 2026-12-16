@@ -390,6 +390,8 @@ export const AI_HANDOFF_REASONS = [
   // M5c (решения 22, 23): ответ известной проблемой и сообщение о сбое, затем передача.
   'known_problem',
   'outage',
+  // HDA1 (решение 0564): публичный ответ сотрудника останавливает помощника, сообщения клиенту нет.
+  'staff_replied',
 ] as const;
 export type AiHandoffReason = (typeof AI_HANDOFF_REASONS)[number];
 

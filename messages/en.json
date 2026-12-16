@@ -3622,7 +3622,9 @@
             "shadow": "Shadow: staff only"
           },
           "readActions": "Read actions in shadow",
-          "readActionsHint": "In shadow mode Tez can look up a ticket status by number, the client's open tickets, known issues and support hours. It reads as the client and changes nothing; the client does not see the result."
+          "readActionsHint": "In shadow mode Tez can look up a ticket status by number, the client's open tickets, known issues and support hours. It reads as the client and changes nothing; the client does not see the result.",
+          "disableWarning": "The assistant will stop answering clients of every organization: new tickets go straight to staff.",
+          "disableConfirm": "Yes, turn the assistant off"
         },
         "fields": {
           "module": "Module",
@@ -3655,7 +3657,8 @@
           "kb_release_draft": "Release item draft",
           "ticket_summary": "Conversation summary for staff",
           "reply_translation": "Translation of a staff reply into the client language",
-          "free_answer": "Assistant free answer from sources"
+          "free_answer": "Assistant free answer from sources",
+          "ui_translation": "Interface strings pre-translation (console)"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3836,7 +3839,11 @@
           "off": "The portal issues single-request tokens in events only from the token chosen for events. There is one such token.",
           "set": "Choose for events",
           "clear": "Remove the mark",
-          "mark": "For events"
+          "mark": "For events",
+          "setTitle": "Use “{name}” for events?",
+          "setText": "Ticket events go to the agent with tokens issued from this token. The mark moves off any other token: there is only one.",
+          "clearTitle": "Remove the events mark from “{name}”?",
+          "clearText": "Until an events token is chosen, no single-ticket tokens are issued in events."
         },
         "calls": {
           "title": "Call log",
@@ -5121,7 +5128,9 @@
           "title": "title \"{value}\" instead of \"{now}\"",
           "solution": "similar solution",
           "acceptTitle": "Accept title"
-        }
+        },
+        "similarity": "similarity {value}",
+        "similarityHint": "How close the solution is to the ticket: from 0 to 1"
       },
       "aiReasons": {
         "customer_request": "the client asked for staff",
@@ -5137,7 +5146,8 @@
         "no_text": "ticket without text",
         "language": "language not supported",
         "known_problem": "known problem",
-        "outage": "outage in progress"
+        "outage": "outage in progress",
+        "staff_replied": "a staff member replied"
       },
       "flag": {
         "open": "Mark the answer as wrong",
@@ -5152,11 +5162,14 @@
           "should_handoff": "Should have been handed to staff",
           "wrong_language": "Wrong language",
           "other": "Other"
-        }
+        },
+        "chooseReason": "Choose a reason",
+        "flagged": "Flagged as wrong: {reason}, {date}",
+        "flaggedByMe": "You flagged it as wrong: {reason}, {date}"
       },
       "translate": {
         "button": "Translate",
-        "pending": "The translation is being prepared. Refresh the page in a few seconds.",
+        "pending": "The translation is being prepared and will appear here. If it does not, refresh the page.",
         "failed": "The translation failed.",
         "machine": "Machine translation",
         "hint": "Not a basis for actions with rights, data or payments"
@@ -5341,7 +5354,7 @@
       "chatSummary": {
         "title": "Conversation summary",
         "button": "Summary",
-        "pending": "The summary is being prepared. Refresh the page in a few seconds.",
+        "pending": "The summary is being prepared and will appear here. If it does not, refresh the page.",
         "failed": "The summary failed. Try again.",
         "unverified": "AI, not reviewed",
         "hint": "Check it against the conversation: the client does not see the summary.",
@@ -5820,7 +5833,8 @@
         "missesLocale": "Language",
         "missesCount": "Queries",
         "missesNoModule": "No module selected",
-        "missesRecent": "Recent queries"
+        "missesRecent": "Recent queries",
+        "actionsColumn": "Actions"
       },
       "assistant": {
         "title": "AI assistant",
@@ -6777,7 +6791,12 @@
       "errors": {
         "forbidden": "Second line, care and admin write the review result.",
         "invalid_input": "Check the selected result."
-      }
+      },
+      "choose": "Choose a result",
+      "scopeLabel": "Which answers to show",
+      "scopeOpen": "Not reviewed",
+      "scopeAll": "All",
+      "moreFlagged": "More flagged"
     },
     "problems": {
       "title": "Known problems",
@@ -7208,7 +7227,16 @@
         "forbidden": "This action is not available to your role",
         "invalid_input": "Check the form fields",
         "not_found": "Solution or candidate not found"
-      }
+      },
+      "similarRef": "No. {number}. {title}",
+      "similarNumber": "Solution No. {number}",
+      "similarPercent": "(similarity {percent}%)",
+      "rejectTitle": "Reject the candidate?",
+      "rejectText": "The candidate leaves the queue. It comes back only if new similar tickets are added to it.",
+      "cancel": "Cancel",
+      "pages": "Queue pages",
+      "firstPage": "Back to the start",
+      "nextPage": "Next candidates"
     },
     "aiStaff": {
       "mark": "AI staff, not verified",
@@ -7304,7 +7332,8 @@
         "label": "Filter entries",
         "status": "Status",
         "all": "All",
-        "apply": "Show"
+        "apply": "Show",
+        "search": "Key or error code"
       },
       "statuses": {
         "draft": "Draft",
@@ -7358,7 +7387,11 @@
           "approved": "Entry approved. Its template now recognizes the error in new tickets.",
           "rejected": "Entry rejected.",
           "edited": "Changes saved."
-        }
+        },
+        "cancel": "Cancel",
+        "openFresh": "Open the current entry in a new tab",
+        "rejectTitle": "Reject the entry?",
+        "rejectText": "The entry will not reach hints for staff and the agent. Approving it brings it back."
       },
       "errors": {
         "invalid_input": "Check the fields: the template is plain text without regular expressions and has at least 15 letters outside placeholders; each field is at most 10 lines of 300 characters, with no code and no invisible characters.",
@@ -7402,8 +7435,14 @@
         "reject": "Reject",
         "done": "The module list is updated.",
         "doneRejected": "Module note rejected.",
-        "empty": "The module map is empty"
-      }
+        "empty": "The module map is empty",
+        "approveTitle": "Apply note {code} to the directory?",
+        "approveText": "The portal module directory will change: this shows in tickets, filters and rules.",
+        "rejectTitle": "Reject note {code}?",
+        "rejectText": "The directory stays as is; the note leaves the drafts."
+      },
+      "pages": "Catalog pages",
+      "previous": "Previous entries"
     },
     "kb": {
       "discovery": {

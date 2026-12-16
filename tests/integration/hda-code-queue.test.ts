@@ -145,3 +145,16 @@ test('история сканирований с числами; показат�
   expect(after.withSignature - before.withSignature).toBe(2);
   expect(after.solutionsFromEntries).toBeGreaterThanOrEqual(0);
 });
+
+test('поиск в каталоге по ключу и коду ошибки (HDA1, часть И, У7)', async () => {
+  const { report, l2 } = await scanned();
+  const target = report.errors.find((e) => e.code) ?? report.errors[0]!;
+  const byKey = await listCodeEntries(l2, { status: 'all', q: target.key.slice(-12) });
+  expect(byKey.items.map((item) => item.key)).toContain(target.key);
+  if (target.code) {
+    const byCode = await listCodeEntries(l2, { status: 'all', q: target.code });
+    expect(byCode.items.map((item) => item.key)).toContain(target.key);
+  }
+  expect((await listCodeEntries(l2, { status: 'all', q: 'нет-такого-ключа-нигде' })).items).toEqual([]);
+  await expect(listCodeEntries(l2, { q: 'x'.repeat(201) })).rejects.toMatchObject({ code: 'invalid_input' });
+});

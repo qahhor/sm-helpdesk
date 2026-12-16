@@ -7,7 +7,7 @@ import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
-import { createTicket, createTicketForClient, getTicket } from '@/modules/hdt/api';
+import { createTicket, createTicketForClient, getTicket, setTicketModule, setTicketType } from '@/modules/hdt/api';
 import { acceptTriage } from '@/modules/hdt/api/triage';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -262,4 +262,23 @@ test('долг M5b M7: резюме и пометка приоритета не 
   }
   expect(await runTriageReview({ type: 'system', job: 'ai.triage_review' }, { now: new Date(Date.now() + 1000) })).toEqual([]);
   expect((await pools.root.query(`select field from hda_triage_field_offs`)).rows).toEqual([]);
+});
+
+// HDA1, часть Г (решение 0564; находка Б6): ручная смена поля закрывает ждущее предложение этого поля: совпало с
+// предложением, оно принято, иначе отклонено. "Принять всё" потом не возвращает значение модели поверх правки
+// сотрудника, а ночная задача FR-TRI-04 считает решения сотрудника, а не "прошёл мимо".
+test('ручная смена модуля и типа закрывает ждущие предложения этих полей', async () => {
+  setAiClientForTests(stubWith({ moduleCode, type: 'bug' }));
+  const { number, ticketId } = await ticket('Не печатается накладная из заказа, принтер в порядке');
+  await runFirstLine(SYSTEM, ticketId);
+  const other = (await pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Касса"}') returning module_id`, [`${moduleCode}-k`])).rows[0].module_id as string;
+  await setTicketType(staffCtx(f.l1), { number, type: 'bug' });
+  await setTicketModule(staffCtx(f.l1), { number, moduleId: other });
+  const rows = await suggestions(ticketId);
+  expect(rows.find((r) => r.field === 'type')).toMatchObject({ status: 'accepted' });
+  expect(rows.find((r) => r.field === 'module')).toMatchObject({ status: 'rejected' });
+  expect((await pools.root.query(`select decided_by from hda_triage_suggestions where ticket_id = $1 and field in ('type', 'module')`, [ticketId])).rows).toEqual([{ decided_by: f.l1.userId }, { decided_by: f.l1.userId }]);
+  // "Принять всё" не возвращает модуль модели поверх ручного.
+  await acceptTriage(staffCtx(f.l1), { number, fields: 'all' });
+  expect((await pools.root.query(`select module_id from hdt_tickets where ticket_id = $1`, [ticketId])).rows[0].module_id).toBe(other);
 });

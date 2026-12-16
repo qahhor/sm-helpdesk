@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { freeAnswerView } from '@/modules/hda/api/free-answer';
 import type { StaffContext } from '@/modules/hdu/api';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { AiMark } from '@/ui/components/AiMark';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { markFreeAnswerAction } from './ai-actions';
 
@@ -31,7 +32,7 @@ export async function FreeAnswerBlock({ staff, ticketId, number, canWrite }: { s
       ) : (
         <>
           <span className="flex flex-wrap items-center gap-2">
-            <StatusLabel tone="orange">{t('unverified')}</StatusLabel>
+            <AiMark label={t('unverified')} />
             <StatusLabel tone={view.status === 'passed' ? 'green' : 'danger'}>{view.status === 'passed' ? t('passed') : t('rejected')}</StatusLabel>
           </span>
           {view.issues.length > 0 && (

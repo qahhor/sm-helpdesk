@@ -248,3 +248,18 @@ test('ночная склейка: кандидат, решённый сотру
   expect(after).toMatchObject({ status: 'rejected', source_count: 1, decided_by: f.l1.userId });
   expect((await pools.root.query(`select count(*)::int as n from hda_candidate_sources where candidate_id = $1`, [second.candidate_id])).rows[0].n).toBe(1);
 });
+
+// HDA1, часть Г (решение 0564; находка М1): обход шёл по первым 200 обращениям окна и отбрасывал обработанные уже
+// после выборки. Больше 200 обработанных за семь суток: новые не попадали в задания никогда. Теперь обход идёт
+// страницами по (resolved_on, ticket_id), пока не наберёт предел заданий.
+test('обход: обработанные в начале окна не заслоняют новые обращения', async () => {
+  const first = await closed(f.aUser, { daysAgo: 3 });
+  const second = await closed(f.aUser, { daysAgo: 2 });
+  const fresh = await closed(f.aUser, { daysAgo: 1 });
+  for (const ticketId of [first, second]) await pools.root.query(`insert into hda_runs (org_id, purpose, ticket_id, outcome) values ($1, 'candidate', $2, 'ok')`, [f.orgA.orgId, ticketId]);
+  // Страница по два: первая целиком из обработанных, новое обращение на следующей.
+  await runCandidatesSweep(SYSTEM, { pageSize: 2 });
+  expect(queued()).toContain(fresh);
+  expect(queued()).not.toContain(first);
+  expect(queued()).not.toContain(second);
+});

@@ -184,28 +184,45 @@ const fromSignatureInput = z.strictObject({
  */
 export async function createProblemFromSignature(ctx: StaffContext, input: unknown): Promise<{ problemId: string; number: number; linked: number }> {
   const actor = requireProblemWriter(ctx);
-  const data = parseInput(fromSignatureInput, input);
   // Проблема и сигнатура своей транзакцией первыми (план HDP1, Г, М3): до 500 обращений не держат блокировки одной
   // длинной транзакцией, а сбой на одном обращении не откатывает проблему и уже привязанные.
-  // Обращения всплеска могли удалить по сроку хранения: привязываются только существующие.
-  const { problemId, number, ticketIds } = await withActor(actor, async (tx) => {
-    if (await activeProblemBySignatureTx(tx, data.signature)) throw new HdpError('signature_taken');
-    const existing = new Set((await problemTicketsByIdsTx(tx, data.ticketIds)).map((t) => t.ticketId));
-    const created = await insertProblemTx(tx, { internalTitle: data.internalTitle, moduleId: null, ownerId: actor.userId });
-    await insertSignatureTx(tx, { problemId: created.problemId, signature: data.signature, addedBy: actor.userId });
-    await writeAudit(tx, { action: 'problem.created', objectType: 'problem', objectId: created.problemId, diff: { number: created.number, fromSpike: true } });
-    return { ...created, ticketIds: data.ticketIds.filter((id) => existing.has(id)) };
-  });
+  const created = await withActor(actor, (tx) => createProblemFromSignatureTx(tx, ctx, input));
+  return { problemId: created.problemId, number: created.number, linked: await linkSignatureTickets(ctx, created) };
+}
+
+/**
+ * Проблема и сигнатура в транзакции вызывающего, без привязки обращений (HDA1, часть К, находка К8): модуль hda
+ * создаёт проблему и пишет ссылку всплеска на неё одной транзакцией, иначе сбой между ними оставлял всплеск без
+ * ссылки, а повтор давал signature_taken. ticketIds: обращения всплеска, которые ещё существуют (их могли удалить по
+ * сроку хранения); их привязывает linkSignatureTickets после фиксации.
+ */
+export async function createProblemFromSignatureTx(tx: Tx, ctx: StaffContext, input: unknown): Promise<{ problemId: string; number: number; ticketIds: string[] }> {
+  const actor = requireProblemWriter(ctx);
+  const data = parseInput(fromSignatureInput, input);
+  if (await activeProblemBySignatureTx(tx, data.signature)) throw new HdpError('signature_taken');
+  const existing = new Set((await problemTicketsByIdsTx(tx, data.ticketIds)).map((t) => t.ticketId));
+  const created = await insertProblemTx(tx, { internalTitle: data.internalTitle, moduleId: null, ownerId: actor.userId });
+  await insertSignatureTx(tx, { problemId: created.problemId, signature: data.signature, addedBy: actor.userId });
+  await writeAudit(tx, { action: 'problem.created', objectType: 'problem', objectId: created.problemId, diff: { number: created.number, fromSpike: true } });
+  return { ...created, ticketIds: data.ticketIds.filter((id) => existing.has(id)) };
+}
+
+/**
+ * Привязка обращений к проблеме из сигнатуры: каждое своей транзакцией общей функцией привязки (закрытые и уже
+ * привязанные пропускаются). Число привязанных.
+ */
+export async function linkSignatureTickets(ctx: StaffContext, input: { problemId: string; ticketIds: readonly string[] }): Promise<number> {
+  const actor = requireProblemWriter(ctx);
   let linked = 0;
-  for (const ticketId of ticketIds) {
+  for (const ticketId of input.ticketIds) {
     try {
-      const outcome = await withActor(actor, async (tx) => (await linkTicketTx(tx, actor, { ticket: { ticketId }, problem: { problemId }, via: 'manual' })).result);
+      const outcome = await withActor(actor, async (tx) => (await linkTicketTx(tx, actor, { ticket: { ticketId }, problem: { problemId: input.problemId }, via: 'manual' })).result);
       if (outcome === 'linked') linked += 1;
     } catch (error) {
       if (!(error instanceof HdpError)) throw error;
     }
   }
-  return { problemId, number, linked };
+  return linked;
 }
 
 /** Номера проблем по идентификаторам в транзакции вызывающего: блок всплесков. */

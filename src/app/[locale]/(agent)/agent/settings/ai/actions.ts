@@ -7,6 +7,7 @@ import { isHdaError, liftAiCutoff, saveAiModels, saveAiReplyLimits, saveAiSettin
 import { liftTriageFieldOff } from '@/modules/hda/api/triage';
 import { saveSpikeSettings } from '@/modules/hda/api/agent-jobs';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { aiTabOf } from './tabs';
 
 // Раздел "AI-помощник" настроек (план M5b, задача 1; FR-ADM-09, FR-AI-17). Права, свежий вход и значения проверяет
 // модуль hda, итог показывается кодом в адресе страницы.
@@ -18,7 +19,8 @@ async function run(done: string, fn: () => Promise<string | void>): Promise<void
     result = await fn();
   } catch (error) {
     if (!isHdaError(error)) throw error;
-    redirect(`${page}?error=${error.code}`);
+    // Ошибка возвращает на ту же вкладку, где сохраняли (HDA1, часть Е, находка У1), а не на "Основное".
+    redirect(`${page}?tab=${aiTabOf(undefined, done)}&error=${error.code}`);
   }
   redirect(`${page}?done=${result ?? done}`);
 }

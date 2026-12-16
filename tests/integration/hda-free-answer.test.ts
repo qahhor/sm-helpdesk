@@ -89,7 +89,7 @@ test('тень: клиент получает обычный ответ, сво�
 
   // Первая линия как прежде: ответ решением; задание тени с найденной статьёй.
   expect(await runFirstLine(SYSTEM, ticketId)).toEqual({ status: 'answered', articleId: s.articleId });
-  expect(freeJobs().map((j) => j.data)).toEqual([{ ticketId, locale: 'ru', articles: expect.stringMatching(new RegExp(`^${s.number}:ru:\\d*$`)) }]);
+  expect(freeJobs().map((j) => j.data)).toEqual([{ ticketId, locale: 'ru', articles: expect.stringMatching(new RegExp(`^${s.number}:ru:\\d*$`)), queuedOn: expect.any(String) }]);
 
   stub.calls.length = 0;
   expect(await runFreeAnswerJob(FREE, freeJobs()[0]!.data)).toBe('passed');
@@ -183,4 +183,25 @@ test('строки старше 90 дней удаляет фоновый про
   }
   expect(await cleanupFreeAnswers(FREE)).toBe(1);
   expect(await rows()).toEqual([]);
+});
+
+test('тень (HDA1, часть А): на повтор текста задания нет; старое задание и закрытое обращение пропускаются', async () => {
+  await STOCK();
+  await shadow();
+  const first = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, first.ticketId);
+  expect(freeJobs()).toHaveLength(1);
+  // Тот же текст в той же организации за сутки: первая линия повторяет прошлый выбор, тень не ставится.
+  const second = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, second.ticketId);
+  expect(freeJobs()).toHaveLength(1);
+
+  const data = freeJobs()[0]!.data as Record<string, unknown>;
+  stub.calls.length = 0;
+  // Задание пролежало в очереди дольше 10 минут: ответ считался бы по устаревшему обращению.
+  expect(await runFreeAnswerJob(FREE, { ...data, queuedOn: new Date(Date.now() - 11 * 60_000).toISOString() })).toBe('skipped');
+  // Обращение закрыли (или слили), пока задание ждало.
+  await pools.root.query(`update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now(), resolution_type = 'duplicate' where ticket_id = $1`, [first.ticketId]);
+  expect(await runFreeAnswerJob(FREE, data)).toBe('skipped');
+  expect(stub.calls).toEqual([]);
 });

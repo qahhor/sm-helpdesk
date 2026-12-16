@@ -1,11 +1,13 @@
 import 'server-only';
-import { and, desc, eq, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, or, type SQL, sql } from 'drizzle-orm';
 import { containsText } from '@/db/contains';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { addSolutionSourcesTx, createSolutionFromCandidateTx } from '@/modules/hdk/api/from-candidate';
 import { bumpStaffUseful, nearestPublished } from '@/modules/hdk/api/similar';
+import { articleNumbersForStaff } from '@/modules/hdk/api/article-numbers';
+import { readPublishedSolution } from '@/modules/hdk/api/articles';
 import { canBindSolutions } from '@/modules/hdk/api/levels';
 import type { TemplateLabels } from '@/modules/hdk/api/doc';
 import { ticketNumbersTx } from '@/modules/hdt/api/dev-tasks';
@@ -33,16 +35,41 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 export type CandidateRow = { candidateId: string; title: string; moduleId: string | null; status: CandidateStatus; sourceCount: number; orgCount: number; createdOn: Date };
 
-const listInput = z.strictObject({ moduleId: z.uuid().optional(), q: z.string().trim().max(200).optional(), status: z.enum(CANDIDATE_STATUSES).optional() });
+/** Курсор очереди: число источников, организаций, время создания и идентификатор последней строки страницы. */
+const CURSOR = /^(\d{1,9}),(\d{1,9}),(\d{4}-\d{2}-\d{2}T[\d:.]+Z),([0-9a-f-]{36})$/;
+const listInput = z.strictObject({
+  moduleId: z.uuid().optional(),
+  q: z.string().trim().max(200).optional(),
+  status: z.enum(CANDIDATE_STATUSES).optional(),
+  after: z.string().max(120).regex(CURSOR).optional(),
+  limit: z.number().int().min(1).max(200).optional(),
+});
 
-/** Очередь (8.12): по умолчанию новые; больше источников и организаций сверху (FR-CAND-04). */
-export async function listCandidates(ctx: StaffContext, input: unknown): Promise<CandidateRow[]> {
+export type CandidatePage = { rows: CandidateRow[]; next: string | null };
+
+/** Похоже ли значение из адреса на курсор очереди: страница не передаёт чужое значение и не падает на нём. */
+export const isCandidateCursor = (value: string | undefined): value is string => !!value && value.length <= 120 && CURSOR.test(value);
+
+/**
+ * Очередь (8.12): по умолчанию новые; больше источников и организаций сверху (FR-CAND-04). Страницами по курсору
+ * (HDA1, часть И, находка У7): раньше список обрезался на 200 без признака, что есть ещё.
+ */
+export async function listCandidates(ctx: StaffContext, input: unknown): Promise<CandidatePage> {
   await requireWriter(ctx);
   const data = parse(listInput, input ?? {});
+  const limit = data.limit ?? 100;
   const where: SQL[] = [eq(solutionCandidates.status, data.status ?? 'new')];
   if (data.moduleId) where.push(eq(solutionCandidates.moduleId, data.moduleId));
   if (data.q) where.push(or(containsText(solutionCandidates.title, data.q), containsText(solutionCandidates.problem, data.q))!);
-  return withActor(ctx.actor, (tx) =>
+  const cursor = data.after ? CURSOR.exec(data.after) : null;
+  if (cursor) {
+    const on = new Date(cursor[3]!);
+    if (Number.isNaN(on.getTime())) throw new HdaError('invalid_input');
+    // Все столбцы порядка по убыванию: сравнение строк целиком даёт следующую страницу. Время в курсоре с точностью до
+    // миллисекунд, в базе до микросекунд: сравнение с обрезанным временем, порядок с тем же обрезанием.
+    where.push(sql`(${solutionCandidates.sourceCount}, ${solutionCandidates.orgCount}, date_trunc('milliseconds', ${solutionCandidates.createdOn}), ${solutionCandidates.candidateId}) < (${Number(cursor[1])}, ${Number(cursor[2])}, ${on.toISOString()}::timestamptz, ${cursor[4]}::uuid)`);
+  }
+  const rows = await withActor(ctx.actor, (tx) =>
     tx
       .select({
         candidateId: solutionCandidates.candidateId,
@@ -55,9 +82,12 @@ export async function listCandidates(ctx: StaffContext, input: unknown): Promise
       })
       .from(solutionCandidates)
       .where(and(...where))
-      .orderBy(desc(solutionCandidates.sourceCount), desc(solutionCandidates.orgCount), desc(solutionCandidates.createdOn))
-      .limit(200),
+      .orderBy(desc(solutionCandidates.sourceCount), desc(solutionCandidates.orgCount), desc(sql`date_trunc('milliseconds', ${solutionCandidates.createdOn})`), desc(solutionCandidates.candidateId))
+      .limit(limit + 1),
   );
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return { rows: page, next: rows.length > limit && last ? `${last.sourceCount},${last.orgCount},${last.createdOn.toISOString()},${last.candidateId}` : null };
 }
 
 export type CandidateCard = CandidateRow & {
@@ -69,8 +99,11 @@ export type CandidateCard = CandidateRow & {
   articleId: string | null;
   /** Номера обращений-источников: только сотрудникам. */
   sourceTickets: number[];
-  /** Ближайшее опубликованное решение по вектору (идентификатор и сходство), если вектор есть. */
-  similar: { articleId: string; similarity: number } | null;
+  /**
+   * Ближайшее опубликованное решение по вектору, если вектор есть: идентификатор, сходство, номер и заголовок на языке
+   * кандидата для ссылки и подстановки номера в "Объединить" (HDA1, часть Г). Номера не видно сотруднику: null.
+   */
+  similar: { articleId: string; similarity: number; number: number | null; title: string | null } | null;
 };
 
 const idInput = z.strictObject({ id: z.uuid() });
@@ -88,7 +121,10 @@ export async function candidateCard(ctx: StaffContext, input: unknown): Promise<
   });
   if (!loaded) return null;
   const { row } = loaded;
-  const similar = row.embedding ? await nearestPublished(ctx.actor, { vector: row.embedding }) : null;
+  const nearest = row.embedding ? await nearestPublished(ctx.actor, { vector: row.embedding }) : null;
+  const number = nearest ? ((await articleNumbersForStaff(ctx, [nearest.articleId])).get(nearest.articleId) ?? null) : null;
+  const title = number ? ((await readPublishedSolution(ctx, { number, locale: row.locale }).catch(() => null))?.title ?? null) : null;
+  const similar = nearest ? { ...nearest, number, title } : null;
   return {
     candidateId: row.candidateId,
     title: row.title,

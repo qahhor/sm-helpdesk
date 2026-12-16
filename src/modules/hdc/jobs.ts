@@ -151,6 +151,10 @@ export const SINGLETON_FIELDS: Partial<Record<JobName, string>> = {
   'problems.broadcast': 'broadcastId',
   'ai.first_line': 'ticketId',
   'ai.triage': 'ticketId',
+  // Сводка на строку запроса и кандидат на обращение (HDA1, решение 0564): без ключа stately держал одну задачу на всю
+  // очередь и молча отбрасывал третью сводку; обход кандидатов ставил дубли.
+  'ai.ticket_summary': 'summaryId',
+  'ai.candidate': 'ticketId',
   'channel.transcribe': 'transcriptId',
 };
 

@@ -69,7 +69,7 @@ export type ClientContext = {
 
 export type ClientDenial = { denied: 'no_session' | 'staff' | 'no_organization' | 'choose_organization' };
 
-export type { MyOrganization };
+export type { MyOrganization, OrgAiProfile };
 
 /**
  * Актор клиента по сессии. Порядок выбора организации:

@@ -13,7 +13,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { approveModuleAction, rejectModuleAction } from '../actions';
 import { CodeTabs } from '../CodeTabs';
 import { CODE_STATUS_TONE } from '../status-tone';
-import { SubmitButton } from '@/ui/components/SubmitButton';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.modules');
@@ -25,6 +25,7 @@ export default async function CodeModulesPage({ searchParams }: { searchParams: 
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
+  const c = await getTranslations('common');
   const locale = await getLocale();
   const search = await searchParams;
   const notes = await listModuleNotes(staff);
@@ -74,20 +75,27 @@ export default async function CodeModulesPage({ searchParams }: { searchParams: 
                       <div className="flex flex-col items-start gap-2">
                         <StatusLabel tone={CODE_STATUS_TONE[note.status]}>{s(`statuses.${note.status}`)}</StatusLabel>
                         {isAdmin && note.directory !== 'same' && (
-                          <form action={approveModuleAction}>
-                            <input type="hidden" name="code" value={note.moduleCode} />
-                            <SubmitButton size="small">
-                              {s('modules.approve')}
-                            </SubmitButton>
-                          </form>
+                          // Применение меняет справочник модулей портала (HDA1, часть Е, находка У3): с подтверждением.
+                          <ConfirmDialog
+                            action={approveModuleAction}
+                            fields={{ code: note.moduleCode }}
+                            tone="primary"
+                            triggerVariant="primary"
+                            size="small"
+                            testId={`module-approve-${note.moduleCode}`}
+                            labels={{ open: s('modules.approve'), title: s('modules.approveTitle', { code: note.moduleCode }), text: s('modules.approveText'), confirm: s('modules.approve'), cancel: s('card.cancel'), close: c('close') }}
+                          />
                         )}
                         {isAdmin && note.status === 'draft' && (
-                          <form action={rejectModuleAction}>
-                            <input type="hidden" name="code" value={note.moduleCode} />
-                            <SubmitButton size="small" variant="secondary">
-                              {s('modules.reject')}
-                            </SubmitButton>
-                          </form>
+                          <ConfirmDialog
+                            action={rejectModuleAction}
+                            fields={{ code: note.moduleCode }}
+                            tone="danger"
+                            triggerVariant="secondary"
+                            size="small"
+                            testId={`module-reject-${note.moduleCode}`}
+                            labels={{ open: s('modules.reject'), title: s('modules.rejectTitle', { code: note.moduleCode }), text: s('modules.rejectText'), confirm: s('modules.reject'), cancel: s('card.cancel'), close: c('close') }}
+                          />
                         )}
                       </div>
                     </Td>

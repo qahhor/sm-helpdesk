@@ -9,6 +9,7 @@ import { ATTACHABLE_SCAN_STATUSES, DEVELOPMENT_ROLES, type PresenceMode, PRESENC
 import { attachments, mentions, messageOriginals, replyDrafts, ticketMessages, ticketPresence, tickets } from '../schema';
 import { findMentions } from '../util';
 import { assertCanWrite, changeAssigneeTx, changeStatusTx, flushTicketTx, lockAgentTicket, markPickedUpTx, stageTicket } from './agent-actions';
+import { staffRepliedPatch, staffRepliedTx } from './ai';
 import { type ChangeSummary, changesSinceTx, hasChanges } from './changes';
 import { notifyTicketTx } from './notify';
 import { withActorForTicket } from './notice-identity';
@@ -111,8 +112,12 @@ export async function postStaffMessageTx(
       if (!ticket.assigneeId && ticket.status === 'new' && ownLine) await changeAssigneeTx(tx, actor, ticket, actor.userId, people.myName);
       const target: TicketStatus | null = input.waitForClient ? 'waiting_customer' : ticket.status === 'new' ? 'in_progress' : null;
       if (target && target !== ticket.status) await changeStatusTx(tx, actor, ticket, target);
-      // Ответ, исполнитель, статус и сроки: одно обновление строки обращения (аудит 23.11.2026, находка P8).
+      // Сотрудник ведёт разговор сам: помощник больше не отвечает поверх него (HDA1, часть Б, решение 0564).
+      const aiStopped = ticket.aiState === 'active';
+      if (aiStopped) stageTicket(ticket, staffRepliedPatch(new Date()));
+      // Ответ, исполнитель, статус, сроки и состояние помощника: одно обновление строки обращения (аудит 23.11.2026, находка P8).
       await flushTicketTx(tx, ticket);
+      if (aiStopped) await staffRepliedTx(tx, { ticketId: ticket.ticketId, orgId: ticket.orgId, staffUserId: actor.userId });
       await markPickedUpTx(tx, actor, ticket);
       // Ответ в выбранный канал (веха C0, CH-11): строка очереди в этой же транзакции. Канал недоступен: ответ не
       // сохраняется, сотрудник видит причину и выбирает другой канал.

@@ -15,9 +15,9 @@
 
 | Что | Значение | Где задано |
 |---|---|---|
-| Модели (закрытый список) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | `AI_MODELS` в `src/modules/hda/pref.ts` |
+| Модели (закрытый список) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | `AI_MODELS` в `src/modules/hda/pref/calls.ts` |
 | Версия Messages API | `2023-06-01` | `ANTHROPIC_VERSION` в `src/modules/hda/client/anthropic.ts` |
-| Бета запасного пути сервера | `server-side-fallback-2026-07-01` | `SERVER_FALLBACK_BETA` в `src/modules/hda/pref.ts` |
+| Бета запасного пути сервера | `server-side-fallback-2026-07-01` | `SERVER_FALLBACK_BETA` в `src/modules/hda/pref/calls.ts` |
 
 Модели окружения `AI_MODEL_FAST` и `AI_MODEL_QUALITY` фоновый процесс сверяет с этим списком при запуске.
 

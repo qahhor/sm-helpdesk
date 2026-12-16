@@ -1,5 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
@@ -14,6 +16,7 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { AiMark } from '@/ui/components/AiMark';
 import { Textarea } from '@/ui/components/textarea';
 import { candidateToDraftAction, mergeCandidateAction, rejectCandidateAction } from '../actions';
 import { TicketRef } from '@/ui/components/TicketRef';
@@ -61,6 +64,7 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
   if (!card) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.candidates');
+  const c = await getTranslations('common');
   const d = await getDates();
   const search = await searchParams;
   const done = firstParam(search.done);
@@ -82,8 +86,8 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
           <Card>
             <CardContent className="flex flex-col gap-3 pt-6">
               <p className="flex flex-wrap items-center gap-2 text-sm">
-                <StatusLabel tone={card.status === 'new' ? 'blue' : card.status === 'rejected' ? 'orange' : 'green'}>{s(`statuses.${card.status}`)}</StatusLabel>
-                <span className="text-secondary-foreground">{s('aiDraft')}</span>
+                <StatusLabel tone={card.status === 'new' ? 'blue' : card.status === 'rejected' ? 'gray' : 'green'}>{s(`statuses.${card.status}`)}</StatusLabel>
+                <AiMark label={s('aiDraft')} />
               </p>
               <h2 className="text-lg font-semibold break-words" lang={card.locale}>
                 <Highlighted text={card.title} marks={marks} />
@@ -128,35 +132,39 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
                   {hidden}
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="candidate-article">{s('mergeNumber')}</Label>
-                    <Input id="candidate-article" name="articleNumber" type="number" min={1} required />
+                    <Input id="candidate-article" name="articleNumber" type="number" min={1} required defaultValue={card.similar?.number ?? undefined} />
                   </div>
                   <SubmitButton variant="secondary">
                     {s('merge')}
                   </SubmitButton>
                 </form>
-                <form action={rejectCandidateAction} className="flex flex-col gap-2">
-                  {hidden}
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="candidate-reason">{s('rejectReason')}</Label>
-                    <Select id="candidate-reason" name="reason" required defaultValue="">
-                      <option value="" disabled>
-                        {s('chooseReason')}
-                      </option>
-                      {CANDIDATE_REJECT_REASONS.map((reason) => (
-                        <option key={reason} value={reason}>
-                          {s(`reasons.${reason}`)}
+                {/* Отклонение необратимо (HDA1, часть Е, находка У3): окно подтверждения, причина и комментарий внутри него. */}
+                <ConfirmDialog
+                  action={rejectCandidateAction}
+                  fields={{ id: card.candidateId }}
+                  tone="danger"
+                  triggerVariant="ghost"
+                  testId="candidate-reject-open"
+                  labels={{ open: s('reject'), title: s('rejectTitle'), text: s('rejectText'), confirm: s('reject'), cancel: s('cancel'), close: c('close') }}
+                >
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="candidate-reason">{s('rejectReason')}</Label>
+                      <Select id="candidate-reason" name="reason" required defaultValue="">
+                        <option value="" disabled>
+                          {s('chooseReason')}
                         </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="candidate-comment">{s('rejectComment')}</Label>
-                    <Textarea id="candidate-comment" name="comment" maxLength={1000} rows={2} />
-                  </div>
-                  <SubmitButton variant="ghost" className="self-start">
-                    {s('reject')}
-                  </SubmitButton>
-                </form>
+                        {CANDIDATE_REJECT_REASONS.map((reason) => (
+                          <option key={reason} value={reason}>
+                            {s(`reasons.${reason}`)}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="candidate-comment">{s('rejectComment')}</Label>
+                      <Textarea id="candidate-comment" name="comment" maxLength={1000} rows={2} />
+                    </div>
+                </ConfirmDialog>
               </CardContent>
             </Card>
           )}
@@ -177,7 +185,23 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
                 ))}
               </ul>
               <h3 className={label}>{s('similar')}</h3>
-              <p>{card.similar ? s('similarValue', { percent: Math.round(card.similar.similarity * 100) }) : s('noSimilar')}</p>
+              {card.similar ? (
+                <p data-testid="candidate-similar">
+                  {card.similar.number ? (
+                    <>
+                      <Link href={`/agent/solutions/${card.similar.number}`} className="break-words text-link underline">
+                        {card.similar.title ? s('similarRef', { number: card.similar.number, title: card.similar.title }) : s('similarNumber', { number: card.similar.number })}
+                      </Link>
+                      {' '}
+                      {s('similarPercent', { percent: Math.round(card.similar.similarity * 100) })}
+                    </>
+                  ) : (
+                    s('similarValue', { percent: Math.round(card.similar.similarity * 100) })
+                  )}
+                </p>
+              ) : (
+                <p>{s('noSimilar')}</p>
+              )}
             </CardContent>
           </Card>
         </aside>

@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { runCli } from '@/cli/commands';
+import { setAiClientForTests } from '@/modules/hda/client';
+import { StubAiClient } from '@/modules/hda/client/stub';
 import { setDnsResolverForTests } from '@/modules/hdu/url-safety';
 import { pools } from './helpers/db';
 import { spyOutbound } from './helpers/outbound';
@@ -288,4 +290,32 @@ test('modules:import загружает и обновляет справочни
     ['orders.returns', 'active'],
     ['warehouse', 'passive'],
   ]);
+});
+
+// Волна 7, T4 (FR-I18N-10): предварительный перевод файла нового языка на заглушке модели. Вызовы идут общим путём
+// (HDA1, часть В, решение 0564): строка журнала hda_runs цели ui_translation без организации.
+test('i18n:pretranslate: черновик нового языка с теми же ключами, в модель только строки, строка журнала ui_translation', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hub-i18n-'));
+  const out = join(dir, 'kk.draft.json');
+  const stub = new StubAiClient();
+  setAiClientForTests(stub);
+  try {
+    const { io, lines, errors } = fakeIo();
+    expect(await runCli(['i18n:pretranslate', '--to', 'kk', '--name', 'казахский', '--out', out], io)).toBe(0);
+    expect(errors).toEqual([]);
+    const draft = JSON.parse(readFileSync(out, 'utf8')) as Record<string, unknown>;
+    const source = JSON.parse(readFileSync('messages/ru.json', 'utf8')) as Record<string, unknown>;
+    const keys = (tree: unknown, prefix = ''): string[] => (typeof tree === 'string' ? [prefix] : Object.entries(tree as Record<string, unknown>).flatMap(([key, value]) => keys(value, `${prefix}.${key}`)));
+    expect(keys(draft)).toEqual(keys(source));
+    expect(lines.join('\n')).toMatch(/Черновик языка kk: .*kk\.draft\.json\. Строк \d+, переведено \d+/);
+    // В модель ушли только строки интерфейса: ни пути, ни переменных окружения, ни ключей строк с точками.
+    const sent = stub.calls.map((call) => call.data).join('\n');
+    expect(stub.calls.length).toBeGreaterThan(1);
+    expect(sent).not.toMatch(/messages\/|DATABASE_URL|ENCRYPTION_KEY|agent\.ticket\.ai/);
+    const runs = (await pools.root.query<{ purpose: string; org_id: string | null; n: number }>(`select purpose, org_id, count(*)::int as n from hda_runs group by purpose, org_id`)).rows;
+    expect(runs).toEqual([{ purpose: 'ui_translation', org_id: null, n: stub.calls.length }]);
+  } finally {
+    setAiClientForTests();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

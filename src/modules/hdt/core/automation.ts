@@ -52,6 +52,7 @@ export async function lockRuleTicketTx(tx: Tx, ticketId: string, opts: { skipLoc
       snoozedUntil: tickets.snoozedUntil,
       snoozeReturnedOn: tickets.snoozeReturnedOn,
       mergedIntoId: tickets.mergedIntoId,
+      aiState: tickets.aiState,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))

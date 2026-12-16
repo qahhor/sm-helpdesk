@@ -8,8 +8,8 @@ import { readSetting } from '@/modules/hdc/api';
 import { aiEnvModels, getAiClient } from '../client';
 import { STUB_MODEL } from '../client/stub';
 import { type AiRequest, AiResponseError, AiUnavailableError } from '../client/types';
-import { activeCutoffTx, callsTodayTx, firstLineCallsTodayTx, insertRunTx, type PriorRun, priorRunTx, releaseReservationTx, reserveSpendTx } from '../core/runs';
-import { AI_DAILY_LIMIT_DEFAULT, AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_DEFAULT_USD, AI_KB_PUBLIC_BUDGET_SETTING, AI_BUDGET_WARN_SHARE, AI_USER_HOURLY_LIMIT, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_SETTINGS, type AiPurpose, modelForPurpose } from '../pref';
+import { activeCutoffTx, callsTodayTx, firstLineCallsTodayTx, freeAnswerCallsTodayTx, insertRunTx, type PriorRun, priorRunTx, releaseReservationTx, reserveSpendTx } from '../core/runs';
+import { AI_DAILY_LIMIT_DEFAULT, AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_DEFAULT_USD, AI_KB_PUBLIC_BUDGET_SETTING, AI_BUDGET_WARN_SHARE, AI_CLIENT_PURPOSES, AI_FREE_ANSWER_ORG_DAILY_LIMIT, AI_USER_HOURLY_LIMIT, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_SETTINGS, type AiPurpose, modelForPurpose } from '../pref';
 import { costUsd, echoesSystemPrompt, inputHash } from '../util';
 import { aiConfig } from './config';
 
@@ -113,6 +113,16 @@ async function exhausted(
       if (cutoff === 'org') return { limit: 'cutoff' as const };
       return reserve(tx, true);
     });
+  // Тень свободных ответов (решение 0450): отключения и доля организации, свой суточный предел на организацию, без
+  // общего предела 300 и пределов клиента (HDA1, решение 0564).
+  if (input.purpose === 'free_answer')
+    return withActor(system, async (tx) => {
+      const cutoff = await activeCutoffTx(tx, input.orgId);
+      if (cutoff === 'all') return { limit: 'budget' as const };
+      if (cutoff === 'org') return { limit: 'cutoff' as const };
+      if (input.orgId && (await freeAnswerCallsTodayTx(tx, input.orgId)) >= AI_FREE_ANSWER_ORG_DAILY_LIMIT) return { limit: 'org' as const };
+      return reserve(tx, true);
+    });
   const firstLine = AI_USER_LIMIT_PURPOSES.includes(input.purpose);
   // Суточный предел читается до транзакции (проверка качества, Q11): чтение настройки открывает свою транзакцию.
   const dailyLimit = firstLine ? 0 : await aiDailyLimit();
@@ -126,7 +136,8 @@ async function exhausted(
     // Перевод сообщения в часовой предел не входит: его запускает сотрудник (решение 0168).
     const hourly = AI_USER_HOURLY_PURPOSES.includes(input.purpose) && used.userHour >= AI_USER_HOURLY_LIMIT;
     if (input.userId && (hourly || used.user >= config.userDailyLimit)) return { limit: 'user' as const };
-    if (input.orgId && used.org >= config.orgDailyLimit) return { limit: 'org' as const };
+    // Предел организации только у целей клиента: переводы и сводка сотрудника его не тратят и в него не упираются.
+    if (input.orgId && AI_CLIENT_PURPOSES.includes(input.purpose) && used.org >= config.orgDailyLimit) return { limit: 'org' as const };
     return reserve(tx, true);
   });
 }

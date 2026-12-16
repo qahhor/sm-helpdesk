@@ -137,3 +137,36 @@ test('решение 0361: портал модель не вызывает; ит
   await pools.root.query(`begin; set local session_replication_role = replica; update hda_reply_translations set created_on = now() - interval '2 hours'; commit;`);
   expect(await cleanupReplyTranslations(SYSTEM)).toBe(1);
 });
+
+// HDA1, часть В (решение 0564): вырезанное в переводе стоит пронумерованной меткой [[n]], код возвращает исходные слова
+// после модели. Сотрудник получает перевод с именем и адресом, а не "Клиент" и "[email]". Метка потеряна, лишняя или
+// чужая: перевод не получился, сотрудник пишет сам.
+test('перевод: имена и адреса уходят в модель метками [[n]] и возвращаются в перевод', async () => {
+  const author = (await pools.root.query(`select email, name from auth."user" where id = $1`, [f.aUser.userId])).rows[0] as { email: string; name: string };
+  const text = `${author.name}, перезапустите кассу. Пишите на ${author.email}.`;
+  const result = await translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text });
+  const sent = stub.calls[0]!.data;
+  expect(sent).toContain('[[1]], перезапустите кассу. Пишите на [[2]].');
+  for (const forbidden of [author.name, author.email]) expect(sent, forbidden).not.toContain(forbidden);
+  expect(stub.calls[0]!.system).toContain('[[n]]');
+  // Заглушка возвращает текст с меткой языка: метки на месте, слова вернулись.
+  expect(result).toEqual({ status: 'ok', locale: 'uz', text: `[узбекский] ${text}` });
+});
+
+test.each([
+  ['метка потеряна', (data: string) => data.replace('[[2]]', '')],
+  ['метка повторена', (data: string) => `${data} [[1]]`],
+  ['чужая метка', (data: string) => `${data} [[7]]`],
+])('перевод: %s, перевод не получился', async (_, broken) => {
+  const author = (await pools.root.query(`select email, name from auth."user" where id = $1`, [f.aUser.userId])).rows[0] as { email: string; name: string };
+  stub.respond = (call) => ({ text: broken(/<agent_reply>\n([\s\S]*?)\n<\/agent_reply>/.exec(call.data)![1]!) });
+  const result = await translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: `${author.name}, пишите на ${author.email}.` });
+  expect(result).toEqual({ status: 'unavailable' });
+});
+
+test('перевод: текст сотрудника уже содержит [[n]], метки не ставятся, вырезанное остаётся метками', async () => {
+  const author = (await pools.root.query(`select email, name from auth."user" where id = $1`, [f.aUser.userId])).rows[0] as { email: string; name: string };
+  const result = await translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: `Шаблон [[1]] для ${author.email}` });
+  expect(stub.calls[0]!.data).toContain('Шаблон [[1]] для [email]');
+  expect(result).toEqual({ status: 'ok', locale: 'uz', text: '[узбекский] Шаблон [[1]] для [email]' });
+});

@@ -5,7 +5,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { runFreeAnswerJob } from '@/modules/hda/api/free-answer';
 import { getAiClient } from '@/modules/hda/client';
 import { runFirstLine } from '@/modules/hda/first-line/run';
-import { FREE_ANSWER_SYSTEM } from '@/modules/hda/free-answer/run';
+import { FREE_ANSWER_SYSTEM } from '@/modules/hda/free-answer/prompts';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import type { JobData } from '@/modules/hdc/jobs';
 import { pools } from '../integration/helpers/db';

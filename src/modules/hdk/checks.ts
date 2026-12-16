@@ -1,6 +1,7 @@
 import { toLegacyUzLatin } from '@/lib/uz-latin';
 import { phoneLike, scanText } from '@/modules/hdc/pref';
 import type { SolutionDoc } from './doc-schema';
+import { DIGIT_RUN_SOURCE, EMAIL_SOURCE, PHONE_IN_TEXT_SOURCE } from '@/lib/contact-patterns';
 
 // Проверка текста решения перед публикацией (FR-SOL-04; план M5, задача 4, решение 14) и панель готовности (UX-W-07).
 // Чистые функции без базы и сети: одни и те же правила подсвечивают находки в редакторе при каждом сохранении и
@@ -22,7 +23,7 @@ type Hit = { kind: Exclude<FindingKind, 'link' | 'ai_phrase'>; text: string; sta
 
 /** Адрес почты; пробел по краям "@" не спасает адрес. */
 // Части адреса ограничены длиной по RFC 5321 (решение 0480, R1): без предела 20 000 букв подряд разбирались секунды.
-const EMAIL = /[\p{L}\p{N}._%+-]{1,64} ?@ ?[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
+const EMAIL = new RegExp(EMAIL_SOURCE, 'gu');
 const URL_IN_TEXT = /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/gi;
 /** Узел с портом (db.client.local:5432) и адрес IPv4 с портом или без. */
 const HOST_WITH_PORT = /(?<![\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,}:\d{2,5}(?!\d)/gi;
@@ -40,8 +41,8 @@ const PACKAGE_CALL = /(?<![\w.])[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]*\.[A-Za-z][A-Z
 const TABLE_NAME =
   /(?<![\w.])(?:[zxy]_[A-Za-z0-9]+_[A-Za-z0-9_]+|(?:md|mr|mk|mkr|mkw|mkf|mkcs|href|htt|hes|hln|hpd|hpr|hrm|hper|kauth|biruni|ms|mt|mf|ker|kdyn|kset|bmb|mbi|anor|ui|uit|hdc|hdu|hdr|hdt|hdk|hdn|hdw|hda)_[A-Za-z0-9_]{2,})(?![\w.])/gi;
 /** Телефон: цифры группами через пробел, дефис, скобки, точку или косую черту (правило phoneLike), с плюсом или без. */
-const PHONE = /(?<![\p{L}\p{N}_+])\+?\(?\p{Nd}{1,4}\)?(?:[\s./-]?\(?\p{Nd}{2,4}\)?){2,5}(?![\p{L}\p{N}_])/gu;
-const DIGIT_RUN = /(?<!\p{Nd})\p{Nd}{7,}(?!\p{Nd})/gu;
+const PHONE = new RegExp(PHONE_IN_TEXT_SOURCE, 'gu');
+const DIGIT_RUN = new RegExp(DIGIT_RUN_SOURCE, 'gu');
 
 const TRAILING = /[.,;:!?)\]]+$/;
 

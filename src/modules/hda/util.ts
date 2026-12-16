@@ -4,6 +4,7 @@ import { phoneLike, scanText } from '@/modules/hdc/pref';
 import { toLegacyUzLatin, uzLatinPatternSource } from '@/lib/uz-latin';
 import { normalizeApostrophes } from './language';
 import { AI_INPUT_MAX_CHARS, AI_MODELS, AI_PRICE_PER_MTOK, type AiModel } from './pref';
+import { DIGIT_RUN_SOURCE, EMAIL_SOURCE, PHONE_SOURCE } from '@/lib/contact-patterns';
 
 // Модуль hda, слой util: подготовка текста для модели без обращения к базе (ТЗ 14.3, поправка 101; план M5, задача 5).
 //
@@ -23,15 +24,15 @@ export const REDACTED = { email: '[email]', phone: '[phone]', contact: '[contact
  * 20 000 букв подряд держали процесс секунды (решение 0480, R1). Более длинная часть до "@" вырезается вместе с
  * доменом, на экране остаётся только её начало.
  */
-const EMAIL = /[\p{L}\p{N}._%+-]{1,64} ?@ ?[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,126}\.\p{L}{2,63}/gu;
+const EMAIL = new RegExp(EMAIL_SOURCE, 'gu');
 /**
  * Телефон: цифры группами через пробел, дефис, скобки, точку или косую черту, с плюсом или без, от 7 цифр. С точкой
  * или косой чертой только от 9 цифр и с одним и тем же разделителем: так даты (25.11.2026, 25.11.2026 10:30) и версии
  * остаются текстом (повторная проверка M5, docs/decisions/0057).
  */
-const PHONE = /(?<![\p{L}\p{N}])\+?\(?\p{Nd}{1,4}\)?(?:[\s./-]?\(?\p{Nd}{2,4}\)?){2,5}(?![\p{L}\p{N}])/gu;
+const PHONE = new RegExp(PHONE_SOURCE, 'gu');
 /** Длинное число подряд: телефон без разделителей, ИНН (9), ПИНФЛ (14), номер карты. */
-const DIGIT_RUN = /(?<!\p{Nd})\p{Nd}{7,}(?!\p{Nd})/gu;
+const DIGIT_RUN = new RegExp(DIGIT_RUN_SOURCE, 'gu');
 
 /**
  * Контакты в обход правил почты и телефона (проверка на AI-инъекции, волна 7, S-M5). Почта словами: "(at)", "[at]",
@@ -49,13 +50,17 @@ const SPACED_DIGITS_MIN = 7;
 /** Сумма с разрядами через пробел (1 250 000): не телефон. Телефон тем же видом ловит общее правило PHONE. */
 const THOUSANDS = /^\p{Nd}{1,3}(?:[ \u00A0]\p{Nd}{3})+$/u;
 
+/** Метка на месте вырезанного: строка или функция найденного текста (метка-место перевода ответа, HDA1, часть В). */
+export type MaskLabel = string | ((match: string) => string);
+const labelFor = (label: MaskLabel, match: string) => (typeof label === 'string' ? label : label(match));
+
 /** Замена контактов, записанных в обход правил, метками вызывающего. Текст уже после scanText. */
-export function maskObfuscatedContacts(text: string, labels: { email: string; phone: string; contact: string }): string {
+export function maskObfuscatedContacts(text: string, labels: { email: MaskLabel; phone: MaskLabel; contact: MaskLabel }): string {
   return text
-    .replace(SPELLED_EMAIL, labels.email)
-    .replace(MESSENGER_LINK, labels.contact)
-    .replace(HANDLE, labels.contact)
-    .replace(SPACED_DIGITS, (match) => ((match.match(/\p{Nd}/gu)?.length ?? 0) >= SPACED_DIGITS_MIN && !THOUSANDS.test(match) && !isEnumeration(match) ? labels.phone : match));
+    .replace(SPELLED_EMAIL, (match) => labelFor(labels.email, match))
+    .replace(MESSENGER_LINK, (match) => labelFor(labels.contact, match))
+    .replace(HANDLE, (match) => labelFor(labels.contact, match))
+    .replace(SPACED_DIGITS, (match) => ((match.match(/\p{Nd}/gu)?.length ?? 0) >= SPACED_DIGITS_MIN && !THOUSANDS.test(match) && !isEnumeration(match) ? labelFor(labels.phone, match) : match));
 }
 
 /**
@@ -68,26 +73,48 @@ function isEnumeration(match: string): boolean {
   return numbers.every((n, i) => Number.isInteger(n) && (i === 0 || n === numbers[i - 1]! + 1));
 }
 
-/** Текст для модели: без невидимых знаков и соединителей, в форме NFKC, без адресов почты, телефонов и контактов. */
-export function sanitizeForAi(text: string): string {
-  return maskObfuscatedContacts(scanText(text).replace(EMAIL, REDACTED.email), REDACTED)
-    .replace(PHONE, (match) => (phoneLike(match, 7) ? REDACTED.phone : match))
-    .replace(DIGIT_RUN, REDACTED.phone);
+/**
+ * Текст для модели: без невидимых знаков и соединителей, в форме NFKC, без адресов почты, телефонов и контактов. mark:
+ * что поставить на место вырезанного (по умолчанию метка REDACTED).
+ */
+export function sanitizeForAi(text: string, mark: (match: string, label: string) => string = (_, label) => label): string {
+  const labels = { email: (m: string) => mark(m, REDACTED.email), phone: (m: string) => mark(m, REDACTED.phone), contact: (m: string) => mark(m, REDACTED.contact) };
+  return maskObfuscatedContacts(scanText(text).replace(EMAIL, labels.email), labels)
+    .replace(PHONE, (match) => (phoneLike(match, 7) ? labels.phone(match) : match))
+    .replace(DIGIT_RUN, labels.phone);
 }
 
 /** Замена известных слов (имена, название организации) меткой, без учёта регистра, только целым словом. stem: слово
  * с окончанием (основа "Ромашк" ловит "Ромашке", "ромашкой"; "Bahor" ловит "Bahorning"). Узбекское слово находится в
  * обеих записях латиницы и с любым апострофом: "Sho'rtan" ловит и "Şõrtan". */
-export function redactTerms(text: string, terms: readonly { term: string; label: string; stem?: boolean }[]): string {
-  let out = text;
-  // Длинные первыми: "Иван Петров" раньше "Иван".
-  for (const { term, label, stem } of [...terms].sort((a, b) => b.term.length - a.term.length)) {
+export function redactTerms(
+  text: string,
+  terms: readonly { term: string; label: string; stem?: boolean }[],
+  mark: (match: string, label: string) => string = (_, label) => label,
+): string {
+  // Все слова одним выражением с вариантами, длинные первыми ("Иван Петров" раньше "Иван"): тысячи имён сотрудников
+  // портала (HDA1, часть В) не дают тысячи проходов по тексту. Метку найденного определяет группа (метка и вид слова),
+  // чьё выражение совпало с ним целиком; группы проверяются в порядке первого появления слова в списке.
+  const entries: { source: string; length: number; group: string }[] = [];
+  const groups = new Map<string, { label: string; stem: boolean; sources: string[] }>();
+  for (const { term, label, stem } of terms) {
     const clean = term.trim();
     if (clean.length < 2) continue;
-    const escaped = uzLatinPatternSource(clean);
-    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${stem ? '\\p{L}{0,6}' : ''}(?![\\p{L}\\p{N}])`, 'giu'), label);
+    const key = `${stem ? 1 : 0}\u0000${label}`;
+    const group = groups.get(key) ?? { label, stem: Boolean(stem), sources: [] };
+    groups.set(key, group);
+    const source = `${uzLatinPatternSource(clean)}${stem ? '\\p{L}{0,6}' : ''}`;
+    group.sources.push(source);
+    entries.push({ source, length: clean.length, group: key });
   }
-  return out;
+  if (entries.length === 0) return text;
+  const alternatives = [...new Set(entries.sort((a, b) => b.length - a.length).map((e) => e.source))];
+  const all = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  const whole = [...groups.values()].map((g) => ({ label: g.label, test: new RegExp(`^(?:${g.sources.join('|')})$`, 'iu') }));
+  return text.replace(all, (match) => {
+    const label = whole.find((g) => g.test.test(match))?.label;
+    return label ? mark(match, label) : match;
+  });
 }
 
 /** Слова правовой формы: в названии организации они не значимы (ООО, MChJ, LLC и так далее). */
@@ -247,3 +274,9 @@ export function echoesSystemPrompt(value: unknown, system: string): boolean {
   };
   return check(value);
 }
+
+/** Название языка для строки "Язык ответа" и перевода во входе модели (HDA1, часть К, находка К4): одно место. */
+export const LOCALE_NAMES: Readonly<Record<string, string>> = { ru: 'русский', uz: 'узбекский (латиница)', en: 'английский' };
+
+/** Код ошибки для журнала событий: code у ошибок модулей, иначе "unexpected" (HDA1, К4). Текста ошибки в журнале нет. */
+export const errorCode = (error: unknown): string => (error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected');

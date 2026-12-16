@@ -1,7 +1,8 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ticketSummary } from '@/modules/hda/api/summary';
 import type { StaffContext } from '@/modules/hdu/api';
-import { StatusLabel } from '@/ui/components/StatusLabel';
+import { RefreshWhilePending } from '@/ui/components/RefreshWhilePending';
+import { AiMark } from '@/ui/components/AiMark';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { summarizeAction } from './ai-actions';
 import { SideBlock } from './SideBlock';
@@ -30,7 +31,7 @@ export async function SummaryBlock({ staff, ticketId, number }: { staff: StaffCo
       {current?.status === 'ready' && current.summary ? (
         <div className="flex flex-col gap-2" data-summary-ready="">
           <span className="flex flex-wrap items-center gap-2">
-            <StatusLabel tone="orange">{t('unverified')}</StatusLabel>
+            <AiMark label={t('unverified')} />
             <span className="text-xs text-secondary-foreground">{t('hint')}</span>
           </span>
           <dl className="flex flex-col gap-1">
@@ -53,8 +54,10 @@ export async function SummaryBlock({ staff, ticketId, number }: { staff: StaffCo
           </dl>
         </div>
       ) : current?.status === 'pending' ? (
-        <p className="text-secondary-foreground" data-summary-pending="">
+        <p className="text-secondary-foreground" data-summary-pending="" role="status">
           {t('pending')}
+          {/* Готовая сводка появляется сама (HDA1, часть Ж): страница обновляется, пока сводка готовится. */}
+          <RefreshWhilePending />
         </p>
       ) : (
         <div className="flex flex-col items-start gap-1">

@@ -1,7 +1,7 @@
 import { scanText } from '@/modules/hdc/pref';
-import type { DraftMessage, Redaction } from './assemble';
+import { type DraftMessage, type Redaction, redactionTerms } from './assemble';
 import { AI_INPUT_MAX_CHARS } from './pref';
-import { clip, escapeData, messageTag, orgRedactions, REDACTED, redactTerms, replaceAddresses, sanitizeForAi } from './util';
+import { clip, escapeData, messageTag, redactTerms, replaceAddresses, sanitizeForAi } from './util';
 
 // Модуль hda: вход модели для черновика статьи с Claude (веха K5, задача 11; KB-11, решение 17 плана K5; 14.3 ТЗ,
 // решение владельца 0245). В типах только разрешённое:
@@ -31,12 +31,11 @@ const plain = (text: string) => escapeData(replaceAddresses(sanitizeForAi(scanTe
 
 // Обращения входят в один запрос модели. В каждом из них могут упомянуть участника или компанию другого источника.
 function ticketTerms(tickets: readonly DraftTicket[]) {
-  const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  return [
-    ...split(tickets.flatMap((t) => t.redaction.clientNames)).map((term) => ({ term, label: REDACTED.client })),
-    ...split(tickets.flatMap((t) => t.redaction.staffNames)).map((term) => ({ term, label: REDACTED.staff })),
-    ...orgRedactions([...new Set(tickets.flatMap((t) => t.redaction.orgTerms))], REDACTED.org),
-  ];
+  return redactionTerms({
+    clientNames: tickets.flatMap((t) => t.redaction.clientNames),
+    staffNames: tickets.flatMap((t) => t.redaction.staffNames),
+    orgTerms: [...new Set(tickets.flatMap((t) => t.redaction.orgTerms))],
+  });
 }
 
 /** Одно обращение в теге <ticket>: тема, описание, сообщения по ролям; budget знаков на текст обращения. */

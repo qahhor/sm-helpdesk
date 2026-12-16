@@ -133,7 +133,12 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
                 <Th>{t('metrics.knowledge.sample')}</Th>
                 <Th>{t('metrics.knowledge.orgs')}</Th>
                 <Th>{t('metrics.knowledge.times')}</Th>
-                {knowledge.canCreate && <th scope="col" className={head} />}
+                {knowledge.canCreate && (
+                  <th scope="col" className={head}>
+                    {/* Пустой заголовок читается программой чтения экрана (HDA1, находка Д6). */}
+                    <span className="sr-only">{t('metrics.knowledge.actionsColumn')}</span>
+                  </th>
+                )}
               </tr>
             </THead>
             <RowsLimit showAll={t('metrics.showAllRows', { count: knowledge.unsolved.length })}>

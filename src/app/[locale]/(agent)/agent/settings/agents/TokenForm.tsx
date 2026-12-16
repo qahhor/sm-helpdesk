@@ -1,6 +1,7 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
+import { revealError } from '@/ui/components/FormError';
 import { Alert } from '@/ui/components/alert';
 
 import { FormField } from '@/ui/components/form-field';
@@ -9,6 +10,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { issueTokenAction, type TokenFormState, type TokenFormValues, updateTokenAction } from './actions';
 import { IssuedToken, type IssuedTokenLabels } from './IssuedToken';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Checkbox } from '@/ui/components/checkbox';
 
 // Форма токена AI-сотрудника (экран 8.12): имя (только при выпуске), инструменты группами "Чтение" и "Запись",
 // разрешённые адреса, срок и суточный предел. После выпуска форма сменяется значением токена, которое портал
@@ -46,7 +48,7 @@ function ToolGroup({ legend, hint, id, options, checked }: { legend: string; hin
       <div className="grid gap-x-6 gap-y-1 tablet:grid-cols-2">
         {options.map((option) => (
           <label key={option.value} className="flex min-h-control items-start gap-3 py-1 text-sm">
-            <input type="checkbox" name="tools" value={option.value} defaultChecked={checked.includes(option.value)} className="mt-0.5 size-5 shrink-0 accent-primary" />
+            <Checkbox name="tools" value={option.value} defaultChecked={checked.includes(option.value)} className="mt-0.5" />
             <span className="flex min-w-0 flex-col">
               <code className="wrap-anywhere font-mono text-sm">{option.value}</code>
               <span className="text-muted-foreground">{option.label}</span>
@@ -79,12 +81,18 @@ export function TokenForm({
   tokenHref: string;
 }) {
   const [state, action, pending] = useActionState(tokenId ? updateTokenAction : issueTokenAction, START);
+  // Ошибка получает фокус и прокручивается в экран (HDA1, часть Е, находка У11): на телефоне она была выше видимой части.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.error) revealError(errorRef.current);
+  }, [state]);
   if (state.issued) return <IssuedToken value={state.issued.value} href={`${tokenHref}/${state.issued.tokenId}`} labels={labels.issued} />;
   const values = state.values ?? defaults;
   return (
     <form action={action} className="flex flex-col gap-5">
       {tokenId && <input type="hidden" name="tokenId" value={tokenId} />}
       {state.error && (
+        <div ref={errorRef} tabIndex={-1} data-testid="token-form-error" className="rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Alert tone={state.confirm ? 'info' : 'danger'}>
           {state.error}
           {state.reauth && (
@@ -97,11 +105,12 @@ export function TokenForm({
           )}
           {state.confirm && (
             <label className="mt-2 flex min-h-control items-start gap-3 text-sm">
-              <input type="checkbox" name="confirmMixed" required className="mt-0.5 size-5 shrink-0 accent-primary" />
+              <Checkbox name="confirmMixed" required className="mt-0.5" />
               <span>{labels.confirmMixed}</span>
             </label>
           )}
         </Alert>
+        </div>
       )}
       {!tokenId && <FormField name="name" label={labels.name} hint={labels.nameHint} defaultValue={values.name} maxLength={80} autoComplete="off" required />}
       <ToolGroup legend={labels.readTools} hint={labels.toolsHint} id={`tools-read-${tokenId ?? 'new'}`} options={readTools} checked={values.tools} />

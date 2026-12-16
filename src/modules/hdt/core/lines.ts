@@ -2,7 +2,7 @@ import 'server-only';
 import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
-import { emitEventTx, readSettings, readSettingTx } from '@/modules/hdc/api';
+import { emitEventTx, readSettings, readTimingSettingTx } from '@/modules/hdc/api';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { HdtError } from '../error';
 import { DEVELOPMENT_ROLES, PICKUP_SETTING, type Priority, SALES_SLA_SETTING, type Queue, TRANSFERABLE_STATUSES, type TransferReason } from '../pref';
@@ -37,7 +37,7 @@ export async function lineSettings(): Promise<LineSettings> {
 }
 
 export async function lineSettingsTx(tx: Tx): Promise<LineSettings> {
-  return { pickup: await readSettingTx(tx, PICKUP_SETTING), sales: await readSettingTx(tx, SALES_SLA_SETTING) };
+  return { pickup: await readTimingSettingTx(tx, PICKUP_SETTING), sales: await readTimingSettingTx(tx, SALES_SLA_SETTING) };
 }
 
 export type PickupInputs = { config: Awaited<ReturnType<typeof readSlaConfig>>; settings: LineSettings };

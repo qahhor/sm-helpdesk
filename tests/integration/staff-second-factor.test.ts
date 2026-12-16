@@ -168,7 +168,8 @@ test('выключен: действующий сотрудник с парол�
   expect(await completeLoginLink({ token: tokenFrom(box.mailer.sent[0]), locale: 'ru', next: '/ru/agent' }, jar.request)).toEqual({ ok: true, next: '/ru/agent' });
   const ctx = (await resolveStaff(await readSession(jar.request), new Date())) as StaffContext;
   expect(ctx.actor).toEqual({ type: 'staff', userId: staff.userId, staffRole: 'agent_l1' });
-  expect(ctx.freshAuthAt).toBeInstanceOf(Date);
+  // Ссылка на почту не даёт свежего входа (план AU1, И1; решение 0566): действия со свежим входом просят пароль.
+  expect(ctx.freshAuthAt).toBeNull();
   expect(await signedIn(staff.userId)).toEqual([{ via: 'email_link' }]);
   // Сотрудник не попадает в журнал входа клиентов.
   expect((await pools.root.query(`select 1 from hdc_audit_log where action = 'user.signed_in' and object_id = $1`, [staff.userId])).rowCount).toBe(0);
@@ -194,6 +195,22 @@ test('ссылка, выданная при выключенной настро�
   await setStaffSecondFactorForTest(true);
   expect(await completeLoginLink({ token, locale: 'ru' }, noRequest)).toEqual({ ok: false, code: 'link_invalid' });
   expect(await sessionsOf(staff.userId)).toEqual([]);
+});
+
+test('администратор, вошедший по ссылке, меняет настройку со свежим входом только после пароля', async () => {
+  // Аудит 16.12.2026, S2: кто получил доступ к почте администратора, не получает по ссылке действия со свежим входом.
+  const admin = await acceptedStaff('admin');
+  await requestLoginLink({ email: admin.email, locale: 'ru', next: '/ru/agent' }, noRequest);
+  const jar = newJar({ 'x-forwarded-for': '203.0.113.33' });
+  await completeLoginLink({ token: tokenFrom(box.mailer.sent[0]), locale: 'ru', next: '/ru/agent' }, jar.request);
+  const byLink = (await resolveStaff(await readSession(jar.request), new Date())) as StaffContext;
+  await expect(setStaffSecondFactor(byLink, { required: true })).rejects.toMatchObject({ code: 'stale_session' });
+  expect(await getStaffSecondFactor()).toBe(false);
+  const passwordJar = newJar({ 'x-forwarded-for': '203.0.113.33' });
+  expect(await signInStaff({ email: admin.email, password: admin.password }, passwordJar.request)).toEqual({ step: 'done' });
+  const byPassword = (await resolveStaff(await readSession(passwordJar.request), new Date())) as StaffContext;
+  await setStaffSecondFactor(byPassword, { required: true });
+  expect(await getStaffSecondFactor()).toBe(true);
 });
 
 // --- Сроки ---

@@ -29,7 +29,8 @@ export default async function StaffLoginPage({ searchParams }: PageProps<'/[loca
   if (!reauth && (await currentStaff())) redirect(next);
 
   const t = await getTranslations('auth.staff.login');
-  const linkAllowed = !(await getStaffSecondFactor());
+  // Повторный вход для действия со свежим входом только паролем: ссылка на почту свежего входа не даёт (решение 0566).
+  const linkAllowed = !reauth && !(await getStaffSecondFactor());
   const linkMode = firstParam(params.mode) === 'link';
   const botCheck = { siteKey: getEnv().TURNSTILE_SITE_KEY, nonce: (await headers()).get('x-nonce') ?? '', locale: locale as Locale };
   return (

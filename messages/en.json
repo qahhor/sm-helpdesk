@@ -9611,7 +9611,7 @@
         "secretLabel": "Key for manual entry",
         "startOver": "Start over",
         "setupDone": "Password saved. Sign in with the new password.",
-        "reauth": "Sign in again to continue with this action.",
+        "reauth": "Sign in again with your password to continue with this action.",
         "errors": {
           "invalid_credentials": "Wrong email or password.",
           "rate_limited": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
@@ -10069,7 +10069,8 @@
       "telegram_backlog": "Smartup Hub: Telegram cannot deliver client messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook.",
       "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. Mark: Settings, Channels. What to do: the on-call runbook.",
       "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook.",
-      "kb_answer_failing": "Smartup Hub: help center AI answers are failing: {count} failed model calls in the last hour, half or more of all. Clients and visitors get \"no answer\". Check the model key, limit and availability, see the on-call runbook."
+      "kb_answer_failing": "Smartup Hub: help center AI answers are failing: {count} failed model calls in the last hour, half or more of all. Clients and visitors get \"no answer\". Check the model key, limit and availability, see the on-call runbook.",
+      "staff_second_factor_off": "Smartup Hub: the second factor for staff is off while the portal runs at its production address. Staff can sign in to the workspace with a password alone or an email link. An administrator turns it on under Settings, Staff, see the launch runbook."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",

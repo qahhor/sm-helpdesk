@@ -84,6 +84,7 @@ const KEPT = [
   'hdu_memberships',
 ] as const;
 
+// Свой предел: под нагрузкой полного прогона 23 с при пределе набора 30 с (план AU2, И3-4).
 test('migrations after 0147 keep pilot data of stage 1; new code reads, edits and publishes old articles', async () => {
   await dropMigratedObjects();
   await upTo('0148');
@@ -197,7 +198,7 @@ test('migrations after 0147 keep pilot data of stage 1; new code reads, edits an
   const again = await seed(seedFile(true));
   expect(again.code).toBe(0);
   expect(again.lines.join('\n')).toContain('Изменений нет');
-});
+}, 120_000);
 
 test('migrate on the upgraded database is a no-op', async () => {
   // База после полного набора миграций (её оставил прошлый тест или общая подготовка): повтор ничего не применяет.

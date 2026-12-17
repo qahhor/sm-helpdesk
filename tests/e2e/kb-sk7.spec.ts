@@ -101,7 +101,7 @@ test('SK7: expired article is in the owner\'s tasks and marked in the list, read
     // Шаг 2: владелец получил уведомление и задачу; в списке статья отмечена.
     const owner = await staffPage(browser, 'l1');
     await owner.goto('/ru/agent/notifications');
-    await expect(owner.getByRole('button', { name: `Статья ${number}: подтвердите, что она актуальна` }).first()).toBeVisible();
+    await expect(owner.getByRole('link', { name: `Статья ${number}: подтвердите, что она актуальна` }).first()).toBeVisible();
     await owner.goto('/ru/agent');
     await openStaffSection(owner, 'Знания', 'Мои задачи');
     await expect(owner).toHaveURL(/\/ru\/agent\/kb\/tasks$/);
@@ -159,7 +159,7 @@ test('SK7: unclosed task reaches the space manager after 14 days', async ({ brow
     await dbRows(`update hdk_articles set needs_review_since = now() - interval '15 days' where number = $1`, [number]);
     await sweepUntil(number, (row) => row.escalated);
     await manager.goto('/ru/agent/notifications');
-    await expect(manager.getByRole('button', { name: `Статья ${number} больше 14 дней ждёт проверки актуальности` }).first()).toBeVisible();
+    await expect(manager.getByRole('link', { name: `Статья ${number} больше 14 дней ждёт проверки актуальности` }).first()).toBeVisible();
     await manager.goto('/ru/agent/kb/tasks');
     await expect(task).toContainText(title);
     await expect(task).toContainText('Передана управляющим');

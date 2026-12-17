@@ -101,6 +101,14 @@ test('обращение на 360 px: поле ответа у нижнего к
   await page.getByRole('button', { name: 'Файлы и канал' }).click();
   await expect(extras).toBeVisible();
   await expect(page.getByRole('button', { name: 'Файлы и канал' })).toHaveAttribute('aria-expanded', 'true');
+  // Отступ прокрутки на высоту поля стоит только у элементов над полем (решение 0575, пункт 17): касание самого поля
+  // страницу не сдвигает.
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await field.tap();
+  await expect(field).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
   // После прокрутки к началу переписки поле ответа остаётся на экране.
   await page.mouse.wheel(0, -5000);
   await expect(field).toBeInViewport();

@@ -367,3 +367,16 @@ test('второй фактор сотрудников выключен в produ
   await pools.root.query(`insert into hdc_settings (code, value) values ('staff.second_factor', 'true') on conflict (code) do update set value = excluded.value`);
   expect(await codes(nineAm, true)).not.toContain('staff_second_factor_off');
 });
+
+test('архив журнала базы выключен в production: сигнал раз в сутки в 9 утра по Ташкенту (план AU2, И4-6)', async () => {
+  // Без archive_mode восстановления на момент времени нет, а ночная копия даёт потерю до суток (аудит 16.12.2026, S9).
+  // У базы тестов архив выключен: это и проверяется.
+  const nineAm = new Date('2026-12-17T04:05:00Z');
+  const tenAm = new Date('2026-12-17T05:05:00Z');
+  const codes = async (now: Date, production: boolean) => (await collectOpsAlerts(SYSTEM, now, { production })).map((a) => a.code);
+  expect((await pools.root.query<{ mode: string }>(`select current_setting('archive_mode') as mode`)).rows[0]!.mode).toBe('off');
+  expect(await codes(nineAm, true)).toContain('archive_off');
+  expect(await codes(tenAm, true)).not.toContain('archive_off');
+  expect(await codes(nineAm, false)).not.toContain('archive_off');
+  expect(opsAlertText({ code: 'archive_off', count: 0 })).toMatch(/архив журнала базы выключен/i);
+});

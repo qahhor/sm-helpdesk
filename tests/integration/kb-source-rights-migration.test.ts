@@ -27,6 +27,7 @@ const TABLES = ['hdk_error_signatures', 'hda_solution_candidates', 'hda_candidat
 // и удаление со строками обращений по сроку хранения (миграция 0506, решение 0511).
 const LATER_POLICIES = new Set(['hda_solution_candidates_system_delete_decided', 'hda_candidate_sources_system_delete', 'hda_candidate_sources_retention_delete', 'hda_candidate_sources_retention_select']);
 
+// Свой предел: под нагрузкой полного прогона 21 с при пределе набора 30 с (план AU2, И3-4).
 test('migration 0170 moves signature and candidate policies from the role to the space level and writes an audit row', async () => {
   await dropMigratedObjects();
   await upTo('0170');
@@ -56,4 +57,4 @@ test('migration 0170 moves signature and candidate policies from the role to the
   const [clients, internal] = [await spaceId('clients'), await spaceId('internal')];
   const answers = (await asActor(pools.app, product.actor, (c) => c.query(`select app.kb_can_bind($1::uuid) as clients, app.kb_can_bind($2::uuid) as internal`, [clients, internal]))).rows;
   expect(answers).toEqual([{ clients: true, internal: false }]);
-});
+}, 120_000);

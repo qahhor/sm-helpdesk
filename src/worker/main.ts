@@ -2,6 +2,7 @@ import '@/wiring';
 import { expireKbExports, processNextKbExport } from '@/modules/hdk/api/export-jobs';
 import { PgBoss } from 'pg-boss';
 import * as z from 'zod';
+import { startPoolWatch } from '@/db/pool-watch';
 import type { SystemActor } from '@/db/with-actor';
 import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
@@ -732,6 +733,8 @@ if (import.meta.main) {
     checkAiEnvModels(ai);
     configureLog({ level: env.LOG_LEVEL, json: (env.LOG_FORMAT ?? (process.env.NODE_ENV === 'production' ? 'json' : 'text')) === 'json' });
     const worker = await startWorker();
+    // Ожидание свободного соединения пула в журнал раз в минуту (план AU2, И4-3).
+    startPoolWatch();
     console.info(`Фоновый процесс запущен, модель: ${ai.mode === 'anthropic' ? 'Claude API' : ai.mode === 'stub' ? 'заглушка' : 'без AI'}`);
     let stopping = false;
     const shutdown = async () => {

@@ -153,7 +153,8 @@ test('портал: Enter в теме при показанном баннере
   // (тот путь вёл на прежнее обращение с отметкой done=already_reported).
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(subject);
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
-  expect(page.url()).not.toContain('already_reported');
+  // done уходит из адреса после показа (решение 0565, п. 36): проверяется текст итога, а не адрес.
+  await expect(page.getByText('Вы уже сообщили об этой проблеме', { exact: false })).toHaveCount(0);
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
   const [row] = await dbRows<{ title: string; type: string; visibility: string }>(`select title, type, visibility from hdt_tickets where number = $1`, [number]);
   expect(row).toEqual({ title: subject, type: 'question', visibility: 'private' });
@@ -200,7 +201,8 @@ test('портал: "Меня это тоже затронуло" при выб�
   // Создано новое обращение, а не открыто прежнее (тот путь оставляет в адресе done=already_reported).
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   await expect(page.getByTestId('ticket-known-problem')).toContainText(publicTitle);
-  expect(page.url()).not.toContain('already_reported');
+  // done уходит из адреса после показа (решение 0565, п. 36): проверяется текст итога, а не адрес.
+  await expect(page.getByText('Вы уже сообщили об этой проблеме', { exact: false })).toHaveCount(0);
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
   const [row] = await dbRows<{ title: string; type: string; visibility: string; linked: boolean }>(
     `select title, type, visibility, known_problem_id is not null as linked from hdt_tickets where number = $1`,
@@ -227,6 +229,8 @@ test('страница проблем: "Меня это тоже затрону�
   expect(Number(row!.problem)).toBe(problemNumber);
   await page.goto('/ru/problems');
   await page.locator(`#problem-${problemNumber}`).getByRole('button', { name: 'Меня это тоже затронуло' }).click();
-  await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${first}\\?done=already_reported`));
+  // Итог показывается на странице, а done уходит из адреса после показа (решение 0565, п. 36).
+  await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${first}(\\?|$)`));
+  await expect(page.getByText('Вы уже сообщили об этой проблеме', { exact: false })).toBeVisible();
   await context.close();
 });

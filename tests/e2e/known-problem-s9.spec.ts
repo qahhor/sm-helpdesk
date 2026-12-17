@@ -61,6 +61,8 @@ test('S9: пять обращений, проблема из первого, а�
   await ru.getByRole('button', { name: 'Сохранить текст' }).click();
   await expect(main(page).getByText('Текст сохранён')).toBeVisible();
   await main(page).getByRole('button', { name: 'Показать клиентам' }).click();
+  // Показ клиентам спрашивает подтверждение (решение 0563).
+  await page.getByRole('dialog').getByRole('button', { name: 'Показать клиентам' }).click();
   await expect(main(page).getByText('Проблема показывается клиентам')).toBeVisible();
 
   // Остальные четыре привязываются из обращения.

@@ -3,7 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { applyStatusNow, NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
+import { applyStatusNow, expectAboveComposer, NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
 import { chooseImpact } from './helpers/tickets';
 
 // Отметка "ответ уже был в знаниях" на странице обращения сотрудника (волна W9, задача 4; решение 0184): признак (г)
@@ -153,7 +153,7 @@ test.describe('напоминание при решении', () => {
     // Телефон: правая колонка уходит далеко вниз, напоминание всё равно в окне.
     await page.setViewportSize({ width: 360, height: 740 });
     await resolve(page, number);
-    await expect(reminder(page)).toBeInViewport();
+    await expectAboveComposer(page, reminder(page));
     await reminder(page).getByRole('button', { name: 'Не было в знаниях' }).click();
     await expect(reminder(page)).toHaveCount(0);
     await expect(main(page).locator('[data-focus-notice]')).toBeFocused();

@@ -12,18 +12,21 @@
 //   pnpm full --changed [ветка]     только затронутое (pnpm affected): для работы в потоке, не для слияния
 //   pnpm full --e2e <файлы>         в режиме --changed: добавить браузерные тесты по именам файлов
 //
-// Перед слиянием обязателен полный прогон без --changed, --only и --skip.
+// Перед слиянием обязателен полный прогон без --changed, --only, --skip и --from. GitHub Actions не используется
+// (решение 0575, п. 19): такой прогон чистой рабочей копии ставит отметку на дерево коммита (scripts/full-run/green.mjs),
+// хук pre-push (pnpm hooks) не отправляет main без неё.
 import { execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
-import { cpus } from 'node:os';
+import { cpus, homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { changedFiles, selectAffected } from './full-run/affected.mjs';
+import { cleanState, markGreen } from './full-run/green.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
 /**
- * @typedef {{ id: string; title: string; commands: string[][]; before?: () => Promise<string | null>; group?: string; skip?: string }} Step
+ * @typedef {{ id: string; title: string; commands: string[][]; env?: Record<string, string>; before?: () => Promise<string | null>; group?: string; skip?: string }} Step
  */
 
 // Порты портала и заглушек браузерных тестов (playwright.config.ts). Playwright вне CI подключается к уже занятому
@@ -91,20 +94,54 @@ async function quietMachine() {
   return busy > limit ? `процессор занят на ${Math.round(busy * 100)} % соседними процессами: замер мог пострадать` : null;
 }
 
+/** Поиск секретов идёт программой gitleaks машины: без неё шаг не начинается и называет, как её поставить. */
+async function gitleaksInstalled() {
+  try {
+    execFileSync('gitleaks', ['version'], { stdio: 'ignore' });
+    return null;
+  } catch {
+    throw new Error('программы gitleaks нет: поставьте её (Windows: winget install Gitleaks.Gitleaks, Linux: пакет gitleaks) и повторите с --from secrets');
+  }
+}
+
+/** Папка браузеров Playwright по умолчанию для системы, если PLAYWRIGHT_BROWSERS_PATH не задан. */
+function browsersDir() {
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH) return process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (process.platform === 'win32') return resolve(process.env.LOCALAPPDATA ?? homedir(), 'ms-playwright');
+  if (process.platform === 'darwin') return resolve(homedir(), 'Library', 'Caches', 'ms-playwright');
+  return resolve(homedir(), '.cache', 'ms-playwright');
+}
+
+/** Проекты webkit и iphone идут на WebKit: без браузера шаг не начинается. */
+async function webkitInstalled() {
+  await e2ePortsFree();
+  const dir = browsersDir();
+  if (existsSync(dir) && readdirSync(dir).some((name) => name.startsWith('webkit-'))) return null;
+  throw new Error('браузера WebKit нет: pnpm exec playwright install webkit (решение 0060), затем повторите с --from webkit');
+}
+
 /** @type {Step[]} */
 const FULL_STEPS = [
   { id: 'install', title: 'Пакеты по lock-файлу', commands: [['pnpm', 'install', '--frozen-lockfile']] },
-  // Три статические проверки независимы и идут одновременно: это pnpm check, разложенный на части.
+  // Статические проверки независимы и идут одновременно: это pnpm check, разложенный на части, и проверка зависимостей
+  // и секретов (прежнее задание security в CI; решение 0575, п. 19).
   { id: 'typecheck', title: 'Типы', commands: [['pnpm', 'typecheck']], group: 'static' },
   { id: 'eslint', title: 'Линтер', commands: [['pnpm', 'lint']], group: 'static' },
   { id: 'rules', title: 'Правила ТЗ, переводы', commands: [['node', 'scripts/checks/run-all.mjs']], group: 'static' },
+  { id: 'audit', title: 'Уязвимые пакеты', commands: [['pnpm', 'audit', '--audit-level', 'high']], group: 'static' },
+  // Вся история коммитов; ложные срабатывания по одному в .gitleaksignore.
+  { id: 'secrets', title: 'Секреты в истории git', commands: [['gitleaks', 'git', '--redact', '--no-banner', '.']], group: 'static', before: gitleaksInstalled },
   { id: 'unit', title: 'Модульные тесты', commands: [['pnpm', 'test']] },
   { id: 'integration', title: 'Тесты с базой', commands: [['pnpm', 'test:integration']] },
-  // Одна сборка на браузерные тесты, бюджет и Lighthouse.
+  // Одна сборка на браузерные тесты, бюджет и Lighthouse. Забытый test.only роняет шаг, а не сужает набор.
   { id: 'build', title: 'Сборка', commands: [['pnpm', 'build']] },
-  { id: 'e2e', title: 'Браузерные тесты', commands: [['pnpm', 'test:e2e']], before: e2ePortsFree },
-  // Как в CI: база разработки готовится тем же сценарием, затем бюджет страницы входа.
+  { id: 'e2e', title: 'Браузерные тесты', commands: [['pnpm', 'test:e2e', '--forbid-only']], before: e2ePortsFree },
+  // Виджет в стороннем iframe и Safari на iPhone (проекты webkit и iphone): в CI они шли сами, здесь включаются PW_WEBKIT.
+  { id: 'webkit', title: 'Браузерные тесты на WebKit', commands: [['pnpm', 'test:e2e', '--forbid-only', '--project=webkit', '--project=iphone']], env: { PW_WEBKIT: '1' }, before: webkitInstalled },
+  // База разработки готовится тем же сценарием, затем бюджет страницы входа.
   { id: 'budget', title: 'Бюджет скриптов', commands: [['node', 'scripts/dev-up.mjs', '--prepare'], ['pnpm', 'budget']] },
+  // Образ портала собирается и запускается так же, как на серверах (прежнее задание image в CI).
+  { id: 'image', title: 'Образ портала', commands: [['node', 'scripts/checks/image-smoke.mjs']] },
   { id: 'eval-ai', title: 'Проверочный набор AI', commands: [['pnpm', 'eval:ai']] },
   { id: 'eval-kb', title: 'Проверочный набор ответов справки', commands: [['pnpm', 'eval:kb']] },
   { id: 'lighthouse', title: 'Lighthouse после входа', commands: [['pnpm', 'lighthouse']], before: quietMachine },
@@ -181,7 +218,10 @@ async function runStep(step, logFile) {
   for (const [command, ...args] of step.commands) {
     log.write(`$ ${[command, ...args].join(' ')}\n`);
     code = await new Promise((done) => {
-      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: stepEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+      // На Windows pnpm это pnpm.cmd: без оболочки spawn его не находит (ENOENT, план AU2). Аргументы шагов задаёт
+      // этот сценарий, а не ввод пользователя.
+      const viaShell = process.platform === 'win32' && command === 'pnpm';
+      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: { ...stepEnv, ...step.env }, stdio: ['ignore', 'pipe', 'pipe'], shell: viaShell });
       child.stdout.pipe(log, { end: false });
       child.stderr.pipe(log, { end: false });
       child.once('error', (error) => {
@@ -227,6 +267,17 @@ async function main() {
     // вне репозитория git итог идёт без номера коммита
   }
   console.log(`Прогон ${partial ? 'частичный' : 'полный'}${head ? `, коммит ${head}` : ''}. Журналы: ${dir}`);
+  // Ворота слияния (решение 0575, п. 19): отметку получает только полный прогон чистой рабочей копии.
+  /** @type {{ clean: boolean; tree: string } | null} */
+  let gate = null;
+  if (!partial) {
+    try {
+      gate = cleanState(root);
+    } catch {
+      // вне репозитория git отметки нет
+    }
+    if (gate && !gate.clean) console.log('Рабочая копия не чистая: отметку зелёного прогона этот прогон не поставит.');
+  }
 
   /** @type {{ id: string; title: string; status: 'ok' | 'failed' | 'skipped' | 'not-run'; ms: number; code: number | null; log: string | null; note: string | null }[]} */
   const results = [];
@@ -274,7 +325,15 @@ async function main() {
     lines.push('', `Первый упавший шаг: ${firstFailed.id}, код выхода ${firstFailed.code}. Журнал: ${firstFailed.log}`);
     lines.push(`После исправления: pnpm full --from ${firstFailed.id}`, '', 'Конец журнала:', tail(/** @type {string} */ (firstFailed.log)));
   }
-  if (partial) lines.push('', 'Прогон частичный. Перед слиянием обязателен полный: pnpm full');
+  if (partial) lines.push('', 'Прогон частичный, отметки зелёного прогона нет. Перед слиянием обязателен полный: pnpm full');
+  else if (!failed && gate?.clean) {
+    // Шаги не должны были ничего поменять: проверено то дерево, на которое ставится отметка.
+    const after = cleanState(root);
+    if (after.clean && after.tree === gate.tree) {
+      markGreen(root, gate.tree, { head, totalMs, steps: results.map((r) => r.id) });
+      lines.push('', `Отметка зелёного прогона поставлена на дерево ${gate.tree.slice(0, 12)}: коммит с этим деревом можно отправить в main.`);
+    } else lines.push('', 'За время прогона рабочая копия изменилась: отметка зелёного прогона не поставлена.');
+  } else if (!failed) lines.push('', 'Рабочая копия была не чистой: отметка зелёного прогона не поставлена.');
   const text = lines.join('\n');
   writeFileSync(resolve(dir, 'summary.md'), `${text}\n`);
   writeFileSync(resolve(dir, 'summary.json'), `${JSON.stringify({ head, partial, totalMs, failed, results }, null, 2)}\n`);

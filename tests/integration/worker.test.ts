@@ -103,6 +103,32 @@ test('kb.index: задача, поставленная, пока задача т
   }
 });
 
+test.each(['tickets.minute', 'outbox.dispatch', 'automation.process', 'webhooks.dispatch'] as const)(
+  '%s: одна выполняемая и одна ждущая задача, второй фоновый процесс не берёт ту же минуту (план AU2, И4-4; аудит, P9)',
+  async (name) => {
+    const boss = new PgBoss(bossOptions(appUrl, 'sender'));
+    boss.on('error', () => {});
+    await boss.start();
+    try {
+      expect(await boss.getQueue(name)).toMatchObject({ policy: 'stately' });
+      const queue = createPgBossQueue(boss);
+      await queue.send(name, {});
+      const [active] = await boss.fetch(name);
+      expect(active).toBeDefined();
+      // Пока запуск идёт, следующие встают одной ждущей задачей, и второй процесс её не берёт.
+      await queue.send(name, {});
+      await queue.send(name, {});
+      expect(await boss.fetch(name, { batchSize: 10 })).toEqual([]);
+      await boss.complete(name, active!.id);
+      const next = await boss.fetch(name, { batchSize: 10 });
+      expect(next).toHaveLength(1);
+      await boss.complete(name, next.map((job) => job.id));
+    } finally {
+      await boss.stop({ graceful: false });
+    }
+  },
+);
+
 test('kb.links: проверка по кнопке одна ждущая на версию, разные версии не мешают друг другу (разбор hdk, MR2, пункт В)', async () => {
   const boss = new PgBoss(bossOptions(appUrl, 'sender'));
   boss.on('error', () => {});
@@ -326,7 +352,8 @@ test('неприкреплённая загрузка старше суток у
   expect(storage.has(`quarantine/${recent}`)).toBe(true);
 });
 
-test('собранный worker.mjs запускается без каталога node_modules и останавливается по SIGTERM', async () => {
+// На Windows SIGTERM завершает процесс без кода выхода: проверка остановки идёт только на CI (план AU2, И3-3).
+test.skipIf(process.platform === 'win32')('собранный worker.mjs запускается без каталога node_modules и останавливается по SIGTERM', async () => {
   execFileSync(process.execPath, ['scripts/build-cli.mjs'], { stdio: 'pipe' });
   const dir = mkdtempSync(join(tmpdir(), 'hub-worker-'));
   cpSync('dist/worker.mjs', join(dir, 'worker.mjs'));

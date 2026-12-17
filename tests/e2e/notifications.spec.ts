@@ -59,13 +59,13 @@ test('открытое по прямой ссылке обращение сни�
   const client = await freshClient(page);
   const [ticket] = await dbRows<{ ticket_id: string; number: string }>(
     `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source)
-     values (, , 'question', 'minor', 'p3', 'org', 'Колокольчик: прямая ссылка', 'Проверка отметки', 'ru', 'portal') returning ticket_id, number`,
+     values ($1, $2, 'question', 'minor', 'p3', 'org', 'Колокольчик: прямая ссылка', 'Проверка отметки', 'ru', 'portal') returning ticket_id, number`,
     [client.orgId, client.userId],
   );
   if (!ticket) throw new Error('обращение не создано');
   const payload = JSON.stringify({ number: Number(ticket.number) });
   await dbRows(
-    `insert into hdn_notifications (org_id, user_id, ticket_id, kind, payload) values (, , , 'ticket_reply', ), (, , , 'ticket_reply', )`,
+    `insert into hdn_notifications (org_id, user_id, ticket_id, kind, payload) values ($1, $2, $3, 'ticket_reply', $4), ($1, $2, $3, 'ticket_reply', $4)`,
     [client.orgId, client.userId, ticket.ticket_id, payload],
   );
   await page.goto('/ru/notifications');

@@ -86,3 +86,16 @@ test('редактор выбирает активный модуль и его 
   await setContextLinks(editor, { number: a.number, expectedLinks: [screen], links: [] });
   expect((await getContextLinks(editor, { number: a.number, locale: 'ru' })).links).toEqual([]);
 });
+
+test('HDK2 К26: смена связей статьи с экранами пишется в журнал, повтор без изменений не пишет', async () => {
+  const { number } = await article(staff, { title: 'Связи в журнале', space: 'clients', audience: 'clients' });
+  const editor = staffCtx(staff.admin);
+  await setContextLinks(editor, { number, expectedLinks: [], links: [screen] });
+  await setContextLinks(editor, { number, expectedLinks: [], links: [screen] });
+  await setContextLinks(editor, { number, expectedLinks: [screen], links: [orders] });
+  const rows = await pools.root.query(`select actor_id, diff from hdc_audit_log where action = 'kb.context_links_changed' order by created_on`);
+  expect(rows.rows).toEqual([
+    { actor_id: staff.admin.userId, diff: { number, from: [], to: ['orders/new'] } },
+    { actor_id: staff.admin.userId, diff: { number, from: ['orders/new'], to: ['orders'] } },
+  ]);
+});

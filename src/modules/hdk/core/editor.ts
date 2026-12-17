@@ -124,6 +124,20 @@ export async function versionsTx(tx: Tx, articleId: string, locale: Locale): Pro
     .orderBy(desc(kbArticleVersions.number));
 }
 
+/**
+ * Черновик статьи на языке без документа: идентификатор и ревизия (план HDK2, М17). Сигнал совместной правки идёт
+ * раз в 20 секунд и читает документ (до 1 МБ) только тогда, когда ревизия разошлась с известной редактору.
+ */
+export async function draftRevisionTx(tx: Tx, articleId: string, locale: Locale): Promise<{ versionId: string; revision: string } | null> {
+  const [row] = await tx
+    .select({ versionId: kbArticleVersions.versionId, revision: sql<string>`${kbArticleVersions.modifiedOn}::text` })
+    .from(kbArticleVersions)
+    .where(and(eq(kbArticleVersions.articleId, articleId), eq(kbArticleVersions.locale, locale), eq(kbArticleVersions.state, 'draft')))
+    .orderBy(desc(kbArticleVersions.number))
+    .limit(1);
+  return row ?? null;
+}
+
 /** lock: строка версии блокируется до конца транзакции (публикация читает то, что опубликует). */
 export async function versionByIdTx(tx: Tx, articleId: string, locale: Locale, versionId: string, opts: { lock?: boolean } = {}): Promise<VersionRow | null> {
   const query = tx

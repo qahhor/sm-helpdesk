@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
+import { setLogSinkForTests } from '@/lib/log';
 import { createStubScanner } from '@/modules/hdc/antivirus/stub';
 import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setScannerForTests, setStorageForTests } from '@/modules/hdc/testing';
 import { saveSolutionDraft } from '@/modules/hdk/api/editor';
@@ -190,4 +191,41 @@ test('a numbered list of an imported Markdown becomes steps of the instruction d
   const types = (row.doc.blocks as { type: string }[]).map((block) => block.type);
   expect(types.filter((type) => type === 'step')).toHaveLength(2);
   expect(types).not.toContain('orderedList');
+});
+
+test('HDK2 К18: потеря аренды останавливает прогон, следующая картинка не грузится, причина в журнале', async () => {
+  const manager = await member('agent_l2', 5, ['help']);
+  const ctx = staffCtx(manager);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.allowed_domains', '["docs.example"]')
+    on conflict (code) do update set value = excluded.value`);
+  const pages = ['https://docs.example/ru/kb/lease-one', 'https://docs.example/ru/kb/lease-two'];
+  const images = ['https://docs.example/img/one.png', 'https://docs.example/img/two.png'];
+  const calls: string[] = [];
+  setOutboundFetchForTests(async (input) => {
+    const href = String(input);
+    calls.push(href);
+    const page = pages.indexOf(href);
+    if (page >= 0) return new Response(`<main><h1>Page ${page}</h1><p>Text</p><img src="${images[page]}"></main>`, { headers: { 'content-type': 'text/html' } });
+    return new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), { headers: { 'content-type': 'image/png' } });
+  });
+  setJobQueueForTests(new MemoryJobQueue());
+  const runId = await startKbImport(ctx, { source: 'site', spaceCode: 'help', locale: 'ru', urls: pages });
+  // Пока первая картинка пишется в хранилище, прогон забрал другой процесс: аренда сменилась.
+  const storage = new MemoryStorage();
+  const put = storage.put.bind(storage);
+  storage.put = async (...args) => {
+    await pools.root.query(`update hdk_import_runs set lease_id = gen_random_uuid(), lease_until = now() + interval '3 minutes' where run_id = $1`, [runId]);
+    return put(...args);
+  };
+  setStorageForTests(storage);
+  const events: string[] = [];
+  setLogSinkForTests((_level, event) => events.push(event));
+  try {
+    await processKbImport(ctx, runId);
+  } finally {
+    setLogSinkForTests(null);
+  }
+  expect(calls).toEqual([...pages, images[0]]);
+  expect(events).toContain('kb.import_lease_lost');
+  expect((await pools.root.query('select count(*)::int as n from hdk_import_items where run_id = $1', [runId])).rows[0].n).toBe(0);
 });

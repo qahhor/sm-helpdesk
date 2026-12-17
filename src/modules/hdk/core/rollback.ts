@@ -6,6 +6,7 @@ import { writeAudit } from '@/modules/hdc/api';
 import { safeParseSolutionDoc } from '../doc-schema';
 import { kbArticleVersions } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
+import { untrustedTextHash } from './untrusted';
 import { publishTx, type PublishOutcome } from './publish';
 import { followUpReviewerOkTx } from './publish-modes';
 
@@ -65,8 +66,19 @@ export async function rollbackTx(tx: Tx, article: ArticleRow, input: RollbackInp
   // (insert_guard K2): пометка отдельной правкой черновика.
   await tx.update(kbArticleVersions).set({ isUrgent: true }).where(eq(kbArticleVersions.versionId, created.versionId));
   const urgent = (await versionByIdTx(tx, article.articleId, input.locale, created.versionId))!;
-  // Откат это решение публикующего о тексте, который уже был опубликован: находки подтверждены его действием.
-  const outcome = await publishTx(tx, article, { locale: input.locale, versionId: created.versionId, revision: urgent.revision, confirmFindings: true, allowedDomains: input.allowedDomains, followUpReviewerId: input.followUpReviewerId });
+  // Откат это решение публикующего о тексте, который уже был опубликован: находки подтверждены его действием. Отметки
+  // недоверенного текста версии-источника переходят, если текст тот же (решение из обращения с телефоном или почтой
+  // иначе не откатить; план HDK2, Б15).
+  const carried = source.untrustedConfirmed && source.untrustedConfirmed.textHash === untrustedTextHash({ title: source.title, doc: parsed.data }) ? source.untrustedConfirmed.fingerprints : null;
+  const outcome = await publishTx(tx, article, {
+    locale: input.locale,
+    versionId: created.versionId,
+    revision: urgent.revision,
+    confirmFindings: true,
+    allowedDomains: input.allowedDomains,
+    followUpReviewerId: input.followUpReviewerId,
+    ...(carried ? { untrustedConfirmed: carried } : {}),
+  });
   if (outcome.status !== 'published') throw new RollbackAborted(outcome);
   await writeAudit(tx, {
     action: 'solution.rolled_back',

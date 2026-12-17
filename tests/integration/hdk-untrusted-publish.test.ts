@@ -7,6 +7,7 @@ import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { saveSolutionDraft, saveSolutionMeta, solutionEditorState } from '@/modules/hdk/api/editor';
 import { confirmUntrustedFindings } from '@/modules/hdk/api/from-candidate';
 import { publishSolution } from '@/modules/hdk/api/publish';
+import { rollbackVersion } from '@/modules/hdk/api/versions';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { createTicket } from '@/modules/hdt/api';
@@ -78,4 +79,23 @@ test('каждая находка отмечается; без отметок п
   expect((await publishSolution(l2, ref())).status).toBe('not_ready');
   expect((await publishSolution(l2, { ...ref(), untrustedConfirmed: state!.review.untrusted!.findings.map((x) => x.fingerprint) })).status).toBe('published');
   expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'solution.untrusted_confirmed'`)).rows[0].n).toBe(2);
+});
+
+test('Б15 (план HDK2): откат к версии с подтверждёнными находками публикуется без новых отметок', async () => {
+  const number = await draftFromCandidate();
+  let state = await solutionEditorState(l2, { number });
+  const fingerprints = state!.review.untrusted!.findings.map((x) => x.fingerprint);
+  const v1 = state!.current.versionId;
+  expect((await publishSolution(l2, { number, locale: 'ru', versionId: v1, revision: state!.current.revision, confirmFindings: true, untrustedConfirmed: fingerprints })).status).toBe('published');
+  // Вторая версия с другим заголовком, тоже с отметками.
+  state = await solutionEditorState(l2, { number });
+  const saved = await saveSolutionDraft(l2, { number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, title: 'Сброс кеша обмена с кассой', doc: state!.current.doc });
+  expect(saved.status).toBe('saved');
+  state = await solutionEditorState(l2, { number });
+  const v2 = state!.current;
+  const again = state!.review.untrusted!.findings.map((x) => x.fingerprint);
+  expect((await publishSolution(l2, { number, locale: 'ru', versionId: v2.versionId, revision: v2.revision, confirmFindings: true, untrustedConfirmed: again })).status).toBe('published');
+  // Откат к первой: тот же текст, его находки уже подтверждены публикующим.
+  const followUp = await staffWithRole('agent_l2');
+  expect(await rollbackVersion(l2, { number, locale: 'ru', versionId: v1, followUpReviewerId: followUp.userId })).toMatchObject({ status: 'rolled_back' });
 });

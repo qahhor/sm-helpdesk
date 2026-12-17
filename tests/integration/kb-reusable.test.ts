@@ -7,6 +7,7 @@ import { publishSolution } from '@/modules/hdk/api/publish';
 import { archiveBlock, blockDetail, createBlock, listBlocks, publishBlock, saveBlockDraft, saveBlockMeta } from '@/modules/hdk/api/reusable';
 import { seedAgentToken } from './helpers/agent';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -239,4 +240,15 @@ test('a rejected article version keeps no usages and does not hold the block aud
   await rows(f.l1.actor, `update hdk_article_versions set state = 'rejected' where version_id = $1`, [state!.current.versionId]);
   expect(await usages()).toEqual([]);
   await saveBlockMeta(staffCtx(f.l1), { blockId, audience: 'internal' });
+});
+
+test('HDK2 М19: список блоков читает языки всех блоков одним запросом и без документов', async () => {
+  const ids = [await block('первый'), await block('второй'), await block('третий', { publish: false })];
+  const { result, queries } = await captureQueries(() => listBlocks(staffCtx(f.l1)));
+  expect(result.filter((row) => ids.includes(row.blockId)).map((row) => row.languages.ru)).toEqual(
+    expect.arrayContaining([{ draft: false, published: true }, { draft: false, published: true }, { draft: true, published: false }]),
+  );
+  const versionReads = queries.filter((q) => /hdk_reusable_block_versions/.test(q.text));
+  expect(versionReads).toHaveLength(1);
+  expect(versionReads[0]!.text).not.toMatch(/"doc"/);
 });

@@ -88,6 +88,9 @@ export const QUEUES = {
   // Публикация и архив по дате (веха K2, задача 4): раз в минуту, без повторов, следующая минута догонит.
   'kb.publish_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   'kb.archive_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Зависшие задачи модели (план HDK2, К17): раз в 10 минут, без повторов, следующий запуск догонит.
+  'kb.ai_pending': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'kb.metrics_daily': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Актуальность (веха K2, задача 5): ежедневно, без повторов, следующий день догонит.
   'kb.freshness': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Оценки статей (веха K3, задача В1): раз в минуту, без повторов, следующая минута догонит.

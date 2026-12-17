@@ -8,7 +8,7 @@ import { originalPublishedTx, type Review, reviewTx } from '../core/publish';
 import { changedSinceTx, languagesTx, type LanguageRow } from '../core/translations';
 import { MAX_BLOCKS, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import type { MergeFields } from '../coedit-merge';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { type LockHolder, lockHolderOf, type LockReleasedBy, releasedByOf } from './locks';
 import { readAllowedDomains } from './publish';
 import { assertBlocksUsableTx } from '../core/reusable';
@@ -44,15 +44,6 @@ export type { ListRow as SolutionListRow } from '../core/editor';
 export type { Review as SolutionReview } from '../core/publish';
 export type { LanguageRow as SolutionLanguage } from '../core/translations';
 export type { InvariantIssue } from '../translation';
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
 export { canWriteSolutions } from './levels';
 
@@ -116,7 +107,7 @@ const metaInput = z
 
 /** Список решений с фильтрами; mine: "Мои задачи" сотрудника (UX-W-10). */
 export async function listSolutions(ctx: StaffContext, input: unknown): Promise<ListRow[]> {
-  const data = parse(listInput, input);
+  const data = parseOrThrow(listInput, input);
   return withActor(ctx.actor, async (tx) => {
     // Пространство не видно сотруднику (уровень 0): пустой список, а не все решения.
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
@@ -191,7 +182,7 @@ export type SolutionEditorState = {
 
 /** Состояние редактора по номеру решения. Языки переводов появятся в задаче 6: пока язык оригинала. */
 export async function solutionEditorState(ctx: StaffContext, input: unknown): Promise<SolutionEditorState | null> {
-  const data = parse(z.strictObject({ number, locale: locale.optional() }), input);
+  const data = parseOrThrow(z.strictObject({ number, locale: locale.optional() }), input);
   const allowedDomains = await readAllowedDomains();
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
@@ -271,7 +262,7 @@ export type SaveResult =
  */
 export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Promise<SaveResult> {
   requireWriter(ctx);
-  const data = parse(saveInput, input);
+  const data = parseOrThrow(saveInput, input);
   const allowedDomains = await readAllowedDomains();
   const fields = {
     ...(data.summary !== undefined ? { summary: data.summary } : {}),
@@ -321,9 +312,9 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
     return holder ? { status: 'locked', holder } : { status: 'conflict' };
   } catch (error) {
     // Два первых сохранения после публикации одновременно: второе упирается в единственный черновик на язык.
-    if (pgCode(error) === '23505') return { status: 'conflict' };
+    if (pgCodeOf(error) === '23505') return { status: 'conflict' };
     // Блокировку взял другой сотрудник между проверкой и записью: триггер версий отклонил запись (KB-45).
-    if (pgCode(error) === '55P03') return { status: 'conflict' };
+    if (pgCodeOf(error) === '55P03') return { status: 'conflict' };
     throw error;
   }
 }
@@ -331,7 +322,7 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
 /** Возврат к прежней версии: её текст становится черновиком (UX-W-04). */
 export async function restoreSolutionVersion(ctx: StaffContext, input: unknown): Promise<void> {
   requireWriter(ctx);
-  const data = parse(restoreInput, input);
+  const data = parseOrThrow(restoreInput, input);
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
@@ -352,7 +343,7 @@ export type SolutionPlacement = { spaceCode: string; sectionId: string | null; a
  */
 export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promise<SolutionPlacement> {
   requireWriter(ctx);
-  const data = parse(metaInput, input);
+  const data = parseOrThrow(metaInput, input);
   let changed: { articleId: string } | null = null;
   let placement: SolutionPlacement;
   try {
@@ -380,11 +371,11 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
       };
     }));
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     // Модуль не из справочника, раздел из другого пространства.
-    if (pgCode(error) === '23503') throw new HdkError('invalid_input');
+    if (pgCodeOf(error) === '23503') throw new HdkError('invalid_input');
     // Статья шире пространства, регламент не internal (ограничения hdk_articles_c11, c12): сначала сузить аудиторию.
-    if (pgCode(error) === '23514') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '23514') throw new HdkError('conflict');
     throw error;
   }
   // Модуль даёт прибавку в подсказке (решение 17): строки индекса берут его из статьи. Аудиторию индекс получает
@@ -393,12 +384,11 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
   return placement;
 }
 
-
 export type SolutionLanguages = { number: number; originalLocale: Locale; archived: boolean; originalPublished: boolean; canWrite: boolean; languages: LanguageRow[] };
 
 /** Языки решения для переключателя и экрана "перевода пока нет" (UX-W-06). */
 export async function solutionLanguages(ctx: StaffContext, input: unknown): Promise<SolutionLanguages | null> {
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) return null;
@@ -421,7 +411,7 @@ const linksInput = z.strictObject({ numbers: z.array(number).max(MAX_BLOCKS), lo
  */
 export async function staffArticleLinks(ctx: StaffContext, input: unknown): Promise<Map<number, { title: string; href: string }>> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
-  const data = parse(linksInput, input);
+  const data = parseOrThrow(linksInput, input);
   const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, data.numbers, [data.locale, ...LOCALES.filter((l) => l !== data.locale)]));
   return new Map([...targets].map(([n, target]) => [n, { title: target.title, href: `/${data.locale}/agent/solutions/${n}` }]));
 }

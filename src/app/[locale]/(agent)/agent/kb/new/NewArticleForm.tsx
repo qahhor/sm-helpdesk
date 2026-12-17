@@ -30,6 +30,9 @@ export type NewArticleLabels = {
   internal: string;
   internalHint: string;
   internalForced: string;
+  /** План HDK2, У24: модуль Smartup (одна форма вместо "Нового решения"). */
+  module: string;
+  noModule: string;
   submit: string;
 };
 export type NewArticleAiLabels = {
@@ -48,6 +51,7 @@ export type NewArticleAiLabels = {
 };
 
 export function NewArticleForm({
+  modules = [],
   spaces,
   templates,
   types,
@@ -63,7 +67,9 @@ export function NewArticleForm({
   types: { value: string; label: string }[];
   locales: { value: string; label: string }[];
   /** Выбор автора; после отказа "Создать с Claude" и раздел, источник и номера (решение 0244, U-I10). */
-  initial: { spaceCode: string; type: string; locale: string; sectionId?: string | null; aiSource?: 'article' | 'release_note' | 'tickets' | 'release' | null; aiArticle?: string; aiTickets?: string; aiRelease?: string };
+  /** Модули Smartup для выбора (план HDK2, У24). */
+  modules?: { value: string; label: string }[];
+  initial: { spaceCode: string; type: string; locale: string; sectionId?: string | null; title?: string; moduleId?: string; templateId?: string; internal?: boolean; signatureId?: string; aiSource?: 'article' | 'release_note' | 'tickets' | 'release' | null; aiArticle?: string; aiTickets?: string; aiRelease?: string };
   titleMax: number;
   labels: NewArticleLabels;
   /** Создание с Claude включено настройкой kb.ai_authoring_enabled; null: раздела нет. */
@@ -73,7 +79,7 @@ export function NewArticleForm({
   const [spaceCode, setSpaceCode] = useState(initial.spaceCode);
   const [type, setType] = useState(initial.type);
   const [locale, setLocale] = useState(initial.locale);
-  const [internal, setInternal] = useState(false);
+  const [internal, setInternal] = useState(initial.internal ?? false);
   const [aiSource, setAiSource] = useState<keyof NewArticleAiLabels['sources']>(initial.aiSource ?? 'none');
   const space = spaces.find((row) => row.code === spaceCode);
   const choices = templates.filter((row) => row.type === type && row.locale === locale);
@@ -81,9 +87,11 @@ export function NewArticleForm({
 
   return (
     <form action={createKbArticleAction} className="flex flex-col gap-4" data-testid="kb-new">
+      {/* "Создать решение" из списка частых ошибок без решения (FR-MET-05): сигнатура привяжется после создания. */}
+      {initial.signatureId && <input type="hidden" name="signatureId" value={initial.signatureId} />}
       <div className="flex flex-col gap-1">
         <Label htmlFor="kb-new-title">{labels.title}</Label>
-        <Input id="kb-new-title" name="title" maxLength={titleMax} autoComplete="off" />
+        <Input id="kb-new-title" name="title" maxLength={titleMax} autoComplete="off" defaultValue={initial.title ?? ''} />
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="kb-new-space">{labels.space}</Label>
@@ -132,9 +140,28 @@ export function NewArticleForm({
           ))}
         </Select>
       </div>
+      {modules.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="kb-new-module">{labels.module}</Label>
+          <Select id="kb-new-module" name="moduleId" defaultValue={initial.moduleId ?? ''}>
+            <option value="">{labels.noModule}</option>
+            {modules.map((row) => (
+              <option key={row.value} value={row.value}>
+                {row.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <Label htmlFor="kb-new-template">{labels.template}</Label>
-        <Select id="kb-new-template" name="templateId" key={`${type}:${locale}`} defaultValue={choices.find((row) => row.isDefault)?.templateId ?? ''} aria-describedby="kb-new-template-hint">
+        <Select
+          id="kb-new-template"
+          name="templateId"
+          key={`${type}:${locale}`}
+          defaultValue={choices.find((row) => row.templateId === initial.templateId)?.templateId ?? choices.find((row) => row.isDefault)?.templateId ?? ''}
+          aria-describedby="kb-new-template-hint"
+        >
           {choices.length === 0 && <option value="">{labels.noTemplate}</option>}
           {choices.map((row) => (
             <option key={row.templateId} value={row.templateId}>

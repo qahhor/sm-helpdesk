@@ -91,12 +91,12 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
         <div className="flex flex-col gap-6">
           <p className="max-w-prose text-secondary-foreground">{manager ? g('intro') : g('introReader')}</p>
           {error && ERRORS.has(error) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
               <Alert tone="danger">{g(`errors.${error}`)}</Alert>
             </FocusNotice>
           )}
           {done && DONE.has(done) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
               <Alert tone="success">{g(`done.${done}`)}</Alert>
             </FocusNotice>
           )}

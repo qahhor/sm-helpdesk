@@ -3,12 +3,13 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { writeAudit } from '@/modules/hdc/api';
 import type { BulkAction, BulkRefusal, KbAudience, SpaceAudience } from '../pref';
-import { kbArticles, kbArticleVersions } from '../schema';
+import { kbArticleVersions } from '../schema';
 import { type ArticleRow, articleByNumberTx, updateMetaTx } from './editor';
 import { levelTx } from './spaces';
-import { markNeedsReviewTx } from './freshness';
+import { markNeedsReviewTx, setOwnerTx } from './freshness';
 import { addArticleTagsTx, articleTagIdsTx, syncPublishedTagsTx } from './tags';
 import { KB_LEVELS } from '../pref';
+import { pgCodeOf } from '../error';
 
 // Модуль hdk, слой core: массовые действия со статьями (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531; решение 20 плана
 // K2, решение 0215). Одна транзакция на всё действие, каждая статья в своей точке сохранения: отказ базы по одной
@@ -18,11 +19,9 @@ import { KB_LEVELS } from '../pref';
 export type BulkResult = { done: number[]; refused: { number: number; reason: BulkRefusal }[] };
 type Outcome = 'done' | 'unchanged' | BulkRefusal;
 
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
 /** Отказ базы по статье: политика или триггер прав (нет прав), ограничение или ключ (не помещается). */
 function refusalOf(error: unknown): BulkRefusal {
-  const code = pgCode(error);
+  const code = pgCodeOf(error);
   if (code === '42501') return 'forbidden';
   if (code === '23514' || code === '23503' || code === '23505') return 'conflict';
   throw error;
@@ -76,7 +75,7 @@ export async function bulkMoveTx(
   const result = await eachTx(tx, input.numbers, async (sp, article) => {
     if (article.status !== 'active') return 'forbidden';
     if (article.spaceId === input.target.spaceId && article.sectionId === input.sectionId) return 'unchanged';
-    const need = (await hasPublishedTx(sp, article.articleId)) ? 4 : 2;
+    const need = (await hasPublishedTx(sp, article.articleId)) ? KB_LEVELS.publisher : KB_LEVELS.author;
     if ((await levelTx(sp, article.spaceId)) < need || targetLevel < need) return 'forbidden';
     if (RANK[article.audience] > RANK[input.target.maxAudience]) return 'conflict';
     await updateMetaTx(sp, article, { moduleId: article.moduleId, audience: article.audience, spaceId: input.target.spaceId, sectionId: input.sectionId });
@@ -95,12 +94,9 @@ export async function bulkSetOwnerTx(tx: Tx, input: { numbers: readonly number[]
     if (article.status !== 'active') return 'forbidden';
     const level = await levelTx(sp, article.spaceId);
     if (level < KB_LEVELS.publisher && !(level >= KB_LEVELS.author && article.ownerId === input.userId)) return 'forbidden';
-    const owner = await sp.execute<{ level: number }>(sql`select app.kb_user_level(${article.spaceId}::uuid, ${input.ownerId}::uuid) as level`);
-    if (Number(owner.rows[0]?.level ?? 0) < KB_LEVELS.author) return 'owner_level';
-    if (article.ownerId === input.ownerId) return 'unchanged';
-    await sp.update(kbArticles).set({ ownerId: input.ownerId }).where(eq(kbArticles.articleId, article.articleId));
-    await writeAudit(sp, { action: 'kb.owner_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.ownerId, to: input.ownerId } });
-    return 'done';
+    // Та же смена владельца, что у одиночного действия: проверка уровня нового владельца и журнал (план HDK2, К22).
+    const outcome = await setOwnerTx(sp, article, input.ownerId);
+    return outcome === 'changed' ? 'done' : outcome === 'same' ? 'unchanged' : 'owner_level';
   });
   await summaryTx(tx, 'owner', input.numbers.length, result, { ownerId: input.ownerId });
   return result;

@@ -51,7 +51,7 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
         <div className="flex flex-col gap-6">
           <p className="text-secondary-foreground">{k('intro')}</p>
           {error && ERRORS.has(error) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['error']}>
               <Alert tone="danger">
                 {k(`errors.${error}`)}{' '}
                 {error === 'stale_session' && (

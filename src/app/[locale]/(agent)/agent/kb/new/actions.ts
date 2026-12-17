@@ -11,7 +11,8 @@ import { articleTemplate } from '@/modules/hdk/api/doc';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { refusalQuery } from './refusal';
+import { bindSolutionSignature } from '@/modules/hdk/api/signatures';
+import { createRefusalQuery, refusalQuery } from './refusal';
 
 // "Новая статья" из списка /agent/kb (веха K1, задача 9; SK1, шаг 1): пространство, раздел, вид, язык и шаблон.
 // Права (уровень автора в пространстве), данные и раздел проверяют модуль hdk и база; после создания открывается
@@ -41,7 +42,12 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
   const spaceCode = SPACE_CODE_PATTERN.test(field('spaceCode')) ? field('spaceCode') : '';
   const sectionId = UUID.test(field('sectionId')) ? field('sectionId') : '';
   const templateId = UUID.test(field('templateId')) ? field('templateId') : 'default';
-  if (!spaceCode) redirect(`/${page}/agent/kb/new?error=invalid_input`);
+  const moduleId = UUID.test(field('moduleId')) ? field('moduleId') : '';
+  const signatureId = UUID.test(field('signatureId')) ? field('signatureId') : '';
+  // План HDK2, У16: отказ возвращает форму с вводом автора, привязка к частой ошибке не теряется.
+  const refused = (reason: string) =>
+    `/${page}/agent/kb/new?${createRefusalQuery({ spaceCode, type, locale, sectionId, title: field('title'), moduleId, templateId: templateId === 'default' ? '' : templateId, internal: form.get('internal') === 'on', signatureId, reason })}`;
+  if (!spaceCode) redirect(refused('invalid_input'));
   const aiSource = field('aiSource');
   if (AI_SOURCES.has(aiSource)) {
     const labels = await getTranslations({ locale, namespace: 'agent.solutions.template' });
@@ -79,14 +85,25 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
       audience: internal ? 'internal' : 'clients',
       type,
       spaceCode,
+      ...(moduleId ? { moduleId } : {}),
       ...(sectionId ? { sectionId } : {}),
       templateId,
       ...(templateId === 'default' ? { doc: articleTemplate(type, { what: labels('what'), why: labels('why'), do: labels('do') }, newBlockId) } : {}),
     });
     target = `/${page}/agent/solutions/${number}`;
+    // "Создать решение" из списка частых ошибок без решения (FR-MET-05): новое решение сразу привязано к сигнатуре.
+    if (signatureId) {
+      try {
+        const bound = await bindSolutionSignature(staff, { number, signatureId });
+        target += bound.status === 'bound' ? '?signature=bound' : `?signature=taken&taken=${bound.number}`;
+      } catch (error) {
+        if (!isHdkError(error)) throw error;
+        target += '?signature=invalid';
+      }
+    }
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    target = `/${page}/agent/kb/new?error=${error.code}`;
+    target = refused(error.code);
   }
   redirect(target);
 }

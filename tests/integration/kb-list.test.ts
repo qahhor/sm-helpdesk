@@ -1,11 +1,13 @@
 import { beforeEach, expect, test } from 'vitest';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
-import { listKbArticles, visibleSections } from '@/modules/hdk/api/kb-list';
+import { listKbArticles, listKbArticlesPage, visibleSections } from '@/modules/hdk/api/kb-list';
+import { KB_LIST_LIMIT } from '@/modules/hdk/api/constants';
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { saveSection } from '@/modules/hdk/api/spaces';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx, staffWithRole } from './helpers/auth';
+import { rootWithoutTriggers } from './helpers/agent';
 import { pools } from './helpers/db';
 import { countTx } from './helpers/tx';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -107,4 +109,21 @@ test('visibleSections runs one query for all spaces', async () => {
   expect(byCode.internal!.sections.map((section) => section.sectionId)).toEqual([s.rules]);
   expect(byCode.help!.sections).toEqual([]);
   expect(byCode.clients).toMatchObject({ level: 5, maxAudience: 'clients', names: { ru: 'Для клиентов' } });
+});
+
+test('HDK2 У15: список статей листается по курсору, вторая страница продолжает первую без повторов', async () => {
+  const author = staffCtx(f.l1);
+  // 201 статья с одним временем изменения: порядок держит номер.
+  await rootWithoutTriggers(
+    `insert into hdk_articles (original_locale, audience, space_id) select 'ru', 'clients', s.space_id from generate_series(1, 201), hdk_spaces s where s.code = 'clients'`,
+  );
+  const first = await listKbArticlesPage(author, {});
+  expect(first.rows).toHaveLength(KB_LIST_LIMIT);
+  expect(first.next).toEqual(expect.any(String));
+  const second = await listKbArticlesPage(author, { after: first.next });
+  const numbers = [...first.rows, ...second.rows].map((row) => row.number);
+  expect(new Set(numbers).size).toBe(numbers.length);
+  expect(numbers.length).toBe((await listKbArticles(author)).length + second.rows.length);
+  expect(second.next).toBeNull();
+  await expect(listKbArticlesPage(author, { after: 'чужой курсор' })).rejects.toMatchObject({ code: 'invalid_input' });
 });

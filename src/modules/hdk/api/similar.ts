@@ -3,7 +3,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { kbArticles, kbArticleSources, kbPublished } from '../schema';
 
 // Модуль hdk, слой api: похожие опубликованные решения для кандидатов (план M5c, задача 9, решение 28; FR-CAND-03).
@@ -20,7 +20,7 @@ function assertInternal(actor: SystemActor | StaffActor): void {
 /** Ближайшее опубликованное решение по косинусному сходству (1 - расстояние pgvector). Индекс пуст: null. */
 export async function nearestPublished(actor: SystemActor | StaffActor, input: { vector: readonly number[] }): Promise<{ articleId: string; similarity: number } | null> {
   assertInternal(actor);
-  const vector = JSON.stringify(vectorInput.parse(input.vector));
+  const vector = JSON.stringify(parseOrThrow(vectorInput, input.vector));
   const rows = await withActor(actor, (tx) =>
     tx.execute<{ ref_id: string; similarity: number }>(sql`
       select d.ref_id, 1 - (d.embedding <=> ${vector}::vector) as similarity
@@ -36,7 +36,7 @@ export async function nearestPublished(actor: SystemActor | StaffActor, input: {
 /** "Пригодилось сотрудникам" (FR-CAND-04): счётчик решения растёт на by только от действия сотрудника. */
 export async function bumpStaffUseful(actor: SystemActor | StaffActor, input: { articleId: string; by?: number }): Promise<void> {
   assertInternal(actor);
-  const data = z.strictObject({ articleId: z.uuid(), by: z.int().positive().max(10_000).default(1) }).parse(input);
+  const data = parseOrThrow(z.strictObject({ articleId: z.uuid(), by: z.int().positive().max(10_000).default(1) }), input);
   await withActor(actor, (tx) =>
     tx
       .update(kbArticles)
@@ -52,7 +52,7 @@ export async function bumpStaffUseful(actor: SystemActor | StaffActor, input: { 
  */
 export async function bumpMachineMatch(actor: SystemActor, input: { articleId: string }): Promise<void> {
   assertInternal(actor);
-  const data = z.strictObject({ articleId: z.uuid() }).parse(input);
+  const data = parseOrThrow(z.strictObject({ articleId: z.uuid() }), input);
   await withActor(actor, (tx) =>
     tx
       .update(kbArticles)
@@ -64,7 +64,7 @@ export async function bumpMachineMatch(actor: SystemActor, input: { articleId: s
 /** Обращения из списка, которые уже стали источником решения (hdk_article_sources): кандидатом они не становятся. */
 export async function ticketsWithSolutionSource(actor: SystemActor, ticketIds: readonly string[]): Promise<Set<string>> {
   assertInternal(actor);
-  const ids = z.array(z.uuid()).max(1000).parse([...ticketIds]);
+  const ids = parseOrThrow(z.array(z.uuid()).max(1000), [...ticketIds]);
   if (ids.length === 0) return new Set();
   const rows = await withActor(actor, (tx) => tx.select({ ticketId: kbArticleSources.ticketId }).from(kbArticleSources).where(inArray(kbArticleSources.ticketId, ids)));
   return new Set(rows.map((r) => r.ticketId));
@@ -73,7 +73,7 @@ export async function ticketsWithSolutionSource(actor: SystemActor, ticketIds: r
 /** Первая публикация решений (любой язык): показатель "от появления кандидата до публикации" (FR-MET-09). */
 export async function firstPublishedOn(actor: SystemActor | StaffActor, articleIds: readonly string[]): Promise<Map<string, Date>> {
   assertInternal(actor);
-  const ids = z.array(z.uuid()).max(10_000).parse([...new Set(articleIds)]);
+  const ids = parseOrThrow(z.array(z.uuid()).max(10_000), [...new Set(articleIds)]);
   if (ids.length === 0) return new Map();
   const rows = await withActor(actor, (tx) =>
     tx

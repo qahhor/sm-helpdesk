@@ -2,11 +2,11 @@ import 'server-only';
 import { consumeRateLimit, ipRateKey, problemResponse, rateKey } from '@/modules/hdc/api';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { hasBearer, withEmbedRequest } from '@/modules/hdu/api/embed';
-import { HdkError } from '../error';
 import { KB_SEARCH_QUERY_MIN, KB_SEARCH_RATE, KB_SUGGEST_RATE, type KbSearchResult, type KbTitleSuggestion, searchKb, suggestTitles } from './kb-search';
 import { KB_SEARCH_MODES, kbSearchPayload, type KbSearchQuery, kbSearchQuery } from './kb-search-payload';
 import { answerAvailable } from './answer';
 import { publicAnswerAvailable, publicSearchKb, publicSuggestTitles } from './public';
+import { hdkProblemResponse } from './problem';
 
 // Модуль hdk, слой api: обработчик GET /api/kb/search (веха K4, поток А, задача 3; ТЗ 18.11, KB-07, KB-65; решения 5,
 // 6 и 14 плана K4). Параметры: q (запрос), locale, zone (site, portal, widget), mode (search по умолчанию или suggest:
@@ -81,7 +81,6 @@ export async function handleKbSearchRequest(request: Request, deps: KbSearchDeps
     if (!client) return problemResponse(401, 'unauthenticated', NO_CACHE);
     return await forClient(client, input, mode);
   } catch (error) {
-    if (error instanceof HdkError && error.code === 'invalid_input') return problemResponse(400, 'invalid_input', NO_CACHE);
-    throw error;
+    return hdkProblemResponse(error, NO_CACHE);
   }
 }

@@ -18,7 +18,13 @@ import { refreshVerifiedTx } from './freshness';
  * Отклонённая версия больше не черновик языка: строка языка её не держит.
  */
 export async function transitionTx(tx: Tx, input: { versionId: string; from: VersionState; to: VersionState; scheduledAt?: Date | null }): Promise<boolean> {
-  const scheduled = input.to === 'scheduled' ? { scheduledAt: input.scheduledAt ?? null } : input.from === 'scheduled' ? { scheduledAt: null } : {};
+  // Назначивший дату это актор транзакции (сотрудник); уход из scheduled снимает дату и счётчик неудач (HDK2, К19).
+  const scheduled =
+    input.to === 'scheduled'
+      ? { scheduledAt: input.scheduledAt ?? null, scheduledBy: sql<string | null>`app.user_uuid()`, publishFailures: 0 }
+      : input.from === 'scheduled'
+        ? { scheduledAt: null, publishFailures: 0 }
+        : {};
   // audit-exempt: журнал пишет каждый вызывающий (approval.ts, publish-modes.ts) своим действием kb.* той же транзакцией
   const rows = await tx
     .update(kbArticleVersions)

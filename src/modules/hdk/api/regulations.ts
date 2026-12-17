@@ -15,7 +15,7 @@ import { createDraftTx } from '../core/articles';
 import { articleByNumberTx } from '../core/editor';
 import { requireLevel } from '../core/levels';
 import { type Block, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, TITLE_MAX } from '../pref';
 import { kbPublished, kbRegulationBindings } from '../schema';
 
@@ -50,12 +50,6 @@ const ITEM_MAX = 300;
 const ticketType = z.enum(TICKET_TYPES);
 const ticketInput = z.strictObject({ moduleId: z.uuid().nullable(), type: ticketType, locale: z.enum(LOCALES).optional() });
 const bindInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), moduleId: z.uuid().nullable(), type: ticketType });
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
 
 type Node = { type?: string; text?: string; content?: Node[] };
 const textOf = (node: Node): string => (node.type === 'text' ? (node.text ?? '') : (node.content ?? []).map(textOf).join(''));
@@ -104,7 +98,7 @@ const playbookView = (p: Playbook): TicketRegulation => ({ kind: 'playbook', pla
  */
 export async function regulationForTicket(ctx: StaffContext, input: { moduleId: string | null; type: string; locale?: Locale }): Promise<TicketRegulation | null> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
-  const data = parse(ticketInput, { moduleId: input.moduleId, type: input.type, ...(input.locale ? { locale: input.locale } : {}) });
+  const data = parseOrThrow(ticketInput, { moduleId: input.moduleId, type: input.type, ...(input.locale ? { locale: input.locale } : {}) });
   const locale = data.locale ?? 'ru';
   const playbook = await getPlaybook(ctx.actor, { moduleId: data.moduleId, type: data.type });
   if (data.moduleId) {
@@ -123,7 +117,7 @@ export async function regulationForTicket(ctx: StaffContext, input: { moduleId: 
  */
 export async function bindRegulation(ctx: StaffContext, input: unknown): Promise<void> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
-  const data = parse(bindInput, input);
+  const data = parseOrThrow(bindInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);

@@ -76,7 +76,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   const noticeKey = randomUUID();
   const noticeAt = (area: Area) =>
     notice && at === area ? (
-      <FocusNotice key={noticeKey} className="scroll-mt-header">
+      <FocusNotice key={noticeKey} className="scroll-mt-header" dropParams={['done', 'error']}>
         {notice}
       </FocusNotice>
     ) : null;

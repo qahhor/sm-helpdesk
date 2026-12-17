@@ -4,11 +4,11 @@ import { getEnv } from '@/env';
 import { clientIp, ipRateKey, isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/api';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { hasBearer, withEmbedRequest } from '@/modules/hdu/api/embed';
-import { HdkError } from '../error';
 import type { KbArticleHit } from '../kb-search-types';
 import { KB_SEARCH_ZONES } from '../pref';
 import { type AnswerDeps, type AnswerView, type AskResult, askQuestion, DEFAULT_ANSWER_DEPS, readAnswer } from './answer';
 import { publicAskQuestion, publicReadAnswer } from './public';
+import { hdkProblemResponse } from './problem';
 
 // Модуль hdk, слой api: обработчик POST и GET /api/kb/answer (веха K4, задача 7; ТЗ 18.11, KB-14, KB-48; решения 10 и
 // 14 плана K4; решение 0236). Зона в адресе (?zone=site|portal|widget), как у поиска.
@@ -58,10 +58,9 @@ function viewed(view: AnswerView): Response {
   return Response.json({ status: view.status, articles: view.articles.map(card) }, { headers: NO_CACHE });
 }
 
+/** Ошибка модуля по общей таблице (план HDK2, К16): forbidden это 403, а не 400. */
 function failed(error: unknown): Response {
-  if (error instanceof HdkError && error.code === 'not_found') return problemResponse(404, 'not_found', NO_CACHE);
-  if (error instanceof HdkError && (error.code === 'invalid_input' || error.code === 'forbidden')) return problemResponse(400, 'invalid_input', NO_CACHE);
-  throw error;
+  return hdkProblemResponse(error, NO_CACHE);
 }
 
 /** Тело вопроса без токена проверки: схема функции ответа проверит остальное. */

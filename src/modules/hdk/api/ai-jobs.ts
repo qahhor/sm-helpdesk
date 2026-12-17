@@ -18,6 +18,7 @@ import { kbArticleVersions } from '../schema';
 import { TITLE_MAX } from '../pref';
 import { applySegments, textSegments } from '../translation';
 import { glossaryForSegments } from '../translation-glossary';
+import { jobInputOrNull } from './job-input';
 
 // Модуль hdk, слой api: задачи фонового процесса, которые вызывают модель (план M5, задачи 6 и 7, решения 3, 9, 15).
 // Узкий файл: его тянет фоновый процесс, страниц и Next.js в нём нет. Задача выполняется, только если язык ждёт её
@@ -30,7 +31,7 @@ export type JobAttempt = { retryCount: number; retryLimit: number };
 const LAST_ATTEMPT: JobAttempt = { retryCount: 0, retryLimit: 0 };
 const isLastAttempt = (attempt: JobAttempt) => attempt.retryCount >= attempt.retryLimit;
 
-const translateJob = z.strictObject({ articleId: z.uuid(), locale: z.enum(LOCALES) });
+const translateJob = z.strictObject({ articleId: z.uuid(), locale: z.enum(LOCALES), requestedBy: z.uuid().optional() });
 const TITLE_SEGMENT = 'title';
 
 /**
@@ -38,7 +39,9 @@ const TITLE_SEGMENT = 'title';
  * идут термины глоссария, найденные в кусках оригинала (glossary: источник терминов, по умолчанию таблица глоссария).
  */
 export async function runTranslationJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, glossary: GlossarySource = glossaryTermsSource): Promise<void> {
-  const { articleId, locale } = translateJob.parse(data);
+  const job = jobInputOrNull(translateJob, data, 'kb.translate');
+  if (!job) return;
+  const { articleId, locale, requestedBy } = job;
   const source = await withActor(system, async (tx) => {
     const article = await articleByIdTx(tx, articleId);
     if (!article || article.status !== 'active' || locale === article.originalLocale) return null;
@@ -71,7 +74,7 @@ export async function runTranslationJob(system: SystemActor, data: unknown, atte
     await withActor(system, (tx) => setAiStatusTx(tx, articleId, locale, 'failed'));
     return;
   }
-  await withActor(system, (tx) => writeMachineTranslationTx(tx, article, locale, { title, doc, sourceVersionId: original.versionId }));
+  await withActor(system, (tx) => writeMachineTranslationTx(tx, article, locale, { title, doc, sourceVersionId: original.versionId }, requestedBy ? { requestedBy } : {}));
 }
 
 const draftJob = z.strictObject({ articleId: z.uuid() });
@@ -84,7 +87,9 @@ const newBlockId = () => randomBytes(12).toString('base64url');
  * правом публикации. Сотрудник успел начать писать сам: его текст не затирается (skipped).
  */
 export async function runDraftJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT): Promise<void> {
-  const { articleId } = draftJob.parse(data);
+  const job = jobInputOrNull(draftJob, data, 'kb.draft');
+  if (!job) return;
+  const { articleId } = job;
   const source = await withActor(system, async (tx) => {
     const article = await articleByIdTx(tx, articleId);
     if (!article || article.status !== 'active') return null;

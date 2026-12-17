@@ -78,7 +78,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
         }
       />
       <div className="flex flex-col gap-6" data-testid="kb-review" data-number={data.number}>
-        {notice && <FocusNotice className="scroll-mt-header">{notice}</FocusNotice>}
+        {notice && <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>{notice}</FocusNotice>}
         <p className="text-sm text-secondary-foreground">
           {r('title')} · {t('kb.number', { number: data.number })} · {r('version', { number: data.version.number })} · {k('language', { language: k(`locales.${data.locale}`) })}
         </p>

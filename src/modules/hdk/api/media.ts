@@ -11,7 +11,7 @@ import { createMediaTx, deleteMediaTx, duplicateMediaTx, listMediaTx, markReplac
 import { recognizeStored, saveOcrTx } from '../core/ocr';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { stripInvisible } from '../doc-rules';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import {
   ARTICLE_NUMBER_MAX,
   FILE_MIMES,
@@ -42,21 +42,9 @@ import {
 // или загрузивший. Каждое изменение пишет журнал аудита той же транзакцией. Клиенту и посетителю медиатеки нет: файл
 // клиенту отдаёт только страница опубликованной статьи по file_ids видимой копии (api/client.ts).
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
-function mapDbError(error: unknown): never {
-  if (error instanceof HdkError) throw error;
-  const pg = pgCode(error);
-  if (pg === '23503') throw new HdkError('conflict');
-  if (pg === '23514' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
+/** Файл, на который ссылается статья (23503), не удаляется: конфликт, а не неверный ввод (план HDK2, К15). */
+function mapMediaDbError(error: unknown): never {
+  mapDbError(error, { '23503': 'conflict' });
 }
 
 function requireStaff(ctx: StaffContext): string {
@@ -120,7 +108,7 @@ const altOf = (alt: { ru?: string | undefined; uz?: string | undefined; en?: str
 /** Медиатека: изображения видимых пространств и видимых статей, фильтр по пространству и по имени или описанию. */
 export async function listMedia(ctx: StaffContext, input: unknown = {}): Promise<MediaItem[]> {
   const me = requireStaff(ctx);
-  const data = parse(listInput, input);
+  const data = parseOrThrow(listInput, input);
   return withActor(ctx.actor, async (tx) => {
     const spaces = await spacesTx(tx);
     const space = data.spaceCode ? spaces.find((row) => row.code === data.spaceCode) : undefined;
@@ -180,7 +168,7 @@ export type PresignedMedia =
  */
 export async function presignMedia(ctx: StaffContext, input: unknown): Promise<PresignedMedia> {
   requireStaff(ctx);
-  const data = parse(presignInput, input);
+  const data = parseOrThrow(presignInput, input);
   if (data.size > MEDIA_MAX_BYTES) throw new HdkError('file_too_large');
   const limit = await consumeRateLimit(rateKey('kb-upload-presign:user', ctx.actor.userId), RATE_RULES.uploadPresignPerUser);
   if (!limit.allowed) throw new HdkError('rate_limited', { retryAfterSec: limit.retryAfterSec });
@@ -202,7 +190,7 @@ export async function presignMedia(ctx: StaffContext, input: unknown): Promise<P
       }),
       reused: false as const,
     };
-  }).catch(mapDbError);
+  }).catch(mapMediaDbError);
   if (created.reused) return created;
   const { url, headers } = await getStorage().presignUpload(mediaQuarantineKey(created.mediaId), data.mime, data.size);
   return { mediaId: created.mediaId, reused: false, url, headers };
@@ -211,7 +199,7 @@ export async function presignMedia(ctx: StaffContext, input: unknown): Promise<P
 /** Браузер закончил загрузку: размер сверяется, ставится проверка. Повторный вызов безопасен. */
 export async function completeMedia(ctx: StaffContext, input: unknown): Promise<{ status: FileScanStatus }> {
   requireStaff(ctx);
-  const { mediaId: id } = parse(mediaInput, input);
+  const { mediaId: id } = parseOrThrow(mediaInput, input);
   const limit = await consumeRateLimit(rateKey('kb-upload-complete:user', ctx.actor.userId), RATE_RULES.uploadCompletePerUser);
   if (!limit.allowed) throw new HdkError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const row = await withActor(ctx.actor, (tx) => mediaByIdTx(tx, id));
@@ -233,7 +221,7 @@ export type MediaStatus = {
 /** Состояние проверки и поиска персональных данных: окно вставки ждёт clean и предлагает размыть найденное. */
 export async function mediaStatus(ctx: StaffContext, input: unknown): Promise<MediaStatus> {
   requireStaff(ctx);
-  const { mediaId: id } = parse(mediaInput, input);
+  const { mediaId: id } = parseOrThrow(mediaInput, input);
   const row = await withActor(ctx.actor, (tx) => mediaByIdTx(tx, id));
   if (!row) throw new HdkError('not_found');
   return {
@@ -246,7 +234,7 @@ export async function mediaStatus(ctx: StaffContext, input: unknown): Promise<Me
 /** Описание на трёх языках и версия Smartup снимка; журнал kb.media_saved без текста описания (только языки). */
 export async function saveMediaMeta(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(metaInput, input);
+  const data = parseOrThrow(metaInput, input);
   const alt = altOf(data.alt);
   const productVersion = data.productVersion === '' ? null : data.productVersion;
   await withActor(ctx.actor, async (tx) => {
@@ -267,13 +255,13 @@ export async function saveMediaMeta(ctx: StaffContext, input: unknown): Promise<
         },
       },
     });
-  }).catch(mapDbError);
+  }).catch(mapMediaDbError);
 }
 
 /** Удаление изображения без использований: управляющий пространства загрузки или загрузивший автор. */
 export async function deleteMedia(ctx: StaffContext, input: unknown): Promise<void> {
   const me = requireStaff(ctx);
-  const { mediaId: id } = parse(mediaInput, input);
+  const { mediaId: id } = parseOrThrow(mediaInput, input);
   const removed = await withActor(ctx.actor, async (tx) => {
     const row = await mediaByIdTx(tx, id);
     if (!row) throw new HdkError('not_found');
@@ -287,7 +275,7 @@ export async function deleteMedia(ctx: StaffContext, input: unknown): Promise<vo
       diff: { spaceId: row.spaceId, fileName: row.fileName },
     });
     return row;
-  }).catch(mapDbError);
+  }).catch(mapMediaDbError);
   for (const key of ownMediaKeys(removed.mediaId, removed.storageKey)) await getStorage().remove(key);
 }
 
@@ -298,7 +286,7 @@ export async function deleteMedia(ctx: StaffContext, input: unknown): Promise<vo
  */
 export async function markMediaReplaced(ctx: StaffContext, input: unknown): Promise<void> {
   const me = requireStaff(ctx);
-  const data = parse(replaceInput, input);
+  const data = parseOrThrow(replaceInput, input);
   if (data.mediaId === data.replacementId) throw new HdkError('invalid_input');
   await withActor(ctx.actor, async (tx) => {
     const original = await mediaByIdTx(tx, data.mediaId);
@@ -319,7 +307,7 @@ export async function markMediaReplaced(ctx: StaffContext, input: unknown): Prom
         findings: original.ocrFindings.length,
       },
     });
-  }).catch(mapDbError);
+  }).catch(mapMediaDbError);
 }
 
 /**

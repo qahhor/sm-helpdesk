@@ -6,10 +6,10 @@ import type { StaffContext } from '@/modules/hdc/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
 import type { MergeFields } from '../coedit-merge';
 import { leaveEditorTx, liveEditorsTx, touchEditorTx } from '../core/coedit';
-import { articleByNumberTx, lockArticleTx, versionsTx } from '../core/editor';
+import { articleByNumberTx, lockArticleTx, draftRevisionTx, versionByIdTx } from '../core/editor';
 import { levelTx } from '../core/spaces';
 import { BLOCK_ID, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой api: правка статьи вдвоём (план EXT1-4, шаг 4c, KX-5; решение 0346). Сигнал редактора раз в 20 секунд
@@ -32,12 +32,6 @@ const ref = { number: z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX)
 const presenceInput = z.strictObject({ ...ref, blockId: z.string().regex(BLOCK_ID).nullable(), knownRevision: z.string().max(64).nullable(), mode: z.enum(['look', 'edit', 'join']) });
 const leaveInput = z.strictObject(ref);
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
 }
@@ -53,7 +47,7 @@ async function names(userIds: string[]): Promise<Map<string, string>> {
  */
 export async function draftPresence(ctx: StaffContext, input: unknown): Promise<PresenceOutcome> {
   requireStaff(ctx);
-  const data = parse(presenceInput, input);
+  const data = parseOrThrow(presenceInput, input);
   const me = ctx.actor.userId;
   const result = await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
@@ -69,8 +63,8 @@ export async function draftPresence(ctx: StaffContext, input: unknown): Promise<
       claim = await touchEditorTx(tx, article.articleId, data.locale, me, data.blockId, data.mode === 'join');
     }
     const editors = await liveEditorsTx(tx, article.articleId, data.locale);
-    const draft = (await versionsTx(tx, article.articleId, data.locale)).find((version) => version.state === 'draft') ?? null;
-    const fresh = draft && data.knownRevision !== null && draft.revision !== data.knownRevision ? draft : null;
+    const draft = await draftRevisionTx(tx, article.articleId, data.locale);
+    const fresh = draft && data.knownRevision !== null && draft.revision !== data.knownRevision ? await versionByIdTx(tx, article.articleId, data.locale, draft.versionId) : null;
     return { editors, claim, fresh };
   });
   const known = await names([...result.editors.map((row) => row.userId), ...(result.claim.claim === 'busy' ? [result.claim.by] : [])]);
@@ -94,7 +88,7 @@ export async function draftPresence(ctx: StaffContext, input: unknown): Promise<
 /** Выход из редактора: строка удаляется, блок свободен сразу. */
 export async function leaveDraft(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(leaveInput, input);
+  const data = parseOrThrow(leaveInput, input);
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');

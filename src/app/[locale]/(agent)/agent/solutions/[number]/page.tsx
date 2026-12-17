@@ -67,6 +67,7 @@ import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 import { SectionTitle } from '@/ui/components/typography';
+import { limited } from '@/lib/limited';
 import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
@@ -131,20 +132,34 @@ const SCREENSHOT_KEYS = [
   'notImage',
   'canvas',
 ] as const satisfies readonly (keyof ScreenshotLabels)[];
-const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original']);
+const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original', 'conflict']);
 const TRANSLATION_ERRORS = new Set(['conflict', 'not_ready', 'forbidden', 'not_found', 'invalid_input']);
 const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 'scheduled', 'replied', 'resolved']);
 const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address']);
 const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 // Список здесь, а не в ReviewPanel: значение из файла 'use client' сервер получает ссылкой, а не массивом.
+/** План HDK2, У17: отметки итогов в адресе снимаются после показа, перечитанная страница итог не повторяет. */
+const RESULT_PARAMS = ['done', 'error', 'translationError', 'signature', 'taken', 'flowDone', 'flowError'] as const;
 const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first', 'block_review', 'address'] as const satisfies readonly NotAllowedReason[];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'ai_phrase'] as const;
 
-export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string; period?: string }> }) {
+/**
+ * План HDK2, М19: загрузка начата заранее и ждётся там, где нужна. Обработчик снимает предупреждение о
+ * необработанном отказе, пока страница ждёт другие загрузки; отказ всё равно приходит в await.
+ */
+/** Сколько загрузок страницы идут сразу: каждая занимает соединение пула (по умолчанию 10 на процесс). */
+const LOADS_AT_ONCE = 4;
+
+function started<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => undefined);
+  return promise;
+}
+
+export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string; period?: string; sources?: string }> }) {
   const staff = await requireStaffActor();
   const { number } = await params;
   if (!/^\d{1,12}$/.test(number)) notFound();
-  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError, period: periodParam } = await searchParams;
+  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError, period: periodParam, sources: sourcesParam } = await searchParams;
   const lang = requested && isLocale(requested) ? requested : undefined;
   const state = await solutionEditorState(staff, { number, ...(lang ? { locale: lang } : {}) });
   const t = await getTranslations('agent');
@@ -163,8 +178,16 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         />
         <div className="flex flex-col gap-4" data-testid="translation-start">
           <LanguageTabs number={langs.number} current={lang} languages={langs.languages} />
-          {done === 'requested' && <Alert tone="success">{s('translations.requested')}</Alert>}
-          {error && ERRORS.has(error) && <Alert tone="danger">{s(`errors.${error}`)}</Alert>}
+          {done === 'requested' && (
+            <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+              <Alert tone="success">{s('translations.requested')}</Alert>
+            </FocusNotice>
+          )}
+          {error && ERRORS.has(error) && (
+            <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+              <Alert tone="danger">{s(`errors.${error}`)}</Alert>
+            </FocusNotice>
+          )}
           {langs.archived ? (
             <Alert tone="info">{s('archivedNotice')}</Alert>
           ) : !langs.originalPublished ? (
@@ -181,7 +204,24 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   after(() => noteArticleView(staff.actor, { number: state.number, locale: state.locale, zone: 'agent' }));
   // Показатели за период (веха K8, KB-53): по умолчанию 30 дней; без уровня 2 в пространстве статьи чисел нет.
   const period: MetricPeriod = periodParam === 'all' ? null : periodParam === '7' ? 7 : periodParam === '90' ? 90 : METRIC_PERIOD_DEFAULT;
-  const metrics = (await articleMetrics(staff, { articleIds: [state.articleId], periodDays: period })).get(state.articleId) ?? null;
+  // План HDK2, М19: загрузки, которым нужна только статья, идут параллельно, а не друг за другом.
+  const original = state.locale === state.originalLocale;
+  const run = limited(LOADS_AT_ONCE);
+  const load = <T,>(task: () => Promise<T>) => started(run(task));
+  const loads = {
+    metrics: load(() => articleMetrics(staff, { articleIds: [state.articleId], periodDays: period })),
+    spaces: load(() => visibleSections(staff)),
+    blocks: load(() => listBlocks(staff)),
+    // Теги у статьи, а не у языка: только на экране оригинала.
+    tags: started(Promise.all([original ? run(() => listTags(staff)) : Promise.resolve([]), original ? run(() => articleTags(staff, { number: state.number })) : Promise.resolve([])])),
+    notes: started(Promise.all([run(() => listNotes(staff, { number: state.number })), run(() => listStaffDirectory(staff))])),
+    followUp: state.canPublish && !state.archived ? load(() => followUpReviewersFor(staff, { number: state.number })) : Promise.resolve([]),
+    flow: load(() => reviewPage(staff, { number: state.number, locale: state.locale })),
+    publicCopy: state.archived ? Promise.resolve(null) : load(() => publicCopyPath({ number: state.number, locale: state.locale })),
+    qualityOn: load(() => aiAuthoringEnabled()),
+    quality: load(() => qualityReport(staff, { number: state.number, locale: state.locale, versionId: state.current.versionId })),
+  };
+  const metrics = (await loads.metrics).get(state.articleId) ?? null;
   const toolbar = await getTranslations('dev.editor.toolbar');
   const locale = await getLocale();
   const d = await getDates();
@@ -191,7 +231,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Выбор пространства (веха K0, задача 5): пространства, где сотрудник автор и выше, и текущее пространство статьи.
   // Веха K1, задача 9: пространства с разделами одной транзакцией (visibleSections вместо spaceDetail на каждое
   // пространство, долг 0193, пункт 12).
-  const visibleSpaces = await visibleSections(staff);
+  const visibleSpaces = await loads.spaces;
   const spaceChoices: SpaceChoice[] = [];
   for (const space of visibleSpaces) {
     if (space.level < KB_LEVELS.author && space.spaceId !== state.spaceId) continue;
@@ -210,7 +250,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const kbBlocks = await getTranslations('agent.kb.blocks');
   const kbPaste = await getTranslations('agent.kb.paste');
   const audienceRank = (audience: string) => (KB_AUDIENCES as readonly string[]).indexOf(audience);
-  const visibleBlocks = await listBlocks(staff);
+  const visibleBlocks = await loads.blocks;
   const spaceNames = new Map(visibleSpaces.map((space) => [space.code, spaceName(space.names, place, space.code)]));
   const reusable = {
     choices: visibleBlocks
@@ -246,7 +286,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     return name ? { name, href: `${reusable.blockPath}/${blockId.toLowerCase()}` } : null;
   };
   // Теги (веха K0, задача 4): у статьи, а не у языка, поэтому только на экране оригинала.
-  const [tagRows, tagIds] = state.locale !== state.originalLocale ? [[], []] : await Promise.all([listTags(staff), articleTags(staff, { number: state.number })]);
+  const [tagRows, tagIds] = await loads.tags;
   const tg = await getTranslations('agent.kb.tags');
   const currentSpaceCode = visibleSpaces.find((space) => space.spaceId === state.spaceId)?.code ?? '';
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
@@ -267,23 +307,25 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       : null;
   const tk = await getTranslations('agent.kb.translations.side');
   // Исходная переписка обращения рядом с текстом модели (поправка 101, пункт 8; задача 7).
-  const threads = translation ? [] : await solutionSourceThreads(staff, { number: state.number });
+  // План HDK2, М18: 5 последних обращений-источников, "Показать все" открывает остальные.
+  const sources = translation ? { threads: [], total: 0 } : await solutionSourceThreads(staff, { number: state.number, all: sourcesParam === 'all' });
+  const threads = sources.threads;
   // Сигнатуры ошибок решения (задача 8): у статьи, а не у языка, поэтому только на экране оригинала.
   const signatures = translation ? [] : await solutionSignatures(staff, { number: state.number });
   // Привязка сигнатур идёт от уровня в пространстве решения, а не от права черновика (волна W15, решения 0221 и 0224).
   const canBind = translation ? false : await canBindSolutionSignatures(staff, { number: state.number });
   const takenNumber = taken && /^\d{1,12}$/.test(taken) ? taken : null;
   // Заметки для сотрудников (веха K1, задача 7): у статьи, а не у языка; имена авторов из справочника сотрудников.
-  const [notes, directory] = await Promise.all([listNotes(staff, { number: state.number }), listStaffDirectory(staff)]);
+  const [notes, directory] = await loads.notes;
   // Второй сотрудник последующей проверки отката (находка B5, решение 0216): только у публикующего.
-  const followUpReviewers = state.canPublish && !state.archived ? await followUpReviewersFor(staff, { number: state.number }) : [];
+  const followUpReviewers = await loads.followUp;
   const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
   const nt = await getTranslations('agent.kb.notes');
   // Веха K2, поток Д: согласование рабочей версии языка (та же выборка, что у страницы рецензии).
-  const flow = await reviewPage(staff, { number: state.number, locale: state.locale });
+  const flow = await loads.flow;
   const discoveryLabels = await getTranslations('agent.kb.discovery');
   const audiences = await getTranslations('agent.kb.spaces.audiences');
-  const publicCopy = state.archived ? null : await publicCopyPath({ number: state.number, locale: state.locale });
+  const publicCopy = await loads.publicCopy;
   const pendingReview = flow?.version.state === 'in_review' ? flow.review.reviews.find(item =>
     item.round === flow.review.round && item.kind === 'step' && item.state === 'requested') : undefined;
   const f = await getTranslations('agent.kb.flow');
@@ -305,8 +347,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   ) : null;
   // Веха K5, поток В, задача 10 (UX-W-08, SK1 шаг 3): панель "Замечания AI" после панелей согласования. Пока проверка
   // выключена настройкой и отчётов у версии нет, панели и пункта готовности "проверка качества" нет.
-  const qualityOn = await aiAuthoringEnabled();
-  const qualityView = await qualityReport(staff, { number: state.number, locale: state.locale, versionId: state.current.versionId });
+  const qualityOn = await loads.qualityOn;
+  const qualityView = await loads.quality;
   const qt = await getTranslations('agent.kb.quality');
   const qualityPanel =
     qualityOn || qualityView ? (
@@ -603,26 +645,62 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           )}
           <span className="text-sm text-secondary-foreground">{s('languageOf', { language: s(`locales.${state.locale}`) })}</span>
         </div>
-        {done === 'restored' && <Alert tone="success">{s('versions.restored')}</Alert>}
-        {done === 'rolled_back' && <Alert tone="success">{v('history.rolledBack')}</Alert>}
-        {done === 'published' && <Alert tone="success">{s('review.published')}</Alert>}
-        {done === 'archived' && <Alert tone="success">{s('archive.done')}</Alert>}
-        {done === 'started' && <Alert tone="success">{s('translations.started')}</Alert>}
-        {done === 'requested' && <Alert tone="success">{s('translations.requested')}</Alert>}
+        {done === 'restored' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{s('versions.restored')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'rolled_back' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{v('history.rolledBack')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'published' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{s('review.published')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'archived' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{s('archive.done')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'started' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{s('translations.started')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'requested' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{s('translations.requested')}</Alert>
+          </FocusNotice>
+        )}
         {/* Итог подтверждения перевода получает фокус: кнопка, которую нажимали, исчезает с обновлением (U-M9). */}
         {done === 'translation_confirmed' && (
-          <FocusNotice className="scroll-mt-header">
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
             <Alert tone="success">{tk('confirmed')}</Alert>
           </FocusNotice>
         )}
         {done === 'translation_read' && (
-          <FocusNotice className="scroll-mt-header">
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
             <Alert tone="success">{tk('read')}</Alert>
           </FocusNotice>
         )}
-        {translationError && TRANSLATION_ERRORS.has(translationError) && <Alert tone="danger">{tk(`errors.${translationError}`)}</Alert>}
-        {done === 'from_ticket' && <Alert tone="success">{s('fromTicket.created')}</Alert>}
-        {done === 'code_signature_taken' && <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>}
+        {translationError && TRANSLATION_ERRORS.has(translationError) && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="danger">{tk(`errors.${translationError}`)}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'from_ticket' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="success">{s('fromTicket.created')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'code_signature_taken' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>
+          </FocusNotice>
+        )}
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
         {draftAi === 'pending' && (
           <DraftAiWatch number={state.number} locale={state.locale} text={threads.length > 0 ? s('fromTicket.pending') : ad('pending')}
@@ -647,9 +725,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {translation && !state.archived && (
           <TranslationControls number={state.number} locale={state.locale} aiStatus={languageRow?.aiStatus ?? null} canWrite={state.canWrite} hasDraft={state.current.state === 'draft'} />
         )}
-        {flowNotice && <FocusNotice className="scroll-mt-header">{flowNotice}</FocusNotice>}
-        {error && ERRORS.has(error) && <Alert tone="danger">{s(`errors.${error}`)}</Alert>}
-        {error === 'conflict' && <Alert tone="danger">{k('lock.restoreLocked')}</Alert>}
+        {flowNotice && <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>{flowNotice}</FocusNotice>}
+        {error && ERRORS.has(error) && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="danger">{s(`errors.${error}`)}</Alert>
+          </FocusNotice>
+        )}
+        {error === 'conflict' && (
+          <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+            <Alert tone="danger">{k('lock.restoreLocked')}</Alert>
+          </FocusNotice>
+        )}
         {state.archived && <Alert tone="info">{s('archivedNotice')}</Alert>}
         {!state.canWrite && <Alert tone="info">{s('readOnly')}</Alert>}
 
@@ -759,6 +845,11 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                   </ol>
                 </Card>
               ))}
+              {sources.total > threads.length && (
+                <Link href={`/agent/solutions/${state.number}?${new URLSearchParams({ ...(lang ? { locale: state.locale } : {}), sources: 'all' }).toString()}#solution-sources`} className="text-sm text-link underline underline-offset-2">
+                  {s('fromTicket.sourcesAll', { count: sources.total })}
+                </Link>
+              )}
             </section>
           )}
         </div>
@@ -815,10 +906,26 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               {s('signatures.title')}
             </SectionTitle>
             <p className="text-sm text-secondary-foreground">{s('signatures.hint')}</p>
-            {signatureResult === 'bound' && <Alert tone="success">{s('signatures.bound')}</Alert>}
-            {signatureResult === 'unbound' && <Alert tone="success">{s('signatures.unbound')}</Alert>}
-            {signatureResult === 'taken' && takenNumber && <Alert tone="danger">{s('signatures.taken', { number: takenNumber })}</Alert>}
-            {signatureResult === 'invalid' && <Alert tone="danger">{s('signatures.invalid')}</Alert>}
+            {signatureResult === 'bound' && (
+              <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+                <Alert tone="success">{s('signatures.bound')}</Alert>
+              </FocusNotice>
+            )}
+            {signatureResult === 'unbound' && (
+              <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+                <Alert tone="success">{s('signatures.unbound')}</Alert>
+              </FocusNotice>
+            )}
+            {signatureResult === 'taken' && takenNumber && (
+              <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+                <Alert tone="danger">{s('signatures.taken', { number: takenNumber })}</Alert>
+              </FocusNotice>
+            )}
+            {signatureResult === 'invalid' && (
+              <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
+                <Alert tone="danger">{s('signatures.invalid')}</Alert>
+              </FocusNotice>
+            )}
             {signatures.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{s('signatures.empty')}</p>
             ) : (

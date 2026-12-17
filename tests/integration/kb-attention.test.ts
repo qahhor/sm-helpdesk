@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { listAttention } from '@/modules/hdk/api/attention';
 import { rootWithoutTriggers } from './helpers/agent';
 import { staffCtx } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { member } from './helpers/kb-flow';
 import { seedEverything } from './isolation/seed-everything';
@@ -123,4 +124,24 @@ test('tickets after reading are counted for a staff member with level 0 in anoth
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [author.userId]);
   expect((await asActor(pools.app, author.actor, (c) => c.query(`select 1 from hdk_deflection_events`))).rows).toEqual([]);
   expect((await listAttention(staffCtx(author), {})).map((row) => [row.number, row.reasons])).toEqual([[a.number, ['tickets_after_reading']]]);
+});
+
+test('HDK2 М23: причины, отбор, порядок и предел считает база; строк без причин код не получает', async () => {
+  const { a, ctx } = await setup();
+  const b = (await pools.root.query(`select article_id, number from hdk_articles where article_id <> $1 and status = 'active' order by number limit 1`, [a.id])).rows[0];
+  await rootWithoutTriggers(`update hdk_articles set needs_review_reason = 'manual', needs_review_since = now(), modified_on = now() - interval '1 day' where article_id = $1`, [a.id]);
+  await rootWithoutTriggers(`update hdk_articles set needs_review_reason = 'manual', needs_review_since = now(), helped_count = 1, not_helped_count = 10, modified_on = now() - interval '2 days' where article_id = $1`, [b.article_id]);
+  const { result, queries } = await captureQueries(() => listAttention(ctx, {}));
+  // Больше причин выше, при равенстве новее выше.
+  expect(result.map((row) => [row.number, row.reasons])).toEqual([
+    [Number(b.number), ['needs_review', 'bad_outcomes']],
+    [a.number, ['needs_review']],
+  ]);
+  const main = queries.find((q) => /from hdk_articles a/.test(q.text))!;
+  expect(main.text).toMatch(/order by[\s\S]*limit/);
+  const active = Number((await pools.root.query(`select count(*) from hdk_articles where status = 'active'`)).rows[0].count);
+  expect(active).toBeGreaterThan(2);
+  const read = await asActor(pools.app, ctx.actor, (c) => c.query(main.text, main.values as unknown[]));
+  expect(read.rowCount).toBe(2);
+  expect((await listAttention(ctx, { reason: 'bad_outcomes' })).map((row) => row.number)).toEqual([Number(b.number)]);
 });

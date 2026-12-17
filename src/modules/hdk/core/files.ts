@@ -1,7 +1,9 @@
 import 'server-only';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import { logEvent } from '@/lib/log';
 import { getStorage, type QuarantineResult, writeAudit } from '@/modules/hdc/api';
+import { errorCodeOf } from '../error';
 import { IMAGE_SIZE_HEAD_BYTES, imageSize } from '../image-size';
 import type { FileScanStatus } from '../pref';
 import { kbMedia } from '../schema';
@@ -36,7 +38,8 @@ async function headOf(key: string, bytes: number): Promise<Uint8Array | null> {
       if (at >= head.length) break;
     }
     return head;
-  } catch {
+  } catch (error) {
+    logEvent('warn', 'kb.media_head_failed', { code: errorCodeOf(error) });
     return null;
   }
 }

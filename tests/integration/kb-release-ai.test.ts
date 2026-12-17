@@ -45,3 +45,27 @@ test('Claude drafts wording while selected task titles and identifiers stay in t
   expect(stub.calls).toHaveLength(1);
   expect(JSON.stringify(stub.calls[0])).not.toMatch(/Группировка накладных|Контрагент|Исправление отчёта|TASK-13|tracker.example/);
 });
+
+test('HDK2 К20: задача ставится после фиксации запроса, сбой очереди даёт failed, а не вечный pending', async () => {
+  const staff = staffCtx(await member('product'));
+  const orgs = await seedTwoOrgs();
+  const idea = await addIdea(orgs.orgA.orgId, orgs.aUser, 'in_development', { title: 'Отчёт по остаткам' });
+  await pools.root.query("insert into hdc_settings(code,value) values ('kb.ai_authoring_enabled','true') on conflict (code) do update set value = excluded.value");
+  const seen: number[] = [];
+  const queue = new MemoryJobQueue();
+  const send = queue.send.bind(queue);
+  queue.send = async (name, data, opts) => {
+    // Другое соединение видит строку запроса только после фиксации.
+    seen.push((await pools.root.query('select count(*)::int as n from hdk_release_draft_jobs where job_id = $1', [data.jobId])).rows[0].n);
+    return send(name, data, opts);
+  };
+  setJobQueueForTests(queue);
+  const input = { locale: 'ru', ideaNumbers: [idea.number], taskIds: [] };
+  const { jobId } = await requestReleaseItems(staff, input);
+  expect(seen).toEqual([1]);
+  expect(queue.sent).toMatchObject([{ name: 'kb.release_draft', data: { jobId } }]);
+  setJobQueueForTests({ send: async () => { throw new Error('queue down'); } });
+  await expect(requestReleaseItems(staff, input)).rejects.toThrow();
+  const { rows } = await pools.root.query("select status from hdk_release_draft_jobs where job_id <> $1", [jobId]);
+  expect(rows.map((r) => r.status)).toEqual(['failed']);
+});

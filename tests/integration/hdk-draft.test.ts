@@ -7,6 +7,7 @@ import { clientSolutionPage } from '@/modules/hdk/api/client';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
 import { createSolutionFromTicket, solutionOfTicket, solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { markSolutionTextRead, publishSolution } from '@/modules/hdk/api/publish';
+import { createTicket } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { member } from './helpers/kb-flow';
@@ -141,8 +142,9 @@ test('из незакрытого обращения решение не соз�
   // "Для клиентов" и получает его; отказ проверяется на уровне ниже права: product с личным уровнем автора (2).
   await expect(create(open.number, await member('product', 2))).rejects.toMatchObject({ code: 'forbidden' });
   expect(await create(open.number, await staffWithRole('product'))).toEqual({ number: first.number, created: false });
-  const threads = await solutionSourceThreads(staffCtx(f.l1), { number: first.number });
+  const { threads, total } = await solutionSourceThreads(staffCtx(f.l1), { number: first.number });
   expect(threads).toHaveLength(1);
+  expect(total).toBe(1);
   const text = JSON.stringify(threads);
   expect(text).toContain('Публичное сообщение');
   expect(text).not.toContain('Внутренняя заметка');
@@ -181,4 +183,27 @@ test('I3c: сбой модели на черновике: повтор зада�
   await runDraftJob(SYSTEM, job!.data, { retryCount: 1, retryLimit: 3 });
   expect(stub.calls).toHaveLength(2);
   expect(await aiStatus()).toBe('ready');
+});
+
+test('HDK2 М18: показываются 5 последних обращений-источников и общее число, all показывает все', async () => {
+  const ticket = await resolvedTicket();
+  const created = await create(ticket.number);
+  const articleId = (await pools.root.query('select article_id from hdk_articles where number = $1', [created.number])).rows[0].article_id as string;
+  const ctx = await clientCtx(f.aUser);
+  const numbers: number[] = [];
+  for (let i = 1; i <= 6; i++) {
+    const extra = await createTicket(ctx, { description: `Источник ${i}`, type: 'bug', impact: 'minor', locale: 'ru' });
+    numbers.push(extra.number);
+    await pools.root.query(
+      `insert into hdk_article_sources (org_id, article_id, ticket_id, created_on)
+       select org_id, $1, ticket_id, now() + make_interval(secs => $3) from hdt_tickets where number = $2`,
+      [articleId, extra.number, i],
+    );
+  }
+  const shown = await solutionSourceThreads(staffCtx(f.l1), { number: created.number });
+  expect(shown.total).toBe(7);
+  // Последние первыми.
+  expect(shown.threads.map((thread) => thread.number)).toEqual(numbers.slice(1).reverse());
+  const all = await solutionSourceThreads(staffCtx(f.l1), { number: created.number, all: true });
+  expect(all.threads).toHaveLength(7);
 });

@@ -14,7 +14,7 @@ import { releaseDraftSourceTx } from '../core/release-source';
 import { spaceByCodeTx } from '../core/spaces';
 import { insertNoteTx } from '../core/staff-notes';
 import { setAiStatusTx } from '../core/translations';
-import { HdkError } from '../error';
+import { HdkError, pgCodeOf } from '../error';
 import { AI_DRAFT_TICKETS_MAX, ARTICLE_NUMBER_MAX, ARTICLE_TYPES, KB_LEVELS, PRODUCT_VERSION_PATTERN, SPACE_CODE_PATTERN } from '../pref';
 import { kbArticles, kbPublished } from '../schema';
 import { articleTemplate, type TemplateLabels } from '../template';
@@ -64,9 +64,6 @@ export async function publishedReleaseSources(ctx: StaffContext) {
     where r.status = 'published' and exists (select 1 from hdk_release_translations t where t.release_id = r.release_id and btrim(t.title) <> '')
     order by r.released_at desc, r.release_id desc`)).rows);
 }
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
 /** Новая статья-черновик и задача для модели. Отказ без вызова модели возвращается итогом, неверный ввод и права бросаются. */
 export async function createAiDraft(ctx: StaffContext, input: unknown, labels: AiDraftLabels, newId: () => string = randomBlockId): Promise<AiDraftResult> {
@@ -153,9 +150,9 @@ export async function createAiDraft(ctx: StaffContext, input: unknown, labels: A
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
-    if (pgCode(error) === '23514') throw new HdkError('conflict');
-    if (pgCode(error) === '23503') throw new HdkError('invalid_input');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '23514') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '23503') throw new HdkError('invalid_input');
     throw error;
   }
   const payload: Record<string, string | number | null> = {

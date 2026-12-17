@@ -1,15 +1,16 @@
 import 'server-only';
-import { and, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { assistantUseCounts } from '@/modules/hda/api/metrics';
-import { consumeRateLimit, ipRateKey, problemResponse, rateKey, readLimited, type StaffContext } from '@/modules/hdc/api';
+import { CLEANUP_BATCH, CLEANUP_MAX_BATCHES, consumeRateLimit, ipRateKey, problemResponse, rateKey, readLimited, type StaffContext } from '@/modules/hdc/api';
 import { logEvent } from '@/lib/log';
 import { errorCodeOf, HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, ARTICLE_VIEW_ZONES, ARTICLE_VIEWS_KEEP_MONTHS, type ArticleViewZone } from '../pref';
+import { cleanupMetricsDailyTx, dailyMetricsTx, dayStart, missingMetricsDaysTx, rollupMetricsDayTx, utcDay } from '../core/metrics-daily';
+import { ARTICLE_NUMBER_MAX, ARTICLE_VIEW_ZONES, ARTICLE_VIEWS_KEEP_MONTHS, type ArticleViewZone, METRICS_BACKFILL_DAYS, METRICS_LIVE_DAYS, METRICS_ROLLUP_DAYS } from '../pref';
 import { kbAnswers, kbArticles, kbArticleViews, kbDeflectionEvents, kbFeedback, kbPublished } from '../schema';
 import { publicViewArticleId } from './public';
 
@@ -140,13 +141,25 @@ export async function handleArticleViewBeacon(request: Request): Promise<Respons
   return done;
 }
 
-/** Ночная очистка: просмотры старше 13 месяцев удаляются. Только система. */
+/**
+ * Ночная очистка: просмотры старше 13 месяцев удаляются пачками, каждая своей транзакцией (план HDK2, М30). Ключ
+ * таблицы составной, поэтому пачка выбирается по ctid. Только система.
+ */
 export async function cleanupArticleViews(system: SystemActor, now: Date = new Date()): Promise<number> {
   if (system?.type !== 'system') throw new HdkError('forbidden');
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - ARTICLE_VIEWS_KEEP_MONTHS);
   const day = cutoff.toISOString().slice(0, 10);
-  return withActor(system, async (tx) => (await tx.delete(kbArticleViews).where(lt(kbArticleViews.day, day)).returning({ id: kbArticleViews.articleId })).length);
+  let total = 0;
+  for (let n = 0; n < CLEANUP_MAX_BATCHES; n++) {
+    const removed = await withActor(system, (tx) =>
+      tx.execute(sql`delete from hdk_article_views where ctid = any(array(select ctid from hdk_article_views where day < ${day}::date limit ${CLEANUP_BATCH}))`),
+    );
+    const count = removed.rowCount ?? 0;
+    total += count;
+    if (count < CLEANUP_BATCH) break;
+  }
+  return total;
 }
 
 // --- Показатели за период (задача 4; решения 5-7 плана) ---
@@ -211,6 +224,11 @@ export async function articleMetrics(ctx: StaffContext, input: unknown): Promise
     ]),
   );
   const ai = await assistantUseCounts(ctx, ids, periodDays);
+  // План HDK2, М20: события с начала живого окна считаются здесь, более ранние берутся из ночного свода. Период
+  // считается днями по UTC, как просмотры: сегодня и periodDays - 1 суток до него.
+  const now = new Date();
+  const liveFrom = utcDay(now, METRICS_LIVE_DAYS);
+  const periodFrom = periodDays ? utcDay(now, periodDays - 1) : null;
   await withActor(SYSTEM, async (tx) => {
     const views = await tx
       .select({ articleId: kbArticleViews.articleId, n: sql<number>`sum(${kbArticleViews.count})::int` })
@@ -226,7 +244,7 @@ export async function articleMetrics(ctx: StaffContext, input: unknown): Promise
              count(*) filter (where ${e.outcome} = 'ticket_created' and a.id = any(${e.openedArticleIds}))::int as after
         from ${e}
         cross join lateral unnest(${e.shownArticleIds}) as a(id)
-       where a.id = any(${uuidArray(ids)}) and ${since(sql`${e.createdOn}`) ?? sql`true`}
+       where a.id = any(${uuidArray(ids)}) and ${e.createdOn} >= ${dayStart(liveFrom)}
        group by a.id`);
     for (const row of suggest.rows) {
       const m = out.get(row.article_id)!;
@@ -250,13 +268,37 @@ export async function articleMetrics(ctx: StaffContext, input: unknown): Promise
       select a.id as article_id, count(*)::int as n
         from ${kbAnswers}
         cross join lateral unnest(${kbAnswers.articleIds}) as a(id)
-       where a.id = any(${uuidArray(ids)}) and ${since(sql`${kbAnswers.createdOn}`) ?? sql`true`}
+       where a.id = any(${uuidArray(ids)}) and ${kbAnswers.createdOn} >= ${dayStart(liveFrom)}
        group by a.id`);
     for (const row of answers.rows) out.get(row.article_id)!.aiAnswers = count(row.n);
+    for (const [articleId, day] of await dailyMetricsTx(tx, ids, periodFrom, liveFrom)) {
+      const m = out.get(articleId);
+      if (!m) continue;
+      if (periodDays) m.shown += day.shown;
+      m.helpedInSuggest += day.helped;
+      m.ticketsAfterReading += day.after;
+      m.aiAnswers += day.answers;
+    }
   });
   for (const [id, n] of ai) {
     const m = out.get(id);
     if (m) m.aiFirstLine = n;
   }
   return out;
+}
+
+/**
+ * Ночная задача kb.metrics_daily (план HDK2, М20): пересчитывает свод METRICS_ROLLUP_DAYS дней перед живым окном,
+ * досчитывает пропущенные дни с событиями (первый запуск, пропущенные ночи) и удаляет свод старше срока хранения
+ * событий. Каждый день своей транзакцией. Только система.
+ */
+export async function runMetricsDaily(system: SystemActor, now: Date = new Date()): Promise<{ days: number; removed: number }> {
+  if (system?.type !== 'system') throw new HdkError('forbidden');
+  const recent = Array.from({ length: METRICS_ROLLUP_DAYS }, (_, i) => utcDay(now, METRICS_LIVE_DAYS + 1 + i));
+  const missing = await withActor(system, (tx) => missingMetricsDaysTx(tx, recent[recent.length - 1]!, METRICS_BACKFILL_DAYS));
+  for (const day of [...recent, ...missing]) await withActor(system, (tx) => rollupMetricsDayTx(tx, day));
+  const keep = new Date(now);
+  keep.setUTCMonth(keep.getUTCMonth() - ARTICLE_VIEWS_KEEP_MONTHS);
+  const removed = await withActor(system, (tx) => cleanupMetricsDailyTx(tx, keep.toISOString().slice(0, 10)));
+  return { days: recent.length + missing.length, removed };
 }

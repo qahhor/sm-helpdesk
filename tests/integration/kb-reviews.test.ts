@@ -339,7 +339,9 @@ test('migration 0161 switches Help to two steps only where the manager left the 
   await pools.root.query(`update hdk_spaces set approval_policy = '{"steps": 3, "self_publish": false}' where code = 'help'`);
   await migrate();
   expect((await policies())[0]).toEqual({ code: 'help', approval_policy: { steps: 3, self_publish: false } });
-});
+  // Два полных прогона миграций: под нагрузкой дольше 30 с, а прерванный посреди миграций тест оставляет базу воркера
+  // без таблиц, и падают все следующие файлы этого воркера.
+}, 180_000);
 
 test('an unrelated author cannot reply to a review comment, and nobody replies after the review', async () => {
   // Находка B8 (решение 0210, п. 12; решение 0216): отвечает автор версии или рецензент, пока версия на проверке или

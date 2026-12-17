@@ -6,7 +6,7 @@ import { type KbArticle, kbArticle, kbSection, paragraph, step } from './helpers
 import { storageStateOf } from './helpers/staff';
 
 // Сценарий SK3 "Перевод" (веха KA, задача 2; ТЗ 18.6, 18.15; KB-05, KB-40, KB-63; решения 0221, 0245, 0260) на
-// заглушке модели (AI_STUB=1). Шаг 1: из списка "Нужен перевод" в "перевод рядом". Шаг 2: "Перевести с AI", рядом с
+// заглушке модели (AI_STUB=1). Шаг 1: из списка "Нужен перевод" в "перевод рядом". Шаг 2: "Перевести с Тезом", рядом с
 // блоком подсказка глоссария (сам термин в запросе к модели проверяет kb-translate-glossary.test.ts: заглушка его не
 // применяет). Шаг 3: вычитка, "Подтвердить перевод", после публикации язык "Проверен". Шаг 4: машинный перевод
 // публикуется до вычитки с "Коротко", написанным человеком; клиент видит пометку. Шаг 5: языка нет, клиент видит
@@ -44,7 +44,7 @@ test('SK3 steps 1-3: from "Нужен перевод" to the side-by-side view, 
   await expect(page).toHaveURL(new RegExp(`/ru/agent/solutions/${article.number}\\?locale=uz`));
   await expect(page.getByTestId('translation-start')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Перевести с AI' }).click();
+  await page.getByRole('button', { name: 'Перевести с Тезом' }).click();
   const original = page.getByTestId('solution-original');
   await expect(original).toBeVisible({ timeout: 30_000 });
   await expect(original).toContainText(`Документ исправляет пересорт товара ${tag}`);
@@ -69,7 +69,7 @@ test('SK3 step 4: a machine translation is published before reading with a human
   const page = await staffPage(browser);
   await page.goto(`/ru/agent/solutions/${article.number}?locale=en`);
   await expect(page.getByTestId('translation-start')).toBeVisible();
-  await page.getByRole('button', { name: 'Перевести с AI' }).click();
+  await page.getByRole('button', { name: 'Перевести с Тезом' }).click();
   await expect(page.getByTestId('solution-original')).toBeVisible({ timeout: 30_000 });
   await fillSummary(page, article.number, `Regrading is fixed with a document ${tag}.`, 'en');
   const review = page.getByTestId('solution-review');

@@ -6,6 +6,7 @@ import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import type { AiJobStatus, TranslationStatus } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
 import { type ArticleRow, currentVersion, insertDraftTx, lockArticleTx, versionsTx } from './editor';
+import { lockRowTx } from './locks';
 import type { GlossaryTerm } from '../glossary-match';
 import { glossaryPairTx } from './glossary';
 import { glossaryMismatches } from '../translation-glossary';
@@ -85,7 +86,7 @@ async function ensureLanguageTx(tx: Tx, articleId: string, locale: Locale): Prom
   return row!;
 }
 
-export type StartResult = 'started' | 'exists' | 'no_original' | 'original_locale';
+export type StartResult = 'started' | 'exists' | 'no_original' | 'original_locale' | 'locked';
 
 /** "Перевести самому": черновик перевода копией опубликованного оригинала, если черновика ещё нет. */
 export async function startManualTranslationTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<StartResult> {
@@ -98,13 +99,23 @@ export async function startManualTranslationTx(tx: Tx, article: ArticleRow, loca
   return 'started';
 }
 
-/** "Перевести с AI": отметка "готовится"; задачу kb.translate слой api ставит после фиксации. */
-export async function requestMachineTranslationTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<StartResult> {
+/**
+ * "Перевести с AI": отметка "готовится"; задачу kb.translate слой api ставит после фиксации. Черновик языка правит
+ * другой сотрудник (живая блокировка, KB-45): locked, его текст не заменяется (план HDK2, Б16).
+ */
+export async function requestMachineTranslationTx(tx: Tx, article: ArticleRow, locale: Locale, userId: string): Promise<StartResult> {
   if (locale === article.originalLocale) return 'original_locale';
   if (!(await originalPublishedTx(tx, article))) return 'no_original';
+  if (await lockedByOtherTx(tx, article.articleId, locale, userId)) return 'locked';
   await ensureLanguageTx(tx, article.articleId, locale);
   await setAiStatusTx(tx, article.articleId, locale, 'pending');
   return 'started';
+}
+
+/** Живая блокировка черновика языка у другого сотрудника (снятая управляющим не считается). */
+async function lockedByOtherTx(tx: Tx, articleId: string, locale: Locale, userId: string | null): Promise<boolean> {
+  const lock = await lockRowTx(tx, articleId, locale);
+  return lock !== null && lock.alive && lock.releasedBy === null && lock.userId !== userId;
 }
 
 export async function setAiStatusTx(tx: Tx, articleId: string, locale: Locale, status: AiJobStatus): Promise<void> {
@@ -126,7 +137,13 @@ export async function aiStatusTx(tx: Tx, articleId: string, locale: Locale): Pro
  * Машинный перевод в черновик (система): поверх черновика, если он есть, иначе новый черновик. Текст помечен
  * машинным и помнит версию оригинала, с которой переведён. Опубликованный перевод не меняется до публикации.
  */
-export async function writeMachineTranslationTx(tx: Tx, article: ArticleRow, locale: Locale, content: { title: string; doc: SolutionDoc; sourceVersionId: string }): Promise<void> {
+export async function writeMachineTranslationTx(
+  tx: Tx,
+  article: ArticleRow,
+  locale: Locale,
+  content: { title: string; doc: SolutionDoc; sourceVersionId: string },
+  opts: { requestedBy?: string } = {},
+): Promise<void> {
   // Пока модель переводила, решение могли снять в архив: состояние статьи читается заново под блокировкой текста
   // статьи, черновик архивного решения не пишется (0057, M6m).
   await lockArticleTx(tx, article.articleId);
@@ -136,14 +153,25 @@ export async function writeMachineTranslationTx(tx: Tx, article: ArticleRow, loc
     return;
   }
   const row = await ensureLanguageTx(tx, article.articleId, locale);
+  // Пока модель переводила, черновик взял другой сотрудник: его текст не заменяется (план HDK2, Б16).
+  if (row.draftVersionId && (await lockedByOtherTx(tx, article.articleId, locale, opts.requestedBy ?? null))) {
+    await setAiStatusTx(tx, article.articleId, locale, 'skipped');
+    return;
+  }
   // Хеши блоков текста модели (веха K5, задача 1): экран "перевод рядом" отличает машинный блок от правленого.
   const machineHashes = machineHashesOf(content.doc);
-  if (row.draftVersionId)
-    await tx
+  if (row.draftVersionId) {
+    const written = await tx
       .update(kbArticleVersions)
       .set({ title: content.title, doc: content.doc, isMachine: true, sourceVersionId: content.sourceVersionId, machineHashes })
-      .where(and(eq(kbArticleVersions.versionId, row.draftVersionId), eq(kbArticleVersions.state, 'draft')));
-  else {
+      .where(and(eq(kbArticleVersions.versionId, row.draftVersionId), eq(kbArticleVersions.state, 'draft')))
+      .returning({ versionId: kbArticleVersions.versionId });
+    // Версия языка не черновик: текст не записан, и статус не "готово" (план HDK2, Б14).
+    if (written.length === 0) {
+      await setAiStatusTx(tx, article.articleId, locale, 'skipped');
+      return;
+    }
+  } else {
     const draft = await insertDraftTx(tx, article.articleId, locale, { ...content, isMachine: true });
     await tx.update(kbArticleVersions).set({ machineHashes }).where(eq(kbArticleVersions.versionId, draft.versionId));
   }

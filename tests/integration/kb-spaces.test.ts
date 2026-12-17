@@ -211,7 +211,9 @@ test('every change writes an audit row in the same transaction', async () => {
   await moveSection(ctx, { sectionId: second.sectionId, direction: 'up' });
   await deleteSection(ctx, { sectionId: second.sectionId });
   expect((await audit('kb.space_created')).map((r) => r.diff)).toEqual([{ code: 'partners', maxAudience: 'clients' }]);
-  expect((await audit('kb.space_updated')).map((r) => r.diff)).toEqual([{ code: 'partners', maxAudience: { from: 'clients', to: 'clients' }, approvalPolicy: { steps: 2, selfPublish: false } }]);
+  expect((await audit('kb.space_updated')).map((r) => r.diff)).toEqual([{ code: 'partners', maxAudience: { from: 'clients', to: 'clients' } }]);
+  // Правило из формы пространства пишется тем же действием и видом, что из формы правила (план HDK2, К26).
+  expect((await audit('kb.policy_changed')).map((r) => r.diff)).toEqual([{ code: 'partners', from: { steps: 1, self_publish: true }, to: { steps: 2, self_publish: false } }]);
   expect((await audit('kb.level_changed')).map((r) => r.diff)).toEqual([{ code: 'partners', role: 'agent_l1', from: 2, to: 1 }]);
   expect((await audit('kb.member_changed')).map((r) => r.diff)).toEqual([
     { code: 'partners', userId: l1.userId, from: null, to: 3 },

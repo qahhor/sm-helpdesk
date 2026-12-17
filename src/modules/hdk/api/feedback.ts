@@ -10,11 +10,12 @@ import { clientIp, consumeRateLimit, ipBucket, ipRateKey, problemResponse, rateK
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { addFeedbackTx, applyFeedbackTx } from '../core/feedback';
-import { HdkError, isHdkError } from '../error';
+import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_APPLY_BATCH, FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason, READER_TYPES } from '../pref';
 import { kbDeflectionEvents, kbPublished } from '../schema';
 import { rateAnswer } from './answer';
 import { publicFeedback } from './public';
+import { hdkProblemResponse } from './problem';
 
 // Модуль hdk, слой api: оценки статей (веха K3, задача В1; KB-03, KB-62; решения 8 и 9 плана K3, решение 0232).
 // Клиент оценивает из кабинета под своим актором, посетитель через POST /api/kb/feedback от актора public (его строит
@@ -160,8 +161,7 @@ export async function handlePublicFeedback(request: Request): Promise<Response> 
     const { counted } = await publicFeedback(body, { hash: visitorHash(request), reader: readerHash(request) });
     return Response.json({ counted }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
-    if (!isHdkError(error)) throw error;
-    return error.code === 'not_found' ? problemResponse(404, 'not_found') : problemResponse(400, 'invalid_input');
+    return hdkProblemResponse(error);
   }
 }
 

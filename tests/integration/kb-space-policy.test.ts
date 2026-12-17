@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
 import { handleMcpRequest } from '@/modules/hda/api/agent';
 import { AGENT_READ_TOOLS } from '@/modules/hda/pref';
-import { saveSpace, savePolicy, saveSpaceSettings, setAiVisible, setReviewPeriod, spaceDetail } from '@/modules/hdk/api/spaces';
+import { saveSpace, saveSpaceSettings, spaceDetail } from '@/modules/hdk/api/spaces';
 import { createMcpClient } from '../helpers/mcp-client';
 import { seedAgentToken } from './helpers/agent';
 import { staffCtx, staffWithRole } from './helpers/auth';
@@ -19,6 +19,22 @@ afterEach(() => setLogSinkForTests(null));
 const audit = (action: string) => pools.root.query(`select actor_id, object_id, diff from hdc_audit_log where action = $1 order by created_on`, [action]).then((r) => r.rows);
 const space = (code: string) =>
   pools.root.query(`select space_id, approval_policy, ai_visible, review_period_days from hdk_spaces where code = $1`, [code]).then((r) => r.rows[0] as { space_id: string; approval_policy: unknown; ai_visible: boolean; review_period_days: number | null });
+
+// План HDK2, К22: одиночные savePolicy, setAiVisible и setReviewPeriod сняты, экран сохраняет форму правила целиком.
+// Помощники теста меняют одну настройку формы, остальные берут текущими.
+type Ctx = Parameters<typeof saveSpaceSettings>[0];
+async function current(code: string) {
+  const row = await space(code);
+  const policy = row.approval_policy as { steps: number; self_publish: boolean; final_roles?: string[]; notify_email?: boolean };
+  return {
+    policy: { steps: policy.steps, selfPublish: policy.self_publish, finalRoles: policy.final_roles ?? [], notifyEmail: policy.notify_email === true },
+    aiVisible: row.ai_visible,
+    reviewPeriodDays: row.review_period_days,
+  };
+}
+const savePolicy = async (ctx: Ctx, { code, ...policy }: { code: string } & Record<string, unknown>) => saveSpaceSettings(ctx, { ...(await current(code)), code, policy });
+const setAiVisible = async (ctx: Ctx, { code, visible }: { code: string; visible: unknown }) => saveSpaceSettings(ctx, { ...(await current(code)), code, aiVisible: visible });
+const setReviewPeriod = async (ctx: Ctx, { code, days }: { code: string; days: unknown }) => saveSpaceSettings(ctx, { ...(await current(code)), code, reviewPeriodDays: days });
 
 async function agent() {
   const token = await seedAgentToken({ tools: AGENT_READ_TOOLS.filter((tool) => tool !== 'signature_spikes') });

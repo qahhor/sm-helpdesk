@@ -43,11 +43,12 @@ import {
   updateSpaceTx,
 } from '../core/spaces';
 import { deleteHelpSiteTx, helpSiteOfSpaceCodeTx, upsertHelpSiteTx } from '../core/help-sites';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { policyFormSchema, policyFromForm, reviewPeriodSchema } from '../policy';
 import { type ApprovalPolicy, HELP_SITE_ACCENTS, type HelpSiteAccent, kbArticles } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
+  defaultApprovalPolicy,
   defaultRoleLevels,
   KB_LEVEL_MAX,
   KB_LEVELS,
@@ -109,15 +110,6 @@ export type SectionArticles = {
 const HELP_SPACE_CODE: (typeof SPACE_CODES)[0] = 'help';
 /** Пространства по умолчанию, которые открытыми не бывают (решение 0347). */
 const CLOSED_DEFAULT_SPACES = SPACE_CODES.filter((code) => code !== HELP_SPACE_CODE);
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
@@ -184,13 +176,12 @@ async function spaceAtTx(tx: Tx, spaceCode: string, min: number): Promise<SpaceR
   return space;
 }
 
-/** Нарушение ограничения или внешнего ключа: неверный ввод; отказ политики или триггера защиты: нет прав. */
-function mapDbError(error: unknown, conflict: string[] = []): never {
-  const pg = pgCode(error);
-  if (pg && conflict.includes(pg)) throw new HdkError('conflict');
-  if (pg === '23514' || pg === '23503' || pg === '23505' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
+/**
+ * Общая таблица mapDbError (план HDK2, К15), но повтор ключа у пространств и разделов это неверный ввод (код или адрес
+ * занят); точка входа, где ограничение значит конфликт, передаёт свой код в conflictOn.
+ */
+function mapSpaceDbError(error: unknown, conflictOn: string[] = []): never {
+  mapDbError(error, { '23505': 'invalid_input', ...Object.fromEntries(conflictOn.map((code) => [code, 'conflict' as const])) });
 }
 
 /** Пространства, видимые сотруднику, с его уровнем и названиями (экран пространств, выбор в редакторе). */
@@ -224,7 +215,7 @@ export async function myLevels(ctx: StaffContext): Promise<Record<string, number
 /** Пространство с разделами; уровни и личные записи видит только управляющий. Не видно: null. */
 export async function spaceDetail(ctx: StaffContext, input: unknown): Promise<SpaceDetail | null> {
   requireStaff(ctx);
-  const data = parse(z.strictObject({ code }), input);
+  const data = parseOrThrow(z.strictObject({ code }), input);
   return withActor(ctx.actor, async (tx) => {
     const space = await spaceByCodeTx(tx, data.code);
     if (!space) return null;
@@ -271,7 +262,7 @@ function mergePolicy(
  */
 export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ spaceId: string; created: boolean }> {
   requireStaff(ctx);
-  const data = parse(saveSpaceInput, input);
+  const data = parseOrThrow(saveSpaceInput, input);
   requireFresh(ctx);
   try {
     return await withActor(ctx.actor, async (tx) => {
@@ -282,7 +273,7 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
         const spaceId = await insertSpaceTx(tx, {
           code: data.code,
           maxAudience: data.maxAudience,
-          approvalPolicy: policy ?? { steps: 1, self_publish: true },
+          approvalPolicy: policy ?? defaultApprovalPolicy(data.maxAudience),
           position: data.position ?? (await nextSpacePositionTx(tx)),
         });
         await saveSpaceTextsTx(tx, spaceId, data.names, data.descriptions);
@@ -293,7 +284,13 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
         return { spaceId, created: true };
       }
       if ((await levelTx(tx, existing.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
-      await updateSpaceTx(tx, existing.spaceId, { maxAudience: data.maxAudience, ...(policy ? { approvalPolicy: policy } : {}), ...(data.position !== undefined ? { position: data.position } : {}) });
+      // Пространство открывается для всех без правила из формы: самопубликация уступает правилу Справки (Б12).
+      const widened = !policy && data.maxAudience === 'public' && existing.maxAudience !== 'public' && existing.approvalPolicy.self_publish;
+      const nextPolicy = policy ?? (widened ? defaultApprovalPolicy('public') : undefined);
+      // Правило меняется одним путём с формой правила: kb.policy_changed с прежним и новым значением (план HDK2, К26).
+      // До смены аудитории: открытое пространство уже со строгим правилом.
+      if (nextPolicy) await applySettingsTx(tx, data.code, [{ approvalPolicy: nextPolicy }]);
+      await updateSpaceTx(tx, existing.spaceId, { maxAudience: data.maxAudience, ...(data.position !== undefined ? { position: data.position } : {}) });
       await saveSpaceTextsTx(tx, existing.spaceId, data.names, data.descriptions);
       await writeAudit(tx, {
         action: 'kb.space_updated',
@@ -302,7 +299,6 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
         diff: {
           code: data.code,
           maxAudience: { from: existing.maxAudience, to: data.maxAudience },
-          ...(data.approvalPolicy ? { approvalPolicy: data.approvalPolicy } : {}),
           ...(data.position !== undefined ? { position: data.position } : {}),
         },
       });
@@ -311,14 +307,14 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
   } catch (error) {
     if (error instanceof HdkError) throw error;
     // 23514: статьи шире новой аудитории (app.hdk_spaces_audience_guard) или ограничение статьи.
-    mapDbError(error, ['23514']);
+    mapSpaceDbError(error, ['23514']);
   }
 }
 
 /** Уровень роли в пространстве. Запись роли admin неизменна (и триггер базы). */
 export async function setRoleLevel(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(roleLevelInput, input);
+  const data = parseOrThrow(roleLevelInput, input);
   requireFresh(ctx);
   if (data.role === 'admin') throw new HdkError('forbidden');
   try {
@@ -329,14 +325,14 @@ export async function setRoleLevel(ctx: StaffContext, input: unknown): Promise<v
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error);
+    mapSpaceDbError(error);
   }
 }
 
 /** Личный уровень сотрудника: заменяет уровень его роли; null снимает запись. */
 export async function setMemberLevel(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(memberLevelInput, input);
+  const data = parseOrThrow(memberLevelInput, input);
   requireFresh(ctx);
   try {
     await withActor(ctx.actor, async (tx) => {
@@ -346,7 +342,7 @@ export async function setMemberLevel(ctx: StaffContext, input: unknown): Promise
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error);
+    mapSpaceDbError(error);
   }
 }
 
@@ -356,7 +352,7 @@ export async function setMemberLevel(ctx: StaffContext, input: unknown): Promise
  */
 export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ sectionId: string; number: number }> {
   requireStaff(ctx);
-  const data = parse(saveSectionInput, input);
+  const data = parseOrThrow(saveSectionInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
@@ -394,7 +390,7 @@ export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ 
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error);
+    mapSpaceDbError(error);
   }
 }
 
@@ -404,7 +400,7 @@ export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ 
  */
 export async function moveSection(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(moveSectionInput, input);
+  const data = parseOrThrow(moveSectionInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const section = await sectionByIdTx(tx, data.sectionId);
@@ -429,7 +425,7 @@ export async function moveSection(ctx: StaffContext, input: unknown): Promise<vo
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error);
+    mapSpaceDbError(error);
   }
 }
 
@@ -439,7 +435,7 @@ export async function moveSection(ctx: StaffContext, input: unknown): Promise<vo
  */
 export async function sectionArticles(ctx: StaffContext, input: unknown): Promise<SectionArticles> {
   requireStaff(ctx);
-  const data = parse(sectionArticlesInput, input);
+  const data = parseOrThrow(sectionArticlesInput, input);
   return withActor(ctx.actor, async (tx) => {
     const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
     const section = (await sectionsTx(tx, space.spaceId)).find((row) => row.number === data.number);
@@ -460,7 +456,7 @@ export async function sectionArticles(ctx: StaffContext, input: unknown): Promis
  */
 export async function moveArticle(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(moveArticleInput, input);
+  const data = parseOrThrow(moveArticleInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const [article] = await tx
@@ -476,14 +472,14 @@ export async function moveArticle(ctx: StaffContext, input: unknown): Promise<vo
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error);
+    mapSpaceDbError(error);
   }
 }
 
 /** Пустой раздел удаляется; со статьями или вложенными разделами: конфликт (внешние ключи базы). */
 export async function deleteSection(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(sectionInput, input);
+  const data = parseOrThrow(sectionInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const section = await sectionByIdTx(tx, data.sectionId);
@@ -494,7 +490,7 @@ export async function deleteSection(ctx: StaffContext, input: unknown): Promise<
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error, ['23503']);
+    mapSpaceDbError(error, ['23503']);
   }
 }
 
@@ -550,9 +546,6 @@ export async function distributeToModuleSections(actor: SystemActor): Promise<Di
 // --- Правило согласования, "открыто AI-сотруднику", срок актуальности (веха K2, задача 3; KB-43, KB-21; решения 5, 15,
 // 16 плана K2, решение 0200, п. 2; решение 0211) ---
 
-const policyInput = policyFormSchema.extend({ code });
-const aiVisibleInput = z.strictObject({ code, visible: z.boolean() });
-const reviewPeriodInput = z.strictObject({ code, days: reviewPeriodSchema });
 const settingsInput = z.strictObject({ code, policy: policyFormSchema, aiVisible: z.boolean(), reviewPeriodDays: reviewPeriodSchema });
 
 /** Значение настройки текстом с ключами по порядку: jsonb из базы хранит ключи в своём порядке. */
@@ -589,30 +582,12 @@ async function changeSettings(ctx: StaffContext, spaceCode: string, settings: Sp
     await withActor(ctx.actor, (tx) => applySettingsTx(tx, spaceCode, settings));
   } catch (error) {
     if (error instanceof HdkError) throw error;
-    mapDbError(error);
+    mapSpaceDbError(error);
   }
 }
 
-/** Правило согласования пространства (KB-43): шаги, самопубликация, роли последнего шага, письма. Журнал kb.policy_changed. */
-export async function savePolicy(ctx: StaffContext, input: unknown): Promise<void> {
-  requireStaff(ctx);
-  const { code: spaceCode, ...form } = parse(policyInput, input);
-  await changeSettings(ctx, spaceCode, [{ approvalPolicy: policyFromForm(form) }]);
-}
 
-/** "Открыто AI-сотруднику" (решение 0200, п. 2): статьи пространства видит агент через сервер MCP. Журнал kb.ai_visibility_changed. */
-export async function setAiVisible(ctx: StaffContext, input: unknown): Promise<void> {
-  requireStaff(ctx);
-  const data = parse(aiVisibleInput, input);
-  await changeSettings(ctx, data.code, [{ aiVisible: data.visible }]);
-}
 
-/** Срок актуальности статей пространства (KB-21): 30..730 суток, null без напоминания. Журнал kb.review_period_changed. */
-export async function setReviewPeriod(ctx: StaffContext, input: unknown): Promise<void> {
-  requireStaff(ctx);
-  const data = parse(reviewPeriodInput, input);
-  await changeSettings(ctx, data.code, [{ reviewPeriodDays: data.days }]);
-}
 
 /**
  * Форма правила пространства: правило, признак AI-сотрудника и срок актуальности одной транзакцией (всё или ничего),
@@ -620,7 +595,7 @@ export async function setReviewPeriod(ctx: StaffContext, input: unknown): Promis
  */
 export async function saveSpaceSettings(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(settingsInput, input);
+  const data = parseOrThrow(settingsInput, input);
   await changeSettings(ctx, data.code, [{ approvalPolicy: policyFromForm(data.policy) }, { aiVisible: data.aiVisible }, { reviewPeriodDays: data.reviewPeriodDays }]);
 }
 
@@ -637,7 +612,7 @@ const helpSiteInput = z.strictObject({
 /** Справка пространства для экрана настроек; нет справки или не видно: null. */
 export async function helpSiteOfSpace(ctx: StaffContext, input: unknown): Promise<HelpSiteSettings | null> {
   requireStaff(ctx);
-  const data = parse(z.strictObject({ code }), input);
+  const data = parseOrThrow(z.strictObject({ code }), input);
   return withActor(ctx.actor, async (tx) => {
     const site = await helpSiteOfSpaceCodeTx(tx, data.code);
     return site ? { code: site.code, accent: site.accent } : null;
@@ -647,7 +622,7 @@ export async function helpSiteOfSpace(ctx: StaffContext, input: unknown): Promis
 /** Завести, изменить (site) или убрать (null) отдельную справку пространства. Адрес занят: conflict. */
 export async function saveHelpSite(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(helpSiteInput, input);
+  const data = parseOrThrow(helpSiteInput, input);
   requireFresh(ctx);
   try {
     await withActor(ctx.actor, async (tx) => {
@@ -665,6 +640,6 @@ export async function saveHelpSite(ctx: StaffContext, input: unknown): Promise<v
   } catch (error) {
     if (error instanceof HdkError) throw error;
     // 23505: адрес справки уже у другого пространства.
-    mapDbError(error, ['23505']);
+    mapSpaceDbError(error, ['23505']);
   }
 }

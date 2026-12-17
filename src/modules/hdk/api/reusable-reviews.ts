@@ -8,7 +8,7 @@ import { listStaffDirectory, type StaffMember } from '@/modules/hdu/api/staff-lo
 import { blockByIdTx } from '../core/reusable';
 import { blockOfReviewTx, blockReviewerCandidatesTx, type BlockReviewView, blockReviewViewTx, decideBlockReviewTx, requestBlockReviewTx } from '../core/reusable-reviews';
 import { levelTx } from '../core/spaces';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { APPROVAL_STEPS_MAX, KB_LEVELS, REVIEW_COMMENT_MAX } from '../pref';
 
 // Модуль hdk, слой api: согласование повторно используемого блока публичной статьи (W15, строка A2.1; решение 0225).
@@ -20,22 +20,14 @@ import { APPROVAL_STEPS_MAX, KB_LEVELS, REVIEW_COMMENT_MAX } from '../pref';
 export type { BlockReviewView } from '../core/reusable-reviews';
 export { BLOCK_NOTICE_KINDS, type BlockNoticeKind, blockNoticePath } from '../core/flow-notify';
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
 /** Отказ базы (триггер или политика) это "нет прав"; гонка за единственный ждущий запрос версии это конфликт. */
 async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   try {
     return await withActor(ctx.actor, fn);
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
-    if (pgCode(error) === '23505') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '23505') throw new HdkError('conflict');
     throw error;
   }
 }
@@ -45,7 +37,7 @@ const blockRef = { blockId: z.uuid(), locale };
 
 /** Автор отправляет черновик языка блока на проверку выбранному рецензенту: шаг 1 нового раунда. */
 export async function requestBlockReview(ctx: StaffContext, input: unknown): Promise<{ round: number }> {
-  const data = parse(z.strictObject({ ...blockRef, reviewerId: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ ...blockRef, reviewerId: z.uuid() }), input);
   const outcome = await run(ctx, async (tx) => {
     const block = await blockByIdTx(tx, data.blockId);
     if (!block) throw new HdkError('not_found');
@@ -70,7 +62,7 @@ const decideInput = z.strictObject({
 
 /** Решение назначенного рецензента: утвердить шаг (не последнему нужен следующий рецензент) или вернуть с причиной. */
 export async function decideBlockReview(ctx: StaffContext, input: unknown): Promise<{ final: boolean }> {
-  const data = parse(decideInput, input);
+  const data = parseOrThrow(decideInput, input);
   const outcome = await run(ctx, async (tx) => {
     // Строка не видна (блок не виден): её нет.
     if (!(await blockOfReviewTx(tx, data.reviewId))) throw new HdkError('not_found');
@@ -85,7 +77,7 @@ export async function decideBlockReview(ctx: StaffContext, input: unknown): Prom
 
 /** Проверка черновика языка блока: нужна ли, сколько шагов, строки шагов. Блок не виден: null. */
 export async function blockReviewOf(ctx: StaffContext, input: unknown): Promise<BlockReviewView | null> {
-  const data = parse(z.strictObject(blockRef), input);
+  const data = parseOrThrow(z.strictObject(blockRef), input);
   return run(ctx, async (tx) => {
     const block = await blockByIdTx(tx, data.blockId);
     if (!block) return null;
@@ -99,7 +91,7 @@ export async function blockReviewOf(ctx: StaffContext, input: unknown): Promise<
  * правила по final_roles. Справочник сотрудников читается до транзакции актора (его берёт система).
  */
 export async function blockReviewersFor(ctx: StaffContext, input: unknown): Promise<StaffMember[]> {
-  const data = parse(z.strictObject({ ...blockRef, step: z.int().min(1).max(APPROVAL_STEPS_MAX) }), input);
+  const data = parseOrThrow(z.strictObject({ ...blockRef, step: z.int().min(1).max(APPROVAL_STEPS_MAX) }), input);
   const directory = await listStaffDirectory(ctx);
   const allowed = await run(ctx, async (tx) => {
     const block = await blockByIdTx(tx, data.blockId);

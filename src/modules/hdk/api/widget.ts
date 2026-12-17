@@ -5,22 +5,16 @@ import { problemResponse } from '@/modules/hdc/api';
 import { withEmbedRequest } from '@/modules/hdu/api/embed';
 import type { ClientContext } from '@/modules/hdu/api';
 import type { SolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
 import { clientSolutionPage, recordSolutionFeedback } from './client';
 import { recordSuggestNotHelped, recordSuggestTicket, suggestForWidget } from './suggest';
 import { noteArticleView } from './article-metrics';
+import { hdkProblemResponse } from './problem';
 
 // Подсказка и решения в панели виджета (план M6, задача 5; FR-SOL-08..15, решения 10 и 14). Обработчики /api/suggest
 // и /api/embed/solutions/{номер}. Только токен виджета: сессия портала здесь не читается (withEmbedRequest). Текст
 // решения только из hdk_published от имени клиента: внутреннее, черновое и архивное решение клиенту не существует.
 
-const STATUS_BY_CODE: Partial<Record<string, number>> = { invalid_input: 400, not_found: 404, rate_limited: 429, forbidden: 403 };
-
-function hdkProblem(error: unknown): Response {
-  if (!(error instanceof HdkError)) throw error;
-  const headers: Record<string, string> = error.retryAfterSec ? { 'Retry-After': String(error.retryAfterSec) } : {};
-  return problemResponse(STATUS_BY_CODE[error.code] ?? 400, error.code, headers);
-}
+const hdkProblem = (error: unknown): Response => hdkProblemResponse(error);
 
 const notHelpedInput = z.strictObject({ outcome: z.literal('not_helped'), sessionId: z.uuid() });
 

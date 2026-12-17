@@ -54,12 +54,12 @@ export default async function KbTemplatesPage({ searchParams }: { searchParams: 
         <div className="flex flex-col gap-6">
           <p className="max-w-prose text-secondary-foreground">{manager ? m('intro') : m('introReader')}</p>
           {error && ERRORS.has(error) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
               <Alert tone="danger">{m(`errors.${error}`)}</Alert>
             </FocusNotice>
           )}
           {done === 'deleted' && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
               <Alert tone="success">{m('done.deleted')}</Alert>
             </FocusNotice>
           )}

@@ -1,12 +1,8 @@
 'use server';
 
-import { randomBytes } from 'node:crypto';
 import { redirect } from 'next/navigation';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
-import { createDraftArticle } from '@/modules/hdk/api/articles';
-import { ARTICLE_TYPES, type ArticleType, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
-import { articleTemplate } from '@/modules/hdk/api/doc';
 import { restoreSolutionVersion, saveSolutionDraft, saveSolutionMeta, type SaveResult, type SolutionPlacement } from '@/modules/hdk/api/editor';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { archiveSolution, markSolutionTextRead, publishSolution, type PublishOutcome } from '@/modules/hdk/api/publish';
@@ -14,7 +10,6 @@ import { completeSolutionFile, presignSolutionFile, type PresignedFile, solution
 import type { FileScanStatus } from '@/modules/hdk/pref';
 import { confirmAndPublishTranslation, requestMachineTranslation, startManualTranslation } from '@/modules/hdk/api/translations';
 import { bindSolutionSignature, unbindSolutionSignature } from '@/modules/hdk/api/signatures';
-import { listSpaces } from '@/modules/hdk/api/spaces';
 import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -34,59 +29,6 @@ async function attempt<T extends object>(run: () => Promise<T>): Promise<ActionR
       ...(error.retryAfterSec ? { retryAfterSec: error.retryAfterSec } : {}),
     };
   }
-}
-
-/** Идентификатор блока заготовки: 16 знаков base64url. */
-const newBlockId = () => randomBytes(12).toString('base64url');
-
-/**
- * Новое решение: статья и черновик с тремя блоками формы на языке решения (UX-W-01). Веха K0, задача 5: вид и
- * пространство; у вида своя заготовка. Регламент и пространство только для сотрудников делают статью внутренней.
- */
-export async function createSolutionAction(form: FormData): Promise<void> {
-  const staff = await requireStaffActor();
-  const page = await getLocale();
-  const lang = String(form.get('locale') ?? '');
-  const moduleId = String(form.get('moduleId') ?? '');
-  const title = String(form.get('title') ?? '').trim();
-  const locale = isLocale(lang) ? lang : page;
-  const t = await getTranslations({
-    locale,
-    namespace: 'agent.solutions.template',
-  });
-  const signatureId = String(form.get('signatureId') ?? '');
-  const rawType = String(form.get('type') ?? '');
-  const type: ArticleType = (ARTICLE_TYPES as readonly string[]).includes(rawType) ? (rawType as ArticleType) : 'solution';
-  const rawSpace = String(form.get('spaceCode') ?? '');
-  const spaceCode = SPACE_CODE_PATTERN.test(rawSpace) ? rawSpace : '';
-  const staffOnlySpace = spaceCode !== '' && (await listSpaces(staff)).some((space) => space.code === spaceCode && space.maxAudience === 'internal');
-  let number: number;
-  try {
-    ({ number } = await createDraftArticle(staff, {
-      locale,
-      title,
-      audience: form.get('internal') === 'on' || type === 'regulation' || staffOnlySpace ? 'internal' : 'clients',
-      ...(moduleId ? { moduleId } : {}),
-      type,
-      ...(spaceCode ? { spaceCode } : {}),
-      doc: articleTemplate(type, { what: t('what'), why: t('why'), do: t('do') }, newBlockId),
-    }));
-  } catch (error) {
-    if (!isHdkError(error)) throw error;
-    redirect(`/${page}/agent/solutions/new?error=${error.code}`);
-  }
-  // "Создать решение" из списка частых ошибок без решения (FR-MET-05): новое решение сразу привязано к сигнатуре.
-  let signature = '';
-  if (signatureId) {
-    try {
-      const bound = await bindSolutionSignature(staff, { number, signatureId });
-      signature = bound.status === 'bound' ? '?signature=bound' : `?signature=taken&taken=${bound.number}`;
-    } catch (error) {
-      if (!isHdkError(error)) throw error;
-      signature = '?signature=invalid';
-    }
-  }
-  redirect(`/${page}/agent/solutions/${number}${signature}`);
 }
 
 /** Привязка сигнатуры ошибки в редакторе (задача 8): страница открывается заново с итогом. */

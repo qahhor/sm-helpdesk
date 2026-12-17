@@ -6,7 +6,7 @@ import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { deleteGlossaryTermTx, glossaryForLocaleTx, glossaryPairTx, glossaryTermsTx, glossaryTermTakenTx, type GlossaryValue, insertGlossaryTermTx, updateGlossaryTermTx } from '../core/glossary';
 import { hasLevelAnywhereTx } from '../core/tags';
 import { stripInvisible } from '../doc-rules';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { parseGlossaryCsv } from '../glossary-csv';
 import { type GlossaryPair, glossaryForSegments } from '../translation-glossary';
 import type { GlossaryTerm } from '../glossary-match';
@@ -21,25 +21,6 @@ import { GLOSSARY_NOTE_MAX, GLOSSARY_QUERY_MAX, GLOSSARY_TERM_MAX, GLOSSARY_VARI
 // системы командой hub kb:glossary-import: повтор безвреден, правки управляющего не затираются, журнал одной записью.
 
 export type { GlossaryTerm } from '../glossary-match';
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
-/** Повтор русского термина: конфликт; нарушение ограничения: неверный ввод; отказ политики: нет прав. */
-function mapDbError(error: unknown): never {
-  if (error instanceof HdkError) throw error;
-  const pg = pgCode(error);
-  if (pg === '23505') throw new HdkError('conflict');
-  if (pg === '23514' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
-}
 
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
@@ -120,7 +101,7 @@ function matches(term: GlossaryTerm, q: string): boolean {
 /** Глоссарий для экрана: все термины по русскому термину, поиск по любому языку. Сотрудник без уровня: нет прав. */
 export async function listGlossary(ctx: StaffContext, input?: unknown): Promise<GlossaryTerm[]> {
   requireStaff(ctx);
-  const data = parse(listInput, input);
+  const data = parseOrThrow(listInput, input);
   return withActor(ctx.actor, async (tx) => {
     if (!(await hasLevelAnywhereTx(tx, KB_LEVELS.reader))) throw new HdkError('forbidden');
     const terms = await glossaryTermsTx(tx);
@@ -137,7 +118,7 @@ export async function canEditGlossary(ctx: StaffContext): Promise<boolean> {
 /** Новый термин или правка термина (управляющий). Повтор русского термина без учёта регистра: конфликт. */
 export async function saveGlossaryTerm(ctx: StaffContext, input: unknown): Promise<{ termId: string }> {
   requireStaff(ctx);
-  const data = parse(saveInput, input);
+  const data = parseOrThrow(saveInput, input);
   const value = normalize(data);
   if (!value) throw new HdkError('invalid_input');
   try {
@@ -165,7 +146,7 @@ export async function saveGlossaryTerm(ctx: StaffContext, input: unknown): Promi
 /** Удаление термина (управляющий). */
 export async function deleteGlossaryTerm(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(termInput, input);
+  const data = parseOrThrow(termInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const [current] = await glossaryTermsTx(tx, [data.termId]);
@@ -185,7 +166,7 @@ export async function deleteGlossaryTerm(ctx: StaffContext, input: unknown): Pro
  */
 export async function glossaryForEditor(ctx: StaffContext, input: unknown): Promise<GlossaryTerm[]> {
   requireStaff(ctx);
-  const data = parse(editorInput, input);
+  const data = parseOrThrow(editorInput, input);
   return withActor(ctx.actor, (tx) => glossaryForLocaleTx(tx, data.locale));
 }
 

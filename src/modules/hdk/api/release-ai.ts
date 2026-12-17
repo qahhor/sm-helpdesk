@@ -4,11 +4,12 @@ import { and, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
+import { logEvent } from '@/lib/log';
 import { releaseWording } from '@/modules/hda/api/release-wording';
 import { consumeRateLimit, enqueueRequired, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { releaseIdeaSourcesTx } from '@/modules/hdi/api/release-sources';
 import { releaseTaskSourcesTx } from '@/modules/hdw/api/release-sources';
-import { HdkError } from '../error';
+import { errorCodeOf, HdkError } from '../error';
 import { RELEASE_SUBJECT_MARK, type ReleaseItemInput } from '../release-draft';
 import { releaseDraftJobs } from '../release-schema';
 import { aiAuthoringEnabled } from './ai-authoring';
@@ -43,14 +44,24 @@ export async function requestReleaseItems(ctx: StaffContext, input: unknown) {
   const limit = await consumeRateLimit(rateKey('kb-release-draft:user', ctx.actor.userId), AI_DRAFT_RATE);
   if (!limit.allowed) throw new HdkError('rate_limited');
   const d = parsed.data;
-  return withActor(ctx.actor, async (tx) => {
+  const row = await withActor(ctx.actor, async (tx) => {
     const available = await sources(tx, d.locale, d.ideaNumbers, d.taskIds);
     if (available.tasks.length !== d.taskIds.length || available.ideas.length !== d.ideaNumbers.length) throw new HdkError('invalid_input');
-    const [row] = await tx.insert(releaseDraftJobs).values(d).returning({ jobId: releaseDraftJobs.jobId });
-    await enqueueRequired('kb.release_draft', row);
-    return row;
+    const [inserted] = await tx.insert(releaseDraftJobs).values(d).returning({ jobId: releaseDraftJobs.jobId });
+    return inserted!;
   });
+  // Задача ставится после фиксации: иначе она могла начаться раньше, чем строка запроса видна (план HDK2, К20). Сбой
+  // очереди закрывает запрос как failed от имени системы (политика finish), экран не ждёт его вечно.
+  try {
+    await enqueueRequired('kb.release_draft', row);
+  } catch (error) {
+    await withActor(RELEASE_SYSTEM, (tx) => tx.update(releaseDraftJobs).set({ status: 'failed' }).where(and(eq(releaseDraftJobs.jobId, row.jobId), eq(releaseDraftJobs.status, 'pending'))));
+    throw error;
+  }
+  return row;
 }
+
+const RELEASE_SYSTEM: SystemActor = { type: 'system', job: 'kb.release_draft' };
 
 export async function runReleaseItemsJob(actor: SystemActor, input: unknown, lastAttempt = true): Promise<void> {
   const parsed = jobInput.safeParse(input);
@@ -65,6 +76,7 @@ export async function runReleaseItemsJob(actor: SystemActor, input: unknown, las
     if (await aiAuthoringEnabled()) result = await releaseWording(actor, jobId, job.locale);
   } catch (error) {
     if (!lastAttempt) throw error;
+    logEvent('warn', 'kb.release_wording_failed', { code: errorCodeOf(error) });
   }
   await withActor(actor, (tx) => tx.update(releaseDraftJobs).set({ wording: result, status: result ? 'ready' : 'failed' }).where(pending));
 }

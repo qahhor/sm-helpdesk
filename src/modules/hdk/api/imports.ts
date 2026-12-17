@@ -5,6 +5,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
+import { logEvent } from '@/lib/log';
 import { enqueueRequired, getStorage, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { invisibleArticleLinksTx } from '../core/article-links';
 import { createDraftTx } from '../core/articles';
@@ -12,7 +13,7 @@ import { requireLevel } from '../core/levels';
 import { createMediaTx, duplicateMediaTx, mediaByIdTx } from '../core/media';
 import { levelsTx, spaceByCodeTx, spaceByIdTx, spacesTx, spaceTextsTx } from '../core/spaces';
 import { docMeasures, DOC_IMAGES_MAX, DOC_TEXT_MAX_BYTES, stripInvisible } from '../doc-rules';
-import { HdkError } from '../error';
+import { errorCodeOf, HdkError, pgCodeOf } from '../error';
 import { FILE_MIMES, type FileMime, KB_LEVELS, MEDIA_MAX_BYTES, mediaQuarantineKey, mediaStorageKey, SPACE_CODE_PATTERN, TITLE_MAX } from '../pref';
 import { importedDocument } from '../transfer/import-document';
 import { importFailureCode } from '../transfer/errors';
@@ -50,6 +51,17 @@ type RunInfo = { run_id: string; source: ImportSource; status: RunStatus; locale
 type RunWork = { source: ImportSource; space_id: string; locale: Locale; filename: string | null; upload: Buffer | null; urls: string[] | null };
 type Item = { source_ref: string; title: string; status: ItemStatus; warnings: string[]; article_number: string | null };
 type ImportLease = { runId: string; leaseId: string; spaceId: string };
+
+/**
+ * Аренда прогона потеряна: срок вышел или прогон забрал другой процесс (план HDK2, К18). Прогон останавливается сразу,
+ * без загрузки остальных картинок: строку прогона ведёт новый владелец аренды.
+ */
+class ImportLeaseLost extends Error {
+  constructor() {
+    super('hdk: import lease lost');
+    this.name = 'ImportLeaseLost';
+  }
+}
 type Material = {
   key: string;
   title?: string;
@@ -305,7 +317,10 @@ async function prepareMaterials(ctx: StaffContext, lease: ImportLease, materials
           mediaIds.set(fingerprint, id);
         }
         material.media.set(key, id);
-      } catch {
+      } catch (error) {
+        // Аренда потеряна (conflict) или права управляющего сняты (forbidden): остальные картинки не грузятся.
+        if (error instanceof HdkError && error.code === 'conflict') throw new ImportLeaseLost();
+        if (error instanceof HdkError && error.code === 'forbidden') throw error;
         material.status = 'failed';
         material.warnings.add(`image_import_failed:${asset.filename}`);
         break;
@@ -350,7 +365,11 @@ async function applyMaterials(tx: Tx, ctx: StaffContext, run: RunWork, runId: st
         ownerId: ctx.actor.userId,
         type: 'instruction',
       }));
-    } catch {
+    } catch (error) {
+      // Черновик не прошёл ограничение или ключ базы (23..., 22...): строка failed. Иное (права, сбой связи) прерывает
+      // прогон, а не выдаёт себя за draft_failed (план HDK2, К18).
+      const code = pgCodeOf(error);
+      if (!code || !/^2[23]/.test(code)) throw error;
       material.warnings.add('draft_failed');
       await writeItem(tx, runId, material, 'failed');
       continue;
@@ -381,7 +400,7 @@ async function applyMaterials(tx: Tx, ctx: StaffContext, run: RunWork, runId: st
 async function completeImport(ctx: StaffContext, runId: string, leaseId: string, startedAt: number, apply: (tx: Tx) => Promise<void>) {
   await withActor(ctx.actor, async (tx) => {
     const lock = await tx.execute(sql`select 1 from hdk_import_runs where run_id = ${runId}::uuid and lease_id = ${leaseId}::uuid and lease_until > now() for update`);
-    if (!lock.rows.length) return;
+    if (!lock.rows.length) throw new ImportLeaseLost();
     await apply(tx);
     const { rows: [itemCounts] } = await tx.execute<Counts>(sql`
       select count(*) filter (where status = 'created')::int as created,
@@ -419,6 +438,11 @@ export async function processKbImport(ctx: StaffContext, id: unknown): Promise<v
     const prepared = await prepareMaterials(ctx, { runId, leaseId, spaceId: run.space_id }, materials, domains, done, signal);
     await completeImport(ctx, runId, leaseId, startedAt, (tx) => applyMaterials(tx, ctx, run, runId, prepared, domains, existing));
   } catch (error) {
+    if (error instanceof ImportLeaseLost) {
+      logEvent('warn', 'kb.import_lease_lost', { runId });
+      return;
+    }
+    logEvent('warn', 'kb.import_interrupted', { runId, code: errorCodeOf(error) });
     await withActor(ctx.actor, async (tx) => {
       const result = await tx.execute(sql`
         update hdk_import_runs set status = case when (counts->>'created')::int > 0 then 'partial' else 'failed' end, lease_id = null, lease_until = null

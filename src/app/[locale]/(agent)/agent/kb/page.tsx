@@ -4,11 +4,12 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
 import { ARTICLE_TYPES, type ArticleType, KB_LEVELS, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
-import { type KbLanguageState, listKbArticles, visibleSections } from '@/modules/hdk/api/kb-list';
+import { type KbLanguageState, listKbArticlesPage, visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTags } from '@/modules/hdk/api/tags';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
-import { wholeListFooter } from '@/ui/components/list-footer';
+import { listFooter, wholeListFooter } from '@/ui/components/list-footer';
+import { Pagination } from '@/ui/components/Pagination';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
@@ -40,7 +41,10 @@ const BULK_FORM = 'kb-bulk';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LANGUAGE_TONES: Record<KbLanguageState, StatusTone> = { none: 'gray', draft: 'blue', published: 'green', machine: 'purple', outdated: 'orange' };
 
-type Query = { space?: string; section?: string; type?: string; lang?: string; owner?: string; q?: string; verify?: string };
+type Query = { space?: string; section?: string; type?: string; lang?: string; owner?: string; q?: string; verify?: string; after?: string; from?: string };
+/** План HDK2, У15: курсор страницы списка и номер её первой строки для подвала. */
+const CURSOR = /^\d{1,20}\.\d{1,12}$/;
+const FROM = /^\d{1,7}$/;
 
 export default async function KbListPage({ searchParams }: { searchParams: Promise<Query> }) {
   const staff = await requireStaffActor();
@@ -60,10 +64,19 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const ownerId = query.owner && UUID.test(query.owner) ? query.owner : undefined;
   const q = query.q?.trim().slice(0, 200) || undefined;
   const verify = query.verify === '1';
-  const [rows, directory] = await Promise.all([
-    listKbArticles(staff, { ...(spaceCode ? { spaceCode } : {}), ...(sectionId ? { sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { locale: lang } : {}), ...(ownerId ? { ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { needsVerification: true } : {}) }),
+  const after = query.after && CURSOR.test(query.after) ? query.after : undefined;
+  const from = after && query.from && FROM.test(query.from) ? Math.max(1, Number(query.from)) : 1;
+  const [{ rows, next }, directory] = await Promise.all([
+    listKbArticlesPage(staff, { ...(spaceCode ? { spaceCode } : {}), ...(sectionId ? { sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { locale: lang } : {}), ...(ownerId ? { ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { needsVerification: true } : {}), ...(after ? { after } : {}) }),
     listStaffDirectory(staff),
   ]);
+  // Ссылки страниц с теми же фильтрами (план HDK2, У15).
+  const filterParams = { ...(spaceCode ? { space: spaceCode } : {}), ...(sectionId ? { section: sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { lang } : {}), ...(ownerId ? { owner: ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { verify: '1' } : {}) };
+  const listHref = (extra: Record<string, string> = {}) => {
+    const params = new URLSearchParams({ ...filterParams, ...extra }).toString();
+    return params ? `/agent/kb?${params}` : '/agent/kb';
+  };
+  const c = await getTranslations('common');
   const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
   const canCreate = spaces.some((space) => space.level >= KB_LEVELS.author);
   const filtered = Boolean(spaceCode || sectionId || type || lang || ownerId || q || verify);
@@ -102,7 +115,18 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
         <TextLink href="/kb" className="text-sm">
           {k('discovery.openHelp')}
         </TextLink>
-      }      toolbar={
+      }
+      pagination={
+        after || next ? (
+          <Pagination
+            label={c('pagination.label')}
+            labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+            {...(after ? { firstHref: listHref() } : {})}
+            {...(next ? { nextHref: listHref({ after: next, from: String(from + rows.length) }) } : {})}
+          />
+        ) : undefined
+      }
+      toolbar={
         <div className="flex flex-col gap-2">
           <KbFilters
             values={{ spaceCode: spaceCode ?? '', sectionId: sectionId ?? '', type: type ?? '', locale: lang ?? '', ownerId: ownerId ?? '', q: q ?? '', verify }}
@@ -153,7 +177,10 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
       }
     >
       {bulk && rows.length > 0 && <BulkBar formId={BULK_FORM} labels={bulk.labels} spaces={bulk.spaces} staff={directory.map((person) => ({ userId: person.userId, name: person.name }))} tags={bulk.tags} />}
-      <TableFrame label={l('listLabel')} footer={await wholeListFooter(rows.length, { select: Boolean(bulk) })}>
+      <TableFrame
+        label={l('listLabel')}
+        footer={after || next ? await listFooter({ from, to: from + rows.length - 1, select: Boolean(bulk) }) : await wholeListFooter(rows.length, { select: Boolean(bulk) })}
+      >
         <Table aria-label={l('listLabel')} data-testid="kb-list">
           <THead>
             <tr>

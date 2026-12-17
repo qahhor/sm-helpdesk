@@ -8,7 +8,7 @@ import { createDraftTx, publishedByNumberTx } from '../core/articles';
 import { defaultSpaceFor, requireLevel, requireLevelInDefault } from '../core/levels';
 import { spaceByCodeTx } from '../core/spaces';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, KB_LEVELS, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, SUMMARY_MAX, TITLE_MAX } from '../pref';
 
 // Модуль hdk, слой api: черновик решения и чтение опубликованного решения (план M5, задача 2). Редактор, автосохранение,
@@ -20,12 +20,6 @@ import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType
 // схему, чтобы страница рисовала только закрытый список блоков.
 
 export type { SolutionDoc } from '../doc-schema';
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
 
 const locale = z.enum(LOCALES);
 const draftInput = z
@@ -55,13 +49,12 @@ const draftInput = z
   .refine((data) => !data.sectionId || data.spaceCode !== undefined);
 
 /** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 const publishedInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale });
 
 /** Новое решение: статья и черновик на языке оригинала. Создаёт автор (уровень 2) в пространстве, куда ляжет статья. */
 export async function createDraftArticle(ctx: StaffContext, input: unknown): Promise<{ articleId: string; number: number; versionId: string }> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
-  const { spaceCode, ...data } = parse(draftInput, input);
+  const { spaceCode, ...data } = parseOrThrow(draftInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       // Пространство, которого актор не видит (уровень 0), для него не существует.
@@ -78,11 +71,11 @@ export async function createDraftArticle(ctx: StaffContext, input: unknown): Pro
   } catch (error) {
     if (error instanceof HdkError) throw error;
     // Уровень в пространстве ниже автора: политика вставки базы.
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     // Статья шире пространства (hdk_articles_c11).
-    if (pgCode(error) === '23514') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '23514') throw new HdkError('conflict');
     // Раздел не этого пространства или неизвестный (hdk_articles_f6).
-    if (pgCode(error) === '23503') throw new HdkError('invalid_input');
+    if (pgCodeOf(error) === '23503') throw new HdkError('invalid_input');
     throw error;
   }
 }
@@ -113,7 +106,7 @@ export type PublishedSolution = {
  * черновик, архивное и внутреннее решение для него не существуют (null). Документ, не прошедший схему, не отдаётся.
  */
 export async function readPublishedSolution(ctx: Pick<ClientContext, 'actor'> | StaffContext, input: unknown): Promise<PublishedSolution | null> {
-  const data = parse(publishedInput, input);
+  const data = parseOrThrow(publishedInput, input);
   const row = await withActor(ctx.actor, (tx) => publishedByNumberTx(tx, data.number, data.locale));
   if (!row) return null;
   const doc = safeParseSolutionDoc(row.doc);

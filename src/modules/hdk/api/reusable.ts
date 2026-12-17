@@ -9,7 +9,7 @@ import {
   type BlockRow,
   blocksTx,
   blockUsagesTx,
-  blockVersionsTx,
+  blockLanguagesTx, blockVersionsTx,
   canPublishBlockTx,
   insertBlockTx,
   publishBlockTx,
@@ -22,7 +22,7 @@ import { assertArticleLinksVisibleTx } from '../core/article-links';
 import { blockClearedTx, blockReviewStepsTx } from '../core/reusable-reviews';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { KB_LEVELS, type KbAudience, REUSABLE_NAME_MAX, SPACE_CODE_PATTERN, STAFF_AUDIENCES, type VersionState } from '../pref';
 import { collectReusableBlockIds } from '../reusable-node';
 
@@ -41,24 +41,9 @@ export type BlockVersion = { versionId: string; locale: Locale; number: number; 
 /** review: блок стоит в публичной статье и его текст проходит шаги правила пространства (решение 0225); steps 0: нет. */
 export type BlockDetail = BlockSummary & { level: number; canPublish: boolean; versions: BlockVersion[]; usageList: UsageRow[]; review: { required: boolean; steps: number } };
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
-/** Сужение блока при использовании шире: конфликт; ограничение или ключ: неверный ввод; отказ политики: нет прав. */
-function mapDbError(error: unknown): never {
-  if (error instanceof HdkError) throw error;
-  const pg = pgCode(error);
-  if (pg === '23514') throw new HdkError('conflict');
-  if (pg === '23505') throw new HdkError('conflict');
-  if (pg === '23503' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
+/** Триггер состояния блока (23514) отвечает конфликтом: блок изменили или он уже не в этом состоянии (план HDK2, К15). */
+function mapBlockDbError(error: unknown): never {
+  mapDbError(error, { '23514': 'conflict' });
 }
 
 function requireStaff(ctx: StaffContext): void {
@@ -80,7 +65,7 @@ const publishInput = z.strictObject({ blockId: z.uuid(), locale });
 /** Видимые сотруднику блоки с языками и числом статей, где они использованы. */
 export async function listBlocks(ctx: StaffContext, input: unknown = {}): Promise<BlockSummary[]> {
   requireStaff(ctx);
-  const data = parse(listInput, input);
+  const data = parseOrThrow(listInput, input);
   return withActor(ctx.actor, async (tx) => {
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
     if (data.spaceCode && !space) return [];
@@ -90,9 +75,12 @@ export async function listBlocks(ctx: StaffContext, input: unknown = {}): Promis
       tx,
       rows.map((row) => row.blockId),
     );
-    const out: BlockSummary[] = [];
-    for (const row of rows) out.push(summary(row, codes, counts, await blockVersionsTx(tx, row.blockId)));
-    return out;
+    // План HDK2, М19: языки всех блоков одним запросом и без документов.
+    const languages = await blockLanguagesTx(
+      tx,
+      rows.map((row) => row.blockId),
+    );
+    return rows.map((row) => summary(row, codes, counts, languages.get(row.blockId) ?? []));
   });
 }
 
@@ -106,7 +94,7 @@ function summary(row: BlockRow, codes: Map<string, string>, counts: Map<string, 
 /** Блок с версиями, использованиями в видимых статьях и правами сотрудника; не виден: null. */
 export async function blockDetail(ctx: StaffContext, input: unknown): Promise<BlockDetail | null> {
   requireStaff(ctx);
-  const data = parse(idInput, input);
+  const data = parseOrThrow(idInput, input);
   return withActor(ctx.actor, async (tx) => {
     const row = await blockByIdTx(tx, data.blockId);
     if (!row) return null;
@@ -131,7 +119,7 @@ export async function blockDetail(ctx: StaffContext, input: unknown): Promise<Bl
 /** Новый блок автором (уровень 2) пространства-владельца. */
 export async function createBlock(ctx: StaffContext, input: unknown): Promise<{ blockId: string }> {
   requireStaff(ctx);
-  const data = parse(createInput, input);
+  const data = parseOrThrow(createInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       const space = await spaceByCodeTx(tx, data.spaceCode);
@@ -142,14 +130,14 @@ export async function createBlock(ctx: StaffContext, input: unknown): Promise<{ 
       return { blockId };
     });
   } catch (error) {
-    mapDbError(error);
+    mapBlockDbError(error);
   }
 }
 
 /** Название и аудитория блока (автор). Сузить блок, который используется в статьях шире: конфликт (база). */
 export async function saveBlockMeta(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(metaInput, input);
+  const data = parseOrThrow(metaInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const row = await blockByIdTx(tx, data.blockId, { lock: true });
@@ -160,14 +148,14 @@ export async function saveBlockMeta(ctx: StaffContext, input: unknown): Promise<
       await writeAudit(tx, { action: 'kb.reusable_saved', objectType: 'kb_reusable_block', objectId: row.blockId, diff: { created: false, ...change, from: { name: row.name, audience: row.audience } } });
     });
   } catch (error) {
-    mapDbError(error);
+    mapBlockDbError(error);
   }
 }
 
 /** Черновик языка блока (автор). Читатели его не видят до публикации блока. */
 export async function saveBlockDraft(ctx: StaffContext, input: unknown): Promise<{ versionId: string; number: number }> {
   requireStaff(ctx);
-  const data = parse(draftInput, input);
+  const data = parseOrThrow(draftInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       const row = await blockByIdTx(tx, data.blockId);
@@ -180,7 +168,7 @@ export async function saveBlockDraft(ctx: StaffContext, input: unknown): Promise
       return saved;
     });
   } catch (error) {
-    mapDbError(error);
+    mapBlockDbError(error);
   }
 }
 
@@ -192,7 +180,7 @@ export async function saveBlockDraft(ctx: StaffContext, input: unknown): Promise
  */
 export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{ versionNumber: number; copies: number }> {
   requireStaff(ctx);
-  const data = parse(publishInput, input);
+  const data = parseOrThrow(publishInput, input);
   let result: { versionNumber: number; articleIds: string[] };
   try {
     result = await withActor(ctx.actor, async (tx) => {
@@ -215,7 +203,7 @@ export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{
       return published;
     });
   } catch (error) {
-    mapDbError(error);
+    mapBlockDbError(error);
   }
   for (const articleId of new Set(result.articleIds)) await enqueue('kb.index', { articleId });
   return { versionNumber: result.versionNumber, copies: result.articleIds.length };
@@ -224,7 +212,7 @@ export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{
 /** Архив блока (уровень публикации): только без использований в действующих статьях, иначе конфликт. */
 export async function archiveBlock(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(idInput, input);
+  const data = parseOrThrow(idInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const row = await blockByIdTx(tx, data.blockId, { lock: true });
@@ -237,6 +225,6 @@ export async function archiveBlock(ctx: StaffContext, input: unknown): Promise<v
       await writeAudit(tx, { action: 'kb.reusable_archived', objectType: 'kb_reusable_block', objectId: row.blockId, diff: { name: row.name } });
     });
   } catch (error) {
-    mapDbError(error);
+    mapBlockDbError(error);
   }
 }

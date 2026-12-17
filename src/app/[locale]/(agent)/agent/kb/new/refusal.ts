@@ -62,3 +62,47 @@ export function refusalInitial(params: { lang?: string; section?: string; source
     aiTickets: tickets.map((n) => `SUP-${n}`).join(', '),
   };
 }
+
+/**
+ * Отказ обычного создания (план HDK2, У16): форма открывается с тем же вводом. В адрес идут только проверенные
+ * значения и заголовок, который автор набрал сам (не длиннее поля).
+ */
+export function createRefusalQuery(input: {
+  spaceCode: string;
+  type: string;
+  locale: Locale;
+  sectionId: string;
+  title: string;
+  moduleId: string;
+  templateId: string;
+  internal: boolean;
+  signatureId: string;
+  reason: string;
+}): string {
+  const params = new URLSearchParams({ space: input.spaceCode, type: input.type, lang: input.locale });
+  if (UUID.test(input.sectionId)) params.set('section', input.sectionId);
+  if (input.title) params.set('title', input.title.slice(0, 200));
+  if (UUID.test(input.moduleId)) params.set('module', input.moduleId);
+  if (UUID.test(input.templateId)) params.set('template', input.templateId);
+  if (input.internal) params.set('internal', '1');
+  if (UUID.test(input.signatureId)) params.set('signature', input.signatureId);
+  params.set('error', input.reason);
+  return params.toString();
+}
+
+/** Начальные значения обычного создания из адреса отказа; неверное значение: пусто. */
+export function createInitial(params: { title?: string; module?: string; template?: string; internal?: string; signature?: string }): {
+  title: string;
+  moduleId: string;
+  templateId: string;
+  internal: boolean;
+  signatureId: string;
+} {
+  return {
+    title: (params.title ?? '').slice(0, 200),
+    moduleId: params.module && UUID.test(params.module) ? params.module : '',
+    templateId: params.template && UUID.test(params.template) ? params.template : '',
+    internal: params.internal === '1',
+    signatureId: params.signature && UUID.test(params.signature) ? params.signature : '',
+  };
+}

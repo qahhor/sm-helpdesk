@@ -99,7 +99,7 @@ export async function reviewPage(ctx: StaffContext, raw: unknown): Promise<Revie
       commentBlocks,
       myReview: mine ? { reviewId: mine.reviewId, step: mine.step, last, needsCustomerData: last && space.maxAudience === 'public' } : null,
       canComment: state === 'in_review' && level >= KB_LEVELS.reviewer,
-      canSubmit: state === 'draft' && level >= KB_LEVELS.author && article.status === 'active',
+      canSubmit: state === 'draft' && level >= KB_LEVELS.author && article.status === 'active' && locale === article.originalLocale,
       canWithdraw: state === 'approved' && (isAuthor || level >= KB_LEVELS.publisher),
       canPublish: state === 'approved' && level >= KB_LEVELS.publisher,
       canReject: (state === 'draft' && level >= KB_LEVELS.author) || (['in_review', 'approved', 'scheduled'].includes(state) && level >= KB_LEVELS.manager),

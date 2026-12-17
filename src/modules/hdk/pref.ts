@@ -90,6 +90,28 @@ export const ALLOWED_DOMAINS_MAX = 50;
 export const SEARCH_LIST_LIMIT = 20;
 /** Смысловой список: косинусное расстояние меньше порога (начальный 0.45, решение 17; подбирается в задаче 11). */
 export const SEMANTIC_MAX_DISTANCE = 0.45;
+/**
+ * Смысловой список (план HDK2, М3): индекс HNSW отдаёт столько ближайших строк индекса, из них по статье и языку берётся
+ * лучшая часть. С запасом на части (до 5 на статью) и языки (до 3) при пределе списка в 20 статей.
+ */
+export const SEMANTIC_CANDIDATES = 300;
+/**
+ * Номер правила деления статьи на части (parts.ts; план HDK2, М29). Строка индекса помнит его: сверка не читает документ
+ * копии, если копия не менялась и правило то же. Сменил правило деления: подними номер, и ночная сверка перестроит индекс.
+ */
+export const PARTS_RULE_VERSION = 1;
+/** Обращений-источников на экране статьи без "Показать все" (план HDK2, М18). */
+export const SOURCE_THREADS_SHOWN = 5;
+/** Сколько обращений-источников читаются сразу (каждое своей транзакцией). */
+export const SOURCE_THREADS_AT_ONCE = 3;
+/**
+ * Показатели статьи (план HDK2, М20): события последних METRICS_LIVE_DAYS суток и сегодняшнего дня показ считает сам,
+ * более ранние берёт из ночного свода. Ночь пересчитывает METRICS_ROLLUP_DAYS дней перед живым окном (поздние
+ * записи) и досчитывает не больше METRICS_BACKFILL_DAYS пропущенных дней.
+ */
+export const METRICS_LIVE_DAYS = 2;
+export const METRICS_ROLLUP_DAYS = 3;
+export const METRICS_BACKFILL_DAYS = 60;
 /** Смысловое совпадение настолько близкое, что документ уверенный и из одного списка (решение 17). */
 export const SEMANTIC_STRONG_DISTANCE = 0.25;
 /** Триграммный список: сходство заголовка и запроса не ниже порога. */
@@ -146,6 +168,13 @@ export const DEFAULT_ROLE_LEVELS: Record<SpaceCode, Record<KbSpaceRole, KbLevel>
 /** Уровни ролей нового пространства: как у пространства по умолчанию с той же аудиторией (решение 0211). */
 export function defaultRoleLevels(maxAudience: SpaceAudience): Record<KbSpaceRole, KbLevel> {
   return DEFAULT_ROLE_LEVELS[maxAudience === 'public' ? 'help' : maxAudience];
+}
+/**
+ * Правило согласования нового пространства по аудитории (KB-43, решение 80; план HDK2, Б12): открытое пространство
+ * (отдельная справка) как Справка, два шага, автор сам не публикует, последний шаг Customer Care; закрытое как прежде.
+ */
+export function defaultApprovalPolicy(maxAudience: SpaceAudience): { steps: number; self_publish: boolean; final_roles?: KbSpaceRole[] } {
+  return maxAudience === 'public' ? { steps: 2, self_publish: false, final_roles: ['care'] } : { steps: 1, self_publish: true };
 }
 /** Разделы до трёх уровней вложенности (KB-33, триггер t_hdk_sections_guard). */
 export const SECTION_DEPTH_MAX = 3;

@@ -9,7 +9,7 @@ import { RATE_RULES } from '@/modules/hdc/pref';
 import { anonymizedAccountName } from '@/modules/hdu/api/accounts';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { addCommentTx, clearCommentAuthorNameTx, moderateCommentTx, notifyPendingCommentTx, type PendingComment, pendingCommentsTx, type ShownComment, shownCommentsTx } from '../core/comments';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { ARTICLE_NUMBER_MAX, COMMENT_BODY_MAX, COMMENT_MODERATION_LEVEL, COMMENT_REJECT_REASON_MAX } from '../pref';
 
 // Модуль hdk, слой api: комментарии клиентов к статьям и их модерация (веха K3, задача В2; KB-04, KB-60, K-T9, K-I12;
@@ -23,18 +23,6 @@ export { COMMENT_BODY_MAX, COMMENT_REJECT_REASON_MAX } from '../pref';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.comments' };
 const ANONYMIZE: SystemActor = { type: 'system', job: 'identity.anonymize' };
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => {
-  for (let e: unknown = error, depth = 0; e && typeof e === 'object' && depth < 3; e = (e as { cause?: unknown }).cause, depth += 1)
-    if ('code' in e && typeof (e as { code: unknown }).code === 'string') return (e as { code: string }).code;
-  return undefined;
-};
 
 const number = z.int().positive().max(ARTICLE_NUMBER_MAX);
 /** Управляющие знаки, кроме перевода строки и табуляции, в тексте не принимаются (NUL база не хранит). */
@@ -56,7 +44,7 @@ const addInput = z.strictObject({ number, locale: z.enum(LOCALES), body: text(CO
  */
 export async function addComment(ctx: Pick<ClientContext, 'actor' | 'user'>, input: unknown): Promise<{ commentId: string }> {
   if (ctx?.actor?.type !== 'client') throw new HdkError('forbidden');
-  const data = parse(addInput, input);
+  const data = parseOrThrow(addInput, input);
   const limit = await consumeRateLimit(rateKey('kb-comment:user', ctx.actor.userId), RATE_RULES.kbCommentPerUser);
   if (!limit.allowed) throw new HdkError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const added = await withActor(ctx.actor, (tx) => addCommentTx(tx, { articleNumber: data.number, locale: data.locale, body: data.body, authorName: ctx.user.name }));
@@ -70,7 +58,7 @@ const listInput = z.strictObject({ number, locale: z.enum(LOCALES) });
 /** Комментарии статьи для клиента: опубликованные (без организации автора) и свои в любом состоянии. */
 export async function articleComments(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<ShownComment[]> {
   if (ctx?.actor?.type !== 'client') throw new HdkError('forbidden');
-  const data = parse(listInput, input);
+  const data = parseOrThrow(listInput, input);
   return withActor(ctx.actor, (tx) => shownCommentsTx(tx, data.number, data.locale));
 }
 
@@ -92,12 +80,12 @@ const moderateInput = z.strictObject({ commentId: z.uuid(), decision: z.enum(['p
  */
 export async function moderateComment(ctx: StaffContext, input: unknown): Promise<void> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
-  const data = parse(moderateInput, input);
+  const data = parseOrThrow(moderateInput, input);
   if (data.decision === 'published' && data.reason !== undefined) throw new HdkError('invalid_input');
   try {
     await withActor(ctx.actor, (tx) => moderateCommentTx(tx, data.commentId, data.decision, data.reason));
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   }
 }
@@ -111,7 +99,7 @@ const anonymizeInput = z.strictObject({ userId: z.uuid() });
  */
 export async function anonymizeCommentAuthor(ctx: StaffContext, input: unknown): Promise<{ comments: number }> {
   if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdkError('forbidden');
-  const { userId } = parse(anonymizeInput, input);
+  const { userId } = parseOrThrow(anonymizeInput, input);
   if ((await anonymizedAccountName(userId)) === null) return { comments: 0 };
   return withActor(ANONYMIZE, async (tx) => {
     const comments = await clearCommentAuthorNameTx(tx, userId);

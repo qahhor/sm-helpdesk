@@ -12,7 +12,7 @@ import { createDraftTx } from '../core/articles';
 import { requireLevelInDefault } from '../core/levels';
 import { insertNoteTx } from '../core/staff-notes';
 import { solutionDocSchema } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { groupTopics, type TopicGroup, type TopicHit } from '../gap-topic';
 import { GAP_SOURCES, GAP_STATUSES, type GapSource, type GapStatus, KB_LEVELS, TITLE_MAX } from '../pref';
 import { kbArticles, kbArticleSources, kbGaps, kbSearchLog, kbSuggestMisses } from '../schema';
@@ -38,7 +38,7 @@ export { GAP_SOURCES, GAP_STATUSES, type GapSource, type GapStatus } from '../pr
 export const GAP_WINDOW_DAYS = 90;
 /** Открытая тема, которую не видели 13 месяцев (срок хранения журнала поиска), удаляется. */
 export const GAP_KEEP_MONTHS = 13;
-/** Строк одного источника за сборку: при большем числе берутся последние. */
+/** Строк одного источника за сборку (журнал поиска: разных запросов), при большем числе берутся последние. */
 export const GAP_SOURCE_ROWS_MAX = 20_000;
 /** Строк в списке. */
 export const GAPS_LIST_MAX = 200;
@@ -77,12 +77,6 @@ const draftInput = z.strictObject({
   /** Запасная заготовка, если строки шаблона по умолчанию нет (как у "Новой статьи"). */
   doc: solutionDocSchema.optional(),
 });
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
 
 const toLocale = (value: string): Locale => (isLocale(value) ? value : 'ru');
 
@@ -125,11 +119,20 @@ export async function gapSources(ctx: StaffContext): Promise<GapSource[]> {
 async function collectHits(system: SystemActor, since: Date, now: Date): Promise<TopicHit[]> {
   const hits: TopicHit[] = [];
   const { searches, misses } = await withActor(system, async (tx) => ({
+    // Пустые выдачи сводятся в SQL по тексту, языку и "посетитель": предел считает разные запросы, а не строки, и
+    // окно 90 суток не сжимается до последних дней при частых поисках (план HDK2, М25).
     searches: await tx
-      .select({ text: kbSearchLog.queryClean, locale: kbSearchLog.locale, on: kbSearchLog.createdOn, actorKind: kbSearchLog.actorKind })
+      .select({
+        text: kbSearchLog.queryClean,
+        locale: kbSearchLog.locale,
+        visitor: sql<boolean>`${kbSearchLog.actorKind} = 'public'`,
+        on: sql<Date>`max(${kbSearchLog.createdOn})`.mapWith(kbSearchLog.createdOn),
+        count: sql<number>`count(*)::int`,
+      })
       .from(kbSearchLog)
       .where(and(eq(kbSearchLog.resultsCount, 0), gte(kbSearchLog.createdOn, since)))
-      .orderBy(desc(kbSearchLog.createdOn))
+      .groupBy(kbSearchLog.queryClean, kbSearchLog.locale, sql`${kbSearchLog.actorKind} = 'public'`)
+      .orderBy(desc(sql`max(${kbSearchLog.createdOn})`))
       .limit(GAP_SOURCE_ROWS_MAX),
     misses: await tx
       .select({ text: kbSuggestMisses.queryText, locale: kbSuggestMisses.locale, moduleId: kbSuggestMisses.moduleId, on: kbSuggestMisses.modifiedOn })
@@ -139,7 +142,7 @@ async function collectHits(system: SystemActor, since: Date, now: Date): Promise
       .limit(GAP_SOURCE_ROWS_MAX),
   }));
   // Видимость агенту только у поиска посетителя: у клиента организация неизвестна (решение 0259, уточнение 11).
-  for (const row of searches) hits.push({ source: 'search', text: row.text, locale: row.locale, moduleId: null, on: row.on, visitor: row.actorKind === 'public' });
+  for (const row of searches) hits.push({ source: 'search', text: row.text, locale: row.locale, moduleId: null, on: row.on, visitor: row.visitor, count: row.count });
   for (const row of misses) hits.push({ source: 'search', text: row.text, locale: row.locale, moduleId: row.moduleId, on: row.on });
 
   // Обращения, решённые без статьи. Обращение, из которого уже выросла статья (hdk_article_sources), пробелом не считается.
@@ -197,7 +200,7 @@ export async function collectGaps(system: SystemActor, now: Date = new Date()): 
  */
 export async function listGaps(ctx: StaffContext, input: unknown): Promise<GapRow[]> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
-  const data = parse(listInput, input ?? {});
+  const data = parseOrThrow(listInput, input ?? {});
   return withActor(ctx.actor, async (tx) => {
     const rights = await rightsTx(tx);
     if (!rights.read) throw new HdkError('forbidden');
@@ -252,7 +255,7 @@ async function lockGapTx(tx: Tx, gapId: string, sources: readonly GapSource[]) {
  */
 export async function setGapStatus(ctx: StaffContext, input: unknown): Promise<void> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
-  const data = parse(statusInput, input);
+  const data = parseOrThrow(statusInput, input);
   await withActor(ctx.actor, async (tx) => {
     const rights = await rightsTx(tx);
     if (!rights.decide) throw new HdkError('forbidden');
@@ -277,7 +280,7 @@ export async function setGapStatus(ctx: StaffContext, input: unknown): Promise<v
 export async function draftFromGap(ctx: StaffContext, input: unknown): Promise<{ number: number }> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
   const actor = ctx.actor;
-  const data = parse(draftInput, input);
+  const data = parseOrThrow(draftInput, input);
   return withActor(actor, async (tx) => {
     const rights = await rightsTx(tx);
     if (!rights.decide) throw new HdkError('forbidden');

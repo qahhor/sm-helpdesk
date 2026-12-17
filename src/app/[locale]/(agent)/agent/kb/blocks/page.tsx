@@ -54,7 +54,7 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
         <div className="flex flex-col gap-6">
           <p className="max-w-prose text-secondary-foreground">{r('intro')}</p>
           {error && ERRORS.has(error) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['error']}>
               <Alert tone="danger">{r(`errors.${error}`)}</Alert>
             </FocusNotice>
           )}

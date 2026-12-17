@@ -6,7 +6,7 @@ import { enqueue, getStorage, problemResponse, type StaffContext, sweepPendingSc
 import { articleByNumberTx } from '../core/editor';
 import { pendingFilesTx, rejectStuckFilesTx, removeReplacedMediaTx } from '../core/files';
 import { mediaByIdTx } from '../core/media';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { ARTICLE_NUMBER_MAX, type FileScanStatus, MEDIA_REPLACED_TTL_MS, mediaQuarantineKey, ownMediaKeys } from '../pref';
 import { completeMedia, mediaStatus, presignMedia, scanMedia, streamMediaResponse } from './media';
 
@@ -31,12 +31,6 @@ const presignInput = z.strictObject({
 });
 const fileInput = z.strictObject({ fileId: z.uuid() });
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
 export type PresignedFile = {
   fileId: string;
   url: string;
@@ -47,7 +41,7 @@ export type PresignedFile = {
 export async function presignSolutionFile(ctx: StaffContext, input: unknown): Promise<PresignedFile> {
   requireWriter(ctx);
   // Тип, размер и имя проверяет схема медиатеки; хеша редактор этапа 1 не присылает: каждая загрузка новая строка.
-  const presigned = await presignMedia(ctx, parse(presignInput, input));
+  const presigned = await presignMedia(ctx, parseOrThrow(presignInput, input));
   if (presigned.reused) throw new HdkError('conflict');
   return {
     fileId: presigned.mediaId,
@@ -59,13 +53,13 @@ export async function presignSolutionFile(ctx: StaffContext, input: unknown): Pr
 /** Браузер закончил загрузку: размер сверяется, ставится проверка. Повторный вызов безопасен. */
 export async function completeSolutionFile(ctx: StaffContext, input: unknown): Promise<{ status: FileScanStatus }> {
   requireWriter(ctx);
-  const { fileId } = parse(fileInput, input);
+  const { fileId } = parseOrThrow(fileInput, input);
   return completeMedia(ctx, { mediaId: fileId });
 }
 
 /** Состояние проверки: страница ждёт clean, чтобы вставить изображение в шаг. Итог поиска персональных данных отдаёт mediaStatus. */
 export async function solutionFileStatus(ctx: StaffContext, input: unknown): Promise<{ status: FileScanStatus }> {
-  const { fileId } = parse(fileInput, input);
+  const { fileId } = parseOrThrow(fileInput, input);
   const { status } = await mediaStatus(ctx, { mediaId: fileId });
   return { status };
 }

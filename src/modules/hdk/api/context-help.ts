@@ -4,7 +4,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
-import type { StaffContext } from '@/modules/hdc/api';
+import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { moduleCatalog } from '@/modules/hdr/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { articleByNumberTx } from '../core/editor';
@@ -76,6 +76,9 @@ export async function setContextLinks(ctx: StaffContext, input: unknown): Promis
       if (!sameLinks(stored, data.expectedLinks)) throw new HdkError('conflict');
       await tx.delete(kbContextLinks).where(eq(kbContextLinks.articleId, article.articleId));
       if (data.links.length) await tx.insert(kbContextLinks).values(data.links.map((link) => ({ articleId: article.articleId, ...link })));
+      // Связи решают, где клиент видит статью в Smartup: изменение пишется в журнал той же транзакцией (план HDK2, К26).
+      const place = (link: { moduleCode: string; screenCode: string | null }) => (link.screenCode ? `${link.moduleCode}/${link.screenCode}` : link.moduleCode);
+      await writeAudit(tx, { action: 'kb.context_links_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: stored.map(place), to: data.links.map(place) } });
     });
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && ['23503', '23505', '23514'].includes(String(error.code))) throw new HdkError('invalid_input');

@@ -31,6 +31,7 @@ import { acceptOf } from '../status';
 import { switchToTicketAction } from './actions';
 import { AiMessage } from './AiMessage';
 import { AiThinking } from './AiThinking';
+import { TezAnnouncer } from '@/ui/ticket/TezAnnouncer';
 import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { KnownProblemBlock } from './KnownProblemBlock';
@@ -160,7 +161,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
 
   // author и position: группы сообщений одного автора (план GAP1, CR-7; решение 0524); null у Теза, событий и пометок.
   type Entry = { at: Date; key: string; author: string | null; node: (position: GroupPosition) => ReactNode };
-  const lastAiId = ticket.messages.filter((m) => m.authorType === 'ai').at(-1)?.messageId ?? null;
+  const lastAi = ticket.messages.filter((m) => m.authorType === 'ai').at(-1);
+  const lastAiId = lastAi?.messageId ?? null;
   // Последняя запись, которую видит клиент: поток после открытия сообщит, если появилось что-то новее (веха C0).
   const renderedAt = new Date(Math.max(ticket.createdOn.getTime(), ...ticket.messages.map((m) => m.createdOn.getTime()), ...ticket.events.map((e) => e.createdOn.getTime()))).toISOString();
   const authorOf = (m: { isMine: boolean; authorType: string; authorName: string | null }) =>
@@ -314,7 +316,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   return (
     <>
       <NoticesRead number={ticket.number} />
-      <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
+      <Link href="/tickets" className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>
       <div className="flex flex-col gap-2">
@@ -432,7 +434,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             <CardContent className="flex flex-col gap-5 pt-4">
               <h2 className="sr-only">{t('page.history')}</h2>
               {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
-                <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
+                <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
                   {t('page.showEarlier')}
                 </Link>
               )}
@@ -443,6 +445,11 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
                 </div>
               ))}
               {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+              {/* Ответ Теза приходит без перехода: о нём сообщает постоянная невидимая область (HDA2, У3). */}
+              <TezAnnouncer
+                last={lastAi ? { id: lastAi.messageId, kind: lastAi.aiPayload?.kind ?? null } : null}
+                labels={{ answered: tt('live.answered'), handedOff: tt('live.handedOff'), ack: tt('ack.title') }}
+              />
               {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
               <Suspense>
                 <LiveRefresh url={ticketStreamUrl(ticket.number)} since={renderedAt} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />

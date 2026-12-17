@@ -1,9 +1,10 @@
 import 'server-only';
+import { parse, requireAdmin, requireFreshAdmin } from './guards';
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { ensureAgentBot } from '@/modules/hdu/api/agent-bots';
 import { generateTokenValue, hashToken, normalizeCidr, tokenLast4 } from '../agent/auth';
@@ -56,21 +57,6 @@ export type AgentTokenView = {
   modifiedOn: Date;
 };
 export type AgentCallView = { callId: string; tool: string; status: AgentCallStatus; objectRefs: AgentObjectRef[]; durationMs: number; createdOn: Date; isRun: boolean };
-
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdaError('forbidden');
-}
-
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdaError('stale_session');
-}
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
-  return parsed.data;
-}
 
 const DAY_MS = 86_400_000;
 const READ_SET: ReadonlySet<string> = new Set(AGENT_READ_TOOLS);
@@ -135,11 +121,13 @@ async function lockMainTx(tx: Tx, tokenId: string) {
 }
 
 // Колонка внешней строки названа полностью: без имени таблицы "token_id" внутри подзапроса значило бы x.token_id, и
-// счётчик складывал вызовы всех токенов (находка браузерного теста задачи 11).
+// счётчик складывал вызовы всех токенов (находка браузерного теста задачи 11). От вызовов за сутки (индекс по времени) к
+// токену по ключу и его корню: раньше перебирались все токены запуска за год, сотни тысяч на основной (HDA2, М6).
 const callsToday = sql<number>`(
   select count(*)::int from hda_agent_tool_calls c
+    join hda_agent_tokens x on x.token_id = c.token_id
    where c.created_on > now() - interval '24 hours'
-     and c.token_id in (select x.token_id from hda_agent_tokens x where x.token_id = "hda_agent_tokens"."token_id" or x.parent_token_id = "hda_agent_tokens"."token_id"))`;
+     and coalesce(x.parent_token_id, x.token_id) = "hda_agent_tokens"."token_id")`;
 
 function view(row: typeof agentTokens.$inferSelect & { callsToday: number }, now: Date): AgentTokenView {
   const tools = row.tools as AgentTool[];

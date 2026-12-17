@@ -11,7 +11,11 @@ import { AI_INPUT_MAX_CHARS } from './pref';
 
 export type DraftMessage = { role: 'client' | 'staff'; body: string };
 /** Что вырезать: имена людей (меткой роли) и название, ИНН организации. */
-export type Redaction = { clientNames: readonly string[]; staffNames: readonly string[]; orgTerms: readonly string[] };
+/**
+ * wholeNames: имена каналов связи клиентской стороны (ник Telegram, отправитель письма). Вырезаются только целиком:
+ * "Склад Ташкент" по словам вырезал бы слово "склад" из текста клиента (0564, пункт 3; HDA2, решение 0568).
+ */
+export type Redaction = { clientNames: readonly string[]; staffNames: readonly string[]; orgTerms: readonly string[]; wholeNames?: readonly string[] };
 
 /**
  * Слова для вырезания (HDA1, часть В, решение 0564): имя целиком и по словам ("Алишер Каримов" ловит и "Алишер") у всех
@@ -22,6 +26,7 @@ export function redactionTerms(redaction: Redaction): { term: string; label: str
   const words = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
   return [
     ...words(redaction.clientNames).map((term) => ({ term, label: REDACTED.client })),
+    ...[...new Set(redaction.wholeNames ?? [])].map((term) => ({ term, label: REDACTED.client })),
     ...words(redaction.staffNames).map((term) => ({ term, label: REDACTED.staff })),
     ...orgRedactions(redaction.orgTerms, REDACTED.org),
   ];
@@ -139,8 +144,8 @@ export function restoreSlots(text: string, slots: ReadonlyMap<number, string> | 
  * внутри <idea>, после той же очистки, что у остальных целей: невидимые знаки, почта, телефоны и длинные числа, имя
  * автора и название его организации вырезаны. Комментариев, вложений, автора и организации в типе нет вовсе.
  */
-export function assembleIdeaTranslationData(input: { from: string; to: string; title: string; body: string; redaction: { names: readonly string[]; orgTerms: readonly string[] } }): string {
-  const terms = redactionTerms({ clientNames: input.redaction.names, staffNames: [], orgTerms: input.redaction.orgTerms });
+export function assembleIdeaTranslationData(input: { from: string; to: string; title: string; body: string; redaction: Redaction }): string {
+  const terms = redactionTerms(input.redaction);
   const clean = (text: string) => escapeData(sanitizeForAi(redactTerms(scanText(text), terms)));
   return `Перевод с ${input.from} на ${input.to}\n<idea>\n<title>${clean(input.title)}</title>\n<body>${clip(clean(input.body), 12_000)}</body>\n</idea>`;
 }
@@ -171,9 +176,18 @@ const tail = (text: string, max: number) => (text.length <= max ? text : text.sl
  * <solution id="...">, каждое до 1500 знаков. Описание до 5000 знаков, ответы клиента до 3000 (последние), всё
  * обращение до 8000.
  */
-export function assembleFirstLineData(input: { title: string; description: string; clientMessages: readonly string[]; solutions: readonly FirstLineSolution[]; redaction: Redaction }): string {
+export function assembleFirstLineData(input: {
+  title: string;
+  description: string;
+  clientMessages: readonly string[];
+  solutions: readonly FirstLineSolution[];
+  redaction: Redaction;
+  /** Номера решений, уже предложенных клиенту в этом обращении (HDA2, Б4): их нет среди solutions. */
+  offered?: readonly number[];
+}): string {
   const solutions = input.solutions.map((s) => `<solution id="${s.id}">\nЗаголовок: ${escapeData(sanitizeForAi(s.title))}\n${clip(escapeData(sanitizeForAi(s.text)), FIRST_LINE_LIMITS.solution)}\n</solution>`);
-  return `<ticket>\n${ticketLines(input).join('\n')}\n</ticket>\n<solutions>\n${solutions.map((s) => `${s}\n`).join('')}</solutions>`;
+  const offered = input.offered && input.offered.length > 0 ? `\n<offered>уже предложено: ${input.offered.map((n) => String(Math.trunc(n))).join(', ')}</offered>` : '';
+  return `<ticket>\n${ticketLines(input).join('\n')}\n</ticket>\n<solutions>\n${solutions.map((s) => `${s}\n`).join('')}</solutions>${offered}`;
 }
 
 /** Строки обращения во входе первой линии и свободного ответа: тема, описание и последние ответы клиента после очистки. */

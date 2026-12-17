@@ -122,7 +122,7 @@ export function TokenForm({
           name="allowedIps"
           defaultValue={values.allowedIps}
           aria-describedby={`field-allowedIps-${tokenId ?? 'new'}-hint`}
-          className="min-h-20 font-mono"
+          className="font-mono"
           spellCheck={false}
           autoComplete="off"
           maxLength={4000}

@@ -1,8 +1,8 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import { sql } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { HdaError } from '../error';
 
 // Ночная очистка служебных данных AI (разбор модуля hda, план MR3, задача В; решение 0360). Только система: права
 // удаления выданы миграцией 0340 системному актору, срок стоит и в политиках. Предложения разбора удаляет шаг ai_runs
@@ -16,7 +16,7 @@ export type AiServiceCleanup = { agentReports: number; signatureSpikes: number; 
 const DAY_MS = 86_400_000;
 
 export async function cleanupAiService(system: SystemActor, now: Date = new Date()): Promise<AiServiceCleanup> {
-  if (system?.type !== 'system') throw new HdaError('forbidden');
+  requireSystem(system);
   const months = new Date(now);
   months.setUTCMonth(months.getUTCMonth() - AI_SERVICE_KEEP.months);
   const cutoff = months.toISOString();

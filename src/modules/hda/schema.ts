@@ -132,6 +132,10 @@ export const aiSpendReservations = pgTable('hda_spend_reservations', {
   orgId: uuid('org_id'),
   usd: usdTotal('usd').notNull(),
   ...stampColumns,
+  // Столбцы добавлены миграцией 0560 и стоят в базе после служебных (порядок сверяет schema-drift).
+  /** Цель и пользователь вызова: суточные пределы считают журнал и открытые резервы (HDA2, К1, миграция 0560). */
+  purpose: text('purpose').$type<AiPurpose>(),
+  userId: uuid('user_id'),
 });
 
 /** Раздел расхода: помощник (все цели, кроме ответов справки посетителям) или ответы посетителям. */
@@ -494,6 +498,8 @@ export const aiFreeAnswers = pgTable('hda_free_answers', {
   verdictBy: uuid('verdict_by'),
   verdictOn: moment('verdict_on'),
   ...stampColumns,
+  /** Причина "неверно" из AI_FLAG_REASONS (HDA2, У11, миграция 0564; в базе после служебных столбцов). */
+  verdictReason: text('verdict_reason'),
 });
 
 /** Действия помощника из белого списка (решение 0450, HG1-6, решение 0451). Миграция 0402. Клиент не видит. */

@@ -144,6 +144,14 @@ test('настройки: только администратор со свеж�
   const audited = (await pools.root.query(`select object_id from hdc_audit_log where action = 'settings.changed' order by created_on`)).rows.map((r) => r.object_id);
   expect(audited.sort()).toEqual(['ai.cutoff_share', 'ai.enabled', 'ai.min_score', 'ai.monthly_budget_usd', 'ai.org_daily_limit', 'ai.triage_enabled', 'ai.triage_fields_off', 'ai.user_daily_limit']);
 
+  // HDA2, М2: вкладка "Свободные ответы" своим сохранением; общая форма режим тени не трогает.
+  expect(view).toMatchObject({ freeMode: 'off', readActions: false, freeShare: 0.25, freeDailyLimit: 600 });
+  const { saveAiFreeSettings } = await import('@/modules/hda/api/settings');
+  await expect(saveAiFreeSettings(admin, { freeMode: 'shadow', freePercent: '101', freeDailyLimit: '600' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await saveAiFreeSettings(admin, { freeMode: 'shadow', freePercent: '10', freeDailyLimit: '300' });
+  await saveAiSettings(admin, form);
+  expect(await aiSettingsView(admin)).toMatchObject({ freeMode: 'shadow', readActions: false, freeShare: 0.1, freeDailyLimit: 300 });
+  await pools.root.query(`delete from hdc_audit_log where object_id in ('ai.free.mode', 'ai.free.share', 'ai.free.daily_limit')`);
   const models = { ...view.effectiveModels, first_line: 'claude-opus-5-5', kb_release_draft: 'claude-haiku-5-5' };
   await expect(saveAiModels({ ...admin, freshAuthAt: new Date(Date.now() - 3600_000) }, models)).rejects.toMatchObject({ code: 'stale_session' });
   await expect(saveAiModels(admin, { ...models, first_line: 'gpt-5' })).rejects.toMatchObject({ code: 'invalid_input' });

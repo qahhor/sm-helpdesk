@@ -110,6 +110,8 @@ export type EmbedTicketView = {
   nextReply: EmbedNextReply;
   /** Часовой пояс сроков (календарь SLA): виджет показывает в нём срок ответа сотрудника. */
   timeZone: string;
+  /** Тез готовит первый ответ (решение 23): виджет показывает "Тез ищет решение", как портал (HDA2, У4). */
+  aiThinking: boolean;
 };
 /**
  * Сообщение в виджете. Автор ai только у сообщения помощника (волна 7, T1): виджет рисует его видом Теза по данным
@@ -171,6 +173,7 @@ async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: TicketVie
     can: { reply: view.can.reply, confirm: view.can.confirm, rate: view.can.rate },
     nextReply: nextReplyOf(view),
     timeZone: view.timeZone,
+    aiThinking: view.aiThinking,
   };
 }
 

@@ -1,4 +1,5 @@
 import { TezMark } from '@/ui/brand/TezMark';
+import { TezCircle } from '@/ui/components/TezCircle';
 
 /**
  * "Тез думает" в справке (ТЗ 8.13, состояние "Думает": взмахи и три точки, единственный разрешённый цикл; UX-B-03; план
@@ -10,16 +11,16 @@ import { TezMark } from '@/ui/brand/TezMark';
 export function TezThinking({ labels }: { labels: { title: string; hint: string } }) {
   return (
     <div className="flex items-center gap-3" data-testid="tez-thinking">
-      <span data-tez-circle="" className="inline-flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-selected">
+      <TezCircle size="lg" tone="selected">
         <TezMark size={32} pose="vzmah" motion="thinking" inCircle />
-      </span>
+      </TezCircle>
       <div className="flex min-w-0 flex-col">
         <span className="inline-flex items-center gap-2 font-semibold">
           {labels.title}
           <span className="inline-flex items-center gap-1" aria-hidden>
-            <span data-dot="" className="size-1.5 rounded-chip bg-muted-foreground motion-safe:animate-tez-dot" />
-            <span data-dot="" className="size-1.5 rounded-chip bg-muted-foreground motion-safe:animate-tez-dot-2" />
-            <span data-dot="" className="size-1.5 rounded-chip bg-muted-foreground motion-safe:animate-tez-dot-3" />
+            <span data-dot="" className="size-tez-dot rounded-chip bg-muted-foreground motion-safe:animate-tez-dot" />
+            <span data-dot="" className="size-tez-dot rounded-chip bg-muted-foreground motion-safe:animate-tez-dot-2" />
+            <span data-dot="" className="size-tez-dot rounded-chip bg-muted-foreground motion-safe:animate-tez-dot-3" />
           </span>
         </span>
         <span className="text-sm text-muted-foreground">{labels.hint}</span>

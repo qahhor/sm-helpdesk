@@ -3,7 +3,7 @@ import { logEvent } from '@/lib/log';
 import { phoneLike, scanText } from '@/modules/hdc/pref';
 import { toLegacyUzLatin, uzLatinPatternSource } from '@/lib/uz-latin';
 import { normalizeApostrophes } from './language';
-import { AI_INPUT_MAX_CHARS, AI_MODELS, AI_PRICE_PER_MTOK, type AiModel } from './pref';
+import { AI_CACHE_WRITE_FACTOR, AI_INPUT_MAX_CHARS, AI_MODELS, AI_PRICE_PER_MTOK, type AiModel } from './pref';
 import { DIGIT_RUN_SOURCE, EMAIL_SOURCE, PHONE_SOURCE } from '@/lib/contact-patterns';
 
 // Модуль hda, слой util: подготовка текста для модели без обращения к базе (ТЗ 14.3, поправка 101; план M5, задача 5).
@@ -199,13 +199,15 @@ function knownModel(model: string): AiModel | null {
  * Стоимость вызова в долларах по токенам и модели из ответа API (план M5b, решение 2), шесть знаков после запятой.
  * Неизвестная модель: цена самой дорогой из списка и предупреждение в журнал работы (без текста).
  */
-export function costUsd(model: string, usage: { inputTokens: number; outputTokens: number }): number {
+export function costUsd(model: string, usage: { inputTokens: number; outputTokens: number; cacheWriteTokens?: number; cacheReadTokens?: number }): number {
   const known = knownModel(model);
   if (!known) logEvent('warn', 'ai.unknown_model_price', { model: model.slice(0, 100) });
   const price = known
     ? AI_PRICE_PER_MTOK[known]
     : Object.values(AI_PRICE_PER_MTOK).reduce((max, p) => (p.input + p.output > max.input + max.output ? p : max));
-  return Math.round(((usage.inputTokens * price.input + usage.outputTokens * price.output) / 1_000_000) * 1e6) / 1e6;
+  // Кеш подсказки (HDA2, М8): запись 1,25 цены входа, чтение по своей цене модели.
+  const cache = (usage.cacheWriteTokens ?? 0) * price.input * AI_CACHE_WRITE_FACTOR + (usage.cacheReadTokens ?? 0) * price.cacheRead;
+  return Math.round(((usage.inputTokens * price.input + usage.outputTokens * price.output + cache) / 1_000_000) * 1e6) / 1e6;
 }
 
 /**

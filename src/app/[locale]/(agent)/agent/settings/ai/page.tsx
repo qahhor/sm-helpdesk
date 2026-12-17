@@ -21,8 +21,10 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Tabs } from '@/ui/components/Tabs';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveAiReplyLimitsAction, saveSpikeSettingsAction } from './actions';
+import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiFreeSettingsAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveAiReplyLimitsAction, saveSpikeSettingsAction } from './actions';
 import { AI_TABS, aiTabOf } from './tabs';
+import type { AiFormState } from './actions';
+import { AiTabForm } from './AiTabForm';
 import { AiEnabledToggle } from './AiEnabledToggle';
 import { Checkbox } from '@/ui/components/checkbox';
 
@@ -35,14 +37,51 @@ export const generateMetadata = localizedTitle('agent.settings.ai.title');
 // после сохранения открывается та же вкладка по коду итога. Действия "Снять" отключение и "Включить снова" поле разбора
 // идут через окно подтверждения (план MR3, задача П; решение 0360).
 
-const DONE = new Set(['saved', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes', 'kb_answer', 'replyLimits']);
+const DONE = new Set(['saved', 'free', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes', 'kb_answer', 'replyLimits']);
 const LANGS = ['ru', 'uz', 'en'] as const;
 const ERRORS = new Set(['forbidden', 'invalid_input']);
 
-/** Форма вкладки: поля в карточке, ниже закреплённая полоса с единственной кнопкой сохранения. */
-async function TabForm({ action, testId, title, intro, save, children }: { action: (form: FormData) => Promise<void>; testId?: string; title: string; intro?: string; save: string; children: ReactNode }) {
+/**
+ * Форма вкладки: поля в карточке, ниже закреплённая полоса с единственной кнопкой сохранения. Ошибка приходит в форму
+ * без потери ввода, с названием поля (HDA2, У2): AiTabForm.
+ */
+async function TabForm({
+  action,
+  testId,
+  title,
+  intro,
+  save,
+  tab,
+  children,
+}: {
+  action: (state: AiFormState, form: FormData) => Promise<AiFormState>;
+  testId?: string;
+  title: string;
+  intro?: string;
+  save: string;
+  tab: string;
+  children: ReactNode;
+}) {
+  const a = await getTranslations('agent.settings.ai');
+  const locale = await getLocale();
   return (
-    <form action={action} className="flex flex-col gap-4" {...(testId ? { 'data-testid': testId } : {})}>
+    <AiTabForm
+      action={action}
+      {...(testId ? { testId } : {})}
+      labels={{
+        errors: Object.fromEntries(['forbidden', 'invalid_input', 'stale_session'].map((code) => [code, a(`errors.${code}`)])),
+        invalidField: a('errors.invalidField', { field: '{field}' }),
+        invalidTopic: a('errors.invalidTopic', { field: '{field}' }),
+        reauth: a('reauth'),
+        reauthHref: `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/ai?tab=${tab}`)}`,
+        leave: a('leaveConfirm'),
+      }}
+      footer={
+        <SaveBar labels={await saveBarLabels()}>
+          <SubmitButton>{save}</SubmitButton>
+        </SaveBar>
+      }
+    >
       <Card>
         <CardContent className="flex flex-col gap-4 pt-6">
           <h2 className="text-lg font-semibold">{title}</h2>
@@ -50,10 +89,7 @@ async function TabForm({ action, testId, title, intro, save, children }: { actio
           {children}
         </CardContent>
       </Card>
-      <SaveBar labels={await saveBarLabels()}>
-        <SubmitButton>{save}</SubmitButton>
-      </SaveBar>
-    </form>
+    </AiTabForm>
   );
 }
 
@@ -147,7 +183,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
               </CardContent>
             </Card>
 
-            <TabForm action={saveAiSettingsAction} title={a('general.title')} save={a('save')}>
+            <TabForm tab={tab} action={saveAiSettingsAction} title={a('general.title')} save={a('save')}>
               <AiEnabledToggle initial={view.enabled} labels={{ enabled: a('general.enabled'), confirm: a('general.disableConfirm'), warning: a('general.disableWarning') }} />
               <p id="ai-enabled-hint" className="text-sm text-secondary-foreground">
                 {a('general.enabledHint')}
@@ -163,28 +199,6 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 </label>
                 <p id="ai-new-org-hint" className="text-sm text-secondary-foreground">
                   {a('general.newOrgDefaultHint')}
-                </p>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="ai-free-mode">{a('general.freeMode')}</Label>
-                <Select id="ai-free-mode" name="freeMode" defaultValue={view.freeMode} aria-describedby="ai-free-mode-hint">
-                  {AI_FREE_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {a(`general.freeModes.${mode}`)}
-                    </option>
-                  ))}
-                </Select>
-                <p id="ai-free-mode-hint" className="text-sm text-secondary-foreground">
-                  {a('general.freeModeHint')}
-                </p>
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="inline-flex min-h-control items-center gap-3">
-                  <Checkbox name="readActions" defaultChecked={view.readActions} aria-describedby="ai-read-actions-hint" />
-                  {a('general.readActions')}
-                </label>
-                <p id="ai-read-actions-hint" className="text-sm text-secondary-foreground">
-                  {a('general.readActionsHint')}
                 </p>
               </div>
               <div className="grid gap-4 tablet:grid-cols-2">
@@ -230,7 +244,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         )}
 
         {kbAnswer && (
-          <TabForm action={saveKbAnswerSettingsAction} testId="kb-answer-settings" title={a('kbAnswer.title')} intro={a('kbAnswer.intro')} save={a('kbAnswer.save')}>
+          <TabForm tab={tab} action={saveKbAnswerSettingsAction} testId="kb-answer-settings" title={a('kbAnswer.title')} intro={a('kbAnswer.intro')} save={a('kbAnswer.save')}>
             <div className="flex flex-col gap-1">
               <label className="inline-flex min-h-control items-center gap-3">
                 <Checkbox name="enabled" defaultChecked={kbAnswer.enabled} aria-describedby="kb-answer-enabled-hint" />
@@ -261,7 +275,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         )}
 
         {candidates && (
-          <TabForm action={saveCandidateSettingsAction} testId="candidate-settings" title={a('candidates.title')} intro={a('candidates.intro')} save={a('candidates.save')}>
+          <TabForm tab={tab} action={saveCandidateSettingsAction} testId="candidate-settings" title={a('candidates.title')} intro={a('candidates.intro')} save={a('candidates.save')}>
             <label className="inline-flex min-h-control items-center gap-3">
               <Checkbox name="enabled" defaultChecked={candidates.enabled} />
               {a('candidates.enabled')}
@@ -285,7 +299,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         )}
 
         {replyLimits && (
-          <TabForm action={saveAiReplyLimitsAction} testId="ai-reply-limits" title={a('replyLimits.title')} intro={a('replyLimits.intro')} save={a('replyLimits.save')}>
+          <TabForm tab={tab} action={saveAiReplyLimitsAction} testId="ai-reply-limits" title={a('replyLimits.title')} intro={a('replyLimits.intro')} save={a('replyLimits.save')}>
             <div className="grid gap-4 tablet:grid-cols-2">
               {AI_REPLY_CHANNELS.map((channel) => (
                 <div key={channel} className="flex flex-col gap-1">
@@ -298,7 +312,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         )}
 
         {spikes && (
-          <TabForm action={saveSpikeSettingsAction} testId="spike-settings" title={a('spikes.title')} intro={a('spikes.intro')} save={a('spikes.save')}>
+          <TabForm tab={tab} action={saveSpikeSettingsAction} testId="spike-settings" title={a('spikes.title')} intro={a('spikes.intro')} save={a('spikes.save')}>
             <div className="grid gap-4 tablet:grid-cols-2">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="spike-orgs">{a('spikes.orgCount')}</Label>
@@ -312,8 +326,51 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
           </TabForm>
         )}
 
+        {tab === 'free' && (
+          <TabForm tab={tab} action={saveAiFreeSettingsAction} title={a('free.title')} intro={a('free.intro')} save={a('save')}>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="ai-free-mode">{a('general.freeMode')}</Label>
+            <Select id="ai-free-mode" name="freeMode" defaultValue={view.freeMode} aria-describedby="ai-free-mode-hint">
+              {AI_FREE_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {a(`general.freeModes.${mode}`)}
+                </option>
+              ))}
+            </Select>
+            <p id="ai-free-mode-hint" className="text-sm text-secondary-foreground">
+              {a('general.freeModeHint')}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="inline-flex min-h-control items-center gap-3">
+              <Checkbox name="readActions" defaultChecked={view.readActions} aria-describedby="ai-read-actions-hint" />
+              {a('general.readActions')}
+            </label>
+            <p id="ai-read-actions-hint" className="text-sm text-secondary-foreground">
+              {a('general.readActionsHint')}
+            </p>
+          </div>
+            <div className="grid gap-4 tablet:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ai-free-percent">{a('free.share')}</Label>
+                <Input id="ai-free-percent" name="freePercent" type="number" min={0} max={100} step={1} required defaultValue={Math.round(view.freeShare * 100)} aria-describedby="ai-free-percent-hint" />
+                <p id="ai-free-percent-hint" className="text-sm text-secondary-foreground">
+                  {a('free.shareHint')}
+                </p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="ai-free-daily">{a('free.dailyLimit')}</Label>
+                <Input id="ai-free-daily" name="freeDailyLimit" type="number" min={0} max={100000} step={1} required defaultValue={view.freeDailyLimit} aria-describedby="ai-free-daily-hint" />
+                <p id="ai-free-daily-hint" className="text-sm text-secondary-foreground">
+                  {a('free.dailyLimitHint')}
+                </p>
+              </div>
+            </div>
+          </TabForm>
+        )}
+
         {tab === 'topics' && (
-          <TabForm action={saveRestrictedTopicsAction} title={a('topics.title')} intro={a('topics.intro')} save={a('topics.save')}>
+          <TabForm tab={tab} action={saveRestrictedTopicsAction} title={a('topics.title')} intro={a('topics.intro')} save={a('topics.save')}>
             {RESTRICTED_TOPICS.map((topic) => (
               <fieldset key={topic} className="flex flex-col gap-2">
                 <legend className="mb-1 font-semibold">{a(`topics.names.${topic}`)}</legend>
@@ -331,7 +388,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
         )}
 
         {tab === 'models' && (
-          <TabForm action={saveAiModelsAction} title={a('models.title')} intro={a('models.intro')} save={a('models.save')}>
+          <TabForm tab={tab} action={saveAiModelsAction} title={a('models.title')} intro={a('models.intro')} save={a('models.save')}>
             <div className="grid gap-4 tablet:grid-cols-2">
               {AI_PURPOSES.map((purpose) => (
                 <div key={purpose} className="flex flex-col gap-1">

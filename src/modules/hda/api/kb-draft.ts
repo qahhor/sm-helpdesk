@@ -1,4 +1,5 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { stripQuote } from '@/modules/hdn/api/inbound';
@@ -125,7 +126,7 @@ export async function requestArticleDraft(
   system: SystemActor,
   input: { articleId: string; type: string; locale: string; source: DraftSourceRef },
 ): Promise<DraftOutcome> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   let data: string;
   if (input.source.kind === 'tickets') {
     const checked = await checkDraftTickets(system, input.source.ticketIds.map((ticketId) => ({ ticketId })));

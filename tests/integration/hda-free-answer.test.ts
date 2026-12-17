@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
 import { cleanupFreeAnswers, freeAnswerView, markFreeAnswer, runFreeAnswerJob } from '@/modules/hda/api/free-answer';
 import { runFirstLine } from '@/modules/hda/first-line/run';
-import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
+import { defaultStubResponse, setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
@@ -10,7 +10,7 @@ import { publishSolution } from '@/modules/hdk/api/publish';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
-import { createTicket } from '@/modules/hdt/api';
+import { createTicket, replyToTicket } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -69,9 +69,10 @@ async function ticket(description: string) {
   const ticketId = (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [number])).rows[0].ticket_id as string;
   return { number, ticketId };
 }
-const shadow = () => pools.root.query(`insert into hdc_settings (code, value) values ('ai.free.mode', '"shadow"'::jsonb)`);
+// Тень на всех обращениях: доля 100% (HDA2, М2); по умолчанию 25%.
+const shadow = () => pools.root.query(`insert into hdc_settings (code, value) values ('ai.free.mode', '"shadow"'::jsonb), ('ai.free.share', '1'::jsonb)`);
 const freeJobs = () => jobs.sent.filter((j) => j.name === 'ai.free_answer');
-const rows = () => pools.root.query(`select status, mode, locale, answer_text, sources, issues, run_id, verdict from hda_free_answers order by created_on`).then((r) => r.rows);
+const rows = () => pools.root.query(`select status, mode, locale, answer_text, sources, issues, run_id, verdict, verdict_reason, verdict_by from hda_free_answers order by created_on`).then((r) => r.rows);
 
 test('режим выключен по умолчанию: первая линия не ставит задания свободного ответа', async () => {
   await STOCK();
@@ -118,6 +119,24 @@ test('тень: клиент получает обычный ответ, сво�
   expect((await rows())[0].verdict).toBe('correct');
   const audit = (await pools.root.query(`select actor_id, diff from hdc_audit_log where action = 'ticket.free_answer_marked' and object_id = $1`, [ticketId])).rows;
   expect(audit).toEqual([{ actor_id: f.l1.userId, diff: { freeAnswerId: view!.freeAnswerId, verdict: 'correct' } }]);
+
+  // HDA2, Б7 (решение 0568): чужую оценку тени не перезаписать; автор может изменить свою.
+  await expect(markFreeAnswer(staffCtx(await staffWithRole('agent_l2')), { freeAnswerId: view!.freeAnswerId, verdict: 'wrong', reason: 'other' })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await rows())[0]).toMatchObject({ verdict: 'correct', verdict_by: f.l1.userId });
+  // HDA2, У11 (решение 0568): у "неверно" обязательна причина из списка, у "верно" её нет; в карточке видно, кто и когда.
+  await expect(markFreeAnswer(staffCtx(f.l1), { freeAnswerId: view!.freeAnswerId, verdict: 'wrong' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(markFreeAnswer(staffCtx(f.l1), { freeAnswerId: view!.freeAnswerId, verdict: 'wrong', reason: 'nonsense' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await markFreeAnswer(staffCtx(f.l1), { freeAnswerId: view!.freeAnswerId, verdict: 'wrong', reason: 'outdated_solution' });
+  expect((await rows())[0]).toMatchObject({ verdict: 'wrong', verdict_reason: 'outdated_solution' });
+  const marked = await freeAnswerView(staffCtx(f.l1), { ticketId });
+  expect(marked).toMatchObject({ verdict: 'wrong', verdictReason: 'outdated_solution', verdictByMe: true });
+  expect(marked!.verdictByName).toBeTruthy();
+  expect(marked!.verdictOn).toBeInstanceOf(Date);
+  const wrongAudit = (await pools.root.query(`select diff from hdc_audit_log where action = 'ticket.free_answer_marked' and object_id = $1 order by created_on desc limit 1`, [ticketId])).rows[0];
+  expect(wrongAudit.diff).toEqual({ freeAnswerId: view!.freeAnswerId, verdict: 'wrong', reason: 'outdated_solution' });
+  expect((await freeAnswerView(staffCtx(await staffWithRole('agent_l2')), { ticketId }))!.verdictByMe).toBe(false);
+  await markFreeAnswer(staffCtx(f.l1), { freeAnswerId: view!.freeAnswerId, verdict: 'correct' });
+  expect((await rows())[0]).toMatchObject({ verdict: 'correct', verdict_reason: null });
 });
 
 test('враждебный ответ модели: выдуманное число, контакт и обещание не проходят проверку кодом', async () => {
@@ -143,7 +162,7 @@ test('модель не нашла ответа: строка declined без т
   expect(await runFreeAnswerJob(FREE, freeJobs()[0]!.data)).toBe('declined');
   const view = await freeAnswerView(staffCtx(f.l1), { ticketId });
   expect(view).toMatchObject({ status: 'declined', text: null });
-  await expect(markFreeAnswer(staffCtx(f.l1), { freeAnswerId: view!.freeAnswerId, verdict: 'wrong' })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(markFreeAnswer(staffCtx(f.l1), { freeAnswerId: view!.freeAnswerId, verdict: 'wrong', reason: 'other' })).rejects.toMatchObject({ code: 'not_found' });
 });
 
 test('без режима, без AI-обработки организации и с ролью без права: ничего не уходит и не видно', async () => {
@@ -204,4 +223,59 @@ test('тень (HDA1, часть А): на повтор текста задан�
   await pools.root.query(`update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now(), resolution_type = 'duplicate' where ticket_id = $1`, [first.ticketId]);
   expect(await runFreeAnswerJob(FREE, data)).toBe('skipped');
   expect(stub.calls).toEqual([]);
+});
+
+test('HDA2 Б8: просьба человека и запретная тема от модели тень не ставят', async () => {
+  await STOCK();
+  await shadow();
+  for (const flag of ['customerAsksHuman', 'restrictedTopic'] as const) {
+    setAiClientForTests(new StubAiClient((call) => ({ ...(defaultStubResponse(call) as Record<string, unknown>), [flag]: true })));
+    const { ticketId } = await ticket(`${STOCK_TEXT} ${flag}`);
+    expect(await runFirstLine(SYSTEM, ticketId)).toMatchObject({ status: 'handed_off' });
+  }
+  expect(freeJobs()).toEqual([]);
+});
+
+// --- HDA2, часть Г, М2 (решение 0568; ответ владельца на вопрос 7) ---
+
+test('HDA2 М2: доля тени 0 и 100%, отбор по обращению постоянный; доля 25% по умолчанию отбирает часть обращений', async () => {
+  const { freeAnswerSampled } = await import('@/modules/hda/free-answer/run');
+  const ids = Array.from({ length: 400 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`);
+  expect(ids.filter((id) => freeAnswerSampled(id, 0))).toEqual([]);
+  expect(ids.filter((id) => freeAnswerSampled(id, 1))).toHaveLength(400);
+  const quarter = ids.filter((id) => freeAnswerSampled(id, 0.25));
+  expect(quarter.length).toBeGreaterThan(60);
+  expect(quarter.length).toBeLessThan(140);
+  // Тот же ticketId всегда даёт тот же ответ.
+  expect(ids.filter((id) => freeAnswerSampled(id, 0.25))).toEqual(quarter);
+
+  await STOCK();
+  await shadow();
+  await pools.root.query(`update hdc_settings set value = '0'::jsonb where code = 'ai.free.share'`);
+  const { ticketId } = await ticket(STOCK_TEXT);
+  expect(await runFirstLine(SYSTEM, ticketId)).toMatchObject({ status: 'answered' });
+  expect(freeJobs()).toEqual([]);
+});
+
+test('HDA2 М2: второй ответ клиента в том же обращении второй тени не даёт; общий суточный предел даёт limited', async () => {
+  await STOCK();
+  await shadow();
+  const { number, ticketId } = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, ticketId);
+  const articles = freeJobs()[0]!.data.articles;
+  expect(await runFreeAnswerJob(FREE, freeJobs()[0]!.data)).toBe('passed');
+  jobs.sent.length = 0;
+  await replyToTicket(await clientCtx(f.aUser), { number, body: 'Остаток на складе есть, ошибка при сохранении заказа та же' });
+  await runFirstLine(SYSTEM, ticketId);
+  expect(freeJobs()).toEqual([]);
+
+  // Общий предел 1 в сутки: в другой организации вызов уже limited, хотя её предел 150 не тронут.
+  await pools.root.query(`insert into hdc_settings (code, value) values ('ai.free.daily_limit', '1'::jsonb)`);
+  const other = await createTicket(await clientCtx(f.bUser), { description: STOCK_TEXT, type: 'bug', impact: 'minor', locale: 'ru' });
+  const otherId = (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [other.number])).rows[0].ticket_id as string;
+  stub.calls.length = 0;
+  const data = { ticketId: otherId, locale: 'ru', articles, queuedOn: new Date().toISOString() };
+  expect(await runFreeAnswerJob(FREE, data)).toBe('skipped');
+  expect(stub.calls).toHaveLength(0);
+  expect((await pools.root.query(`select outcome, error_code from hda_runs where purpose = 'free_answer' order by created_on desc limit 1`)).rows[0]).toEqual({ outcome: 'limited', error_code: 'daily' });
 });

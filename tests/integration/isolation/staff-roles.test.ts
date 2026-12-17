@@ -10,6 +10,7 @@ import { withPublicAudience } from './seed-everything';
 // Права сотрудников по ролям (ТЗ 5.2, 5.3, 10.3; план M3, задача 4): строки "нет" обеспечивает база.
 
 const run = (actor: Actor, sql: string, params: unknown[] = []) => asActor(pools.app, actor, (c) => c.query(sql, params)).then((r) => r.rowCount);
+const runSql = run;
 const rows = (actor: Actor, sql: string, params: unknown[] = []) => asActor(pools.app, actor, (c) => c.query(sql, params)).then((r) => r.rows);
 const waitingSince = (ticketId: string) =>
   pools.root.query(`select client_waiting_since from hdt_tickets where ticket_id = $1`, [ticketId]).then((r) => r.rows[0].client_waiting_since as Date | null);
@@ -465,4 +466,20 @@ test('staff without access to a space reads zero reviews and comments of it (K-I
   }
   expect(await run(blind.actor, `update hdk_reviews set state = 'cancelled' where article_id = $1`, [solution.articleId])).toBe(0);
   expect(await run(blind.actor, `update hdk_review_comments set resolved_on = now() where article_id = $1`, [solution.articleId])).toBe(0);
+});
+
+// HDA2, часть Ж (ответ владельца на вопрос 9, решение 0568): предложения разбора закрывают сотрудники, которые ведут
+// обращения, и sales; product только читает.
+test('предложения разбора: sales и первая линия закрывают, product нет', async () => {
+  const f = await seedTwoOrgs();
+  const run = (await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'first_line', 'stub-model', 'ok') returning run_id`, [f.orgA.orgId])).rows[0].run_id;
+  const add = async (field: string) =>
+    (await pools.root.query(`insert into hda_triage_suggestions (org_id, ticket_id, run_id, field, value) values ($1, $2, $3, $4, 'текст') returning suggestion_id`, [f.orgA.orgId, f.tickets.aOrg.ticketId, run, field])).rows[0]
+      .suggestion_id as string;
+  const close = (actor: Actor, id: string) => runSql(actor, `update hda_triage_suggestions set status = 'rejected', decided_on = now() where suggestion_id = $1`, [id]);
+  const product = (await staffWithRole('product')).actor;
+  const sales = (await staffWithRole('sales')).actor;
+  expect(await close(product, await add('summary'))).toBe(0);
+  expect(await close(sales, await add('title'))).toBe(1);
+  expect(await close(f.l1.actor, await add('type'))).toBe(1);
 });

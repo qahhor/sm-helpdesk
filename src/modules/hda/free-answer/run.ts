@@ -1,5 +1,6 @@
 import 'server-only';
-import { and, desc, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, desc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -10,13 +11,14 @@ import { assistantSolution } from '@/modules/hdk/api/assistant';
 import { readAllowedDomains } from '@/modules/hdk/api/publish';
 import { stripQuote } from '@/modules/hdn/api/inbound';
 import { firstLineTicket } from '@/modules/hdt/api/ai';
+import { namesOf } from '@/modules/hdu/api/members';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import { assembleFreeAnswerData, type FreeAnswerSourceInput } from '../assemble';
 import { aiConfig } from '../api/config';
 import { callAi } from '../api/run';
 import { HdaError } from '../error';
-import { AI_FIRST_LINE_TIMEOUT_MS, AI_FREE_ANSWER_TTL_DAYS } from '../pref';
+import { AI_FIRST_LINE_TIMEOUT_MS, AI_FLAG_REASONS, AI_FREE_ANSWER_TTL_DAYS, type AiFlagReason } from '../pref';
 import { FREE_ANSWER_ACTIONS_SYSTEM, FREE_ANSWER_SYSTEM, freeAnswerCallOutput, freeAnswerOutput } from './prompts';
 import { aiActions, aiFreeAnswers, type FreeAnswerIssueRow, type FreeAnswerSourceRef } from '../schema';
 import { errorCode, LOCALE_NAMES, unescapeData } from '../util';
@@ -63,6 +65,22 @@ function decodeArticles(value: string): FreeAnswerArticle[] {
 }
 
 /** Задание свободного ответа после поиска первой линии. Сбой постановки ответ клиенту не задерживает. */
+/**
+ * Попадает ли обращение в тень (HDA2, М2): первые 4 байта SHA-256 идентификатора как число от 0 до 1 меньше доли. Отбор
+ * постоянный: тот же ticketId всегда даёт тот же ответ, поэтому ответы клиента в одном обращении не меняют выбор.
+ */
+export function freeAnswerSampled(ticketId: string, share: number): boolean {
+  if (share <= 0) return false;
+  if (share >= 1) return true;
+  return createHash('sha256').update(ticketId).digest().readUInt32BE(0) / 0x1_0000_0000 < share;
+}
+
+/** Тень этого обращения уже посчитана (HDA2, М2): вторая на ответ клиента в том же обращении не ставится. */
+export async function hasFreeAnswer(system: SystemActor, ticketId: string): Promise<boolean> {
+  const [row] = await withActor(system, (tx) => tx.select({ id: aiFreeAnswers.freeAnswerId }).from(aiFreeAnswers).where(eq(aiFreeAnswers.ticketId, ticketId)).limit(1));
+  return row !== undefined;
+}
+
 export async function enqueueFreeAnswer(job: FreeAnswerJob): Promise<void> {
   const data = jobInput.parse({ ticketId: job.ticketId, locale: job.locale, articles: encodeArticles(job.articles.slice(0, 3)), queuedOn: new Date().toISOString() });
   await enqueue('ai.free_answer', data).catch((error: unknown) => logEvent('warn', 'ai.free_answer_enqueue_failed', { error: error instanceof Error ? error.name : 'ошибка' }));
@@ -193,6 +211,11 @@ export type FreeAnswerView = {
   sources: FreeAnswerSourceRef[];
   issues: FreeAnswerIssueRow[];
   verdict: 'correct' | 'wrong' | null;
+  /** HDA2, У11 (решение 0568): причина "неверно", кто и когда отметил. Имя только видимое актору (раздел 10.3). */
+  verdictReason: AiFlagReason | null;
+  verdictByName: string | null;
+  verdictByMe: boolean;
+  verdictOn: Date | null;
   createdOn: Date;
 };
 
@@ -211,6 +234,9 @@ export async function freeAnswerView(ctx: StaffContext, input: unknown): Promise
         sources: aiFreeAnswers.sources,
         issues: aiFreeAnswers.issues,
         verdict: aiFreeAnswers.verdict,
+        verdictReason: aiFreeAnswers.verdictReason,
+        verdictBy: aiFreeAnswers.verdictBy,
+        verdictOn: aiFreeAnswers.verdictOn,
         createdOn: aiFreeAnswers.createdOn,
       })
       .from(aiFreeAnswers)
@@ -218,10 +244,22 @@ export async function freeAnswerView(ctx: StaffContext, input: unknown): Promise
       .orderBy(desc(aiFreeAnswers.createdOn))
       .limit(1),
   );
-  return row ?? null;
+  if (!row) return null;
+  const { verdictBy, verdictReason, ...rest } = row;
+  const names = verdictBy ? await namesOf(ctx.actor, [verdictBy]) : new Map<string, string>();
+  return {
+    ...rest,
+    verdictReason: (AI_FLAG_REASONS as readonly string[]).includes(verdictReason ?? '') ? (verdictReason as AiFlagReason) : null,
+    verdictByName: verdictBy ? (names.get(verdictBy) ?? null) : null,
+    verdictByMe: verdictBy === ctx.actor.userId,
+  };
 }
 
-const markInput = z.strictObject({ freeAnswerId: z.uuid(), verdict: z.enum(['correct', 'wrong']) });
+// У "неверно" причина обязательна, у "верно" её нет (HDA2, У11): по причинам решают, можно ли показывать ответы клиентам.
+const markInput = z.discriminatedUnion('verdict', [
+  z.strictObject({ freeAnswerId: z.uuid(), verdict: z.literal('correct') }),
+  z.strictObject({ freeAnswerId: z.uuid(), verdict: z.literal('wrong'), reason: z.enum(AI_FLAG_REASONS) }),
+]);
 
 /** "Верно" или "Неверно" у свободного ответа: сотрудник, который ведёт обращения, запись в журнал аудита той же транзакцией. */
 export async function markFreeAnswer(ctx: StaffContext, input: unknown): Promise<void> {
@@ -229,25 +267,45 @@ export async function markFreeAnswer(ctx: StaffContext, input: unknown): Promise
   const parsed = markInput.safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   const userId = ctx.actor.userId;
+  const reason = parsed.data.verdict === 'wrong' ? parsed.data.reason : null;
   await withActor(ctx.actor, async (tx) => {
+    // Чужая оценка не перезаписывается: оценки решают переход в пилот (HDA2, Б7). Автор меняет свою.
     const [row] = await tx
       .update(aiFreeAnswers)
-      .set({ verdict: parsed.data.verdict, verdictBy: userId, verdictOn: new Date() })
-      .where(and(eq(aiFreeAnswers.freeAnswerId, parsed.data.freeAnswerId), isNotNull(aiFreeAnswers.answerText)))
+      .set({ verdict: parsed.data.verdict, verdictReason: reason, verdictBy: userId, verdictOn: new Date() })
+      .where(
+        and(
+          eq(aiFreeAnswers.freeAnswerId, parsed.data.freeAnswerId),
+          isNotNull(aiFreeAnswers.answerText),
+          or(isNull(aiFreeAnswers.verdictBy), eq(aiFreeAnswers.verdictBy, userId)),
+        ),
+      )
       .returning({ ticketId: aiFreeAnswers.ticketId, orgId: aiFreeAnswers.orgId });
-    if (!row) throw new HdaError('not_found');
-    await writeAudit(tx, { action: 'ticket.free_answer_marked', objectType: 'ticket', objectId: row.ticketId, orgId: row.orgId, diff: { freeAnswerId: parsed.data.freeAnswerId, verdict: parsed.data.verdict } });
+    if (!row) {
+      const [exists] = await tx
+        .select({ id: aiFreeAnswers.freeAnswerId })
+        .from(aiFreeAnswers)
+        .where(and(eq(aiFreeAnswers.freeAnswerId, parsed.data.freeAnswerId), isNotNull(aiFreeAnswers.answerText)))
+        .limit(1);
+      throw new HdaError(exists ? 'conflict' : 'not_found');
+    }
+    await writeAudit(tx, { action: 'ticket.free_answer_marked', objectType: 'ticket', objectId: row.ticketId, orgId: row.orgId, diff: { freeAnswerId: parsed.data.freeAnswerId, verdict: parsed.data.verdict, ...(reason ? { reason } : {}) } });
   });
 }
 
 /** Удаление свободных ответов старше 90 дней. Возвращает число удалённых строк. */
 export async function cleanupFreeAnswers(system: SystemActor): Promise<number> {
   if (system.type !== 'system') throw new Error('hda: задача только для системы');
-  const removed = await withActor(system, (tx) =>
-    tx
-      .delete(aiFreeAnswers)
-      .where(lt(aiFreeAnswers.createdOn, sql`now() - make_interval(days => ${AI_FREE_ANSWER_TTL_DAYS})`))
-      .returning({ id: aiFreeAnswers.freeAnswerId }),
-  );
-  return removed.length;
+  // Пачками по 5000, число строк по rowCount (HDA2, М14; как cleanupAiRuns).
+  let total = 0;
+  for (let batch = 0; batch < 200; batch++) {
+    const removed = await withActor(system, (tx) =>
+      tx.execute(
+        sql`delete from hda_free_answers where free_answer_id in (select free_answer_id from hda_free_answers where created_on < now() - make_interval(days => ${AI_FREE_ANSWER_TTL_DAYS}) limit 5000)`,
+      ),
+    );
+    total += removed.rowCount ?? 0;
+    if ((removed.rowCount ?? 0) < 5000) break;
+  }
+  return total;
 }

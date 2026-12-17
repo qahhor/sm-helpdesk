@@ -1,4 +1,6 @@
 import 'server-only';
+import { parse, requireSystem } from './guards';
+import { isUniqueViolation } from '@/lib/db-error';
 import { and, desc, eq, lte, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
@@ -38,12 +40,6 @@ function requireReader(ctx: StaffContext): void {
   if (!isReader(ctx)) throw new HdaError('forbidden');
 }
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
-  return parsed.data;
-}
-
 function stateOf(row: typeof codeAnalysisRequests.$inferSelect, now: Date = new Date()): CodeAnalysisState {
   // Срок вышел, а задача ещё не прошла: показываем "анализ не выполнен" сразу (FR-CODE-10).
   const status: CodeAnalysisStatus = row.status === 'pending' && row.dueOn <= now ? 'timeout' : row.status;
@@ -54,9 +50,6 @@ async function latestTx(tx: Tx, ticketId: string) {
   const [row] = await tx.select().from(codeAnalysisRequests).where(eq(codeAnalysisRequests.ticketId, ticketId)).orderBy(desc(codeAnalysisRequests.createdOn)).limit(1);
   return row ?? null;
 }
-
-/** Ошибка уникальности: второй ожидающий запрос по обращению (гонка двух нажатий). */
-const isUniqueViolation = (error: unknown) => (error as { code?: unknown }).code === '23505' || (error as { cause?: { code?: unknown } }).cause?.code === '23505';
 
 /**
  * Запрос в транзакции вызывающего: проверка организации, ожидающий запрос или новый с событием и аудитом. Точка
@@ -189,7 +182,7 @@ async function canRequestTx(tx: Tx, facts: Pick<TicketCodeFacts, 'orgId'>): Prom
 
 /** Задача code.analysis_timeouts раз в минуту: ожидающие запросы, срок которых вышел, становятся timeout (FR-CODE-10). */
 export async function markAnalysisTimeouts(system: SystemActor, now: Date = new Date()): Promise<{ timedOut: number }> {
-  if (system.type !== 'system') throw new HdaError('forbidden');
+  requireSystem(system);
   // Каждое истечение пишет журнал аудита той же транзакцией (независимая проверка M8c, находка M1).
   const rows = await withActor(system, async (tx) => {
     const expired = await tx

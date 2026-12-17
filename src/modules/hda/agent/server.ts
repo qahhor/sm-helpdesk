@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { logEvent } from '@/lib/log';
 import { noProtoKeys } from '@/lib/no-proto';
 
 // Разбор протокола MCP (веха M8b, задача 4; решение владельца 0110, решения 4 и 30 плана M8b). Свой обработчик
@@ -144,7 +145,9 @@ async function dispatch(rid: Id, method: string, rawParams: unknown, handler: Mc
       default:
         return fail(200, rid, JSONRPC_ERROR.methodNotFound);
     }
-  } catch {
+  } catch (error) {
+    // Сбой initialize, tools/list или инструмента не проглатывается молча: в журнал работы код, без данных (HDA2, К17).
+    logEvent('error', 'mcp.dispatch_failed', { method, code: error instanceof Error ? error.name : 'unknown' });
     return fail(200, rid, JSONRPC_ERROR.internal);
   }
 }

@@ -37,7 +37,7 @@ beforeEach(async () => {
   await pools.root.query(`delete from hda_runs`);
   await pools.root.query(`delete from hdc_rate_limits`);
   await pools.root.query(`delete from hdc_settings where code like 'ai.%'`);
-  await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true'::jsonb), ('ai.free.mode', '"shadow"'::jsonb)`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true'::jsonb), ('ai.free.mode', '"shadow"'::jsonb), ('ai.free.share', '1'::jsonb)`);
 });
 afterEach(() => {
   setAiClientForTests();
@@ -166,4 +166,18 @@ test('действия удаляются вместе со свободным �
   }
   expect(await cleanupFreeAnswers(FREE)).toBe(1);
   expect(await actions()).toEqual([]);
+});
+
+// HDA2, часть Ж, Б12 (ответ владельца на вопрос 2, решение 0568): Тез видит только обращения самого клиента, а не
+// обращения коллег для всей организации (14.3: "его обращений").
+test('HDA2 Б12: обращение коллеги для всей организации по номеру не находится', async () => {
+  await actionsOn();
+  const colleague = f.tickets.aPrivate;
+  await pools.root.query(`update hdt_tickets set visibility = 'org' where ticket_id = $1`, [colleague.ticketId]);
+  const { ticketId } = await ticket(`Что с обращением #${colleague.number}?`);
+  await runFirstLine(SYSTEM, ticketId);
+  stub.calls.length = 0;
+  await runFreeAnswerJob(FREE, freeJobs()[0]!.data);
+  expect(stub.calls[1]!.data).not.toContain(colleague.title);
+  expect((await actions()).map((a) => [a.name, a.outcome])).toEqual([['ticket_status', 'not_found']]);
 });

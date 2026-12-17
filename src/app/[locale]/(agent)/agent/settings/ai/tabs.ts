@@ -3,13 +3,14 @@
 // адреса tab и работает без скриптов. Серверные действия после сохранения возвращают на страницу с кодом итога done:
 // по нему открывается та вкладка, где сохраняли.
 
-export const AI_TABS = ['general', 'kbAnswer', 'replyLimits', 'candidates', 'spikes', 'topics', 'models'] as const;
+export const AI_TABS = ['general', 'free', 'kbAnswer', 'replyLimits', 'candidates', 'spikes', 'topics', 'models'] as const;
 export type AiTab = (typeof AI_TABS)[number];
 
 const TAB_OF_DONE: Record<string, AiTab> = {
   saved: 'general',
   lifted: 'general',
   field_on: 'general',
+  free: 'free',
   kb_answer: 'kbAnswer',
   replyLimits: 'replyLimits',
   candidates: 'candidates',

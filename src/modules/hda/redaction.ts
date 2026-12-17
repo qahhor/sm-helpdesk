@@ -12,7 +12,14 @@ export function redactionOf(profile: OrgAiProfile): Redaction {
   const side = (staff: boolean) => profile.people.filter((p) => p.isStaff === staff).map((p) => p.name);
   return {
     clientNames: [...side(false), ...profile.memberNames],
+    wholeNames: profile.channelNames,
     staffNames: [...side(true), ...profile.staffNames],
     orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])],
   };
+}
+
+/** Перевод идеи (HDA2, К5): то же, что у остальных целей, и имя автора идеи на клиентской стороне. */
+export function ideaRedaction(profile: OrgAiProfile, authorName: string): Redaction {
+  const base = redactionOf(profile);
+  return { ...base, clientNames: [authorName, ...base.clientNames] };
 }

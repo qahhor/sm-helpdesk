@@ -9,6 +9,7 @@ import {
   type OrgAiProfile,
   agentRedactionTermsOf,
   type AgentRedactionTerms,
+  orgAiEnabledOf,
   orgAiProfileOf,
   type OrgFacts,
   orgFactsOf,
@@ -335,6 +336,12 @@ export async function orgAiProfile(actor: SystemActor | StaffActor, input: { org
   const orgId = parseInput(z.uuid(), input.orgId);
   const userIds = parseInput(z.array(z.uuid()).max(500), input.userIds);
   return orgAiProfileOf(actor, orgId, userIds);
+}
+
+/** Включена ли AI-обработка организации (HDA2, М4): без имён участников и названия, для частых проверок. */
+export async function orgAiEnabled(actor: SystemActor | StaffActor, orgId: string): Promise<boolean> {
+  if (actor.type !== 'system' && actor.type !== 'staff') throw new HduError('forbidden');
+  return orgAiEnabledOf(actor, parseInput(z.uuid(), orgId));
 }
 
 /**

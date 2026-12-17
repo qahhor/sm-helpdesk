@@ -68,6 +68,33 @@ export async function solutionSourceOf(actor: StaffActor | SystemActor, where: {
   });
 }
 
+/** Обращение без текстов: организация, статус, язык и число публичных сообщений клиента и сотрудника (HDA2, М4). */
+export type TicketThreadFacts = { ticketId: string; orgId: string; status: TicketStatus; locale: string; publicMessages: number };
+
+/** Факты переписки без чтения текстов: блок сводки и запрос перевода отрисовываются часто (HDA2, М4). */
+export async function ticketThreadFactsOf(actor: StaffActor | SystemActor, ref: { ticketId: string } | { number: number }): Promise<TicketThreadFacts | null> {
+  return withActor(actor, async (tx) => {
+    const [ticket] = await tx
+      .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, status: tickets.status, locale: tickets.locale })
+      .from(tickets)
+      .where('ticketId' in ref ? eq(tickets.ticketId, ref.ticketId) : eq(tickets.number, ref.number))
+      .limit(1);
+    if (!ticket) return null;
+    const [row] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(ticketMessages)
+      .where(
+        and(
+          eq(ticketMessages.ticketId, ticket.ticketId),
+          eq(ticketMessages.isInternal, false),
+          eq(ticketMessages.isAuto, false),
+          inArray(ticketMessages.authorType, ['client', 'staff']),
+        ),
+      );
+    return { ...ticket, publicMessages: row?.n ?? 0 };
+  });
+}
+
 /** number: номер обращения для заметки "статью нужно исправить" (веха K4, задача 12). */
 export type TicketSearchKey = { title: string; errorSignature: string | null; moduleId: string | null; locale: string; number: number };
 

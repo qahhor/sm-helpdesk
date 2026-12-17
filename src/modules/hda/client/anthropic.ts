@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { BlockedAddressError, type GuardedPost, guardedPostJson, OutboundTimeoutError } from '@/security/outbound';
 import { AI_RESPONSE_MAX_BYTES, AI_TIMEOUT_MS, SERVER_FALLBACK_BETA, SERVER_FALLBACK_MODELS } from '../pref';
 import { extractJson } from '../util';
-import { type AiClient, type AiRequest, type AiResult, AiResponseError, AiUnavailableError } from './types';
+import { type AiClient, type AiRequest, type AiResult, AiResponseError, AiUnavailableError, type AiUsage } from './types';
 
 // Модуль hda: тонкий клиент Anthropic Messages API без пакета SDK (план M5, решение 4). Весь договор с API в этом
 // файле: если владелец выберет пакет @anthropic-ai/sdk или договор API изменится, меняется только он.
@@ -19,7 +19,11 @@ import { type AiClient, type AiRequest, type AiResult, AiResponseError, AiUnavai
 // План M5b, решение 3 (тоже не проверено на настоящем API):
 //   - structured: ответ по схеме JSON, output_config.format = { type: 'json_schema', schema } (схема из той же схемы Zod,
 //     без ограничений длины и чисел: API их не принимает, Zod проверяет ответ всё равно); effort в output_config.
-//     Поля thinking нет: у моделей 5.5 рассуждение адаптивное по умолчанию, отключение возвращает 400.
+//     Поле thinking только с thinking: 'off' (HDA2, М9, сверено с документацией API 16.12.2026): у Haiku 5.5
+//     { type: 'disabled' } при effort не выше high, у Sonnet 5.5 { type: 'between_tools' } (disabled даёт 400), у Opus 5.5
+//     рассуждение не выключается совсем, поля нет. Без 'off' поля нет: рассуждение адаптивное по умолчанию.
+//   - cache (HDA2, М8): system блоком текста с cache_control ephemeral (5 минут). Кешируется подсказка от 512 токенов;
+//     usage.cache_creation_input_tokens и cache_read_input_tokens идут в учёт, input_tokens их не включает.
 //   - stop_reason 'refusal' и 'max_tokens': AiResponseError с кодом refusal или truncated.
 //   - Sonnet и Opus: запасной путь сервера при отказе (fallbacks: 'default', заголовок беты server-side-fallback-2026-07-01);
 //     у Haiku его нет. Ответ запасной модели принимается, стоимость считается по модели из ответа.
@@ -36,7 +40,14 @@ const responseSchema = z.object({
   model: z.string().max(200),
   content: z.array(z.object({ type: z.string(), text: z.string().optional() }).loose()),
   stop_reason: z.string().nullable().optional(),
-  usage: z.object({ input_tokens: z.number().int().min(0), output_tokens: z.number().int().min(0) }).loose(),
+  usage: z
+    .object({
+      input_tokens: z.number().int().min(0),
+      output_tokens: z.number().int().min(0),
+      cache_creation_input_tokens: z.number().int().min(0).nullable().optional(),
+      cache_read_input_tokens: z.number().int().min(0).nullable().optional(),
+    })
+    .loose(),
 }).loose();
 
 export type AnthropicConfig = {
@@ -74,7 +85,8 @@ export function createAnthropicClient(config: AnthropicConfig): AiClient {
       const body = JSON.stringify({
         model,
         max_tokens: request.maxTokens,
-        system: request.system,
+        system: request.cache ? [{ type: 'text', text: request.system, cache_control: { type: 'ephemeral' } }] : request.system,
+        ...(request.thinking === 'off' ? thinkingOff(model) : {}),
         messages: [{ role: 'user', content: request.data }],
         ...(Object.keys(outputConfig).length > 0 ? { output_config: outputConfig } : {}),
         ...(fallback ? { fallbacks: 'default' } : {}),
@@ -113,7 +125,14 @@ export function createAnthropicClient(config: AnthropicConfig): AiClient {
       } catch {
         throw new AiResponseError('bad_envelope', model, { inputTokens: 0, outputTokens: 0 });
       }
-      const usage = { inputTokens: parsed.usage.input_tokens, outputTokens: parsed.usage.output_tokens };
+      const cacheWrite = parsed.usage.cache_creation_input_tokens;
+      const cacheRead = parsed.usage.cache_read_input_tokens;
+      const usage: AiUsage = {
+        inputTokens: parsed.usage.input_tokens,
+        outputTokens: parsed.usage.output_tokens,
+        ...(typeof cacheWrite === 'number' ? { cacheWriteTokens: cacheWrite } : {}),
+        ...(typeof cacheRead === 'number' ? { cacheReadTokens: cacheRead } : {}),
+      };
       // Ответ обрезан пределом токенов: JSON неполный, даже если разберётся частично.
       if (parsed.stop_reason === 'max_tokens') throw new AiResponseError('truncated', parsed.model, usage);
       // Отказ модели (и запасной модели, если путь был): ответа нет.
@@ -129,6 +148,16 @@ export function createAnthropicClient(config: AnthropicConfig): AiClient {
       return { value: value.data, model: parsed.model, usage };
     },
   };
+}
+
+/**
+ * Выключенное рассуждение по модели (HDA2, М9). Модель с датой версии считается по своему имени. Opus 5.5 и неизвестная
+ * модель: поля нет, глубину держит effort.
+ */
+function thinkingOff(model: string): { thinking?: { type: 'disabled' | 'between_tools' } } {
+  if (model.startsWith('claude-haiku-5-5')) return { thinking: { type: 'disabled' } };
+  if (model.startsWith('claude-sonnet-5-5')) return { thinking: { type: 'between_tools' } };
+  return {};
 }
 
 /** Ключи схемы, которых API структурного ответа не принимает: их проверяет Zod после ответа. */

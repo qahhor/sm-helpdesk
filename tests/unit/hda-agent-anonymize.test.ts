@@ -98,3 +98,27 @@ test('почта словами, имена и ссылки мессенджер
   expect(run('Телеграм t.me/timur_k и @timur_karimov, ватсап wa.me/998901234567')).toBe('Телеграм [контакт] и [контакт], ватсап [контакт]');
   expect(run('Шаги 1 2 3, курс @ 12500')).toBe('Шаги 1 2 3, курс @ 12500');
 });
+
+// HDA2, часть Д, М1 (решение 0568): выражения имён собираются один раз на набор людей, и по тексту проверяются только
+// имена, первая буква которых есть в начале какого-нибудь слова текста. Итог тот же, что у полного перебора.
+test('HDA2 М1: отбор по первой букве даёт тот же текст и обозначения, что полный перебор; 500 текстов при 2000 имён быстро', () => {
+  const names = ['Каримов Рашид', 'Gʻaniyev Oʻtkir', 'Ğaniyeva Dilnoza', "O'rinboyev Shoxrux", 'Анна-Мария Ли', 'Ёқубов Илҳом', 'Rashidova Nigora'];
+  const people = names.map((name, i) => ({ id: `p${i}`, name, kind: i % 2 ? ('staff' as const) : ('client' as const) }));
+  const samples = [
+    'Каримову Рашиду звонили, Gʻaniyevga ham aytdik, G‘aniyev javob bermadi.',
+    "Ganiyeva Dilnozaning xabari: O‘rinboyevga yozing. Ёқубовга ҳам.",
+    'анна-мария ли и RASHIDOVA прислали скриншот, ошибка ORA-20001 в версии 3.4.1',
+    'Текст без имён: заказ не сохраняется, склад закрыт.',
+  ];
+  for (const text of samples) {
+    const fast = anonymizeForAgent(text, { people, orgTerms: [] });
+    const full = anonymizeForAgent(text, { people, orgTerms: [] }, emptyAliases(), { prefilter: false });
+    expect(fast).toEqual(full);
+  }
+  const many = Array.from({ length: 2000 }, (_, i) => ({ id: `m${i}`, name: `Фамилия${i} Имя${i % 97}`, kind: 'client' as const }));
+  const known = { people: [...people, ...many], orgTerms: [] };
+  anonymizeForAgent('прогрев', known);
+  const started = performance.now();
+  for (let i = 0; i < 500; i++) anonymizeForAgent(`Сообщение ${i}: заказ не сохраняется, склад закрыт, Каримов звонил.`, known);
+  expect(performance.now() - started).toBeLessThan(1500);
+});

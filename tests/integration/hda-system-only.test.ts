@@ -29,10 +29,11 @@ test('MR3 М: черновики, переводы и подписи релиз�
     () => requestArticleDraft(staff, { articleId: id, type: 'faq', locale: 'ru', source: { kind: 'tickets', ticketIds: [id, id] } }),
     () => releaseWording(staff, id, 'ru'),
     () => requestTranslation(staff, { articleId: id, from: 'ru', to: 'en', segments: [] }),
-    () => requestIdeaTranslation(staff, { ideaId: id, orgId: f.orgA.orgId, from: 'ru', to: 'en', title: 'Идея', body: 'Текст', redaction: { names: [], orgTerms: [] } }),
+    () => requestIdeaTranslation(staff, { ideaId: id, orgId: f.orgA.orgId, from: 'ru', to: 'en', title: 'Идея', body: 'Текст', profile: { name: 'Орг', inn: null, isAiEnabled: true, people: [], memberNames: [], channelNames: [], staffNames: [] }, authorName: 'Автор' }),
     () => requestExplanationDraft(staff, { from: 'ru', to: 'en', text: 'Текст' }),
     () => requestPublicTextTranslation(staff, { purpose: 'problem_translation', refId: id, from: 'ru', to: 'en', title: 'Заголовок', body: 'Текст' }),
   ];
-  for (const call of calls) await expect(call()).rejects.toThrow('hda: задача только для системы');
+  // Один вид отказа для не-системного актора (HDA2, К10): HdaError forbidden из guards.ts.
+  for (const call of calls) await expect(call()).rejects.toMatchObject({ name: 'HdaError', code: 'forbidden' });
   expect(stub.calls).toHaveLength(0);
 });

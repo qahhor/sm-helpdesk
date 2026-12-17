@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
-import { Link } from '@/i18n/navigation';
+import { SolutionRef } from '@/ui/components/SolutionRef';
 import type { ModuleOption } from '@/modules/hdr/api';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
@@ -26,9 +26,7 @@ export async function TriageStrip({ staff, facts, modules }: { staff: StaffConte
     items.push(
       <>
         {t('ai.strip.solution')}{' '}
-        <Link href={`/agent/solutions/${parts.solution.number}`} className="text-link underline">
-          {parts.solution.title ?? `#${parts.solution.number}`}
-        </Link>
+        <SolutionRef number={parts.solution.number} title={parts.solution.title} />
       </>,
     );
   const hidden = <input type="hidden" name="number" value={facts.number} />;

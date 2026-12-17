@@ -15,7 +15,7 @@ import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
 import { reconcileAiSpend, runAiBudget } from '@/modules/hda/api/budget';
 import { checkAiEnvModels } from '@/modules/hda/api/config';
-import { AI_FIRST_LINE_CONCURRENCY, AI_FREE_ANSWER_CONCURRENCY, runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
+import { AI_FIRST_LINE_CONCURRENCY, AI_FREE_ANSWER_CONCURRENCY, AI_STAFF_JOB_CONCURRENCY, runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { cleanupReplyTranslations, runReplyTranslationJob } from '@/modules/hda/api/reply-translate';
@@ -454,11 +454,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Свободный ответ помощника в режиме "тень" (решение 0450, HG1-3): в задании обращение, язык и найденные статьи.
     await runFreeAnswerJob(actor('ai.free_answer'), job?.data);
   }));
-  await boss.work('ai.message_translation', polling, ([job]) => timedJob('ai.message_translation', async () => {
+  // Задания сотрудника по три разом (HDA2, М7, решение 0568).
+  await boss.work('ai.message_translation', { ...polling, localConcurrency: AI_STAFF_JOB_CONCURRENCY }, ([job]) => timedJob('ai.message_translation', async () => {
     // Перевод сообщения клиента для сотрудника (план M5b, задача 9): в задании только идентификатор строки перевода.
     await runMessageTranslationJob(actor('ai.message_translation'), job?.data);
   }));
-  await boss.work('ai.ticket_summary', polling, ([job]) => timedJob('ai.ticket_summary', async () => {
+  await boss.work('ai.ticket_summary', { ...polling, localConcurrency: AI_STAFF_JOB_CONCURRENCY }, ([job]) => timedJob('ai.ticket_summary', async () => {
     // Сводка переписки для сотрудника (CMP1-1, часть Б; решение 0350): в задании только идентификатор строки сводки.
     await runTicketSummaryJob(actor('ai.ticket_summary'), job?.data);
   }));
@@ -470,7 +471,7 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Уточнение благодарности (FR-TK-14, решение 24): модель может только открыть обращение заново.
     await runThanksJob(actor('ai.thanks'), job?.data);
   }));
-  await boss.work('ai.triage', polling, ([job]) => timedJob('ai.triage', async () => {
+  await boss.work('ai.triage', { ...polling, localConcurrency: AI_STAFF_JOB_CONCURRENCY }, ([job]) => timedJob('ai.triage', async () => {
     // Разбор без ответа помощника (план M5b, решение 6): в задании только идентификатор обращения.
     await runTriageJob(actor('ai.triage'), job?.data);
   }));

@@ -255,7 +255,6 @@ const BUTTON_MAX_WORDS = 3;
 const BUTTON_EXCEPTIONS = new Set([
   'common.notifications.settings.ideas.save',
   'agent.settings.channels.whatsapp.billing.save',
-  'agent.settings.ai.spikes.save',
   'agent.ideas.cycles.submit',
   'mail.holidaysReminder.button',
   'bot.notify.button',
@@ -265,19 +264,29 @@ const BUTTON_EXCEPTIONS = new Set([
 ]);
 
 /**
+ * Экраны AI сотрудника (HDA2, Д8; решение 0568): кнопки не длиннее двух слов, как требует 8.13.
+ */
+export const AI_BUTTONS = {
+  maxWords: 2,
+  keys: /^agent\.(?:ticket\.(?:ai|chatSummary|freeAnswer|code)|aiReview|settings\.ai|codeKnowledge|candidates|digests)\./,
+};
+
+/**
  * Подпись кнопки: глагол, одно-два слова (UX-B-08, раздел 8.13; аудит удобства 06.12.2026, Х2; решение 0319). Ключ
- * кнопки узнаётся по имени, подстановка {name} считается одним словом, тексты ошибок (.errors.) не кнопки.
+ * кнопки узнаётся по имени, подстановка {name} считается одним словом, тексты ошибок (.errors.) не кнопки. options:
+ * своё наибольшее число слов для ключей, подходящих под keys (AI_BUTTONS).
  * @param {Record<string, Tree>} sources
+ * @param {{ maxWords?: number; keys?: RegExp }} [options]
  * @returns {Problem[]}
  */
-export function checkButtons(sources) {
+export function checkButtons(sources, { maxWords = BUTTON_MAX_WORDS, keys } = {}) {
   /** @type {Problem[]} */
   const problems = [];
   for (const [locale, tree] of Object.entries(sources)) {
     for (const [key, value] of flatten(tree)) {
-      if (!BUTTON_KEY.test(key) || key.includes('.errors.') || BUTTON_EXCEPTIONS.has(key)) continue;
+      if (!BUTTON_KEY.test(key) || key.includes('.errors.') || BUTTON_EXCEPTIONS.has(key) || (keys && !keys.test(key))) continue;
       const words = value.replace(/\{[^}]*\}/g, 'X').trim().split(/\s+/).length;
-      if (words > BUTTON_MAX_WORDS) problems.push({ locale, key, problem: `button-words:${words}` });
+      if (words > maxWords) problems.push({ locale, key, problem: `button-words:${words}` });
     }
   }
   return problems;

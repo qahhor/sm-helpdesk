@@ -1,5 +1,8 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
+import { getDates } from '@/i18n/dates';
+import { TIME_ZONE } from '@/i18n/locales';
+import { Link } from '@/i18n/navigation';
 import { assistantRunStats } from '@/modules/hda/api/metrics';
 import { getAssistantMetrics } from '@/modules/hdt/api/metrics';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -8,9 +11,9 @@ import { Card } from '@/ui/components/card';
 import { AiStaffBlock } from '../AiStaffBlock';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
-import { cell, Explain, numeric, Stat } from '../_view/parts';
+import { Explain, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
-import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.nav.ai');
 
@@ -33,6 +36,8 @@ async function AiContent({ staff, query }: { staff: StaffContext; query: Metrics
   const { view, invalid, input, empty } = await loadMetricsView(staff, query);
   const [assistant, runs] = await Promise.all([getAssistantMetrics(staff, input), assistantRunStats(staff, { from: view.period.from, to: view.period.to })]);
   const { t, format, none, number, share } = await metricsText();
+  // Расход считается за календарный месяц по Ташкенту (TIME_ZONE), подпись по нему же.
+  const dates = await getDates();
   return (
     <>
       <PeriodBlock view={view} invalid={invalid} query={query} />
@@ -58,10 +63,16 @@ async function AiContent({ staff, query }: { staff: StaffContext; query: Metrics
               {t('metrics.assistant.csatCount', { count: assistant.csat.count })}
             </Stat>
             <Stat id="ai-reopened" label={t('metrics.assistant.reopened')} value={format.number(assistant.reopenedAfterHelped)} />
+            {/* HDA2, У13 (решение 0568): от отмеченных ответов переход к разбору; расход подписан месяцем, а не периодом. */}
             <Stat id="ai-flagged" label={t('metrics.assistant.flagged')} value={share(runs.flaggedPercent)} quiet={runs.flaggedPercent === null}>
-              {t('metrics.assistant.flaggedOf', { flagged: runs.flagged, answers: runs.answers })}
+              {t('metrics.assistant.flaggedOf', { flagged: runs.flagged, answers: runs.answers })}{' '}
+              <Link href="/agent/ai-review" className="text-link underline" data-testid="ai-flagged-review">
+                {t('metrics.assistant.toReview')}
+              </Link>
             </Stat>
-            <Stat id="ai-spend" label={t('metrics.assistant.spend')} value={format.number(runs.spentMonthUsd, { style: 'currency', currency: 'USD' })} />
+            <Stat id="ai-spend" label={t('metrics.assistant.spend')} value={format.number(runs.spentMonthUsd, { style: 'currency', currency: 'USD' })}>
+              {t('metrics.assistant.spendMonth', { month: dates.month(new Date(), TIME_ZONE) })}
+            </Stat>
           </dl>
           <Card className="overflow-x-auto" data-block="handoffs">
             <Table>
@@ -75,17 +86,15 @@ async function AiContent({ staff, query }: { staff: StaffContext; query: Metrics
               <tbody>
                 {assistant.handoffs.length === 0 ? (
                   <tr>
-                    <td className={cell} colSpan={2}>
-                      {none}
-                    </td>
+                    <Td colSpan={2}>{none}</Td>
                   </tr>
                 ) : (
                   assistant.handoffs.map((row) => (
                     <Tr key={row.reason} data-handoff={row.reason}>
-                      <th scope="row" className={`${cell} text-start font-medium`}>
+                      <th scope="row" className="h-row px-3 text-start font-medium">
                         {t.has(`ticket.aiReasons.${row.reason}`) ? t(`ticket.aiReasons.${row.reason}`) : row.reason}
                       </th>
-                      <td className={numeric}>{format.number(row.count)}</td>
+                      <Td className="tabular-nums">{format.number(row.count)}</Td>
                     </Tr>
                   ))
                 )}

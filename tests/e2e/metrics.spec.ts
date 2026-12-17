@@ -82,6 +82,12 @@ test.describe('первая линия', () => {
     await sectionsNav(page).getByRole('link', { name: 'AI и Тез' }).click();
     await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-resolved"]')).toBeVisible();
     await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-spend"]')).toBeVisible();
+    // HDA2, У13: расход подписан месяцем (он не за период), от отмеченных ответов переход к разбору.
+    const parts = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric', timeZone: 'Asia/Tashkent' }).formatToParts(new Date());
+    const month = `${parts.find((p) => p.type === 'month')!.value} ${parts.find((p) => p.type === 'year')!.value}`;
+    await expect(main(page).locator('[data-stat="ai-spend"]')).toContainText(`За ${month}`);
+    await main(page).locator('[data-stat="ai-flagged"]').getByRole('link', { name: 'К разбору ответов' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/ai-review$/);
     await page.goto('/ru/agent/metrics');
 
     // Точное имя (долг W14, находка 3): в общей базе повторного прогона любая таблица страницы длиннее десяти строк

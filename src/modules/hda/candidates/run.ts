@@ -1,4 +1,5 @@
 import 'server-only';
+import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/locales';
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
@@ -70,9 +71,9 @@ async function processedTx(tx: Tx, ticketIds: readonly string[]): Promise<Set<st
 }
 
 /**
- * Обход (решение 26): ставит задание на каждое подходящее обращение, не больше SWEEP_MAX за раз. Идемпотентен: повтор
- * ничего не добавит. Окно читается страницами (HDA1, часть Г): обработанные обращения начала окна не заслоняют новые.
- * pageSize только для тестов.
+ * Обход (решение 26): ставит задание на подходящее обращение, не больше остатка суточного предела кандидатов и не больше
+ * SWEEP_MAX за раз (HDA2, М5: раньше до 200 заданий каждые 15 минут при пределе 50 в сутки). Последние решённые первыми.
+ * Идемпотентен: повтор ничего не добавит. Окно читается страницами (HDA1, часть Г). pageSize только для тестов.
  */
 export async function runCandidatesSweep(system: SystemActor, opts: { now?: Date; pageSize?: number } = {}): Promise<{ queued: number }> {
   requireSystem(system);
@@ -80,18 +81,20 @@ export async function runCandidatesSweep(system: SystemActor, opts: { now?: Date
   if (!config.enabled) return { queued: 0 };
   const now = opts.now ?? new Date();
   const since = new Date(now.getTime() - CANDIDATE_LOOKBACK_DAYS * 86_400_000);
+  const left = Math.min(SWEEP_MAX, config.dailyLimit - (await withActor(system, (tx) => callsTodayTx(tx))));
+  if (left <= 0) return { queued: 0 };
   const pageSize = opts.pageSize ?? SWEEP_MAX;
   const aiOn = new Map<string, boolean>();
   let queued = 0;
   let after: { resolvedOn: Date; ticketId: string } | undefined;
-  for (let page = 0; page < SWEEP_PAGES && queued < SWEEP_MAX; page++) {
+  for (let page = 0; page < SWEEP_PAGES && queued < left; page++) {
     const found = await resolvedWithoutSolution(system, { since, resolutions: [...CANDIDATE_RESOLUTIONS], limit: pageSize, ...(after ? { after } : {}) });
     if (found.length === 0) break;
     const ids = found.map((t) => t.ticketId);
     const withSource = await ticketsWithSolutionSource(system, ids);
     const done = await withActor(system, (tx) => processedTx(tx, ids));
     for (const t of found) {
-      if (queued >= SWEEP_MAX) break;
+      if (queued >= left) break;
       if (withSource.has(t.ticketId) || done.has(t.ticketId)) continue;
       if (!aiOn.has(t.orgId)) aiOn.set(t.orgId, (await orgAiProfile(system, { orgId: t.orgId, userIds: [] }))?.isAiEnabled === true);
       if (!aiOn.get(t.orgId)) continue;
@@ -187,7 +190,7 @@ export async function runCandidateJob(system: SystemActor, data: unknown): Promi
   const profile = await orgAiProfile(system, { orgId: ticket.orgId, userIds: authorIds });
   // Выключенная AI-обработка организации: модель не вызывается вовсе (14.3).
   if (!profile || !profile.isAiEnabled) return 'refused';
-  const locale = ['ru', 'uz', 'en'].includes(ticket.locale) ? ticket.locale : 'ru';
+  const locale: Locale = isLocale(ticket.locale) ? ticket.locale : DEFAULT_LOCALE;
   const input = assembleDraftData({
     locale,
     title: ticket.title,
@@ -220,12 +223,21 @@ export async function runCandidateJob(system: SystemActor, data: unknown): Promi
       return 'useful';
     }
     if (decision.kind === 'merge') {
+      await mergeHook?.();
+      // Ближайший читался другой транзакцией: сотрудник мог его принять или объединить. Строка блокируется и проверяется
+      // заново; решённый не берёт источник (в статью он не попадёт), вместо него новый кандидат (HDA2, К3).
       const added = await withActor(system, async (tx) => {
+        const [open] = await tx
+          .select({ id: solutionCandidates.candidateId })
+          .from(solutionCandidates)
+          .where(and(eq(solutionCandidates.candidateId, decision.candidateId), inArray(solutionCandidates.status, ['new', 'rejected'])))
+          .for('update');
+        if (!open) return null;
         const inserted = await tx.insert(candidateSources).values({ orgId: ticket.orgId, candidateId: decision.candidateId, ticketId }).onConflictDoNothing().returning({ id: candidateSources.sourceId });
         if (inserted.length > 0) await recountTx(tx, decision.candidateId);
         return inserted.length > 0;
       });
-      return added ? 'merged' : 'refused';
+      if (added !== null) return added ? 'merged' : 'refused';
     }
   } else logEvent('warn', 'ai.candidate_without_vector', { attempts: CANDIDATE_VECTOR_ATTEMPTS });
   const created = await withActor(system, async (tx) => {
@@ -246,6 +258,12 @@ export async function runCandidateJob(system: SystemActor, data: unknown): Promi
 }
 
 class CandidateRace extends Error {}
+
+/** Крючок между поиском ближайшего кандидата и склейкой: только для теста гонки (HDA2, К3). */
+let mergeHook: (() => Promise<void>) | null = null;
+export function setCandidateMergeHookForTests(hook: (() => Promise<void>) | null): void {
+  mergeHook = hook;
+}
 
 /**
  * Ночная задача ai.candidates_embed (решение 28): кандидаты без вектора получают вектор и склеиваются с похожим

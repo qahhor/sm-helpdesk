@@ -7,7 +7,7 @@ import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import type { Impact, Queue, TicketSource, TicketStatus, Visibility } from '../pref';
 import { attachments, ticketMessages, tickets } from '../schema';
-import { startAssistant } from '../api/ai';
+import { assistantOnClientReply, startAssistant } from '../api/ai';
 import { thanksOnClientReply } from '../api/ai-messages';
 import { clientReplyTx } from './client-reply';
 import { attachStagedTx, type IntakeFile, stageFiles } from './intake-files';
@@ -225,8 +225,11 @@ export async function newVisitorChatTicket(
   );
 }
 
-/** clientKey: ключ сообщения с устройства (чат на сайте после передачи, C7): повтор отправки не пишет второго. */
-export type ChannelReply = { ticketId: string; orgId: string; authorId: string; body: string; source: TicketSource; files: IntakeFile[]; clientKey?: string };
+/**
+ * clientKey: ключ сообщения с устройства (чат на сайте после передачи, C7): повтор отправки не пишет второго.
+ * assistant: false у групповых чатов, где помощник отвечает один раз и ответ клиента передаёт обращение (19.7.7).
+ */
+export type ChannelReply = { ticketId: string; orgId: string; authorId: string; body: string; source: TicketSource; files: IntakeFile[]; clientKey?: string; assistant?: boolean };
 
 /** Сообщение из канала в найденное обращение: как ответ клиента в портале. null: событие уже разобрано. */
 export async function appendChannelMessage(actor: SystemActor, input: ChannelReply, hooks: ChannelIntakeHooks): Promise<{ messageId: string } | null> {
@@ -252,6 +255,9 @@ export async function appendChannelMessage(actor: SystemActor, input: ChannelRep
   });
   const result = done as { messageId: string } | null;
   await afterCommit(result ? queued : []);
+  // Ответ клиента в личном канале будит помощника, как ответ в портале (HDA2, Б1, FR-AI-09): иначе сторож через 60 с
+  // передавал обращение с причиной ai_failure.
+  if (result && input.assistant !== false) await assistantOnClientReply(input.ticketId);
   if (result) await thanksOnClientReply(input.ticketId);
   return result;
 }

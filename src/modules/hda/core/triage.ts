@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import { writeAudit } from '@/modules/hdc/api';
 import { AI_DAY_TIME_ZONE, TRIAGE_APPLIED_FIELDS, TRIAGE_REVIEW_MIN, TRIAGE_REVIEW_SHARE, type TriageField, type TriageStatus } from '../pref';
 import { aiRuns, aiTriageFieldOffs, aiTriageSuggestions, type FoundRef } from '../schema';
 
@@ -23,6 +24,16 @@ export async function insertSuggestionsTx(tx: Tx, input: { orgId: string; ticket
 export async function hasSuggestionsTx(tx: Tx, ticketId: string): Promise<boolean> {
   const rows = await tx.select({ id: aiTriageSuggestions.suggestionId }).from(aiTriageSuggestions).where(eq(aiTriageSuggestions.ticketId, ticketId)).limit(1);
   return rows.length > 0;
+}
+
+/**
+ * Разбор по обращению уже сделан: есть предложения или удачный вызов разбора (HDA2, Б14). Пустой разбор (все поля
+ * отключены или отброшены проверкой) второй раз модель не зовёт. Индекс hda_runs_i4 по обращению.
+ */
+export async function triageDoneTx(tx: Tx, ticketId: string): Promise<boolean> {
+  if (await hasSuggestionsTx(tx, ticketId)) return true;
+  const runs = await tx.select({ id: aiRuns.runId }).from(aiRuns).where(and(eq(aiRuns.ticketId, ticketId), eq(aiRuns.purpose, 'triage'), eq(aiRuns.outcome, 'ok'))).limit(1);
+  return runs.length > 0;
 }
 
 export async function suggestionsTx(tx: Tx, ticketId: string, opts: { lock?: boolean } = {}): Promise<SuggestionRow[]> {
@@ -109,7 +120,11 @@ export async function reviewFieldsTx(tx: Tx, now: Date): Promise<TriageField[]> 
       .values({ field: row.field, month, share: share.toFixed(4), decisions: row.decided })
       .onConflictDoNothing()
       .returning({ id: aiTriageFieldOffs.offId });
-    if (inserted.length > 0) off.push(row.field);
+    if (inserted.length > 0) {
+      off.push(row.field);
+      // Отключение меняет поведение разбора, как снятие его администратором: журнал аудита той же транзакцией (HDA2, К7).
+      await writeAudit(tx, { action: 'settings.changed', objectType: 'setting', objectId: 'ai.triage_field_off', diff: { field: row.field, share: Number(share.toFixed(4)), decisions: row.decided } });
+    }
   }
   return off.sort();
 }

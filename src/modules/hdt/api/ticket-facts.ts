@@ -40,6 +40,7 @@ const factsSchema = z.strictObject({
   aiReplyCount: z.number().int().nonnegative(),
   aiHandoffReason: nullableText,
   aiHandoffOn: z.date().nullable(),
+  source: z.string(),
 });
 
 /**

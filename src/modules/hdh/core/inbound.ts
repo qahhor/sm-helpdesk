@@ -1213,7 +1213,7 @@ async function runGroup(ctx: Ctx): Promise<InboundResult> {
     if (!body) return finishGroup(ctx, 'ignored');
     const done = await appendChannelMessage(
       ctx.system,
-      { ticketId: replyTicket.ticketId, orgId: replyTicket.orgId, authorId: author.userId, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files },
+      { ticketId: replyTicket.ticketId, orgId: replyTicket.orgId, authorId: author.userId, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files, assistant: false },
       hooks(ctx, lang, { notices: () => [], pending: null }),
     );
     // AI-помощник в группе отвечает один раз (19.7.7): ответ клиента в цепочке передаёт обращение сотруднику.

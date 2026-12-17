@@ -87,7 +87,8 @@ test('blocks of an article carry the language of its copy, source links are tap 
   const html = render({ leadId: 'steps', blocks: [{ article: 12, block: paragraph('p1', 'Откройте раздел Касса') }], sources: [card(12, 'Закрытие смены')] });
   expect(html).toMatch(/<div lang="ru"[^>]*>[\s\S]*Откройте раздел Касса/);
   const source = /<a [^>]*href="\/ru\/kb\/a\/12-a12"[^>]*>/.exec(html)?.[0] ?? '';
-  expect(source).toContain('min-h-11');
+  // Высота токеном (HDA2, Д6): карточка ответа стоит в зоне клиента, где min-h-control равна 44 px.
+  expect(source).toContain('min-h-control');
 });
 
 test('KB-61: "In short" of the main source from the published copy; no summary, no block', () => {

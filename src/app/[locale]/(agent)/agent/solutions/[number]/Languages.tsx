@@ -8,6 +8,7 @@ import { cn } from '@/ui/cn';
 import { translationAction } from '../actions';
 import { PendingRefresh } from './PendingRefresh';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 
 // Языки решения (план M5, задача 6; UX-W-06, решение 9): переключатель оригинала и переводов с их состоянием, кнопки
 // "Перевести с AI" и "Перевести самому", состояние задачи модели. Модель вызывает фоновый процесс: пока задача идёт,
@@ -60,9 +61,14 @@ export async function TranslationControls({ number, locale, aiStatus, canWrite, 
             <input type="hidden" name="number" value={number} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="mode" value="ai" />
-            <SubmitButton variant="secondary" size="small">
-              {hasDraft ? s('translateAiAgain') : s('translateAi')}
-            </SubmitButton>
+            {/* Замена черновика необратима: сначала вопрос (план HDK2, Б16). */}
+            {hasDraft ? (
+              <ConfirmSubmit size="small" label={s('translateAiAgain')} question={s('replaceQuestion')} confirm={s('replaceConfirm')} cancel={s('replaceCancel')} />
+            ) : (
+              <SubmitButton variant="secondary" size="small">
+                {s('translateAi')}
+              </SubmitButton>
+            )}
           </form>
           {!hasDraft && (
             <form action={translationAction}>

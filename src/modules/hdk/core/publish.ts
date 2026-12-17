@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { codeEntryTermsTx } from '@/modules/hda/api/code-match';
@@ -12,7 +12,7 @@ import { withReadinessItemsTx } from './readiness-items';
 import { solutionSlug } from '../slug';
 import { compareInvariants, type InvariantIssue } from '../translation';
 import { ARTICLE_TYPE_RULES } from '../pref';
-import { kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
+import { kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished, kbReviews } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
 import { mediaFactsTx } from './media';
 import { afterPublishTx, assertPublishAllowedTx, type PublishCheck, transitionTx } from './flow';
@@ -337,6 +337,32 @@ export async function archiveTx(tx: Tx, article: ArticleRow): Promise<boolean> {
   for (const version of scheduled) {
     if (!(await transitionTx(tx, { versionId: version.versionId, from: 'scheduled', to: 'approved' }))) continue;
     await writeAudit(tx, { action: 'kb.schedule_cancelled', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, locale: version.locale, version: version.number, reason: 'archived' } });
+  }
+  // Версии на проверке и утверждённые возвращаются в черновик, ждущие запросы отменяются, утверждения сбрасываются:
+  // "Опубликовать" на странице рецензии не вернёт статью из архива (план HDK2, Б13). Сначала версия уходит из
+  // проверки, потом меняются строки рецензий (база меняет их только у версии вне проверки, находка B9).
+  const pending = await tx
+    .select({ versionId: kbArticleVersions.versionId, locale: kbArticleVersions.locale, number: kbArticleVersions.number, state: kbArticleVersions.state })
+    .from(kbArticleVersions)
+    .where(and(eq(kbArticleVersions.articleId, article.articleId), inArray(kbArticleVersions.state, ['in_review', 'approved'])));
+  for (const version of pending) {
+    if (!(await transitionTx(tx, { versionId: version.versionId, from: version.state, to: 'draft' }))) continue;
+    const cancelled = await tx
+      .update(kbReviews)
+      .set({ state: 'cancelled' })
+      .where(and(eq(kbReviews.versionId, version.versionId), eq(kbReviews.state, 'requested')))
+      .returning({ reviewId: kbReviews.reviewId });
+    const reset = await tx
+      .update(kbReviews)
+      .set({ state: 'reset' })
+      .where(and(eq(kbReviews.versionId, version.versionId), eq(kbReviews.kind, 'step'), eq(kbReviews.state, 'approved')))
+      .returning({ reviewId: kbReviews.reviewId });
+    await writeAudit(tx, {
+      action: 'kb.review_reset',
+      objectType: 'solution',
+      objectId: article.articleId,
+      diff: { number: article.number, locale: version.locale, version: version.number, from: version.state, cancelled: cancelled.length, reset: reset.length, reason: 'archived' },
+    });
   }
   const removed = await tx.delete(kbPublished).where(eq(kbPublished.articleId, article.articleId)).returning({ locale: kbPublished.locale });
   await writeAudit(tx, {

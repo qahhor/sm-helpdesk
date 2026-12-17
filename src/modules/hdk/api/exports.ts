@@ -5,7 +5,6 @@ import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
 import { consumeRateLimit, enqueue, rateKey, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { logEvent } from '@/lib/log';
 import { articleByNumberTx, readerLocales, sectionByNumberTx } from '../core/reader';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX } from '../pref';
@@ -54,7 +53,7 @@ export async function requestKbExport(actor: ClientActor | StaffActor, input: un
     });
     return { exportId, status: 'queued' as const };
   });
-  // При недоступной очереди сохранённое задание подберёт ежеминутный обход.
-  await enqueue('kb.export', {}).catch(() => logEvent('warn', 'kb.export_wake_failed', {}));
+  // enqueue не бросает: сбой очереди он пишет в журнал сам, сохранённое задание подберёт ежеминутный обход.
+  await enqueue('kb.export', {});
   return result;
 }

@@ -8,7 +8,7 @@ import { staffRoster } from '@/modules/hdu/api/automation';
 import { articleByNumberTx, type ArticleRow } from '../core/editor';
 import { declineHandoverTx, forceReleaseTx, handOverTx, heartbeatTx, type LockRow, lockRowTx, requestHandoverTx } from '../core/locks';
 import { levelTx } from '../core/spaces';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой api: блокировка черновика (веха K1, задача 3; KB-45; решение 0203). Новые точки входа K1
@@ -32,14 +32,6 @@ export type HeartbeatOutcome =
   | { status: 'locked'; holder: LockHolder }
   | { status: 'released'; by: LockReleasedBy }
   | { status: 'free' };
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
 const ref = z.strictObject({ number: z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX), locale: z.enum(LOCALES) });
 
@@ -74,7 +66,7 @@ export async function lockHolderOf(ctx: StaffContext, row: LockRow | null): Prom
 /** Кто правит черновик языка, есть ли просьба передать и может ли сотрудник снять чужую блокировку (экран редактора). */
 export async function lockStatus(ctx: StaffContext, input: unknown): Promise<LockState> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   const { row, level } = await withActor(ctx.actor, async (tx) => {
     const article = await articleAtTx(tx, data.number, KB_LEVELS.reader);
     return { row: await lockRowTx(tx, article.articleId, data.locale), level: await levelTx(tx, article.spaceId) };
@@ -94,7 +86,7 @@ export async function releasedByOf(userId: string): Promise<LockReleasedBy> {
 /** Сигнал открытого редактора раз в 30 секунд: продлевает свою блокировку и приносит просьбу передать. */
 export async function heartbeatLock(ctx: StaffContext, input: unknown): Promise<HeartbeatOutcome> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   const result = await withActor(ctx.actor, async (tx) => {
     const article = await articleAtTx(tx, data.number, KB_LEVELS.author);
     return heartbeatTx(tx, article.articleId, data.locale, ctx.actor.userId);
@@ -109,7 +101,7 @@ export async function heartbeatLock(ctx: StaffContext, input: unknown): Promise<
 /** "Попросить передать": просьба держателю живой чужой блокировки. */
 export async function requestHandover(ctx: StaffContext, input: unknown): Promise<{ status: 'requested' | 'free' | 'mine' }> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   try {
     return {
       status: await withActor(ctx.actor, async (tx) => {
@@ -118,7 +110,7 @@ export async function requestHandover(ctx: StaffContext, input: unknown): Promis
       }),
     };
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   }
 }
@@ -126,7 +118,7 @@ export async function requestHandover(ctx: StaffContext, input: unknown): Promis
 /** "Передать": держатель отдаёт черновик просившему, журнал kb.lock_handed_over. */
 export async function handOverDraft(ctx: StaffContext, input: unknown): Promise<{ status: 'handed_over' | 'not_holder' | 'no_request' }> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   return {
     status: await withActor(ctx.actor, async (tx) => {
       const article = await articleAtTx(tx, data.number, KB_LEVELS.author);
@@ -138,7 +130,7 @@ export async function handOverDraft(ctx: StaffContext, input: unknown): Promise<
 /** "Продолжить": держатель снимает просьбу и правит дальше. */
 export async function declineHandover(ctx: StaffContext, input: unknown): Promise<{ status: 'declined' | 'not_holder' | 'no_request' }> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   return {
     status: await withActor(ctx.actor, async (tx) => {
       const article = await articleAtTx(tx, data.number, KB_LEVELS.author);
@@ -154,7 +146,7 @@ export async function declineHandover(ctx: StaffContext, input: unknown): Promis
  */
 export async function forceReleaseLock(ctx: StaffContext, input: unknown): Promise<{ status: 'released' | 'free' | 'mine' }> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   try {
     return {
       status: await withActor(ctx.actor, async (tx) => {
@@ -163,7 +155,7 @@ export async function forceReleaseLock(ctx: StaffContext, input: unknown): Promi
       }),
     };
   } catch (error) {
-    if (pgCode(error) === '55P03' || pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '55P03' || pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   }
 }

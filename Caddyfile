@@ -16,7 +16,7 @@
 	respond @kb_export_internal 404
 
 	# Журнал доступа строками JSON (ТЗ 13.8): время ответа каждого запроса. Секреты и адреса с токенами в журнал
-	# не пишутся: одноразовые значения из адреса запроса вырезаются, заголовки с секретом вебхука Telegram и подписью
+	# не пишутся: одноразовые значения и ключи вебхуков из адреса запроса вырезаются, заголовки с секретом вебхука Telegram и подписью
 	# вебхука почты удаляются, Referer и Location удаляются целиком (в них бывает адрес страницы с ?token=).
 	# Cookie и Authorization Caddy вырезает сам.
 	log {
@@ -24,11 +24,9 @@
 		format filter {
 			wrap json
 			fields {
-				request>uri query {
-					replace token REDACTED
-					replace code REDACTED
-					replace state REDACTED
-				}
+				# Одним выражением (у поля один фильтр, фильтра multiple в Caddy 2.11 нет): ключ вебхука каналов и телефонии в
+				# пути (план AU2, И4-5; аудит 16.12.2026, S3) и одноразовые token, code, state в строке запроса.
+				request>uri regexp (/api/webhooks/(?:telephony|channels)/)[^/?]+|([?&](?:token|code|state)=)[^&#]* ${1}${2}REDACTED
 				request>headers>X-Telegram-Bot-Api-Secret-Token delete
 				request>headers>Svix-Signature delete
 				request>headers>Referer delete

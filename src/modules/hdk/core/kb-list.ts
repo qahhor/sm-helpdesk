@@ -25,7 +25,12 @@ export type KbListFilters = {
   needsVerification?: boolean;
 };
 
+/** Курсор списка (план HDK2, У15): время изменения в микросекундах и номер последней строки страницы. */
+export type KbListCursor = { micros: string; number: number };
+
 export type KbListRow = FlowListColumns & {
+  /** Ключ строки для курсора следующей страницы. */
+  cursor: KbListCursor;
   articleId: string;
   number: number;
   title: string;
@@ -44,7 +49,11 @@ export type KbListRow = FlowListColumns & {
   languages: { locale: Locale; published: boolean; draft: boolean; status: TranslationStatus }[];
 };
 
-export async function kbListTx(tx: Tx, filters: KbListFilters): Promise<KbListRow[]> {
+/**
+ * Страница списка: не больше limit строк после курсора after в порядке "новые изменения первыми, затем больший номер".
+ * Время изменения считается из трёх строк, поэтому сравнение с курсором идёт поверх выборки (план HDK2, У15).
+ */
+export async function kbListTx(tx: Tx, filters: KbListFilters, page: { after?: KbListCursor; limit?: number } = {}): Promise<KbListRow[]> {
   const where = [sql`true`];
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
   if (filters.sectionId)
@@ -72,7 +81,9 @@ export async function kbListTx(tx: Tx, filters: KbListFilters): Promise<KbListRo
     updated_on: Date;
     languages: { locale: Locale; published: boolean; draft: boolean; status: TranslationStatus }[] | null;
     has_draft: boolean;
+    micros: string;
   } & FlowListSqlRow>(sql`
+    select x.*, (extract(epoch from x.updated_on) * 1000000)::bigint::text as micros from (
     select a.article_id, a.number, coalesce(nullif(d.title, ''), p.title, '') as title, a.type, a.status, a.space_id, a.section_id,
            a.original_locale, a.owner_id, a.helped_count, a.not_helped_count,
            greatest(a.modified_on, coalesce(d.modified_on, a.modified_on), coalesce(p.modified_on, a.modified_on)) as updated_on,
@@ -84,9 +95,12 @@ export async function kbListTx(tx: Tx, filters: KbListFilters): Promise<KbListRo
       left join hdk_article_versions d on d.article_id = a.article_id and d.locale = a.original_locale and d.state = 'draft'
       left join hdk_article_versions p on p.article_id = a.article_id and p.locale = a.original_locale and p.state = 'published'
      where ${sql.join(where, sql` and `)}
-     order by updated_on desc, a.number desc
-     limit ${KB_LIST_LIMIT}`);
+    ) x
+     ${page.after ? sql`where ((extract(epoch from x.updated_on) * 1000000)::bigint, x.number) < (${page.after.micros}::bigint, ${page.after.number}::bigint)` : sql``}
+     order by x.updated_on desc, x.number desc
+     limit ${page.limit ?? KB_LIST_LIMIT}`);
   return result.rows.map((row) => ({
+    cursor: { micros: row.micros, number: Number(row.number) },
     articleId: row.article_id,
     number: Number(row.number),
     title: row.title,

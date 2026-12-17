@@ -2441,6 +2441,7 @@
           "kb": {
             "space_created": "Bilimlar bazasida makon yaratildi",
             "space_updated": "Bilimlar bazasi makoni õzgartirildi",
+            "context_links_changed": "Makonning kontekst havolalari õzgartirildi",
             "level_changed": "Rolning makonga kiriş darajasi õzgartirildi",
             "member_changed": "Xodimning makonga şaxsiy kiriş darajasi õzgartirildi",
             "section_saved": "Bilimlar bazasi bõlimi saqlandi",
@@ -6500,7 +6501,8 @@
         "not_found": "Yeçim yoki versiya topilmadi.",
         "meta": "Modul va kõrinişni saqlab bõlmadi. Qayta urinib kõring.",
         "metaForbidden": "E'lon qilingan yeçimni mijozlarga faqat ikkinçi liniya, Customer Care yoki administrator oçadi.",
-        "no_original": "Avval asl matnni e'lon qiling: tarjima e'lon qilingan matndan qilinadi."
+        "no_original": "Avval asl matnni e'lon qiling: tarjima e'lon qilingan matndan qilinadi.",
+        "conflict": "Qoralamani hozir boşqa xodim tahrir qilmoqda. U tugatgaç qayta urinib kõring."
       },
       "template": {
         "what": "Foydalanuvçi nimani kõradi",
@@ -6586,7 +6588,7 @@
           "module": "Modul",
           "steps": "Kamida bitta matnli qadam",
           "checks": "Matn tekşiruvida topilma yõq",
-          "textRead": "AI matni õqildi",
+          "textRead": "Tez matni õqildi",
           "translations": "Tarjimalar dolzarb (ma'lumot uçun)"
         },
         "findingsTitle": "Tekşiruv topilmalari",
@@ -6606,7 +6608,7 @@
         "show": "Kõrsatiş",
         "blocking": "e'lon qilinmaydi",
         "filesNotClean": "Matnda hali tekşirilmagan yoki tekşiruvdan õtmagan rasm bor. Uni õçiring yoki tekşiruvni kuting.",
-        "machine": "Matnni AI tayyorladi. E'lon qilişdan oldin uni tõliq õqing.",
+        "machine": "Matnni Tez tayyorladi. E'lon qilişdan oldin uni tõliq õqing.",
         "textRead": "Matn õqildi",
         "confirm": "Topilmalarni tekşirdim: bu mijoz ma'lumotlari emas, ular bilan e'lon qilinsin",
         "publish": "E'lon qiliş",
@@ -6652,20 +6654,20 @@
         "emptyTitle": "«{language}» tiliga tarjima hali yõq",
         "pending": "Tarjima tayyorlanmoqda. Sahifa õzi yangilanadi.",
         "ai": {
-          "failed": "AI bilan tarjima qilib bõlmadi. Portal yana urinib kõradi, õzingiz ham tarjima qilişingiz mumkin.",
-          "limited": "AI çaqiruvlarining sutkalik çegarasi tugadi. Õzingiz tarjima qiling yoki ertaga urinib kõring.",
-          "unavailable": "AI ulanmagan. Õzingiz tarjima qiling."
+          "failed": "Tez bilan tarjima qilib bõlmadi. Portal yana urinib kõradi, õzingiz ham tarjima qilişingiz mumkin.",
+          "limited": "Tez çaqiruvlarining sutkalik çegarasi tugadi. Õzingiz tarjima qiling yoki ertaga urinib kõring.",
+          "unavailable": "Tez ulanmagan. Õzingiz tarjima qiling."
         },
-        "translateAi": "AI bilan tarjima qiliş",
-        "translateAiAgain": "AI bilan qayta tarjima qiliş",
+        "translateAi": "Tez bilan tarjima qiliş",
+        "translateAiAgain": "Tez bilan qayta tarjima qiliş",
         "translateAiHint": "Yangi maşina tarjimasi joriy tarjima qoralamasini almaştiradi.",
         "translateManual": "Õzim tarjima qilaman",
         "started": "Tarjima qoralamasi asl matndan yaratildi.",
-        "requested": "AI bilan tarjima navbatga qõyildi.",
+        "requested": "Tez bilan tarjima navbatga qõyildi.",
         "originalTitle": "Asl matn: {language}",
         "changed": "Asl matnda õzgargan",
         "changedHint": "Tarjimadan keyin asl matnning {count} ta bloki õzgardi: ular ajratib kõrsatilgan.",
-        "machineHint": "Tarjimani AI tayyorladi. Uni asl matn bilan yonma-yon õqing.",
+        "machineHint": "Tarjimani Tez tayyorladi. Uni asl matn bilan yonma-yon õqing.",
         "confirm": "Tarjima tekşirildi",
         "invariants": {
           "title": "Tarjima asl matndan farq qiladi",
@@ -6679,22 +6681,26 @@
           },
           "original": "Asl matnda",
           "translation": "Tarjimada"
-        }
+        },
+        "replaceQuestion": "Yangi maşina tarjimasi joriy tarjima qoralamasini almaştiradi, undagi tuzatişlar yõqoladi. Almaştirilsinmi?",
+        "replaceConfirm": "Almaştiriş",
+        "replaceCancel": "Bekor qiliş"
       },
       "fromTicket": {
         "created": "Yeçim murojaatdan yaratildi.",
-        "pending": "AI murojaat yozişmasi bõyiça qoralama tayyorlamoqda. Sahifa õzi yangilanadi, hozirdan yozişingiz mumkin: şunda AI qoralamasi matningizni almaştirmaydi.",
-        "machineHint": "Matnni AI murojaat yozişmasi bõyiça tayyorladi. Uni õngdagi yozişma bilan soliştiring, ortiqçasini olib taşlang va «Matn õqildi» deb belgilang.",
+        "pending": "Tez murojaat yozişmasi bõyiça qoralama tayyorlamoqda. Sahifa õzi yangilanadi, hozirdan yozişingiz mumkin: şunda Tez qoralamasi matningizni almaştirmaydi.",
+        "machineHint": "Matnni Tez murojaat yozişmasi bõyiça tayyorladi. Uni õngdagi yozişma bilan soliştiring, ortiqçasini olib taşlang va «Matn õqildi» deb belgilang.",
         "ai": {
-          "not_confident": "AI yeçimga işonçi komil emas: yozişmadan u aniq emas. Har bir qadamni tekşiring.",
-          "failed": "AI qoralama tayyorlay olmadi. Portal yana urinib kõradi, yeçimni õzingiz ham yozişingiz mumkin.",
-          "limited": "AI çaqiruvlarining sutkalik çegarasi tugadi: yeçimni õzingiz yozing.",
-          "unavailable": "AI ulanmagan: yeçimni yozişma bõyiça õzingiz yozing.",
-          "disabled": "Murojaat AIga berilmaydi: taşkilot uçun işlov õçirib qõyilgan. Yeçimni yozişma bõyiça õzingiz yozing.",
-          "skipped": "Siz AIdan oldin yoza boşladingiz: AI qoralamasi matningizni almaştirmadi."
+          "not_confident": "Tez yeçimga işonçi komil emas: yozişmadan u aniq emas. Har bir qadamni tekşiring.",
+          "failed": "Tez qoralama tayyorlay olmadi. Portal yana urinib kõradi, yeçimni õzingiz ham yozişingiz mumkin.",
+          "limited": "Tez çaqiruvlarining sutkalik çegarasi tugadi: yeçimni õzingiz yozing.",
+          "unavailable": "Tez ulanmagan: yeçimni yozişma bõyiça õzingiz yozing.",
+          "disabled": "Murojaat Tezga berilmaydi: taşkilot uçun işlov õçirib qõyilgan. Yeçimni yozişma bõyiça õzingiz yozing.",
+          "skipped": "Siz Tezdan oldin yoza boşladingiz: Tez qoralamasi matningizni almaştirmadi."
         },
         "sourceTitle": "Murojaat yozişmasi",
         "sourceHint": "Faqat xodimlarga kõrinadi. Bu yerda içki izohlar va ilovalar yõq.",
+        "sourcesAll": "Barça murojaatlarni kõrsatiş ({count})",
         "roles": {
           "client": "Mijoz",
           "staff": "Xodim"
@@ -6725,7 +6731,7 @@
       },
       "untrusted": {
         "title": "Nomzoddan olingan matn: har bir topilmani tekşiring",
-        "hint": "Qoralamani AI mijoz yozişmasi bõyiça tayyorlagan. Har bir topilma belgilanganda e'lon qiliş mumkin. Matnni tahrirlaş belgilarni olib taşlaydi.",
+        "hint": "Qoralamani Tez mijoz yozişmasi bõyiça tayyorlagan. Har bir topilma belgilanganda e'lon qiliş mumkin. Matnni tahrirlaş belgilarni olib taşlaydi.",
         "kinds": {
           "phone": "Telefon",
           "email": "Poçta",
@@ -8741,7 +8747,7 @@
         "sources": {
           "search": "Natijasiz qidiruv",
           "ticket": "Murojaatlar",
-          "ai_handoff": "AI uzatgan savol"
+          "ai_handoff": "Tez uzatgan savol"
         },
         "statuses": {
           "open": "Oçiq",
@@ -8867,7 +8873,7 @@
           },
           "counter": "Õzgargan bloklar: {changed} / {total}",
           "glossary": "Glossariy bõyiça «{from}» «{to}» deb tarjima qilinadi",
-          "summaryEmpty": "«Qisqaça» maydonini tarjima tilida yozing: AI uni yozmaydi, usiz tarjima e'lon qilinmaydi.",
+          "summaryEmpty": "«Qisqaça» maydonini tarjima tilida yozing: Tez uni yozmaydi, usiz tarjima e'lon qilinmaydi.",
           "sourceOld": "Tarjima asl matnning oldingi versiyasidan qilingan. Belgilangan bloklarni yangilang.",
           "confirmHint": "Tarjimani asl matn yonida õqing va tayyorlik panelida «Tarjimani tasdiqlaş» tugmasini bosing.",
           "confirm": "Tarjimani tasdiqlaş",
@@ -8952,7 +8958,7 @@
       "quality": {
         "readiness": "Tez sifat tekşiruvi: oçiq izohlar yõq",
         "panel": {
-          "title": "AI izohlari",
+          "title": "Tez izohlari",
           "hint": "Tez maqola matnini õqiydi va bloklarga tuzatiş taklif qiladi. Qarorni muallif qabul qiladi: har bir izohni qõllaş yoki rad etiş mumkin.",
           "run": "Tez bilan tekşiriş",
           "rerun": "Qayta tekşiriş",
@@ -9022,27 +9028,27 @@
         "articleNumber": "Maqola raqami",
         "releaseVersion": "Smartup relizining versiyasi",
         "selectRelease": "E'lon qilingan versiyani tanlang",
-        "releaseSourceNote": "AI qoralamani Smartup {version} relizi asosida tayyorladi",
+        "releaseSourceNote": "Tez qoralamani Smartup {version} relizi asosida tayyorladi",
         "articleHint": "Maqola e'lon qilingan va sizga kõrinadi. Içki maqola faqat xodimlar uçun makonda qoralama beradi.",
         "releaseHint": "«Reliz haqida eslatma» turidagi, e'lon qilingan va sizga kõrinadigan maqola.",
         "tickets": "Murojaat raqamlari",
         "ticketsHint": "Vergul bilan 2 tadan 5 tagaça hal qilingan yoki yopilgan murojaat, masalan SUP-120, SUP-131. Murojaat taşkilotlari AI işloviga ruxsat bergan.",
         "submit": "Tez bilan yaratiş",
-        "note": "{number}-maqoladan AI tayyorlagan qoralama",
+        "note": "{number}-maqoladan Tez tayyorlagan qoralama",
         "pending": "Tez maqola qoralamasini tayyorlamoqda. Sahifa õzi yangilanadi, hozirdan yozişingiz mumkin: şunda Tez qoralamasi matningizni almaştirmaydi.",
         "overdue": "Qoralama odatdagidan uzoqroq tayyorlanmoqda. Sahifani keyinroq yangilang yoki maqolani õzingiz yozing.",
         "machineHint": "Matnni Tez manba bõyiça tayyorladi. Uni manba bilan soliştiring, ortiqçasini olib taşlang, «Qisqaça»ni yozing va «Matn õqildi» belgisini qõying.",
         "status": {
           "not_confident": "Tez qoralamaga işonçi komil emas: manbadan maqola aniq emas. Har bir xatboşini tekşiring.",
           "failed": "Tez qoralama tayyorlamadi. Portal yana urinadi, maqolani õzingiz ham yozişingiz mumkin.",
-          "limited": "AI çaqiruvlari çegarasi tugadi: maqolani õzingiz yozing.",
-          "unavailable": "AI ulanmagan: maqolani õzingiz yozing.",
+          "limited": "Tez çaqiruvlari çegarasi tugadi: maqolani õzingiz yozing.",
+          "unavailable": "Tez ulanmagan: maqolani õzingiz yozing.",
           "disabled": "Manba endi Tezga yuborilmaydi: maqolani õzingiz yozing.",
           "skipped": "Siz Tezdan oldin yozişni boşladingiz: Tez qoralamasi matningizni almaştirmadi."
         },
         "errors": {
           "disabled": "Tez bilan maqola yaratiş sozlamalarda õçirib qõyilgan.",
-          "ai_disabled": "{numbers} murojaatlari AIga yuborilmaydi: taşkilot uçun işlov õçirib qõyilgan.",
+          "ai_disabled": "{numbers} murojaatlari Tezga yuborilmaydi: taşkilot uçun işlov õçirib qõyilgan.",
           "not_resolved": "{numbers} murojaatlari hali hal qilinmagan.",
           "not_found": "Manba topilmadi yoki sizga kõrinmaydi.",
           "tickets_not_found": "{numbers} murojaatlari topilmadi yoki sizga kõrinmaydi.",
@@ -9221,7 +9227,7 @@
         "helpedInSuggest": "Maslahatda yordam bergan",
         "ticketsAfterReading": "Õqigandan keyingi murojaatlar",
         "ticketsAfterReadingHint": "Maqola oçilgan õşa maslahat sessiyasida yaratilgan murojaatlar hisoblanadi.",
-        "ai": "AI yordamçi işlatgan",
+        "ai": "Tez işlatgan",
         "aiValue": "{total}: birinçi liniya {firstLine}, yordam javoblari {answers}",
         "allTimeHint": "Butun davr uçun kõrsatişlar va baholar maqola hisoblagiçlaridan, qolgani voqealar saqlanadigan 13 oy uçun.",
         "noRights": "Kõrsatkiçlarni maqola makonida taqrizçi darajasi va undan yuqori xodim kõradi.",
@@ -10172,7 +10178,8 @@
       "telegram_privacy": "Smartup Hub: Telegram boti guruhlarda portalga kerak bõlganidan kõproq õqiy oladi, buzilişlar: {count} (maxfiylik rejimi õçirilgan yoki bot guruh administratori bõlgan). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan. Belgi: Sozlamalar, Kanallar. Nima qiliş kerak: navbatçi yõriqnomasi.",
       "pbx_silent": "Smartup Hub: iş vaqtida {minutes} daqiqa davomida ATSdan hodisalar yõq. Qõnğiroqlar portalga tuşmasligi mumkin. OnlinePBX va vebhukni tekşiring, navbatçi yõriqnomasiga qarang.",
       "kb_answer_failing": "Smartup Hub: ma'lumotnomaning AI javoblari işlamayapti: bir soatda modelga muvaffaqiyatsiz murojaatlar {count}, bu yarmi va undan kõp. Mijozlar va taşrif buyuruvçilar «javob yõq» olmoqda. Model kaliti, limiti va mavjudligini tekşiring, navbatçi yõriqnomasiga qarang.",
-      "staff_second_factor_off": "Smartup Hub: portal işçi manzilda işlayapti, lekin xodimlar uçun ikkinçi omil õçirilgan. Iş joyiga faqat parol yoki poçtadagi havola bilan kiriş mumkin. Administrator uni «Sozlamalar», «Xodimlar» bõlimida yoqadi, işga tuşiriş yõriqnomasiga qarang."
+      "staff_second_factor_off": "Smartup Hub: portal işçi manzilda işlayapti, lekin xodimlar uçun ikkinçi omil õçirilgan. Iş joyiga faqat parol yoki poçtadagi havola bilan kiriş mumkin. Administrator uni «Sozlamalar», «Xodimlar» bõlimida yoqadi, işga tuşiriş yõriqnomasiga qarang.",
+      "archive_off": "Smartup Hub: portal işçi manzilda işlayapti, lekin baza jurnali arxivi õçirilgan. Vaqt nuqtasiga tiklaş yõq, nosozlikda tungi nusxadan beri bir kunlik ma'lumot yõqoladi. Arxivni işga tuşiriş yõriqnomasi, 12-bõlim bõyiça yoqing."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",

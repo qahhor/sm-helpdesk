@@ -14,6 +14,8 @@ import { dropMigratedObjects, pools } from './helpers/db';
 // (как 0141), FORCE не снимается; там, где прежняя 0320 прошла,
 // журнал получает новую сумму, а 0322 досылает основной аккаунт.
 
+// Каждый тест прогоняет все миграции с нуля два-три раза: под нагрузкой полного прогона дольше 30 секунд, поэтому
+// свой предел 120 секунд (план AU2, И3-4).
 const OLD_0320 = '66cba8c325cb706fb3fa7c8cefea8e4c17f38ec5f37005ac20cc1fb9186939c3';
 
 const upTo = async (prefix: string): Promise<void> => {
@@ -53,7 +55,7 @@ test('0320 moves channel data under FORCE RLS: accounts become primary, extensio
   expect(await forced('hdh_accounts')).toBe(true);
   expect(await forced('hdh_staff_extensions')).toBe(true);
   expect((await pools.root.query(`select polname from pg_policy where polname like '%owner_migrate'`)).rows).toEqual([]);
-});
+}, 120_000);
 
 test('where the first 0320 already ran, the journal takes the new checksum and 0322 repairs primaries', async () => {
   await dropMigratedObjects();
@@ -81,4 +83,4 @@ test('where the first 0320 already ran, the journal takes the new checksum and 0
   await expect(migrate()).rejects.toThrow(/0320_hdh_multi_accounts\.sql изменён после применения/);
   await pools.root.query(`update migrations.applied set checksum = $1 where name = '0320_hdh_multi_accounts.sql'`, [OLD_0320]);
   await migrate();
-});
+}, 120_000);

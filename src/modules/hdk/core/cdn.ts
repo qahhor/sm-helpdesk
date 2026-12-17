@@ -2,8 +2,8 @@ import 'server-only';
 import { and, asc, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { LOCALES } from '@/i18n/locales';
-import type { CdnPurger } from '@/modules/hdc/api';
-import { kbCdnPurges, kbHelpSites } from '../schema';
+import type { PurgeResult } from '@/modules/hdc/api';
+import { kbCdnPurges } from '../schema';
 import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicLlmsFullPath, publicLlmsPath, publicPrintPath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath, publicSectionPath, publicSiteLlmsPath } from '../urls';
 
 // Модуль hdk, слой core: очередь сброса кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 11 плана K3,
@@ -51,14 +51,16 @@ export function purgeUrlsOf(row: CdnPurgeRow, base: string): string[] {
 
 export type DrainResult = { taken: number; purged: number; failed: number; gaveUp: number };
 
+/** Взятая порция очереди: строки и их адреса без повторов. */
+export type PurgeBatch = { rows: { purgeId: string; attempts: number }[]; urls: string[] };
+
 /**
- * Одна порция очереди: до limit ждущих строк по порядку появления (строки, занятые другим процессом, пропускаются),
- * один вызов CdnPurger на все их адреса без повторов. Успех: строки сброшены. Временный сбой: попытка учтена, на пятой
- * строка брошена. Сбой без повтора (неверный токен, отказ API): строки брошены сразу. Брошенные считает gaveUp, сигнал
- * дежурным поднимает задача. Строки держатся заблокированными до конца транзакции: вызов идёт внутри неё, поэтому
- * сбой процесса посреди вызова оставляет строки ждущими. Старые обработанные строки удаляются.
+ * Взять порцию очереди: до limit ждущих строк по порядку появления (строки, занятые другим процессом, пропускаются) и
+ * их адреса без повторов. Старые обработанные строки удаляются. Вызов CdnPurger идёт после фиксации этой транзакции, а
+ * итог пишет finishPurgesTx: соединение пула не держится на время запроса к Cloudflare (план HDK2, М26). Сброс
+ * адреса повторяем без вреда, поэтому сбой процесса между транзакциями только повторит строки в следующую минуту.
  */
-export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, base: string, now: Date = new Date()): Promise<DrainResult> {
+export async function takePurgesTx(tx: Tx, limit: number, base: string, now: Date = new Date()): Promise<PurgeBatch | null> {
   const rows = await tx
     .select({
       purgeId: kbCdnPurges.purgeId,
@@ -83,8 +85,7 @@ export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, ba
         lt(kbCdnPurges.failedOn, new Date(now.getTime() - FAILED_KEEP_DAYS * 86_400_000)),
       ),
     );
-  if (rows.length === 0) return { taken: 0, purged: 0, failed: 0, gaveUp: 0 };
-  const ids = rows.map((row) => row.purgeId);
+  if (rows.length === 0) return null;
   const urls = new Set(rows.flatMap((row) => purgeUrlsOf(row, base)));
   // В HTML версии есть заголовки и адреса связанных публичных статей. Снимаем прежние ссылки, в том числе после архива статьи.
   const numbers = rows.flatMap((row) => row.kind === 'article' && row.articleNumber !== null ? [row.articleNumber] : []);
@@ -99,25 +100,39 @@ export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, ba
       where r.status = 'published' and r.audience = 'public' and a.number = any(${sql.param(numbers)}::bigint[])`);
     for (const { version } of linked.rows) for (const locale of LOCALES) urls.add(absoluteUrl(base, publicReleasePath(locale, version)));
   }
-  // llms.txt отдельных справок тоже перечисляет их статьи и разделы (HDK1 Б7).
-  if (rows.some((row) => row.kind === 'article' || row.kind === 'section')) {
-    const sites = await tx.select({ code: kbHelpSites.code }).from(kbHelpSites);
-    for (const { code } of sites) urls.add(absoluteUrl(base, publicSiteLlmsPath(code)));
+  // llms.txt отдельной справки перечисляет статьи и разделы её пространства (HDK1 Б7): сбрасываются только справки
+  // пространств этих статей и разделов, а не все (план HDK2, М26).
+  const sections = rows.flatMap((row) => row.kind === 'section' && row.sectionNumber !== null ? [row.sectionNumber] : []);
+  if (numbers.length > 0 || sections.length > 0) {
+    const sites = await tx.execute<{ code: string }>(sql`
+      select distinct s.code from hdk_help_sites s
+       where s.space_id in (select a.space_id from hdk_articles a where a.number = any(${sql.param(numbers)}::bigint[])
+                            union select x.space_id from hdk_sections x where x.number = any(${sql.param(sections)}::bigint[]))`);
+    for (const { code } of sites.rows) urls.add(absoluteUrl(base, publicSiteLlmsPath(code)));
   }
-  const result = await purger.purge([...urls]);
+  return { rows: rows.map((row) => ({ purgeId: row.purgeId, attempts: row.attempts })), urls: [...urls] };
+}
+
+/**
+ * Итог порции. Успех: строки сброшены. Временный сбой: попытка учтена, на пятой строка брошена. Сбой без повтора
+ * (неверный токен, отказ API): строки брошены сразу. Брошенные считает gaveUp, сигнал дежурным поднимает задача.
+ */
+export async function finishPurgesTx(tx: Tx, batch: PurgeBatch, result: PurgeResult, now: Date = new Date()): Promise<DrainResult> {
+  const { rows } = batch;
+  const ids = rows.map((row) => row.purgeId);
   if (result.ok) {
-    await tx.update(kbCdnPurges).set({ doneOn: now }).where(inArray(kbCdnPurges.purgeId, ids));
+    await tx.update(kbCdnPurges).set({ doneOn: now }).where(and(inArray(kbCdnPurges.purgeId, ids), isNull(kbCdnPurges.doneOn)));
     return { taken: rows.length, purged: result.purged, failed: 0, gaveUp: 0 };
   }
   const last = result.retryable ? rows.filter((row) => row.attempts + 1 >= CDN_PURGE_ATTEMPTS) : rows;
   await tx
     .update(kbCdnPurges)
     .set({ attempts: sql`least(${kbCdnPurges.attempts} + 1, ${CDN_PURGE_ATTEMPTS})` })
-    .where(inArray(kbCdnPurges.purgeId, ids));
+    .where(and(inArray(kbCdnPurges.purgeId, ids), isNull(kbCdnPurges.doneOn)));
   if (last.length > 0)
     await tx
       .update(kbCdnPurges)
       .set({ failedOn: now })
-      .where(inArray(kbCdnPurges.purgeId, last.map((row) => row.purgeId)));
+      .where(and(inArray(kbCdnPurges.purgeId, last.map((row) => row.purgeId)), isNull(kbCdnPurges.doneOn)));
   return { taken: rows.length, purged: 0, failed: rows.length, gaveUp: last.length };
 }

@@ -411,6 +411,8 @@ export const AUDIT_ACTIONS = [
   'kb.version_scheduled',
   'kb.schedule_cancelled',
   'kb.schedule_stale',
+  // План HDK2, К26: связи статьи с экранами Smartup.
+  'kb.context_links_changed',
   'kb.urgent_published',
   'kb.follow_up_closed',
   'kb.archive_scheduled',

@@ -7,7 +7,7 @@ import { loadSlaConfig } from '@/modules/hdr/api';
 import { articleByNumberTx, type ArticleRow } from '../core/editor';
 import { confirmVerifiedTx, freshnessSweepTx, markExpiredTx, markNeedsReviewTx, setOwnerTx, type SweepReport } from '../core/freshness';
 import { levelTx } from '../core/spaces';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { processReleaseReviews } from './release-publication';
 import { ARTICLE_NUMBER_MAX, FRESHNESS_BATCH } from '../pref';
 import type { Tx } from '@/db/client';
@@ -20,13 +20,6 @@ import { KB_LEVELS } from '../pref';
 
 export type { SweepReport } from '../core/freshness';
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);
 
 /** Статья по номеру под актором сотрудника и его уровень в её пространстве; отказ базы это "нет прав". */
@@ -40,14 +33,14 @@ async function onArticle<T>(ctx: StaffContext, articleNumber: number, fn: (tx: T
       return fn(tx, article, await levelTx(tx, article.spaceId), userId);
     });
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   }
 }
 
 /** "Проверено": владелец с уровнем 2 или публикующий продлевает срок одним действием, пометка снимается. */
 export async function confirmVerified(ctx: StaffContext, input: unknown): Promise<{ verifiedUntil: string | null }> {
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   return onArticle(ctx, data.number, async (tx, article, level, userId) => {
     if (level < KB_LEVELS.publisher && !(article.ownerId === userId && level >= KB_LEVELS.author)) throw new HdkError('forbidden');
     return { verifiedUntil: await confirmVerifiedTx(tx, article) };
@@ -56,7 +49,7 @@ export async function confirmVerified(ctx: StaffContext, input: unknown): Promis
 
 /** Новый владелец статьи: публикующий или сам владелец (уровень 2) передаёт её сотруднику с уровнем автора. */
 export async function setOwner(ctx: StaffContext, input: unknown): Promise<void> {
-  const data = parse(z.strictObject({ number, ownerId: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ number, ownerId: z.uuid() }), input);
   const outcome = await onArticle(ctx, data.number, async (tx, article, level, userId) => {
     if (level < KB_LEVELS.publisher && !(level >= KB_LEVELS.author && article.ownerId === userId)) throw new HdkError('forbidden');
     return setOwnerTx(tx, article, data.ownerId);
@@ -66,7 +59,7 @@ export async function setOwner(ctx: StaffContext, input: unknown): Promise<void>
 
 /** "На проверку актуальности" (KB-55): публикующий ставит пометку manual, владелец получает задачу. */
 export async function sendToVerification(ctx: StaffContext, input: unknown): Promise<{ marked: boolean }> {
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   return onArticle(ctx, data.number, async (tx, article, level, userId) => {
     if (level < KB_LEVELS.publisher) throw new HdkError('forbidden');
     return { marked: (await markNeedsReviewTx(tx, { reason: 'manual', articleIds: [article.articleId] }, userId)) > 0 };

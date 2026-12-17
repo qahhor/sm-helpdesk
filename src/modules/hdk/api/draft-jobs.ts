@@ -18,6 +18,7 @@ import { AI_DRAFT_SOURCES, PRODUCT_VERSION_PATTERN, TITLE_MAX } from '../pref';
 import { kbArticleVersions, kbPublished } from '../schema';
 import { aiAuthoringEnabled } from './ai-authoring';
 import type { JobAttempt } from './ai-jobs';
+import { jobInputOrNull } from './job-input';
 
 // Модуль hdk, слой api: задача kb.article_draft (веха K5, задача 11; KB-11; решение 17 плана K5). Узкий файл для
 // фонового процесса: страниц и Next.js в нём нет. Задача выполняется, только если язык черновика ждёт её
@@ -65,7 +66,8 @@ async function articleSource(system: SystemActor, number: number, locale: Locale
 }
 
 export async function runArticleDraftJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT): Promise<void> {
-  const job = jobInput.parse(data);
+  const job = jobInputOrNull(jobInput, data, 'kb.article_draft');
+  if (!job) return;
   const enabled = await aiAuthoringEnabled();
   const target = await withActor(system, async (tx) => {
     const article = await articleByIdTx(tx, job.articleId);

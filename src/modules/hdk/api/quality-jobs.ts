@@ -13,6 +13,7 @@ import { docHashOf, finishReportTx, reportByIdTx, sourceTicketsTx, versionTextTx
 import type { GlossaryTerm } from '../glossary-match';
 import { PRODUCT_VERSION_PATTERN } from '../pref';
 import { buildQualityBlocks, checkQualityFindings, glossaryFindings, qualityBlocksOf } from '../quality-plan';
+import { jobInputOrNull } from './job-input';
 
 // Модуль hdk, слой api: задача kb.quality фонового процесса (веха K5, поток В, задача 9; решения 11-13, 16 плана K5,
 // решение 0242). Узкий файл: его тянет фоновый процесс, страниц и Next.js в нём нет. Задача выполняется, только если
@@ -49,7 +50,9 @@ async function currentProductVersion(system: SystemActor): Promise<string | null
 
 /** kb.quality: проверка версии статьи моделью и запись отчёта с замечаниями к блокам. */
 export async function runQualityJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, deps: QualityDeps = ARTICLE_GLOSSARY): Promise<void> {
-  const { versionId, reportId } = qualityJob.parse(data);
+  const job = jobInputOrNull(qualityJob, data, 'kb.quality');
+  if (!job) return;
+  const { versionId, reportId } = job;
   const source = await withActor(system, async (tx) => {
     const report = await reportByIdTx(tx, reportId);
     if (!report || report.state !== 'pending' || report.versionId !== versionId) return null;

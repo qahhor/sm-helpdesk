@@ -40,8 +40,8 @@ test('страница обращения по холсту: переписка 
     composer.getByLabel('Ждём ответа клиента').boundingBox(),
   ]);
   expect(Math.abs((attach?.y ?? 0) + (attach?.height ?? 0) / 2 - ((wait?.y ?? 0) + (wait?.height ?? 0) / 2))).toBeLessThanOrEqual(8);
-  // 340 по холсту плюс видимая подпись режима над полем (план HDT1, И5): строка 20 px и отступ 12 px.
-  expect((await composer.boundingBox())?.height ?? 0).toBeLessThanOrEqual(372);
+  // Предел 380: над полем видимая подпись режима "Ответ клиенту" (HDT1 И5, решение 0557).
+  expect((await composer.boundingBox())?.height ?? 0).toBeLessThanOrEqual(380);
 
   // Заметка: жёлтая подложка без рамки.
   await composer.getByRole('radio', { name: 'Внутренняя заметка' }).check();

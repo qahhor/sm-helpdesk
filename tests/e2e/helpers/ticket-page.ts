@@ -1,4 +1,4 @@
-import { expect, type Page, type Response, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Response, type Route } from '@playwright/test';
 import { dbRows } from './db';
 
 // Страница обращения сотрудника в браузерных тестах (план IMP1, решение 7). Сразу после создания обращения фоновый
@@ -93,12 +93,25 @@ export async function confirmReply(page: Page): Promise<void> {
  * Смена статуса уходит через 8 с с "Отменить" (план U2, шаг U2-4в; решение 0384): "Применить сейчас" отправляет сразу.
  */
 export async function applyStatusNow(page: Page): Promise<void> {
-  const button = page.locator('[data-pending-action]').getByRole('button', { name: 'Применить сейчас' });
-  // Ниже 1024 px поле ответа прилипает к низу экрана и с кнопкой "Шаблон" занимает до половины окна 360x740: кнопку
-  // поднимаем к верху окна, как прокрутил бы человек, иначе её закрывает поле.
-  await button.evaluate((el) => {
-    el.scrollIntoView({ block: 'start' });
-    window.scrollBy(0, -120);
-  });
-  await button.click();
+  const bar = page.locator('[data-pending-action]');
+  await expectAboveComposer(page, bar);
+  await bar.getByRole('button', { name: 'Применить сейчас' }).click();
+}
+
+/**
+ * Элемент виден над полем ответа: ниже 1024 px поле прилипает к низу экрана и закрывало плашку "Применить сейчас" и
+ * напоминание об отметке (решение 0575, пункт 17). Проверка toBeInViewport этого не видит: закрытый элемент тоже в окне.
+ */
+export async function expectAboveComposer(page: Page, locator: Locator): Promise<void> {
+  await expect(locator).toBeInViewport();
+  const dock = page.locator('[data-composer-dock]');
+  if ((await dock.count()) === 0) return;
+  await expect
+    .poll(async () => {
+      const [box, dockBox] = await Promise.all([locator.boundingBox(), dock.boundingBox()]);
+      if (!box || !dockBox) return 'нет размеров';
+      const over = Math.round(box.y + box.height - dockBox.y);
+      return over <= 0 ? 'выше поля' : `поле ответа закрывает ${over} px`;
+    })
+    .toBe('выше поля');
 }

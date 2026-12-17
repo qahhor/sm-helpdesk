@@ -336,17 +336,19 @@ export async function articlesOfSectionTx(tx: Tx, sectionKey: string, locale: Lo
  * isFallback, если показан не первый язык. Копии нет, вид не из READER_TYPES или документ не прошёл схему: null.
  */
 export async function articleByNumberTx(tx: Tx, number: number, locales: readonly Locale[]): Promise<ReaderArticle | null> {
-  const rows = await tx
+  if (locales.length === 0) return null;
+  // Одна копия по порядку языков (план HDK2, М14): остальные копии с их документами не читаются.
+  const [row] = await tx
     .select()
     .from(kbPublished)
-    .where(and(readerType(), eq(kbPublished.articleNumber, number)));
-  const row = locales.map((locale) => rows.find((item) => item.locale === locale)).find((item) => item !== undefined);
+    .where(and(readerType(), eq(kbPublished.articleNumber, number), inArray(kbPublished.locale, [...locales])))
+    .orderBy(sql`array_position(${sql.param([...locales])}::text[], ${kbPublished.locale}::text)`)
+    .limit(1);
   if (!row || !isReaderType(row.type)) return null;
   const doc = safeParseSolutionDoc(row.doc);
   if (!doc.success) return null;
   const pageLocale = locales[0] ?? row.locale;
-  const tree = await treeTx(tx, pageLocale, row.spaceId);
-  const space = tree.spaces[0];
+  const space = await spaceNameTx(tx, row.spaceId, pageLocale);
   if (!space) return null;
   return {
     kind: 'article',
@@ -366,7 +368,7 @@ export async function articleByNumberTx(tx: Tx, number: number, locales: readonl
     isOutdated: row.isOutdated,
     publishedOn: row.publishedOn,
     firstPublishedOn: row.createdOn,
-    crumbs: row.sectionId ? pathTo(tree, row.sectionId).map(crumbOf) : [],
+    crumbs: row.sectionId ? await crumbsTx(tx, row.sectionId, pageLocale) : [],
     // Один запрос копий раздела на "Ещё в разделе" и "Назад / Далее" (DOC1-2).
     ...(await sectionNavTx(tx, row, row.articleId, pageLocale)),
     space: { code: space.code, name: space.name },
@@ -375,9 +377,52 @@ export async function articleByNumberTx(tx: Tx, number: number, locales: readonl
 
 /** Хлебные крошки раздела: от верхнего раздела к самому разделу, только видимое актору. */
 export async function breadcrumbsTx(tx: Tx, sectionId: string, locale: Locale): Promise<ReaderCrumb[]> {
-  const [row] = await tx.select({ spaceId: kbSections.spaceId }).from(kbSections).where(eq(kbSections.sectionId, sectionId)).limit(1);
-  if (!row) return [];
-  return pathTo(await treeTx(tx, locale, row.spaceId), sectionId).map(crumbOf);
+  return crumbsTx(tx, sectionId, locale);
+}
+
+/** Порядок языков названия раздела и пространства: как textFor (язык страницы, русский, затем любой). */
+const nameLocales = (locale: Locale): Locale[] => [...new Set<Locale>([locale, 'ru', 'uz', 'en'])];
+
+/**
+ * Крошки по цепочке предков раздела (план HDK2, М14): рекурсивный запрос читает раздел и его предков, а не дерево
+ * пространства. Как pathTo: цепочка обрывается на разделе, который актору не виден или не имеет названия.
+ */
+async function crumbsTx(tx: Tx, sectionId: string, locale: Locale): Promise<ReaderCrumb[]> {
+  const rows = await tx.execute<{ depth: number; number: number; name: string | null; slug: string | null }>(sql`
+    with recursive up as (
+      select section_id, parent_id, number, 1 as depth from hdk_sections where section_id = ${sectionId}::uuid
+      union all
+      select s.section_id, s.parent_id, s.number, up.depth + 1 from hdk_sections s join up on s.section_id = up.parent_id where up.depth < 10
+    )
+    select up.depth, up.number, t.name, t.slug
+      from up
+      left join lateral (
+        select name, slug from hdk_section_translations
+         where section_id = up.section_id
+         order by array_position(${sql.param(nameLocales(locale))}::text[], locale::text) limit 1
+      ) t on true
+     order by up.depth`);
+  const path: ReaderCrumb[] = [];
+  for (const row of rows.rows) {
+    if (row.name === null || row.slug === null) break;
+    path.unshift({ number: Number(row.number), slug: row.slug, name: row.name });
+  }
+  return path;
+}
+
+/** Код и название пространства на языке страницы; пространство не видно актору: null. */
+async function spaceNameTx(tx: Tx, spaceId: string, locale: Locale): Promise<{ code: string; name: string } | null> {
+  const rows = await tx.execute<{ code: string; name: string | null }>(sql`
+    select s.code, t.name
+      from hdk_spaces s
+      left join lateral (
+        select name from hdk_space_translations
+         where space_id = s.space_id
+         order by array_position(${sql.param(nameLocales(locale))}::text[], locale::text) limit 1
+      ) t on true
+     where s.space_id = ${spaceId}::uuid`);
+  const row = rows.rows[0];
+  return row ? { code: row.code, name: row.name ?? row.code } : null;
 }
 
 /** "Ещё в разделе": другие статьи раздела статьи, видимые актору, не больше limit. У статьи без раздела пусто. */

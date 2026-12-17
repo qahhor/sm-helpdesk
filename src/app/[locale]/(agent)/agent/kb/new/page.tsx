@@ -7,6 +7,7 @@ import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
 import { publishedReleaseSources } from '@/modules/hdk/api/ai-draft';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTemplates } from '@/modules/hdk/api/templates';
+import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -14,7 +15,7 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { sectionPaths, spaceName } from '../spaces/names';
 import { NewArticleForm } from './NewArticleForm';
-import { refusalInitial } from './refusal';
+import { createInitial, refusalInitial } from './refusal';
 import { formatTicketRef } from '@/lib/ticket-ref';
 
 export const generateMetadata = localizedTitle('agent.kb.list.new.title');
@@ -27,7 +28,7 @@ const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 // Веха K5, задача 11: отказы "Создать с Claude" своим текстом, с номерами обращений.
 const AI_ERRORS = new Set(['disabled', 'ai_disabled', 'not_resolved', 'not_found', 'invalid_input', 'forbidden', 'conflict', 'rate_limited']);
 
-export default async function KbNewArticlePage({ searchParams }: { searchParams: Promise<{ error?: string; space?: string; type?: string; ai_error?: string; numbers?: string; lang?: string; section?: string; source?: string; article?: string; tickets?: string; release?: string }> }) {
+export default async function KbNewArticlePage({ searchParams }: { searchParams: Promise<{ error?: string; space?: string; type?: string; ai_error?: string; numbers?: string; lang?: string; section?: string; source?: string; article?: string; tickets?: string; release?: string; title?: string; module?: string; template?: string; internal?: string; signature?: string }> }) {
   const staff = await requireStaffActor();
   const spaces = (await visibleSections(staff)).filter((space) => space.level >= KB_LEVELS.author);
   if (spaces.length === 0) notFound();
@@ -42,6 +43,11 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
   const { error, space: wanted, type: wantedType, ai_error: aiError, numbers } = query;
   // Отказ "Создать с Claude": выбор автора из адреса (решение 0244, U-I10).
   const back = aiError ? refusalInitial(query) : null;
+  // План HDK2, У16 и У24: ввод обычного создания после отказа и сигнатура частой ошибки.
+  const kept = createInitial(query);
+  const keptLang = !aiError && query.lang && isLocale(query.lang) ? query.lang : null;
+  const keptSection = !aiError ? refusalInitial({ ...(query.section ? { section: query.section } : {}) }).sectionId : null;
+  const modules = await listActiveModules(staff.actor, page);
   const aiEnabled = await aiAuthoringEnabled();
   const releases = aiEnabled ? await publishedReleaseSources(staff) : [];
   const ad = await getTranslations('agent.kb.aiDraft');
@@ -59,12 +65,12 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
         breadcrumbsLabel={t('breadcrumbs')}
       />
       {aiError && AI_ERRORS.has(aiError) && (
-        <FocusNotice className="scroll-mt-header">
+        <FocusNotice className="scroll-mt-header" dropParams={['error', 'ai_error', 'numbers']}>
           <Alert tone="danger">{ad(`errors.${aiErrorKey as 'disabled'}`, { numbers: aiNumbers })}</Alert>
         </FocusNotice>
       )}
       {error && ERRORS.has(error) && (
-        <FocusNotice className="scroll-mt-header">
+        <FocusNotice className="scroll-mt-header" dropParams={['error', 'ai_error', 'numbers']}>
           <Alert tone="danger">{l(`new.errors.${error}`)}</Alert>
         </FocusNotice>
       )}
@@ -79,12 +85,18 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
             })}
             templates={templates.map((row) => ({ templateId: row.templateId, type: row.type, locale: row.locale, name: row.name, isDefault: row.isDefault }))}
             types={ARTICLE_TYPES.map((value) => ({ value, label: k(`types.${value}`) }))}
+            modules={modules.map((row) => ({ value: row.moduleId, label: row.name }))}
             locales={LOCALES.map((value) => ({ value, label: s(`locales.${value}`) }))}
             initial={{
               spaceCode: initialSpace,
               type: initialType,
-              locale: back?.locale ?? place,
-              sectionId: back?.sectionId ?? null,
+              locale: back?.locale ?? keptLang ?? place,
+              sectionId: back?.sectionId ?? keptSection,
+              title: kept.title,
+              moduleId: kept.moduleId,
+              templateId: kept.templateId,
+              internal: kept.internal,
+              signatureId: kept.signatureId,
               aiSource: aiEnabled ? (back?.aiSource ?? null) : null,
               aiArticle: back?.aiArticle ?? '',
               aiRelease: back?.aiRelease ?? '',
@@ -106,6 +118,8 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
               internal: s('fields.internal'),
               internalHint: s('fields.internalHint'),
               internalForced: l('new.internalForced'),
+              module: s('fields.module'),
+              noModule: s('noModule'),
               submit: l('new.submit'),
             }}
             ai={

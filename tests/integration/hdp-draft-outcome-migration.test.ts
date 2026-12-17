@@ -24,6 +24,7 @@ type Row = { internal_title: string; is_agent_draft: boolean; draft_outcome: str
 const rows = async (): Promise<Row[]> =>
   (await pools.root.query(`select internal_title, is_agent_draft, draft_outcome, status, modified_on from hdp_problems order by internal_title`)).rows;
 
+// Свой предел: тест откатывает схему базы воркера, обрыв по пределу набора 30 с под нагрузкой оставлял её старой и ронял следующие файлы (план AU2, И3-4).
 test('migration backfills is_agent_draft from agent_bot authors and outcome consistent with audit records, idempotently', async () => {
   await dropMigratedObjects();
   const before = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
@@ -104,4 +105,4 @@ test('migration backfills is_agent_draft from agent_bot authors and outcome cons
   // Ограничение: отклонённый только закрытый, у черновика итога нет.
   await expect(pools.root.query(`update hdp_problems set draft_outcome = 'rejected' where internal_title = 'b-accepted'`)).rejects.toThrow(/hdp_problems_c9/);
   await expect(pools.root.query(`update hdp_problems set draft_outcome = 'accepted' where internal_title = 'a-waiting'`)).rejects.toThrow(/hdp_problems_c9/);
-});
+}, 120_000);

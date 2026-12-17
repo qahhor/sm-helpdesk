@@ -56,12 +56,12 @@ export default async function KbMediaPage({ searchParams }: { searchParams: Prom
         <div className="flex flex-col gap-6">
           <p className="max-w-prose text-secondary-foreground">{m('intro')}</p>
           {params.error && ERRORS.has(params.error) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
               <Alert tone="danger">{m(`errors.${params.error}`)}</Alert>
             </FocusNotice>
           )}
           {params.done && DONE.has(params.done) && (
-            <FocusNotice className="scroll-mt-header">
+            <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
               <Alert tone="success">{m(`done.${params.done}`)}</Alert>
             </FocusNotice>
           )}

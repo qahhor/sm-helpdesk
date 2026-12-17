@@ -10,6 +10,7 @@ import { EmbeddingUnavailableError, setEmbedderForTests } from '@/modules/hdk/em
 import { KB_EMBED_BATCH } from '@/modules/hdk/pref';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { staffCtx } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -172,11 +173,12 @@ test('сверка находит расхождение: потерянная �
     [a.articleId],
   );
   await check('лишняя часть');
-  await pools.root.query(`update hdk_search_documents set source_hash = 'x' where ref_id = $1`, [a.articleId]);
+  // Правило деления сменилось (план HDK2, М29): строки построены по прежнему правилу, их отпечаток другой.
+  await pools.root.query(`update hdk_search_documents set source_hash = 'x', parts_rule = 0 where ref_id = $1`, [a.articleId]);
   await check('чужой отпечаток');
   // Строка этапа 1: одна запись на статью и язык без отпечатка и блоков, с текстом всей копии.
   await pools.root.query(`delete from hdk_search_documents where ref_id = $1 and part > 0`, [a.articleId]);
-  await pools.root.query(`update hdk_search_documents set source_hash = null, block_ids = '{}', body_text = (select body_text from hdk_published where article_id = $1) where ref_id = $1`, [a.articleId]);
+  await pools.root.query(`update hdk_search_documents set source_hash = null, block_ids = '{}', copy_modified_on = null, parts_rule = null, body_text = (select body_text from hdk_published where article_id = $1) where ref_id = $1`, [a.articleId]);
   await check('строка до вехи K4');
 });
 
@@ -211,4 +213,30 @@ test('HDK1 М1: векторы пачками, сбой второй пачки 
   setEmbedderForTests({ ...stub, embed: async (texts, opts) => (sizes.push(texts.length), stub.embed(texts, opts)) });
   expect(await runIndexJob(SYSTEM, { articleId: a.articleId })).toMatchObject({ embedded: 21 - KB_EMBED_BATCH });
   expect(sizes).toEqual([21 - KB_EMBED_BATCH]);
+});
+
+test('HDK2 М28: повторный kb.index без изменений не переписывает строки частей', async () => {
+  const a = await published('Склад без перемен', sections());
+  await runIndexJob(SYSTEM, { articleId: a.articleId });
+  const versions = () => pools.root.query(`select part, xmin::text as v from hdk_search_documents where ref_id = $1 order by locale, part`, [a.articleId]).then((r) => r.rows);
+  const before = await versions();
+  expect(before).toHaveLength(4);
+  expect(await runIndexJob(SYSTEM, { articleId: a.articleId })).toMatchObject({ indexed: 1, removed: 0, embedded: 0 });
+  // Строка, которую не переписывали, сохраняет номер транзакции записи: индекс HNSW и таблица не растут.
+  expect(await versions()).toEqual(before);
+});
+
+test('HDK2 М29: сверка не читает документ копии, индекс которой построен после её последнего изменения', async () => {
+  const a = await published('Склад для сверки', sections());
+  const b = await published('Касса для сверки', sections());
+  await runIndexJob(SYSTEM, { articleId: a.articleId });
+  await runIndexJob(SYSTEM, { articleId: b.articleId });
+  const { result, queries } = await captureQueries(() => reconcileSearchIndex(SYSTEM));
+  expect(result.articles).toBe(0);
+  expect(queries.filter((q) => /hdk_published/.test(q.text) && /\bp\.doc\b|"doc"/.test(q.text)).map((q) => q.text)).toEqual([]);
+  // Копия изменилась после построения индекса (задача индекса потерялась): документ читается, расхождение найдено.
+  await pools.root.query(`update hdk_published set summary = 'Ответ иначе.' where article_id = $1`, [b.articleId]);
+  const again = await captureQueries(() => reconcileSearchIndex(SYSTEM));
+  expect(again.result.articles).toBe(1);
+  expect(again.queries.some((q) => /hdk_published/.test(q.text) && /\bp\.doc\b|"doc"/.test(q.text))).toBe(true);
 });

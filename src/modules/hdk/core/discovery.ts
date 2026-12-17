@@ -14,7 +14,7 @@ export type DiscoveryPage = { key: string; locale: Locale; path: string; title: 
  */
 export type SpaceScope = { only?: readonly string[]; except?: readonly string[] };
 
-function copyScope(scope: SpaceScope | undefined) {
+export function copyScope(scope: SpaceScope | undefined) {
   return and(
     scope?.only ? inArray(kbPublished.spaceId, [...scope.only]) : undefined,
     scope?.except && scope.except.length > 0 ? notInArray(kbPublished.spaceId, [...scope.except]) : undefined,

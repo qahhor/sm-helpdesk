@@ -7,12 +7,13 @@ import { ticketSolutionSource } from '@/modules/hdt/api/solution-source';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { createDraftTx } from '../core/articles';
 import { articleByNumberTx } from '../core/editor';
-import { articleOfTicketTx, insertSourceTx, sourceTicketIdsTx } from '../core/from-ticket';
+import { articleOfTicketTx, insertSourceTx, latestSourcesTx } from '../core/from-ticket';
 import { bindSignatureTx } from '../core/signatures';
 import { setAiStatusTx } from '../core/translations';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, TITLE_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, SOURCE_THREADS_AT_ONCE, SOURCE_THREADS_SHOWN, TITLE_MAX } from '../pref';
 import { canBindSolutions } from './levels';
+import { mapLimited } from '@/lib/limited';
 import { solutionTemplate, type TemplateLabels } from '../template';
 
 // Модуль hdk, слой api: решение из закрытого обращения (ТЗ FR-SOL-02, 03, UX-W-09, сценарий S5; план M5, задача 7,
@@ -94,20 +95,25 @@ export async function solutionOfTicket(ctx: StaffContext, ticketId: unknown): Pr
 
 export type SourceThread = { number: number; title: string; messages: { role: 'client' | 'staff'; body: string }[] };
 
+const threadsInput = z.strictObject({ number: z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX), all: z.boolean().optional() });
+
 /**
  * Публичная переписка исходных обращений для экрана черновика (поправка 101, пункт 8: текст модели рядом с
- * оригиналом). Только сотрудникам; авторы названы ролью, внутренних заметок и вложений нет.
+ * оригиналом). Только сотрудникам; авторы названы ролью, внутренних заметок и вложений нет. План HDK2, М18:
+ * SOURCE_THREADS_SHOWN последних обращений и общее число, all: все. Обращения читаются параллельно (не больше
+ * SOURCE_THREADS_AT_ONCE сразу), каждое под ролью сотрудника через модуль hdt.
  */
-export async function solutionSourceThreads(ctx: StaffContext, value: unknown): Promise<SourceThread[]> {
-  const parsed = input.safeParse(value);
+export async function solutionSourceThreads(ctx: StaffContext, value: unknown): Promise<{ threads: SourceThread[]; total: number }> {
+  const parsed = threadsInput.safeParse(value);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const ticketIds = await withActor(ctx.actor, async (tx) => {
+  const sources = await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, parsed.data.number);
-    return article ? sourceTicketIdsTx(tx, article.articleId) : [];
+    return article ? latestSourcesTx(tx, article.articleId, parsed.data.all ? undefined : SOURCE_THREADS_SHOWN) : { ticketIds: [], total: 0 };
   });
+  // Не больше SOURCE_THREADS_AT_ONCE загрузок сразу: "Показать все" не забирает пул соединений целиком.
+  const tickets = await mapLimited(sources.ticketIds, SOURCE_THREADS_AT_ONCE, (ticketId) => ticketSolutionSource(ctx.actor, { ticketId }));
   const threads: SourceThread[] = [];
-  for (const ticketId of ticketIds) {
-    const ticket = await ticketSolutionSource(ctx.actor, { ticketId });
+  for (const ticket of tickets) {
     if (!ticket) continue;
     threads.push({
       number: ticket.number,
@@ -115,5 +121,5 @@ export async function solutionSourceThreads(ctx: StaffContext, value: unknown): 
       messages: [{ role: 'client', body: ticket.description }, ...ticket.messages.map((m) => ({ role: m.authorType, body: m.body }))],
     });
   }
-  return threads;
+  return { threads, total: sources.total };
 }

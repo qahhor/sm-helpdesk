@@ -119,12 +119,12 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
           {block.status === 'archived' && <StatusLabel tone="orange">{r('archived')}</StatusLabel>}
         </p>
         {done && DONE.has(done) && (
-          <FocusNotice className="scroll-mt-header">
+          <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
             <Alert tone="success">{r(`done.${done}`)}</Alert>
           </FocusNotice>
         )}
         {error && ERRORS.has(error) && (
-          <FocusNotice className="scroll-mt-header">
+          <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
             <Alert tone="danger">{r(`errors.${error}`)}</Alert>
           </FocusNotice>
         )}

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
@@ -52,6 +52,11 @@ export type KbSearchInput = {
   includeUnlisted?: boolean;
   /** Отдельные справки (EXT1-4d, решение 0347): только эти пространства или без этих. Ставит сервер, не запрос. */
   spaces?: { only?: readonly string[]; except?: readonly string[] };
+  /**
+   * "Похожие" страницы статьи (план HDK2, М13): номер статьи, на которую похожи. Вектор берётся из её части 0 в индексе
+   * под RLS спрашивающего, слова только из SQL: на показ статьи ни TEI, ни Typesense. Ставит сервер, не запрос.
+   */
+  like?: number;
 };
 export type KbSearchResult = { hits: KbSearchHit[]; articles: KbArticleHit[]; mode: SearchMode };
 export type KbTitleSuggestion = { number: number; slug: string; title: string };
@@ -96,8 +101,8 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
   // раньше они ждали друг друга подряд.
   // Справка под клиента (план EXT1-4, KX-1, решение 0344): модули и версия Smartup своей организации клиента.
   const [vector, words, smartup] = await Promise.all([
-    queryVector(text),
-    typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted }),
+    input.like ? storedVector(actor, input.like, locales) : queryVector(text),
+    input.like ? Promise.resolve(null) : typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted, ...(input.spaces ? { spaces: input.spaces } : {}) }),
     actor.type === 'client' ? clientSmartup(actor) : Promise.resolve<ClientFit | null>(null),
   ]);
   // Организация без модулей и версии: выдача и поля прежние.
@@ -183,6 +188,24 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
 }
 
 /** Поиск по справке для клиента и сотрудника (страницы кабинета, виджет, рабочее место, ответ AI, первая линия). */
+/**
+ * Вектор части 0 статьи с этим номером из индекса (план HDK2, М13): копия и строка индекса под RLS спрашивающего, язык
+ * по цепочке. Статья не видна или вектора ещё нет: null, похожие ищутся одними словами SQL.
+ */
+async function storedVector(actor: SearchActor, number: number, locales: readonly Locale[]): Promise<number[] | null> {
+  const d = kbSearchDocuments;
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({ embedding: d.embedding })
+      .from(d)
+      .innerJoin(kbPublished, and(eq(kbPublished.articleId, d.refId), eq(kbPublished.locale, d.locale)))
+      .where(and(eq(kbPublished.articleNumber, number), eq(d.kind, 'article'), eq(d.part, 0), inArray(d.locale, [...locales]), isNotNull(d.embedding)))
+      .orderBy(sql`array_position(${sql.param([...locales])}::text[], ${d.locale}::text)`)
+      .limit(1),
+  );
+  return row?.embedding ?? null;
+}
+
 export async function searchKb(actor: ClientActor | StaffActor, input: KbSearchInput): Promise<KbSearchResult> {
   return searchKbAs(actor, input);
 }
@@ -199,7 +222,9 @@ export async function suggestTitlesAs(actor: SearchActor, input: { prefix: strin
   // Место набранного в заголовке: у узбекских заголовков после app.hdk_search_text с обеих сторон (план IMP1,
   // решение 5), поэтому кириллица, старая и новая латиница находят один заголовок. У русского и английского функция
   // текст не меняет: сравнение то же, что раньше (строчные буквы, часть строки).
-  const at = sql<number>`strpos(lower(app.hdk_search_text(${kbSearchDocuments.locale}, ${kbSearchDocuments.title})), lower(app.hdk_search_text(${kbSearchDocuments.locale}, ${prefix}::text)))`;
+  // План HDK2, М24: сведённый заголовок хранится в title_key (миграция 0551): функция не считается на каждой строке.
+  // Набранное сводится один раз на язык: у узбекского своей функцией, у русского и английского она текст не меняет.
+  const at = sql<number>`strpos(${kbSearchDocuments.titleKey}, case when ${kbSearchDocuments.locale} = 'uz' then lower(app.hdk_search_text('uz', ${prefix}::text)) else lower(${prefix}::text) end)`;
   const rows = await withActor(actor, (tx) =>
     tx
       .select({

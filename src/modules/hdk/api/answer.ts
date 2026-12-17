@@ -13,7 +13,7 @@ import { consumeRateLimit, enqueue, rateKey, readSetting } from '@/modules/hdc/a
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { ANSWER_PARTS_MAX, ANSWER_SYSTEM, answerPlan, buildAnswerData, buildClarifyData, CLARIFY_MIN, CLARIFY_SYSTEM, checkClarify, checkPlan, clarifyPlan, cleanQuestion, limitCandidates, limitOffered } from '../answer-plan';
 import { type AnswerBlock, answerByTokenTx, articleHitsTx, cleanupAnswersTx, loadPublishedBlocksTx, offeredPartsTx } from '../core/answers';
-import { HdkError } from '../error';
+import { errorCodeOf, HdkError } from '../error';
 import type { AnswerPick, KbArticleHit, OfferedPart } from '../kb-search-types';
 import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_CLARIFY_SETTING, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
 import { type AnswerOfferedRef, kbAnswerCache, kbAnswers, kbPublished, kbSearchLog } from '../schema';
@@ -144,8 +144,7 @@ const refsOf = (offered: readonly OfferedPart[]): AnswerOfferedRef[] =>
  * спрашивающего; ничего не нашлось, ответ выключен или организация без AI-обработки: "ответа нет" со статьями, модель не
  * вызывается. Посетителю сохранённый ответ с действующими версиями копий отдаётся без модели. Иначе строка ответа и
  * задача kb.answer.
- */
-/**
+ *
  * spaces: пространства ответа посетителю (EXT1-4d, решение 0347): общая справка без отдельных справок или одна
  * отдельная справка. Ответ отдельной справки не берётся из кеша ответов общей справки.
  */
@@ -282,7 +281,7 @@ export async function prepareAnswer(system: SystemActor, reader: AnswerReader | 
         ? { status: 'answered', leadId: cached.leadId, picks: cached.picks }
         : reader && kindOf(reader) === row.actorKind ? await decide(system, reader, row) : { status: 'no_answer' };
   } catch (error) {
-    logEvent('warn', 'kb.answer_failed', { code: error instanceof Error && 'code' in error ? String((error as { code: unknown }).code) : 'unexpected' });
+    logEvent('warn', 'kb.answer_failed', { code: errorCodeOf(error) });
     result = { status: 'no_answer' };
   }
   const done = await withActor(system, async (tx) => {

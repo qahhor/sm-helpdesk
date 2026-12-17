@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { storageStateOf } from './helpers/staff';
+import { signInStaff, staffAccount } from './helpers/staff';
 
 // HDH1, часть Г (разбор hdh-improve.md, У2, У3, У5; решение 0600): формы экрана "Каналы" после отказа сохраняют
 // введённое, ошибка открывает вкладку своей формы, "Сделать основным" спрашивает перед сменой.
@@ -7,7 +7,10 @@ import { storageStateOf } from './helpers/staff';
 const main = (page: Page) => page.getByRole('main');
 
 test.describe('администратор', () => {
-  test.use({ storageState: storageStateOf('admin') });
+  // Каналы меняет только свежий вход администратора (не старше 15 минут): тест входит сам, сохранённая сессия к
+  // проекту narrow старше (план AU2, И3-5).
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test.beforeEach(async ({ page }) => signInStaff(page, staffAccount('admin')));
 
   test('У2: отказ в форме записи разговоров сохраняет основание, срок и узлы', async ({ page }) => {
     await page.goto('/ru/agent/settings/channels?tab=recording');
@@ -24,6 +27,9 @@ test.describe('администратор', () => {
 
   test('У2: отказ в подключении WhatsApp сохраняет название и идентификаторы, секреты не возвращаются', async ({ page }) => {
     await page.goto('/ru/agent/settings/channels?tab=whatsapp');
+    // Номер уже подключён: форма второго номера свёрнута под "Подключить ещё номер" (решение 0340).
+    const more = main(page).locator('[data-whatsapp-add]');
+    if ((await more.count()) > 0) await more.locator('summary').click();
     const form = main(page).locator('[data-whatsapp-connect-form]');
     test.skip((await form.count()) === 0, 'WhatsApp на этом стенде уже подключён или выключен');
     // Номер уже подключён (другой тест прогона): форма второго номера свёрнута под "Подключить ещё номер".

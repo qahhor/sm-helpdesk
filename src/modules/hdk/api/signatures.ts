@@ -11,7 +11,7 @@ import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { articleByNumberTx } from '../core/editor';
 import { articleSignaturesTx, bindSignatureTx, type SignatureRow, noteSignatureTx, unbindSignatureTx } from '../core/signatures';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { kbErrorSignatures, kbSignatureOrgs } from '../schema';
 import { ARTICLE_NUMBER_MAX } from '../pref';
 import { canBindInSpaceTx } from './levels';
@@ -120,16 +120,10 @@ async function articleForBindTx(tx: Tx, number: number) {
   return article;
 }
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
 /** Сигнатуры решения с примером текста, числом организаций и встреч. Все сотрудники. */
 export async function solutionSignatures(ctx: StaffContext, input: unknown): Promise<SignatureRow[]> {
   requireStaff(ctx);
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
@@ -143,7 +137,7 @@ export async function solutionSignatures(ctx: StaffContext, input: unknown): Pro
  */
 export async function canBindSolutionSignatures(ctx: StaffContext, input: unknown): Promise<boolean> {
   requireStaff(ctx);
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     return article ? canBindInSpaceTx(tx, article.spaceId) : false;
@@ -158,7 +152,7 @@ export type BindOutcome = { status: 'bound' } | { status: 'taken'; number: numbe
  */
 export async function bindSolutionSignature(ctx: StaffContext, input: unknown): Promise<BindOutcome> {
   requireStaff(ctx);
-  const data = parse(bindInput, input);
+  const data = parseOrThrow(bindInput, input);
   let target: { signatureId: string } | { signature: string; code: string; sample: string };
   if ('signatureId' in data) target = { signatureId: data.signatureId };
   else {
@@ -180,7 +174,7 @@ export async function bindSolutionSignature(ctx: StaffContext, input: unknown): 
 /** Отвязка сигнатуры от решения. */
 export async function unbindSolutionSignature(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(unbindInput, input);
+  const data = parseOrThrow(unbindInput, input);
   await withActor(ctx.actor, async (tx) => {
     const article = await articleForBindTx(tx, data.number);
     const signature = await unbindSignatureTx(tx, article.articleId, data.signatureId);

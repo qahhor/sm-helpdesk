@@ -24,7 +24,7 @@ import type { Review } from '../core/publish';
 import { followUpCandidatesTx } from '../core/publish-modes';
 import { levelTx } from '../core/spaces';
 import { BLOCK_ID } from '../doc-rules';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { APPROVAL_STEPS_MAX, ARTICLE_NUMBER_MAX, KB_LEVELS, REVIEW_COMMENT_MAX, REVISION_MAX, type VersionState } from '../pref';
 import { readAllowedDomains } from './publish';
 
@@ -36,24 +36,16 @@ import { readAllowedDomains } from './publish';
 
 export type { ReviewView } from '../core/approval';
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
 /** Отказ базы (триггер или политика) это "нет прав", гонка за единственную рабочую версию языка и чужая блокировка черновика это конфликт. */
 async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   try {
     return await withActor(ctx.actor, fn);
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
-    if (pgCode(error) === '23505') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '23505') throw new HdkError('conflict');
     // Черновик держит живой блокировкой другой сотрудник (находка B7, решение 0216): отправить или отклонить его нельзя.
-    if (pgCode(error) === '55P03') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '55P03') throw new HdkError('conflict');
     throw error;
   }
 }
@@ -79,10 +71,10 @@ export async function submitForReview(
   ctx: StaffContext,
   input: unknown,
 ): Promise<{ status: 'in_review'; round: number } | ({ status: 'not_ready' } & Review) | { status: 'conflict' }> {
-  const data = parse(submitInput, input);
+  const data = parseOrThrow(submitInput, input);
   const allowedDomains = await readAllowedDomains();
   const outcome = await run(ctx, async (tx) => {
-    const { article } = await articleAt(tx, data.number, 2);
+    const { article } = await articleAt(tx, data.number, KB_LEVELS.author);
     return submitTx(tx, article, { locale: data.locale, versionId: data.versionId, revision: data.revision, reviewerId: data.reviewerId, userId: ctx.actor.userId, allowedDomains });
   });
   if (outcome.status === 'not_found') throw new HdkError('not_found');
@@ -99,7 +91,7 @@ const decideInput = z.strictObject({
 
 /** Решение назначенного рецензента: утвердить шаг (не последнему шагу нужен следующий рецензент) или вернуть автору. */
 export async function decideReview(ctx: StaffContext, input: unknown): Promise<{ state: VersionState }> {
-  const data = parse(decideInput, input);
+  const data = parseOrThrow(decideInput, input);
   const outcome = await run(ctx, async (tx) => {
     const scope = await reviewScopeTx(tx, data.reviewId);
     if (!scope) throw new HdkError('not_found');
@@ -117,9 +109,9 @@ const commentInput = z.strictObject({ number, versionId: z.uuid(), blockId: z.st
 
 /** Замечание рецензента к абзацу версии на проверке (UX-W-14). */
 export async function addReviewComment(ctx: StaffContext, input: unknown): Promise<{ commentId: string }> {
-  const data = parse(commentInput, input);
+  const data = parseOrThrow(commentInput, input);
   const outcome = await run(ctx, async (tx) => {
-    const { article } = await articleAt(tx, data.number, 3);
+    const { article } = await articleAt(tx, data.number, KB_LEVELS.reviewer);
     return addCommentTx(tx, article, data);
   });
   if (outcome.status === 'not_found') throw new HdkError('not_found');
@@ -130,9 +122,9 @@ export async function addReviewComment(ctx: StaffContext, input: unknown): Promi
 
 /** Ответ на замечание: автор и рецензент. */
 export async function replyReviewComment(ctx: StaffContext, input: unknown): Promise<{ commentId: string }> {
-  const data = parse(z.strictObject({ number, commentId: z.uuid(), body }), input);
+  const data = parseOrThrow(z.strictObject({ number, commentId: z.uuid(), body }), input);
   const reply = await run(ctx, async (tx) => {
-    const { article } = await articleAt(tx, data.number, 2);
+    const { article } = await articleAt(tx, data.number, KB_LEVELS.author);
     return replyTx(tx, article, data);
   });
   if (!reply) throw new HdkError('not_found');
@@ -141,9 +133,9 @@ export async function replyReviewComment(ctx: StaffContext, input: unknown): Pro
 
 /** Закрыть замечание: его автор или автор версии, по одному (UX-W-14). */
 export async function resolveReviewComment(ctx: StaffContext, input: unknown): Promise<void> {
-  const data = parse(z.strictObject({ number, commentId: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ number, commentId: z.uuid() }), input);
   const outcome = await run(ctx, async (tx) => {
-    const { article } = await articleAt(tx, data.number, 2);
+    const { article } = await articleAt(tx, data.number, KB_LEVELS.author);
     return resolveTx(tx, article, { commentId: data.commentId, userId: ctx.actor.userId });
   });
   if (outcome === 'not_found') throw new HdkError('not_found');
@@ -152,9 +144,9 @@ export async function resolveReviewComment(ctx: StaffContext, input: unknown): P
 
 /** Автор возвращает утверждённую версию в черновик: утверждение сбрасывается (ТЗ 18.7). */
 export async function withdrawApproval(ctx: StaffContext, input: unknown): Promise<void> {
-  const data = parse(z.strictObject(versionRef), input);
+  const data = parseOrThrow(z.strictObject(versionRef), input);
   const outcome = await run(ctx, async (tx) => {
-    const { article, level } = await articleAt(tx, data.number, 2);
+    const { article, level } = await articleAt(tx, data.number, KB_LEVELS.author);
     return withdrawTx(tx, article, { locale: data.locale, versionId: data.versionId, userId: ctx.actor.userId, level });
   });
   if (outcome === 'not_found') throw new HdkError('not_found');
@@ -164,9 +156,9 @@ export async function withdrawApproval(ctx: StaffContext, input: unknown): Promi
 
 /** Отклонить версию: черновик автор, версию на проверке, утверждённую и запланированную управляющий. */
 export async function rejectVersion(ctx: StaffContext, input: unknown): Promise<void> {
-  const data = parse(z.strictObject(versionRef), input);
+  const data = parseOrThrow(z.strictObject(versionRef), input);
   const outcome = await run(ctx, async (tx) => {
-    const { article, level } = await articleAt(tx, data.number, 2);
+    const { article, level } = await articleAt(tx, data.number, KB_LEVELS.author);
     return rejectTx(tx, article, { locale: data.locale, versionId: data.versionId, level });
   });
   if (outcome === 'not_found') throw new HdkError('not_found');
@@ -180,10 +172,10 @@ export async function rejectVersion(ctx: StaffContext, input: unknown): Promise<
  * сотрудников читается до транзакции актора (его берёт система).
  */
 export async function reviewersFor(ctx: StaffContext, input: unknown): Promise<StaffMember[]> {
-  const data = parse(z.strictObject({ number, locale: locale.optional(), step: z.int().min(1).max(APPROVAL_STEPS_MAX) }), input);
+  const data = parseOrThrow(z.strictObject({ number, locale: locale.optional(), step: z.int().min(1).max(APPROVAL_STEPS_MAX) }), input);
   const directory = await listStaffDirectory(ctx);
   const allowed = await run(ctx, async (tx) => {
-    const { article } = await articleAt(tx, data.number, 2);
+    const { article } = await articleAt(tx, data.number, KB_LEVELS.author);
     const versionId = await workingVersionIdTx(tx, article.articleId, data.locale ?? article.originalLocale);
     if (!versionId) return new Set<string>();
     return allowedReviewersTx(tx, article, { versionId, step: data.step, requestedBy: ctx.actor.userId, candidates: directory.map((m) => m.userId) });
@@ -196,10 +188,10 @@ export async function reviewersFor(ctx: StaffContext, input: unknown): Promise<S
  * уровнем рецензента в пространстве статьи, кроме самого публикующего. Ту же проверку повторяют публикация и откат.
  */
 export async function followUpReviewersFor(ctx: StaffContext, input: unknown): Promise<StaffMember[]> {
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   const directory = await listStaffDirectory(ctx);
   const allowed = await run(ctx, async (tx) => {
-    const { article } = await articleAt(tx, data.number, 1);
+    const { article } = await articleAt(tx, data.number, KB_LEVELS.reader);
     return followUpCandidatesTx(tx, article, { candidates: directory.map((m) => m.userId), userId: ctx.actor.type === 'staff' ? ctx.actor.userId : '' });
   });
   return directory.filter((m) => allowed.has(m.userId));
@@ -207,7 +199,7 @@ export async function followUpReviewersFor(ctx: StaffContext, input: unknown): P
 
 /** Рецензия рабочей версии языка для страницы рецензии и редактора: строки шагов и замечания с ответами. */
 export async function reviewOf(ctx: StaffContext, input: unknown): Promise<ReviewView | null> {
-  const data = parse(z.strictObject({ number, locale: locale.optional() }), input);
+  const data = parseOrThrow(z.strictObject({ number, locale: locale.optional() }), input);
   return run(ctx, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) return null;

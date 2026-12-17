@@ -46,6 +46,7 @@ import {
   publicHelpSite,
   publicSearchForPage,
   publicSearchKb,
+  publicSimilarKb,
   publicSection,
   publicSiteLlms,
   publicSiteSitemap,
@@ -305,6 +306,8 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   // --- Веха K4, поток А: поиск и подсказки по справке (api/public.ts, api/kb-search.ts, GET /api/kb/search). Ищут по
   // уникальной фразе пробы; статья попадает в индекс задачей kb.index (тест строит индекс после публикации). ---
   { name: 'publicSearchKb', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSearchKb({ text: probe.phrase, locale })) },
+  // План HDK2, М13: похожие на статью пробы по вектору из индекса, тот же поиск без TEI.
+  { name: 'publicSimilarKb', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSimilarKb({ number: probe.articleNumber, text: probe.phrase, locale })) },
   { name: 'publicSearchForPage', zone: 'public', fetch: (_actor, locale, probe) => searchPage(locale, probe) },
   { name: 'publicSuggestTitles', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale })) },
   { name: 'GET /api/kb/search zone=site', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'search') },

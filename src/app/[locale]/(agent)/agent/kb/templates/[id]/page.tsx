@@ -83,12 +83,12 @@ export default async function KbTemplatePage({ params, searchParams }: { params:
           {template.isDefault && <StatusLabel tone="gray">{m('defaultMark')}</StatusLabel>}
         </p>
         {done === 'created' && (
-          <FocusNotice className="scroll-mt-header">
+          <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
             <Alert tone="success">{m('done.created')}</Alert>
           </FocusNotice>
         )}
         {error && ERRORS.has(error) && (
-          <FocusNotice className="scroll-mt-header">
+          <FocusNotice className="scroll-mt-header" dropParams={['done', 'error']}>
             <Alert tone="danger">{m(`errors.${error}`)}</Alert>
           </FocusNotice>
         )}

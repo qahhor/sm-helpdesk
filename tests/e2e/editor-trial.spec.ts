@@ -334,12 +334,10 @@ test('панель инструментов: подписи, клавиатур�
       const { state } = (window as unknown as { __solutionEditor: { state: { selection: { from: number; to: number }; doc: { textBetween(a: number, b: number): string } } } }).__solutionEditor;
       return state.doc.textBetween(state.selection.from, state.selection.to);
     });
-  await expect.poll(async () => (await selected()).trimEnd()).toBe('появляется');
-  // Windows выделяет двойным щелчком слово вместе с пробелом после него: человек снимает пробел Shift+стрелкой.
-  if ((await selected()).endsWith(' ')) {
-    await page.keyboard.press('Shift+ArrowLeft');
-    await expect.poll(selected).toBe('появляется');
-  }
+  // Chromium на Windows выделяет двойным щелчком слово с пробелом после него, на Linux только слово (план AU2, И3-5).
+  await expect.poll(selected).toMatch(/^появляется ?$/);
+  if ((await selected()).endsWith(' ')) await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(selected).toBe('появляется');
   await buttons.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator(':focus')).toHaveAttribute('aria-label', 'Курсив');

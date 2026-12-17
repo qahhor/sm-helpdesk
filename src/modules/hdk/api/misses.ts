@@ -3,7 +3,7 @@ import { count, desc, eq, gt, lt } from 'drizzle-orm';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
-import { consumeRateLimit, rateKey, type StaffContext } from '@/modules/hdc/api';
+import { consumeRateLimit, deleteInBatches, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { findInText } from '../checks';
 import { logEvent } from '@/lib/log';
 import { errorCodeOf, HdkError } from '../error';
@@ -91,8 +91,8 @@ export async function suggestMisses(ctx: StaffContext, now: Date = new Date()): 
   });
 }
 
-/** Ночная очистка: тексты старше 90 дней удаляются (ответ владельца 0070, пункт 5). */
+/** Ночная очистка: тексты старше 90 дней удаляются пачками (ответ владельца 0070, пункт 5; план HDK2, М30). */
 export async function cleanupSuggestMisses(system: SystemActor, now: Date = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - MISSES_KEEP_DAYS * 86_400_000);
-  return withActor(system, async (tx) => (await tx.delete(kbSuggestMisses).where(lt(kbSuggestMisses.modifiedOn, cutoff)).returning({ id: kbSuggestMisses.missId })).length);
+  return deleteInBatches(system, { table: kbSuggestMisses, id: kbSuggestMisses.missId, where: lt(kbSuggestMisses.modifiedOn, cutoff) });
 }

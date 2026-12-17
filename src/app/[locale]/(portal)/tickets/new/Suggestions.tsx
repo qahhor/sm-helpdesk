@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { SUGGEST_DEBOUNCE_MS, SUGGEST_QUERY_MAX } from '@/modules/hdk/api/constants';
 import { Button } from '@/ui/components/button';
 import { type SuggestItem, type SuggestResult, suggestAction, suggestNotHelpedAction } from './actions';
 
@@ -9,9 +10,10 @@ import { type SuggestItem, type SuggestResult, suggestAction, suggestNotHelpedAc
 // последнего символа, ответ старее последнего запроса отбрасывается. Код намеренно маленький: страница укладывается
 // в бюджет скриптов телефона (ТЗ 8.9). Ссылка на решение несёт сессию формы (?s=): исход пишется в ту же строку.
 
-const DELAY_MS = 400;
+// Задержка и предел длины из pref.ts: те же числа держит сервер подсказки (план HDK2, К22).
+const DELAY_MS = SUGGEST_DEBOUNCE_MS;
 const MIN = 3;
-const MAX = 500;
+const MAX = SUGGEST_QUERY_MAX;
 
 export type SuggestLabels = { title: string; exact: string; notHelped: string };
 

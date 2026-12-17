@@ -8,7 +8,7 @@ import { RollbackAborted, rollbackTx } from '../core/rollback';
 import { levelTx } from '../core/spaces';
 import { compareVersionsTx, draftDiffTx, startEditTx, type VersionComparison } from '../core/versions';
 import { type LockHolder, lockHolderOf } from './locks';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
 import { readAllowedDomains } from './publish';
 
@@ -22,14 +22,6 @@ export type StartEditOutcome = { status: 'started' | 'existing'; versionId: stri
 export type { DiffEntry, DocDiffResult, WordPart } from '../diff';
 export type RollbackOutcome = { status: 'rolled_back'; versionNumber: number } | { status: 'has_draft' | 'current' | 'not_ready' | 'conflict' | 'no_original' | 'not_allowed' };
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
 const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);
 const locale = z.enum(LOCALES);
 const ref = z.strictObject({ number, locale });
@@ -41,7 +33,7 @@ function requireStaff(ctx: StaffContext): void {
 /** "Править" у опубликованной статьи (SK2, шаг 1): черновик поверх опубликованной. Уровень 2 в пространстве статьи. */
 export async function startEdit(ctx: StaffContext, input: unknown): Promise<StartEditOutcome> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   try {
     const outcome = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
@@ -56,9 +48,9 @@ export async function startEdit(ctx: StaffContext, input: unknown): Promise<Star
     if (!holder) throw new HdkError('conflict');
     return { status: 'locked', holder };
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     // Две вкладки нажали "Править" одновременно: вторая упирается в единственный черновик языка.
-    if (pgCode(error) === '23505' || pgCode(error) === '55P03') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '23505' || pgCodeOf(error) === '55P03') throw new HdkError('conflict');
     throw error;
   }
 }
@@ -66,7 +58,7 @@ export async function startEdit(ctx: StaffContext, input: unknown): Promise<Star
 /** "Что изменилось" (UX-W-17): черновик против опубликованной версии того же языка. Нет одной из них: null. */
 export async function versionDiff(ctx: StaffContext, input: unknown): Promise<VersionComparison | null> {
   requireStaff(ctx);
-  const data = parse(ref, input);
+  const data = parseOrThrow(ref, input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     return article ? draftDiffTx(tx, article, data.locale) : null;
@@ -76,7 +68,7 @@ export async function versionDiff(ctx: StaffContext, input: unknown): Promise<Ve
 /** Сравнение любых двух версий одного языка (KB-02). */
 export async function compareVersions(ctx: StaffContext, input: unknown): Promise<VersionComparison | null> {
   requireStaff(ctx);
-  const data = parse(z.strictObject({ number, locale, from: z.uuid(), to: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ number, locale, from: z.uuid(), to: z.uuid() }), input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     return article ? compareVersionsTx(tx, article, data.locale, data.from, data.to) : null;
@@ -90,7 +82,7 @@ export async function compareVersions(ctx: StaffContext, input: unknown): Promis
 export async function rollbackVersion(ctx: StaffContext, input: unknown): Promise<RollbackOutcome> {
   requireStaff(ctx);
   // Второй сотрудник последующей проверки отката обязателен (находка B5, решение 0216).
-  const data = parse(z.strictObject({ number, locale, versionId: z.uuid(), followUpReviewerId: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ number, locale, versionId: z.uuid(), followUpReviewerId: z.uuid() }), input);
   const userId = ctx.actor.type === 'staff' ? ctx.actor.userId : '';
   const allowedDomains = await readAllowedDomains();
   let articleId: string;
@@ -111,8 +103,8 @@ export async function rollbackVersion(ctx: StaffContext, input: unknown): Promis
       if (status === 'reviewer') throw new HdkError('invalid_input');
       return { status };
     }
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
-    if (pgCode(error) === '23505') return { status: 'conflict' };
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '23505') return { status: 'conflict' };
     throw error;
   }
   await enqueue('kb.index', { articleId });

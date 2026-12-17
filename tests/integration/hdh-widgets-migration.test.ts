@@ -11,6 +11,7 @@ import { dropMigratedObjects, pools } from './helpers/db';
 // Решения 0342 и 0343: прежние чаты сайта получают ключ встраивания в 0321 (запись под временной политикой владельца),
 // ограничение ключа c7 добавлено NOT VALID и проверено в 0323; принуждение RLS на месте, временных политик не осталось.
 
+// Свой предел: тест откатывает схему базы воркера, обрыв по пределу набора 30 с под нагрузкой оставлял её старой и ронял следующие файлы (план AU2, И3-4).
 test('0321 gives existing site chats an embed key under FORCE RLS, 0323 validates the key constraint', async () => {
   await dropMigratedObjects();
   const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
@@ -33,4 +34,4 @@ test('0321 gives existing site chats an embed key under FORCE RLS, 0323 validate
   const force = await pools.root.query(`select relforcerowsecurity from pg_class where oid = 'public.hdh_accounts'::regclass`);
   expect(force.rows[0].relforcerowsecurity).toBe(true);
   expect((await pools.root.query(`select polname from pg_policy where polname like '%owner_migrate'`)).rows).toEqual([]);
-});
+}, 120_000);

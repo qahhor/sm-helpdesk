@@ -23,7 +23,7 @@ import {
   sourceOrgIdsTx,
 } from '../core/quality';
 import { levelTx } from '../core/spaces';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import { aiAuthoringEnabled } from './ai-authoring';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, REVISION_MAX } from '../pref';
 import { appliedBlockHash, QUALITY_HOURLY_RULE, QUALITY_PENDING_STALE_MIN, qualityBlocksOf, suggestionAllowed } from '../quality-plan';
@@ -39,22 +39,14 @@ export type { QualityFindingView, QualityReportView } from '../core/quality';
 /** Брошенный ждущий отчёт и итог отчёта, задачу которого не удалось поставить, закрывает система (решение 0244, I2). */
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.quality' };
 
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
 /** Только сотрудник; отказ базы (политика или триггер) это "нет прав", гонка за ждущий отчёт это конфликт. */
 async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
   try {
     return await withActor(ctx.actor, fn);
   } catch (error) {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
-    if (pgCode(error) === '23505') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '23505') throw new HdkError('conflict');
     throw error;
   }
 }
@@ -94,7 +86,7 @@ export type QualityRequestResult = { reportId: string } | { status: 'limited' | 
  * ждущий отчёт (второй запрос той же версии получает pending и попытку не тратит), затем учёт попытки.
  */
 export async function requestQuality(ctx: StaffContext, input: unknown): Promise<QualityRequestResult> {
-  const data = parse(requestInput, input);
+  const data = parseOrThrow(requestInput, input);
   const target = await run(ctx, async (tx) => {
     const { article } = await articleAt(tx, data.number, KB_LEVELS.author);
     const version = await versionByIdTx(tx, article.articleId, data.locale, data.versionId);
@@ -129,7 +121,7 @@ export async function requestQuality(ctx: StaffContext, input: unknown): Promise
 
 /** Последний отчёт версии для панели "Замечания AI" (уровень 1). Отчёта нет: null. */
 export async function qualityReport(ctx: StaffContext, input: unknown): Promise<QualityReportView | null> {
-  const data = parse(reportInput, input);
+  const data = parseOrThrow(reportInput, input);
   return run(ctx, async (tx) => {
     const { article, level } = await articleAt(tx, data.number, KB_LEVELS.reader);
     const version = await versionByIdTx(tx, article.articleId, data.locale, data.versionId);
@@ -151,7 +143,7 @@ export async function qualityReport(ctx: StaffContext, input: unknown): Promise<
  * Отклонить можно и замечание к изменённому блоку. Блок изменён иначе: conflict.
  */
 export async function resolveFinding(ctx: StaffContext, input: unknown): Promise<{ status: 'prepared'; text: string } | { status: 'applied' } | { status: 'rejected' }> {
-  const data = parse(resolveInput, input);
+  const data = parseOrThrow(resolveInput, input);
   return run(ctx, async (tx) => {
     const finding = await findingByIdTx(tx, data.findingId);
     if (!finding) throw new HdkError('not_found');

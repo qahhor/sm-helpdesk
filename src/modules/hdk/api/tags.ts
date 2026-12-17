@@ -5,7 +5,7 @@ import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { articleByNumberTx } from '../core/editor';
 import { levelTx } from '../core/spaces';
 import { addArticleTagsTx, articleTagIdsTx, deleteTagTx, hasLevelAnywhereTx, insertTagTx, removeArticleTagsTx, renameTagTx, syncPublishedTagsTx, type TagRow, tagsTx, visibleTagNameTakenTx } from '../core/tags';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { ARTICLE_NUMBER_MAX, ARTICLE_TAGS_MAX, KB_LEVELS, TAG_NAME_MAX } from '../pref';
 import type { TagName } from '../schema';
 
@@ -20,29 +20,13 @@ import type { TagName } from '../schema';
 export type { TagRow } from '../core/tags';
 export type { TagName } from '../schema';
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
 /**
- * Повтор ключа: конфликт; нарушение ограничения или ключа: неверный ввод; отказ политики: нет прав. hiddenName: повтор
- * названия тега, который дошёл до индекса базы, значит, что название занято тегом, которого сотрудник не видит (тег
- * статей закрытого пространства): видимый повтор saveTag находит сам и отвечает конфликтом. Причина не называется,
- * ответ тот же, что на любой отклонённый ввод (волна W15, строка A1.3; долг K0 B4; решение 0224).
+ * Общая таблица mapDbError (план HDK2, К15). hiddenName: повтор названия тега, который дошёл до индекса базы, значит,
+ * что название занято тегом, которого сотрудник не видит (тег статей закрытого пространства): видимый повтор saveTag
+ * находит сам и отвечает конфликтом. Причина не называется, ответ тот же, что на любой отклонённый ввод (волна W15,
+ * строка A1.3; долг K0 B4; решение 0224).
  */
-function mapDbError(error: unknown, opts: { hiddenName?: boolean } = {}): never {
-  if (error instanceof HdkError) throw error;
-  const pg = pgCode(error);
-  if (pg === '23505') throw new HdkError(opts.hiddenName ? 'invalid_input' : 'conflict');
-  if (pg === '23514' || pg === '23503' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
-}
+const HIDDEN_NAME = { '23505': 'invalid_input' } as const;
 
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
@@ -77,7 +61,7 @@ export async function listTags(ctx: StaffContext): Promise<TagRow[]> {
  */
 export async function saveTag(ctx: StaffContext, input: unknown): Promise<{ tagId: string; created: boolean }> {
   requireStaff(ctx);
-  const data = parse(saveInput, input);
+  const data = parseOrThrow(saveInput, input);
   const value = clean(data.name);
   try {
     return await withActor(ctx.actor, async (tx) => {
@@ -97,14 +81,14 @@ export async function saveTag(ctx: StaffContext, input: unknown): Promise<{ tagI
       return { tagId: tag.tagId, created: false };
     });
   } catch (error) {
-    mapDbError(error, { hiddenName: true });
+    mapDbError(error, HIDDEN_NAME);
   }
 }
 
 /** Удаление тега (управляющий): тег снимается со всех статей и из копий для читателей перестаёт быть виден. */
 export async function deleteTag(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(tagInput, input);
+  const data = parseOrThrow(tagInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const [tag] = await tagsTx(tx, [data.tagId]);
@@ -121,7 +105,7 @@ export async function deleteTag(ctx: StaffContext, input: unknown): Promise<void
 /** Теги статьи по номеру; статья не видна сотруднику: не найдено. */
 export async function articleTags(ctx: StaffContext, input: unknown): Promise<string[]> {
   requireStaff(ctx);
-  const data = parse(articleInput, input);
+  const data = parseOrThrow(articleInput, input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
@@ -135,7 +119,7 @@ export async function articleTags(ctx: StaffContext, input: unknown): Promise<st
  */
 export async function setArticleTags(ctx: StaffContext, input: unknown): Promise<{ tagIds: string[] }> {
   requireStaff(ctx);
-  const data = parse(setInput, input);
+  const data = parseOrThrow(setInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);

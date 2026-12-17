@@ -70,7 +70,7 @@ async function published() {
 async function machine(number: number, articleId: string, respond?: (call: StubCall) => unknown) {
   stub.respond = respond ?? null;
   expect(await requestMachineTranslation(staffCtx(f.l1), { number, locale: 'uz' })).toBe('started');
-  expect(jobs.sent.at(-1)).toEqual({ name: 'kb.translate', data: { articleId, locale: 'uz' } });
+  expect(jobs.sent.at(-1)).toEqual({ name: 'kb.translate', data: { articleId, locale: 'uz', requestedBy: f.l1.userId } });
   await runTranslationJob(SYSTEM, { articleId, locale: 'uz' });
   // "Коротко" модель не переводит: его пишет сотрудник (решение 0209). Документ машинного черновика не меняется.
   await writeSummary(staffCtx(f.l1), number, 'uz', 'Hisobot qisqacha.');

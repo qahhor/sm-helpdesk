@@ -5,8 +5,9 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { LOCALES } from '@/i18n/locales';
-import { consumeRateLimit, ipRateKey, problemResponse, readLimited } from '@/modules/hdc/api';
-import { HdkError } from '../error';
+import { logEvent } from '@/lib/log';
+import { consumeRateLimit, deleteInBatches, ipRateKey, problemResponse, readLimited } from '@/modules/hdc/api';
+import { errorCodeOf, HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_ACTOR_KINDS, KB_SEARCH_ZONES, type KbActorKind, type KbAudience, type KbSearchZone } from '../pref';
 import { kbPublished, kbSearchLog } from '../schema';
 import { maskQuery } from './misses';
@@ -68,8 +69,9 @@ export async function logSearch(input: { text: string; locale: Locale; actorKind
         .returning({ logId: kbSearchLog.logId }),
     );
     return row?.logId ?? null;
-  } catch {
-    // Журнал вспомогательный: сбой записи не должен мешать поиску.
+  } catch (error) {
+    // Журнал вспомогательный: сбой записи не должен мешать поиску, но виден в журнале процесса (план HDK2, К18).
+    logEvent('warn', 'kb.search_log_failed', { step: 'log', code: errorCodeOf(error) });
     return null;
   }
 }
@@ -102,8 +104,9 @@ export async function logSearchClick(input: unknown): Promise<void> {
       if (!copy) return;
       await tx.update(kbSearchLog).set({ clickedArticleId: copy.articleId, clickedOn: sql`now()` }).where(and(eq(kbSearchLog.logId, logId), isNull(kbSearchLog.clickedOn)));
     });
-  } catch {
+  } catch (error) {
     // Отметка вспомогательная: сбой не должен мешать открытию статьи.
+    logEvent('warn', 'kb.search_log_failed', { step: 'click', code: errorCodeOf(error) });
   }
 }
 
@@ -139,8 +142,9 @@ export async function markSearchAnswer(input: { logId: string; answered: boolean
   const { logId, answered } = parsed.data;
   try {
     await withActor(SYSTEM, (tx) => tx.update(kbSearchLog).set({ aiAnswered: answered }).where(and(eq(kbSearchLog.logId, logId), isNull(kbSearchLog.aiAnswered))));
-  } catch {
+  } catch (error) {
     // Отметка вспомогательная.
+    logEvent('warn', 'kb.search_log_failed', { step: 'answered', code: errorCodeOf(error) });
   }
 }
 
@@ -153,15 +157,16 @@ export async function rateSearchAnswer(input: { logId: string; helpful: boolean 
     await withActor(SYSTEM, (tx) =>
       tx.update(kbSearchLog).set({ aiRating: helpful }).where(and(eq(kbSearchLog.logId, logId), eq(kbSearchLog.aiAnswered, true), isNull(kbSearchLog.aiRating))),
     );
-  } catch {
+  } catch (error) {
     // Оценка вспомогательная.
+    logEvent('warn', 'kb.search_log_failed', { step: 'rating', code: errorCodeOf(error) });
   }
 }
 
-/** Ночная очистка: строки журнала старше 13 месяцев удаляются. Только система. */
+/** Ночная очистка: строки журнала старше 13 месяцев удаляются пачками (план HDK2, М30). Только система. */
 export async function cleanupSearchLog(system: SystemActor, now: Date = new Date()): Promise<number> {
   if (system?.type !== 'system') throw new HdkError('forbidden');
   const cutoff = new Date(now);
   cutoff.setMonth(cutoff.getMonth() - SEARCH_LOG_KEEP_MONTHS);
-  return withActor(system, async (tx) => (await tx.delete(kbSearchLog).where(lt(kbSearchLog.createdOn, cutoff)).returning({ id: kbSearchLog.logId })).length);
+  return deleteInBatches(system, { table: kbSearchLog, id: kbSearchLog.logId, where: lt(kbSearchLog.createdOn, cutoff) });
 }

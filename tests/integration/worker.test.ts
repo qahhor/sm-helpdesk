@@ -103,6 +103,32 @@ test('kb.index: задача, поставленная, пока задача т
   }
 });
 
+test.each(['tickets.minute', 'outbox.dispatch', 'automation.process', 'webhooks.dispatch'] as const)(
+  '%s: одна выполняемая и одна ждущая задача, второй фоновый процесс не берёт ту же минуту (план AU2, И4-4; аудит, P9)',
+  async (name) => {
+    const boss = new PgBoss(bossOptions(appUrl, 'sender'));
+    boss.on('error', () => {});
+    await boss.start();
+    try {
+      expect(await boss.getQueue(name)).toMatchObject({ policy: 'stately' });
+      const queue = createPgBossQueue(boss);
+      await queue.send(name, {});
+      const [active] = await boss.fetch(name);
+      expect(active).toBeDefined();
+      // Пока запуск идёт, следующие встают одной ждущей задачей, и второй процесс её не берёт.
+      await queue.send(name, {});
+      await queue.send(name, {});
+      expect(await boss.fetch(name, { batchSize: 10 })).toEqual([]);
+      await boss.complete(name, active!.id);
+      const next = await boss.fetch(name, { batchSize: 10 });
+      expect(next).toHaveLength(1);
+      await boss.complete(name, next.map((job) => job.id));
+    } finally {
+      await boss.stop({ graceful: false });
+    }
+  },
+);
+
 test('kb.links: проверка по кнопке одна ждущая на версию, разные версии не мешают друг другу (разбор hdk, MR2, пункт В)', async () => {
   const boss = new PgBoss(bossOptions(appUrl, 'sender'));
   boss.on('error', () => {});
@@ -326,8 +352,7 @@ test('неприкреплённая загрузка старше суток у
   expect(storage.has(`quarantine/${recent}`)).toBe(true);
 });
 
-// На Windows child.kill('SIGTERM') завершает процесс без обработчика сигнала, код выхода null: мягкая остановка
-// проверяется только на Linux, где работает сервер (решение 0572).
+// На Windows SIGTERM завершает процесс без кода выхода: проверка остановки идёт только на CI (план AU2, И3-3).
 test.skipIf(process.platform === 'win32')('собранный worker.mjs запускается без каталога node_modules и останавливается по SIGTERM', async () => {
   execFileSync(process.execPath, ['scripts/build-cli.mjs'], { stdio: 'pipe' });
   const dir = mkdtempSync(join(tmpdir(), 'hub-worker-'));
@@ -374,6 +399,8 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'ideas.cycle', cron: '0 9 1 * *', timezone: 'Asia/Tashkent' },
     { name: 'ideas.moderation_digest', cron: '30 9 * * *', timezone: 'Asia/Tashkent' },
     // Публикация и архив по дате, актуальность статей (веха K2, задачи 4 и 5).
+    { name: 'kb.ai_pending', cron: '*/10 * * * *', timezone: 'UTC' },
+    { name: 'kb.metrics_daily', cron: '20 0 * * *', timezone: 'UTC' },
     { name: 'kb.archive_due', cron: '* * * * *', timezone: 'UTC' },
     // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1): очередь раз в минуту.
     { name: 'kb.cdn_purge', cron: '* * * * *', timezone: 'UTC' },

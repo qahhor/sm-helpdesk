@@ -8,7 +8,7 @@ import { applyStatusNow } from './helpers/ticket-page';
 // Решения с AI на заглушке модели (план M5, задачи 6 и 7; ТЗ S5, UX-W-06, UX-W-09). Сценарий S5: агент закрывает
 // обращение с отметкой "Опубликовать как решение", фоновый процесс готовит черновик (заглушка AI_STUB=1), сотрудник
 // правит и отмечает "Текст прочитан", вторая линия публикует, клиент видит только опубликованный текст. Перевод:
-// "Перевести с AI", оригинал рядом с переводом, публикация, клиент на узбекском видит пометку машинного перевода.
+// "Перевести с Тезом", оригинал рядом с переводом, публикация, клиент на узбекском видит пометку машинного перевода.
 
 const MODULE_CODE = 'e2e-kb-ai';
 const STUB_TITLE = 'Документ не проводится из-за закрытого периода';
@@ -123,7 +123,7 @@ test('перевод с AI рядом с оригиналом, публикац�
 
   await page.getByTestId('solution-languages').locator('[data-locale="uz"]').click();
   await expect(page.getByTestId('translation-start')).toBeVisible();
-  await page.getByRole('button', { name: 'Перевести с AI' }).click();
+  await page.getByRole('button', { name: 'Перевести с Тезом' }).click();
   await expect(page.getByTestId('solution-original')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('solution-original')).toContainText('Откройте настройки периода.');
   // Машинный перевод приходит без "Коротко": сотрудник пишет его на языке перевода.

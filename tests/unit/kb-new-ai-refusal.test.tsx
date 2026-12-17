@@ -5,7 +5,8 @@ import { expect, test, vi } from 'vitest';
 // раздел, вид, источник, номер статьи и номера обращений. Повторная отправка без ручного ввода создаёт ту же статью.
 
 vi.mock('@/app/[locale]/(agent)/agent/kb/new/actions', () => ({ createKbArticleAction: async () => {} }));
-const { refusalQuery, refusalInitial } = await import('@/app/[locale]/(agent)/agent/kb/new/refusal');
+const refusalModule = await import('@/app/[locale]/(agent)/agent/kb/new/refusal');
+const { refusalQuery, refusalInitial } = refusalModule;
 const { NewArticleForm } = await import('@/app/[locale]/(agent)/agent/kb/new/NewArticleForm');
 
 const SECTION = '0190f000-0000-7000-8000-0000000000a1';
@@ -39,7 +40,7 @@ test('U-I10: форма открывается с выбором из отказ
       initial={{ spaceCode: 'clients', type: 'solution', locale: 'uz', sectionId: SECTION, aiSource: 'tickets', aiArticle: '', aiTickets: 'SUP-120, SUP-131' }}
       titleMax={200}
       releases={[{ version: '2.16', internal: false }, { version: '7.999', internal: true }]}
-      labels={{ title: 'Заголовок', locale: 'Язык', space: 'Пространство', spaceHint: '', section: 'Раздел', noSection: 'Без раздела', type: 'Вид', typeHint: '', template: 'Шаблон', templateHint: '', noTemplate: 'Нет', internal: 'Внутренняя', internalHint: '', internalForced: '', submit: 'Создать' }}
+      labels={{ title: 'Заголовок', locale: 'Язык', space: 'Пространство', spaceHint: '', section: 'Раздел', noSection: 'Без раздела', type: 'Вид', typeHint: '', template: 'Шаблон', templateHint: '', noTemplate: 'Нет', internal: 'Внутренняя', internalHint: '', internalForced: '', module: 'Модуль', noModule: 'Без модуля', submit: 'Создать' }}
       ai={{ title: 'Создать с Claude', intro: '', source: 'Источник', sources: { none: 'Без Claude', article: 'Статья', release: 'Выпуск', release_note: 'Заметка', tickets: 'Обращения' }, releaseVersion: 'Версия', selectRelease: 'Выберите', articleNumber: 'Номер', articleHint: '', releaseHint: '', tickets: 'Номера', ticketsHint: '', submit: 'Создать с Claude' }}
     />,
   );
@@ -50,4 +51,35 @@ test('U-I10: форма открывается с выбором из отказ
   expect(html).toContain('value="2.16"');
   expect(html).not.toContain('7.999');
   expect(html).toContain('>Создать с Claude<');
+});
+
+const MODULE = '0190f000-0000-7000-8000-0000000000b2';
+const SIGNATURE = '0190f000-0000-7000-8000-0000000000c3';
+
+test('HDK2 У16: отказ обычного создания возвращает заголовок, модуль, отметку и сигнатуру', () => {
+  const { createRefusalQuery, createInitial } = refusalModule;
+  const query = createRefusalQuery({ spaceCode: 'clients', type: 'solution', locale: 'en', sectionId: 'x', title: 'Касса не печатает', moduleId: MODULE, templateId: '', internal: true, signatureId: SIGNATURE, reason: 'conflict' });
+  const params = new URLSearchParams(query);
+  expect(Object.fromEntries(params)).toEqual({ space: 'clients', type: 'solution', lang: 'en', title: 'Касса не печатает', module: MODULE, internal: '1', signature: SIGNATURE, error: 'conflict' });
+  expect(createInitial(Object.fromEntries(params))).toEqual({ title: 'Касса не печатает', moduleId: MODULE, templateId: '', internal: true, signatureId: SIGNATURE });
+  expect(createInitial({ module: 'чужое', signature: '1' })).toMatchObject({ moduleId: '', signatureId: '' });
+
+  const html = renderToStaticMarkup(
+    <NewArticleForm
+      spaces={[{ code: 'clients', name: 'Для клиентов', internalOnly: false, sections: [] }]}
+      templates={[]}
+      types={[{ value: 'solution', label: 'Решение' }]}
+      locales={[{ value: 'ru', label: 'Русский' }]}
+      modules={[{ value: MODULE, label: 'Склад' }]}
+      initial={{ spaceCode: 'clients', type: 'solution', locale: 'ru', title: 'Касса не печатает', moduleId: MODULE, internal: true, signatureId: SIGNATURE }}
+      titleMax={200}
+      releases={[]}
+      labels={{ title: 'Заголовок', locale: 'Язык', space: 'Пространство', spaceHint: '', section: 'Раздел', noSection: 'Без раздела', type: 'Вид', typeHint: '', template: 'Шаблон', templateHint: '', noTemplate: 'Нет', internal: 'Внутренняя', internalHint: '', internalForced: '', module: 'Модуль', noModule: 'Без модуля', submit: 'Создать' }}
+      ai={null}
+    />,
+  );
+  expect(html).toContain('value="Касса не печатает"');
+  expect(html).toMatch(new RegExp(`<option value="${MODULE}" selected="">Склад</option>`));
+  expect(html).toContain(`name="signatureId" value="${SIGNATURE}"`);
+  expect(/<input[^>]*name="internal"[^>]*>/.exec(html)?.[0]).toContain('checked=""');
 });

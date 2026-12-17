@@ -17,6 +17,9 @@ import { SEARCH_LIST_LIMIT, UNLISTED_TYPES } from '../pref';
 
 export type WordHit = { refId: string; locale: Locale; allWords: boolean; part: number };
 
+/** Пустой список пространств: условие, которому не отвечает ни один документ. */
+const NO_SPACE = '00000000-0000-0000-0000-000000000000';
+
 /** Слов в запросе: так же, как FR-SOL-09 считает описание проблемы. */
 const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0;
 
@@ -43,11 +46,15 @@ export async function typesenseWords(
   kind: 'solutions' | 'ideas' | 'kb',
   text: string,
   locales: readonly Locale[],
-  opts: { listedOnly?: boolean } = {},
+  opts: { listedOnly?: boolean; spaces?: { only?: readonly string[]; except?: readonly string[] } } = {},
 ): Promise<WordHit[] | null> {
   const folded = foldText(text);
   const articles = kind !== 'ideas';
-  const filterBy = `locale:=${filterValues(locales)}${articles && opts.listedOnly ? ` && article_type:!=${filterValues(UNLISTED_TYPES)}` : ''}`;
+  // Пространства отдельной справки или общей без отдельных (решение 0347): фильтр в самом Typesense, иначе первые
+  // SEARCH_LIST_LIMIT статей берутся по всей базе и чужие вытесняют свои (план HDK2, Б17).
+  const only = articles && opts.spaces?.only ? ` && space_id:=${filterValues(opts.spaces.only.length > 0 ? opts.spaces.only : [NO_SPACE])}` : '';
+  const except = articles && opts.spaces?.except && opts.spaces.except.length > 0 ? ` && space_id:!=${filterValues(opts.spaces.except)}` : '';
+  const filterBy = `locale:=${filterValues(locales)}${articles && opts.listedOnly ? ` && article_type:!=${filterValues(UNLISTED_TYPES)}` : ''}${only}${except}`;
   const common = {
     collection: articles ? ('solutions' as const) : ('ideas' as const),
     filterBy,

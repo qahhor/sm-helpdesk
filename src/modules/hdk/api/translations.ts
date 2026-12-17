@@ -8,7 +8,7 @@ import { markTextReadTx, type PublishOutcome, publishTx } from '../core/publish'
 import { type GlossarySource, glossaryTermsSource, requestMachineTranslationTx, startManualTranslationTx, type StartResult, translationViewTx } from '../core/translations';
 import { requireLevel } from '../core/levels';
 import { safeParseSolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, pgCodeOf } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, REVISION_MAX } from '../pref';
 import type { TranslationView } from '../translation-view';
 import { readAllowedDomains } from './publish';
@@ -58,10 +58,11 @@ export async function requestMachineTranslation(ctx: StaffContext, value: unknow
     const article = await articleByNumberTx(tx, data.number);
     if (!article || article.status !== 'active') throw new HdkError('not_found');
     await requireLevel(tx, article.spaceId, KB_LEVELS.author);
-    return { start: await requestMachineTranslationTx(tx, article, data.locale), articleId: article.articleId };
+    return { start: await requestMachineTranslationTx(tx, article, data.locale, ctx.actor.userId), articleId: article.articleId };
   });
   if (result.start === 'original_locale') throw new HdkError('invalid_input');
-  if (result.start === 'started') await enqueue('kb.translate', { articleId: result.articleId, locale: data.locale });
+  if (result.start === 'locked') throw new HdkError('conflict');
+  if (result.start === 'started') await enqueue('kb.translate', { articleId: result.articleId, locale: data.locale, requestedBy: ctx.actor.userId });
   return result.start;
 }
 
@@ -91,12 +92,6 @@ export async function translationView(ctx: StaffContext, input: unknown, glossar
   return view;
 }
 
-const pgCode = (error: unknown): string | undefined => {
-  for (const item of [error, error && typeof error === 'object' && 'cause' in error ? (error as { cause: unknown }).cause : undefined])
-    if (item && typeof item === 'object' && 'code' in item) return String((item as { code: unknown }).code);
-  return undefined;
-};
-
 /**
  * "Подтвердить перевод" (решение 3 плана K5): автор (уровень 2) снимает пометку машинного с черновика перевода, журнал
  * kb.translation_confirmed той же транзакцией. Статус "проверен" язык получает только публикацией (ТЗ 18.7).
@@ -112,7 +107,7 @@ export async function confirmTranslation(ctx: StaffContext, input: unknown): Pro
     return markTextReadTx(tx, article, data);
   }).catch((error: unknown) => {
     // Черновик держит живой блокировкой другой сотрудник (KB-45): конфликт, как у автосохранения.
-    if (pgCode(error) === '55P03') return 'conflict' as const;
+    if (pgCodeOf(error) === '55P03') return 'conflict' as const;
     throw error;
   });
   if (result === 'conflict') throw new HdkError('conflict');
@@ -125,7 +120,6 @@ class ConfirmRollback extends Error {
     super('confirm rollback');
   }
 }
-
 
 /**
  * "Подтвердить и опубликовать" (решение 3 плана K5): публикующий (уровень 4) подтверждает машинный перевод и публикует
@@ -181,8 +175,8 @@ export async function confirmAndPublishTranslation(ctx: StaffContext, input: unk
     }
     // Второй черновик (обогнали другой вкладкой) или черновик держит живой блокировкой другой сотрудник (KB-45, 55P03):
     // подтверждать чужую правку нельзя, это конфликт.
-    if (pgCode(error) === '23505' || pgCode(error) === '55P03') throw new HdkError('conflict');
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '23505' || pgCodeOf(error) === '55P03') throw new HdkError('conflict');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   }
   await enqueue('kb.index', { articleId: published.articleId });

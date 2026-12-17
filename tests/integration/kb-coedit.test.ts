@@ -5,6 +5,7 @@ import { draftPresence, leaveDraft } from '@/modules/hdk/api/coedit';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx, staffWithRole } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -118,4 +119,15 @@ test('a reader may look who is in the article but may not join', async () => {
   await expect(draftPresence(staffCtx(reader), { number: a.number, locale: 'ru', blockId: null, knownRevision: null, mode: 'join' })).rejects.toMatchObject({ code: 'forbidden' });
   const look = await draftPresence(staffCtx(reader), { number: a.number, locale: 'ru', blockId: null, knownRevision: null, mode: 'look' });
   expect(look.claim).toEqual({ status: 'none' });
+});
+
+test('HDK2 М17: сигнал с актуальной ревизией не читает документы версий; устаревшая ревизия получает черновик', async () => {
+  const a = await heldDraft();
+  const reads = (queries: { text: string }[]) => queries.filter((q) => /hdk_article_versions/.test(q.text) && /"doc"/.test(q.text)).length;
+  const same = await captureQueries(() => draftPresence(holder(), { number: a.number, locale: 'ru', blockId: null, knownRevision: a.revision, mode: 'edit' }));
+  expect(same.result.draft).toBeNull();
+  expect(reads(same.queries)).toBe(0);
+  const stale = await captureQueries(() => draftPresence(holder(), { number: a.number, locale: 'ru', blockId: null, knownRevision: 'old', mode: 'edit' }));
+  expect(stale.result.draft).toMatchObject({ versionId: a.versionId, revision: a.revision, title: 'Касса' });
+  expect(reads(stale.queries)).toBe(1);
 });

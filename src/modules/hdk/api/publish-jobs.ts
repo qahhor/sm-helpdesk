@@ -4,7 +4,7 @@ import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { enqueue } from '@/modules/hdc/api';
 import { articleByNumberTx } from '../core/editor';
-import { archiveDueTx, dueArchivesTx, dueVersionsTx, publishDueTx } from '../core/publish-modes';
+import { archiveDueTx, dueArchivesTx, dueVersionsTx, publishDueTx, recordDueFailureTx } from '../core/publish-modes';
 import { errorCodeOf } from '../error';
 import { readAllowedDomains } from './publish';
 
@@ -34,6 +34,16 @@ export async function publishDue(actor: SystemActor, now: Date = new Date()): Pr
     } catch (error) {
       failed += 1;
       logEvent('error', 'kb.publish_due_failed', { articleNumber: item.articleNumber, code: errorCodeOf(error) });
+      // Неудача учитывается после отката; на третьей версия уходит в утверждённые (план HDK2, К19).
+      try {
+        const recorded = await withActor(actor, async (tx) => {
+          const article = await articleByNumberTx(tx, item.articleNumber, { lock: true });
+          return article ? recordDueFailureTx(tx, article, item) : 'skipped';
+        });
+        if (recorded === 'returned') stale += 1;
+      } catch (recordError) {
+        logEvent('error', 'kb.publish_due_record_failed', { articleNumber: item.articleNumber, code: errorCodeOf(recordError) });
+      }
       continue;
     }
     if (result.status === 'published' && result.articleId) {

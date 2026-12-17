@@ -69,14 +69,14 @@ test('очереди по образцу "Список": отбор в адре�
   await expect(table.locator('[data-queue-summary]')).toContainText('Итого на странице: 2');
   await expect(table.locator('[data-queue-summary] [data-summary="priority"]')).toHaveText('P1: 1');
   // Отбор по приоритету: сервер отдаёт только P1, отбор в адресе страницы.
-  // Подпись "Приоритет" есть и у флажка столбца: берём поле отбора.
+  // Выбор столбцов (решение 0509) тоже подписан "Приоритет" и "Канал": отбор ищется в форме отбора.
   await main(page).getByRole('search', { name: 'Отбор очереди' }).getByLabel('Приоритет').selectOption('p1');
   await main(page).getByRole('button', { name: 'Показать' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('priority') === 'p1');
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.locator(`tr[data-number="${urgent}"]`)).toBeVisible();
   // Отбор, по которому ничего нет: пустое состояние со сбросом, а не переход во все обращения.
-  await main(page).getByLabel('Канал').selectOption('phone');
+  await main(page).getByRole('search', { name: 'Отбор очереди' }).getByLabel('Канал').selectOption('phone');
   await main(page).getByRole('button', { name: 'Показать' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('channel') === 'phone' && url.searchParams.get('queue') === 'all');
   await expect(main(page).locator('[data-empty="no-results"]')).toBeVisible();

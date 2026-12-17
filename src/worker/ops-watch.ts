@@ -66,6 +66,16 @@ async function secondFactorAlert(now: Date, production: boolean): Promise<OpsAle
   return (await getStaffSecondFactor()) ? [] : [{ code: 'staff_second_factor_off', count: 0 }];
 }
 
+/**
+ * Архив журнала базы выключен на рабочем адресе (план AU2, И4-6; аудит 16.12.2026, S9): без него восстановления на
+ * момент времени нет, ночная копия даёт потерю данных до суток. Владелец включает архив по памятке запуска, сигнал
+ * напоминает раз в сутки в тот же час, что и второй фактор.
+ */
+function archiveOffAlert(mode: string, now: Date, production: boolean): OpsAlert[] {
+  if (!production || tashkentHour(now) !== SECOND_FACTOR_ALERT_HOUR || mode !== 'off') return [];
+  return [{ code: 'archive_off', count: 0 }];
+}
+
 /** Проверок /health подряд без ответа: состояние процесса между запусками ops.watch, не данные. */
 let searchHealthFails = 0;
 
@@ -141,7 +151,9 @@ export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick
   // Ресурсы сервера по отметкам host-watch (план M9, решение 17): 80% и выше, отметок нет 15 минут.
   alerts.push(...hostAlerts(hosts, now));
   alerts.push(...(await searchAlerts(actor, now, deps.searchWriter !== undefined ? deps.searchWriter : getSearchWriter())));
-  alerts.push(...(await secondFactorAlert(now, deps.production ?? isLiveAddress())));
+  const production = deps.production ?? isLiveAddress();
+  alerts.push(...(await secondFactorAlert(now, production)));
+  alerts.push(...archiveOffAlert(archive.mode, now, production));
   return alerts;
 }
 

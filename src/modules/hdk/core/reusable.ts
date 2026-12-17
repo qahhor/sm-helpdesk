@@ -75,6 +75,18 @@ export async function blockVersionsTx(tx: Tx, blockId: string): Promise<BlockVer
     .orderBy(asc(kbReusableBlockVersions.locale), desc(kbReusableBlockVersions.number));
 }
 
+/** Языки и состояния версий нескольких блоков одним запросом, без документов (план HDK2, М19). */
+export async function blockLanguagesTx(tx: Tx, blockIds: readonly string[]): Promise<Map<string, { locale: Locale; state: VersionState }[]>> {
+  const out = new Map<string, { locale: Locale; state: VersionState }[]>();
+  if (blockIds.length === 0) return out;
+  const rows = await tx
+    .select({ blockId: kbReusableBlockVersions.blockId, locale: kbReusableBlockVersions.locale, state: kbReusableBlockVersions.state })
+    .from(kbReusableBlockVersions)
+    .where(inArray(kbReusableBlockVersions.blockId, [...blockIds]));
+  for (const row of rows) out.set(row.blockId, [...(out.get(row.blockId) ?? []), { locale: row.locale, state: row.state }]);
+  return out;
+}
+
 export type UsageRow = { articleId: string; number: number; locale: Locale; state: VersionState; audience: KbAudience; spaceId: string };
 
 /** Использования блока в видимых актору статьях: статья, язык и состояние версии. */

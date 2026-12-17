@@ -9,7 +9,7 @@ import { docOutline, TOC_MIN_HEADINGS } from '@/ui/doc/outline';
 import { ArticleToc } from '@/ui/reader/ArticleToc';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSearchKb, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSimilarKb, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SiteBand } from '@/ui/reader/SiteBand';
@@ -67,7 +67,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   if (!found) notFound();
   if (found.kind === 'moved') permanentRedirect(found.to);
   const article = found;
-  const similar = await similarTo(publicSearchKb({ text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length, ...(article.site ? { site: article.site.code } : {}) }), [article.number, ...article.more.map((card) => card.number)]);
+  const similar = await similarTo(publicSimilarKb({ number: article.number, text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length, ...(article.site ? { site: article.site.code } : {}) }), [article.number, ...article.more.map((card) => card.number)]);
   const t = await getTranslations('kbReader');
   // Ссылки на статьи (K-T3): заголовок и адрес только у статей, копия которых видна посетителю.
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];

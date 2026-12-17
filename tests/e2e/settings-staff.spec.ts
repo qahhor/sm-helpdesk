@@ -12,6 +12,9 @@ test.beforeEach(({}, testInfo) => {
 const main = (page: Page) => page.getByRole('main');
 const uniqueEmail = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@smartup.example`;
 
+// У панели сотрудника своя кнопка "Сохранить" у блока "Не назначать до" (решение 0580): роль сохраняет кнопка её формы.
+const saveRole = (page: Page) => page.locator('form').filter({ has: page.getByLabel('Роль') }).getByRole('button', { name: 'Сохранить', exact: true });
+
 test('администратор приглашает сотрудника, тот задаёт пароль по ссылке из письма', async ({ page, browser }) => {
   const email = uniqueEmail('e2e-l1');
   await signInStaff(page, staffAccount('admin'));
@@ -60,14 +63,12 @@ test('смена роли сотрудника только через подт�
   await acceptAndEnroll(await context.newPage(), { token: createStaffInvitation({ email, name: 'Меняемый', role: 'agent_l1' }), email, password: 'e2e-role-password-1' });
   await context.close();
   const row = () => page.getByRole('row', { name: new RegExp(email.replace(/[.]/g, '\\.')) });
-  // "Сохранить" есть и у других форм карточки сотрудника: берём форму роли.
-  const saveRole = () => page.locator('form').filter({ has: page.getByLabel('Роль') }).getByRole('button', { name: 'Сохранить', exact: true });
 
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings/staff');
   await row().getByRole('button', { name: 'Управлять' }).click();
   await page.getByLabel('Роль').selectOption('admin');
-  await saveRole().click();
+  await saveRole(page).click();
   const confirm = main(page).locator('[data-role-confirm]');
   await expect(confirm.getByRole('heading', { name: 'Сменить роль Меняемый с «Первая линия» на «Администратор портала»?' })).toBeVisible();
   await expect(confirm).toContainText('Администратор портала управляет сотрудниками');
@@ -76,7 +77,7 @@ test('смена роли сотрудника только через подт�
 
   await row().getByRole('button', { name: 'Управлять' }).click();
   await page.getByLabel('Роль').selectOption('agent_l2');
-  await saveRole().click();
+  await saveRole(page).click();
   await main(page).locator('[data-role-confirm]').getByRole('button', { name: 'Сменить роль' }).click();
   await expect(main(page).getByRole('status')).toContainText('Роль изменена');
   await expect(row()).toContainText('Вторая линия');
@@ -84,7 +85,7 @@ test('смена роли сотрудника только через подт�
   // Без смены роли подтверждения нет.
   await row().getByRole('button', { name: 'Управлять' }).click();
   await page.getByLabel('Руководитель своей линии').check();
-  await saveRole().click();
+  await saveRole(page).click();
   await expect(main(page).getByRole('status')).toContainText('Роль изменена');
 });
 

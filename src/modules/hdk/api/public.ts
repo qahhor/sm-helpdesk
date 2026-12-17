@@ -23,7 +23,7 @@ import { type ReaderZone, resolveArticle, resolveSection } from './reader-pages'
 import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow } from '../error';
 import { buildReleaseRss, buildRss } from '../feed';
 import { ARTICLE_NUMBER_MAX, asPopularQueries, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, KB_POPULAR_QUERIES_SETTING, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
 import type { HelpSiteAccent } from '../schema';
@@ -475,7 +475,7 @@ async function redirectTarget(row: { toArticleId: string | null; toPath: string 
 export async function publicFeed(input: { locale: Locale }): Promise<FeedItem[]> {
   const parsed = localeInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  return withActor(VISITOR, (tx) => feedItemsTx(tx, parsed.data.locale));
+  return withActor(VISITOR, async (tx) => feedItemsTx(tx, parsed.data.locale, undefined, await mainScopeTx(tx)));
 }
 
 /**
@@ -495,9 +495,12 @@ export async function publicFeedResponse(input: { locale: string }, channel: { t
 
 const feedChannelInput = z.strictObject({ title: z.string().min(1).max(200), description: z.string().max(500) });
 
-export async function publicReleaseFeed(input: { locale: Locale }, channel: {title: string; description: string}) {
+export async function publicReleaseFeed(input: { locale: Locale }, channel: { title: string; description: string }) {
+  // Название ленты длиннее предела (перевод в messages) не даёт 500: ответ тот же, что у ленты справки (план HDK2, К23).
+  const texts = feedChannelInput.safeParse(channel);
+  if (!texts.success) return problemResponse(404, 'not_found');
   const releases = await publicReleases(input);
-  const xml = buildReleaseRss({ base: getEnv().HUB_URL, locale: input.locale, ...feedChannelInput.parse(channel) }, releases);
+  const xml = buildReleaseRss({ base: getEnv().HUB_URL, locale: input.locale, ...texts.data }, releases);
   return new Response(xml, { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } });
 }
 
@@ -563,6 +566,21 @@ export async function publicSearchKb(input: unknown): Promise<KbSearchResult> {
   const spaces = await searchScope(site);
   if (!spaces) return { hits: [], articles: [], mode: 'words' };
   return searchKbAs(VISITOR, { text, locale, spaces, ...(limit ? { limit } : {}) });
+}
+
+const kbSimilarInput = kbSearchInput.extend({ number: z.int().positive().max(ARTICLE_NUMBER_MAX) });
+
+/**
+ * "Похожие" открытой страницы статьи (план HDK2, М13): та же выдача, что поиск по заголовку, но вектор из индекса
+ * статьи, без TEI и Typesense.
+ */
+export async function publicSimilarKb(input: unknown): Promise<KbSearchResult> {
+  const parsed = kbSimilarInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { text, locale, limit, site, number } = parsed.data;
+  const spaces = await searchScope(site);
+  if (!spaces) return { hits: [], articles: [], mode: 'words' };
+  return searchKbAs(VISITOR, { text, locale, spaces, like: number, ...(limit ? { limit } : {}) });
 }
 
 /** Подсказки при вводе в открытой справке: заголовки статей для всех, до шести. */
@@ -656,5 +674,5 @@ export async function publicReadAnswer(input: unknown): Promise<AnswerView> {
 /** Задача kb.answer для вопроса посетителя: модель вызывается, блоки читаются от его имени. Только система. */
 export async function publicPrepareAnswer(system: SystemActor, answerId: string, options: { cache?: boolean; except?: readonly string[] } = {}): Promise<void> {
   if (system?.type !== 'system') throw new HdkError('forbidden');
-  await prepareAnswer(system, VISITOR, z.uuid().parse(answerId), options);
+  await prepareAnswer(system, VISITOR, parseOrThrow(z.uuid(), answerId), options);
 }

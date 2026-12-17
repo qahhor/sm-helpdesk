@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
-import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { createStubPurger, MemoryJobQueue, setCdnPurgerForTests, setJobQueueForTests } from '@/modules/hdc/testing';
+import { absoluteUrl, publicSiteLlmsPath } from '@/modules/hdk/urls';
+import { runCdnPurgeJob } from '@/worker/cdn-jobs';
 import { type AnswerDeps, offeredParts } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { saveSolutionMeta } from '@/modules/hdk/api/editor';
@@ -9,6 +11,7 @@ import { helpSiteChoices } from '@/modules/hdk/api/help-sites';
 import {
   publicAskQuestion,
   publicDiscoveryPages,
+  publicFeed,
   publicHelpSite,
   publicHome,
   publicLlmsArticles,
@@ -266,4 +269,42 @@ test('HDK1 Б4: "Популярное" отдельной справки отб�
   const general = (await publicPopular({ locale: 'ru' })).map((card) => card.number);
   expect(general).toHaveLength(6);
   expect(general).not.toContain(partner.number);
+});
+
+test('HDK2 Б18: лента общей справки без статей отдельных справок', async () => {
+  await partnersSite();
+  await partnerArticle('Обмен с партнёром zqfeed', 'Обмен zqfeed');
+  await mainArticle('Обмен с банком zqfeed', 'Обмен с банком zqfeed');
+  const titles = (await publicFeed({ locale: 'ru' })).map((item) => item.title);
+  expect(titles).toContain('Обмен с банком zqfeed');
+  expect(titles).not.toContain('Обмен с партнёром zqfeed');
+});
+
+test('HDK2 М26: сброс кеша трогает llms.txt только справки пространства статьи', async () => {
+  const purger = createStubPurger();
+  setCdnPurgerForTests(purger);
+  try {
+    await partnersSite();
+    const admin = staffCtx(staff.admin);
+    await saveSpace(admin, { code: 'dealers', names: { ru: 'Дилеры' }, maxAudience: 'public' });
+    await saveHelpSite(admin, { code: 'dealers', site: { code: 'dealers', accent: 'teal' } });
+    const system = { type: 'system', job: 'kb.cdn_purge' } as const;
+    const llms = (code: string) => absoluteUrl(process.env.HUB_URL!, publicSiteLlmsPath(code));
+    await runCdnPurgeJob(system);
+    purger.calls.length = 0;
+    await mainArticle('Обмен с банком zqcdn', 'Обмен с банком zqcdn');
+    await runCdnPurgeJob(system);
+    const general = new Set(purger.calls.flat());
+    expect(general.size).toBeGreaterThan(0);
+    expect(general.has(llms('partners'))).toBe(false);
+    expect(general.has(llms('dealers'))).toBe(false);
+    purger.calls.length = 0;
+    await partnerArticle('Обмен с партнёром zqcdn', 'Обмен zqcdn');
+    await runCdnPurgeJob(system);
+    const partner = new Set(purger.calls.flat());
+    expect(partner.has(llms('partners'))).toBe(true);
+    expect(partner.has(llms('dealers'))).toBe(false);
+  } finally {
+    setCdnPurgerForTests(null);
+  }
 });

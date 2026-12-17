@@ -93,7 +93,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
 
   const article = found;
   const page = await clientSolutionPage(client, { ref: `${article.number}-${article.slug}`, locale });
-  const similar = await similarTo(searchKb(client.actor, { text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length }), [article.number, ...article.more.map((card) => card.number)]);
+  const similar = await similarTo(searchKb(client.actor, { text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length, like: article.number }), [article.number, ...article.more.map((card) => card.number)]);
   // Между двумя чтениями статью могли снять: тогда её нет.
   if (!page || page.kind !== 'solution') notFound();
   const { solution } = page;

@@ -47,6 +47,7 @@ test('повторный запуск начальной настройки и �
   await pools.app.query('select 1');
 });
 
+// Свой предел: под нагрузкой полного прогона 26 с при пределе набора 30 с (план AU2, И3-4).
 test('изменённый файл применённой миграции останавливает миграции', async () => {
   await pools.owner.query("update migrations.applied set checksum = 'changed' where name like '0001_%'");
   try {
@@ -56,7 +57,7 @@ test('изменённый файл применённой миграции ос
     await dropMigratedObjects();
     expect((await migrate()).applied).toBeGreaterThanOrEqual(3);
   }
-});
+}, 120_000);
 
 // Проверка на инъекции (волна 7, S-A2; миграция 0131): функция SECURITY DEFINER без pg_temp в конце search_path ищет
 // таблицы сначала во временной схеме вызывающего. Временных таблиц роли приложения создать не могут.

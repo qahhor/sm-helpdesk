@@ -809,7 +809,8 @@ function WorkspaceBody({
     const outcome = response.outcome;
     if (outcome.status === 'published') {
       // Страница открывается заново: опубликованная версия, история и метки из базы.
-      router.replace(`${pathname}?done=published`);
+      // План HDK2, У18: язык остаётся тем же, на котором публиковали.
+      router.replace(`${pathname}?locale=${locale}&done=published`);
       router.refresh();
       return 'published' as const;
     }

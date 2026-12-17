@@ -7,7 +7,7 @@ import { assertArticleLinksVisibleTx } from '../core/article-links';
 import { hasLevelAnywhereTx } from '../core/tags';
 import { deleteTemplateTx, insertTemplateTx, templateByIdTx, type TemplateRow, templatesTx, updateTemplateTx } from '../core/templates';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { KB_LEVELS, TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES } from '../pref';
 
 // Модуль hdk, слой api: шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205). Точки входа только для
@@ -19,24 +19,6 @@ import { KB_LEVELS, TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES } f
 
 export type { TemplateRow } from '../core/templates';
 export type TemplateDetail = TemplateRow & { doc: SolutionDoc };
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
-function mapDbError(error: unknown): never {
-  if (error instanceof HdkError) throw error;
-  const pg = pgCode(error);
-  if (pg === '23505') throw new HdkError('conflict');
-  if (pg === '23514' || pg === '23503' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
-}
 
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
@@ -54,14 +36,14 @@ const saveInput = z.union([z.strictObject({ templateId: z.uuid(), name, doc, pos
 /** Шаблоны, видимые сотруднику: вид, язык, по умолчанию первым (выбор "Новая статья", экран шаблонов). */
 export async function listTemplates(ctx: StaffContext, input: unknown = {}): Promise<TemplateRow[]> {
   requireStaff(ctx);
-  const filter = parse(listInput, input);
+  const filter = parseOrThrow(listInput, input);
   return withActor(ctx.actor, (tx) => templatesTx(tx, filter));
 }
 
 /** Шаблон с документом; не виден или документ не проходит схему: null. */
 export async function templateDetail(ctx: StaffContext, input: unknown): Promise<TemplateDetail | null> {
   requireStaff(ctx);
-  const data = parse(idInput, input);
+  const data = parseOrThrow(idInput, input);
   const row = await withActor(ctx.actor, (tx) => templateByIdTx(tx, data.templateId));
   if (!row) return null;
   const parsed = safeParseSolutionDoc(row.doc);
@@ -71,7 +53,7 @@ export async function templateDetail(ctx: StaffContext, input: unknown): Promise
 /** Новый шаблон вида и языка или новое название, документ и порядок шаблона. Только управляющий. */
 export async function saveTemplate(ctx: StaffContext, input: unknown): Promise<{ templateId: string; created: boolean }> {
   requireStaff(ctx);
-  const data = parse(saveInput, input);
+  const data = parseOrThrow(saveInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       if ('templateId' in data) {
@@ -97,7 +79,7 @@ export async function saveTemplate(ctx: StaffContext, input: unknown): Promise<{
 /** Удаление шаблона управляющим; шаблон по умолчанию не удаляется (конфликт, в базе триггер). */
 export async function deleteTemplate(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
-  const data = parse(idInput, input);
+  const data = parseOrThrow(idInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const row = await templateByIdTx(tx, data.templateId);

@@ -2,8 +2,8 @@ import 'server-only';
 import { env } from '@/env';
 import { isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/api';
 import { currentClient, currentStaff } from '@/modules/hdu/api';
-import { isHdkError } from '../error';
 import { requestKbExport } from './exports';
+import { hdkProblemResponse } from './problem';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -22,8 +22,6 @@ export async function handleKbExportRequest(request: Request) {
   try {
     return Response.json(await requestKbExport(ctx.actor, input), { status: 202, headers });
   } catch (error) {
-    if (!isHdkError(error)) throw error;
-    if (error.code === 'rate_limited') return problemResponse(429, error.code, { ...headers, 'Retry-After': String(error.retryAfterSec ?? 60) });
-    return problemResponse(error.code === 'not_found' ? 404 : 400, error.code, headers);
+    return hdkProblemResponse(error, headers);
   }
 }

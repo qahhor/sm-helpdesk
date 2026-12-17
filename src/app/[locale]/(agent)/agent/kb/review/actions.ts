@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { addReviewComment, decideReview, rejectVersion, replyReviewComment, resolveReviewComment, submitForReview, withdrawApproval } from '@/modules/hdk/api/approval';
-import { isHdkError } from '@/modules/hdk/api/errors';
+import { type HdkErrorReason, isHdkError } from '@/modules/hdk/api/errors';
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { decisionErrorCode } from './decision-error';
@@ -34,7 +34,7 @@ async function back(form: FormData, result: string): Promise<never> {
 }
 
 /** Действие с итогом done или error; invalid_input решения рецензента получает свой текст (условия 18.7). */
-async function run(form: FormData, done: string | (() => Promise<string>), opts: { invalid?: (reason: string | undefined) => string } = {}): Promise<never> {
+async function run(form: FormData, done: string | (() => Promise<string>), opts: { invalid?: (reason: HdkErrorReason | undefined) => string } = {}): Promise<never> {
   let result: string;
   try {
     result = typeof done === 'string' ? done : await done();

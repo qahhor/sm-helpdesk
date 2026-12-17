@@ -10,7 +10,7 @@ import { archiveTx, markTextReadTx, type PublishOutcome as CorePublishOutcome, p
 import { cancelScheduleTx, closeFollowUpTx, prepareUrgentTx, scheduleArchiveTx, type ScheduleOutcome, scheduleTx } from '../core/publish-modes';
 import { requireLevel } from '../core/levels';
 import { levelTx } from '../core/spaces';
-import { HdkError } from '../error';
+import { HdkError, parseOrThrow, pgCodeOf } from '../error';
 import {
   ALLOWED_DOMAINS_MAX,
   ALLOWED_DOMAINS_SETTING,
@@ -31,12 +31,6 @@ export type { ScheduleOutcome } from '../core/publish-modes';
 /** Итог точки входа публикации: публикация сейчас или назначение даты (веха K2). */
 export type PublishOutcome = CorePublishOutcome | ScheduleOutcome;
 export type { Finding, Readiness } from '../checks';
-
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
 
 const hasRole = (ctx: StaffContext, roles: readonly string[]) => ctx.actor.type === 'staff' && roles.includes(ctx.actor.staffRole);
 /** Сотрудник; уровень в пространстве статьи проверяется в транзакции (requireLevel, levelTx). */
@@ -61,7 +55,6 @@ const publishInput = z
   .refine((data) => !data.urgent || (data.followUpReviewerId !== undefined && data.mode !== 'schedule' && !data.makePublic))
   .refine((data) => !(data.makePublic && data.mode === 'schedule'));
 
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 /** Имя правила в отказе сторожа базы (RAISE ... USING CONSTRAINT). Ошибку драйвера drizzle оборачивает: смотрим и причину. */
 const pgConstraint = (error: unknown): string | undefined => {
   for (const item of [error, error && typeof error === 'object' && 'cause' in error ? (error as { cause: unknown }).cause : undefined])
@@ -92,7 +85,7 @@ export async function readAllowedDomains(): Promise<string[]> {
 export async function publishSolution(ctx: StaffContext, input: unknown): Promise<PublishOutcome> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   const userId = ctx.actor.userId;
-  const data = parse(publishInput, input);
+  const data = parseOrThrow(publishInput, input);
   if (data.scheduledAt && !inWindow(data.scheduledAt)) throw new HdkError('invalid_input');
   const allowedDomains = await readAllowedDomains();
   let result: { outcome: PublishOutcome; articleId: string | null };
@@ -119,12 +112,12 @@ export async function publishSolution(ctx: StaffContext, input: unknown): Promis
   } catch (error) {
     if (error instanceof UrgentRollback) return error.outcome;
     // Второй черновик или вторая опубликованная версия языка (обогнали другой вкладкой): конфликт, а не ошибка (0057).
-    if (pgCode(error) === '23505') return { status: 'conflict' };
+    if (pgCodeOf(error) === '23505') return { status: 'conflict' };
     // Сторож публичной копии назвал правило: в статье блок, текст которого не прошёл шаги, или адрес не из заголовка.
     const guard = pgConstraint(error);
-    if (pgCode(error) === '42501' && guard && guard in COPY_GUARD_REASONS) return { status: 'not_allowed', reason: COPY_GUARD_REASONS[guard as keyof typeof COPY_GUARD_REASONS] };
+    if (pgCodeOf(error) === '42501' && guard && guard in COPY_GUARD_REASONS) return { status: 'not_allowed', reason: COPY_GUARD_REASONS[guard as keyof typeof COPY_GUARD_REASONS] };
     // Отказ триггера версии, копии или политики: нет прав.
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   }
   if (result.outcome.status === 'not_found') throw new HdkError('not_found');
@@ -142,14 +135,14 @@ class UrgentRollback extends Error {
 /** Отмена даты публикации (KB-24): уровень 4 в пространстве статьи, журнал kb.schedule_cancelled. */
 export async function cancelSchedule(ctx: StaffContext, input: unknown): Promise<void> {
   if (!isStaff(ctx)) throw new HdkError('forbidden');
-  const data = parse(z.strictObject({ number, locale: z.enum(LOCALES), versionId: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ number, locale: z.enum(LOCALES), versionId: z.uuid() }), input);
   const outcome = await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
     if (!article) throw new HdkError('not_found');
     if ((await levelTx(tx, article.spaceId)) < KB_LEVELS.publisher) throw new HdkError('forbidden');
     return cancelScheduleTx(tx, article, data);
   }).catch((error: unknown) => {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   });
   if (outcome === 'conflict') throw new HdkError('conflict');
@@ -161,7 +154,7 @@ export async function cancelSchedule(ctx: StaffContext, input: unknown): Promise
  */
 export async function scheduleArchive(ctx: StaffContext, input: unknown): Promise<void> {
   if (!isStaff(ctx)) throw new HdkError('forbidden');
-  const data = parse(z.strictObject({ number, archiveAt: when.nullable(), replacedBy: number.nullable().optional() }), input);
+  const data = parseOrThrow(z.strictObject({ number, archiveAt: when.nullable(), replacedBy: number.nullable().optional() }), input);
   if (data.archiveAt && !inWindow(new Date(data.archiveAt.getTime() + SCHEDULE_MIN_LEAD_MS))) throw new HdkError('invalid_input');
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
@@ -171,7 +164,7 @@ export async function scheduleArchive(ctx: StaffContext, input: unknown): Promis
     if (data.replacedBy && (!replacement || replacement.articleId === article.articleId)) throw new HdkError('invalid_input');
     await scheduleArchiveTx(tx, article, { archiveAt: data.archiveAt, replacedById: replacement?.articleId ?? null, replacedByNumber: replacement?.number ?? null });
   }).catch((error: unknown) => {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   });
 }
@@ -180,14 +173,14 @@ export async function scheduleArchive(ctx: StaffContext, input: unknown): Promis
 export async function closeFollowUp(ctx: StaffContext, input: unknown): Promise<void> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   const userId = ctx.actor.userId;
-  const data = parse(z.strictObject({ reviewId: z.uuid() }), input);
+  const data = parseOrThrow(z.strictObject({ reviewId: z.uuid() }), input);
   const outcome = await withActor(ctx.actor, async (tx) => {
     const scope = await reviewScopeTx(tx, data.reviewId);
     if (!scope) return 'not_found' as const;
     if ((await levelTx(tx, scope.spaceId)) < KB_LEVELS.reviewer) throw new HdkError('forbidden');
     return closeFollowUpTx(tx, { reviewId: data.reviewId, userId });
   }).catch((error: unknown) => {
-    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    if (pgCodeOf(error) === '42501') throw new HdkError('forbidden');
     throw error;
   });
   if (outcome === 'not_found') throw new HdkError('not_found');
@@ -198,7 +191,7 @@ export async function closeFollowUp(ctx: StaffContext, input: unknown): Promise<
 /** Архив (решение 11): клиент теряет решение сразу, старый адрес открывает "Решение больше не действует". */
 export async function archiveSolution(ctx: StaffContext, input: unknown): Promise<void> {
   if (!isStaff(ctx)) throw new HdkError('forbidden');
-  const data = parse(z.strictObject({ number }), input);
+  const data = parseOrThrow(z.strictObject({ number }), input);
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
     if (!article) throw new HdkError('not_found');
@@ -210,7 +203,7 @@ export async function archiveSolution(ctx: StaffContext, input: unknown): Promis
 /** "Текст прочитан" для текста модели (решение 15): ставит автор (уровень 2) в пространстве статьи, запись в журнал. */
 export async function markSolutionTextRead(ctx: StaffContext, input: unknown): Promise<{ status: 'read'; revision: string } | { status: 'conflict' }> {
   if (!isStaff(ctx)) throw new HdkError('forbidden');
-  const data = parse(z.strictObject(versionRef), input);
+  const data = parseOrThrow(z.strictObject(versionRef), input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
@@ -239,7 +232,7 @@ export async function allowedDomainsSetting(ctx: StaffContext): Promise<string[]
 export async function saveAllowedDomains(ctx: StaffContext, input: unknown): Promise<{ ok: true; domains: string[] } | { ok: false; invalid: string }> {
   requireAdmin(ctx);
   if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdkError('stale_session');
-  const { text } = parse(z.strictObject({ text: z.string().max(10_000) }), input);
+  const { text } = parseOrThrow(z.strictObject({ text: z.string().max(10_000) }), input);
   const domains: string[] = [];
   for (const item of text.split(/[\s,;]+/).filter(Boolean)) {
     const domain = normalizeDomain(item);

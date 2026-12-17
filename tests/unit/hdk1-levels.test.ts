@@ -34,6 +34,19 @@ describe('HDK1 К4: уровни пространства', () => {
     );
     expect(found).toEqual([]);
   });
+
+  // План HDK2, Б20: уровень передаётся помощнику проверки и выбирается тернарником тоже через KB_LEVELS.
+  it('уровень в вызове articleAt и в выборе уровня не числом', () => {
+    const LEVEL_ARG = /\barticleAt(?:Tx)?\([^)]*,\s*[0-5]\s*\)|\?\s*[1-5]\s*:\s*[1-5]\b|\b(?:need|level)\s*=\s*[^;]*\?\s*[1-5]\b/;
+    const found = sources.flatMap((file) =>
+      file.text
+        .split('\n')
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => LEVEL_ARG.test(line))
+        .map(({ index }) => `${file.path}:${index + 1}`),
+    );
+    expect(found).toEqual([]);
+  });
 });
 
 // HDK1 К9: слой core модуля знаний получает транзакцию (*Tx), а withActor и системного актора открывает api.

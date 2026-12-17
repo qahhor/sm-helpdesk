@@ -30,6 +30,7 @@ import { extractLinks } from '../link-extract';
 import { getLinkProbe } from '../links';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, SPACE_CODE_PATTERN } from '../pref';
 import { readAllowedDomains } from './publish';
+import { jobInputOrNull } from './job-input';
 
 // Модуль hdk, слой api: проверка ссылок статей (веха K5, задача 12; UX-W-19, UX-W-07, K-T6; решение 18 плана K5, ответ
 // владельца 0245, решение 0243). Автор (уровень 2) нажимает "Проверить ссылки": задача kb.links проверяет версию в фоне.
@@ -165,7 +166,9 @@ async function checkVersion(system: SystemActor, versionId: string, max: number,
 
 /** kb.links по версии (кнопка автора): не больше 50 ссылок. */
 export async function runLinkJob(system: SystemActor, data: unknown): Promise<LinkJobResult> {
-  const { versionId } = jobInput.parse(data);
+  const job = jobInputOrNull(jobInput, data, 'kb.links');
+  if (!job) return { checked: 0, broken: 0 };
+  const { versionId } = job;
   return checkVersion(system, versionId, LINKS_PER_VERSION_MAX, await readAllowedDomains());
 }
 

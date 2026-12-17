@@ -2,6 +2,7 @@ import '@/wiring';
 import { expireKbExports, processNextKbExport } from '@/modules/hdk/api/export-jobs';
 import { PgBoss } from 'pg-boss';
 import * as z from 'zod';
+import { startPoolWatch } from '@/db/pool-watch';
 import type { SystemActor } from '@/db/with-actor';
 import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
@@ -22,6 +23,7 @@ import { cleanupReplyTranslations, runReplyTranslationJob } from '@/modules/hda/
 import { cleanupTicketSummaries, runTicketSummaryJob } from '@/modules/hda/api/summary';
 import { cleanupFreeAnswers, runFreeAnswerJob } from '@/modules/hda/api/free-answer';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
+import { sweepStaleAi } from '@/modules/hdk/api/ai-sweep';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
 import { runReleaseItemsJob } from '@/modules/hdk/api/release-ai';
@@ -37,7 +39,7 @@ import { runBroadcastJob, runBroadcastTranslationJob, sweepBroadcasts } from '@/
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
 import { collectGaps } from '@/modules/hdk/api/gaps';
-import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
+import { cleanupArticleViews, runMetricsDaily } from '@/modules/hdk/api/article-metrics';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { cleanupAiRuns } from '@/modules/hda/api/runs';
@@ -120,6 +122,9 @@ export const SCHEDULES = [
   // Публикация и архив по дате (веха K2, задача 4; KB-24): раз в минуту.
   { name: 'kb.publish_due', cron: '* * * * *', tz: 'UTC' },
   { name: 'kb.archive_due', cron: '* * * * *', tz: 'UTC' },
+  // Зависшие задачи модели (план HDK2, К17): раз в 10 минут.
+  { name: 'kb.ai_pending', cron: '*/10 * * * *', tz: 'UTC' },
+  { name: 'kb.metrics_daily', cron: '20 0 * * *', tz: 'UTC' },
   // Актуальность статей (веха K2, задача 5; KB-21, SK7): ежедневно в 07:12 по Ташкенту.
   { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
   // Пробелы в знаниях (веха K4, задача 5; KB-26): ночью после сверок индекса, в 04:50 по Ташкенту.
@@ -333,6 +338,13 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.archive_due', polling, () => timedJob('kb.archive_due', async () => {
     const { archived } = await archiveDue(actor('kb.archive_due'));
     if (archived > 0) console.info(`Архив по дате: снято решений ${archived}`);
+  }));
+  await boss.work('kb.ai_pending', polling, () => timedJob('kb.ai_pending', async () => {
+    await sweepStaleAi(actor('kb.ai_pending'));
+  }));
+  await boss.work('kb.metrics_daily', polling, () => timedJob('kb.metrics_daily', async () => {
+    const { days, removed } = await runMetricsDaily(actor('kb.metrics_daily'));
+    console.info(`Свод показателей статей: дней ${days}, удалено строк ${removed}`);
   }));
   await boss.work('kb.freshness', polling, () => timedJob('kb.freshness', async () => {
     const { marked, escalated, reminded } = await freshnessSweep(actor('kb.freshness'));
@@ -721,6 +733,8 @@ if (import.meta.main) {
     checkAiEnvModels(ai);
     configureLog({ level: env.LOG_LEVEL, json: (env.LOG_FORMAT ?? (process.env.NODE_ENV === 'production' ? 'json' : 'text')) === 'json' });
     const worker = await startWorker();
+    // Ожидание свободного соединения пула в журнал раз в минуту (план AU2, И4-3).
+    startPoolWatch();
     console.info(`Фоновый процесс запущен, модель: ${ai.mode === 'anthropic' ? 'Claude API' : ai.mode === 'stub' ? 'заглушка' : 'без AI'}`);
     let stopping = false;
     const shutdown = async () => {

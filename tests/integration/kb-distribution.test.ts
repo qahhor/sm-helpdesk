@@ -188,6 +188,7 @@ async function rightsSnapshot(actors: Record<string, Actor>, ids: Ids): Promise<
   return out;
 }
 
+// Свой предел: тест откатывает схему базы воркера, обрыв по пределу набора 30 с под нагрузкой оставлял её старой и ронял следующие файлы (план AU2, И3-4).
 test('migration puts internal solutions into Internal and clients solutions into For clients; content and rights of five roles are unchanged', async () => {
   await dropMigratedObjects();
   await upTo('0144');
@@ -288,7 +289,7 @@ test('migration puts internal solutions into Internal and clients solutions into
   expect(await distributeToModuleSections(SYSTEM)).toEqual({ sectionsCreated: 0, placed: { clients: 0, internal: 0 }, alreadyDistributed: ['clients', 'internal'] });
   // Распределение по разделам прав не меняет (сверка с правами после всех миграций, включая 0163).
   expect(await rightsSnapshot(actors, ids)).toEqual(rightsMigrated);
-});
+}, 120_000);
 
 test('kb:distribute again does not restore a deleted module section nor place an article left without section; parallel runs give one section per module', async () => {
   const [m1, m2] = [

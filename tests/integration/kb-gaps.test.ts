@@ -213,3 +213,17 @@ test('SK4 step 5: a search without results appears in the list of gaps; stale op
   await collectGaps(SYSTEM, muchLater);
   expect(await gaps()).toEqual([]);
 });
+
+test('HDK2 М25: тема считает все пустые поиски окна, а не последние 20 000 строк', async () => {
+  // 21 000 одинаковых пустых поисков за 30 суток и 500 другого запроса: счёт равен числу строк темы.
+  await pools.root.query(`
+    insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count, created_on)
+    select 'печать накладной склад', 'ru', 'public', 'site', 0, now() - (g % 30) * interval '1 day' - interval '1 hour' from generate_series(1, 21000) g`);
+  await pools.root.query(`
+    insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count, created_on)
+    select 'возврат поставщику', 'ru', 'client', 'portal', 0, now() - interval '2 hours' from generate_series(1, 500) g`);
+  await collectGaps(SYSTEM);
+  const rows = (await gaps()).filter((g) => g.source === 'search');
+  expect(rows.find((g) => g.topic === 'печать накладной склад')?.count).toBe(21000);
+  expect(rows.find((g) => g.topic === 'возврат поставщику')?.count).toBe(500);
+});

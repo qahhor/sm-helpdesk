@@ -4,12 +4,13 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { writeAudit } from '@/modules/hdc/api';
 import { collectBlockIds, safeParseSolutionDoc } from '../doc-schema';
+import type { HdkErrorReason } from '../error';
 import type { ReviewKind, ReviewState, VersionState } from '../pref';
 import { type ApprovalPolicy, kbArticles, kbArticleVersions, kbReviewComments, kbReviews } from '../schema';
 import { type ArticleRow, lockArticleTx, versionByIdTx } from './editor';
 import { transitionTx } from './flow';
 import { notifyFlowTx } from './flow-notify';
-import { originalPublishedTx, type Review, reviewTx } from './publish';
+import { type Review, reviewTx } from './publish';
 import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: рецензии и замечания к абзацу (веха K2, задача 2; ТЗ 18.7, 18.8 строки 4376-4377; KB-20,
@@ -75,16 +76,17 @@ export async function submitTx(
   const version = await versionByIdTx(tx, article.articleId, input.locale, input.versionId, { lock: true });
   if (!version) return { status: 'not_found' };
   if (version.state !== 'draft' || version.revision !== input.revision) return { status: 'conflict' };
+  // Перевод на проверку не уходит: его публикует публикующий из черновика (KB-63; план HDK2, Б14).
+  if (input.locale !== article.originalLocale) return { status: 'conflict' };
   const parsed = safeParseSolutionDoc(version.doc);
   if (!parsed.success) return { status: 'not_found' };
-  const original = input.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
   const review = await reviewTx(
     tx,
     article,
     // "Коротко" версии: пункт готовности обязателен (решение 0209), без поля он видел бы пустое.
     { title: version.title, doc: parsed.data, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed, summary: version.summary },
     input.allowedDomains,
-    original,
+    null,
   );
   if (!review.readiness.ready || review.filesNotClean.length > 0) return { status: 'not_ready', ...review };
   const allowed = await allowedReviewersTx(tx, article, { versionId: version.versionId, step: 1, requestedBy: input.userId, candidates: [input.reviewerId] });
@@ -150,7 +152,7 @@ export type DecideOutcome =
   | { status: 'not_pending' }
   // Утвердить с открытым замечанием, вернуть без него, шаг без следующего рецензента, последний шаг публичного
   // пространства без отметки "нет данных клиентов", следующий рецензент не по правилу.
-  | { status: 'invalid'; reason: 'open_comments' | 'no_open_comments' | 'next_reviewer' | 'customer_data' };
+  | { status: 'invalid'; reason: HdkErrorReason };
 
 /**
  * Решение рецензента (ТЗ 18.7, строки 4325-4326). Утвердить шаг: строка рецензии approved; не последний шаг назначает
@@ -161,13 +163,17 @@ export async function decideTx(
   tx: Tx,
   input: { reviewId: string; decision: 'approve' | 'return'; nextReviewerId?: string; customerDataChecked?: boolean; userId: string },
 ): Promise<DecideOutcome> {
+  // Сначала блокировка статьи, потом строка рецензии: тот же порядок, что у "Отклонить" и "Вернуть в черновик",
+  // иначе одновременные решения по одной версии ждут друг друга (40P01; план HDK2, Б19).
+  const [scope] = await tx.select({ articleId: kbReviews.articleId }).from(kbReviews).where(eq(kbReviews.reviewId, input.reviewId)).limit(1);
+  if (!scope) return { status: 'not_found' };
+  await lockArticleTx(tx, scope.articleId);
   const review = await reviewByIdTx(tx, input.reviewId);
   if (!review) return { status: 'not_found' };
   if (review.reviewerId !== input.userId) return { status: 'not_reviewer' };
   if (review.state !== 'requested' || review.kind !== 'step') return { status: 'not_pending' };
   const article = await articleOfTx(tx, review.articleId);
   if (!article) return { status: 'not_found' };
-  await lockArticleTx(tx, review.articleId);
   const [version] = await tx
     .select({ state: kbArticleVersions.state, number: kbArticleVersions.number, title: kbArticleVersions.title })
     .from(kbArticleVersions)
@@ -312,7 +318,7 @@ export async function rejectTx(tx: Tx, article: ArticleRow, input: { locale: Loc
   const version = await versionByIdTx(tx, article.articleId, input.locale, input.versionId);
   if (!version) return 'not_found';
   if (!(['draft', 'in_review', 'approved', 'scheduled'] as const).some((s) => s === version.state)) return 'conflict';
-  if (input.level < (version.state === 'draft' ? 2 : 5)) return 'not_allowed';
+  if (input.level < (version.state === 'draft' ? KB_LEVELS.author : KB_LEVELS.manager)) return 'not_allowed';
   // Сначала версия отклоняется, потом отменяются ждущие запросы: база отменяет запрос только у версии, которая уже не
   // на проверке (находка B9, решение 0216).
   if (!(await transitionTx(tx, { versionId: version.versionId, from: version.state, to: 'rejected' }))) return 'conflict';

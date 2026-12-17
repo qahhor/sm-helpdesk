@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { kbArticles, kbArticleSources, kbArticleVersions } from '../schema';
@@ -21,6 +21,20 @@ export async function articleOfTicketTx(tx: Tx, ticketId: string): Promise<numbe
     .orderBy(asc(kbArticleSources.createdOn))
     .limit(1);
   return row?.number ?? null;
+}
+
+/**
+ * Обращения-источники для экрана статьи (план HDK2, М18): последние первыми, не больше limit, и общее число одним
+ * запросом. Без limit: все.
+ */
+export async function latestSourcesTx(tx: Tx, articleId: string, limit?: number): Promise<{ ticketIds: string[]; total: number }> {
+  const query = tx
+    .select({ ticketId: kbArticleSources.ticketId, total: sql<number>`count(*) over ()`.mapWith(Number) })
+    .from(kbArticleSources)
+    .where(eq(kbArticleSources.articleId, articleId))
+    .orderBy(desc(kbArticleSources.createdOn));
+  const rows = limit === undefined ? await query : await query.limit(limit);
+  return { ticketIds: rows.map((row) => row.ticketId), total: rows[0]?.total ?? 0 };
 }
 
 export async function sourceTicketIdsTx(tx: Tx, articleId: string): Promise<string[]> {

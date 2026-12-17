@@ -60,7 +60,7 @@ test('list by frequency, filters, dismiss and a draft from a gap', async ({ brow
   await main(page).getByLabel('Период').selectOption({ label: '90 дней' });
   await main(page).getByRole('button', { name: 'Показать' }).click();
   expect(await topics(page, mark)).toHaveLength(4);
-  await main(page).getByLabel('Источник').selectOption({ label: 'Передача от AI' });
+  await main(page).getByLabel('Источник').selectOption({ label: 'Передача от Теза' });
   await main(page).getByRole('button', { name: 'Показать' }).click();
   expect(await topics(page, mark)).toEqual([`e2e-gap ${mark} не приходит код подтверждения`]);
   await main(page).getByLabel('Источник').selectOption({ label: 'Любой' });

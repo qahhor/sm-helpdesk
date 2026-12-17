@@ -2,7 +2,7 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
-import { SEARCH_LIST_LIMIT, SEMANTIC_MAX_DISTANCE, TRIGRAM_MIN_SIMILARITY } from '../pref';
+import { SEARCH_LIST_LIMIT, SEMANTIC_CANDIDATES, SEMANTIC_MAX_DISTANCE, TRIGRAM_MIN_SIMILARITY } from '../pref';
 import type { ArticleType, KbAudience, SearchKind } from '../pref';
 
 // Модуль hdk, слой core: гибридный поиск решений (ТЗ 11.6, FR-SOL-08; план M5, задача 10, решение 17). Три списка:
@@ -103,7 +103,11 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
                 from (select v.search_document_id as id, v.ref_id, v.locale, v.part, v.embedding <=> ${vector}::vector as dist
                         from hdk_search_documents v
                        where v.kind = ${kind} and v.audience = any(${sql.param(query.audiences)}::text[]) and v.locale = any(${sql.param(query.locales)}::text[])${spaceFilter('v', query.spaces)}
-                         and ${vector}::text is not null and v.embedding is not null) s
+                         and ${vector}::text is not null and v.embedding is not null
+                       -- План HDK2, М3: ближайшие строки по индексу HNSW (hdk_search_documents_i5), затем лучшая часть
+                       -- статьи. Прежний запрос считал расстояние до каждой строки нужных языков и аудиторий.
+                       order by v.embedding <=> ${vector}::vector
+                       limit ${SEMANTIC_CANDIDATES}) s
                where s.dist < ${SEMANTIC_MAX_DISTANCE}
                order by s.ref_id, s.locale, s.dist, s.part) best
        order by r
@@ -185,7 +189,17 @@ const scoreJoins = sql`
  */
 const bestPart = sql`case when fts.id is not null and (vec.id is null or fts.r <= vec.r) then fts.id when vec.id is not null then vec.id else d.id end`;
 
+/**
+ * План HDK2, М3: индекс HNSW с условиями (вид, аудитория, язык, пространство) продолжает обход, пока не наберёт
+ * SEMANTIC_CANDIDATES подходящих строк (pgvector 0.8, iterative_scan). Без этого он отдал бы ef_search ближайших и
+ * отбросил чужие, список стал бы короче. Порядок relaxed_order: внешний запрос сам сортирует по расстоянию.
+ */
+async function semanticScanTx(tx: Tx, query: Pick<SearchQuery, 'vector'>): Promise<void> {
+  if (query.vector) await tx.execute(sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true)`);
+}
+
 export async function hybridSearchTx(tx: Tx, query: SearchQuery): Promise<SearchHit[]> {
+  await semanticScanTx(tx, query);
   const result = await tx.execute<{
     article_id: string;
     locale: Locale;
@@ -234,6 +248,7 @@ export type IdeaSearchHit = { ideaId: string; locale: Locale; rrf: number; lists
 
 /** Похожие идеи (план M7, решение 23): тот же запрос 11.6 по строкам вида idea, только аудитория clients. */
 export async function hybridIdeaSearchTx(tx: Tx, query: Omit<SearchQuery, 'audiences'>): Promise<IdeaSearchHit[]> {
+  await semanticScanTx(tx, query);
   const result = await tx.execute<{ ref_id: string; locale: Locale; rrf: number; lists: number; all_words: boolean; distance: number | null }>(sql`${hybridCte(
     { ...query, audiences: ['clients'] },
     'idea',

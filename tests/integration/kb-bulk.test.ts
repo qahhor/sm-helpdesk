@@ -156,3 +156,30 @@ test('more than 200 articles is refused', async () => {
   await expect(bulkSetOwner(staffCtx(actor), { numbers: [], ownerId: actor.userId })).rejects.toMatchObject({ code: 'invalid_input' });
   expect(await audit('kb.bulk_action')).toEqual([]);
 });
+
+// План HDK2, К14: внутри точки сохранения Drizzle кладёт код ошибки базы в cause. Отказ базы по одной статье пачки это
+// строка refused, а не 500 на всё действие. Триггер только на одну статью этого теста.
+const BULK_TRIGGER = 'hdk2_bulk_refuse';
+afterEach(async () => {
+  await pools.root.query(`drop trigger if exists ${BULK_TRIGGER} on hdk_articles`);
+  await pools.root.query(`drop function if exists app.${BULK_TRIGGER}()`);
+});
+
+test('HDK2 К14: отказ базы по одной статье пачки даёт refused, остальные сделаны', async () => {
+  const actor = await member('agent_l2');
+  const a1 = await draft(actor);
+  const a2 = await draft(actor);
+  const a3 = await draft(actor);
+  const author = await member('agent_l1');
+  await pools.root.query(
+    `create function app.${BULK_TRIGGER}() returns trigger language plpgsql as $$
+     begin
+       if new.number = ${a2} then raise exception 'hdk2: отказ для теста' using errcode = '42501'; end if;
+       return new;
+     end $$`,
+  );
+  await pools.root.query(`create trigger ${BULK_TRIGGER} before update on hdk_articles for each row execute function app.${BULK_TRIGGER}()`);
+  expect(await bulkSetOwner(staffCtx(actor), { numbers: [a1, a2, a3], ownerId: author.userId })).toEqual({ done: [a1, a3], refused: [{ number: a2, reason: 'forbidden' }] });
+  const owners = await pools.root.query(`select number::int, owner_id from hdk_articles where number = any ($1::bigint[]) order by number`, [[a1, a2, a3]]);
+  expect(owners.rows.map((r) => r.owner_id)).toEqual([author.userId, actor.userId, author.userId]);
+});

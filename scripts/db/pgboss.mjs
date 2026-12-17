@@ -17,8 +17,11 @@ export const QUEUES = {
   'maintenance.cleanup': { policy: 'short', retryLimit: 3, retryDelay: 600, expireInSeconds: 1800 },
   // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): удаление вложений включено настройкой (миграция 0292).
   'retention.client_data': { policy: 'short', retryLimit: 3, retryDelay: 600, expireInSeconds: 1800 },
-  // Задача раз в минуту (план M3, задача 13): не больше одной ждущей, без повторов, следующая минута догонит.
-  'tickets.minute': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Задача раз в минуту (план M3, задача 13): без повторов, следующая минута догонит. stately (план AU2, И4-4; аудит
+  // 16.12.2026, P9): одна ждущая и одна выполняемая, и при двух фоновых процессах минута не идёт дважды параллельно.
+  // Так же для отправки писем, разбора событий и вебхуков ниже. При смене политики очередь пересоздаётся: ждущие
+  // задачи этих очередей пропадают без вреда, работа лежит в таблицах очередей и берётся следующим запуском.
+  'tickets.minute': { policy: 'stately', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Пределы расходов на AI (план M5b, решение 11): следующий запуск через 10 минут догонит, повторов нет.
   'ai.budget': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Всплеск сигнатуры (веха M8b, задача 8, решение 25): раз в 5 минут, без повторов, следующий обход догонит.
@@ -52,13 +55,13 @@ export const QUEUES = {
   // Ночная доля принятых предложений разбора (FR-TRI-04): следующая ночь догонит.
   'ai.triage_review': { policy: 'short', retryLimit: 1, retryDelay: 600, expireInSeconds: 600 },
   // Отправка очереди писем (веха M4, решение 1): раз в минуту и после действия, повторы ведёт сама очередь писем.
-  'outbox.dispatch': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'outbox.dispatch': { policy: 'stately', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Разбор событий предметной области для правил (веха M8, решение 3): раз в минуту и после действия. Повторы
   // ведёт сама очередь событий (счётчик попыток в hdc_domain_events).
-  'automation.process': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'automation.process': { policy: 'stately', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Отправка исходящих вебхуков (веха M8, решение 10): раз в минуту и после постановки доставки. Повторы ведёт
   // сама очередь доставок (hdw_webhook_deliveries).
-  'webhooks.dispatch': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'webhooks.dispatch': { policy: 'stately', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Опрос таск-менеджера Smartup (веха M8, решение 13): раз в 15 минут, только в режиме API. Без повторов:
   // задачу, которую не удалось прочитать, возьмёт следующий запуск.
   'devtasks.sync': { policy: 'short', retryLimit: 0, expireInSeconds: 600, deleteAfterSeconds: 86_400 },
@@ -89,6 +92,9 @@ export const QUEUES = {
   // Публикация и архив по дате (веха K2, задача 4): раз в минуту, без повторов, следующая минута догонит.
   'kb.publish_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   'kb.archive_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Зависшие задачи модели (план HDK2, К17): раз в 10 минут, без повторов, следующий запуск догонит.
+  'kb.ai_pending': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'kb.metrics_daily': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Актуальность (веха K2, задача 5): ежедневно, без повторов, следующий день догонит.
   'kb.freshness': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Оценки статей (веха K3, задача В1): раз в минуту, без повторов, следующая минута догонит.

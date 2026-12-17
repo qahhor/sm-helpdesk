@@ -108,7 +108,9 @@ test('screenshot with a phone gets status found after scan', async () => {
   });
   // В базе нет распознанного текста.
   const row = (await pools.root.query(`select to_jsonb(m)::text as row from hdk_media m where media_id = $1`, [id])).rows[0].row as string;
-  expect(row).not.toMatch(/998|123-45-67|Телефон/);
+  // Ищется слово снимка "+998" целиком: три цифры 998 встречаются в случайной сумме sha256 и в идентификаторе
+  // снимка, и проверка падала раз в несколько прогонов (план AU2, И3-4).
+  expect(row).not.toMatch(/\+998|123-45-67|Телефон/);
   // Чистый снимок и выключенный движок.
   const clean = await shot('clean');
   expect(await recognizeMediaJob(system, clean)).toBe('clean');

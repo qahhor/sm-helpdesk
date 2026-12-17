@@ -47,6 +47,7 @@ test('role records after migration match the chosen variant', async () => {
   expect(DEFAULT_ROLE_LEVELS.internal.agent_l1).toBe(2);
 });
 
+// Свой предел: под нагрузкой полного прогона 19 с при пределе набора 30 с (план AU2, И3-4).
 test('role records changed by admin before migration are kept', async () => {
   await dropMigratedObjects();
   await upTo('0163');
@@ -88,8 +89,9 @@ test('role records changed by admin before migration are kept', async () => {
     ].sort(),
   );
   expect((await pools.root.query(`select level from hdk_space_members where user_id = $1`, [product.userId])).rows).toEqual([{ level: 1 }]);
-});
+}, 120_000);
 
+// Свой предел: под нагрузкой полного прогона 23 с при пределе набора 30 с (план AU2, И3-4).
 test('each changed record has an audit row', async () => {
   await dropMigratedObjects();
   await upTo('0163');
@@ -118,8 +120,9 @@ test('each changed record has an audit row', async () => {
   expect(await policies('hdk_space_members')).toEqual(membersPolicies);
   expect((await pools.root.query(`select polname from pg_policy where polname like '%owner_migrate'`)).rows).toEqual([]);
   expect((await pools.root.query(`select relforcerowsecurity from pg_class where relname in ('hdc_audit_log', 'hdk_space_members', 'hdk_spaces')`)).rows.every((r) => r.relforcerowsecurity)).toBe(true);
-});
+}, 120_000);
 
+// Свой предел: под нагрузкой полного прогона 26 с при пределе набора 30 с (план AU2, И3-4).
 test('agent output of the default spaces is the same before and after migrations 0162 and 0163', async () => {
   await dropMigratedObjects();
   await upTo('0162');
@@ -140,7 +143,7 @@ test('agent output of the default spaces is the same before and after migrations
     { code: 'partners', ai_visible: true },
     { code: 'secret', ai_visible: false },
   ]);
-});
+}, 120_000);
 
 test('code checks follow the level: product with a personal level 2 writes a draft', async () => {
   const doc = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'plevels001' }, content: [{ type: 'text', text: 'Текст' }] }] };

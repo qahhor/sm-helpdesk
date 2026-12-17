@@ -345,7 +345,8 @@ test('HDK1 Б1: archive cancels scheduled versions, publish_due does not bring t
   await publish(publisher, d, v2, { mode: 'schedule', scheduledAt: later(30).toISOString() });
   const { archiveSolution } = await import('@/modules/hdk/api/publish');
   await archiveSolution(staffCtx(publisher), { number: d.number });
-  expect(await versionState(v2)).toBe('approved');
+  // Дата снята, а утверждение сброшено (план HDK2, Б13): версия уходит в черновик, прежнее утверждение статью не вернёт.
+  expect(await versionState(v2)).toBe('draft');
   expect((await pools.root.query(`select scheduled_at from hdk_article_versions where version_id = $1`, [v2])).rows[0].scheduled_at).toBeNull();
   expect((await audit('kb.schedule_cancelled')).map((r) => r.diff)).toEqual([expect.objectContaining({ number: d.number, version: 2, reason: 'archived' })]);
   expect(await publishDue(SYSTEM, later(31))).toEqual({ published: 0, stale: 0 });
@@ -402,4 +403,47 @@ test('HDK1 К3: сбой публикации по дате пишется со�
   expect(await versionState(v2)).toBe('scheduled');
   expect(events.filter((e) => e.event === 'kb.publish_due_failed')).toEqual([{ level: 'error', event: 'kb.publish_due_failed', fields: { articleNumber: d.number, code: 'P0001' } }]);
   expect(JSON.stringify(events)).not.toContain('секретный');
+});
+
+// План HDK2, К19: версия, публикация которой падает не отказом базы, а сбоем, не повторяется ежеминутно без конца.
+// Неудачи считает строка версии; на третьей версия возвращается в утверждённые с уведомлением назначившему дату.
+const DUE_TRIGGER = 'hdk2_publish_due_fail';
+afterEach(async () => {
+  await pools.root.query(`drop trigger if exists ${DUE_TRIGGER} on hdk_published`);
+  await pools.root.query(`drop function if exists app.${DUE_TRIGGER}()`);
+});
+
+test('HDK2 К19: версия падает трижды и уходит в утверждённые с уведомлением, остальные публикуются', async () => {
+  setLogSinkForTests(() => undefined);
+  try {
+    const { d, publisher } = await published('Прежний текст');
+    const v2 = await editPublished(publisher, d, 'Падающий текст');
+    await approve(publisher, d, v2, { first: await member('agent_l1', 3) });
+    await publish(publisher, d, v2, { mode: 'schedule', scheduledAt: later(30).toISOString() });
+    const other = await published('Другая статья');
+    const o2 = await editPublished(other.publisher, other.d, 'Другая плановая');
+    await approve(other.publisher, other.d, o2, { first: await member('agent_l1', 3) });
+    await publish(other.publisher, other.d, o2, { mode: 'schedule', scheduledAt: later(30).toISOString() });
+    await pools.root.query(
+      `create function app.${DUE_TRIGGER}() returns trigger language plpgsql as $$
+       begin
+         if new.article_id = '${d.articleId}' then raise exception 'hdk2: сбой публикации для теста'; end if;
+         return new;
+       end $$`,
+    );
+    await pools.root.query(`create trigger ${DUE_TRIGGER} before insert or update on hdk_published for each row execute function app.${DUE_TRIGGER}()`);
+    await expect(publishDue(SYSTEM, later(31))).rejects.toThrow(/не опубликовано 1/);
+    expect(await versionState(o2)).toBe('published');
+    await expect(publishDue(SYSTEM, later(32))).rejects.toThrow(/не опубликовано 1/);
+    expect(await versionState(v2)).toBe('scheduled');
+    await expect(publishDue(SYSTEM, later(33))).rejects.toThrow(/не опубликовано 1/);
+    expect(await versionState(v2)).toBe('approved');
+    expect((await audit('kb.schedule_stale')).map((r) => r.diff)).toEqual([expect.objectContaining({ number: d.number, reason: 'failed' })]);
+    expect((await notices('kb_schedule_stale')).map((n) => n.user_id)).toEqual([publisher.userId]);
+    expect((await pools.root.query(`select publish_failures from hdk_article_versions where version_id = $1`, [v2])).rows[0].publish_failures).toBe(0);
+    // Следующая минута чистая: версии в очереди нет.
+    expect(await publishDue(SYSTEM, later(34))).toEqual({ published: 0, stale: 0 });
+  } finally {
+    setLogSinkForTests(null);
+  }
 });

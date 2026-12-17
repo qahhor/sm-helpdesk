@@ -18,6 +18,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { acceptOf } from '@/ui/ticket-status';
 import type { ArticlePickerLabels } from './ArticlePicker';
 import { Composer } from './Composer';
+import { ComposerDock } from './ComposerDock';
 import { MacroMenu } from './MacroMenu';
 import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
@@ -205,8 +206,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           )}
           {canWrite && (
             // Ниже 1024 px поле ответа прилипает к низу экрана, пока видна переписка: дежурный отвечает с телефона без
-            // прокрутки к концу страницы (ТЗ UX-S-11; холст, метки М6 и М9; план CMP1-2, шаг 2b).
-            <div data-composer-dock="" className="max-laptop:sticky max-laptop:bottom-0 max-laptop:z-sticky max-laptop:rounded-card max-laptop:shadow-card">
+            // прокрутки к концу страницы (ТЗ UX-S-11; холст, метки М6 и М9; план CMP1-2, шаг 2b). Элементы страницы
+            // прокручиваются над полем, а не под него (решение 0575, пункт 17).
+            <ComposerDock className="max-laptop:sticky max-laptop:bottom-0 max-laptop:z-sticky max-laptop:rounded-card max-laptop:shadow-card">
               <Composer
                 key={`composer-${ticket.version}`}
                 number={ticket.number}
@@ -342,7 +344,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   },
                 }}
               />
-            </div>
+            </ComposerDock>
           )}
         </div>
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}

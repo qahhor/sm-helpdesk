@@ -72,7 +72,7 @@ export default async function KbSectionOrderPage({ params, searchParams }: { par
         </SectionTitle>
         {/* Новый ключ на каждый ответ сервера: вторая перестановка подряд снова получает фокус (как на странице пространства). */}
         {notice && (
-          <FocusNotice key={randomUUID()} className="scroll-mt-header">
+          <FocusNotice key={randomUUID()} className="scroll-mt-header" dropParams={['done', 'error']}>
             {notice}
           </FocusNotice>
         )}

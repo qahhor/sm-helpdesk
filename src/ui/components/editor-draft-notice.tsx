@@ -1,18 +1,17 @@
 'use client';
 
 import { formatTime } from '@/i18n/format';
-import type { Locale } from '@/i18n/locales';
+import { useLocale } from '@/i18n/navigation';
 import { Alert } from './alert';
 import { Button } from './button';
 
 // Предложение вернуть несохранённую правку редактора (HDW1, У3; решение 0580): строка со временем правки и две
-// кнопки. Подписи и язык приходят свойствами со страницы сервера (клиентского провайдера next-intl в приложении нет),
-// время в тексте подставляется вместо {time}.
+// кнопки. Подписи приходят свойствами со страницы сервера, время в тексте подставляется вместо {time}.
 
-export type EditorDraftLabels = { text: string; restore: string; discard: string; locale: Locale };
+export type EditorDraftLabels = { text: string; restore: string; discard: string };
 
 export function EditorDraftNotice({ savedOn, labels, onRestore, onDiscard }: { savedOn: Date; labels: EditorDraftLabels; onRestore: () => void; onDiscard: () => void }) {
-  const time = formatTime(savedOn, labels.locale);
+  const time = formatTime(savedOn, useLocale());
   return (
     <Alert tone="info">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-editor-draft>

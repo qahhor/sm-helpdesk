@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
-import { articleMetrics } from '@/modules/hdk/api/article-metrics';
+import { articleMetrics, runMetricsDaily } from '@/modules/hdk/api/article-metrics';
 import { rootWithoutTriggers } from './helpers/agent';
 import { staffCtx } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { pools } from './helpers/db';
 import { member } from './helpers/kb-flow';
 import { seedEverything } from './isolation/seed-everything';
@@ -13,7 +14,7 @@ import { seedEverything } from './isolation/seed-everything';
 
 async function setup() {
   const f = await seedEverything();
-  for (const table of ['hdk_article_views', 'hdk_deflection_events', 'hdk_feedback', 'hdk_answers']) await pools.root.query(`delete from ${table}`);
+  for (const table of ['hdk_article_views', 'hdk_deflection_events', 'hdk_feedback', 'hdk_answers', 'hdk_article_metrics_daily']) await pools.root.query(`delete from ${table}`);
   await pools.root.query(`delete from hda_runs where decision is not null`);
   const a = (await pools.root.query(`select article_id, number from hdk_articles where audience = 'clients' limit 1`)).rows[0];
   const id = a.article_id as string;
@@ -57,8 +58,12 @@ async function setup() {
   return { f, id };
 }
 
+const DAILY = { type: 'system', job: 'kb.metrics_daily' } as const;
+
 test('each metric over 7, 30 and 90 days and all time', async () => {
   const { f, id } = await setup();
+  // События старше двух суток показ берёт из ночного свода (план HDK2, М20).
+  await runMetricsDaily(DAILY);
   const ctx = staffCtx(f.adminStaff);
   const of = async (periodDays: 7 | 30 | 90 | null) => (await articleMetrics(ctx, { articleIds: [id], periodDays })).get(id);
   expect(await of(7)).toEqual({ views: 3, ratingsUp: 1, ratingsDown: 0, shown: 2, helpedInSuggest: 1, ticketsAfterReading: 0, aiFirstLine: 1, aiAnswers: 1 });
@@ -76,4 +81,21 @@ test('a staff member without level 2 in the article space gets nothing; bad inpu
   expect((await articleMetrics(staffCtx(author), { articleIds: [id], periodDays: 30 })).get(id)?.views).toBe(5);
   await expect(articleMetrics(staffCtx(author), { articleIds: [id], periodDays: 14 })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(articleMetrics({ actor: { type: 'client' } } as never, { articleIds: [id], periodDays: 30 })).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('HDK2 М20: старые события идут из ночного свода, показ раскрывает только события последних суток', async () => {
+  const { f, id } = await setup();
+  const ctx = staffCtx(f.adminStaff);
+  const of = async () => (await articleMetrics(ctx, { articleIds: [id], periodDays: 90 })).get(id);
+  // До свода: только живые события (1 и 2 дня назад); события 20 и 60 дней назад и ответ 4 дня назад показ не раскрывает.
+  expect(await of()).toMatchObject({ shown: 2, helpedInSuggest: 1, ticketsAfterReading: 0, aiAnswers: 0 });
+  expect((await runMetricsDaily(DAILY)).days).toBeGreaterThanOrEqual(3);
+  const { result, queries } = await captureQueries(() => articleMetrics(ctx, { articleIds: [id], periodDays: 90 }));
+  expect(result.get(id)).toMatchObject({ shown: 4, helpedInSuggest: 1, ticketsAfterReading: 1, aiAnswers: 1 });
+  const raw = queries.filter((q) => /hdk_deflection_events|hdk_answers/.test(q.text));
+  expect(raw.length).toBeGreaterThan(0);
+  for (const q of raw) expect(q.text, q.text).toMatch(/created_on"? >= /);
+  // Повторный свод не удваивает числа.
+  await runMetricsDaily(DAILY);
+  expect(await of()).toMatchObject({ shown: 4, helpedInSuggest: 1, ticketsAfterReading: 1, aiAnswers: 1 });
 });

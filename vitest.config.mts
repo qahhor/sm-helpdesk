@@ -4,6 +4,13 @@ import { defineConfig } from 'vitest/config';
 
 // Воркеры интеграционных тестов: по одному на ядро, не больше четырёх (замеры в docs/plans/W14-run-speed-report.md).
 // HUB_TEST_WORKERS задаёт своё число; 1 возвращает прогон по одному файлу в одной базе.
+// Сценарии shell сервера (резервная копия, журнал базы, выкладка) нужны bash с flock и путями POSIX: на Windows они не
+// работают и проверяются только на CI (Ubuntu). Пропуск виден в сводке прогона: строка "пропущено на Windows" ниже
+// (план AU2, И3-3; аудит 16.12.2026, D1).
+const POSIX_ONLY = ['tests/unit/backup-script.test.ts', 'tests/unit/deploy-script.test.ts', 'tests/unit/wal-scripts.test.ts'];
+const onWindows = process.platform === 'win32';
+if (onWindows) console.warn(`Пропущено на Windows (только CI): ${POSIX_ONLY.join(', ')}`);
+
 const integrationWorkers = Math.max(1, Number(process.env.HUB_TEST_WORKERS) || Math.min(4, availableParallelism()));
 
 export default defineConfig({
@@ -22,6 +29,7 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['tests/unit/**/*.test.{ts,tsx}'],
+          exclude: onWindows ? POSIX_ONLY : [],
         },
       },
       {

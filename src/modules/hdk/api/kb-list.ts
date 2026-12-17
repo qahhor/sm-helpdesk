@@ -7,8 +7,8 @@ import type { StaffContext } from '@/modules/hdc/api';
 import type { FlowListColumns } from '../core/flow-list';
 import { kbListTx, type KbListRow } from '../core/kb-list';
 import { levelsTx, type Names, type SectionRow, sectionsOfSpacesTx, spaceByCodeTx, spacesTx, spaceTextsTx } from '../core/spaces';
-import { HdkError } from '../error';
-import { ARTICLE_TYPES, type ArticleStatus, type ArticleType, KB_LIST_QUERY_MAX, type KbLanguageState, SPACE_CODE_PATTERN, type SpaceAudience } from '../pref';
+import { HdkError, parseOrThrow } from '../error';
+import { ARTICLE_TYPES, type ArticleStatus, type ArticleType, KB_LIST_LIMIT, KB_LIST_QUERY_MAX, type KbLanguageState, SPACE_CODE_PATTERN, type SpaceAudience } from '../pref';
 
 // Модуль hdk, слой api: список статей базы знаний /agent/kb и разделы видимых пространств (веха K1, задача 9; ТЗ 18.9
 // "Список статей", 18.11; SK1, шаг 1; решение 18 плана K1). Видит любой сотрудник; строки только видимых ему
@@ -50,12 +50,6 @@ export type KbArticleRow = FlowListColumns & {
   hasDraft: boolean;
 };
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
 function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
 }
@@ -68,6 +62,8 @@ const listInput = z.strictObject({
   ownerId: z.uuid().optional(),
   q: z.string().trim().max(KB_LIST_QUERY_MAX).optional(),
   needsVerification: z.boolean().optional(),
+  /** План HDK2, У15: курсор следующей страницы из ответа прежней. */
+  after: z.string().max(40).optional(),
 });
 
 async function visibleSectionsTx(tx: Tx): Promise<VisibleSpace[]> {
@@ -111,25 +107,45 @@ function trail(sections: SectionRow[], sectionId: string | null): Names[] {
   return out;
 }
 
-/** Статьи видимых пространств по фильтрам, новые изменения первыми; пространство не видно: пусто. */
+/** Курсор страницы списка в адресе: микросекунды времени изменения и номер, "1765950000000000.123". */
+const CURSOR = /^(\d{1,20})\.(\d{1,12})$/;
+const cursorOf = (row: KbListRow): string => `${row.cursor.micros}.${row.cursor.number}`;
+
+/** Статьи видимых пространств по фильтрам, новые изменения первыми; пространство не видно: пусто. Первая страница. */
 export async function listKbArticles(ctx: StaffContext, input: unknown = {}): Promise<KbArticleRow[]> {
+  return (await listKbArticlesPage(ctx, input)).rows;
+}
+
+/**
+ * Страница списка статей (план HDK2, У15; ТЗ 8.11): KB_LIST_LIMIT строк после курсора after и курсор следующей
+ * страницы (null: дальше строк нет).
+ */
+export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {}): Promise<{ rows: KbArticleRow[]; next: string | null }> {
   requireStaff(ctx);
-  const data = parse(listInput, input);
+  const data = parseOrThrow(listInput, input);
+  const cursor = data.after ? CURSOR.exec(data.after) : null;
+  if (data.after && !cursor) throw new HdkError('invalid_input');
   return withActor(ctx.actor, async (tx) => {
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
-    if (data.spaceCode && !space) return [];
+    if (data.spaceCode && !space) return { rows: [], next: null };
     const spaces = await visibleSectionsTx(tx);
     const bySpace = new Map(spaces.map((row) => [row.spaceId, row]));
-    const rows = await kbListTx(tx, {
-      ...(space ? { spaceId: space.spaceId } : {}),
-      ...(data.sectionId ? { sectionId: data.sectionId } : {}),
-      ...(data.type ? { type: data.type } : {}),
-      ...(data.locale ? { locale: data.locale } : {}),
-      ...(data.ownerId ? { ownerId: data.ownerId } : {}),
-      ...(data.q ? { q: data.q } : {}),
-      ...(data.needsVerification ? { needsVerification: true } : {}),
-    });
-    return rows.map((row) => {
+    const found = await kbListTx(
+      tx,
+      {
+        ...(space ? { spaceId: space.spaceId } : {}),
+        ...(data.sectionId ? { sectionId: data.sectionId } : {}),
+        ...(data.type ? { type: data.type } : {}),
+        ...(data.locale ? { locale: data.locale } : {}),
+        ...(data.ownerId ? { ownerId: data.ownerId } : {}),
+        ...(data.q ? { q: data.q } : {}),
+        ...(data.needsVerification ? { needsVerification: true } : {}),
+      },
+      { ...(cursor ? { after: { micros: cursor[1]!, number: Number(cursor[2]) } } : {}), limit: KB_LIST_LIMIT + 1 },
+    );
+    const rows = found.slice(0, KB_LIST_LIMIT);
+    const next = found.length > KB_LIST_LIMIT ? cursorOf(rows[rows.length - 1]!) : null;
+    return { next, rows: rows.map((row) => {
       const home = bySpace.get(row.spaceId);
       const outcomes = row.helpedCount + row.notHelpedCount;
       return {
@@ -152,6 +168,6 @@ export async function listKbArticles(ctx: StaffContext, input: unknown = {}): Pr
         verifiedExpired: row.verifiedExpired,
         verificationReason: row.verificationReason,
       };
-    });
+    }) };
   });
 }

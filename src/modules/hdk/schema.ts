@@ -148,6 +148,9 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   isUrgent: boolean('is_urgent').notNull().default(false),
   /** Веха K5, задача 1 (миграция 0222): хеши блоков машинного перевода, пишет только система. */
   machineHashes: jsonb('machine_hashes').$type<Record<string, string>>(),
+  /** План HDK2, К19 (миграция 0548): неудачи публикации по дате подряд и кто назначил дату. */
+  publishFailures: smallint('publish_failures').notNull().default(0),
+  scheduledBy: uuid('scheduled_by'),
 });
 
 /** Языки статьи: строка на каждый язык, включая оригинал. */
@@ -311,6 +314,11 @@ export const kbSearchDocuments = pgTable('hdk_search_documents', {
     .default(sql`'{}'`),
   /** Отпечаток разбиения копии на части (partsHash): одинаков у всех частей статьи на языке. */
   sourceHash: text('source_hash'),
+  /** План HDK2, М24: заголовок для подсказки при вводе (строчные после app.hdk_search_text), хранится. */
+  titleKey: text('title_key').generatedAlwaysAs(sql`lower(app.hdk_search_text(locale, title))`),
+  /** План HDK2, М29: время изменения копии, с которой построена строка, и номер правила деления на части. */
+  copyModifiedOn: timestamp('copy_modified_on', { withTimezone: true }),
+  partsRule: smallint('parts_rule'),
 });
 
 /** Показы подсказки и их исходы, строка на сессию формы (решение 12). */
@@ -739,6 +747,24 @@ export const kbArticleViews = pgTable(
     ...stampColumns,
   },
   (t) => [primaryKey({ name: 'hdk_article_views_pk', columns: [t.articleId, t.day, t.zone, t.locale] })],
+);
+
+/**
+ * Свод показателей статьи по дням (план HDK2, М20; миграция 0554): показы в подсказке, "помогло", обращение после
+ * чтения, ответы справки AI. Только числа. Пишет ночная задача kb.metrics_daily, читает и удаляет только система.
+ */
+export const kbArticleMetricsDaily = pgTable(
+  'hdk_article_metrics_daily',
+  {
+    articleId: uuid('article_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    shown: integer('shown').notNull().default(0),
+    helped: integer('helped').notNull().default(0),
+    ticketsAfter: integer('tickets_after').notNull().default(0),
+    answers: integer('answers').notNull().default(0),
+    ...stampColumns,
+  },
+  (t) => [primaryKey({ name: 'hdk_article_metrics_daily_pk', columns: [t.articleId, t.day] })],
 );
 
 // --- Пробелы в знаниях (веха K4, задача 5; миграция 0206) ---

@@ -6,7 +6,7 @@ import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { articleByNumberTx, type ArticleRow } from '../core/editor';
 import { levelTx } from '../core/spaces';
 import { deleteNoteTx, insertNoteTx, noteByIdTx, notesTx, updateNoteTx } from '../core/staff-notes';
-import { HdkError } from '../error';
+import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, STAFF_NOTE_MAX } from '../pref';
 
 // Модуль hdk, слой api: заметки для сотрудников к статье (веха K1, задача 7; KB-38; K-I3; решение 0207). Точки входа
@@ -32,23 +32,6 @@ export type StaffNote = {
 
 export type StaffNotes = { notes: StaffNote[]; canWrite: boolean };
 
-function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new HdkError('invalid_input');
-  return parsed.data;
-}
-
-/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
-const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
-
-function mapDbError(error: unknown): never {
-  if (error instanceof HdkError) throw error;
-  const pg = pgCode(error);
-  if (pg === '23514' || pg === '23503' || pg === '22P02') throw new HdkError('invalid_input');
-  if (pg === '42501') throw new HdkError('forbidden');
-  throw error;
-}
-
 function requireStaff(ctx: StaffContext): string {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   return ctx.actor.userId;
@@ -70,7 +53,7 @@ async function articleAtTx(tx: Tx, value: number): Promise<{ article: ArticleRow
 /** Заметки статьи в хронологии с тем, что сотрудник может с каждой сделать. */
 export async function listNotes(ctx: StaffContext, input: unknown): Promise<StaffNotes> {
   const me = requireStaff(ctx);
-  const data = parse(articleInput, input);
+  const data = parseOrThrow(articleInput, input);
   return withActor(ctx.actor, async (tx) => {
     const { article, level } = await articleAtTx(tx, data.number);
     const author = level >= KB_LEVELS.author;
@@ -85,7 +68,7 @@ export async function listNotes(ctx: StaffContext, input: unknown): Promise<Staf
 /** Новая заметка (уровень 2) или новый текст своей заметки. */
 export async function saveNote(ctx: StaffContext, input: unknown): Promise<{ noteId: string; created: boolean }> {
   const me = requireStaff(ctx);
-  const data = parse(saveInput, input);
+  const data = parseOrThrow(saveInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       const { article, level } = await articleAtTx(tx, data.number);
@@ -110,7 +93,7 @@ export async function saveNote(ctx: StaffContext, input: unknown): Promise<{ not
 /** Удаление своей заметки (уровень 2) или чужой (уровень 5). */
 export async function deleteNote(ctx: StaffContext, input: unknown): Promise<void> {
   const me = requireStaff(ctx);
-  const data = parse(deleteInput, input);
+  const data = parseOrThrow(deleteInput, input);
   try {
     await withActor(ctx.actor, async (tx) => {
       const { article, level } = await articleAtTx(tx, data.number);

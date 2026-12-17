@@ -31,6 +31,7 @@ const policies = async () =>
   (await pools.root.query(`select polname, polcmd, polroles::regrole[]::text, pg_get_expr(polqual, polrelid) as q, pg_get_expr(polwithcheck, polrelid) as c
      from pg_policy where polrelid = 'public.hdp_problems'::regclass order by polname`)).rows;
 
+// Свой предел: под нагрузкой полного прогона 30 с при пределе набора 30 с (план AU2, И3-4).
 test('0141 backfills fixed_on of problems closed before 0108 only, keeps policies, FORCE RLS and stamps, idempotently', async () => {
   await dropMigratedObjects();
   await upTo('0108');
@@ -104,4 +105,4 @@ test('0141 backfills fixed_on of problems closed before 0108 only, keeps policie
   }
   expect(await snapshot()).toEqual(after);
   expect(await policies()).toEqual(policiesBefore);
-});
+}, 120_000);

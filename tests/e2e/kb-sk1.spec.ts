@@ -88,7 +88,7 @@ async function createReviewedArticle(browser: Browser) {
   await author.reload();
   await expect(author.locator('.doc-editor')).toContainText('Откройте раздел Склад и проведите сверку');
 
-  // Шаг 3: проверка качества Claude из панели "Замечания AI" рядом с редактором; модель ничего не меняет сама.
+  // Шаг 3: проверка качества Claude из панели "Замечания Теза" рядом с редактором; модель ничего не меняет сама.
   const quality = author.getByTestId('quality-panel');
   await quality.getByRole('button', { name: 'Проверить с Тезом' }).click();
   const findings = quality.locator('li[data-finding]');

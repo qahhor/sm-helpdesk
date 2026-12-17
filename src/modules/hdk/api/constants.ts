@@ -30,3 +30,5 @@ export const CONTEXT_LINKS_MAX = 100;
 export const CONTEXT_POSITION_MAX = 2_147_483_647;
 // EXT1-4d: отдельные справки (решение 0347): пространства по умолчанию, адрес и цвета справки.
 export { HELP_SITE_ACCENTS, HELP_SITE_CODE_PATTERN, type HelpSiteAccent, SPACE_CODES } from '../pref';
+// План HDK2, К22: задержка и предел длины подсказки, общие для экрана обращения и сервера подсказки.
+export { SUGGEST_DEBOUNCE_MS, SUGGEST_QUERY_MAX } from '../pref';

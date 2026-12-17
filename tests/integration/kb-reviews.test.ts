@@ -320,6 +320,7 @@ test('one-step self publish is recorded as a self review after publication', asy
   expect((await audit('kb.review_approved')).map((r) => r.diff)).toEqual([expect.objectContaining({ self: true })]);
 });
 
+// Свой предел: под нагрузкой полного прогона 21 с при пределе набора 30 с (план AU2, И3-4).
 test('migration 0161 switches Help to two steps only where the manager left the K0 rule', async () => {
   const upTo = async (prefix: string): Promise<void> => {
     const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
@@ -342,7 +343,9 @@ test('migration 0161 switches Help to two steps only where the manager left the 
   await pools.root.query(`update hdk_spaces set approval_policy = '{"steps": 3, "self_publish": false}' where code = 'help'`);
   await migrate();
   expect((await policies())[0]).toEqual({ code: 'help', approval_policy: { steps: 3, self_publish: false } });
-});
+  // Два полных прогона миграций: под нагрузкой дольше 30 с, а прерванный посреди миграций тест оставляет базу воркера
+  // без таблиц, и падают все следующие файлы этого воркера.
+}, 180_000);
 
 test('an unrelated author cannot reply to a review comment, and nobody replies after the review', async () => {
   // Находка B8 (решение 0210, п. 12; решение 0216): отвечает автор версии или рецензент, пока версия на проверке или

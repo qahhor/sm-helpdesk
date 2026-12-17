@@ -157,7 +157,11 @@ export async function dueVersionsTx(tx: Tx, now: Date, limit: number): Promise<D
     .limit(limit);
 }
 
-export type DueOutcome = { status: 'published' } | { status: 'stale'; reason: 'base_changed' | 'not_ready' | 'not_allowed' } | { status: 'skipped' };
+export type StaleReason = 'base_changed' | 'not_ready' | 'not_allowed' | 'failed';
+export type DueOutcome = { status: 'published' } | { status: 'stale'; reason: StaleReason } | { status: 'skipped' };
+
+/** Неудач публикации по дате подряд, после которых версия возвращается в утверждённые (план HDK2, К19). */
+export const PUBLISH_FAILURES_MAX = 3;
 
 /**
  * Публикация запланированной версии задачей (решение 11): тем же publishTx от system. Если действующая версия языка с
@@ -179,7 +183,7 @@ export async function publishDueTx(tx: Tx, article: ArticleRow, due: DueVersion,
     .from(kbArticleVersions)
     .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, due.locale), eq(kbArticleVersions.state, 'published')))
     .limit(1);
-  let reason: 'base_changed' | 'not_ready' | 'not_allowed' | null = (base?.baseVersionId ?? null) !== (current?.versionId ?? null) ? 'base_changed' : null;
+  let reason: StaleReason | null = (base?.baseVersionId ?? null) !== (current?.versionId ?? null) ? 'base_changed' : null;
   if (!reason) {
     // Отказ базы (триггер версии или копии) не обрывает задачу (находка B6, решение 0216): публикация идёт в точке
     // сохранения, при отказе версия возвращается в утверждённые с уведомлением, как при отказе кода, а не повторяется
@@ -204,13 +208,42 @@ export async function publishDueTx(tx: Tx, article: ArticleRow, due: DueVersion,
     if (outcome.status === 'published') return { status: 'published' };
     reason = outcome.status === 'not_ready' ? 'not_ready' : 'not_allowed';
   }
-  // Дату назначил тот, кто последним менял строку версии (переход approved -> scheduled): читается до возврата.
-  const [row] = await tx.select({ modifiedBy: kbArticleVersions.modifiedBy }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, version.versionId)).limit(1);
-  const scheduler = row?.modifiedBy ?? null;
-  await transitionTx(tx, { versionId: version.versionId, from: 'scheduled', to: 'approved' });
-  await writeAudit(tx, { action: 'kb.schedule_stale', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, locale: due.locale, version: version.number, reason } });
-  await notifyFlowTx(tx, { kind: 'kb_schedule_stale', to: [scheduler && UUID.test(scheduler) ? scheduler : null], actorId: null, article, title: version.title });
+  await returnScheduledTx(tx, article, { versionId: version.versionId, locale: due.locale, number: version.number, title: version.title }, reason);
   return { status: 'stale', reason };
+}
+
+/**
+ * Запланированная версия снова утверждённая: журнал kb.schedule_stale с причиной и уведомление назначившему дату.
+ * Назначивший это scheduled_by (миграция 0548); у версий, запланированных до неё, тот, кто последним менял строку.
+ */
+async function returnScheduledTx(tx: Tx, article: ArticleRow, version: { versionId: string; locale: Locale; number: number; title: string }, reason: StaleReason): Promise<void> {
+  const [row] = await tx
+    .select({ scheduledBy: kbArticleVersions.scheduledBy, modifiedBy: kbArticleVersions.modifiedBy })
+    .from(kbArticleVersions)
+    .where(eq(kbArticleVersions.versionId, version.versionId))
+    .limit(1);
+  const scheduler = row?.scheduledBy ?? row?.modifiedBy ?? null;
+  await transitionTx(tx, { versionId: version.versionId, from: 'scheduled', to: 'approved' });
+  await writeAudit(tx, { action: 'kb.schedule_stale', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, locale: version.locale, version: version.number, reason } });
+  await notifyFlowTx(tx, { kind: 'kb_schedule_stale', to: [scheduler && UUID.test(scheduler) ? scheduler : null], actorId: null, article, title: version.title });
+}
+
+/**
+ * Сбой публикации по дате (не отказ базы, его publishDueTx сам переводит в stale): неудача учтена отдельной транзакцией
+ * после отката. На PUBLISH_FAILURES_MAX-й версия возвращается в утверждённые с причиной failed, а не повторяется
+ * каждую минуту, занимая голову пачки (план HDK2, К19).
+ */
+export async function recordDueFailureTx(tx: Tx, article: ArticleRow, due: DueVersion): Promise<'counted' | 'returned' | 'skipped'> {
+  await lockArticleTx(tx, article.articleId);
+  const [row] = await tx
+    .update(kbArticleVersions)
+    .set({ publishFailures: sql`least(${kbArticleVersions.publishFailures} + 1, 100)` })
+    .where(and(eq(kbArticleVersions.versionId, due.versionId), eq(kbArticleVersions.state, 'scheduled')))
+    .returning({ failures: kbArticleVersions.publishFailures, number: kbArticleVersions.number, title: kbArticleVersions.title });
+  if (!row) return 'skipped';
+  if (row.failures < PUBLISH_FAILURES_MAX) return 'counted';
+  await returnScheduledTx(tx, article, { versionId: due.versionId, locale: due.locale, number: row.number, title: row.title }, 'failed');
+  return 'returned';
 }
 
 /** Дата архива и замена (KB-24, решение 12). archiveAt null: дата снята. */

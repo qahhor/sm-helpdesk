@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-// @ts-expect-error сценарий сборки на JavaScript без описаний типов
 import { buildIndex, decisionsIndexOutOfDate, describeDecision } from '../../scripts/docs/decisions-index.mjs';
 
 // Индекс решений (план HO1, В3): новый разработчик находит решение по номеру и названию, а не перебором 400 файлов.

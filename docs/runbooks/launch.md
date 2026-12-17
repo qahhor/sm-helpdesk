@@ -134,7 +134,7 @@
 
 ## 7. Образ портала
 
-Реестра образов нет (решение 0038): образ собирается на сервере. При выкладке из GitHub Actions это делает сценарий `scripts/ops/deploy.sh` (раздел 13, решение 0187). Первый запуск и выкладка без GitHub Actions: вручную по шагам ниже.
+Реестра образов нет (решение 0038): образ собирается на сервере. Новую версию собирает сценарий `scripts/ops/deploy.sh` (раздел 13, решение 0187). Первый запуск: вручную по шагам ниже.
 
 - [ ] Получить код нужной версии: `git clone https://github.com/qahhor/sm-helpdesk.git && cd sm-helpdesk && git checkout <тег или коммит>`.
 - [ ] Собрать образ: `docker build -t smartup-hub:<версия> .`. Если Docker Hub недоступен: `docker build --build-arg NODE_IMAGE=mirror.gcr.io/library/node:26.13.1-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc -t smartup-hub:<версия> .`
@@ -516,27 +516,31 @@
 
 ## 13. Выкладка новой версии и откат
 
-Выкладка из GitHub Actions (`.github/workflows/deploy.yml`, решение 0187) выполняет те же шаги, что ручной порядок ниже, сценарием `scripts/ops/deploy.sh`. Откат базы, откат при смене схемы pg-boss и работа при простое портала больше 4 часов: `docs/runbooks/rollback.md`.
+Выкладка идёт вручную сценарием `scripts/ops/deploy.sh` по SSH (решение 0187; CI на GitHub не используется, решение 0575, п. 19). Сценарий выполняет те же шаги, что ручной порядок ниже. Откат базы, откат при смене схемы pg-boss и работа при простое портала больше 4 часов: `docs/runbooks/rollback.md`.
 
 Подготовка один раз на сервер (staging и production каждый свой):
 
-- [ ] Пользователь выкладки, например `deploy`: `sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy`. Группа `docker` равна правам root на сервере: ключ этого пользователя хранится только в секрете окружения GitHub. Пара ключей `ssh-keygen -t ed25519 -f deploy_key -N ''`, открытый ключ в `/home/deploy/.ssh/authorized_keys`, закрытый в секрет `DEPLOY_SSH_KEY` и в менеджер паролей, файлы с машины удалить.
+- [ ] Пользователь выкладки, например `deploy`: `sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy`. Группа `docker` равна правам root на сервере: ключ этого пользователя хранится только у администраторов выкладки. Пара ключей `ssh-keygen -t ed25519 -f deploy_key`, с паролем на ключ; открытый ключ в `/home/deploy/.ssh/authorized_keys`, закрытый в менеджер паролей и в агент SSH администратора, файлы с машины удалить.
 - [ ] Каталог `/opt/smartup-hub` передать пользователю `deploy`: `sudo chown -R deploy:deploy /opt/smartup-hub`. Файлы `.env*` и `secrets/*` остаются с правами 600: их читает сама команда `docker compose`, то есть пользователь, который её запускает. Администратор работает с ними через `sudo -u deploy`.
 - [ ] Клон репозитория для сборки: `sudo -u deploy git clone https://github.com/qahhor/sm-helpdesk.git /opt/smartup-hub/src`. Для закрытого репозитория ключ развёртывания GitHub только на чтение.
 - [ ] Файл `/opt/smartup-hub/deploy.env` (права 600, владелец `deploy`, секретов нет): `HUB_DOMAIN=<домен>`; при второй копии портала `COMPOSE_PROFILES=replica`; если Docker Hub недоступен, `HUB_NODE_IMAGE=<образ из шага 7>`.
 - [ ] Записать выпуск, запущенный вручную по разделу 9: `sudo -u deploy bash /opt/smartup-hub/src/scripts/ops/deploy.sh record <тег> sha256:<идентификатор образа>`. Без записи сценарий не выкладывает: ему некуда откатываться.
-- [ ] Сетевой экран хостинга: SSH для адресов GitHub Actions (список `https://api.github.com/meta`, поле `actions`) или свой исполнитель GitHub внутри доверенной сети. Это решение владельца (решение 0187, "Цена"); без него выкладка идёт вручную тем же сценарием на сервере.
-- [ ] GitHub, Settings, Environments: окружения `staging` и `production`. В каждом секреты `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` (строка из `ssh-keyscan <сервер>`, снятая на самом сервере или сверенная с отпечатком в кабинете хостинга) и переменная `HUB_URL` (`https://<домен>`). У `production`: Required reviewers (владелец и технический руководитель), Deployment branches and tags: только теги `v*`. Settings, Rules: защита тегов `v*` от удаления и перезаписи.
+- [ ] Сетевой экран хостинга: SSH только с адресов администраторов выкладки.
+- [ ] Ключ узла сервера в `~/.ssh/known_hosts` администратора: строка из `ssh-keyscan <сервер>`, снятая на самом сервере или сверенная с отпечатком в кабинете хостинга. Первому ответу не верить.
+- [ ] Защита тегов `v*` от удаления и перезаписи: GitHub, Settings, Rules.
 
-Выкладка из GitHub Actions:
+Выкладка сценарием по SSH:
 
-- [ ] Staging: поставить тег `git tag v1.2.3 <коммит в main> && git push origin v1.2.3`. Задание `verify` проверяет тег и сборку, задание `staging` выкладывает. Повтор или откат: Actions, Deploy, Run workflow, `target: staging`.
-- [ ] Production: Actions, Deploy, Run workflow, `target: production`, `action: deploy`, тот же тег, что прошёл staging. Задание ждёт подтверждения ревьюера окружения `production`.
+- [ ] Код выпуска в `main` прошёл полный прогон `pnpm full` (отметка зелёного прогона, хук pre-push не пускает в `main` без неё).
+- [ ] Тег: `git tag v1.2.3 <коммит в main> && git push origin v1.2.3`.
+- [ ] Проверка выпуска на своей машине: `node scripts/ops/release-check.mjs v1.2.3`. Сценарий проверяет тег, его коммит в `origin/main`, отметку зелёного прогона для его дерева и digest образов, затем пишет SBOM образа в `sbom/smartup-hub-v1.2.3.sbom.spdx.json`. SBOM хранить 90 дней вместе с записью о выпуске. Повторная проверка без SBOM: ключ `--no-sbom`.
+- [ ] Staging: `ssh -o StrictHostKeyChecking=yes -o BatchMode=yes deploy@<staging> bash -s -- deploy v1.2.3 < scripts/ops/deploy.sh`, затем снаружи `curl -fsS https://<домен staging>/api/ready`. Откат: та же команда с `rollback`.
+- [ ] Production: та же команда на сервер production с тем же тегом, что прошёл staging, только после подтверждения владельца или технического руководителя. Одна выкладка на сервер за раз: начатую не прерывать, обрыв посреди миграций хуже очереди.
 - [ ] Итог сценария на сервере: `deploy.sh status` или `cat /opt/smartup-hub/releases/history.log`. Код выхода 1: новый образ не ответил на `/api/ready`, сценарий вернул прежний. Код выхода 2: изменилась схема pg-boss, автоматического отката нет, новый выпуск записан текущим; дальше `docs/runbooks/rollback.md`, раздел 4.
 - [ ] После выкладки сценарием переменная `HUB_IMAGE` в `~/.bashrc` администратора устарела: `export HUB_IMAGE=$(awk '{print $2}' /opt/smartup-hub/releases/current)`.
 - [ ] Старые образы не удалять командой `docker image prune -a`: прежний образ нужен для отката. Удалять по одному образы старше двух выпусков (`docker image ls smartup-hub`).
 
-Ручной порядок (без GitHub Actions; сценарий на сервере делает то же самое: `deploy.sh deploy <тег>`):
+Ручной порядок (без сценария; сценарий на сервере делает то же самое: `deploy.sh deploy <тег>`):
 
 - [ ] Прочитать отчёт новой вехи (`docs/plans/M<n>-report.md`), раздел "Что нужно для staging": там шаги, которые появились с этой версией.
 - [ ] Собрать образ новой версии (шаг 7) и записать оба тега: прежний и новый.

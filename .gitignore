@@ -59,6 +59,9 @@ dist/
 # Журналы полного прогона (pnpm full)
 /.full-run/
 
+# SBOM выпусков (scripts/ops/release-check.mjs): хранятся вместе с записью о выпуске, не в репозитории
+/sbom/
+
 # Claude Code: рабочие копии исполнителей и личные настройки
 /.claude/worktrees/
 /.claude/settings.local.json

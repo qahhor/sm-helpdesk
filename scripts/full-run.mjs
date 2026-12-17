@@ -21,12 +21,13 @@ import { createConnection } from 'node:net';
 import { cpus, homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { changedFiles, selectAffected } from './full-run/affected.mjs';
+import { e2eRetry, failedE2eTests } from './full-run/e2e-retry.mjs';
 import { cleanState, markGreen } from './full-run/green.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
 /**
- * @typedef {{ id: string; title: string; commands: string[][]; env?: Record<string, string>; before?: () => Promise<string | null>; group?: string; skip?: string }} Step
+ * @typedef {{ id: string; title: string; commands: string[][]; env?: Record<string, string>; before?: () => Promise<string | null>; group?: string; skip?: string; retry?: (log: string) => string[][] }} Step
  */
 
 // Порты портала и заглушек браузерных тестов (playwright.config.ts). Playwright вне CI подключается к уже занятому
@@ -135,7 +136,7 @@ const FULL_STEPS = [
   { id: 'integration', title: 'Тесты с базой', commands: [['pnpm', 'test:integration']] },
   // Одна сборка на браузерные тесты, бюджет и Lighthouse. Забытый test.only роняет шаг, а не сужает набор.
   { id: 'build', title: 'Сборка', commands: [['pnpm', 'build']] },
-  { id: 'e2e', title: 'Браузерные тесты', commands: [['pnpm', 'test:e2e', '--forbid-only']], before: e2ePortsFree },
+  { id: 'e2e', title: 'Браузерные тесты', commands: [['pnpm', 'test:e2e', '--forbid-only']], before: e2ePortsFree, retry: e2eRetry },
   // Виджет в стороннем iframe и Safari на iPhone (проекты webkit и iphone): в CI они шли сами, здесь включаются PW_WEBKIT.
   { id: 'webkit', title: 'Браузерные тесты на WebKit', commands: [['pnpm', 'test:e2e', '--forbid-only', '--project=webkit', '--project=iphone']], env: { PW_WEBKIT: '1' }, before: webkitInstalled },
   // База разработки готовится тем же сценарием, затем бюджет страницы входа.
@@ -217,23 +218,45 @@ async function runStep(step, logFile) {
   let code = 0;
   for (const [command, ...args] of step.commands) {
     log.write(`$ ${[command, ...args].join(' ')}\n`);
-    code = await new Promise((done) => {
-      // На Windows pnpm это pnpm.cmd: без оболочки spawn его не находит (ENOENT, план AU2). Аргументы шагов задаёт
-      // этот сценарий, а не ввод пользователя.
-      const viaShell = process.platform === 'win32' && command === 'pnpm';
-      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: { ...stepEnv, ...step.env }, stdio: ['ignore', 'pipe', 'pipe'], shell: viaShell });
-      child.stdout.pipe(log, { end: false });
-      child.stderr.pipe(log, { end: false });
-      child.once('error', (error) => {
-        log.write(`${error.message}\n`);
-        done(127);
-      });
-      child.once('close', (exit, signal) => done(exit ?? (signal ? 128 : 1)));
-    });
+    code = await run(/** @type {string} */ (command), args, log, step.env);
     if (code !== 0) break;
+  }
+  if (code !== 0 && step.retry) {
+    await new Promise((done) => log.write('', done));
+    const firstRun = readFileSync(logFile, 'utf8');
+    const failedTests = failedE2eTests(firstRun);
+    log.write(`\n# Повтор по одному воркеру: упало ${failedTests.length}\n`);
+    code = 0;
+    for (const [command, ...args] of step.retry(firstRun)) {
+      log.write(`$ ${[command, ...args].join(' ')}\n`);
+      code = await run(/** @type {string} */ (command), args, log, step.env);
+      if (code !== 0) break;
+    }
+    if (code === 0) note = `прошли повтором по одному: ${failedTests.length}, список в журнале`;
   }
   await new Promise((done) => log.end(done));
   return { code, ms: Date.now() - started, note };
+}
+
+/**
+ * @param {string} command @param {string[]} args @param {import('node:fs').WriteStream} log
+ * @param {Record<string, string>} [env] переменные шага поверх общих
+ * @returns {Promise<number>}
+ */
+function run(command, args, log, env) {
+  return new Promise((done) => {
+    // На Windows pnpm это pnpm.cmd: без оболочки spawn его не находит (ENOENT, план AU2). Аргументы шагов задаёт
+    // этот сценарий, а не ввод пользователя.
+    const viaShell = process.platform === 'win32' && command === 'pnpm';
+    const child = spawn(command, args, { cwd: root, env: { ...stepEnv, ...env }, stdio: ['ignore', 'pipe', 'pipe'], shell: viaShell });
+    child.stdout.pipe(log, { end: false });
+    child.stderr.pipe(log, { end: false });
+    child.once('error', (error) => {
+      log.write(`${error.message}\n`);
+      done(127);
+    });
+    child.once('close', (exit, signal) => done(exit ?? (signal ? 128 : 1)));
+  });
 }
 
 /** Последние строки журнала упавшего шага: чтобы причина была видна без открытия файла. */

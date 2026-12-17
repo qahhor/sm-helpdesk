@@ -90,7 +90,10 @@ test('Typesense недоступен дольше повторов: ночная
   const f = await seedTwoOrgs();
   expect(await saveSearchSetting(staffCtx(f.adminStaff), { kind: 'synonyms', text: 'склад, ombor' })).toEqual({ ok: true });
   const broken: SearchIndexWriter = { ...stub, putSynonyms: async () => { throw new SearchWriteError('http_503'); } };
-  const start = new Date();
+  // Начало через секунду после строки очереди по часам базы, а не Node: строка получает now() контейнера, и при часах
+  // контейнера чуть впереди первый проход её не видел (решение 0572). Секунда покрывает и микросекунды, которых нет в Date.
+  const queued: Date = (await pools.root.query(`select max(next_attempt_on) as at from hdc_search_outbox where entity_kind = 'config'`)).rows[0].at;
+  const start = new Date(queued.getTime() + 1000);
   for (let i = 0; i < 5; i++) await runSearchSync(system, broken, { now: new Date(start.getTime() + i * 3_600_000) });
   expect((await pools.root.query(`select attempts from hdc_search_outbox where entity_kind = 'config'`)).rows).toEqual([{ attempts: 5 }]);
   setSearchJobWriterForTests(stub);

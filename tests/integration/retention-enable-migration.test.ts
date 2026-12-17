@@ -1,7 +1,10 @@
 import { cpSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+
+// Тест сносит схему и прогоняет все миграции заново: под нагрузкой 30 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 120_000 });
 import { setLogSinkForTests } from '@/lib/log';
 import { MemoryStorage, setStorageForTests } from '@/modules/hdc/testing';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';

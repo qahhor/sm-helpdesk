@@ -2,7 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test as anyTest } from 'vitest';
+
+// Сценарий идёт на сервере Linux: на Windows нет flock, другие пути и права файлов. Здесь тест только на Linux (CI и
+// сервер), на машине разработчика с Windows пропускается, а не падает (решение 0572).
+const test = anyTest.skipIf(process.platform === 'win32');
 
 // Ночная копия базы (аудит 23.11.2026, находка S5; ТЗ 13.7): копия шифруется до записи на диск и до выгрузки.
 // Сценарий scripts/ops/backup.sh запускается с подставными командами docker, age и rclone.

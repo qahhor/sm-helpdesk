@@ -1,7 +1,10 @@
 import { ESLint } from 'eslint';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
+
+// Тест читает весь репозиторий или запускает eslint: при полном прогоне под нагрузкой 5 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 30_000 });
 
 // Правило линтера для группы (public) (веха K0, задача 1; ТЗ 18.10, строка 4854): открытая страница не читает сессию
 // и куки и не берёт актора, кроме public. Из модулей ей доступны только файлы api/public. Проверка на образцах

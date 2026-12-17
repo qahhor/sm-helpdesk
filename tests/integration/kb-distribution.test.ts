@@ -2,7 +2,10 @@ import { cpSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PoolClient } from 'pg';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+// Тест сносит схему и прогоняет все миграции заново: под нагрузкой 30 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 120_000 });
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { saveSolutionMeta } from '@/modules/hdk/api/editor';

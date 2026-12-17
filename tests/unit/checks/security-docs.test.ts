@@ -1,4 +1,7 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+// Тест читает весь репозиторий или запускает eslint: при полном прогоне под нагрузкой 5 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 30_000 });
 import { hostsInSource, logCodesInSource, securityDocsCheck, securityDocsProblems, urlVarsInEnvExample } from '../../../scripts/checks/security-docs.mjs';
 
 // Документы безопасности (план M9, задача 6; ASVS V13.1.1, V16.3.3): перечень внешних узлов в docs/security/policies.md

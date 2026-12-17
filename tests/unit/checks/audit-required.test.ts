@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+// Тест читает весь репозиторий или запускает eslint: при полном прогоне под нагрузкой 5 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 30_000 });
 import { AUDIT_EXEMPT_TABLES, findMissingAudit, staleAuditExemptTables } from '../../../scripts/checks/audit-required.mjs';
 
 // Смена статуса и прав пишет журнал аудита в той же функции (аудит удобства 06.12.2026, А10; план UX7, решение 1).

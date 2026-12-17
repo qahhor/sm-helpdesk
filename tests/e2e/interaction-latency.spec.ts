@@ -74,6 +74,11 @@ test('меню пользователя открывается без задер
 });
 
 test('набор текста в форме обращения', async ({ page }) => {
+  // Попытки идут в одном браузере: черновик прошлой попытки подставился бы в поле посреди набора. Каждая попытка
+  // начинает с пустой формой, как первый визит.
+  await page.addInitScript(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('hub:draft:')) localStorage.removeItem(key);
+  });
   await measure(page, 'форма обращения', async (p) => {
     await openSlowed(p, '/ru/tickets/new', (q) => expect(q.locator('form[data-ready]').first()).toBeAttached());
     const field = p.getByLabel('Что случилось?');

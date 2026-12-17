@@ -1,12 +1,24 @@
 import '@/wiring';
-import { appendFileSync } from 'node:fs';
-import { afterAll, afterEach, beforeEach, expect } from 'vitest';
+import { appendFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { closeAuthPool } from '@/db/auth-client';
 import { closeAppPool } from '@/db/client';
+import { migrate } from '../../../scripts/db/migrate.mjs';
 import { pools } from '../helpers/db';
 import { nestedSite, setBaseNestedHook } from '../helpers/tx';
 import { cleanTables, cleanupCounts, keepAutovacuumOff } from './cleanup';
 import { NESTED_TX_ALLOWED } from './nested-tx-allowed';
+
+// Схема воркера догоняет миграции перед каждым файлом (решение 0572). Файлы, которые сносят схему и прогоняют миграции
+// заново (dropMigratedObjects), под нагрузкой не укладывались во время теста: схема оставалась без поздних миграций, и
+// десятки следующих файлов того же воркера падали каскадом ("нет столбца expires_on"). migrate() держит блокировку,
+// поэтому догоняющий запуск ждёт недоделанный и применяет остальное.
+const MIGRATION_FILES = readdirSync(resolve(import.meta.dirname, '../../../drizzle')).filter((name) => name.endsWith('.sql')).length;
+beforeAll(async () => {
+  const applied = await pools.owner.query<{ n: number }>('select count(*)::int as n from migrations.applied').catch(() => null);
+  if ((applied?.rows[0]?.n ?? 0) < MIGRATION_FILES) await migrate();
+});
 
 // Перед каждым тестом таблицы предметной области и библиотеки входа пусты, счётчики номеров идут с начала. Перед первым
 // тестом файла это TRUNCATE всех таблиц под ролью владельца, между тестами файла удаление строк затронутых таблиц

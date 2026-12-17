@@ -23,6 +23,19 @@ test.afterAll(async () => {
   await dbRows(`update hdt_agent_availability set status = 'offline' where user_id = $1`, [await l1Id()]);
 });
 
+test('На локальной витрине все семь игр открываются без обращения в поддержку', async ({ page }) => {
+  await page.goto('/ru/games');
+  await expect(page.locator('[data-wait-game-pick]')).toHaveCount(7);
+  for (const id of ['sort', 'chess', 'delivery', 'memory', 'shop', 'maze', 'numbers']) {
+    await page.locator(`[data-wait-game-pick="${id}"]`).click();
+    await expect(page.locator(`[data-game-screen="${id}"] [data-wait-game-line]`)).toBeVisible();
+    await page.locator('[data-games-menu]').click();
+  }
+  await page.getByRole('button', { name: 'Свернуть' }).click();
+  await page.getByRole('button', { name: 'Поиграть' }).click();
+  await expect(page.locator('[data-wait-game-pick]')).toHaveCount(7);
+});
+
 test('GAME1: приглашение через порог, игра грузится по кнопке, ход, пауза по ответу сотрудника', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await dbRows(

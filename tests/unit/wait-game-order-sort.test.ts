@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CAPACITY, deal, isSolved, kindsOf, LEVEL_KINDS, move, type Shelves, solvable } from '@/ui/chat/wait-game/order-sort';
+import { CAPACITY, dailyOrder, deal, findSolution, parseGame, isSolved, kindsOf, LEVEL_KINDS, move, type Shelves, solvable } from '@/ui/chat/wait-game/order-sort';
 
 // Правила головоломки "Сборка заказа" (план GAME1, шаг 4; решение 0460): по четыре товара каждого вида и две пустые
 // полки; уровень 1 - четыре вида, уровень 2 - пять. Ход переносит верхние товары одного вида, пока помещаются, на пустую полку или на тот же вид.
@@ -59,4 +59,35 @@ test('собрано: на каждой непустой полке четыре
 test('решаемость: тупиковая раскладка без свободного места не решается', () => {
   expect(solvable([[0, 1, 2, 3], [1, 2, 3, 0], [2, 3, 0, 1], [3, 0, 1, 2], [], []])).toBe(true);
   expect(solvable([[0, 1, 0, 1], [1, 0, 1, 0], [2, 3, 2, 3], [3, 2, 3, 2]])).toBe(false);
+});
+
+test('подсказки ведут до цели без кругов, а в тупике предлагают отмену', () => {
+  for (const kinds of LEVEL_KINDS)
+    for (let seed = 1; seed <= 30; seed++) {
+      let board = deal(kinds, seeded(seed));
+      for (let i = 0; i < 60 && !isSolved(board); i++) {
+        const step = findSolution(board)?.[0];
+        if (!step) throw new Error('Нет подсказки');
+        board = move(board, step.from, step.to)!;
+      }
+      expect(isSolved(board)).toBe(true);
+    }
+  expect(findSolution([[0, 1], [1, 0]])).toBeNull();
+});
+
+test('заказ дня одинаков на двух устройствах, решаем и меняется с датой', () => {
+  const board = dailyOrder('2026-12-17');
+  expect(board).toEqual(dailyOrder('2026-12-17'));
+  expect(board).not.toEqual(dailyOrder('2026-12-18'));
+  expect(solvable(board)).toBe(true);
+});
+
+test('восстанавливаются полки, история отмены и старые сохранения без истории', () => {
+  const previous = deal(4, seeded(21));
+  const shelves = move(previous, 0, 4)!;
+  const saved = { level: 1, moves: 1, shelves };
+  expect(parseGame({ ...saved, history: [previous] })).toMatchObject({ ...saved, history: [previous] });
+  expect(parseGame(saved)?.history).toEqual([]);
+  expect(parseGame({ ...saved, history: [null, [1], deal(5, seeded(22))] })?.history).toEqual([]);
+  expect(parseGame(null)).toBeNull();
 });

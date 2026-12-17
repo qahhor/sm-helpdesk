@@ -1,4 +1,5 @@
 import 'server-only';
+import { constraintOf } from '@/lib/db-error';
 import { eq } from 'drizzle-orm';
 import * as z from 'zod';
 import { readAllowedDomains } from '@/modules/hdk/api/publish';
@@ -13,13 +14,6 @@ import { agentTicketsView } from '../views';
 // заметка или черновик записки второй линии в обращение, видное агенту. Заметка видна только сотрудникам с пометкой
 // "AI-сотрудник, не проверено", обычным текстом. Она не меняет обращение, сроки, исполнителя и не ставит уведомлений.
 // У токена запуска одна заметка до 2000 знаков: предел держит база (триггер счётчика заметок).
-
-/** Ошибка базы с именем ограничения: драйвер кладёт её в cause. */
-function constraintOf(error: unknown): string | undefined {
-  const own = (error as { constraint?: unknown }).constraint;
-  const cause = (error as { cause?: { constraint?: unknown } }).cause?.constraint;
-  return typeof own === 'string' ? own : typeof cause === 'string' ? cause : undefined;
-}
 
 export const addInternalNote = defineTool({
   name: 'add_internal_note',

@@ -1,4 +1,5 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -13,12 +14,12 @@ const ticketJob = z.strictObject({ ticketId: z.uuid() });
 
 /** ai.triage: разбор без ответа помощника (решение 6). */
 export async function runTriageJob(system: SystemActor, data: unknown): Promise<TriageRunResult> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   return runTriage(system, ticketJob.parse(data).ticketId);
 }
 
 /** ai.triage_review: ночью доля принятых по полю за месяц; ниже 70% при 30 решениях поле отключается (FR-TRI-04). */
 export async function runTriageReview(system: SystemActor, opts: { now?: Date } = {}): Promise<TriageField[]> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   return withActor(system, (tx) => reviewFieldsTx(tx, opts.now ?? new Date()));
 }

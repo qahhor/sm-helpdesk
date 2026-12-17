@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { storageStateOf } from './helpers/staff';
+import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
 import { chooseImpact } from './helpers/tickets';
 
@@ -186,7 +186,7 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await agent.goto(`/ru/agent/tickets/SUP-${number}`);
   const block = agent.getByTestId('ai-block');
   await expect(block).toContainText('Передано: клиент попросил сотрудника');
-  await expect(block).toContainText('Ответов помощника: 1');
+  await expect(block).toContainText('Ответов Теза: 1 из 3');
   await expect(block.locator('[data-ai-summary]')).toHaveText('Клиент не может напечатать документ.');
   await expect(block).toContainText('AI, не проверено');
   await expect(block.getByText('Исходный текст обращения')).toBeVisible();
@@ -221,6 +221,20 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await agent.goto('/ru/agent/ai-review');
   await expect(agent.getByTestId('ai-review-flagged').locator(`tr[data-number="${number}"]`)).toContainText('Нужно было передать сотруднику');
   expect((await new AxeBuilder({ page: agent }).include('main').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  // HDA2, У1 и У6: итог разбора пишет вторая линия; после сохранения список хранит выбранный итог, ссылка ведёт к
+  // сообщению помощника.
+  const reviewer = await browser.newContext({ storageState: storageStateOf('l2') });
+  const review = await reviewer.newPage();
+  await review.goto('/ru/agent/ai-review?scope=all');
+  const reviewRow = review.getByTestId('ai-review-flagged').locator(`tr[data-number="${number}"]`);
+  await expect(reviewRow.getByRole('link', { name: `Открыть сообщение в обращении SUP-${number}` })).toHaveAttribute('href', new RegExp(`/ru/agent/tickets/SUP-${number}#message-`));
+  const result = reviewRow.getByLabel(`Итог разбора для SUP-${number}`);
+  await result.selectOption('no_change');
+  await reviewRow.getByRole('button', { name: 'Сохранить итог' }).click();
+  await expect(reviewRow.getByText('Итог разбора сохранён.')).toBeVisible();
+  await expect(result).toHaveValue('no_change');
+  await expect.poll(async () => (await dbRows<{ review_result: string | null }>(`select r.review_result from hda_runs r join hdt_tickets k on k.ticket_id = r.ticket_id where k.number = $1 and r.flagged_by is not null`, [number]))[0]?.review_result).toBe('no_change');
+  await reviewer.close();
   await agent.goto(`/ru/agent/tickets/SUP-${number}`);
   // Перевод виден только сотруднику, рядом с оригиналом, с пометкой; в переписку не попадает.
   await agent.getByRole('button', { name: 'Перевести' }).first().click();
@@ -237,5 +251,25 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await agent.reload();
   await expect(agent.getByTestId('ai-block')).toBeVisible();
   expect(await agent.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});
+
+// HDA2, Д10 (решение 0568): снятый общий флажок, пока Тез включён, показывает предупреждение областью role="alert", и
+// флажок описан этим предупреждением. Тест здесь: только этот набор включает Теза для всех (проект ai после остальных).
+test('выключение Теза в настройках: предупреждение объявляется и описывает флажок, возврат флажка его убирает', async ({ browser }) => {
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/ai');
+  const enabled = page.getByRole('main').getByLabel('Тез отвечает первым');
+  await expect(enabled).toBeChecked();
+  await enabled.uncheck();
+  const warning = page.getByRole('main').getByRole('alert').filter({ hasText: 'Тез перестанет отвечать клиентам всех организаций' });
+  await expect(warning).toBeVisible();
+  await expect(enabled).toHaveAttribute('aria-describedby', 'ai-enabled-hint ai-disable-warning');
+  await expect(warning).toHaveAttribute('id', 'ai-disable-warning');
+  await enabled.check();
+  await expect(warning).toHaveCount(0);
+  await expect(enabled).toHaveAttribute('aria-describedby', 'ai-enabled-hint');
   await context.close();
 });

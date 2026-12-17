@@ -306,6 +306,10 @@
       "next": "Next",
       "first": "First page",
       "page": "Page {page}"
+    },
+    "solutionRef": {
+      "number": "No. {number}",
+      "titled": "No. {number}. {title}"
     }
   },
   "client": {
@@ -1057,6 +1061,11 @@
         "problemLine": "{number} «{title}»: «{status}».",
         "workaround": "Workaround: article «{title}».",
         "hoursNone": "Support hours are not set."
+      },
+      "pickShort": "Choose",
+      "live": {
+        "answered": "Tez replied.",
+        "handedOff": "Tez passed your request to staff."
       }
     },
     "problems": {
@@ -3664,34 +3673,37 @@
           "candidates": "Candidate settings saved.",
           "spikes": "Spike settings saved",
           "kb_answer": "Help answer settings saved.",
-          "replyLimits": "Answer limits by channel are saved."
+          "replyLimits": "Answer limits by channel are saved.",
+          "free": "Free answer settings saved."
         },
         "errors": {
           "stale_session": "Sign in again to change settings.",
           "forbidden": "Only an administrator changes this setting.",
-          "invalid_input": "Check the values: nothing was saved."
+          "invalid_input": "Check the values: nothing was saved.",
+          "invalidField": "Check the field \"{field}\": nothing was saved.",
+          "invalidTopic": "Check the words of the topic \"{field}\": nothing was saved."
         },
         "spend": {
           "title": "Spending this month",
           "text": "Spent {spent} of {budget}.",
           "noCutoffs": "No organizations are cut off.",
           "cutOrg": "Cut off until the end of the month: {name}",
-          "cutAll": "Assistant off for everyone until the end of the month",
+          "cutAll": "Tez off for everyone until the end of the month",
           "cutPublic": "Help answers to visitors are off until the end of the month",
           "lift": "Lift",
           "liftTitle": "Lift the cutoff?",
-          "liftText": "The assistant will answer again and spend this month's budget. If spending reaches the limit again, the cutoff returns.",
+          "liftText": "Tez will answer again and spend this month's budget. If spending reaches the limit again, the cutoff returns.",
           "liftConfirm": "Lift the cutoff",
           "liftCancel": "Cancel",
           "liftClose": "Close"
         },
         "general": {
-          "title": "Assistant",
-          "enabled": "Assistant answers first",
-          "enabledHint": "Off: new tickets go straight to staff. Organisations with AI processing off never get the assistant.",
+          "title": "Tez",
+          "enabled": "Tez answers first",
+          "enabledHint": "Off: new tickets go straight to staff. Tez does not answer organizations with AI processing off.",
           "triageEnabled": "Triage suggestions: module, type, title",
           "minScore": "Confidence threshold",
-          "minScoreHint": "A solution below the threshold is not used in an answer.",
+          "minScoreHint": "The same score as \"similarity\" in the ticket AI block: a solution scoring below the threshold is not used in an answer. It is not a percentage and can be above 1.",
           "budget": "Monthly limit, USD",
           "userLimit": "Calls per day per user",
           "orgLimit": "Calls per day per organization",
@@ -3709,8 +3721,8 @@
           },
           "readActions": "Read actions in shadow",
           "readActionsHint": "In shadow mode Tez can look up a ticket status by number, the client's open tickets, known issues and support hours. It reads as the client and changes nothing; the client does not see the result.",
-          "disableWarning": "The assistant will stop answering clients of every organization: new tickets go straight to staff.",
-          "disableConfirm": "Yes, turn the assistant off"
+          "disableWarning": "Tez will stop answering clients of every organization: new tickets go straight to staff.",
+          "disableConfirm": "Turn Tez off"
         },
         "fields": {
           "module": "Module",
@@ -3743,7 +3755,7 @@
           "kb_release_draft": "Release item draft",
           "ticket_summary": "Conversation summary for staff",
           "reply_translation": "Translation of a staff reply into the client language",
-          "free_answer": "Assistant free answer from sources",
+          "free_answer": "Tez free answer from sources",
           "ui_translation": "Interface strings pre-translation (console)"
         },
         "modelNames": {
@@ -3788,14 +3800,14 @@
           "published": "Similarity to a published solution, %",
           "merge": "Similarity to merge candidates, %",
           "hint": "The thresholds are initial: they will be tuned on real vectors.",
-          "save": "Save candidate settings"
+          "save": "Save thresholds"
         },
         "spikes": {
           "title": "Signature spike",
           "intro": "The portal marks a spike when one error signature arrives in tickets of several organizations within a short time. Staff see spikes on the known problems page, and the AI staff receives them.",
           "orgCount": "At least organizations",
           "windowMinutes": "Within minutes",
-          "save": "Save spike settings"
+          "save": "Save conditions"
         },
         "kbAnswer": {
           "title": "AI answers in help",
@@ -3811,7 +3823,7 @@
         },
         "replyLimits": {
           "title": "How many times Tez answers in a channel",
-          "intro": "The limit of AI assistant answers per ticket by the channel where the client wrote last. After it the ticket goes to a support agent. From 1 to 3.",
+          "intro": "The limit of Tez answers per ticket by the channel where the client wrote last. After it the ticket goes to a support agent. From 1 to 3.",
           "portal": "Portal, widget and email",
           "telegram": "Telegram",
           "whatsapp": "WhatsApp",
@@ -3819,15 +3831,25 @@
           "save": "Save limits"
         },
         "tabs": {
-          "label": "AI assistant sections",
+          "label": "Tez settings sections",
           "general": "General",
+          "free": "Free answers",
           "kbAnswer": "Help center",
           "replyLimits": "Channels",
           "candidates": "Candidates",
           "spikes": "Spikes",
           "topics": "Topics",
           "models": "Models"
-        }
+        },
+        "free": {
+          "title": "Free answers",
+          "intro": "Tez writes an answer in its own words from the articles it found. In Shadow mode the client does not see it; staff rate the answer.",
+          "share": "Share of tickets with a shadow answer, %",
+          "shareHint": "Each ticket is always selected the same way. 25% is enough to rate answers and saves model spend.",
+          "dailyLimit": "Daily shadow call limit for all organizations",
+          "dailyLimitHint": "Once reached, shadow answers stop until the end of the day in Tashkent. Each organization also has its own limit of 150 a day."
+        },
+        "leaveConfirm": "This tab has unsaved changes. Leave without saving?"
       },
       "agents": {
         "title": "AI staff",
@@ -3952,8 +3974,6 @@
           },
           "noObjects": "None",
           "ms": "{ms} ms",
-          "first": "To the newest",
-          "next": "50 more",
           "refs": {
             "ticket": "SUP-{ref}",
             "solution": "solution #{ref}",
@@ -3961,7 +3981,8 @@
             "idea": "idea #{ref}",
             "candidate": "candidate {ref}",
             "report": "digest {ref}"
-          }
+          },
+          "pages": "Call log pages"
         },
         "revoke": {
           "open": "Revoke token",
@@ -4750,9 +4771,9 @@
         "csat_review": "{actor}: wrote a rating review note",
         "ai_handoff": "Handed to staff: {reason}",
         "triage_accepted": "{actor}: triage suggestion accepted",
-        "ai_state": "Assistant turned on",
-        "ai_answer": "Assistant replied",
-        "ai_feedback": "{actor}: reaction to the assistant message",
+        "ai_state": "Tez turned on",
+        "ai_answer": "Tez replied",
+        "ai_feedback": "{actor}: reaction to a Tez message",
         "problemLinked": "{actor}: linked to known problem {ref}",
         "problemUnlinked": "{actor}: unlinked from known problem {ref}",
         "priorityConfirmed": "{actor}: priority {to} confirmed. Reason: {reason}",
@@ -4954,7 +4975,9 @@
           "code_not_found": "The catalog entry was not found or is not approved yet.",
           "code_forbidden": "This code knowledge action is not available to you.",
           "code_ai_disabled": "The organization opted out of AI processing: the ticket is not passed to the AI staff member.",
-          "code_invalid_input": "That did not work: reload the page and try again."
+          "code_invalid_input": "That did not work: reload the page and try again.",
+          "ai_disabled": "The organization opted out of AI processing: Tez does not work in this ticket.",
+          "already_flagged": "Another staff member has already marked this answer: their mark is shown next to it."
         },
         "publishSolution": "Publish as a solution",
         "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it.",
@@ -5207,15 +5230,14 @@
         "fromSolutionError": "Could not build the draft: the solution is not available to the client. Insert the link or reply in your own words."
       },
       "ai": {
-        "title": "AI assistant",
+        "title": "Tez",
         "states": {
-          "none": "The assistant did not reply",
-          "active": "The assistant is handling the ticket",
+          "none": "Tez did not reply",
+          "active": "Tez is handling the ticket",
           "handed_off": "Handed to staff",
-          "resolved_by_ai": "Resolved by the assistant"
+          "resolved_by_ai": "Resolved by Tez"
         },
         "handedOff": "Handed over: {reason}",
-        "replies": "Assistant replies: {count}",
         "summary": "Summary",
         "unverified": "AI, not verified",
         "unverifiedHint": "Not a basis for actions with rights, data or payments. Check against the original text.",
@@ -5240,11 +5262,10 @@
           "title": "How Tez answered",
           "note": "The log keeps the result of each model call without the request or reply text.",
           "total": "Calls: {count}, time {seconds} s, cost {cost}",
-          "more": "Showing the first {count} calls",
+          "more": "Showing the first {count} of {total} calls",
           "confidence": "confidence {value}",
           "found": "found",
           "latency": "{seconds} s",
-          "error": "error {code}",
           "flagged": "flagged as wrong",
           "outcomes": {
             "ok": "reply accepted",
@@ -5258,6 +5279,25 @@
             "clarify": "asked to clarify",
             "handoff": "handed to an agent",
             "skipped": "skipped"
+          },
+          "errors": {
+            "timeout": "the model did not reply in time",
+            "blocked_address": "the service address is blocked by the rules",
+            "unreachable": "the model service is unreachable",
+            "unexpected": "unexpected error",
+            "bad_envelope": "the service reply has the wrong shape",
+            "truncated": "the reply was cut off by length",
+            "refusal": "the model refused to reply",
+            "not_json": "the reply is not JSON",
+            "schema": "the reply does not match the schema",
+            "prompt_echo": "the reply repeated the rules text",
+            "budget": "the monthly spending limit is used up",
+            "cutoff": "AI is off due to the spending limit",
+            "user": "the staff member's daily limit is used up",
+            "org": "the organization's daily limit is used up",
+            "daily": "the overall daily limit is used up",
+            "http": "the model service returned code {status}",
+            "other": "other error"
           }
         },
         "strip": {
@@ -5269,7 +5309,12 @@
           "acceptTitle": "Accept title"
         },
         "similarity": "similarity {value}",
-        "similarityHint": "How close the solution is to the ticket: from 0 to 1"
+        "similarityHint": "Similarity is the search score, the same one the confidence threshold in AI settings uses. It is not a percentage: compare solutions with each other.",
+        "phases": {
+          "thinking": "Tez is preparing a reply",
+          "waiting": "Tez replied and is waiting for the client"
+        },
+        "repliesOf": "Tez replies: {count} of {limit}"
       },
       "aiReasons": {
         "customer_request": "the client asked for staff",
@@ -5277,10 +5322,10 @@
         "no_solution": "no matching solution",
         "restricted_topic": "staff-only topic",
         "p1": "priority P1",
-        "low_confidence": "the assistant is not sure",
-        "reply_limit": "three assistant replies",
+        "low_confidence": "Tez is not sure",
+        "reply_limit": "the Tez reply limit for the channel is used up",
         "ai_failure": "AI failure",
-        "ai_disabled": "the assistant is off",
+        "ai_disabled": "Tez is off",
         "ai_limit": "AI spending limit",
         "no_text": "ticket without text",
         "language": "language not supported",
@@ -5492,7 +5537,7 @@
       },
       "chatSummary": {
         "title": "Conversation summary",
-        "button": "Summary",
+        "button": "Summarize",
         "pending": "The summary is being prepared and will appear here. If it does not, refresh the page.",
         "failed": "The summary failed. Try again.",
         "unverified": "AI, not reviewed",
@@ -5550,7 +5595,12 @@
           "prompt_echo": "rules text",
           "language": "other language"
         },
-        "action": "Portal data: {title}"
+        "action": "Portal data: {title}",
+        "markedWrongReason": "Marked: wrong. Reason: {reason}",
+        "markedBy": "{what} ({who}, {date})",
+        "byMe": "you",
+        "byStaff": "a staff member",
+        "wrongSubmit": "Mark as wrong"
       },
       "triage": {
         "label": "Queue triage",
@@ -5998,7 +6048,9 @@
         "spend": "AI spending this month",
         "handoffs": "Handoffs to staff by reason",
         "count": "Tickets",
-        "hint": "Counts tickets created in the period that the assistant handled. First reply time in seconds around the clock: the assistant replies at any time. Spending for the current calendar month in Tashkent time."
+        "hint": "Counts tickets created in the period that the assistant handled. First reply time in seconds around the clock: the assistant replies at any time. Spending for the current calendar month in Tashkent time.",
+        "toReview": "Go to answer review",
+        "spendMonth": "For {month}"
       },
       "noProblems": "Without known problems",
       "line": {
@@ -6945,17 +6997,18 @@
     },
     "aiReview": {
       "title": "AI answer review",
-      "intro": "Assistant answers worth checking: marked by staff, in tickets rated below 4, and the latest answers for reviewing the first two weeks of the pilot.",
+      "intro": "Tez answers worth checking: marked by staff, in tickets rated below 4, and the latest answers for reviewing the first two weeks of the pilot.",
       "flagged": "Marked as wrong",
       "lowRated": "Client rating below 4",
       "sample": "Latest answers in two weeks",
       "empty": "Nothing yet.",
       "columns": {
         "ticket": "Ticket",
-        "solution": "Assistant solution",
         "reason": "Mark reason",
         "rating": "Rating",
-        "result": "Review result"
+        "result": "Review result",
+        "answer": "Tez answer",
+        "after": "What happened next"
       },
       "noSolution": "Question, no solution",
       "noReason": "Not marked",
@@ -6970,13 +7023,26 @@
       "done": "Review result saved.",
       "errors": {
         "forbidden": "Second line, care and admin write the review result.",
-        "invalid_input": "Check the selected result."
+        "invalid_input": "Check the selected result.",
+        "conflict": "Another staff member has already changed the result. Refresh the page."
       },
       "choose": "Choose a result",
       "scopeLabel": "Which answers to show",
       "scopeOpen": "Not reviewed",
       "scopeAll": "All",
-      "moreFlagged": "More flagged"
+      "listLabel": "List",
+      "emptyOpen": "No answers left to review.",
+      "kinds": {
+        "answer": "Answer with a solution",
+        "clarify": "Clarifying question",
+        "unknown": "Answer"
+      },
+      "solutionNoNumber": "Solution without a number",
+      "confidence": "confidence {value}",
+      "openMessage": "Open message",
+      "openMessageFor": "Open the message in ticket {ticket}",
+      "noHandoff": "Not handed off",
+      "pages": "List pages"
     },
     "problems": {
       "title": "Known problems",
@@ -7415,8 +7481,13 @@
       "rejectText": "The candidate leaves the queue. It comes back only if new similar tickets are added to it.",
       "cancel": "Cancel",
       "pages": "Queue pages",
-      "firstPage": "Back to the start",
-      "nextPage": "Next candidates"
+      "mergeSimilarHint": "This looks like the published solution {ref}. Merge the candidate into it so no duplicate appears.",
+      "mergeShort": "Merge",
+      "mergeTitle": "Merge with solution No. {number}?",
+      "mergeText": "The candidate sources move to the solution {ref}, and the candidate is closed.",
+      "mergeOther": "Merge with another solution",
+      "mergeNumberTitle": "Merge with a solution",
+      "mergeNumberText": "Enter the number of a published solution. The candidate sources move to it, and the candidate is closed."
     },
     "aiStaff": {
       "mark": "AI staff, not verified",
@@ -7473,7 +7544,6 @@
       "author": "AI staff",
       "empty": "No digests yet",
       "emptyText": "Digests appear when the AI staff starts working with the portal.",
-      "more": "Show more",
       "done": "Digest marked as reviewed",
       "error": "Could not mark the digest",
       "createdOn": "Saved {time}",
@@ -7492,7 +7562,8 @@
         "ai_resolved": "Resolved by the assistant: {count}",
         "handed_off": "Handed over to staff: {count}",
         "sla_risk": "Deadline at risk: {count}"
-      }
+      },
+      "pages": "Summary pages"
     },
     "codeKnowledge": {
       "title": "Code knowledge",
@@ -7542,7 +7613,6 @@
       "empty": "Nothing here yet",
       "emptyText": "Entries appear after the AI staff member scans the code.",
       "drafts": "Drafts in the queue: {count}",
-      "more": "Next entries",
       "card": {
         "template": "Message template",
         "conditions": "When it happens",
@@ -7571,7 +7641,8 @@
         "cancel": "Cancel",
         "openFresh": "Open the current entry in a new tab",
         "rejectTitle": "Reject the entry?",
-        "rejectText": "The entry will not reach hints for staff and the agent. Approving it brings it back."
+        "rejectText": "The entry will not reach hints for staff and the agent. Approving it brings it back.",
+        "approveUnsaved": "Save your edit first: the saved version of the entry is what gets approved."
       },
       "errors": {
         "invalid_input": "Check the fields: the template is plain text without regular expressions and has at least 15 letters outside placeholders; each field is at most 10 lines of 300 characters, with no code and no invisible characters.",
@@ -7621,8 +7692,7 @@
         "rejectTitle": "Reject note {code}?",
         "rejectText": "The directory stays as is; the note leaves the drafts."
       },
-      "pages": "Catalog pages",
-      "previous": "Previous entries"
+      "pages": "Catalog pages"
     },
     "kb": {
       "discovery": {
@@ -10159,7 +10229,8 @@
       "confirm": "Confirmation and saving",
       "status-counters": "Status counters",
       "list-page": "List page",
-      "record-page": "Record page"
+      "record-page": "Record page",
+      "tez": "Tez message"
     },
     "tones": {
       "gray": "Draft",
@@ -10244,6 +10315,11 @@
       "noResultsText": "No tickets match these conditions. Change the selection or reset the filters.",
       "inlineText": "More about deadlines in",
       "create": "Create"
+    },
+    "tez": {
+      "option1": "The order invoice does not print or save when a different paper size is selected in the print settings",
+      "option2": "The order is not posted: there is not enough stock in the warehouse",
+      "steps": "Open the print settings and choose the paper size that matches the sheet."
     }
   },
   "widget": {

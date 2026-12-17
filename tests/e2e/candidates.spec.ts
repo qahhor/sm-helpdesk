@@ -105,3 +105,32 @@ test('отклонение кандидата спрашивает подтве�
   expect(await dbRows(`select status, reject_reason from hda_solution_candidates where candidate_id = $1`, [row!.candidate_id])).toEqual([{ status: 'rejected', reject_reason: 'too_specific' }]);
   expect(await seriousAxe(page)).toEqual([]);
 });
+
+// HDA2, У10: кандидат почти совпадает с опубликованным решением (вектор решения): основная кнопка "Объединить", перед
+// объединением окно с номером и заголовком решения. Отмена ничего не меняет.
+test('при сходстве не ниже порога основное действие "Объединить" с подтверждением номера и заголовка', async ({ page }) => {
+  const [doc] = await dbRows<{ embedding: string }>(`select d.embedding::text as embedding from hdk_search_documents d where d.kind = 'article' and d.embedding is not null limit 1`);
+  test.skip(!doc, 'в базе нет опубликованного решения с вектором');
+  const [row] = await dbRows<{ candidate_id: string }>(
+    `insert into hda_solution_candidates (locale, title, problem, source_count, org_count, embedding) values ('ru', $1, 'Текст кандидата', 1, 1, $2::vector) returning candidate_id`,
+    [`Кандидат ${tag()} как решение`, doc!.embedding],
+  );
+  await page.goto(`/ru/agent/candidates/${row!.candidate_id}`);
+  const similar = page.getByTestId('candidate-similar').getByRole('link');
+  await expect(similar).toBeVisible();
+  // Текст ссылки читается до окна: открытое окно делает страницу за ним недоступной.
+  const similarText = (await similar.textContent()) ?? '';
+  const number = /№(\d+)/.exec(similarText)?.[1];
+  expect(number).toBeTruthy();
+  const merge = page.getByTestId('candidate-merge-similar');
+  await expect(merge).toContainText(`№${number}`);
+  await page.getByTestId('candidate-merge-open').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(`Объединить с решением №${number}?`);
+  await expect(dialog).toContainText(similarText);
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await dbRows(`select status from hda_solution_candidates where candidate_id = $1`, [row!.candidate_id])).toEqual([{ status: 'new' }]);
+  expect(await seriousAxe(page)).toEqual([]);
+  await dbRows(`delete from hda_solution_candidates where candidate_id = $1`, [row!.candidate_id]);
+});

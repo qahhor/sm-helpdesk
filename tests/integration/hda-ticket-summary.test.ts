@@ -4,6 +4,7 @@ import { cleanupTicketSummaries, requestTicketSummary, runTicketSummaryJob, tick
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { getTicket } from '@/modules/hdt/api';
+import { ticketSolutionSource, ticketThreadFacts } from '@/modules/hdt/api/solution-source';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -155,4 +156,50 @@ test('сводка (HDA1, часть В): имя сотрудника порта
   const sent = stub.calls[0]!.data;
   expect(sent).toContain('Передал обращение коллеге');
   for (const word of name.split(/\s+/).filter((w) => w.length >= 3)) expect(sent, word).not.toContain(word);
+});
+
+// HDA2, часть Г, М13 (решение 0568): сводку ищут по числу сообщений; после нового сообщения старая строка на экран не
+// выйдет, и считать её незачем.
+test('HDA2 М13: новое сообщение после запроса сводки: failed без вызова модели', async () => {
+  await conversation();
+  const { summaryId } = await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' });
+  await message('client', 'Ещё одно сообщение после запроса сводки');
+  expect(await runTicketSummaryJob(SYSTEM, { summaryId })).toBe('failed');
+  expect(stub.calls).toHaveLength(0);
+});
+
+// HDA2, часть Д, М4 (решение 0568): блок сводки считает сообщения без чтения текстов; итог прежний и при 500 сообщениях.
+test('HDA2 М4: 500 сообщений: факты переписки без текстов дают то же число, блок сводки находит готовую сводку', async () => {
+  await pools.root.query(
+    `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal)
+     select $1, $2, $3, 'client', 'сообщение ' || g, false from generate_series(1, 500) g`,
+    [f.orgA.orgId, ticket().ticketId, f.aUser.userId],
+  );
+  await message('staff', 'ЗАМЕТКА', true);
+  const facts = await ticketThreadFacts(staffCtx(f.l1).actor, { ticketId: ticket().ticketId });
+  const full = await ticketSolutionSource(staffCtx(f.l1).actor, { ticketId: ticket().ticketId });
+  expect(facts?.publicMessages).toBe(full?.messages.length);
+  expect(facts?.publicMessages).toBeGreaterThanOrEqual(500);
+  const { summaryId } = await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' });
+  expect(await runTicketSummaryJob(SYSTEM, { summaryId })).toBe('ready');
+  expect((await view()).current?.status).toBe('ready');
+});
+
+// HDA2, часть Д, М3 (решение 0568): итог сводки (готово или не получилось) шлёт сигнал потока обращения только
+// сотрудникам: страница перечитывается по нему, а не по таймеру.
+test('HDA2 М3: готовая сводка шлёт сигнал потока обращения для сотрудников', async () => {
+  await conversation();
+  const { summaryId } = await requestTicketSummary(staffCtx(f.l1), { ticketId: ticket().ticketId, locale: 'ru' });
+  const client = await pools.root.connect();
+  const got: string[] = [];
+  client.on('notification', (n) => void (n.channel === 'hub_tickets' && n.payload && got.push(n.payload)));
+  await client.query('listen hub_tickets');
+  try {
+    expect(await runTicketSummaryJob(SYSTEM, { summaryId })).toBe('ready');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(got).toContain(`e:${ticket().ticketId}:s`);
+  } finally {
+    await client.query('unlisten hub_tickets');
+    client.release();
+  }
 });

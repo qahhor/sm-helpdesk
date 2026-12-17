@@ -153,6 +153,7 @@ test("поиск по разделам настроек: по названию �
 test('вкладки раздела AI: вкладка из адреса, иначе по итогу сохранения, иначе "Основное"', () => {
   expect(AI_TABS).toEqual([
     "general",
+    "free",
     "kbAnswer",
     "replyLimits",
     "candidates",

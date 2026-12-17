@@ -47,7 +47,7 @@ test('сводка переписки: кнопка, "готовится", за�
   const number = await longTicket(6);
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
   const block = page.getByTestId('chat-summary');
-  await block.getByRole('button', { name: 'Сводка' }).click();
+  await block.getByRole('button', { name: 'Составить сводку' }).click();
   await expect(page.getByText('Сводка готовится, появится здесь сама.', { exact: false }).first()).toBeVisible();
   await expect
     .poll(

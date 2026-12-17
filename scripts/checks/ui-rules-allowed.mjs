@@ -57,13 +57,51 @@ export const UI_ALLOWED_HDK_E = {
   // Замер при включении правил (план HDK1, Д13): в файлах модуля hdk нарушений новых правил нет.
 };
 
+/** HDA2, Д2: голые ячейки <td в экранах сотрудника вне модуля hda (показатели, организации, настройки почты и другие).
+ * Экраны модуля hda переведены на Td; остальные переходят при следующей правке своего экрана. */
+/** @type {UiAllowed} */
+export const UI_ALLOWED_HDA2_D2 = {
+  'src/app/[locale]/(agent)/agent/kb/glossary/page.tsx': { 'raw-td': 1 },
+  'src/app/[locale]/(agent)/agent/metrics/channels/page.tsx': { 'raw-td': 15 },
+  'src/app/[locale]/(agent)/agent/metrics/clients/page.tsx': { 'raw-td': 6 },
+  'src/app/[locale]/(agent)/agent/metrics/knowledge/page.tsx': { 'raw-td': 18 },
+  'src/app/[locale]/(agent)/agent/metrics/lines/page.tsx': { 'raw-td': 23 },
+  'src/app/[locale]/(agent)/agent/metrics/nps/page.tsx': { 'raw-td': 9 },
+  'src/app/[locale]/(agent)/agent/metrics/pilot/page.tsx': { 'raw-td': 3 },
+  'src/app/[locale]/(agent)/agent/metrics/quality/page.tsx': { 'raw-td': 13 },
+  'src/app/[locale]/(agent)/agent/metrics/staff/page.tsx': { 'raw-td': 12 },
+  'src/app/[locale]/(agent)/agent/metrics/trend/page.tsx': { 'raw-td': 8 },
+  'src/app/[locale]/(agent)/agent/organizations/[orgId]/OrgPeople.tsx': { 'raw-td': 12 },
+  'src/app/[locale]/(agent)/agent/organizations/[orgId]/members/[userId]/page.tsx': { 'raw-td': 15 },
+  'src/app/[locale]/(agent)/agent/problems/[number]/page.tsx': { 'raw-td': 5 },
+  'src/app/[locale]/(agent)/agent/settings/mail/queue/QueueTable.tsx': { 'raw-td': 13 },
+  'src/app/[locale]/(agent)/agent/settings/servers/page.tsx': { 'raw-td': 6 },
+  'src/app/[locale]/(agent)/agent/settings/sla/SlaPoliciesForm.tsx': { 'raw-td': 2 },
+  'src/app/[locale]/(agent)/agent/settings/staff/page.tsx': { 'raw-td': 2 },
+  'src/app/[locale]/(agent)/agent/settings/webhooks/page.tsx': { 'raw-td': 1 },
+  'src/app/[locale]/(agent)/agent/solutions/[number]/workspace/panels/History.tsx': { 'raw-td': 6 },
+  'src/app/[locale]/(agent)/agent/solutions/page.tsx': { 'raw-td': 1 },
+};
+
+/**
+ * Слияние групп белого списка по файлу: один файл может быть в нескольких группах с разными правилами.
+ * @param {UiAllowed[]} groups
+ * @returns {UiAllowed}
+ */
+export function mergeUiAllowed(...groups) {
+  /** @type {UiAllowed} */
+  const merged = {};
+  for (const group of groups) for (const [path, rules] of Object.entries(group)) merged[path] = { ...merged[path], ...rules };
+  return merged;
+}
+
 /**
  * @template {{ path: string; line: number; rule: string }} V
  * @param {V[]} violations
  * @param {UiAllowed} [allowed]
  * @returns {{ kept: V[]; stale: string[] }}
  */
-export function applyUiAllowed(violations, allowed = { ...UI_ALLOWED_BEFORE_D13, ...UI_ALLOWED_HDK_E }) {
+export function applyUiAllowed(violations, allowed = mergeUiAllowed(UI_ALLOWED_BEFORE_D13, UI_ALLOWED_HDK_E, UI_ALLOWED_HDA2_D2)) {
   /** @type {Map<string, V[]>} */
   const groups = new Map();
   for (const v of violations) {

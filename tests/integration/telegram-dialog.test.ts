@@ -273,3 +273,21 @@ test('ответ сотрудника с проверенным файлом у�
   expect(sent?.text).toContain('Файлы к ответу в портале.');
   expect(tg.bot.documents.map((d) => d.name)).toEqual(['report.pdf']);
 });
+
+test('HDA2 Б1: текст клиента в личном диалоге после ответа Теза снова ставит первую линию, сторож не передаёт', async () => {
+  const number = await solution('Чек не печатается', 'Чек не выходит после оплаты', 'Проверьте принтер чеков');
+  const { account, from } = await linked();
+  await deliverTelegram(account, tgMessage(from, 'Совсем редкий вопрос про чек'));
+  const anchor = (await lastNotice(account.accountId, from.id)).anchor as string;
+  await deliverTelegram(account, tgButton(from, `i:minor:${anchor}`));
+  const [ticket] = await ticketsOfThread(account.accountId, String(from.id));
+  await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [ticket.ticket_id]);
+  const articleId = (await pools.root.query(`select article_id from hdk_articles where number = $1`, [number])).rows[0].article_id as string;
+  await postAiMessage(AI, { ticketId: ticket.ticket_id, payload: { kind: 'answer', introId: 'likely_solution', articleId, articleNumber: number, locale: 'ru' }, now: new Date() });
+  const before = box.jobs.sent.filter((j) => j.name === 'ai.first_line' && j.data.ticketId === ticket.ticket_id).length;
+  await deliverTelegram(account, tgMessage(from, 'Не то, у меня другая ошибка'));
+  const clientRows = (await pools.root.query(`select body from hdt_ticket_messages where ticket_id = $1 and author_type = 'client' order by created_on desc limit 1`, [ticket.ticket_id])).rows;
+  expect(clientRows[0]?.body).toBe('Не то, у меня другая ошибка');
+  expect(box.jobs.sent.filter((j) => j.name === 'ai.first_line' && j.data.ticketId === ticket.ticket_id)).toHaveLength(before + 1);
+  expect((await pools.root.query(`select ai_state from hdt_tickets where ticket_id = $1`, [ticket.ticket_id])).rows[0].ai_state).toBe('active');
+});

@@ -210,6 +210,7 @@ test('ответ по шаблону: публичное сообщение си
   expect(auto).toMatchObject([{ author_type: 'system', author_id: null, is_internal: false, body: 'Здравствуйте! Пришлите, пожалуйста, версию и скриншот.' }]);
   // Автоматический ответ не считается первым ответом сотрудника: срок первого ответа идёт, статус и исполнитель прежние.
   expect(await ticketRow(t.ticketId)).toMatchObject({ first_responded_on: null, status: 'new', assignee_id: null });
+  // HDA2, Б13: обращение без помощника; помощника с автоответом проверяет отдельный тест.
   // Клиент видит ответ с отметкой; автор для него "Поддержка".
   const seen = await getTicket(await clientCtx(f.aUser), t.number);
   expect(seen?.messages.find((m) => m.messageId === auto[0].message_id)).toMatchObject({ isAuto: true, authorType: 'system', isMine: false });
@@ -814,4 +815,15 @@ test('HDW1 Ж: отметку ставит сам сотрудник или ад
   ]);
   // Клиент не ставит и не читает.
   await expect(setStaffAway((await clientCtx(f.aUser)) as never, { until: dayFromToday(1) })).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('HDA2 Б13: автоответ правила останавливает активного помощника с причиной staff_replied и событием от системы', async () => {
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [t.ticketId]);
+  const templateId = await template({ ru: 'Пришлите версию.' });
+  await rule({ event: 'ticket_created', actions: [{ action: 'reply_template', templateId }] });
+  await fire(t, f.orgA.orgId, 'ticket_created');
+  expect((await pools.root.query(`select ai_state, ai_handoff_reason from hdt_tickets where ticket_id = $1`, [t.ticketId])).rows[0]).toEqual({ ai_state: 'handed_off', ai_handoff_reason: 'staff_replied' });
+  expect((await pools.root.query(`select actor_type, actor_id, payload from hdt_ticket_events where ticket_id = $1 and kind = 'ai_handoff'`, [t.ticketId])).rows).toEqual([{ actor_type: 'system', actor_id: null, payload: { reason: 'staff_replied' } }]);
+  expect((await pools.root.query(`select 1 from hdc_audit_log where object_id = $1 and action = 'ticket.ai_handoff'`, [t.ticketId])).rowCount).toBe(1);
 });

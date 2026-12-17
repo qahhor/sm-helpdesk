@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { withActor } from '@/db/with-actor';
-import { saveRestrictedTopics } from '@/modules/hda/api/settings';
+import { saveAiSettings, saveRestrictedTopics } from '@/modules/hda/api/settings';
 import { RESTRICTED_TOPICS } from '@/modules/hda/topics';
 import { lockSettingTx, readSetting, writeSettingTx } from '@/modules/hdc/api';
 import { staffCtx, staffWithRole } from './helpers/auth';
@@ -79,4 +79,15 @@ test('lockSettingTx: две транзакции администратора н
     });
   await Promise.all([add('a'), add('b')]);
   expect(((await readSetting('test.hdc1_list')) as string[]).sort()).toEqual(['a', 'b']);
+});
+
+// HDA2, У2 (решение 0568): ошибка значения называет поле формы, чтобы экран поставил на него отметку и назвал его.
+test('ошибка значения настроек AI называет поле формы: слово темы, число основной вкладки', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  const input: Record<string, string> = Object.fromEntries(RESTRICTED_TOPICS.flatMap((topic) => ['ru', 'uz', 'en'].map((lang) => [`${topic}.${lang}`, ''])));
+  const topic = RESTRICTED_TOPICS[1]!;
+  input[`${topic}.uz`] = 'soliq\nx';
+  await expect(saveRestrictedTopics(admin, input)).rejects.toMatchObject({ code: 'invalid_input', field: `${topic}.uz` });
+  const general = { minScore: '0', monthlyBudgetUsd: '100', userDailyLimit: '20', orgDailyLimit: 'много', cutoffPercent: '50' };
+  await expect(saveAiSettings(admin, general)).rejects.toMatchObject({ code: 'invalid_input', field: 'orgDailyLimit' });
 });

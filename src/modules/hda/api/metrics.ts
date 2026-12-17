@@ -1,4 +1,5 @@
 import 'server-only';
+import { requireStaff } from './guards';
 import { and, gte, inArray, isNotNull, lt, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
@@ -8,12 +9,8 @@ import { HdaError } from '../error';
 import { aiRuns } from '../schema';
 
 // Модуль hda, слой api: показатели помощника по журналу вызовов (план M5b, задача 10; FR-MET-06, FR-AI-16, FR-SOL-19).
-// Ответы решением и отмеченные неверными за период (индекс hda_runs_i10), расход за текущий месяц по Ташкенту,
+// Ответы решением и отмеченные неверными за период (покрывающий индекс hda_runs_i12, HDA2 М12), расход за текущий месяц по Ташкенту,
 // сколько раз помощник ответил каждым решением (индекс hda_runs_i9). Только сотрудники.
-
-function requireStaff(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
-}
 
 export type AssistantRunStats = { answers: number; flagged: number; flaggedPercent: number | null; spentMonthUsd: number };
 

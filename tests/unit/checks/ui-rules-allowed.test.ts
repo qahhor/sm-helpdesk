@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { applyUiAllowed, UI_ALLOWED_BEFORE_D13, UI_ALLOWED_HDK_E } from '../../../scripts/checks/ui-rules-allowed.mjs';
+import { applyUiAllowed, mergeUiAllowed, UI_ALLOWED_BEFORE_D13, UI_ALLOWED_HDA2_D2, UI_ALLOWED_HDK_E } from '../../../scripts/checks/ui-rules-allowed.mjs';
 
 // Белый список правил оформления (план HDK1, Д13): старые нарушения посчитаны по файлу и правилу.
 const v = (path: string, line: number, rule: string) => ({ path, line, rule });
@@ -40,4 +40,12 @@ test('в путях модуля hdk нет белого списка heading-si
   const hdk = /^src\/(?:ui\/(?:kb|reader|widget)\/|app\/\[locale\]\/\((?:agent)\)\/agent\/(?:kb|solutions)\/|app\/\[locale\]\/\(portal\)\/help\/|app\/\[locale\]\/\(public\)\/kb\/)/;
   for (const [path, rules] of Object.entries({ ...UI_ALLOWED_BEFORE_D13, ...UI_ALLOWED_HDK_E }))
     if (hdk.test(path)) expect(Object.hasOwn(rules, 'heading-size'), path).toBe(false);
+});
+
+// HDA2, Д2: голые ячейки разрешены только вне экранов модуля hda; один файл может быть в двух группах.
+test('белый список raw-td: файлы есть, экранов модуля hda в нём нет, группы сливаются по файлу', () => {
+  for (const path of Object.keys(UI_ALLOWED_HDA2_D2)) expect(existsSync(path), path).toBe(true);
+  const hda = /\/agent\/(?:ai-review|code-knowledge|candidates|digests|settings\/(?:ai|agents)|metrics\/ai\/|metrics\/AiStaffBlock)/;
+  expect(Object.keys(UI_ALLOWED_HDA2_D2).filter((path) => hda.test(path))).toEqual([]);
+  expect(mergeUiAllowed({ 'a.tsx': { 'heading-size': 2 } }, { 'a.tsx': { 'raw-td': 5 } })).toEqual({ 'a.tsx': { 'heading-size': 2, 'raw-td': 5 } });
 });

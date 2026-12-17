@@ -211,3 +211,31 @@ test('MR3 Н: повтор не больше одного; 500, 400 и 401 не 
   await expect(short.ai.complete({ model: 'm', system: 's', data: 'd', schema, maxTokens: 10, timeoutMs: 3_000 })).rejects.toMatchObject({ code: 'http_529' });
   expect(short.sent).toHaveLength(1);
 });
+
+// --- HDA2, часть Г (решение 0568; вопрос 8 владельца) ---
+
+test('HDA2 М8: с cache системная подсказка блоком с cache_control, токены записи и чтения кеша в учёте', async () => {
+  const { sent, ai } = client({ status: 200, body: message('{"title":"Т","confident":true}', { usage: { input_tokens: 40, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 900 } }) });
+  const result = await ai.complete({ model: 'claude-sonnet-5-5', system: 'ПРАВИЛА', data: 'd', schema, maxTokens: 50, cache: true });
+  expect(JSON.parse(sent[0]!.opts.body).system).toEqual([{ type: 'text', text: 'ПРАВИЛА', cache_control: { type: 'ephemeral' } }]);
+  expect(result.usage).toEqual({ inputTokens: 40, outputTokens: 10, cacheWriteTokens: 0, cacheReadTokens: 900 });
+  // Без cache тело прежнее: подсказка строкой.
+  const plain = client({ status: 200, body: message('{"title":"Т","confident":true}') });
+  await plain.ai.complete({ model: 'claude-sonnet-5-5', system: 'ПРАВИЛА', data: 'd', schema, maxTokens: 50 });
+  expect(JSON.parse(plain.sent[0]!.opts.body).system).toBe('ПРАВИЛА');
+});
+
+test('HDA2 М9: рассуждение выключено: Haiku 5.5 disabled, Sonnet 5.5 between_tools, Opus 5.5 без поля (выключить нельзя)', async () => {
+  const body = async (model: string) => {
+    const { sent, ai } = client({ status: 200, body: message('{"title":"Т","confident":true}') });
+    await ai.complete({ model, system: 's', data: 'd', schema, maxTokens: 50, effort: 'low', thinking: 'off' });
+    return JSON.parse(sent[0]!.opts.body);
+  };
+  expect((await body('claude-haiku-5-5')).thinking).toEqual({ type: 'disabled' });
+  expect((await body('claude-sonnet-5-5')).thinking).toEqual({ type: 'between_tools' });
+  expect((await body('claude-opus-5-5')).thinking).toBeUndefined();
+  // Без thinking: поля нет, как раньше.
+  const { sent, ai } = client({ status: 200, body: message('{"title":"Т","confident":true}') });
+  await ai.complete({ model: 'claude-haiku-5-5', system: 's', data: 'd', schema, maxTokens: 50 });
+  expect(JSON.parse(sent[0]!.opts.body).thinking).toBeUndefined();
+});

@@ -1,8 +1,8 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import { and, desc, eq, gte, isNotNull, max } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { HdaError } from '../error';
 import { aiRuns } from '../schema';
 
 // Модуль hda, слой api: передачи помощника первой линии "нет решения" для пробелов в знаниях (веха K4, задача 5;
@@ -14,7 +14,7 @@ export const GAP_HANDOFFS_MAX = 5000;
 
 /** Обращения, которые помощник передал сотруднику с причиной no_solution с момента since. Обращение считается один раз. */
 export async function noSolutionHandoffs(system: SystemActor, since: Date): Promise<{ ticketId: string; on: Date }[]> {
-  if (system?.type !== 'system') throw new HdaError('forbidden');
+  requireSystem(system);
   const last = max(aiRuns.createdOn);
   const rows = await withActor(system, (tx) =>
     tx

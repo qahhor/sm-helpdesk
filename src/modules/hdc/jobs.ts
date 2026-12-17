@@ -164,6 +164,8 @@ export const SINGLETON_FIELDS: Partial<Record<JobName, string>> = {
   // очередь и молча отбрасывал третью сводку; обход кандидатов ставил дубли.
   'ai.ticket_summary': 'summaryId',
   'ai.candidate': 'ticketId',
+  // Тень свободного ответа одна на обращение (HDA2, М2): два ответа клиента подряд не дают двух заданий.
+  'ai.free_answer': 'ticketId',
   'channel.transcribe': 'transcriptId',
 };
 

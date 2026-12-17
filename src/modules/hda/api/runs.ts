@@ -1,4 +1,5 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import { and, gt, inArray, sql } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -13,15 +14,15 @@ import { aiRuns } from '../schema';
 export async function recordDecision(
   system: SystemActor,
   runId: string,
-  decision: { decision: AiDecision; handoffReason?: AiHandoffReason | null; solutionId?: string | null; confidence?: number | null },
+  decision: { decision: AiDecision; handoffReason?: AiHandoffReason | null; solutionId?: string | null; confidence?: number | null; found?: FoundRef[] },
 ): Promise<void> {
-  if (system.type !== 'system') throw new Error('hda: решение записывает только система');
+  requireSystem(system);
   await withActor(system, (tx) => recordDecisionTx(tx, runId, decision));
 }
 
 /** Найденные решения вызова первой линии (номер и оценка) для блока AI сотрудника (план M5b, задача 7). */
 export async function recordFound(system: SystemActor, runId: string, found: FoundRef[]): Promise<void> {
-  if (system.type !== 'system') throw new Error('hda: решение записывает только система');
+  requireSystem(system);
   await withActor(system, (tx) => recordFoundTx(tx, runId, found));
 }
 
@@ -31,7 +32,7 @@ export async function recordFound(system: SystemActor, runId: string, found: Fou
  * это решение администратора. Только числа, без текстов вопросов.
  */
 export async function kbAnswerRunsSince(system: SystemActor, since: Date): Promise<{ total: number; failed: number }> {
-  if (system.type !== 'system') throw new Error('hda: журнал вызовов для сигнала читает только система');
+  requireSystem(system);
   const [row] = await withActor(system, (tx) =>
     tx
       .select({
@@ -54,7 +55,7 @@ export const AI_RUNS_RETENTION_MONTHS = 13;
  * Возвращает число удалённых вызовов.
  */
 export async function cleanupAiRuns(system: SystemActor, now: Date = new Date()): Promise<number> {
-  if (system?.type !== 'system') throw new Error('hda: журнал вызовов чистит только система');
+  requireSystem(system);
   const before = new Date(now);
   before.setUTCMonth(before.getUTCMonth() - AI_RUNS_RETENTION_MONTHS);
   let total = 0;

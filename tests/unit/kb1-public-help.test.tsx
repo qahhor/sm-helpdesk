@@ -169,8 +169,9 @@ test('место ответа над списком с первой отрисо
 test('ответ встаёт в место той же высоты: тело ответа и тело ожидания одного размера', () => {
   const waiting = view(done(3), { state: 'waiting' });
   const ready = view(done(3), answered);
-  const height = (markup: string) => classOf(markup, 'kb-answer-body')?.match(/(?:^|\s)(h-\d+)(?:\s|$)/)?.[1];
-  expect(height(waiting)).toMatch(/^h-\d+$/);
+  // Высота токеном слоя 3 (HDA2, Д6): h-answer-body.
+  const height = (markup: string) => classOf(markup, 'kb-answer-body')?.match(/(?:^|\s)(h-[a-z0-9-]+)(?:\s|$)/)?.[1];
+  expect(height(waiting)).toMatch(/^h-[a-z0-9-]+$/);
   expect(height(ready)).toBe(height(waiting));
   expect(classOf(ready, 'kb-answer-body')).toContain('overflow-hidden');
   // Подписи, источник и оценка на тех же строках: строка оценки в ожидании занята невидимым местом.

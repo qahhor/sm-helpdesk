@@ -451,8 +451,10 @@ export const AI_SILENCE_SEC = 90;
  * действующем объявлении "сбой" (текст из hdp_announcement_translations).
  */
 export type AiPayload =
-  | { kind: 'answer'; introId: string; articleId: string; articleNumber: number; locale: string }
-  | { kind: 'clarify'; introId: string; options: { articleId: string; articleNumber: number }[]; locale: string }
+  // runId: вызов модели, по которому написано сообщение (HDA2, К4): отметка "неверно" и разбор находят его точно.
+  // Клиенту не показывается. У сообщений до HDA2 его нет.
+  | { kind: 'answer'; introId: string; articleId: string; articleNumber: number; locale: string; runId?: string }
+  | { kind: 'clarify'; introId: string; options: { articleId: string; articleNumber: number }[]; locale: string; runId?: string }
   | { kind: 'handoff'; reason: AiHandoffReason; questionIds: string[]; dueOn: string | null; startOn: string | null; locale: string }
   | { kind: 'ack'; reason: AiHandoffReason; dueOn: string | null; startOn: string | null; locale: string }
   | { kind: 'known_problem'; problemNumber: number; locale: string }

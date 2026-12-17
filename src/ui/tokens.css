@@ -343,6 +343,15 @@
   --spacing-badge-dot: 9px;
   /* Плитка значка в строке списка */
   --spacing-row-icon: 32px;
+  /* Круг вокруг Теза (HDA2, Д6; решение 0568), только компонент TezCircle: Тез 24 у ответа справки, Тез 32 в полосе
+     подсказки (ws-tip Smartup Web 11.11.2026), Тез 32 в ожидании "Тез думает" (холст, метка П2). Точка ожидания. */
+  --spacing-tez-badge-sm: 36px;
+  --spacing-tez-badge: 44px;
+  --spacing-tez-badge-lg: 52px;
+  --spacing-tez-dot: 6px;
+  /* Карточка ответа справки (холст, метка П2): полоса заголовка и тело ответа фиксированной высоты (план KB1, решение 5) */
+  --spacing-answer-head: 56px;
+  --spacing-answer-body: 192px;
 
   --radius-card: 14px;
   --radius-control: 10px;

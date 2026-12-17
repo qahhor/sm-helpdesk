@@ -17,6 +17,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { Pagination } from '@/ui/components/Pagination';
 
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
@@ -32,6 +33,7 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
   if (!(await canWorkCandidates(staff))) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.candidates');
+  const c = await getTranslations('common');
   const locale = await getLocale();
   const d = await getDates();
   const search = await searchParams;
@@ -114,21 +116,13 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
             </Table>
           </Card>
         )}
-        {/* Очередь страницами (HDA1, часть И, У7): к началу и следующие, фильтры сохраняются. */}
-        {(after || next) && (
-          <nav aria-label={s('pages')} className="flex flex-wrap gap-4 text-sm">
-            {after && (
-              <Link href={pageHref()} className="text-link underline underline-offset-2">
-                {s('firstPage')}
-              </Link>
-            )}
-            {next && (
-              <Link href={pageHref(next)} className="text-link underline underline-offset-2" data-testid="candidates-next">
-                {s('nextPage')}
-              </Link>
-            )}
-          </nav>
-        )}
+        {/* Очередь страницами (HDA1, часть И, У7): к началу и следующие, фильтры сохраняются; общим Pagination (HDA2, Д1). */}
+        <Pagination
+          label={s('pages')}
+          labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+          {...(after ? { firstHref: pageHref() } : {})}
+          {...(next ? { nextHref: pageHref(next) } : {})}
+        />
       </div>
     </>
   );

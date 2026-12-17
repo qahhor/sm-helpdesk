@@ -52,7 +52,8 @@ export async function runReadAction(author: ClientActor, call: ReadActionCall, c
       case 'ticket_status': {
         // Номера нет: искать нечего, источника нет, второй вызов не делается.
         if (call.ticketNumber === null) return result('not_found', '');
-        const found = (await listTickets({ actor: author }, { scope: 'org', q: ref(call.ticketNumber) })).items.find((row) => row.number === call.ticketNumber);
+        // Только обращения самого клиента, не коллег (14.3: "его обращений"; HDA2, Б12, ответ владельца на вопрос 2).
+        const found = (await listTickets({ actor: author }, { scope: 'mine', q: ref(call.ticketNumber) })).items.find((row) => row.number === call.ticketNumber);
         if (!found) return result('not_found', t('tez.lookup.ticketNotFound', { number: ref(call.ticketNumber) }));
         const date = found.modifiedOn.toISOString().slice(0, 10);
         return result('ok', t('tez.lookup.ticketStatus', { number: ref(found.number), title: found.title, status: status(found.status), date }), 1, true);

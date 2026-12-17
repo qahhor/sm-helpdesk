@@ -229,6 +229,10 @@ test('ai.triage_review: доля принятых ниже 70% при 30 реш�
   expect(await runTriageReview({ type: 'system', job: 'ai.triage_review' }, { now })).toEqual(['title']);
   const offs = (await pools.root.query(`select field, decisions, share::float as share from hda_triage_field_offs where lifted_on is null`)).rows;
   expect(offs).toEqual([{ field: 'title', decisions: 30, share: 0.6667 }]);
+  // HDA2, К7 (решение 0568): ночное отключение пишет аудит, как и снятие отключения.
+  expect((await pools.root.query(`select actor_type, object_id, diff from hdc_audit_log where action = 'settings.changed' and object_id = 'ai.triage_field_off'`)).rows).toEqual([
+    { actor_type: 'system', object_id: 'ai.triage_field_off', diff: { field: 'title', share: 0.6667, decisions: 30 } },
+  ]);
   // Повтор ночью ничего не добавляет.
   expect(await runTriageReview({ type: 'system', job: 'ai.triage_review' }, { now })).toEqual([]);
 
@@ -244,7 +248,7 @@ test('ai.triage_review: доля принятых ниже 70% при 30 реш�
   await expect(liftTriageFieldOff(staffCtx(f.l1), { offId })).rejects.toMatchObject({ code: 'forbidden' });
   await liftTriageFieldOff(staffCtx(f.adminStaff), { offId });
   expect((await pools.root.query(`select 1 from hda_triage_field_offs where lifted_on is null`)).rowCount).toBe(0);
-  expect((await pools.root.query(`select 1 from hdc_audit_log where action = 'settings.changed' and object_id = 'ai.triage_field_off'`)).rowCount).toBe(1);
+  expect((await pools.root.query(`select 1 from hdc_audit_log where action = 'settings.changed' and object_id = 'ai.triage_field_off'`)).rowCount).toBe(2);
   // В этом месяце ночь поле снова не отключает.
   expect(await runTriageReview({ type: 'system', job: 'ai.triage_review' }, { now })).toEqual([]);
 });
@@ -281,4 +285,44 @@ test('ручная смена модуля и типа закрывает жду
   // "Принять всё" не возвращает модуль модели поверх ручного.
   await acceptTriage(staffCtx(f.l1), { number, fields: 'all' });
   expect((await pools.root.query(`select module_id from hdt_tickets where ticket_id = $1`, [ticketId])).rows[0].module_id).toBe(other);
+});
+
+// HDA2 (К2, Б14, М7; решение 0568): разбор не тратит вызов на решённое, закрытое и старое обращение и не повторяет
+// пустой разбор.
+
+async function phoneTicket(): Promise<string> {
+  const created = await createTicketForClient(staffCtx(f.l1), { orgId: f.orgA.orgId, authorId: f.aUser.userId, description: 'Клиент позвонил: не открывается склад', type: 'question', impact: 'minor', visibility: 'org', locale: 'ru', intakeChannel: 'phone' });
+  return (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [created.number])).rows[0].ticket_id as string;
+}
+
+test('HDA2 К2: решённое и закрытое обращение разбор пропускает без вызова модели и строки журнала', async () => {
+  const stub = new StubAiClient();
+  setAiClientForTests(stub);
+  const resolved = await phoneTicket();
+  await pools.root.query(`update hdt_tickets set status = 'resolved', resolution_type = 'answered', resolved_on = now() where ticket_id = $1`, [resolved]);
+  expect(await runTriageJob(TRIAGE, { ticketId: resolved })).toBe('skipped');
+  const closed = await phoneTicket();
+  await pools.root.query(`update hdt_tickets set status = 'resolved', resolution_type = 'answered', resolved_on = now() where ticket_id = $1`, [closed]);
+  await pools.root.query(`update hdt_tickets set status = 'closed', closed_on = now() where ticket_id = $1`, [closed]);
+  expect(await runTriageJob(TRIAGE, { ticketId: closed })).toBe('skipped');
+  expect(stub.calls).toHaveLength(0);
+  expect((await pools.root.query(`select count(*)::int as n from hda_runs`)).rows[0].n).toBe(0);
+});
+
+test('HDA2 М7: обращение старше 10 минут разбор пропускает; пустой разбор второй раз модель не зовёт', async () => {
+  const stub = new StubAiClient();
+  setAiClientForTests(stub);
+  const old = await phoneTicket();
+  // Время создания ставит триггер: сдвиг в прошлое мимо него.
+  await pools.root.query(`begin; set local session_replication_role = replica; update hdt_tickets set created_on = now() - interval '11 minutes' where ticket_id = '${old}'; commit`);
+  expect(await runTriageJob(TRIAGE, { ticketId: old })).toBe('skipped');
+  expect(stub.calls).toHaveLength(0);
+  // Все поля отключены: разбор пустой, но вызов был; второе задание модель не зовёт.
+  await pools.root.query(`insert into hdc_settings (code, value) values ('ai.triage_fields_off', '["module","type","title","summary","priority_hint"]'::jsonb) on conflict (code) do update set value = excluded.value`);
+  const empty = await phoneTicket();
+  await runTriageJob(TRIAGE, { ticketId: empty });
+  expect(stub.calls).toHaveLength(1);
+  expect(await suggestions(empty)).toEqual([]);
+  expect(await runTriageJob(TRIAGE, { ticketId: empty })).toBe('skipped');
+  expect(stub.calls).toHaveLength(1);
 });

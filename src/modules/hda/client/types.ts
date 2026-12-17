@@ -4,7 +4,11 @@ import type { z } from 'zod';
 // данные и схема ответа. У модели нет инструментов и доступа к базе: она получает текст и возвращает текст, который
 // код разбирает как JSON и проверяет схемой Zod. Реализации: Anthropic (anthropic.ts) и заглушка (stub.ts).
 
-export type AiUsage = { inputTokens: number; outputTokens: number };
+/**
+ * Токены вызова. inputTokens: вход без кеша; cacheWriteTokens и cacheReadTokens: записанный и прочитанный кеш подсказки
+ * (HDA2, М8), у ответа без кеша их нет.
+ */
+export type AiUsage = { inputTokens: number; outputTokens: number; cacheWriteTokens?: number; cacheReadTokens?: number };
 
 export type AiRequest<T> = {
   /** Идентификатор модели: выбирает runAi по цели (план M5b, решение 1). */
@@ -19,6 +23,10 @@ export type AiRequest<T> = {
   structured?: boolean;
   /** Глубина рассуждения (output_config.effort). */
   effort?: 'low' | 'medium' | 'high';
+  /** Кеш системной подсказки (HDA2, М8): частые цели с одинаковой подсказкой. Данных в модель не добавляет. */
+  cache?: boolean;
+  /** Рассуждение выключено (HDA2, М9): классификаторы с малым пределом токенов. Где модель не даёт выключить, поля нет. */
+  thinking?: 'off';
   /** Срок ответа: по умолчанию AI_TIMEOUT_MS. */
   timeoutMs?: number;
 };

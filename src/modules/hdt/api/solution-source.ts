@@ -1,9 +1,9 @@
 import 'server-only';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { setErrorSignatureTx, type SolutionSource, solutionSourceOf, type TicketMissingSignature, type TicketSearchKey, ticketSearchKeyOf, ticketsMissingSignatureOf } from '../core/solution-source';
+import { setErrorSignatureTx, type SolutionSource, solutionSourceOf, type TicketThreadFacts, ticketThreadFactsOf, type TicketMissingSignature, type TicketSearchKey, ticketSearchKeyOf, ticketsMissingSignatureOf } from '../core/solution-source';
 import { HdtError } from '../error';
 import { SETTLED_STATUSES } from '../pref';
 import { tickets } from '../schema';
@@ -13,7 +13,7 @@ import { isTicketFacts, type TicketFacts } from './ticket-facts';
 // Узкий файл: его тянет и фоновый процесс (задача черновика kb.draft), страниц и Next.js в нём нет. Внутренние
 // заметки, сообщения системы и вложения сюда не попадают никогда; клиенту функция не дана.
 
-export type { SolutionSource, SolutionSourceMessage, TicketMissingSignature, TicketSearchKey } from '../core/solution-source';
+export type { SolutionSource, SolutionSourceMessage, TicketMissingSignature, TicketSearchKey, TicketThreadFacts } from '../core/solution-source';
 
 const ref = z.union([z.strictObject({ ticketId: z.uuid() }), z.strictObject({ number: z.int().positive().max(999_999_999_999) })]);
 
@@ -22,6 +22,17 @@ export async function ticketSolutionSource(actor: StaffActor | SystemActor, inpu
   const parsed = ref.safeParse(input);
   if (!parsed.success) throw new HdtError('invalid_input');
   return solutionSourceOf(actor, parsed.data);
+}
+
+/**
+ * Число публичных сообщений, статус, организация и язык обращения без текстов переписки (HDA2, М4): блок сводки и
+ * запрос перевода ответа. Те же правила отбора сообщений, что у ticketSolutionSource.
+ */
+export async function ticketThreadFacts(actor: StaffActor | SystemActor, input: unknown): Promise<TicketThreadFacts | null> {
+  if (actor.type !== 'staff' && actor.type !== 'system') throw new HdtError('forbidden');
+  const parsed = ref.safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  return ticketThreadFactsOf(actor, parsed.data);
 }
 
 /**
@@ -99,10 +110,11 @@ export async function resolvedWithoutSolution(actor: SystemActor, input: unknown
           isNull(tickets.solutionId),
           isNull(tickets.mergedIntoId),
           gte(tickets.resolvedOn, since),
-          after ? sql`(${resolvedMs}, ${tickets.ticketId}) > (${after.resolvedOn.toISOString()}::timestamptz, ${after.ticketId}::uuid)` : undefined,
+          // Последние решённые первыми (HDA2, М5): при пределе в сутки кандидаты из свежих обращений полезнее старых.
+          after ? sql`(${resolvedMs}, ${tickets.ticketId}) < (${after.resolvedOn.toISOString()}::timestamptz, ${after.ticketId}::uuid)` : undefined,
         ),
       )
-      .orderBy(asc(resolvedMs), asc(tickets.ticketId))
+      .orderBy(desc(resolvedMs), desc(tickets.ticketId))
       .limit(limit),
   );
   return rows.flatMap((row) => (row.resolvedOn ? [{ ticketId: row.ticketId, orgId: row.orgId, resolvedOn: row.resolvedOn }] : []));

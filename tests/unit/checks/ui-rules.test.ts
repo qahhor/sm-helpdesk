@@ -234,3 +234,22 @@ test('вне модуля знаний, у полей, полос и всплы�
   ])
     expect(findUiRuleViolations('src/ui/widget/x.tsx', text).map((v) => v.rule), text).not.toContain('card-idiom');
 });
+
+// HDA2, Д2: ячейка таблицы в экранах сотрудника только компонентом Td.
+test('голая ячейка <td в экранах сотрудника находится, Td и шапка строки проходят', () => {
+  const agent = 'src/app/[locale]/(agent)/agent/ai-review/page.tsx';
+  expect(findUiRuleViolations(agent, '<td className="px-3 py-2">x</td>').map((v) => v.rule)).toContain('raw-td');
+  for (const text of ['<Td className="tabular-nums">x</Td>', '<th scope="row">x</th>', '<thead>', 'const td = 1;'])
+    expect(findUiRuleViolations(agent, text).map((v) => v.rule), text).not.toContain('raw-td');
+  expect(findUiRuleViolations('src/app/[locale]/(portal)/org/page.tsx', '<td>x</td>').map((v) => v.rule)).not.toContain('raw-td');
+});
+
+// HDA2, Д6: в файлах Теза размер и наименьшая высота только токенами.
+test('размер числом в файлах Теза находится, токены проходят', () => {
+  const tez = 'src/ui/components/TezTip.tsx';
+  for (const text of ['<span className="inline-flex size-11 rounded-chip" />', '<a className="inline-flex min-h-11 items-center" />', '<i className="size-1.5" />', '<p className="laptop:min-h-14" />'])
+    expect(findUiRuleViolations(tez, text).map((v) => v.rule), text).toContain('numeric-size');
+  for (const text of ['<span className="size-tez-badge rounded-chip" />', '<a className="min-h-control" />', '<i className="size-tez-dot" />'])
+    expect(findUiRuleViolations(tez, text).map((v) => v.rule), text).not.toContain('numeric-size');
+  expect(findUiRuleViolations('src/ui/ticket/StatusLine.tsx', '<Clock className="size-5" />').map((v) => v.rule)).not.toContain('numeric-size');
+});

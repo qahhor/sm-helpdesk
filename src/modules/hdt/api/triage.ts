@@ -2,13 +2,14 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { writeAudit } from '@/modules/hdc/api';
+import { readSetting, writeAudit } from '@/modules/hdc/api';
 import { markTriageAcceptedTx, pendingTriageTx } from '@/modules/hda/api/triage';
 import { isActiveModule } from '@/modules/hdr/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { assertCanWrite, lockAgentTicket } from '../core/agent-actions';
 import { HdtError } from '../error';
-import { AI_HANDOFF_REASONS, type AiHandoffReason, TICKET_TYPES, type TicketType } from '../pref';
+import { AI_HANDOFF_REASONS, AI_REPLY_LIMIT, AI_REPLY_LIMITS_SETTING, aiReplyLimitOf, type AiHandoffReason, TICKET_TYPES, type TicketType } from '../pref';
+import { aiAssistantPhaseTx, aiReplyChannelTx } from '../core/ai';
 import { ticketEvents, tickets } from '../schema';
 import { ticketFactsTx } from '../core/ticket-facts';
 import { isTicketFacts, type TicketFacts } from './ticket-facts';
@@ -77,8 +78,20 @@ export async function acceptTriage(ctx: StaffContext, input: unknown): Promise<{
   });
 }
 
-/** Состояние помощника в обращении для блока AI сотрудника (FR-AI-13): состояние, причина и момент передачи, число ответов. */
-export type TicketAiState = { aiState: string; aiReplyCount: number; aiHandoffReason: AiHandoffReason | null; aiHandoffOn: Date | null; title: string; description: string };
+/**
+ * Состояние помощника в обращении для блока AI сотрудника (FR-AI-13): состояние, причина и момент передачи, число
+ * ответов. HDA2, У8: phase (готовит ответ или ждёт клиента, только у активного) и replyLimit (предел ответов канала).
+ */
+export type TicketAiState = {
+  aiState: string;
+  phase: 'thinking' | 'waiting' | null;
+  aiReplyCount: number;
+  replyLimit: number;
+  aiHandoffReason: AiHandoffReason | null;
+  aiHandoffOn: Date | null;
+  title: string;
+  description: string;
+};
 
 export async function ticketAiState(ctx: StaffContext, ticketId: string): Promise<TicketAiState | null> {
   requireStaff(ctx);
@@ -89,11 +102,20 @@ export async function ticketAiState(ctx: StaffContext, ticketId: string): Promis
 
 /**
  * То же по сведениям, которые страница уже прочитала (getAgentTicket под тем же актором; аудит удобства 06.12.2026,
- * П3; решение 0319): без запроса к базе. Право то же: только сотрудник.
+ * П3; решение 0319): строку обращения не перечитывает. Право то же: только сотрудник.
  */
 export async function ticketAiStateFor(ctx: StaffContext, facts: TicketFacts): Promise<TicketAiState> {
   if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
   if (!isTicketFacts(facts)) throw new HdtError('invalid_input');
   const reason = (AI_HANDOFF_REASONS as readonly string[]).includes(facts.aiHandoffReason ?? '') ? (facts.aiHandoffReason as AiHandoffReason) : null;
-  return { aiState: facts.aiState, aiReplyCount: facts.aiReplyCount, aiHandoffReason: reason, aiHandoffOn: facts.aiHandoffOn, title: facts.title, description: facts.description };
+  // Предел и занятие помощника читаются только там, где он участвовал: строку обращения не перечитывают (решение 0319).
+  // Пределы ответов по каналам несекретны, но строку настройки под актором видит только администратор: readSetting.
+  const details =
+    facts.aiState === 'none'
+      ? { phase: null, replyLimit: AI_REPLY_LIMIT }
+      : await withActor(ctx.actor, async (tx) => ({
+          phase: facts.aiState === 'active' ? await aiAssistantPhaseTx(tx, facts.ticketId) : null,
+          channel: await aiReplyChannelTx(tx, facts.ticketId, facts.source),
+        })).then(async ({ phase, channel }) => ({ phase, replyLimit: aiReplyLimitOf(await readSetting(AI_REPLY_LIMITS_SETTING), channel) }));
+  return { aiState: facts.aiState, ...details, aiReplyCount: facts.aiReplyCount, aiHandoffReason: reason, aiHandoffOn: facts.aiHandoffOn, title: facts.title, description: facts.description };
 }

@@ -26,9 +26,14 @@
 //   (утилиты z-sticky, z-header, z-modal и другие);
 // - card-idiom: в экранах модуля знаний (src/ui/kb, src/ui/reader, src/ui/widget, agent/kb, agent/solutions) карточка
 //   идёт через компонент Card (src/ui/components/card.tsx), а не рамкой rounded-card border border-border.
+// Таблицы и размеры рабочего места (HDA2, часть К):
+// - raw-td: ячейка таблицы в экранах сотрудника (src/app/**/agent) только компонентом Td из src/ui/components/DataTable.tsx,
+//   без голого <td: у голой ячейки своя высота и отступы, строки разной высоты (Д2);
+// - numeric-size: в файлах Теза и полей из находки Д6 размер (size-N) и наименьшая высота (min-h-N) только токенами
+//   (size-tez-badge, min-h-control), а не числом шкалы Tailwind: круг Теза был трёх размеров числами.
 // Старые нарушения перечислены в scripts/checks/ui-rules-allowed.mjs.
 
-/** @typedef {'raw-color' | 'arbitrary-size' | 'physical-direction' | 'layer1-token' | 'default-scale' | 'heading-size' | 'css-px' | 'css-duration' | 'css-z-index' | 'css-physical' | 'z-number' | 'card-idiom'} UiRule */
+/** @typedef {'raw-color' | 'arbitrary-size' | 'physical-direction' | 'layer1-token' | 'default-scale' | 'heading-size' | 'css-px' | 'css-duration' | 'css-z-index' | 'css-physical' | 'z-number' | 'card-idiom' | 'raw-td' | 'numeric-size'} UiRule */
 
 const TOKENS_FILE = 'src/ui/tokens.css';
 const DESIGN_DIR = 'docs/design/';
@@ -91,6 +96,19 @@ const LAYER1_TOKEN = /--sm-[a-z0-9]/;
 const Z_NUMBER = /(?<![\w-])-?z-(?:\d+|\[[^\]]*\])(?![\w-])/;
 // Экраны модуля знаний: здесь карточка только компонентом Card (HDK1 Д3).
 const KB_SCREEN = /^src\/(?:ui\/(?:kb|reader|widget)\/|app\/\[locale\]\/\(agent\)\/agent\/(?:kb|solutions)\/).+\.tsx$/;
+// Экраны сотрудника: ячейка таблицы только компонентом Td (HDA2, Д2).
+const AGENT_SCREEN = /^src\/app\/\[locale\]\/\(agent\)\/agent\/.+\.tsx$/;
+const RAW_TD = /<td(?![\w-])/;
+// Файлы Теза и полей из находки Д6 (HDA2): размер и наименьшая высота только токенами.
+const TEZ_SIZE_FILES = new Set([
+  'src/ui/components/TezTip.tsx',
+  'src/ui/components/TezCircle.tsx',
+  'src/ui/kb/AnswerCard.tsx',
+  'src/ui/kb/TezThinking.tsx',
+  'src/app/[locale]/(portal)/tickets/[number]/page.tsx',
+  'src/app/[locale]/(agent)/agent/settings/agents/TokenForm.tsx',
+]);
+const NUMERIC_SIZE = /(?<![\w-])(?:[a-z-]+:)*(?:size|min-h)-\d/;
 const CARD_IDIOM = [/(?<![\w-])rounded-card(?![\w-])/, /(?<![\w:-])border(?![\w-])/, /(?<![\w-])border-border(?![\w-])/];
 
 // Классы Tailwind с физическим направлением. Перед классом стоит начало слова
@@ -184,6 +202,8 @@ export function findUiRuleViolations(path, text) {
   const isWidget = WIDGET_FILE.test(path);
   const isScreen = SCREEN_FILE.test(path) && !path.startsWith(DESIGN_SYSTEM);
   const isKbScreen = KB_SCREEN.test(path);
+  const isAgentScreen = AGENT_SCREEN.test(path);
+  const isTezSized = TEZ_SIZE_FILES.has(path);
   const lines = text.split('\n');
   // Строки без комментариев для правил таблиц стилей: блоки /* */ убраны, строки // загрузчика пропускаются ниже.
   const styleLines = isStyle || isWidget ? blankBlockComments(text).split('\n') : [];
@@ -199,6 +219,8 @@ export function findUiRuleViolations(path, text) {
     if (LAYER1_TOKEN.test(line)) add('layer1-token');
     if (isCode && Z_NUMBER.test(line)) add('z-number');
     if (isKbScreen && CARD_IDIOM.every((re) => re.test(line))) add('card-idiom');
+    if (isAgentScreen && RAW_TD.test(line)) add('raw-td');
+    if (isTezSized && NUMERIC_SIZE.test(line)) add('numeric-size');
     if (headings.starts.has(i) || (isScreen && !headings.covered.has(i) && HEADING_SIZE.test(line))) add('heading-size');
     if (isStyle) {
       const css = styleLines[i];

@@ -5,7 +5,7 @@ import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { HdtError } from '../error';
 import { readSettingTx } from '@/modules/hdc/api';
-import { AI_REPLY_LIMITS_SETTING, type AiHandoffReason, type AiPayload, aiReplyChannelOf, aiReplyLimitOf, canTransition, type Priority, type Queue, type TicketStatus } from '../pref';
+import { AI_REPLY_LIMITS_SETTING, type AiHandoffReason, type AiReplyChannel, type AiPayload, aiReplyChannelOf, aiReplyLimitOf, canTransition, type Priority, type Queue, type TicketStatus } from '../pref';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
 import { recordStatusAuditTx } from './status-change';
 import { nextWorkStart } from '../sla';
@@ -155,6 +155,15 @@ export type ThenHandoff = { reason: AiHandoffReason; questionIds: readonly strin
  * ai.reply_limits, иначе 3. Нового сообщения клиента ещё нет: канал самого обращения.
  */
 export async function aiReplyLimitTx(tx: Tx, ticketId: string): Promise<number> {
+  const own = (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
+  return aiReplyLimitOf(await readSettingTx(tx, AI_REPLY_LIMITS_SETTING), await aiReplyChannelTx(tx, ticketId, own));
+}
+
+/**
+ * Канал предела ответов по уже прочитанному источнику обращения: строку обращения не перечитывает (HDA2, У8). Сама
+ * настройка пределов читается отдельно: сотрудник, кроме администратора, её строку под своим актором не видит.
+ */
+export async function aiReplyChannelTx(tx: Tx, ticketId: string, own: string | null | undefined): Promise<AiReplyChannel> {
   const [last] = await tx
     .select({ source: ticketMessages.source })
     .from(ticketMessages)
@@ -162,9 +171,21 @@ export async function aiReplyLimitTx(tx: Tx, ticketId: string): Promise<number> 
     .orderBy(sql`${ticketMessages.createdOn} desc`)
     .limit(1);
   // Обращение из онлайн-чата остаётся чатом, откуда бы клиент ни писал дальше (портал или виджет): предел чата.
-  const own = (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
-  const source = own === 'chat' ? 'chat' : (last?.source ?? own);
-  return aiReplyLimitOf(await readSettingTx(tx, AI_REPLY_LIMITS_SETTING), aiReplyChannelOf(source));
+  return aiReplyChannelOf(own === 'chat' ? 'chat' : (last?.source ?? own));
+}
+
+/**
+ * Что делает помощник в обращении для блока AI сотрудника (HDA2, У8): thinking (последнее публичное сообщение от
+ * клиента или сообщений ещё нет: готовит ответ), waiting (последним ответил помощник: ждёт клиента).
+ */
+export async function aiAssistantPhaseTx(tx: Tx, ticketId: string): Promise<'thinking' | 'waiting'> {
+  const [last] = await tx
+    .select({ authorType: ticketMessages.authorType })
+    .from(ticketMessages)
+    .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.isInternal, false)))
+    .orderBy(sql`${ticketMessages.createdOn} desc`)
+    .limit(1);
+  return last && last.authorType !== 'client' ? 'waiting' : 'thinking';
 }
 
 /** Помощник может написать: активен, ответов меньше трёх, нет другого ответа и нового сообщения клиента (решение 5, I2). */
@@ -299,6 +320,8 @@ export type FirstLineTicket = {
   hasAiMessage: boolean;
   /** Последнее публичное сообщение клиента (любое, не только после помощника) или null: проверка при ответе (I2). */
   lastClientMessageId: string | null;
+  /** Решения, которые помощник уже присылал в этом обращении ответом или вариантом вопроса (HDA2, Б4). */
+  offered: { articleId: string; articleNumber: number }[];
 };
 
 export async function firstLineTicketTx(tx: Tx, ticketId: string): Promise<FirstLineTicket | null> {
@@ -326,14 +349,27 @@ export async function firstLineTicketTx(tx: Tx, ticketId: string): Promise<First
     .limit(1);
   if (!t) return null;
   const rows = await tx
-    .select({ messageId: ticketMessages.messageId, authorType: ticketMessages.authorType, body: ticketMessages.body, isInternal: ticketMessages.isInternal })
+    .select({ messageId: ticketMessages.messageId, authorType: ticketMessages.authorType, body: ticketMessages.body, isInternal: ticketMessages.isInternal, aiPayload: ticketMessages.aiPayload })
     .from(ticketMessages)
     .where(eq(ticketMessages.ticketId, ticketId))
     .orderBy(asc(ticketMessages.createdOn), asc(ticketMessages.messageId));
   const lastAi = rows.map((r) => r.authorType).lastIndexOf('ai');
   const clientMessages = rows.slice(lastAi + 1).filter((r) => r.authorType === 'client' && !r.isInternal).map((r) => r.body);
   const lastClient = rows.filter((r) => r.authorType === 'client' && !r.isInternal).at(-1);
-  return { ...t, clientMessages, hasAiMessage: lastAi >= 0, lastClientMessageId: lastClient?.messageId ?? null, aiReplyLimit: await aiReplyLimitTx(tx, ticketId) };
+  const offered = new Map<string, number>();
+  for (const r of rows) {
+    const p = r.authorType === 'ai' ? r.aiPayload : null;
+    if (p?.kind === 'answer') offered.set(p.articleId, p.articleNumber);
+    if (p?.kind === 'clarify') for (const o of p.options) offered.set(o.articleId, o.articleNumber);
+  }
+  return {
+    ...t,
+    clientMessages,
+    hasAiMessage: lastAi >= 0,
+    lastClientMessageId: lastClient?.messageId ?? null,
+    aiReplyLimit: await aiReplyLimitTx(tx, ticketId),
+    offered: [...offered].map(([articleId, articleNumber]) => ({ articleId, articleNumber })),
+  };
 }
 
 /**
@@ -370,9 +406,11 @@ export function staffRepliedPatch(now: Date): { aiState: 'handed_off'; aiHandoff
 }
 
 /** Внутреннее событие истории и журнал аудита передачи по ответу сотрудника, в той же транзакции. */
-export async function staffRepliedTx(tx: Tx, input: { ticketId: string; orgId: string; staffUserId: string }): Promise<void> {
+export async function staffRepliedTx(tx: Tx, input: { ticketId: string; orgId: string; staffUserId: string | null }): Promise<void> {
   const reason: AiHandoffReason = 'staff_replied';
-  await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: input.ticketId, kind: 'ai_handoff', actorType: 'staff', actorId: input.staffUserId, payload: { reason }, isInternal: true });
+  // Без сотрудника: ответ правила автоматизации (HDA2, Б13), событие от имени системы.
+  const actor = input.staffUserId ? { actorType: 'staff' as const, actorId: input.staffUserId } : { actorType: 'system' as const, actorId: null };
+  await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: input.ticketId, kind: 'ai_handoff', ...actor, payload: { reason }, isInternal: true });
   await writeAudit(tx, { action: 'ticket.ai_handoff', objectType: 'ticket', objectId: input.ticketId, orgId: input.orgId, diff: { reason } });
 }
 

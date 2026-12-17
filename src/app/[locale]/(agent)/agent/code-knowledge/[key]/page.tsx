@@ -18,9 +18,9 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { approveEntryAction, rejectEntryAction } from '../actions';
 import { EntryEditForm } from './EntryEditForm';
+import { ApproveEntryForm, EntryDraftProvider } from './EntryDraft';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
-import { CODE_STATUS_TONE } from '../status-tone';
-import { SubmitButton } from '@/ui/components/SubmitButton';
+import { CODE_CHANGE_TONE, CODE_STATUS_TONE } from '../status-tone';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
@@ -73,6 +73,8 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/code-knowledge' }, { label: card.key }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
+      {/* Общая отметка несохранённой правки для формы "Править" и кнопки "Утвердить" (HDA2, У9). */}
+      <EntryDraftProvider>
       <div className="grid gap-4 laptop:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
           {done && (DONE as readonly string[]).includes(done) && <Alert tone="success">{s(`card.done.${done}`)}</Alert>}
@@ -81,7 +83,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
             <CardContent className="flex flex-col gap-3 pt-6 text-sm" data-code-card>
               <p className="flex flex-wrap items-center gap-2">
                 <StatusLabel tone={CODE_STATUS_TONE[card.status]}>{s(`statuses.${card.status}`)}</StatusLabel>
-                {card.highlighted && <StatusLabel tone="orange">{s(`changes.${card.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
+                {card.highlighted && <StatusLabel tone={CODE_CHANGE_TONE}>{s(`changes.${card.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
                 {card.code && <span className="font-semibold">{card.code}</span>}
                 <span>{s(`kinds.${card.kind}`)}</span>
                 <span className="text-secondary-foreground">
@@ -177,16 +179,15 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
             <Card>
               <CardContent className="flex flex-col gap-3 pt-6">
                 {card.status !== 'approved' && (
-                  <form action={approveEntryAction}>
+                  <ApproveEntryForm action={approveEntryAction} label={s('card.approve')} hint={s('card.approveUnsaved')}>
                     {versioned}
-                    <SubmitButton>{s('card.approve')}</SubmitButton>
-                  </form>
+                  </ApproveEntryForm>
                 )}
                 {card.status !== 'rejected' && (
                   // Отклонение спрашивает подтверждение (HDA1, часть Е, находка У3): причина внутри окна.
                   <ConfirmDialog
                     action={rejectEntryAction}
-                    fields={{ key: card.key }}
+                    fields={{ key: card.key, version: card.version }}
                     tone="danger"
                     triggerVariant="secondary"
                     testId="code-entry-reject-open"
@@ -203,6 +204,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
           </aside>
         )}
       </div>
+      </EntryDraftProvider>
     </>
   );
 }

@@ -67,7 +67,7 @@ test('строка M5c 16.2: кандидат не находится подск
   const id = await candidate();
   expect(await found()).toEqual([false, false, false, false]);
   const card = await candidateCard(l2, { id });
-  expect(card).toMatchObject({ title: WORDS, sourceCount: 1 });
+  expect(card).toMatchObject({ title: WORDS, sourceCount: 1, similarAbove: false });
   // Источники видны сотруднику на экране проверки.
   expect(card!.sourceTickets).toHaveLength(1);
   const { articleNumber } = await candidateToDraft(l2, { id }, LABELS, newId);
@@ -97,6 +97,14 @@ test('строка M5c 16.2: кандидат не находится подск
   const similar = (await candidateCard(l2, { id: next }))!.similar;
   expect(similar).toMatchObject({ articleId: article.article_id, number: articleNumber, title: WORDS });
   expect(similar!.similarity).toBeGreaterThan(0.5);
+  // HDA2, У10 (решение 0568): сходство не ниже порога опубликованного решения - основное действие "Объединить".
+  const threshold = async (value: number) =>
+    pools.root.query(`insert into hdc_settings (code, value) values ('candidates.published_similarity', $1::jsonb) on conflict (code) do update set value = excluded.value`, [JSON.stringify(value)]);
+  await threshold(Math.floor(similar!.similarity * 100) / 100);
+  expect((await candidateCard(l2, { id: next }))!.similarAbove).toBe(true);
+  await threshold(Math.min(1, similar!.similarity + 0.001));
+  expect((await candidateCard(l2, { id: next }))!.similarAbove).toBe(similar!.similarity + 0.001 > 1);
+  await pools.root.query(`delete from hdc_settings where code = 'candidates.published_similarity'`);
 });
 
 test('объединить с решением: источники к решению, "пригодилось сотрудникам" растёт; отклонить только с причиной; журнал на каждое', async () => {
@@ -151,4 +159,36 @@ test('очередь кандидатов листается курсором, �
   expect(page2.rows.map((c) => c.candidateId)).toEqual([first]);
   expect(page2.next).toBeNull();
   await expect(listCandidates(l2, { after: 'не курсор' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+// HDA2, часть Е, Б10 (решение 0568): повторное отклонение не сбрасывает счётчик возврата и не теряет первую причину;
+// комментарий без невидимых знаков.
+test('HDA2 Б10: второе отклонение кандидата: conflict, причина и счётчик прежние; комментарий очищен', async () => {
+  const id = await candidate();
+  await rejectCandidate(l2, { id, reason: 'too_specific', comment: 'Только у​ одного‮ клиента' });
+  await expect(rejectCandidate(l2, { id, reason: 'other' })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await pools.root.query(`select reject_reason, reject_comment, rejected_at_source_count from hda_solution_candidates where candidate_id = $1`, [id])).rows[0]).toEqual({
+    reject_reason: 'too_specific',
+    reject_comment: 'Только у одного клиента',
+    rejected_at_source_count: 1,
+  });
+});
+
+// HDA2, часть Е, К6 (решение 0568): объединение выдаёт за not_found только "нет такого решения" от hdk.
+test('HDA2 К6: сбой базы при объединении не превращается в not_found', async () => {
+  const first = await candidate();
+  const { articleNumber } = await candidateToDraft(l2, { id: first }, LABELS, newId);
+  const second = await candidate(f.bUser);
+  await expect(mergeCandidate(l2, { id: second, articleNumber: 999_999 })).rejects.toMatchObject({ code: 'not_found' });
+  await pools.root.query(`create or replace function hda2_sources_fail_fn() returns trigger language plpgsql as $$ begin raise exception 'hda2: сбой базы'; end $$`);
+  await pools.root.query(`create trigger hda2_sources_fail_t before insert on hdk_article_sources for each row execute function hda2_sources_fail_fn()`);
+  try {
+    const error = await mergeCandidate(l2, { id: second, articleNumber }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { code?: string }).code).not.toBe('not_found');
+  } finally {
+    await pools.root.query(`drop trigger if exists hda2_sources_fail_t on hdk_article_sources`);
+    await pools.root.query(`drop function if exists hda2_sources_fail_fn()`);
+  }
+  expect((await pools.root.query(`select status from hda_solution_candidates where candidate_id = $1`, [second])).rows[0].status).toBe('new');
 });

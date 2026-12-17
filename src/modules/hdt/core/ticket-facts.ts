@@ -35,6 +35,8 @@ export type TicketFacts = {
   aiReplyCount: number;
   aiHandoffReason: string | null;
   aiHandoffOn: Date | null;
+  /** Источник обращения: предел ответов помощника по каналу (HDA2, У8). */
+  source: string;
 };
 
 const columns = {
@@ -60,6 +62,7 @@ const columns = {
   aiReplyCount: tickets.aiReplyCount,
   aiHandoffReason: tickets.aiHandoffReason,
   aiHandoffOn: tickets.aiHandoffOn,
+  source: tickets.source,
 };
 
 type FactsRow = { [K in keyof typeof columns]: (typeof tickets.$inferSelect)[K] };
@@ -91,6 +94,7 @@ export function ticketFactsOf(row: FactsRow): TicketFacts {
     aiReplyCount: row.aiReplyCount,
     aiHandoffReason: row.aiHandoffReason,
     aiHandoffOn: row.aiHandoffOn,
+    source: row.source,
   };
 }
 

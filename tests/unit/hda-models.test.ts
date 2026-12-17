@@ -27,6 +27,15 @@ test('цена по модели из ответа: Sonnet 2 и 10, Haiku 0,10 �
   expect(costUsd('claude-haiku-5-5-20261101', usage)).toBe(0.0005);
 });
 
+test('HDA2 М8: токены кеша: запись 1,25 цены входа, чтение по цене чтения модели (Sonnet 5.5 и Opus 5.5 0,05, Haiku 5.5 0,1)', () => {
+  // 1 млн записанных токенов Sonnet 5.5: 2 * 1,25 = 2,5 доллара; 1 млн прочитанных: 0,10.
+  expect(costUsd('claude-sonnet-5-5', { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 1_000_000 })).toBe(2.5);
+  expect(costUsd('claude-sonnet-5-5', { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000 })).toBe(0.1);
+  expect(costUsd('claude-opus-5-5', { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000 })).toBe(0.2);
+  expect(costUsd('claude-haiku-5-5', { inputTokens: 0, outputTokens: 0, cacheReadTokens: 1_000_000 })).toBe(0.01);
+  expect(costUsd('claude-haiku-5-5', { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheWriteTokens: 1_000_000, cacheReadTokens: 1_000_000 })).toBe(0.735);
+});
+
 test('неизвестная модель в ответе: цена самой дорогой из списка и предупреждение в журнал', async () => {
   const { logEvent } = await import('@/lib/log');
   expect(costUsd('claude-sonnet-5', { inputTokens: 3000, outputTokens: 400 })).toBe(0.02);

@@ -217,3 +217,33 @@ test('"Помогло" из виджета решает обращение у а
   // Последним сообщением помощника остаётся его ответ: сообщение клиента его не заменяет.
   expect([200, 409]).toContain(helped.status);
 });
+
+// HDA2, У4: виджет показывает "Тез ищет решение", как страница обращения портала, по той же отметке проекции.
+
+test('aiThinking в проекции виджета: новое обращение с активным помощником без ответа, как на портале', async () => {
+  const a = await tokenFor(f.aUser, f.orgA.orgId);
+  const created = (await (await handleEmbedTickets(call('/api/embed/tickets', a, { description: 'Накладная не печатается, жду Теза', locale: 'ru' }))).json()) as { number: number };
+  const thinking = async () => ((await (await view(a, created.number)).json()) as { aiThinking: boolean }).aiThinking;
+  const portal = async () => (await getTicket(await clientCtx(f.aUser), String(created.number)))!.aiThinking;
+  const [row] = (await pools.root.query(`update hdt_tickets set ai_state = 'active', status = 'new' where number = $1 returning ticket_id`, [created.number])).rows as { ticket_id: string }[];
+  expect(await thinking()).toBe(true);
+  expect(await portal()).toBe(true);
+  // Помощник выключен: ожидания нет.
+  await pools.root.query(`update hdt_tickets set ai_state = 'none' where ticket_id = $1`, [row!.ticket_id]);
+  expect(await thinking()).toBe(false);
+  // Первый ответ Теза пришёл: ожидание снято.
+  await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [row!.ticket_id]);
+  const handoff = JSON.stringify({ kind: 'handoff', reason: 'customer_request', questionIds: [], dueOn: null, startOn: null, locale: 'ru' });
+  // Сообщение помощника пишет только система: строка от системного актора, как пишет её задача первой линии.
+  const db = await pools.root.connect();
+  try {
+    await db.query('begin');
+    await db.query(`select set_config('app.actor_type', 'system', true)`);
+    await db.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_type, body, ai_payload) select org_id, ticket_id, 'ai', 'Тез', $2::jsonb from hdt_tickets where ticket_id = $1`, [row!.ticket_id, handoff]);
+    await db.query('commit');
+  } finally {
+    db.release();
+  }
+  expect(await thinking()).toBe(false);
+  expect(await portal()).toBe(false);
+});

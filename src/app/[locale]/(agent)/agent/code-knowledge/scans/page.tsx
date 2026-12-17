@@ -52,8 +52,8 @@ export default async function CodeScansPage() {
               <tbody>
                 {scans.map((scan) => (
                   <Tr key={scan.scanId} data-code-scan={scan.scanKey}>
-                    <td className="whitespace-nowrap px-3 py-3">{d.dateTime(scan.receivedOn)}</td>
-                    <td className="break-all px-3 py-3">{scan.repository}</td>
+                    <Td className="whitespace-nowrap">{d.dateTime(scan.receivedOn)}</Td>
+                    <Td className="break-all">{scan.repository}</Td>
                     <Td className="font-mono text-xs">{scan.commit}</Td>
                     <Td>
                       {scan.status === 'accepted' ? (

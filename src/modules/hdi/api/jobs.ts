@@ -66,13 +66,8 @@ export async function runIdeaTranslationJob(system: SystemActor, data: unknown):
     logEvent('info', 'ideas.translate_ai_disabled', { ideaId });
     return { ...result, status: 'ai_disabled' };
   }
-  const split = (name: string) => [name, ...name.split(/\s+/)];
-  const redaction = {
-    names: [...split(plan.authorName), ...profile.people.flatMap((p) => split(p.name))],
-    orgTerms: [profile.name, ...(profile.inn ? [profile.inn] : [])],
-  };
   for (const to of plan.targets) {
-    const outcome = await requestIdeaTranslation(system, { ideaId, orgId: plan.orgId, from: plan.original.locale, to, title: plan.original.title, body: plan.original.body, redaction });
+    const outcome = await requestIdeaTranslation(system, { ideaId, orgId: plan.orgId, from: plan.original.locale, to, title: plan.original.title, body: plan.original.body, profile, authorName: plan.authorName });
     if (outcome.status !== 'ok') return { ...result, status: outcome.status };
     const text = cleanModelText(outcome.value);
     const issues = text.title && text.body ? compareClientTextInvariants(plan.original, text) : [{ kind: 'data' as const }];

@@ -16,3 +16,11 @@ export function SideBlock({ title, className, children, ...props }: Omit<Compone
     </section>
   );
 }
+
+/**
+ * Подзаголовок внутри блока правой колонки (HDA2, Д7; решение 0568): h4 одного вида под заголовком блока h3, h5 под ним.
+ * Раньше подзаголовки были абзацами и h3 рядом с h4, уровни сбивались (axe heading-order).
+ */
+export function SideHeading({ as: Tag = 'h4', className, ...props }: ComponentProps<'h4'> & { as?: 'h4' | 'h5' }) {
+  return <Tag className={cn('text-sm font-semibold break-words', className)} {...props} />;
+}

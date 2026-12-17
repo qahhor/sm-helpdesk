@@ -79,7 +79,8 @@ test('перевод: выключенная AI-обработка, заметк
   const note = (await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal) values ($1, $2, $3, 'staff', 'Заметка', true) returning message_id`, [f.orgA.orgId, ticket().ticketId, f.l1.userId])).rows[0].message_id;
   await expect(requestMessageTranslation(staffCtx(f.l1), { messageId: note, locale: 'ru' })).rejects.toMatchObject({ code: 'invalid_input' });
   await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
-  await expect(requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
+  // HDA2, У7 (решение 0568): организация без AI-обработки - свой код, а не "роль не позволяет".
+  await expect(requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' })).rejects.toMatchObject({ code: 'ai_disabled' });
   expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId })).aiAllowed).toBe(false);
   expect(jobs.sent.filter((j) => j.name === 'ai.message_translation')).toHaveLength(0);
 });
@@ -241,4 +242,23 @@ test('MR3 Л: организация переводов берётся из об
   expect((await messageTranslations(staffCtx(f.l1), { ticketId: ticket().ticketId })).aiAllowed).toBe(false);
   // Чужое или несуществующее обращение: пусто.
   expect(await messageTranslations(staffCtx(f.l1), { ticketId: '00000000-0000-7000-8000-000000000000' })).toEqual({ aiAllowed: false, items: [] });
+});
+
+// HDA2, К13 (решение 0568): общий помощник ждущих строк. Потерянное задание ставится снова один раз (отметка времени
+// обновляется, следующие нажатия не дублируют), неудачная строка снова "готовится", пока задание не перепишет её.
+test('HDA2 К13: потерянный перевод ставится один раз на серию нажатий; неудачный снова pending', async () => {
+  const messageId = await clientMessage('Hisobot ochilmayapti');
+  const { translationId } = await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
+  await pools.root.query(
+    `begin; set local session_replication_role = replica; update hda_message_translations set modified_on = now() - interval '4 minutes' where translation_id = '${translationId}'; commit;`,
+  );
+  jobs.sent.length = 0;
+  for (let i = 0; i < 3; i += 1) await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
+  expect(jobs.sent.filter((j) => j.name === 'ai.message_translation')).toHaveLength(1);
+
+  await pools.root.query(`begin; set local session_replication_role = replica; update hda_message_translations set status = 'failed' where translation_id = '${translationId}'; commit;`);
+  jobs.sent.length = 0;
+  await requestMessageTranslation(staffCtx(f.l1), { messageId, locale: 'ru' });
+  expect(jobs.sent.filter((j) => j.name === 'ai.message_translation')).toHaveLength(1);
+  expect((await pools.root.query(`select status from hda_message_translations where translation_id = $1`, [translationId])).rows[0].status).toBe('pending');
 });

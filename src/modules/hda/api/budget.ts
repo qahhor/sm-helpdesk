@@ -1,12 +1,13 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { writeAudit } from '@/modules/hdc/api';
-import { notifyTx } from '@/modules/hdn/api/notifications';
+import { noticeSentSinceTx, notifyTx } from '@/modules/hdn/api/notifications';
 import { staffRoster } from '@/modules/hdu/api/automation';
-import { insertCutoffTx, monthSpendTx, publicAnswerSpendTx, reconcileSpendTx, releaseStaleReservationsTx } from '../core/runs';
-import { AI_BUDGET_WARN_SHARE } from '../pref';
+import { budgetRefusalsLastHourTx, insertCutoffTx, monthSpendTx, publicAnswerSpendTx, reconcileSpendTx, releaseStaleReservationsTx } from '../core/runs';
+import { AI_BUDGET_REFUSALS_TO_CUT, AI_BUDGET_WARN_SHARE } from '../pref';
 import { aiConfig } from './config';
 import { kbPublicBudgetUsd } from './run';
 
@@ -24,14 +25,14 @@ export type BudgetResult = { spentUsd: number; budgetUsd: number; orgsCut: numbe
 
 /** Расход и предел ответов справки посетителям за текущий месяц по Ташкенту (веха K4, задача 7). Только система. */
 export async function publicAnswerSpend(system: SystemActor): Promise<{ spentUsd: number; budgetUsd: number }> {
-  if (system?.type !== 'system') throw new Error('hda: только для системы');
+  requireSystem(system);
   const budgetUsd = await kbPublicBudgetUsd();
   const spent = await withActor(system, (tx) => publicAnswerSpendTx(tx));
   return { spentUsd: Math.round(spent * 1e6) / 1e6, budgetUsd };
 }
 
 export async function runAiBudget(system: SystemActor): Promise<BudgetResult> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const config = await aiConfig();
   const budget = config.monthlyBudgetUsd;
   const publicBudget = await kbPublicBudgetUsd();
@@ -60,12 +61,17 @@ export async function runAiBudget(system: SystemActor): Promise<BudgetResult> {
         await audit(org.orgId);
         result.orgsCut++;
       }
-    if (spend.total >= budget) {
+    // Бюджет исчерпан: расход дошёл до предела или резерв уже отказывает вызовам (остаток меньше оценки вызова, HDA2, Б2).
+    const reached = spend.total >= budget || (await budgetRefusalsLastHourTx(tx)) >= AI_BUDGET_REFUSALS_TO_CUT;
+    if (reached) {
       result.allCut = await insertCutoffTx(tx, null);
       if (result.allCut) await audit(null);
     }
-    const percent = spend.total >= budget ? 100 : 80;
-    if (result.orgsCut > 0 || result.allCut) {
+    const ids = admins.map((admin) => admin.userId);
+    // Уведомление 80% раз в месяц и без отключения организаций (HDA2, Б2, ответ владельца на вопрос 6).
+    const warn = !reached && (result.orgsCut > 0 || !(await noticeSentSinceTx(tx, { userIds: ids, kind: 'ai_budget', key: 'percent', value: '80', since: monthStartTashkent() })));
+    if (result.allCut || warn) {
+      const percent = result.allCut ? 100 : 80;
       for (const admin of admins) await notifyTx(tx, { userId: admin.userId, kind: 'ai_budget', payload: { percent, orgs: result.orgsCut } });
       logEvent('warn', 'ai.budget_cutoff', { percent, orgs: result.orgsCut, all: result.allCut });
     }
@@ -81,8 +87,14 @@ export const AI_RESERVATION_STALE_MINUTES = 10;
  * и исправляется. Возвращает число исправленных строк.
  */
 export async function reconcileAiSpend(system: SystemActor): Promise<number> {
-  if (system?.type !== 'system') throw new Error('hda: сверку расхода делает только система');
+  requireSystem(system);
   const fixed = await withActor(system, (tx) => reconcileSpendTx(tx));
   if (fixed > 0) logEvent('warn', 'ai.spend_reconciled', { rows: fixed });
   return fixed;
+}
+
+/** Начало текущего месяца по Ташкенту (UTC+5 без перехода на летнее время). */
+function monthStartTashkent(now: Date = new Date()): Date {
+  const local = new Date(now.getTime() + 5 * 3600_000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - 5 * 3600_000);
 }

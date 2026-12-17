@@ -160,3 +160,18 @@ test('HDT2 Б19: ответ на обращение, закрытое дольш
   const fresh = (await pools.root.query(`select related_ticket_id, org_id from hdt_tickets where ticket_id <> $1 and description like 'Опять не печатается%'`, [t.ticketId])).rows;
   expect(fresh).toEqual([{ related_ticket_id: t.ticketId, org_id: f.orgA.orgId }]);
 });
+
+test('HDA2 Б1: ответ клиента письмом при активном помощнике снова ставит первую линию', async () => {
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [t.ticketId]);
+  const { result } = await deliver({ to: [signedTo(t.number, f.aUser.userId)], text: 'Не помогло, ошибка осталась' });
+  expect(result).toBe('reply');
+  expect(box.jobs.sent.filter((j) => j.name === 'ai.first_line' && j.data.ticketId === t.ticketId)).toHaveLength(1);
+});
+
+test('HDA2 Б1: ответ клиента письмом без активного помощника первую линию не ставит', async () => {
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set ai_state = 'handed_off' where ticket_id = $1`, [t.ticketId]);
+  expect((await deliver({ to: [signedTo(t.number, f.aUser.userId)], text: 'Ещё вопрос' })).result).toBe('reply');
+  expect(box.jobs.sent.some((j) => j.name === 'ai.first_line')).toBe(false);
+});

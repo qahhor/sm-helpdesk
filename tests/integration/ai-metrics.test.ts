@@ -184,5 +184,5 @@ test('планы запросов: обращения периода по инд
   };
   expect(await plan(`select count(*) from hdt_tickets where created_on >= $1 and created_on < $2 and ai_state <> 'none'`, [WEEK.from, WEEK.to])).toMatch(/hdt_tickets_i25/);
   expect(await plan(`select solution_id, count(*) from hda_runs where decision = 'answer' and solution_id = any($1::uuid[]) group by solution_id`, [[ARTICLE_A]])).toMatch(/hda_runs_i9/);
-  expect(await plan(`select count(*) from hda_runs where decision is not null and created_on >= $1 and created_on < $2`, [WEEK.from, WEEK.to])).toMatch(/hda_runs_i10/);
+  expect(await plan(`select count(*) from hda_runs where decision is not null and created_on >= $1 and created_on < $2`, [WEEK.from, WEEK.to])).toMatch(/hda_runs_i12/);
 });

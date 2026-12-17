@@ -22,7 +22,9 @@ import type { RichNode } from '@/lib/rich-text';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { RichText } from './RichText';
 import { fill, useWidget } from './session';
-import { type TezAi, TezMessage } from './TezMessage';
+import { type TezAi, TezMessage, tezFeedbackKey } from './TezMessage';
+import { TezAnnouncer } from '@/ui/ticket/TezAnnouncer';
+import { TezThinkingCard } from '@/ui/ticket/TezMessageView';
 import { cn } from '@/ui/cn';
 import { groupPositions } from '@/ui/message-groups';
 import { MessageBubble } from '@/ui/components/MessageBubble';
@@ -68,7 +70,12 @@ type Ticket = {
   can: { reply: boolean; confirm: boolean; rate?: boolean };
   nextReply?: { kind: 'first_response' | 'resolution'; at: string; late: boolean } | null;
   timeZone: string;
+  /** Тез готовит первый ответ (решение 23; HDA2, У4): виджет показывает "Тез ищет решение" и перечитывает обращение. */
+  aiThinking?: boolean;
 };
+
+/** Опрос, пока Тез готовит первый ответ вне чата (HDA2, У4): как запасной опрос страницы обращения портала. */
+const THINKING_POLL_MS = 5_000;
 
 /** Текст деревом, если сервер его прислал, иначе как есть. */
 const Body = ({ text, rich }: { text: string; rich?: RichNode[] | null }) =>
@@ -89,6 +96,8 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Кнопка под ответом Теза, ответ на которую уходит (HDA2, Д9): отправка видна только у неё.
+  const [pendingFeedback, setPendingFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
   // Язык текста решения в ответе помощника: язык страницы виджета.
@@ -260,6 +269,15 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   useEffect(() => {
     if (chat && lines > 0) window.scrollTo({ top: document.documentElement.scrollHeight });
   }, [chat, lines]);
+  // Пока Тез готовит первый ответ, обращение вне чата перечитывается раз в 5 секунд (HDA2, У4): иначе клиент до минуты
+  // смотрит на заявку без ответа. Сервер снимает отметку через 70 секунд или с первым ответом, и опрос кончается. В
+  // чате обращение перечитывает поток событий.
+  const thinking = ticket !== null && ticket !== 'missing' && ticket.aiThinking === true;
+  useEffect(() => {
+    if (!thinking || chat) return;
+    const timer = window.setInterval(reload, THINKING_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [thinking, chat, reload]);
   if (ticket === null) return <p role="status" className="text-secondary-foreground">{l['panel.waiting']}</p>;
   if (ticket === 'missing')
     return (
@@ -273,6 +291,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   const groups = groupPositions(
     ticket.messages.map((m) => ({ author: (m.authorType === 'ai' && m.ai) || m.isAuto ? null : m.isMine ? 'me' : `${m.authorType}:${m.authorName ?? ''}`, at: m.createdOn })),
   );
+  const lastAi = ticket.messages.filter((m) => m.authorType === 'ai').at(-1);
 
   return (
     <article className="flex flex-col gap-4" data-testid="widget-ticket">
@@ -318,12 +337,24 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       </div>
       {files(ticket.attachments)}
 
-      {ticket.messages.length > 0 && (
+      {/* В чате переписка - живая область role="log" (C3): она стоит всегда, первое сообщение появляется уже внутри неё. */}
+      {(ticket.messages.length > 0 || chat) && (
         <section className="flex flex-col gap-3" aria-label={l['page.history']} {...(chat ? { role: 'log', 'aria-live': 'polite' as const } : {})}>
           {ticket.messages.map((m, index) =>
             // Вид Теза только у сообщения с автором ai и данными ответа: из данных проекции, а не из текста.
             m.authorType === 'ai' && m.ai ? (
-              <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
+              <TezMessage
+                key={m.messageId}
+                messageId={m.messageId}
+                ai={m.ai}
+                createdOn={m.createdOn}
+                busy={busy}
+                pending={pendingFeedback}
+                onFeedback={(feedback) => {
+                  setPendingFeedback(tezFeedbackKey(feedback));
+                  void act({ action: 'ai_feedback', ...feedback }).finally(() => setPendingFeedback(null));
+                }}
+              />
             ) : (
             // Пузыри, как в кабинете (холст, метка В6; план U2, шаг U2-7д): своё справа, поддержка и коллеги слева.
             <div
@@ -350,6 +381,15 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             ),
           )}
         </section>
+      )}
+      {ticket.aiThinking && <TezThinkingCard labels={{ title: l['tez.thinking'] ?? '', hint: l['tez.thinkingHint'] ?? '' }} />}
+      {/* Ответ Теза приходит без перехода: о нём сообщает постоянная невидимая область (HDA2, У3). В чате новое сообщение
+          читает живая область переписки, вторая область повторила бы его. */}
+      {!chat && (
+        <TezAnnouncer
+          last={lastAi ? { id: lastAi.messageId, kind: lastAi.ai?.kind ?? null } : null}
+          labels={{ answered: l['tez.live.answered'] ?? '', handedOff: l['tez.live.handedOff'] ?? '', ack: l['tez.ack.title'] ?? '' }}
+        />
       )}
 
       {shownError && <Alert tone="danger">{shownError}</Alert>}

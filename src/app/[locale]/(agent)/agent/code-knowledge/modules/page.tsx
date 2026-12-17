@@ -69,7 +69,7 @@ export default async function CodeModulesPage({ searchParams }: { searchParams: 
                       <span className="font-semibold">{nameOf(note.name)}</span> <span className="break-all text-secondary-foreground">{note.moduleCode}</span>
                       {note.summary && <p className="break-words text-secondary-foreground">{note.summary}</p>}
                     </Td>
-                    <td className="break-words px-3 py-3">{note.screens.map((screen) => nameOf(screen.name) || screen.code).join(', ')}</td>
+                    <Td className="break-words">{note.screens.map((screen) => nameOf(screen.name) || screen.code).join(', ')}</Td>
                     <Td>{s(`modules.directory.${note.directory}`)}</Td>
                     <Td>
                       <div className="flex flex-col items-start gap-2">

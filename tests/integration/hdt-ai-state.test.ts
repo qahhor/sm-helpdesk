@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { aiHandoff, postAiMessage } from '@/modules/hdt/api/ai';
+import { ticketAiStateFor } from '@/modules/hdt/api/triage';
 import { createTicket, createTicketForClient, getAgentTicket, listQueue, mergeTicket, postStaffMessage, queueCounts, replyToTicket } from '@/modules/hdt/api';
+import { assignTicket, setStatus, takeTicket } from '@/modules/hdt/api/agent';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { deliver as deliverTo, inboundPerTest, type Letter } from './helpers/inbound';
@@ -216,4 +218,47 @@ test('публичный ответ сотрудника останавлива�
   jobs.sent.length = 0;
   await replyToTicket(await clientCtx(f.aUser), { number, body: 'Жду' });
   expect(jobs.sent.filter((j) => j.name === 'ai.first_line')).toEqual([]);
+});
+
+// HDA2, Б6 (решение 0568): сотрудник взялся за обращение без публичного ответа, помощник замолкает с той же причиной.
+
+test('HDA2 Б6: "Взять себе" останавливает помощника, ответ клиента первую линию не ставит', async () => {
+  const { number, ticketId } = await portalTicket();
+  await takeTicket(staffCtx(f.l1), number);
+  expect(await ticket(ticketId)).toMatchObject({ ai_state: 'handed_off', ai_handoff_reason: 'staff_replied', status: 'in_progress' });
+  expect((await pools.root.query(`select actor_type, actor_id from hdt_ticket_events where ticket_id = $1 and kind = 'ai_handoff'`, [ticketId])).rows).toEqual([{ actor_type: 'staff', actor_id: f.l1.userId }]);
+  jobs.sent.length = 0;
+  await replyToTicket(await clientCtx(f.aUser), { number, body: 'Жду ответа' });
+  expect(jobs.sent.filter((j) => j.name === 'ai.first_line')).toEqual([]);
+});
+
+test('HDA2 Б6: назначение человека и решение без ответа останавливают помощника; снятие исполнителя нет', async () => {
+  const a = await portalTicket();
+  await assignTicket(staffCtx(f.l1), { number: a.number, assigneeId: null });
+  expect((await ticket(a.ticketId)).ai_state).toBe('active');
+  await assignTicket(staffCtx(f.l1), { number: a.number, assigneeId: f.l1.userId });
+  expect(await ticket(a.ticketId)).toMatchObject({ ai_state: 'handed_off', ai_handoff_reason: 'staff_replied' });
+  const b = await portalTicket({ description: 'Не открывается отчёт по складу' });
+  await setStatus(staffCtx(f.l1), { number: b.number, to: 'in_progress' });
+  expect(await ticket(b.ticketId)).toMatchObject({ ai_state: 'handed_off', ai_handoff_reason: 'staff_replied' });
+  // Одна запись журнала на остановку, даже если действие меняет и исполнителя, и статус.
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where object_id = $1 and action = 'ticket.ai_handoff'`, [b.ticketId])).rows[0].n).toBe(1);
+});
+
+// HDA2, У8 (решение 0568): блок AI сотрудника говорит, готовит ли помощник ответ или ждёт клиента, и считает ответы от
+// предела канала, а не от общего числа три.
+test('HDA2 У8: "готовит ответ" и "ждёт клиента", ответы из предела канала, причина передачи по пределу', async () => {
+  const t = await portalTicket();
+  const l1 = staffCtx(f.l1);
+  const state = async () => ticketAiStateFor(l1, (await getAgentTicket(l1, t.number))!.facts);
+  expect(await state()).toMatchObject({ aiState: 'active', phase: 'thinking', aiReplyCount: 0, replyLimit: 3 });
+  await postAiMessage(SYSTEM, { ticketId: t.ticketId, payload: { kind: 'answer', introId: 'likely_solution', articleId: ARTICLE, articleNumber: 7, locale: 'ru' } });
+  expect(await state()).toMatchObject({ aiState: 'active', phase: 'waiting', aiReplyCount: 1 });
+  await replyToTicket(await clientCtx(f.aUser), { number: t.number, body: 'Не помогло, ошибка осталась' });
+  expect(await state()).toMatchObject({ phase: 'thinking' });
+  // Предел канала "портал" 2: ответы считаются из двух.
+  await pools.root.query(`insert into hdc_settings (code, value) values ('ai.reply_limits', '{"portal": 2}'::jsonb)`);
+  expect(await state()).toMatchObject({ replyLimit: 2 });
+  await aiHandoff(SYSTEM, { ticketId: t.ticketId, reason: 'reply_limit', questionIds: [] });
+  expect(await state()).toMatchObject({ aiState: 'handed_off', phase: null, aiHandoffReason: 'reply_limit', replyLimit: 2 });
 });

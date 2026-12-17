@@ -83,11 +83,13 @@ test('утверждение от имени сотрудника и откло�
   expect(card).toMatchObject({ status: 'approved', approvedBy: { id: l2.user.id } });
   await approveCodeEntry(l2, { key: first, version: card.version });
   expect((await audit('code.entry_approved')).filter((row) => row.diff.entry === first)).toEqual([{ actor_id: l2.user.id, diff: { entry: first } }]);
-  await rejectCodeEntry(care, { key: second, reason: 'Неверная причина' });
+  // HDA2, К16 (решение 0568): отклонение со старой версией страницы: conflict.
+  await expect(rejectCodeEntry(care, { key: second, version: '0000000000000000-1', reason: 'Неверная причина' })).rejects.toMatchObject({ code: 'conflict' });
+  await rejectCodeEntry(care, { key: second, version: await version(care, second), reason: 'Неверная причина' });
   expect(await codeEntryCard(l2, { key: second })).toMatchObject({ status: 'rejected', rejectReason: 'Неверная причина', approvedBy: null });
-  expect((await audit('code.entry_rejected')).filter((row) => row.diff.entry === second).length).toBe(1);
+  expect((await audit('code.entry_rejected')).filter((row) => row.diff.entry === second)).toEqual([{ actor_id: care.user.id, diff: { entry: second, reason: 'Неверная причина' } }]);
   // Отклонённую можно утвердить, утверждённую отклонить.
-  await rejectCodeEntry(l2, { key: first });
+  await rejectCodeEntry(l2, { key: first, version: await version(l2, first) });
   await approveCodeEntry(l2, { key: second, version: await version(l2, second) });
   expect((await codeEntryCard(l2, { key: second })).status).toBe('approved');
 });

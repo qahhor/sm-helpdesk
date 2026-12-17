@@ -13,3 +13,6 @@ export const isAiWriter = (ctx: StaffContext | null | undefined): boolean => ctx
 export function requireAiWriter(ctx: StaffContext | null | undefined): void {
   if (!isAiWriter(ctx)) throw new HdaError('forbidden');
 }
+
+/** Кто ставит итог разбора ответа AI (решение 0305; HDA2, К10: перенесено из review.ts). */
+export const REVIEW_ROLES: readonly string[] = ['agent_l2', 'care', 'admin'];

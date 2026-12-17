@@ -1,6 +1,6 @@
 # 0560. HDU1: улучшение модуля hdu
 
-Дата: 14.12.2026. План `docs/plans/HDU1.md`, разбор `docs/audits/modules/hdu-improve.md`. Утверждено владельцем 14.12.2026: весь план.
+Дата: 14.12.2026. План `docs/archive/plans/HDU1.md`, разбор `docs/audits/modules/hdu-improve.md`. Утверждено владельцем 14.12.2026: весь план.
 
 ## Решения
 

@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 
-// Веха U2, шаг U2-5з (docs/plans/U2.md): список обращений клиента по холсту "2 · Кабинет и обращения", метки О1-О3.
+// Веха U2, шаг U2-5з (docs/archive/plans/U2.md): список обращений клиента по холсту "2 · Кабинет и обращения", метки О1-О3.
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: ComponentProps<'a'> & { href: string }) => <a href={href} {...props} />,
   usePathname: () => '/tickets',

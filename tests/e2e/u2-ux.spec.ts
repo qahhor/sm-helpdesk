@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
-// Веха U2, шаг U2-4а (docs/plans/U2.md; решение 0384): правила UX листа UX холста.
+// Веха U2, шаг U2-4а (docs/archive/plans/U2.md; решение 0384): правила UX листа UX холста.
 
 const main = (page: Page) => page.getByRole('main');
 

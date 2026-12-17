@@ -10,7 +10,7 @@ import { staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
-// UX7-а (план docs/plans/UX7.md, решения 3, 4, 5): "Назад" в журнале аудита (А7), отбор по группе действий (Н6) и
+// UX7-а (план docs/archive/plans/UX7.md, решения 3, 4, 5): "Назад" в журнале аудита (А7), отбор по группе действий (Н6) и
 // номера объектов для строк журнала (А4).
 
 type Page = Awaited<ReturnType<typeof listAudit>>;

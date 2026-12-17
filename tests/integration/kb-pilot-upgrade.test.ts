@@ -21,7 +21,7 @@ import { seedTwoOrgs } from './isolation/fixture';
 // как были, новые колонки получают значения по правилам миграций, новый код читает и правит старые статьи.
 //
 // Откат кода по docs/runbooks/rollback.md (прежний код на новой базе) этим тестом не проверяется: прежний код в тест
-// не загрузить. Он проигран отдельно, итог в docs/plans/K2-report.md.
+// не загрузить. Он проигран отдельно, итог в docs/archive/plans/K2-report.md.
 
 memoryMailerPerTest();
 const ADMIN_EMAIL = 'pilot-admin@smartup.example';

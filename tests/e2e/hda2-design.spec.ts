@@ -5,7 +5,7 @@ import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 
-// HDA2, часть К "Дизайн" (docs/plans/HDA2.md; решение 0568). Д1: списки модуля hda листаются общим Pagination в режиме
+// HDA2, часть К "Дизайн" (docs/archive/plans/HDA2.md; решение 0568). Д1: списки модуля hda листаются общим Pagination в режиме
 // курсора: навигация с именем, ссылки не ниже 24 px (WCAG 2.5.8). Д7: уровни заголовков правой колонки обращения идут
 // по порядку (axe heading-order).
 

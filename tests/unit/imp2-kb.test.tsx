@@ -18,7 +18,7 @@ import { articleImageUrl } from '@/ui/share/open-graph';
 import { cutByWord, searchDescription, sectionMetaDescription } from '@/ui/share/search-description';
 import { checkContrast } from '../../scripts/checks/contrast.mjs';
 
-// IMP2-б и IMP2-в (план docs/plans/IMP2.md, решения 6-13 и вопрос 1, вариант А): вторая очередь открытой справки по
+// IMP2-б и IMP2-в (план docs/archive/plans/IMP2.md, решения 6-13 и вопрос 1, вариант А): вторая очередь открытой справки по
 // оценке 11.12.2026 (P2 8-11, 15, 17, 18; P3 19-23) и узбекский для поисковиков. Без браузера: разметка компонентов,
 // чистые функции адресов, разметки и описаний.
 

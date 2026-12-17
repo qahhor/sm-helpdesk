@@ -1,6 +1,6 @@
 # 0561. HDI1: улучшение модуля hdi
 
-Дата: 15.12.2026. План `docs/plans/HDI1.md`, разбор `docs/audits/modules/hdi-improve.md`. Утверждено владельцем 15.12.2026: весь план ("Все А-З").
+Дата: 15.12.2026. План `docs/archive/plans/HDI1.md`, разбор `docs/audits/modules/hdi-improve.md`. Утверждено владельцем 15.12.2026: весь план ("Все А-З").
 
 ## Решения
 

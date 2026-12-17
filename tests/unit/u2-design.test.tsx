@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { parseScssVars } from './helpers/tokens';
 
-// Веха U2, шаг U2-1 (docs/plans/U2.md): основа дизайна прототипа v2 по листу "0 · Дизайн-система" холста.
+// Веха U2, шаг U2-1 (docs/archive/plans/U2.md): основа дизайна прототипа v2 по листу "0 · Дизайн-система" холста.
 // Ссылка портала читает язык из адреса через хуки Next.js: в модульных тестах она обычная ссылка.
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: ComponentProps<'a'> & { href: string }) => <a href={href} {...props} />,

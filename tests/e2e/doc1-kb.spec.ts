@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { dropKbSections, kbArticle, kbSection, paragraph, runMark } from './helpers/kb-reader';
 
-// DOC1 (план docs/plans/DOC1.md, решение 0490) на открытой справке:
+// DOC1 (план docs/archive/plans/DOC1.md, решение 0490) на открытой справке:
 // - DOC1-1: код с языком и подписью: шапка "order.json  JSON", кнопка "Скопировать" кладёт код в буфер;
 // - DOC1-2: "Назад / Далее" по разделу ведут к соседним статьям в порядке раздела.
 // Телефон и ноутбук: на телефоне ссылки встают одна под другой, без горизонтальной прокрутки.

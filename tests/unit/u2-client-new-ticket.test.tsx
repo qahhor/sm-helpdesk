@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { ChoiceGroup } from '@/ui/components/choice-group';
 import { RadioGroup } from '@/ui/components/radio-group';
 
-// Веха U2, шаг U2-5и (docs/plans/U2.md): новое обращение по холсту "2 · Кабинет и обращения", метки Н1-Н3.
+// Веха U2, шаг U2-5и (docs/archive/plans/U2.md): новое обращение по холсту "2 · Кабинет и обращения", метки Н1-Н3.
 const options = [
   { value: 'org', label: 'Моя организация' },
   { value: 'private', label: 'Только я' },

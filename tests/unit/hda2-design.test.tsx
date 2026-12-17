@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { AI_BUTTONS, checkButtons } from '../../scripts/checks/messages.mjs';
 
-// HDA2, часть К "Дизайн" (docs/plans/HDA2.md; решение 0568): листание, таблицы, тоны, доли, номер решения, круг Теза,
+// HDA2, часть К "Дизайн" (docs/archive/plans/HDA2.md; решение 0568): листание, таблицы, тоны, доли, номер решения, круг Теза,
 // уровни заголовков правой колонки, тексты по 8.13 и предупреждение выключения.
 
 vi.mock('@/i18n/navigation', () => ({

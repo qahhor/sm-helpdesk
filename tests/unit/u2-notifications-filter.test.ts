@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 import type { NotificationRow } from '@/modules/hdn/api/notifications';
 
-// Веха U2, шаг U2-6г (docs/plans/U2.md; решение 0389): отбор "Все / Непрочитанные" на странице уведомлений клиента и
+// Веха U2, шаг U2-6г (docs/archive/plans/U2.md; решение 0389): отбор "Все / Непрочитанные" на странице уведомлений клиента и
 // сотрудника. Отбор в адресе (show=unread), страница работает без скриптов, следующая страница отбор не теряет.
 
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));

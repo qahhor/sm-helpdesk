@@ -41,7 +41,7 @@
 | KB-15 | Раздел "Релизы", связь с идеями, уведомление проголосовавших, подписка | сделано | `src/modules/hdk/api/release-publication.ts`, `src/modules/hdk/api/release-reader.ts` | `tests/integration/kb-release-publication.test.ts`, `tests/integration/kb-release-reader.test.ts` | |
 | KB-16 | Категории по модулям и теги | сделано | `src/modules/hdk/core/tags.ts`, `drizzle/0146_hdk_tags.sql` | `tests/integration/kb-tags.test.ts` | |
 | KB-17 | Контекстная справка в виджете: сначала модуль и экран | сделано | `src/modules/hdk/api/context-help.ts`, `src/modules/hdk/api/widget-help.ts` | `tests/integration/kb-context-help.test.ts`, `tests/e2e/widget-kb-help.spec.ts` | |
-| KB-18 | Перенос материалов и перенаправления со старых адресов | перенесено | `src/modules/hdk/core/redirects.ts`, `src/modules/hdk/api/imports.ts` | `tests/integration/kb-addresses.test.ts`, `tests/e2e/kb-sk8.spec.ts` | Механика есть; сам перенос и список адресов ждут описи: `docs/decisions/0256-k8-public-discovery.md`, `docs/plans/KA-report.md` |
+| KB-18 | Перенос материалов и перенаправления со старых адресов | перенесено | `src/modules/hdk/core/redirects.ts`, `src/modules/hdk/api/imports.ts` | `tests/integration/kb-addresses.test.ts`, `tests/e2e/kb-sk8.spec.ts` | Механика есть; сам перенос и список адресов ждут описи: `docs/decisions/0256-k8-public-discovery.md`, `docs/archive/plans/KA-report.md` |
 | KB-19 | Правка опубликованной статьи в отдельном черновике | сделано | `src/modules/hdk/core/versions.ts`, `src/modules/hdk/core/editor.ts` | `tests/integration/kb-versions.test.ts` | |
 | KB-20 | Состояния согласования, конкретный рецензент, список "ждут моей проверки" | сделано | `src/modules/hdk/core/approval.ts`, `src/modules/hdk/core/tasks.ts` | `tests/integration/kb-version-states.test.ts`, `tests/integration/kb-tasks.test.ts` | |
 | KB-21 | Владелец и срок актуальности, пометка "требует проверки" по сроку и релизу | сделано | `src/modules/hdk/core/freshness.ts` | `tests/integration/kb-freshness.test.ts`, `tests/integration/kb-release-publication.test.ts` | |
@@ -95,7 +95,7 @@
 
 Состояний "нет" и "нет теста" не найдено. Ниже частичные требования и места, где код делает не совсем то, что написано в ТЗ.
 
-1. **KB-18, перенесено.** ТЗ: "Перенос существующих материалов из текущих источников и перенаправления со старых адресов". В коде есть только механика: импорт (`src/modules/hdk/api/imports.ts`) и таблица перенаправлений (`drizzle/0182_hdk_redirects.sql`). Описи материалов, самих перенесённых статей и списка старых адресов Tilda в репозитории нет. Важность для запуска: высокая. Условия приёмки 18.15 "80% материалов описи перенесено" и "перенаправления по списку" не выполнены (`docs/plans/KA-report.md`).
+1. **KB-18, перенесено.** ТЗ: "Перенос существующих материалов из текущих источников и перенаправления со старых адресов". В коде есть только механика: импорт (`src/modules/hdk/api/imports.ts`) и таблица перенаправлений (`drizzle/0182_hdk_redirects.sql`). Описи материалов, самих перенесённых статей и списка старых адресов Tilda в репозитории нет. Важность для запуска: высокая. Условия приёмки 18.15 "80% материалов описи перенесено" и "перенаправления по списку" не выполнены (`docs/archive/plans/KA-report.md`).
 
 2. **KB-07, KB-08, KB-14, KB-46, KB-47, KB-48, KB-32, KB-10, KB-11, KB-05: только на заглушке модели.** Проверочный набор из 150 вопросов (`tests/eval/kb-answers.test.ts`) на настоящей модели не пройден: нет ключа и вопросов из пилота. Векторы поиска по умолчанию тоже заглушка (`src/modules/hdk/embeddings/index.ts`), Turnstile на заглушке. Важность: высокая для включения ответа AI; обычный поиск и чтение от этого не зависят.
 
@@ -115,7 +115,7 @@
 
 10. **KB-55, отличие по месту.** ТЗ перечисляет "выгрузить раздел" среди массовых действий. В панели массовых действий его нет, выгрузка раздела сделана отдельной кнопкой раздела (K7). Важность: низкая.
 
-11. **KB-53, нет браузерного теста.** Показатели и список "требуют внимания" покрыты интеграционными тестами, страница `/agent/kb/attention` в браузере не проверялась (`docs/plans/K8-2-report.md`). Скорость на объёме рабочей базы не замерена. Важность: низкая.
+11. **KB-53, нет браузерного теста.** Показатели и список "требуют внимания" покрыты интеграционными тестами, страница `/agent/kb/attention` в браузере не проверялась (`docs/archive/plans/K8-2-report.md`). Скорость на объёме рабочей базы не замерена. Важность: низкая.
 
 12. **KB-29, проверка в браузере неполная.** Notion и DOCX покрыты модульными и интеграционными тестами, в браузере пройден только импорт Markdown. Важность: средняя перед переносом материалов (KB-18).
 
@@ -300,7 +300,7 @@ CH-01 ... CH-55 (55 требований):
 
 Сокращения путей тестов: `i/` = `tests/integration/`, `u/` = `tests/unit/`, `e/` = `tests/e2e/`.
 
-Незакоммиченные файлы (в том числе `docs/runbooks/channel-down.md`, `docs/runbooks/channels-launch.md`, `docs/guides/staff-channels-memo.*.md`, `docs/plans/C7.md`, `docs/decisions/0272-owner-answers-c7.md`) в оценку HEAD не входят; где это меняет вывод, сказано отдельно.
+Незакоммиченные файлы (в том числе `docs/runbooks/channel-down.md`, `docs/runbooks/channels-launch.md`, `docs/guides/staff-channels-memo.*.md`, `docs/archive/plans/C7.md`, `docs/decisions/0272-owner-answers-c7.md`) в оценку HEAD не входят; где это меняет вывод, сказано отдельно.
 
 ---
 
@@ -539,7 +539,7 @@ CH-01 ... CH-55 (55 требований):
 | C-T8 вредные указания | сделано (по тесту) | клиент модели без инструментов | `u/hda-anthropic.test.ts:157`, `tests/eval/ai.test.ts` | |
 | C-T9 поток сообщений | сделано на заглушке | `src/modules/hdc/pref.ts:543-551` (30 в минуту на отправителя, 30 в минуту в чат, 3 сессии в час с адреса, 10 обращений в час) | `i/channels-intake.test.ts:205`, `i/site-chat.test.ts:71,123,190` | Нагрузочного теста, названного в ТЗ, не нашёл. Числа в ТЗ не заданы |
 | C-T10 расходы на WhatsApp и AI | сделано на заглушке | модуль hdh (учёт `hdh_channel_usage`) | `i/whatsapp-spend.test.ts:27,53,68`, `i/whatsapp-channel.test.ts:208`, `i/hda-limits.test.ts:113` | |
-| C-T11 утечка записи разговора | перенесено | `src/modules/hdh/pbx-events.ts:6` (поле `download_url` не берётся) | нет | Записи, прослушивание и аудит прослушиваний отнесены к вехе C7: `docs/plans/C6.md:9` |
+| C-T11 утечка записи разговора | перенесено | `src/modules/hdh/pbx-events.ts:6` (поле `download_url` не берётся) | нет | Записи, прослушивание и аудит прослушиваний отнесены к вехе C7: `docs/archive/plans/C6.md:9` |
 | C-T12 чужие события в потоке | сделано | `src/modules/hdc/realtime/stream.ts:11` (`RECHECK_MS = 60_000`) | `i/live-stream.test.ts:78,101,134` | Минута совпадает |
 | C-T13 исчерпание соединений | сделано | `src/modules/hdc/realtime/hub.ts:26-27` (3 на пользователя, 1000 на процесс), `stream.ts:12` (15 минут) | `i/live-stream.test.ts:124`, `i/live-load.test.ts:19` | |
 | C-T14 посетитель читает чужой чат | сделано (по тесту) | `src/modules/hdh/api/visitor.ts` | `i/site-chat.test.ts:99,152,256` | |
@@ -599,7 +599,7 @@ CH-01 ... CH-55 (55 требований):
 
 **3. Записи разговоров и расшифровки: меры C-T11 и часть C-I5, C-I8 отсутствуют.**
 ТЗ: "Запись остаётся в АТС, короткая ссылка, только сотрудники, аудит прослушиваний".
-В коде записей нет (`src/modules/hdh/pbx-events.ts:6`), таблицы `call_transcripts` нет, строки изоляции для неё нет. Перенесено в C7 (`docs/plans/C6.md:9`).
+В коде записей нет (`src/modules/hdh/pbx-events.ts:6`), таблицы `call_transcripts` нет, строки изоляции для неё нет. Перенесено в C7 (`docs/archive/plans/C6.md:9`).
 Чем грозит: ничем, пока записи выключены; при включении без этих мер открывается утечка.
 Что сделать: в C7 добавить таблицу со строкой в `tests/integration/isolation/tables.ts`, тест прав и явную строку C-I8.
 
@@ -902,7 +902,7 @@ CH-01 ... CH-55 (55 требований):
 | Чат на сайте | `(public)/embed/site-chat/page.tsx`, `src/ui/site-chat/SiteChat.tsx` | сделано | `tests/e2e/chat-c4.spec.ts`, `tests/e2e/chat-c5.spec.ts` | Запуск ждёт ключей и адреса сайта |
 | Профиль "Каналы связи" | `(portal)/settings/ChannelsSection.tsx`, `(portal)/settings/WhatsAppSection.tsx`, `src/ui/components/ClientChannelsForm.tsx` | сделано | `tests/e2e/channels-c1.spec.ts`, `tests/e2e/channels-c2.spec.ts`, `tests/e2e/telegram-notify.spec.ts` | Привязка и отвязка, согласие WhatsApp, куда присылать, письмо о привязке |
 | Настройки каналов | `(agent)/agent/settings/channels/page.tsx`, `WhatsAppSection.tsx`, `TelephonySection.tsx`, `GroupsSection.tsx` | отличается | `tests/e2e/channels-c0.spec.ts`, `tests/e2e/channels-c2.spec.ts` | Вместо одной таблицы и кнопки "+ Подключить канал": блок на каждый канал и таблица учётных записей (название, вид, состояние, за месяц, последнее входящее). Столбцов "Расходы" и "Проверка" в таблице нет, расходы показаны только в блоке WhatsApp. Решения не нашёл. Открыта Н8 |
-| Карточка клиента "Все каналы" | `(agent)/agent/organizations/[orgId]/page.tsx` | в работе (C7) | | План `docs/plans/C7.md`, поток Б |
+| Карточка клиента "Все каналы" | `(agent)/agent/organizations/[orgId]/page.tsx` | в работе (C7) | | План `docs/archive/plans/C7.md`, поток Б |
 | Показатели каналов | `(agent)/agent/metrics/page.tsx` | в работе (C7) | | Поток В |
 | Запись и расшифровка звонков | `(agent)/agent/calls/page.tsx` | в работе (C7) | | Поток А |
 

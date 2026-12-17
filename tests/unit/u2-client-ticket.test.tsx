@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { MessageBubble, TimelineEvent } from '@/ui/components/MessageBubble';
 import { StatusLine } from '@/app/[locale]/(portal)/tickets/[number]/StatusLine';
 
-// Веха U2, шаг U2-5к (docs/plans/U2.md): страница обращения клиента по холсту "2 · Кабинет и обращения", метки Т1-Т3.
+// Веха U2, шаг U2-5к (docs/archive/plans/U2.md): страница обращения клиента по холсту "2 · Кабинет и обращения", метки Т1-Т3.
 const labels = { label: 'Ход обращения', created: 'Создано', work: 'В работе', resolved: 'Решено', current: 'сейчас', turn: 'Сейчас отвечает поддержка' };
 
 test('Т3: своё сообщение справа на подложке выбора, скругление у угла отправителя', () => {

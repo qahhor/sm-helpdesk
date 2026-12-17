@@ -17,7 +17,7 @@ import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
-// Исправления по итоговой независимой проверке ветки M3 (docs/plans/M3-report.md).
+// Исправления по итоговой независимой проверке ветки M3 (docs/archive/plans/M3-report.md).
 
 const SYSTEM = { type: 'system', job: 'tickets.minute' } as const;
 const NOTE = { reason: 'suspected_bug', checked: 'Проверили права', needed: 'Посмотреть журнал' };

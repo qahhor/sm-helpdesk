@@ -5,7 +5,7 @@ import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 
-// UX7-а (план docs/plans/UX7.md, решения 3, 4, 5): журнал аудита называет обращение номером (А4), листается назад (А7),
+// UX7-а (план docs/archive/plans/UX7.md, решения 3, 4, 5): журнал аудита называет обращение номером (А4), листается назад (А7),
 // из раздела настроек одно нажатие ведёт к его истории (Н6).
 
 test.beforeEach(({}, testInfo) => {

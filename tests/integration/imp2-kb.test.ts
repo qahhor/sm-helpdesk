@@ -7,7 +7,7 @@ import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { article, docWith, type ReaderStaff, readerStaff, republish, section, slugOf, uploadImage } from './helpers/kb-reader';
 
-// IMP2-б (план docs/plans/IMP2.md, решения 8, 9 и 10): размеры картинки из файла в документе статьи и в открытой копии,
+// IMP2-б (план docs/archive/plans/IMP2.md, решения 8, 9 и 10): размеры картинки из файла в документе статьи и в открытой копии,
 // описание раздела под RLS (пишет управляющий пространством, посетитель читает), llms.txt по открытым статьям.
 
 let staff: ReaderStaff;

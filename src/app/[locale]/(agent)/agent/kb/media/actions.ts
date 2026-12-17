@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { completeMedia, deleteMedia, listMedia, markMediaReplaced, type MediaItem, type MediaStatus, mediaStatus, type PresignedMedia, presignMedia, saveMediaMeta } from '@/modules/hdk/api/media';
@@ -26,7 +26,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 
 async function back(query: string): Promise<never> {
   const page = await getLocale();
-  redirect(`/${page}/agent/kb/media?${query}`);
+  resultRedirect(`/${page}/agent/kb/media?${query}`);
 }
 
 export async function saveMediaMetaAction(form: FormData): Promise<void> {

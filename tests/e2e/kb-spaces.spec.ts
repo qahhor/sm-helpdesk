@@ -270,18 +270,16 @@ test.describe('manager with a saved session', () => {
       const form = page.getByRole('form', { name: 'Новый раздел' });
       await form.getByLabel('Название: Русский').fill(`D ${id}`);
       await form.getByRole('button', { name: 'Добавить раздел' }).dblclick();
-      // Итог действия приходит новым адресом страницы: ждём его, а не первое сообщение на странице.
-      await expect(page).toHaveURL(/[?&]done=sectionSaved/, { timeout: HEAVY });
-      await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён');
+      // Отметка итога в адресе снимается после показа (план HDK2, У17): ждём сам итог, до добавления его на странице нет.
+      await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён', { timeout: HEAVY });
       await page.waitForLoadState('networkidle');
       const added = await dbRows<{ section_id: string }>(`select section_id from hdk_section_translations where name = $1`, [`D ${id}`]);
       ids.push(...added.map((row) => row.section_id));
       expect(added).toHaveLength(1);
 
       await page.getByRole('button', { name: `Ниже: A ${id}` }).dblclick();
-      // До перемещения на странице итог "Раздел сохранён": проверка первого сообщения проходила бы по нему (полный прогон UX8).
-      await expect(page).toHaveURL(/[?&]done=sectionMoved/, { timeout: HEAVY });
-      await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён');
+      // До перемещения на странице итог "Раздел сохранён": ждём смену текста итога, отметки в адресе уже нет (план HDK2, У17).
+      await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён', { timeout: HEAVY });
       await page.waitForLoadState('networkidle');
       const order = await dbRows<{ name: string }>(
         `select t.name from hdk_sections s join hdk_section_translations t on t.section_id = s.section_id and t.locale = 'ru' where s.parent_id = $1 order by s.position`,
@@ -430,13 +428,14 @@ test.describe('first line', () => {
       await page.getByLabel('Заголовок').fill(`Инструкция по складу ${id}`);
       await page.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
       // В выборе пространства только пространства, где первая линия автор (все три при уровнях по умолчанию).
-      await expect(page.getByLabel('Пространство', { exact: true }).locator('option')).toHaveText(['По видимости: "Для клиентов" или "Внутреннее"', 'Справка', 'Для клиентов', 'Внутреннее']);
+      // Одна форма создания статьи (план HDK2, У24): пространство выбирают явно, строки "По видимости" в ней нет.
+      await expect(page.getByLabel('Пространство', { exact: true }).locator('option')).toHaveText(['Справка', 'Для клиентов', 'Внутреннее']);
       await page.getByLabel('Пространство', { exact: true }).selectOption({ label: 'Для клиентов' });
       await page.getByRole('button', { name: 'Создать' }).click();
       await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
       const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
-      // Заготовка инструкции: "Что сделать" и первый шаг.
-      await expect(page.locator('.doc-editor h2')).toHaveText(['Что сделать']);
+      // Одна форма создания (план HDK2, У24) кладёт в статью шаблон вида: у инструкции три раздела.
+      await expect(page.locator('.doc-editor h2')).toHaveText(['Что понадобится', 'Что сделать', 'Что получится']);
       await expect(page.getByLabel('Вид статьи')).toHaveValue('instruction');
       await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
       await page.getByLabel('Раздел', { exact: true }).selectOption({ label: sectionName });

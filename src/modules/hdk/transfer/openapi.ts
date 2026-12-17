@@ -4,7 +4,7 @@ import { CODE_TEXT_MAX, CODE_TITLE_MAX, FORBIDDEN_TEXT_CHARS, stripInvisible, TE
 import type { ParsedTransferArticle } from './input';
 import { TransferError } from './errors';
 
-// DOC1-3 (план docs/plans/DOC1.md, решение 0490): API-справочник из спецификации OpenAPI 3.0 и 3.1 в черновики статей.
+// DOC1-3 (план docs/archive/plans/DOC1.md, решение 0490): API-справочник из спецификации OpenAPI 3.0 и 3.1 в черновики статей.
 // Статья собирается только из обычных блоков схемы документа (заголовок, абзац, таблица, код): новых видов блоков нет,
 // отрисовка, поиск, перевод, ответ AI и выгрузка работают как для любой статьи. Публикует человек после согласования.
 //

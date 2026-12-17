@@ -26,6 +26,7 @@ import { applyUiAllowed } from './ui-rules-allowed.mjs';
 import { brandFileDrift } from './brand-files.mjs';
 import { fontsOutOfDate } from '../fonts/build.mjs';
 import { widgetOutOfDate } from '../widget-build.mjs';
+import { decisionsIndexOutOfDate } from '../docs/decisions-index.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 
@@ -148,6 +149,11 @@ const extraChecks = [
     // загрузчик виджета собран из исходника, текстов и токенов (план M6, решение 9)
     name: 'widget',
     run: () => widgetOutOfDate(),
+  },
+  {
+    // индекс решений собран из каталога docs/decisions (план HO1, В3)
+    name: 'decisions-index',
+    run: () => decisionsIndexOutOfDate(),
   },
   {
     // файлы сообщений: полнота, ICU, запрещённые слова, новая запись узбекской латиницы

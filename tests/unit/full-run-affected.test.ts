@@ -52,7 +52,7 @@ test('файлы из ключа --e2e добавляются к выбранн�
 });
 
 test('правка только документов: тесты не выбираются', () => {
-  const plan = selectAffected(root, ['docs/plans/W14-run-speed.md'], []);
+  const plan = selectAffected(root, ['docs/archive/plans/W14-run-speed.md'], []);
   expect(plan.integration).toEqual([]);
   expect(plan.e2e).toEqual([]);
 });

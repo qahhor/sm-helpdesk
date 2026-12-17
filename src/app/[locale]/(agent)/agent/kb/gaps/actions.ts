@@ -1,7 +1,7 @@
 'use server';
 
 import { randomBytes } from 'node:crypto';
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { articleTemplate } from '@/modules/hdk/api/doc';
 import { isHdkError } from '@/modules/hdk/api/errors';
@@ -42,7 +42,7 @@ export async function setGapStatusAction(form: FormData): Promise<void> {
   } catch (error) {
     query.set('error', errorCode(error));
   }
-  redirect(`/${page}/agent/kb/gaps?${query}`);
+  resultRedirect(`/${page}/agent/kb/gaps?${query}`);
 }
 
 export async function draftFromGapAction(form: FormData): Promise<void> {
@@ -64,5 +64,5 @@ export async function draftFromGapAction(form: FormData): Promise<void> {
     query.set('error', errorCode(error));
     target = `/${page}/agent/kb/gaps?${query}`;
   }
-  redirect(target);
+  resultRedirect(target);
 }

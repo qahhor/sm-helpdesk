@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { SectionChips, sectionsOf } from '@/ui/kb/SearchResults';
 import type { KbCard } from '@/ui/kb/search-client';
 
-// Веха U2, шаг U2-6б (docs/plans/U2.md; решение 0389): поиск справки по холсту (лист UX, раздел 5): кнопка очистки в
+// Веха U2, шаг U2-6б (docs/archive/plans/U2.md; решение 0389): поиск справки по холсту (лист UX, раздел 5): кнопка очистки в
 // поле и отбор найденного по разделам чипами без нового запроса.
 
 const card = (number: number, section: string | null): KbCard => ({ number, slug: `a${number}`, title: `Статья ${number}`, summary: '', locale: 'ru', type: 'faq', section, updatedOn: null });

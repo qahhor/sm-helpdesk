@@ -1,7 +1,7 @@
 'use server';
 
 import { randomBytes } from 'node:crypto';
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { createAiDraft } from '@/modules/hdk/api/ai-draft';
@@ -47,7 +47,7 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
   // План HDK2, У16: отказ возвращает форму с вводом автора, привязка к частой ошибке не теряется.
   const refused = (reason: string) =>
     `/${page}/agent/kb/new?${createRefusalQuery({ spaceCode, type, locale, sectionId, title: field('title'), moduleId, templateId: templateId === 'default' ? '' : templateId, internal: form.get('internal') === 'on', signatureId, reason })}`;
-  if (!spaceCode) redirect(refused('invalid_input'));
+  if (!spaceCode) resultRedirect(refused('invalid_input'));
   const aiSource = field('aiSource');
   if (AI_SOURCES.has(aiSource)) {
     const labels = await getTranslations({ locale, namespace: 'agent.solutions.template' });
@@ -71,7 +71,7 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
       if (!isHdkError(error)) throw error;
       next = back(error.code);
     }
-    redirect(next);
+    resultRedirect(next);
   }
   const space = (await visibleSections(staff)).find((row) => row.code === spaceCode);
   const internal = form.get('internal') === 'on' || type === 'regulation' || space?.maxAudience === 'internal';
@@ -105,5 +105,5 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = refused(error.code);
   }
-  redirect(target);
+  resultRedirect(target);
 }

@@ -24,7 +24,8 @@ test.describe('рабочее место', () => {
     const frame = main(page).locator('[data-table-frame]').filter({ has: page.getByTestId('kb-list') });
     const footer = frame.locator('[data-table-footer]');
     const rows = await page.getByTestId('kb-list').locator('tbody tr').count();
-    await expect(footer).toContainText(`Показано 1-${rows} из ${rows}`);
+    // Список листается по курсору (план HDK2): пока есть следующая страница, числа "из" в подвале нет.
+    await expect(footer.locator('p').first()).toHaveText(new RegExp(`^Показано 1-${rows}(?: из ${rows})?$`));
     await expect(footer.locator('kbd')).toHaveText(['J', 'K', 'Enter', 'X']);
     // Подвал в той же рамке под таблицей.
     const [table, foot] = await Promise.all([page.getByTestId('kb-list').boundingBox(), footer.boundingBox()]);

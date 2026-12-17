@@ -553,7 +553,11 @@ async function claimBatch(actor: SystemActor, now: Date, eligibleAt: Date): Prom
       .where(
         and(
           eq(outbox.status, 'queued'),
-          lt(outbox.nextAttemptOn, new Date(eligibleAt.getTime() + 1)),
+          // Срок попытки новая строка получает по часам базы (now() при записи), а часы приложения могут отставать от
+          // них на миллисекунды: другой узел, а на Windows Date.now() идёт с шагом системного таймера. По отстающим
+          // часам только что записанная строка была бы "из будущего" и ждала следующего запуска, поэтому "сейчас"
+          // берётся и по часам базы (план HO1, часть Д; тест hdn-outbox-clock).
+          sql`${outbox.nextAttemptOn} < greatest(${new Date(eligibleAt.getTime() + 1).toISOString()}::timestamptz, clock_timestamp())`,
           // Диалог канала (веха C0, решение 12): строка не берётся, пока в её диалоге ждёт более ранняя (в том числе
           // захваченная другим запуском или ждущая повтора). Так сообщения одного диалога не уходят вперемешку.
           sql`(${outbox.threadId} is null or not exists (

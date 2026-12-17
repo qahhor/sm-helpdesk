@@ -1,6 +1,6 @@
 # 0303. Очереди и списки рабочего места U1-4: ListPage, StatusCounters, отбор в очередях
 
-Дата: 08.12.2026. План: `docs/plans/U1.md`, решения 6, 7 и 10, шаг U1-4. Основы: `0298-u1-design-system.md`. Отбор в очередях: `0296-owner-answers-tz-coverage.md`, пункт 11 (UX-A-09). Аудит: `docs/audits/2026-12-08-ui-architecture.md`, Н-07, Н-13, Н-15, раздел 4.
+Дата: 08.12.2026. План: `docs/archive/plans/U1.md`, решения 6, 7 и 10, шаг U1-4. Основы: `0298-u1-design-system.md`. Отбор в очередях: `0296-owner-answers-tz-coverage.md`, пункт 11 (UX-A-09). Аудит: `docs/archive/audits/2026-12-08-ui-architecture.md`, Н-07, Н-13, Н-15, раздел 4.
 
 ## Новые компоненты (`src/ui/components`)
 

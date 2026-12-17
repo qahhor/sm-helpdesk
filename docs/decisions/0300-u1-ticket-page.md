@@ -1,6 +1,6 @@
 # 0300. Страница обращения сотрудника U1-3: шапка с действиями, три раздела справа, поля без "Применить"
 
-Дата: 08.12.2026. План: `docs/plans/U1.md`, решение 5 и шаг U1-3. Основы: `0298-u1-design-system.md`. Аудит: `docs/audits/2026-12-08-ui-architecture.md`, Н-01. Порядок блоков: `0291-agent-ticket-page-order-and-loading.md`.
+Дата: 08.12.2026. План: `docs/archive/plans/U1.md`, решение 5 и шаг U1-3. Основы: `0298-u1-design-system.md`. Аудит: `docs/archive/audits/2026-12-08-ui-architecture.md`, Н-01. Порядок блоков: `0291-agent-ticket-page-order-and-loading.md`.
 
 ## Что изменено
 

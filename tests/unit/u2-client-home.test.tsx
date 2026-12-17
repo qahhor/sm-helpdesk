@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { BookOpen } from 'lucide-react';
 import { expect, test, vi } from 'vitest';
 
-// Веха U2, шаг U2-5ж (docs/plans/U2.md): главная кабинета клиента по холсту "2 · Кабинет и обращения", метки К1-К5.
+// Веха U2, шаг U2-5ж (docs/archive/plans/U2.md): главная кабинета клиента по холсту "2 · Кабинет и обращения", метки К1-К5.
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, ...props }: ComponentProps<'a'> & { href: string }) => <a href={href} {...props} />,
   usePathname: () => '/',

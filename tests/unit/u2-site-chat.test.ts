@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-8 (docs/plans/U2.md): чат на сайте по холсту "3 · Чат сайта" (метки Ч1-Ч4) и закреплённое поле
+// Веха U2, шаг U2-8 (docs/archive/plans/U2.md): чат на сайте по холсту "3 · Чат сайта" (метки Ч1-Ч4) и закреплённое поле
 // ввода чата на телефоне (находка Н1 решения 0402). Поведение проверяют u2-site-chat-phone, chat-c4 и chat-c3.
 
 const read = (file: string) => readFileSync(file, 'utf8');

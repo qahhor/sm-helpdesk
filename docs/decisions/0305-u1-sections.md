@@ -1,6 +1,6 @@
 # 0305. Разделы с левой колонкой U1-5: база знаний, настройки, показатели
 
-Дата: 08.12.2026. План: `docs/plans/U1.md`, решения 1, 8, 9, шаг U1-5. Основы: `0298-u1-design-system.md` (`SectionNav`), `0303-u1-lists.md` (`ListPage`). Меню: `0299-u1-staff-menu.md`. Аудит: `docs/audits/2026-12-08-ui-architecture.md`, Н-04, Н-06, Н-17, раздел 3. ТЗ 8.11, образец "Раздел с подразделами".
+Дата: 08.12.2026. План: `docs/archive/plans/U1.md`, решения 1, 8, 9, шаг U1-5. Основы: `0298-u1-design-system.md` (`SectionNav`), `0303-u1-lists.md` (`ListPage`). Меню: `0299-u1-staff-menu.md`. Аудит: `docs/archive/audits/2026-12-08-ui-architecture.md`, Н-04, Н-06, Н-17, раздел 3. ТЗ 8.11, образец "Раздел с подразделами".
 
 ## База знаний
 

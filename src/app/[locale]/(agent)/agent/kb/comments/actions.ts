@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { moderateComment } from '@/modules/hdk/api/comments';
 import { isHdkError } from '@/modules/hdk/api/errors';
@@ -22,5 +22,5 @@ export async function moderateCommentAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = `error=${error.code === 'forbidden' || error.code === 'not_found' || error.code === 'conflict' ? error.code : 'invalid_input'}`;
   }
-  redirect(`/${page}/agent/kb/comments?${result}`);
+  resultRedirect(`/${page}/agent/kb/comments?${result}`);
 }

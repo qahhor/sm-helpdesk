@@ -1,6 +1,6 @@
 # 0541. HDR1: клиент читает сроки только своей категории
 
-Дата: 15.12.2026. Основание: план `docs/plans/HDR1.md`, вопрос Б4 (разбор `docs/audits/modules/hdr-improve.md`), ответ владельца 15.12.2026 "Сузить до своей". Уточняет решение 0424, п. 3. Миграция `drizzle/0515_hdr_sla_category_client_own.sql`.
+Дата: 15.12.2026. Основание: план `docs/archive/plans/HDR1.md`, вопрос Б4 (разбор `docs/audits/modules/hdr-improve.md`), ответ владельца 15.12.2026 "Сузить до своей". Уточняет решение 0424, п. 3. Миграция `drizzle/0515_hdr_sla_category_client_own.sql`.
 
 ## Решение
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 
-// Веха U2, шаг U2-7 (docs/plans/U2.md): панель виджета в Smartup по холсту "3 · Виджет" (Widget.dc.html, метки В1-В6).
+// Веха U2, шаг U2-7 (docs/archive/plans/U2.md): панель виджета в Smartup по холсту "3 · Виджет" (Widget.dc.html, метки В1-В6).
 // Компоненты виджета живут в рамке с сеансом Smartup, поэтому здесь проверяется разметка исходника; поведение проверяют
 // браузерные наборы widget-host, widget-tickets и chat-c3.
 

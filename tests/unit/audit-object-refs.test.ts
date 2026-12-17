@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { auditObjectRefs, type NumberKind, refKey } from '@/app/[locale]/(agent)/agent/settings/audit/refs';
 
-// UX7-а, А4 (решение 3 плана docs/plans/UX7.md): строка журнала показывает "Обращение SUP-1234" вместо идентификатора.
+// UX7-а, А4 (решение 3 плана docs/archive/plans/UX7.md): строка журнала показывает "Обращение SUP-1234" вместо идентификатора.
 // Номера подбираются одним запросом на вид объекта для всей страницы; вид без номера остаётся с идентификатором.
 
 const T1 = '019a0000-0000-7000-8000-000000000001';

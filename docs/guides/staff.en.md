@@ -6,8 +6,8 @@ The Smartup Hub workspace opens at the portal address, section `/agent`. Button 
 
 1. The administrator sends an invitation by email. Open the link (it works for 24 hours), on the «Set your password» page fill in «Password» and «Password again» and press «Save password». The password is at least 12 characters, the portal does not accept common passwords.
 2. Sign in on the «Staff sign-in» page: «Email», «Password», «Sign in».
-3. On the first sign-in the portal shows «Set up the second factor»: scan the QR code with an authenticator app (Google Authenticator, Aegis or another), enter «Code from the app» and press «Confirm».
-4. After that every sign-in takes the password and a code from the app. A session lasts 12 hours and is not extended. After five wrong codes the check closes for 15 minutes.
+3. If the administrator has turned the second factor on («Settings», «Staff»), on the first sign-in the portal shows «Set up the second factor»: scan the QR code with an authenticator app (Google Authenticator, Aegis or another), enter «Code from the app» and press «Confirm».
+4. With the second factor on, every sign-in takes the password and a code from the app; with it off, the password only. A session lasts 7 days and ends earlier after 24 hours without activity. After five wrong codes the check closes for 15 minutes.
 
 To change the password: user menu, «My profile», block «Password», button «Change password». After the change all sessions end, sign in again. Lost the phone with codes: the administrator resets your access and you get a new link.
 

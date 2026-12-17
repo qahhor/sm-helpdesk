@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
     const url = new URL(`/${locale}/agent/settings/audit`, request.nextUrl);
     for (const [key, value] of request.nextUrl.searchParams) url.searchParams.set(key, value);
     url.searchParams.set('exportError', code);
-    return Response.redirect(url, 303);
+    return new Response(null, { status: 303, headers: { Location: url.toString(), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   };
   try {
     const out = await exportAuditNamed(staff, await auditInput(staff.actor, filters));

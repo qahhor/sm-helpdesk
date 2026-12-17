@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { TEMPLATE_TYPES, type TemplateType } from '@/modules/hdk/api/constants';
@@ -26,7 +26,7 @@ export async function createTemplateAction(form: FormData): Promise<void> {
   const rawLocale = String(form.get('locale') ?? '');
   const type = (TEMPLATE_TYPES as readonly string[]).includes(rawType) ? (rawType as TemplateType) : null;
   const locale = isLocale(rawLocale) ? rawLocale : null;
-  if (!type || !locale) redirect(`/${page}/agent/kb/templates?error=invalid_input`);
+  if (!type || !locale) resultRedirect(`/${page}/agent/kb/templates?error=invalid_input`);
   let target: string;
   try {
     const [base] = (await listTemplates(staff, { type, locale })).filter((row) => row.isDefault);
@@ -37,7 +37,7 @@ export async function createTemplateAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = `/${page}/agent/kb/templates?error=${error.code}`;
   }
-  redirect(target);
+  resultRedirect(target);
 }
 
 /** Сохранение названия, порядка и документа из редактора шаблона: итог кодом, страница не перезагружается. */
@@ -64,5 +64,5 @@ export async function deleteTemplateAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = UUID.test(templateId) ? `/${page}/agent/kb/templates/${templateId}?error=${error.code}` : `/${page}/agent/kb/templates?error=${error.code}`;
   }
-  redirect(target);
+  resultRedirect(target);
 }

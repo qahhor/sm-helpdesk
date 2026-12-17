@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { archiveBlock, createBlock, publishBlock, saveBlockDraft, saveBlockMeta } from '@/modules/hdk/api/reusable';
@@ -28,7 +28,7 @@ async function run(blockId: string, done: string, action: () => Promise<unknown>
     if (!isHdkError(error)) throw error;
     result = `error=${error.code}`;
   }
-  redirect(`${back}?${result}`);
+  resultRedirect(`${back}?${result}`);
 }
 
 export async function createBlockAction(form: FormData): Promise<void> {
@@ -42,7 +42,7 @@ export async function createBlockAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = `/${page}/agent/kb/blocks?error=${error.code}`;
   }
-  redirect(target);
+  resultRedirect(target);
 }
 
 export async function saveBlockMetaAction(form: FormData): Promise<void> {

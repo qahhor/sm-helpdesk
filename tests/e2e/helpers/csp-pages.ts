@@ -124,7 +124,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/solutions`, path: '/ru/agent/solutions', who: 'admin' },
   { route: `${A}/solutions/[number]`, path: '/ru/agent/solutions/{solution}', who: 'admin', walk: true },
   { route: `${A}/solutions/[number]/preview`, path: '/ru/agent/solutions/{solution}/preview', who: 'admin', walk: true },
-  { route: `${A}/solutions/new`, path: '/ru/agent/solutions/new', who: 'admin' },
+  { route: `${A}/solutions/new`, path: '/ru/agent/solutions/new', who: 'admin', status: 307 },
   // Пространства базы знаний (веха K0, задача 5): администратор управляет всеми тремя пространствами.
   { route: `${A}/kb/spaces`, path: '/ru/agent/kb/spaces', who: 'admin' },
   { route: `${A}/kb/spaces/[code]`, path: '/ru/agent/kb/spaces/internal', who: 'admin', walk: true },

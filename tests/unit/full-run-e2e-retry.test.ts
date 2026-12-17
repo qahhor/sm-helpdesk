@@ -19,8 +19,11 @@ test('упавшие тесты берутся из строк репортёр�
 });
 
 test('повтор упавших по одному воркеру, затем хвостовые проекты без зависимостей, если они не запускались', () => {
+  // Незапущенные тесты хвостовых проектов Playwright тоже пишет в список упавших (.last-run.json), а хвостовые проекты
+  // зависят от основных: без перечня основных проектов повтор шёл бы по всему набору заново (план HO1, Д). Вход (setup)
+  // при этом выполняется заново: --no-deps у первой команды нет.
   expect(e2eRetry(LOG)).toEqual([
-    ['pnpm', 'test:e2e', '--last-failed', '--workers=1'],
+    ['pnpm', 'test:e2e', '--last-failed', '--workers=1', '--project', 'phone', '--project', 'desktop', '--project', 'narrow', '--project', 'matrix'],
     ['pnpm', 'test:e2e', '--no-deps', '--workers=1', '--project', 'site-search', '--project', 'ai', '--project', 'rules', '--project', 'wait-game'],
   ]);
   expect(e2eRetry('  2 failed\n  100 passed (5m)')).toEqual([['pnpm', 'test:e2e', '--last-failed', '--workers=1']]);

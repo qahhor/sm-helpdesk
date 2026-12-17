@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { signInStaff, staffAccount } from './helpers/staff';
 
-// Веха U2, шаг U2-10 (docs/plans/U2.md): разделы сотрудника по холсту (страницы 5-9). Главная "Настроек" (метка Н1):
+// Веха U2, шаг U2-10 (docs/archive/plans/U2.md): разделы сотрудника по холсту (страницы 5-9). Главная "Настроек" (метка Н1):
 // разделы карточками по группам с описанием, поиск по разделам и последние изменения остаются.
 
 test.beforeEach(({}, testInfo) => {

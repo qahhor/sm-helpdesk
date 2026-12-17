@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { isHdkError } from '@/modules/hdk/api/errors';
@@ -55,7 +55,7 @@ async function run(code: string, done: string, action: () => Promise<unknown>, c
     const reason = error.code === 'conflict' ? conflict : error.code === 'invalid_input' && at === 'sections' ? 'invalid_section' : error.code;
     result = `error=${reason}`;
   }
-  redirect(`${back}?${result}${at ? `&at=${at}` : ''}`);
+  resultRedirect(`${back}?${result}${at ? `&at=${at}` : ''}`);
 }
 
 /** Новое пространство: только администратор портала, со свежим входом. */
@@ -67,7 +67,7 @@ export async function createSpaceAction(form: FormData): Promise<void> {
   try {
     // Форма создания не правит существующее пространство: saveSpace по известному коду его изменил бы.
     if ((await listSpaces(staff)).some((space) => space.code === code)) {
-      redirect(`/${page}/agent/kb/spaces?error=exists`);
+      resultRedirect(`/${page}/agent/kb/spaces?error=exists`);
     }
     await saveSpace(staff, { code, names: namesOf(form), maxAudience: text(form, 'maxAudience') });
     target = `/${page}/agent/kb/spaces/${safeCode(code)}?done=spaceCreated`;
@@ -75,7 +75,7 @@ export async function createSpaceAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = `/${page}/agent/kb/spaces?error=${error.code === 'conflict' ? 'conflict_space' : error.code}`;
   }
-  redirect(target);
+  resultRedirect(target);
 }
 
 /** Названия и аудитория пространства: управляющий, со свежим входом. */
@@ -136,7 +136,7 @@ export async function moveArticleAction(form: FormData): Promise<void> {
   const page = await getLocale();
   const code = safeCode(text(form, 'code'));
   const section = text(form, 'section');
-  if (!code || !/^\d{1,15}$/.test(section)) redirect(`/${page}/agent/kb/spaces`);
+  if (!code || !/^\d{1,15}$/.test(section)) resultRedirect(`/${page}/agent/kb/spaces`);
   let result: string;
   try {
     await moveArticle(staff, { number: Number(text(form, 'number')), direction: text(form, 'direction'), locale: isLocale(page) ? page : 'ru' });
@@ -145,7 +145,7 @@ export async function moveArticleAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = `error=${error.code === 'conflict' ? 'conflict_space' : error.code}`;
   }
-  redirect(`/${page}/agent/kb/spaces/${code}/sections/${section}?${result}`);
+  resultRedirect(`/${page}/agent/kb/spaces/${code}/sections/${section}?${result}`);
 }
 
 /** Пустой раздел удаляется; со статьями или вложенными разделами: отказ. */
@@ -165,7 +165,7 @@ export async function savePolicyAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const page = await getLocale();
   const code = safeCode(text(form, 'code'));
-  if (!code) redirect(`/${page}/agent/kb/spaces`);
+  if (!code) resultRedirect(`/${page}/agent/kb/spaces`);
   let result: string;
   try {
     const period = text(form, 'reviewPeriodDays');
@@ -186,7 +186,7 @@ export async function savePolicyAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = error.code === 'conflict' ? 'conflict_space' : error.code;
   }
-  redirect(`/${page}/agent/kb/spaces/${code}?policy=${result}`);
+  resultRedirect(`/${page}/agent/kb/spaces/${code}?policy=${result}`);
 }
 
 /**
@@ -198,7 +198,7 @@ export async function saveHelpSiteAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const page = await getLocale();
   const code = safeCode(text(form, 'code'));
-  if (!code) redirect(`/${page}/agent/kb/spaces`);
+  if (!code) resultRedirect(`/${page}/agent/kb/spaces`);
   const remove = form.get('remove') !== null;
   let result: string;
   try {
@@ -208,5 +208,5 @@ export async function saveHelpSiteAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = error.code === 'conflict' ? 'taken' : error.code;
   }
-  redirect(`/${page}/agent/kb/spaces/${code}?site=${result}`);
+  resultRedirect(`/${page}/agent/kb/spaces/${code}?site=${result}`);
 }

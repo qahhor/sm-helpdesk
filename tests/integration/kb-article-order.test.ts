@@ -13,7 +13,7 @@ import { asActor, clientA, pools } from './helpers/db';
 import { audit, member } from './helpers/kb-flow';
 import { article, type ReaderStaff, readerStaff, section, translate } from './helpers/kb-reader';
 
-// KB-33, остаток (план docs/plans/KB33.md, решение 0315): ручной порядок статей в разделе. Порядок хранит статья
+// KB-33, остаток (план docs/archive/plans/KB33.md, решение 0315): ручной порядок статей в разделе. Порядок хранит статья
 // (section_position) и каскадом копия для читателей; переставляет только управляющий пространством (уровень 5), это
 // проверяют и слой api, и база. Новая и перенесённая статья встают в конец раздела на любом пути записи. До первой
 // перестановки порядок прежний: равные позиции, затем заголовок и номер.

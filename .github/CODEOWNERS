@@ -1,0 +1,35 @@
+# Владельцы кода: их ревью обязательно для этих путей (CONTRIBUTING.md, раздел 2).
+# До назначения команды владелец один. Технический руководитель заменяет имена на людей команды.
+
+*                                   @qahhor
+
+# Миграции, роли базы, политики RLS и доступ к базе
+/drizzle/                           @qahhor
+/scripts/db/                        @qahhor
+/src/db/                            @qahhor
+
+# Тесты изоляции данных клиентов: ослаблять нельзя без согласования
+/tests/integration/isolation/       @qahhor
+/tests/unit/migrations-force-rls.test.ts @qahhor
+
+# Вход, сессии, безопасность
+/src/modules/hdu/                   @qahhor
+/src/security/                      @qahhor
+/src/proxy.ts                       @qahhor
+
+# AI: что уходит в модель и что помощник может делать
+/src/modules/hda/                   @qahhor
+
+# Правила проекта, проверки, выкладка
+/CONTRIBUTING.md                    @qahhor
+/CLAUDE.md                          @qahhor
+/scripts/checks/                    @qahhor
+/scripts/full-run/                  @qahhor
+/scripts/git-hooks/                 @qahhor
+/scripts/ops/                       @qahhor
+/compose.prod.yaml                  @qahhor
+/Dockerfile                         @qahhor
+/Caddyfile                          @qahhor
+
+# Требования
+/docs/TZ.md                         @qahhor

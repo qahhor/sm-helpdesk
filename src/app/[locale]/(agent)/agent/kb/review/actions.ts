@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { addReviewComment, decideReview, rejectVersion, replyReviewComment, resolveReviewComment, submitForReview, withdrawApproval } from '@/modules/hdk/api/approval';
@@ -27,10 +27,10 @@ async function back(form: FormData, result: string): Promise<never> {
   const page = await getLocale();
   const number = text(form, 'number');
   const locale = text(form, 'locale');
-  if (!NUMBER.test(number)) redirect(`/${page}/agent/kb/tasks`);
+  if (!NUMBER.test(number)) resultRedirect(`/${page}/agent/kb/tasks`);
   if (text(form, 'back') === 'editor')
-    redirect(`/${page}/agent/solutions/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result.replace(/^done=/, 'flowDone=').replace(/^error=/, 'flowError=')}`);
-  redirect(`/${page}/agent/kb/review/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result}`);
+    resultRedirect(`/${page}/agent/solutions/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result.replace(/^done=/, 'flowDone=').replace(/^error=/, 'flowError=')}`);
+  resultRedirect(`/${page}/agent/kb/review/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result}`);
 }
 
 /** Действие с итогом done или error; invalid_input решения рецензента получает свой текст (условия 18.7). */

@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { restoreSolutionVersion, saveSolutionDraft, saveSolutionMeta, type SaveResult, type SolutionPlacement } from '@/modules/hdk/api/editor';
@@ -46,7 +46,7 @@ export async function bindSignatureAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = error.code === 'invalid_input' ? 'signature=invalid' : `error=${error.code}`;
   }
-  redirect(`/${page}/agent/solutions/${safeNumber}?${result}#solution-signatures`);
+  resultRedirect(`/${page}/agent/solutions/${safeNumber}?${result}#solution-signatures`);
 }
 
 /** Отвязка сигнатуры от решения. */
@@ -62,7 +62,7 @@ export async function unbindSignatureAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = `error=${error.code}`;
   }
-  redirect(`/${page}/agent/solutions/${safeNumber}?${result}#solution-signatures`);
+  resultRedirect(`/${page}/agent/solutions/${safeNumber}?${result}#solution-signatures`);
 }
 
 /** Автосохранение (UX-W-04). Конфликт версии строки приходит итогом, а не ошибкой. */
@@ -105,9 +105,9 @@ export async function restoreVersionAction(form: FormData): Promise<void> {
     });
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    redirect(`/${page}/agent/solutions/${safeNumber}?error=${error.code}`);
+    resultRedirect(`/${page}/agent/solutions/${safeNumber}?error=${error.code}`);
   }
-  redirect(`/${page}/agent/solutions/${safeNumber}?done=restored`);
+  resultRedirect(`/${page}/agent/solutions/${safeNumber}?done=restored`);
 }
 
 export async function presignFileAction(input: unknown): Promise<ActionResult<PresignedFile>> {
@@ -147,9 +147,9 @@ export async function archiveAction(form: FormData): Promise<void> {
     await archiveSolution(staff, { number });
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    redirect(`/${page}/agent/solutions/${safeNumber}?error=${error.code}`);
+    resultRedirect(`/${page}/agent/solutions/${safeNumber}?error=${error.code}`);
   }
-  redirect(`/${page}/agent/solutions/${safeNumber}?done=archived`);
+  resultRedirect(`/${page}/agent/solutions/${safeNumber}?done=archived`);
 }
 
 /** Перевод (задача 6, UX-W-06): "Перевести с AI" ставит задачу, "Перевести самому" создаёт черновик копией оригинала. */
@@ -168,9 +168,9 @@ export async function translationAction(form: FormData): Promise<void> {
     done = result === 'no_original' ? 'error=no_original' : `done=${form.get('mode') === 'ai' ? 'requested' : 'started'}`;
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    redirect(`${back}&error=${error.code}`);
+    resultRedirect(`${back}&error=${error.code}`);
   }
-  redirect(`${back}&${done}`);
+  resultRedirect(`${back}&${done}`);
 }
 
 /**
@@ -195,7 +195,7 @@ export async function confirmAndPublishTranslationAction(form: FormData): Promis
     await confirmAndPublishTranslation(staff, { number, locale, versionId: String(form.get('versionId') ?? ''), revision: String(form.get('revision') ?? '') });
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    redirect(`${back}&translationError=${error.code}`);
+    resultRedirect(`${back}&translationError=${error.code}`);
   }
-  redirect(`${back}&done=translation_confirmed`);
+  resultRedirect(`${back}&done=translation_confirmed`);
 }

@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { confirmVerified } from '@/modules/hdk/api/freshness';
@@ -20,5 +20,5 @@ export async function confirmVerifiedAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = `error=${error.code === 'forbidden' || error.code === 'not_found' ? error.code : 'invalid_input'}`;
   }
-  redirect(`/${page}/agent/kb/tasks?${result}#tasks-verification`);
+  resultRedirect(`/${page}/agent/kb/tasks?${result}#tasks-verification`);
 }

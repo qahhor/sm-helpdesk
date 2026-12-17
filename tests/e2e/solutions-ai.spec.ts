@@ -67,7 +67,8 @@ test('S5: закрытие с отметкой "Опубликовать как 
   await resolve.getByLabel(/Опубликовать как решение/).check();
   await resolve.getByRole('button', { name: 'Отметить решённым' }).click();
   await applyStatusNow(page);
-  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+\?done=from_ticket$/);
+  // Отметка done=from_ticket снимается из адреса после показа итога (план HDK2, У17).
+  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+(?:\?done=from_ticket)?$/);
   const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
 
   // Черновик готовит фоновый процесс: страница обновляется сама и показывает текст модели с пометкой рядом с перепиской.

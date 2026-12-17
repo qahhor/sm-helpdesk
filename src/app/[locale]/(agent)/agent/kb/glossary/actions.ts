@@ -1,6 +1,6 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { LOCALES } from '@/i18n/locales';
 import { isHdkError } from '@/modules/hdk/api/errors';
@@ -34,7 +34,7 @@ export async function saveGlossaryAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = `/${page}/agent/kb/glossary?error=${error.code}${UUID.test(termId) ? `&edit=${termId}` : ''}#glossary-form`;
   }
-  redirect(target);
+  resultRedirect(target);
 }
 
 /** Удаление термина: список глоссария с итогом. */
@@ -48,5 +48,5 @@ export async function deleteGlossaryAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     target = `/${page}/agent/kb/glossary?error=${error.code}`;
   }
-  redirect(target);
+  resultRedirect(target);
 }

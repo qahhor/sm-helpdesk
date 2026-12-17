@@ -142,8 +142,9 @@ test('author sees open comments in the editor and closes them one by one', async
   await expect(author.getByTestId('save-status')).toBeVisible();
   await flow.getByLabel('Рецензент').selectOption(l2User!.id);
   await flow.getByRole('button', { name: 'На проверку' }).click();
-  await expect(author).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru&flowDone=submitted$`));
+  // Отметка итога в адресе снимается после показа (план HDK2, У17): ждём сам итог, адрес проверяем без отметки.
   await expect(main(author).locator('[data-focus-notice]')).toContainText('Статья отправлена на проверку');
+  await expect(author).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru$`));
   // Текст на проверке не меняется: редактор только для чтения.
   await expect(author.getByTestId('solution-in-flow')).toHaveAttribute('data-state', 'in_review');
   await expect(author.locator('.doc-editor')).toHaveCount(0);
@@ -171,8 +172,8 @@ test('author sees open comments in the editor and closes them one by one', async
   await expect(author.locator('.doc-editor')).toHaveAttribute('contenteditable', 'true');
   await axe(author);
   await notes.getByRole('button', { name: 'Закрыть замечание к абзацу 1' }).click();
-  await expect(author).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru&flowDone=resolved$`));
   await expect(main(author).locator('[data-focus-notice]')).toContainText('Замечание закрыто');
+  await expect(author).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru$`));
   await expect(author.getByTestId('review-notes').locator('[data-comment][data-open="yes"]')).toHaveCount(1);
   await expect(author.getByTestId('review-notes')).toContainText('Где кнопка проведения?');
   await author.getByTestId('review-notes').getByRole('button', { name: 'Закрыть замечание к абзацу 2' }).click();
@@ -372,8 +373,8 @@ test('publisher publishes the approved version from the flow bar in the editor',
   await flow.getByLabel('Сразу').check();
   await expect(flow.getByLabel('Дата и время по Ташкенту')).toHaveValue('');
   await flow.getByRole('button', { name: 'Опубликовать' }).click();
-  await expect(page).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru&flowDone=published$`));
   await expect(main(page).locator('[data-focus-notice]')).toContainText('Статья опубликована');
+  await expect(page).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru$`));
   expect(await publishedCount(number)).toBe(1);
   await context.close();
 });
@@ -387,7 +388,6 @@ test('publisher schedules the approved version from the flow bar in the editor',
   const { field, at } = threeDaysAhead();
   await flow.getByLabel('Дата и время по Ташкенту').fill(field);
   await flow.getByRole('button', { name: 'Опубликовать' }).click();
-  await expect(page).toHaveURL(new RegExp(`flowDone=scheduled`));
   await expect(main(page).locator('[data-focus-notice]')).toContainText(`Публикация назначена на ${formatDateTime(at, 'ru')}`);
   const [row] = await dbRows<{ state: string; at: Date }>(
     `select state, scheduled_at as at from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and locale = 'ru' order by number desc limit 1`,
@@ -439,7 +439,7 @@ test('"On review" right after typing waits for the save and sends the last text'
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
   await expect(submit).toBeEnabled();
   await submit.click();
-  await expect(page).toHaveURL(/flowDone=submitted$/);
+  await expect(main(page).locator('[data-focus-notice]')).toContainText('Статья отправлена на проверку');
   const [row] = await dbRows<{ state: string; doc: unknown }>(
     `select state, doc from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and locale = 'ru'`,
     [number],
@@ -449,14 +449,15 @@ test('"On review" right after typing waits for the save and sends the last text'
   await context.close();
 });
 
-test('the bell opens the review page of a translation in its language', async ({ browser }) => {
-  // Проверка K1-K2, F10: рецензент перевода попадает на рецензию этого языка, а не оригинала.
+test('a translation draft has no "On review": the flow bar only rejects the version', async ({ browser }) => {
+  // Решение 0567, пункт 2 (план HDK2, Б14): перевод не уходит "На проверку", кнопки и выбора рецензента у него нет.
+  // Раньше тест вёл перевод на рецензию и открывал её из колокольчика (проверка K1-K2, F10); отказ сервера проверяет
+  // интеграционный тест kb-translations.
   // Четыре ожидания автосохранения (черновик, публикация, перевод, итог) с шагом 5 секунд: в полном прогоне и в
   // отдельном 09.12.2026 тест выходил за предел 30 с на итоге перевода, запас как у соседнего теста (решение 0222).
   test.setTimeout(90_000);
   const number = await writeDraft(browser, `Перевод на рецензию ${tag()}`);
   await releaseLock(number);
-  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
   const publisherContext = await browser.newContext({ storageState: storageStateOf('l2') });
   const publisher = await publisherContext.newPage();
   await publisher.goto(`/ru/agent/solutions/${number}`);
@@ -472,14 +473,17 @@ test('the bell opens the review page of a translation in its language', async ({
   await author.keyboard.type(' (uz)');
   await expect(author.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
   await fillSummary(author, number, 'Qoldiq hujjat o\'tkazilganda hisobdan chiqmaydi.', 'uz');
-  await author.getByTestId('kb-flow-bar').getByLabel('Рецензент').selectOption(l2User!.id);
-  await author.getByTestId('kb-flow-bar').getByRole('button', { name: 'На проверку' }).click();
-  await expect(author).toHaveURL(/flowDone=submitted$/);
+  const flow = author.getByTestId('kb-flow-bar');
+  await expect(flow).toHaveAttribute('data-state', 'draft');
+  await expect(flow.getByRole('button', { name: 'На проверку' })).toHaveCount(0);
+  await expect(flow.getByLabel('Рецензент')).toHaveCount(0);
+  await expect(flow).toContainText('Отклонить версию');
+  const reviews = await dbRows(
+    `select 1 from hdk_reviews r join hdk_article_versions v on v.version_id = r.version_id join hdk_articles a on a.article_id = v.article_id where a.number = $1 and v.locale = 'uz'`,
+    [number],
+  );
+  expect(reviews).toHaveLength(0);
   await authorContext.close();
-  await publisher.goto('/ru/agent/notifications');
-  await publisher.getByRole('link', { name: `Статья ${number} ждёт вашей проверки` }).first().click();
-  await expect(publisher).toHaveURL(new RegExp(`/ru/agent/kb/review/${number}\\?locale=uz$`));
-  await expect(publisher.getByTestId('review-decision')).toBeVisible();
   await publisherContext.close();
 });
 

@@ -1,7 +1,10 @@
 import { cpSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+// Тест сносит схему и прогоняет все миграции заново: под нагрузкой 30 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 120_000 });
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { DEFAULT_ROLE_LEVELS, SPACE_CODES } from '@/modules/hdk/pref';
 import { migrate } from '../../scripts/db/migrate.mjs';

@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+
+// Тест читает весь репозиторий или запускает eslint: при полном прогоне под нагрузкой 5 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 30_000 });
 import * as z from 'zod';
 import { noProtoKeys, withoutPollutionKeys } from '@/lib/no-proto';
 

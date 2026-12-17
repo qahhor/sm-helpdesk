@@ -329,14 +329,17 @@ test('панель инструментов: подписи, клавиатур�
   // остаётся со старым курсором: "Жирный" ставит отметку для будущего ввода, кнопка нажата, а в документе
   // жирного нет. Человек так быстро не успевает, поэтому тест, как человек, ждёт, пока редактор увидит
   // выделенное слово, и только потом переходит на панель.
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const { state } = (window as unknown as { __solutionEditor: { state: { selection: { from: number; to: number }; doc: { textBetween(a: number, b: number): string } } } }).__solutionEditor;
-        return state.doc.textBetween(state.selection.from, state.selection.to);
-      }),
-    )
-    .toBe('появляется');
+  const selected = () =>
+    page.evaluate(() => {
+      const { state } = (window as unknown as { __solutionEditor: { state: { selection: { from: number; to: number }; doc: { textBetween(a: number, b: number): string } } } }).__solutionEditor;
+      return state.doc.textBetween(state.selection.from, state.selection.to);
+    });
+  await expect.poll(async () => (await selected()).trimEnd()).toBe('появляется');
+  // Windows выделяет двойным щелчком слово вместе с пробелом после него: человек снимает пробел Shift+стрелкой.
+  if ((await selected()).endsWith(' ')) {
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect.poll(selected).toBe('появляется');
+  }
   await buttons.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator(':focus')).toHaveAttribute('aria-label', 'Курсив');

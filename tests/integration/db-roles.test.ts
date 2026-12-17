@@ -1,4 +1,7 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+// Тест сносит схему и прогоняет все миграции заново: под нагрузкой 30 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 120_000 });
 import { bootstrap } from '../../scripts/db/bootstrap.mjs';
 import { migrate } from '../../scripts/db/migrate.mjs';
 import { compareVersions, dropMigratedObjects, pools } from './helpers/db';

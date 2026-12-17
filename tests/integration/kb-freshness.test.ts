@@ -1,7 +1,10 @@
 import { cpSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+// Тест сносит схему и прогоняет все миграции заново: под нагрузкой 30 секунд не хватало (решение 0572).
+vi.setConfig({ testTimeout: 120_000 });
 import { withActor } from '@/db/with-actor';
 import { confirmVerified, freshnessSweep, sendToVerification, setOwner } from '@/modules/hdk/api/freshness';
 import { bulkSendToVerification } from '@/modules/hdk/api/bulk';

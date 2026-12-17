@@ -326,7 +326,9 @@ test('неприкреплённая загрузка старше суток у
   expect(storage.has(`quarantine/${recent}`)).toBe(true);
 });
 
-test('собранный worker.mjs запускается без каталога node_modules и останавливается по SIGTERM', async () => {
+// На Windows child.kill('SIGTERM') завершает процесс без обработчика сигнала, код выхода null: мягкая остановка
+// проверяется только на Linux, где работает сервер (решение 0572).
+test.skipIf(process.platform === 'win32')('собранный worker.mjs запускается без каталога node_modules и останавливается по SIGTERM', async () => {
   execFileSync(process.execPath, ['scripts/build-cli.mjs'], { stdio: 'pipe' });
   const dir = mkdtempSync(join(tmpdir(), 'hub-worker-'));
   cpSync('dist/worker.mjs', join(dir, 'worker.mjs'));

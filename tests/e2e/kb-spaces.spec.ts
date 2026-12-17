@@ -201,7 +201,11 @@ test.describe('manager with a saved session', () => {
       // Удаление спрашивает вопросом в строке (HDK1 У5).
       await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
       await expect(main(page).getByRole('alert')).toContainText('в нём есть статьи или вложенные разделы', { timeout: HEAVY });
+      // Отказ перерисовывает дерево и закрывает вопрос; пока ответ не дошёл, кнопка вопроса ещё занята.
+      await expect(page.getByTestId('confirm-submit')).toHaveCount(0, { timeout: HEAVY });
       for (const name of [first, second, parent]) {
+        // Прошлое удаление закончилось, его вопрос закрыт: иначе кнопок "Удалить раздел" две.
+        await expect(page.getByTestId('confirm-submit')).toHaveCount(0, { timeout: HEAVY });
         await page.getByRole('button', { name: `Удалить раздел: ${name}` }).click();
         // Удаление спрашивает вопросом в строке (HDK1 У5).
         await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();

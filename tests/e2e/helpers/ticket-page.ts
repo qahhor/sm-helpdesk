@@ -93,5 +93,12 @@ export async function confirmReply(page: Page): Promise<void> {
  * Смена статуса уходит через 8 с с "Отменить" (план U2, шаг U2-4в; решение 0384): "Применить сейчас" отправляет сразу.
  */
 export async function applyStatusNow(page: Page): Promise<void> {
-  await page.locator('[data-pending-action]').getByRole('button', { name: 'Применить сейчас' }).click();
+  const button = page.locator('[data-pending-action]').getByRole('button', { name: 'Применить сейчас' });
+  // Ниже 1024 px поле ответа прилипает к низу экрана и с кнопкой "Шаблон" занимает до половины окна 360x740: кнопку
+  // поднимаем к верху окна, как прокрутил бы человек, иначе её закрывает поле.
+  await button.evaluate((el) => {
+    el.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, -120);
+  });
+  await button.click();
 }

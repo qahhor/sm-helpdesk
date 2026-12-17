@@ -26,6 +26,9 @@ test.describe('администратор', () => {
     await page.goto('/ru/agent/settings/channels?tab=whatsapp');
     const form = main(page).locator('[data-whatsapp-connect-form]');
     test.skip((await form.count()) === 0, 'WhatsApp на этом стенде уже подключён или выключен');
+    // Номер уже подключён (другой тест прогона): форма второго номера свёрнута под "Подключить ещё номер".
+    const add = main(page).locator('details[data-whatsapp-add]');
+    if ((await add.count()) > 0 && !(await add.evaluate((el) => (el as HTMLDetailsElement).open))) await add.locator(':scope > summary').click();
     await form.getByLabel('Название').fill('Продажи');
     await form.getByLabel('Номер WhatsApp с кодом страны').fill('+998 90 111 22 33');
     // Идентификатор номера не из цифр: отказ invalid_input.

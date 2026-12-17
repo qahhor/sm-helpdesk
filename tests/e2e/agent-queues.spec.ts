@@ -69,7 +69,8 @@ test('очереди по образцу "Список": отбор в адре�
   await expect(table.locator('[data-queue-summary]')).toContainText('Итого на странице: 2');
   await expect(table.locator('[data-queue-summary] [data-summary="priority"]')).toHaveText('P1: 1');
   // Отбор по приоритету: сервер отдаёт только P1, отбор в адресе страницы.
-  await main(page).getByLabel('Приоритет').selectOption('p1');
+  // Подпись "Приоритет" есть и у флажка столбца: берём поле отбора.
+  await main(page).getByRole('search', { name: 'Отбор очереди' }).getByLabel('Приоритет').selectOption('p1');
   await main(page).getByRole('button', { name: 'Показать' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('priority') === 'p1');
   await expect(table.locator('tbody tr')).toHaveCount(1);

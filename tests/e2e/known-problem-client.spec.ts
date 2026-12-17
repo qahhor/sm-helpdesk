@@ -227,6 +227,8 @@ test('страница проблем: "Меня это тоже затрону�
   expect(Number(row!.problem)).toBe(problemNumber);
   await page.goto('/ru/problems');
   await page.locator(`#problem-${problemNumber}`).getByRole('button', { name: 'Меня это тоже затронуло' }).click();
-  await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${first}\\?done=already_reported`));
+  // Тот же номер; сообщение показано, затем FocusNotice убирает ?done= из адреса.
+  await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${first}(\\?|$)`));
+  await expect(page.getByText('Вы уже сообщили об этой проблеме', { exact: false })).toBeVisible();
   await context.close();
 });

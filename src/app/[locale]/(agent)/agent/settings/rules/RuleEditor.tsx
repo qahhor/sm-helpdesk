@@ -268,7 +268,7 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
   const save = () =>
     startSave(async () => {
       // Успех уводит на страницу правила; сюда возвращается только отказ, и тогда черновик на устройстве пишется снова:
-      // после "Войти снова" редактор предложит вернуть правку.
+      // после "Войти заново" редактор предложит вернуть правку.
       unsaved.clear();
       const result = await saveRuleAction(JSON.stringify(payloadOf(draft)));
       if (result.error || result.issues) unsaved.keep();

@@ -25,6 +25,11 @@ export function KnowledgeReminder({ labels }: { labels: KnowledgeReminderLabels 
     const frame = requestAnimationFrame(() => setShown(true));
     return () => cancelAnimationFrame(frame);
   }, []);
+  // Фокус на сообщении о статусе прокрутил страницу до появления текста: напоминание могло встать под прилипшее поле
+  // ответа на телефоне (решение 0575, пункт 17). Отступ прокрутки на высоту поля задаёт src/app/globals.css.
+  useEffect(() => {
+    if (shown) region.current?.scrollIntoView({ block: 'nearest' });
+  }, [shown]);
   const dismiss = () => {
     const notice = region.current?.closest<HTMLElement>('[data-focus-notice]');
     setDismissed(true);

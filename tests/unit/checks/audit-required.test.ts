@@ -168,4 +168,5 @@ test('код модулей проекта проходит проверку, к
   });
   expect(problems).toEqual([]);
   expect(staleAuditExemptTables(used)).toEqual([]);
-});
+  // Читает все файлы src/modules: под нагрузкой полного прогона дольше 5 секунд (план AU2, И3-4).
+}, 30_000);

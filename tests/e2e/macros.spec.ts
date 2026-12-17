@@ -262,7 +262,7 @@ test('HDW1 Б: правка макроса со старым входом не �
   const token = decodeURIComponent(cookie!.value).split('.')[0];
   await dbRows(`update auth.session set "freshAuthAt" = now() - interval '20 minutes' where token = $1`, [token]);
   await page.getByRole('button', { name: 'Сохранить' }).click();
-  await expect(main(page).getByRole('link', { name: 'Войти снова' })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: 'Войти заново' })).toBeVisible();
   await dbRows(`update auth.session set "freshAuthAt" = now() where token = $1`, [token]);
 
   // Возврат на редактор: правка предложена; "Вернуть" ставит название и действие.

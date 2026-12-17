@@ -10,6 +10,7 @@ import { dropMigratedObjects, pools } from './helpers/db';
 
 const SECRET = 'v1.aaaa.bbbb.cccc';
 
+// Свой предел: тест откатывает схему базы воркера, обрыв по пределу набора 30 с под нагрузкой оставлял её старой и ронял следующие файлы (план AU2, И3-4).
 test('0078 на базе с серверами: издатель заполнен из адреса входа, принуждение RLS не снималось', async () => {
   await dropMigratedObjects();
   const before = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
@@ -33,4 +34,4 @@ test('0078 на базе с серверами: издатель заполне�
   } finally {
     await pools.root.query(`delete from hdu_servers where code like 'old-%'`);
   }
-});
+}, 120_000);

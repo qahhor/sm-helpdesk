@@ -203,8 +203,11 @@ test.describe('manager with a saved session', () => {
       await expect(main(page).getByRole('alert')).toContainText('в нём есть статьи или вложенные разделы', { timeout: HEAVY });
       for (const name of [first, second, parent]) {
         await page.getByRole('button', { name: `Удалить раздел: ${name}` }).click();
-        // Удаление спрашивает вопросом в строке (HDK1 У5).
-        await page.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
+        // Удаление спрашивает вопросом в строке (HDK1 У5). Вопрос заменяет кнопку строки, поэтому ждём, пока уйдёт сам
+        // вопрос: иначе следующий шаг находит две кнопки "Удалить раздел" (план AU2, И3-5).
+        const ask = tree.getByTestId('confirm-submit');
+        await ask.getByRole('button', { name: 'Удалить раздел', exact: true }).click();
+        await expect(ask).toHaveCount(0, { timeout: HEAVY });
         // Итог прошлого удаления с тем же текстом уже на странице: ждём, что исчез сам раздел.
         await expect(page.getByRole('button', { name: `Удалить раздел: ${name}` })).toHaveCount(0, { timeout: HEAVY });
         await expect(main(page).getByRole('status').first()).toContainText('Раздел удалён');

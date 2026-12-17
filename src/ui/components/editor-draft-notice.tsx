@@ -1,8 +1,7 @@
 'use client';
 
-import { useLocale } from 'next-intl';
 import { formatTime } from '@/i18n/format';
-import { isLocale } from '@/i18n/locales';
+import { useLocale } from '@/i18n/navigation';
 import { Alert } from './alert';
 import { Button } from './button';
 
@@ -12,8 +11,7 @@ import { Button } from './button';
 export type EditorDraftLabels = { text: string; restore: string; discard: string };
 
 export function EditorDraftNotice({ savedOn, labels, onRestore, onDiscard }: { savedOn: Date; labels: EditorDraftLabels; onRestore: () => void; onDiscard: () => void }) {
-  const locale = useLocale();
-  const time = formatTime(savedOn, isLocale(locale) ? locale : 'ru');
+  const time = formatTime(savedOn, useLocale());
   return (
     <Alert tone="info">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-editor-draft>

@@ -10178,7 +10178,8 @@
       "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. Mark: Settings, Channels. What to do: the on-call runbook.",
       "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook.",
       "kb_answer_failing": "Smartup Hub: help center AI answers are failing: {count} failed model calls in the last hour, half or more of all. Clients and visitors get \"no answer\". Check the model key, limit and availability, see the on-call runbook.",
-      "staff_second_factor_off": "Smartup Hub: the second factor for staff is off while the portal runs at its production address. Staff can sign in to the workspace with a password alone or an email link. An administrator turns it on under Settings, Staff, see the launch runbook."
+      "staff_second_factor_off": "Smartup Hub: the second factor for staff is off while the portal runs at its production address. Staff can sign in to the workspace with a password alone or an email link. An administrator turns it on under Settings, Staff, see the launch runbook.",
+      "archive_off": "Smartup Hub: the database log archive is off while the portal runs at its production address. There is no point-in-time recovery, and a failure loses up to a day of data since the nightly backup. Turn the archive on as described in the launch runbook, section 12."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",

@@ -381,6 +381,14 @@ test('размер пула соединений с базой: целое от 
   expect(poolMaxOf(6)).toBe(6);
 });
 
+test('пул входа hub_auth свой: целое от 2 до 20, по умолчанию 4 (план AU2, И4-2; аудит 16.12.2026, P2)', async () => {
+  expect(problems({ ...prod, DB_AUTH_POOL_MAX: '4' })).toEqual([]);
+  for (const bad of ['0', '1', '21', 'много', '2.5']) expect(problems({ ...prod, DB_AUTH_POOL_MAX: bad }).map((x) => x.name), bad).toEqual(['DB_AUTH_POOL_MAX']);
+  const { authPoolMaxOf } = await import('@/db/pool-size');
+  expect(authPoolMaxOf(undefined)).toBe(4);
+  expect(authPoolMaxOf(5)).toBe(5);
+});
+
 test('таск-менеджер разработки: по умолчанию ручной режим, неизвестное значение отклоняется', () => {
   expect(parseEnv(ok).DEV_TRACKER).toBe('manual');
   expect(parseEnv({ ...ok, DEV_TRACKER: 'manual' }).DEV_TRACKER).toBe('manual');

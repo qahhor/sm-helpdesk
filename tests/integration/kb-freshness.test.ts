@@ -178,6 +178,7 @@ test('an author who is not the owner cannot confirm', async () => {
   expect(await today()).toBeTruthy();
 });
 
+// Свой предел: под нагрузкой полного прогона 23 с при пределе набора 30 с (план AU2, И3-4).
 test('existing published articles get the migration date plus the period', async () => {
   const upTo = async (prefix: string): Promise<void> => {
     const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
@@ -205,8 +206,9 @@ test('existing published articles get the migration date plus the period', async
   const number = Number((await pools.root.query(`select number from hdk_articles where article_id = $1`, [live])).rows[0].number);
   expect((await freshness(live)).verified_until).toBe(await plusDays(180 + (number % 31)));
   expect((await freshness(draftOnly)).verified_until).toBeNull();
-});
+}, 120_000);
 
+// Свой предел: под нагрузкой полного прогона 30 с при пределе набора 30 с (план AU2, И3-4).
 test('articles published before K2 get their term spread over 30 days by the article number', async () => {
   // W15, строка A2.4 (долг K2 B12): 0165 дала всем статьям пилота один срок, и в один день все они стали бы "требует
   // проверки". Миграция 0178 сдвигает этот срок вперёд на остаток номера статьи от деления на 31 (0..30 суток).
@@ -248,7 +250,7 @@ test('articles published before K2 get their term spread over 30 days by the art
   expect(after.get(later)!.shift).toBe(7);
   expect(after.get(none)!.d).toBeNull();
   for (const row of before) expect(after.get(row.article_id)!.m).toBe(row.m);
-});
+}, 120_000);
 
 test('the daily sweep marks expired articles in batches, each batch in its own transaction', async () => {
   // W15, строка A2.4 (долг K2 B12): пометка просроченных не идёт одной транзакцией на все статьи.

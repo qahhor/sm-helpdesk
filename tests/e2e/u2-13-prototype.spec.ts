@@ -162,36 +162,39 @@ test.describe('"Часто ищут" и поиск в шапке', () => {
   test.beforeEach(({}, info) => {
     test.skip(info.project.name !== 'desktop', 'настройки и шапка на компьютере, страница справки одна для всех размеров');
   });
-  test.afterAll(async () => {
-    await dbRows(`delete from hdc_settings where code = 'kb.popular_queries'`);
-  });
 
   test('администратор задаёт фразы, посетитель видит их под поиском и уходит по ним в поиск', async ({ page, browser }) => {
     test.setTimeout(90_000);
-    await signInStaff(page, staffAccount('admin'), { startAt: '/ru/staff/login?next=%2Fru%2Fagent%2Fsettings%2Fknowledge' });
-    await page.goto('/ru/agent/settings/knowledge');
-    const form = page.getByTestId('popular-queries-form');
-    await form.getByLabel('Русский').fill('закрыть смену\nнакладная');
-    await form.getByLabel('Английский').fill('');
-    await form.getByRole('button', { name: 'Сохранить фразы' }).click();
-    await expect(page.getByText('Фразы "Часто ищут" сохранены.')).toBeVisible();
-    await expect(form.getByLabel('Русский')).toHaveValue('закрыть смену\nнакладная');
+    // Очистка в finally своего теста: afterAll шёл и в других воркерах (fullyParallel) и стирал фразы между
+    // сохранением и показом посетителю (план AU2, И3-5).
+    try {
+      await signInStaff(page, staffAccount('admin'), { startAt: '/ru/staff/login?next=%2Fru%2Fagent%2Fsettings%2Fknowledge' });
+      await page.goto('/ru/agent/settings/knowledge');
+      const form = page.getByTestId('popular-queries-form');
+      await form.getByLabel('Русский').fill('закрыть смену\nнакладная');
+      await form.getByLabel('Английский').fill('');
+      await form.getByRole('button', { name: 'Сохранить фразы' }).click();
+      await expect(page.getByText('Фразы "Часто ищут" сохранены.')).toBeVisible();
+      await expect(form.getByLabel('Русский')).toHaveValue('закрыть смену\nнакладная');
 
-    const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    const guest = await visitor.newPage();
-    await guest.goto('/ru/kb');
-    const often = guest.getByTestId('kb-often');
-    await expect(often).toContainText('Часто ищут:');
-    await expect(often.getByRole('link')).toHaveText(['закрыть смену', 'накладная']);
-    const box = await often.getByRole('link').first().boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    expect(await seriousAxe(guest)).toEqual([]);
-    await often.getByRole('link', { name: 'накладная' }).click();
-    await expect(guest).toHaveURL(/\/ru\/kb\/search\?q=%D0%BD%D0%B0%D0%BA%D0%BB/);
-    // На английской главной фраз нет: строки нет.
-    await guest.goto('/en/kb');
-    await expect(guest.getByTestId('kb-often')).toHaveCount(0);
-    await visitor.close();
+      const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      const guest = await visitor.newPage();
+      await guest.goto('/ru/kb');
+      const often = guest.getByTestId('kb-often');
+      await expect(often).toContainText('Часто ищут:');
+      await expect(often.getByRole('link')).toHaveText(['закрыть смену', 'накладная']);
+      const box = await often.getByRole('link').first().boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(await seriousAxe(guest)).toEqual([]);
+      await often.getByRole('link', { name: 'накладная' }).click();
+      await expect(guest).toHaveURL(/\/ru\/kb\/search\?q=%D0%BD%D0%B0%D0%BA%D0%BB/);
+      // На английской главной фраз нет: строки нет.
+      await guest.goto('/en/kb');
+      await expect(guest.getByTestId('kb-often')).toHaveCount(0);
+      await visitor.close();
+    } finally {
+      await dbRows(`delete from hdc_settings where code = 'kb.popular_queries'`);
+    }
   });
 
   test('поиск в шапке: на 1440 поле с подписью и Ctrl K, на 1024 значок, открывает палитру', async ({ browser }) => {

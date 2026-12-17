@@ -31,6 +31,7 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...n
 
 afterEach(() => setStorageForTests(null));
 
+// Свой предел: под нагрузкой полного прогона 25 с при пределе набора 30 с (план AU2, И3-4).
 test('migration moves every article file to media with the same id and usages, documents keep working', async () => {
   await dropMigratedObjects();
   await upTo('0150');
@@ -159,8 +160,9 @@ test('migration moves every article file to media with the same id and usages, d
       })
     ).status,
   ).toBe(404);
-});
+}, 120_000);
 
+// Свой предел: под нагрузкой полного прогона 24 с при пределе набора 30 с (план AU2, И3-4).
 test('0150 and 0154 also apply after later migrations, as on a database that already has K2', async () => {
   await dropMigratedObjects();
   const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
@@ -186,4 +188,4 @@ test('0150 and 0154 also apply after later migrations, as on a database that alr
   await migrate();
   expect((await pools.root.query(`select media_id, ocr_status from hdk_media`)).rows).toEqual([{ media_id: id, ocr_status: 'skipped' }]);
   expect((await pools.root.query(`select count(*)::int as n from hdk_media_usages`)).rows[0].n).toBe(1);
-});
+}, 120_000);

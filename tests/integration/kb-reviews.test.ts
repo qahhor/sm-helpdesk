@@ -317,6 +317,7 @@ test('one-step self publish is recorded as a self review after publication', asy
   expect((await audit('kb.review_approved')).map((r) => r.diff)).toEqual([expect.objectContaining({ self: true })]);
 });
 
+// Свой предел: под нагрузкой полного прогона 21 с при пределе набора 30 с (план AU2, И3-4).
 test('migration 0161 switches Help to two steps only where the manager left the K0 rule', async () => {
   const upTo = async (prefix: string): Promise<void> => {
     const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));

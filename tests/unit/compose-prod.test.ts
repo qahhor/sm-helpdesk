@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { parse } from 'yaml';
 
@@ -137,9 +137,23 @@ test('Caddy пускает только доверенные адреса (Cloud
   expect(ranges.startsWith('${TRUSTED_PROXIES:-')).toBe(true);
 });
 
-test('журнал доступа Caddy в JSON, одноразовые значения из адреса вырезаны', () => {
+test('журнал доступа Caddy в JSON, одноразовые значения из адреса и ключи вебхуков в пути вырезаны (план AU2, И4-5)', () => {
   expect(caddyfile).toMatch(/log \{[\s\S]*output stdout[\s\S]*format filter/);
-  for (const name of ['token', 'code', 'state']) expect(caddyfile).toMatch(new RegExp(`replace ${name} REDACTED`));
+  // Одно правило regexp на request>uri: в Caddy 2.11 у поля один фильтр, фильтра multiple нет. Синтаксис RE2 совпадает
+  // с JavaScript для этого выражения; замена ${1}${2} в Go даёт пустую строку для группы без совпадения.
+  const m = /request>uri regexp (\S+) (\S+)/.exec(caddyfile);
+  expect(m).not.toBeNull();
+  const [pattern, replacement] = [m![1]!, m![2]!];
+  expect(replacement).toBe('${1}${2}REDACTED');
+  const apply = (uri: string) => uri.replace(new RegExp(pattern, 'g'), (_all, a?: string, b?: string) => `${a ?? ''}${b ?? ''}REDACTED`);
+  expect(apply('/api/webhooks/telephony/k3y-SECRET')).toBe('/api/webhooks/telephony/REDACTED');
+  expect(apply('/api/webhooks/channels/abcSECRET?x=1')).toBe('/api/webhooks/channels/REDACTED?x=1');
+  expect(apply('/ru/login/verify?token=T1&next=/ru&code=C2&state=S3')).toBe('/ru/login/verify?token=REDACTED&next=/ru&code=REDACTED&state=REDACTED');
+  expect(apply('/ru/agent?page=2')).toBe('/ru/agent?page=2');
+  // Каждый адрес приложения с секретом в пути есть в выражении: новый такой адрес без правки журнала не пройдёт.
+  const secretRoutes = ['telephony', 'channels'];
+  for (const route of secretRoutes) expect(apply(`/api/webhooks/${route}/SECRET`)).not.toContain('SECRET');
+  expect(readdirSync('src/app/api/webhooks').filter((d) => existsSync(`src/app/api/webhooks/${d}/[key]`)).sort()).toEqual(secretRoutes.sort());
 });
 
 test('журнал доступа Caddy без секретных заголовков и адресов с токенами (итоговая проверка W0, I1; ТЗ 13.8)', () => {
@@ -242,13 +256,14 @@ test('соединения с базой при двух копиях порта
   const pg = services.postgres as { command: string[] };
   const max = Number(pg.command.find((part) => part.startsWith('max_connections='))?.split('=')[1]);
   expect(max).toBe(100);
-  // Одна копия с настройками по умолчанию: портал и фоновый процесс.
-  expect(connectionsFor({ webReplicas: 1, workers: 1, poolMax: 10 })).toBeLessThanOrEqual(max * 0.6);
-  // Две копии с настройками по умолчанию не укладываются: в памятке запуска для двух копий задан DB_POOL_MAX=6.
-  expect(connectionsFor({ webReplicas: 2, workers: 1, poolMax: 10 })).toBeGreaterThan(max * 0.6);
-  expect(connectionsFor({ webReplicas: 2, workers: 1, poolMax: 6 })).toBeLessThanOrEqual(max * 0.6);
+  // Пул входа свой и маленький (план AU2, И4-2): две копии портала с настройками по умолчанию укладываются, пул
+  // приложения не урезается до 6 соединений, которых странице обращения едва хватает (tx-budget.test.ts).
+  expect(connectionsFor({ webReplicas: 1, workers: 1, poolMax: 10, authPoolMax: 4 })).toBeLessThanOrEqual(max * 0.6);
+  expect(connectionsFor({ webReplicas: 2, workers: 1, poolMax: 10, authPoolMax: 4 })).toBeLessThanOrEqual(max * 0.6);
+  // Пул входа размером с пул приложения, как было до AU2, две копии уже не вмещал.
+  expect(connectionsFor({ webReplicas: 2, workers: 1, poolMax: 10, authPoolMax: 10 })).toBeGreaterThan(max * 0.6);
   const launch = readFileSync('docs/runbooks/launch.md', 'utf8');
-  expect(launch).toContain('DB_POOL_MAX=6');
+  expect(launch).not.toContain('DB_POOL_MAX=6');
   expect(launch).toContain('HUB_UPSTREAMS="web:3000 web2:3000"');
 });
 
@@ -294,4 +309,30 @@ test('ключ записи индекса только у фонового пр
   const files = (services.worker?.env_file as { path: string }[]).map((f) => f.path);
   expect(files).toEqual(['.env', '.env.worker']);
   expect(JSON.stringify(services.web)).not.toContain('TYPESENSE_WRITE_KEY');
+});
+
+// Бюджет памяти сервера production 16 ГБ (решение 0507; план AU2, И4-1; аудит 16.12.2026, P1): службы, которые работают
+// всегда (без профиля и с профилем search, Typesense обязателен к запуску), вместе берут не больше 85% памяти. Остаток
+// нужен ядру, кешу страниц базы и Docker. Профили replica и asr сверх суммы: перед включением пределы уменьшают.
+const GIB = 1024 ** 3;
+const SERVER_BYTES = 16 * GIB;
+function bytesOf(limit: unknown): number {
+  const raw = String(limit).replace(/^\$\{[A-Z_]+:-(.+)\}$/, '$1');
+  const m = /^(\d+(?:\.\d+)?)([kmg])$/i.exec(raw);
+  if (!m) throw new Error(`предел памяти не разобран: ${String(limit)}`);
+  return Number(m[1]) * 1024 ** { k: 1, m: 2, g: 3 }[m[2]!.toLowerCase() as 'k' | 'm' | 'g'];
+}
+const alwaysOn = Object.entries(services).filter(([, s]) => {
+  const profiles = (s.profiles as string[] | undefined) ?? [];
+  return profiles.length === 0 || profiles.includes('search');
+});
+
+test('у каждой постоянной службы есть предел памяти, сумма по умолчанию не больше 85% сервера 16 ГБ', () => {
+  for (const [name, s] of alwaysOn) expect(s.mem_limit, name).toBeDefined();
+  const total = alwaysOn.reduce((sum, [, s]) => sum + bytesOf(s.mem_limit), 0);
+  expect(total).toBeLessThanOrEqual(SERVER_BYTES * 0.85);
+});
+
+test('службы, которые могут занять все ядра, ограничены по процессору: модель векторов, антивирус, выгрузка, распознавание речи', () => {
+  for (const name of ['tei', 'clamav', 'export', 'asr']) expect(services[name]?.cpus, name).toBeDefined();
 });

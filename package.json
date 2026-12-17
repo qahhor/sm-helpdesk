@@ -24,6 +24,7 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/db/migrate.mjs",
     "test:e2e": "playwright test --trace off",
     "full": "node scripts/full-run.mjs",
+    "hooks": "node scripts/git-hooks/install.mjs",
     "affected": "node scripts/full-run.mjs --changed",
     "fonts:build": "node scripts/fonts/build.mjs",
     "i18n:uz-review": "node scripts/i18n/uz-review-export.mjs",

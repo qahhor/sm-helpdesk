@@ -89,6 +89,9 @@ const EMBED_BOUNDARY = 'Страницы виджета (embed) не читаю�
 const APP_PATHS = [
   { name: 'pg', message: DB_BOUNDARY },
   { name: 'drizzle-orm/node-postgres', message: DB_BOUNDARY },
+  // Клиентского поставщика next-intl нет (src/i18n/navigation.tsx): useLocale из next-intl в клиентском компоненте
+  // роняет страницу (план AU2, разбор браузерного прогона).
+  { name: 'next-intl', importNames: ['useLocale'], message: 'Язык страницы: useLocale из @/i18n/navigation, клиентского поставщика next-intl нет' },
 ];
 const APP_PATTERNS = [
   {

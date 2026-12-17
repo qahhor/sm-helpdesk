@@ -11,9 +11,12 @@ const root = resolve(import.meta.dirname, '../..');
 const PAGE = resolve(root, 'src/app/[locale]/(public)/kb/sample/page.tsx');
 let eslint: ESLint;
 
-beforeAll(() => {
+// Первый разбор загружает настройку проекта и парсер TypeScript: под нагрузкой полного прогона это дольше 5 секунд
+// одного теста. Прогрев в подготовке со своим пределом (план AU2, И3-4).
+beforeAll(async () => {
   eslint = new ESLint({ cwd: root });
-});
+  await eslint.lintText('export default function Page() { return null; }\n', { filePath: PAGE });
+}, 60_000);
 
 async function restricted(source: string, filePath = PAGE): Promise<string[]> {
   const [result] = await eslint.lintText(`${source}\nexport default function Page() { return null; }\n`, { filePath });

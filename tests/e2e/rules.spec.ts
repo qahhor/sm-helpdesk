@@ -264,7 +264,7 @@ test('HDW1 Б: вход устарел при сохранении, после �
   await dbRows(`update auth.session set "freshAuthAt" = now() - interval '20 minutes' where token = $1`, [token]);
   await page.getByRole('button', { name: 'Сохранить' }).click();
   await expect(main(page).getByRole('alert').first()).toContainText('нужен вход не старше 15 минут');
-  await expect(main(page).getByRole('link', { name: 'Войти снова' })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: 'Войти заново' })).toBeVisible();
   expect(await dbRows(`select 1 from hdw_rules where name = $1`, [name])).toEqual([]);
 
   // Вход снова (здесь отметкой в базе) и возврат на редактор: правка предложена, "Вернуть" ставит её на место.

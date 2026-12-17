@@ -277,7 +277,7 @@
 | 0290 | Экран журнала аудита: виды объектов, группы, чтения, отбор по объекту, выгрузка | 07.12.2026 | [0290-audit-log-screen.md](0290-audit-log-screen.md) |
 | 0291 | Страница обращения сотрудника: порядок боковой колонки, загрузка частями, параллельные чтения | 07.12.2026 | [0291-agent-ticket-page-order-and-loading.md](0291-agent-ticket-page-order-and-loading.md) |
 | 0292 | Чат с поддержкой в кабинете: ссылкой, без пятого пункта меню | 07.12.2026 | [0292-portal-chat-link.md](0292-portal-chat-link.md) |
-| 0293 | Граф кода graphify для Claude Code | 07.12.2026 | [0293-graphify-code-graph.md](0293-graphify-code-graph.md) |
+| 0293 | Граф кода graphify для Claude Code | 17.12.2026 | [0293-graphify-code-graph.md](0293-graphify-code-graph.md) |
 | 0294 | Разбор этапа 3 перед вехой C7: что найдено и исправлено | 08.12.2026 | [0294-stage3-review-fixes.md](0294-stage3-review-fixes.md) |
 | 0295 | Проверка переводов, единые узбекские термины и новая запись узбекской латиницы | 08.12.2026 | [0295-translations-and-uz-reform.md](0295-translations-and-uz-reform.md) |
 | 0296 | Ответы владельца по сверке ТЗ с реализацией | 08.12.2026 | [0296-owner-answers-tz-coverage.md](0296-owner-answers-tz-coverage.md) |

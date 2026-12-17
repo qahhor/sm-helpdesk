@@ -45,15 +45,17 @@ test('счётчики очередей сотрудника не просмат
   for (const plan of plans) expect(plan).not.toMatch(SEQ_SCAN);
 });
 
+// Свой предел: под нагрузкой полного прогона до 20 с при пределе набора 30 с (план AU2, И3-4).
 test.each(['new', 'mine', 'l2', 'waiting', 'development', 'breached'] as const)('первая страница очереди %s идёт по индексу (P2)', async (queue) => {
   const { queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue }));
   const plans = await plansFor(f.l1.actor, queries, 'hdt_tickets');
   expect(plans.length).toBeGreaterThan(0);
   for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
-});
+}, 120_000);
 
 // Очередь "После AI" (разбор модуля hdt, план MR1, пункт З): условие "помощник молчит после клиента" берёт последнее
 // сообщение помощника подзапросом по сообщениям. Ни обращения, ни сообщения не просматриваются целиком.
+// Свой предел: под нагрузкой полного прогона 25 с при пределе набора 30 с (план AU2, И3-4).
 test('первая страница очереди after_ai не просматривает обращения и сообщения целиком (MR1, пункт З)', async () => {
   // Переписка набора: по два сообщения на обращение (100 тысяч строк) и треть открытых ведёт помощник, клиент писал
   // 10 минут назад. Без строк сообщений планировщик честно читал бы пустую таблицу целиком.
@@ -73,7 +75,7 @@ test('первая страница очереди after_ai не просмат�
     expect(plan, plan).not.toMatch(SEQ_SCAN);
     expect(plan, plan).not.toMatch(/Seq Scan on hdt_ticket_messages/);
   }
-});
+}, 120_000);
 
 test('очередь "Все" по последнему изменению идёт по индексу (P2)', async () => {
   const { result, queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue: 'all', sort: 'updated' }));
@@ -124,6 +126,7 @@ test('задача раз в минуту и возврат неразобран
   }
 }, 120_000);
 
+// Свой предел: под нагрузкой полного прогона 21 с при пределе набора 30 с (план AU2, И3-4).
 test('отметка "Письмо не доставлено" ищет по индексу сообщения, а не по всей очереди (P6)', async () => {
   await pools.root.query(
     `insert into hdn_outbox (ticket_id, channel, recipient_kind, recipient_user_id, template, payload, status, attempts, sent_on, external_id)
@@ -136,7 +139,7 @@ test('отметка "Письмо не доставлено" ищет по ин
   const plans = await plansFor(f.l1.actor, queries, 'hdn_outbox');
   expect(plans.length).toBeGreaterThan(0);
   for (const plan of plans) expect(plan, plan).not.toMatch(/Seq Scan on hdn_outbox/);
-});
+}, 120_000);
 
 test('список статусов с паузой срока совпадает с условием индекса hdt_tickets_i17 и запроса сверки', () => {
   expect([...PAUSED_STATUSES]).toEqual(['waiting_customer', 'resolved', 'closed']);
@@ -358,6 +361,7 @@ test.each([
   expect(plan, plan).not.toMatch(/Sort/);
 });
 
+// Свой предел: под нагрузкой полного прогона 37 с при пределе набора 30 с (план AU2, И3-4).
 test('похожие обращения по подписи ошибки и по модулю идут по индексам в порядке показа, без сортировки', async () => {
   const { getAgentTicket, similarTicketsFor } = await import('@/modules/hdt/api');
   // 20 модулей на 50 тысяч обращений (по 2500 на модуль), у каждого десятого обращения одна из двух подписей ошибки
@@ -398,7 +402,7 @@ test('похожие обращения по подписи ошибки и по
   const byModule = await planFor(f.tickets.aMine.number);
   expect(byModule, byModule).toContain('hdt_tickets_i31');
   expect(byModule, byModule).not.toMatch(/Seq Scan/);
-});
+}, 120_000);
 
 // --- Отборы очереди, очереди продаж и ожидания AI, выгрузка (план HDT1, пункт М3) ---
 

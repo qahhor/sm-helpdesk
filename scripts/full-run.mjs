@@ -181,7 +181,10 @@ async function runStep(step, logFile) {
   for (const [command, ...args] of step.commands) {
     log.write(`$ ${[command, ...args].join(' ')}\n`);
     code = await new Promise((done) => {
-      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: stepEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+      // На Windows pnpm это pnpm.cmd: без оболочки spawn его не находит (ENOENT, план AU2). Аргументы шагов задаёт
+      // этот сценарий, а не ввод пользователя.
+      const viaShell = process.platform === 'win32' && command === 'pnpm';
+      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: stepEnv, stdio: ['ignore', 'pipe', 'pipe'], shell: viaShell });
       child.stdout.pipe(log, { end: false });
       child.stderr.pipe(log, { end: false });
       child.once('error', (error) => {

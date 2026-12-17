@@ -7,6 +7,8 @@ const wf = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
 // Выкладка и откат (ТЗ 13.6, шаги 7-8; решение 0187).
 const deployText = readFileSync('.github/workflows/deploy.yml', 'utf8');
 const deploy = parse(deployText);
+// Еженедельная проверка зависимостей и секретов (план AU2, И3-9).
+const audit = parse(readFileSync('.github/workflows/audit.yml', 'utf8'));
 const dockerfile = readFileSync('Dockerfile', 'utf8');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
@@ -16,13 +18,13 @@ test('шесть задач и замороженный lock-файл', () => {
 });
 
 test('сторонние действия закреплены по хешу', () => {
-  const uses = [...JSON.stringify([wf, deploy]).matchAll(/"uses":"([^"]+)"/g)].map((m) => m[1]);
+  const uses = [...JSON.stringify([wf, deploy, audit]).matchAll(/"uses":"([^"]+)"/g)].map((m) => m[1]);
   expect(uses.length).toBeGreaterThan(0);
   expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
 });
 
 test('GitHub Actions включён: настройка лежит в .github/workflows, выключенной копии нет', () => {
-  expect(readdirSync('.github/workflows').sort()).toEqual(['ci.yml', 'deploy.yml']);
+  expect(readdirSync('.github/workflows').sort()).toEqual(['audit.yml', 'ci.yml', 'deploy.yml']);
   expect(existsSync('.github/workflows-disabled')).toBe(false);
 });
 
@@ -200,4 +202,36 @@ test('выкладка: ключ узла сверяется, образы не 
   const verify = deploySteps('verify').map((step) => step.run ?? '').join('\n');
   expect(verify).toContain('git merge-base --is-ancestor HEAD origin/main');
   expect(verify).toContain("docker image inspect --format '{{.Id}}'");
+});
+
+test('выкладка проверяет digest сценарием: свои образы по Dockerfile, сторонние по compose (план AU2, И3-8; аудит, S6)', () => {
+  const verify = deploySteps('verify').map((step) => step.run ?? '').join('\n');
+  expect(verify).toContain('node scripts/ops/image-digests.mjs');
+  // Прежняя проверка grep падала на каждом теге: KB_EXPORT_IMAGE и ASR_IMAGE собираются на сервере и digest не имеют.
+  expect(verify).not.toContain("grep -v 'HUB_IMAGE'");
+});
+
+test('SBOM образа портала сохраняется артефактом выкладки, без подписи и без реестра (план AU2, И3-8; вопрос 4)', () => {
+  const steps = deploySteps('verify');
+  const run = steps.map((step) => step.run ?? '').join('\n');
+  expect(run).toContain('--driver docker-container');
+  expect(run).toMatch(/docker buildx build [^\n]*--sbom=true[^\n]*--output "type=tar,dest=/);
+  expect(run).toMatch(/tar -xf [^\n]* sbom\.spdx\.json/);
+  const upload = steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+  expect(upload).toBeDefined();
+  expect(JSON.stringify(upload)).toContain('sbom.spdx.json');
+  expect(run).not.toMatch(/cosign|docker (push|login)/);
+});
+
+test('еженедельная проверка: раз в неделю и вручную, pnpm audit и gitleaks, право только на чтение (план AU2, И3-9)', () => {
+  const triggers = audit.on ?? audit.true;
+  expect(Object.keys(triggers).sort()).toEqual(['schedule', 'workflow_dispatch']);
+  expect(triggers.schedule).toHaveLength(1);
+  expect(triggers.schedule[0].cron).toMatch(/^\d+ \d+ \* \* [0-6]$/);
+  expect(audit.permissions).toEqual({ contents: 'read' });
+  const text = JSON.stringify(audit);
+  expect(text).toContain('pnpm audit --audit-level high');
+  expect(text).toContain('gitleaks/gitleaks-action@');
+  // Те же шаги, что у задачи security в ci.yml: расписание ловит уязвимости, когда отправок в репозиторий нет.
+  expect(JSON.stringify(Object.values(audit.jobs as Record<string, { steps: unknown }>).map((job) => job.steps))).toBe(JSON.stringify([wf.jobs.security.steps]));
 });

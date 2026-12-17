@@ -31,6 +31,7 @@ afterEach(() => {
   setLogSinkForTests(null);
 });
 
+// Свой предел: под нагрузкой полного прогона 24 с при пределе набора 30 с (план AU2, И3-4).
 test('migration 0292 turns attachment deletion on with a system audit row; the nightly job then expires a file closed over a year ago and keeps a younger one', async () => {
   await dropMigratedObjects();
   await upTo('0292');
@@ -74,8 +75,9 @@ test('migration 0292 turns attachment deletion on with a system audit row; the n
   expect(await storage.head(`files/${f.orgA.orgId}/${old}`)).toBeFalsy();
   expect((await pools.root.query(`select scan_status from hdt_attachments where attachment_id = $1`, [young])).rows[0].scan_status).toBe('clean');
   expect(await storage.head(`files/${f.orgB.orgId}/${young}`)).toBeTruthy();
-});
+}, 120_000);
 
+// Свой предел: под нагрузкой полного прогона 26 с при пределе набора 30 с (план AU2, И3-4).
 test('migration 0292 keeps the previous value in the audit row: an explicit dry run (false) set before it is recorded as from', async () => {
   await dropMigratedObjects();
   await upTo('0292');
@@ -85,4 +87,4 @@ test('migration 0292 keeps the previous value in the audit row: an explicit dry 
   expect((await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'retention.client_data_enabled'`)).rows).toEqual([
     { diff: { on: true, from: false, migration: '0292', reason: 'решение 0296, ответ 7' } },
   ]);
-});
+}, 120_000);

@@ -24,6 +24,14 @@ main:has(> [data-print-article]) > :not([data-print-article]) {
   display: none;
 }
 
+/* Прилипшее поле ответа обращения (ниже 1024 px, src/app/[locale]/(agent)/agent/tickets/[number]/ComposerDock.tsx):
+   фокус и прокрутка к элементу страницы оставляют его над полем, а не под ним (решение 0575, пункт 17). Высоту поля
+   пишет ComposerDock, пока поле прилипает; без неё отступ нулевой. Внутри поля отступа нет: поле прилипло, и прокрутка
+   к его кнопкам только сдвигала бы страницу. */
+main :not([data-composer-dock], [data-composer-dock] *) {
+  scroll-margin-bottom: var(--hub-composer-dock, 0);
+}
+
 @media print {
   /* На бумаге без фона темы: браузер и так его не печатает, а пустые поля страницы остаются белыми. */
   body {

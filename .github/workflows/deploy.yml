@@ -52,7 +52,8 @@ jobs:
     name: Тег, коммит на main и сборка образа
     if: github.event_name == 'push' || inputs.action == 'deploy'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Две сборки образа: обычная и с SBOM.
+    timeout-minutes: 40
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
@@ -72,16 +73,32 @@ jobs:
           fetch-depth: 0
       - name: Коммит тега есть в main
         run: git merge-base --is-ancestor HEAD origin/main
-      - name: Образы сторонних служб закреплены по digest
-        run: |
-          loose=$(grep -E '^\s+image:' compose.prod.yaml | grep -v 'HUB_IMAGE' | grep -v '@sha256:[0-9a-f]\{64\}' || true)
-          if [ -n "$loose" ]; then echo "Образ без digest: $loose" >&2; exit 1; fi
+      - name: Образы закреплены по digest (сторонние в compose, свои по Dockerfile; план AU2, И3-8)
+        run: node scripts/ops/image-digests.mjs
       - name: Образ собирается, идентификатор образа
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           docker build --tag "smartup-hub:$TAG" .
           docker image inspect --format '{{.Id}}' "smartup-hub:$TAG"
+      # Перечень пакетов образа портала (SBOM, план AU2, И3-8): артефакт выкладки, без подписи и без реестра (вопрос 4
+      # плана). Свидетельства сборки пишет только сборщик docker-container. Выгрузка в tar, из неё берётся только SBOM.
+      - name: SBOM образа портала
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker buildx create --name sbom --driver docker-container --use
+          docker buildx build --sbom=true --output "type=tar,dest=$RUNNER_TEMP/image.tar" .
+          tar -xf "$RUNNER_TEMP/image.tar" -C "$RUNNER_TEMP" sbom.spdx.json
+          mkdir -p sbom && mv "$RUNNER_TEMP/sbom.spdx.json" "sbom/smartup-hub-$TAG.sbom.spdx.json"
+          rm -f "$RUNNER_TEMP/image.tar"
+      - name: SBOM в артефакты выкладки
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ steps.tag.outputs.tag }}
+          path: sbom/*.sbom.spdx.json
+          if-no-files-found: error
+          retention-days: 90
 
   staging:
     name: Выкладка на staging

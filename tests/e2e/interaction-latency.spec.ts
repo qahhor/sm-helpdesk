@@ -77,6 +77,8 @@ test('набор текста в форме обращения', async ({ page }
   await measure(page, 'форма обращения', async (p) => {
     await openSlowed(p, '/ru/tickets/new', (q) => expect(q.locator('form[data-ready]').first()).toBeAttached());
     const field = p.getByLabel('Что случилось?');
+    // Черновик прошлой попытки восстанавливается, щелчок ставил курсор в его середину (план AU2, И3-5).
+    await field.fill('');
     await field.click();
     await field.pressSequentially('Не проводится накладная');
     await expect(field).toHaveValue(/накладная$/);

@@ -1,0 +1,34 @@
+# Еженедельная проверка уязвимых пакетов и секретов (план AU2, И3-9; аудит 16.12.2026, S7).
+#
+# Задача security в ci.yml идёт только на отправку в репозиторий. Новая уязвимость в уже принятой зависимости без
+# отправок не видна, поэтому те же шаги идут по расписанию раз в неделю и вручную. О неудаче GitHub пишет письмом
+# владельцу. Dependabot не включается (решение 0301). Сторонние действия закреплены по хешу коммита.
+name: Audit
+
+on:
+  schedule:
+    # Понедельник 03:00 UTC (08:00 по Ташкенту): к началу недели.
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Поиск секретов и уязвимых пакетов по расписанию
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm audit --audit-level high

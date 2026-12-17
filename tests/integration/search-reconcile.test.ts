@@ -71,7 +71,9 @@ test('ночная сверка: расхождение больше 0.1% под
 test('очередь старше 5 минут даёт search_lag', async () => {
   await pools.root.query(`delete from hdc_search_outbox`);
   expect(await codes()).toEqual([]);
-  await pools.root.query(`insert into hdc_search_outbox (entity_kind, entity_id, created_on) values ('ticket', '00000000-0000-7000-8000-000000000001', now() - interval '6 minutes')`);
+  // Возраст считается по часам портала, время строки по часам базы: полминуты запаса на расхождение часов контейнера
+  // (6 минут ровно давали 5 минут 59 секунд и minutes: 5).
+  await pools.root.query(`insert into hdc_search_outbox (entity_kind, entity_id, created_on) values ('ticket', '00000000-0000-7000-8000-000000000001', now() - interval '6 minutes 30 seconds')`);
   expect(await codes()).toEqual([{ code: 'search_lag', count: 1, minutes: 6 }]);
 });
 

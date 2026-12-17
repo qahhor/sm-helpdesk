@@ -23,6 +23,8 @@ const seriousAxe = async (page: Page) =>
 
 test('очередь утверждения: новые записи выделены, карточка без кода, утверждение и отклонение, история и карта модулей', async ({ page }) => {
   test.setTimeout(240_000);
+  // Несохранённая правка ставит предупреждение браузера при уходе со страницы (HDA2, У9): переходы теста его принимают.
+  page.on('dialog', (dialog) => void dialog.accept());
   const agent = await seedAgentForE2e(['code_catalog_upsert']);
   const report = uniqueReport();
   expect(await callOk(e2eMcpClient(agent.value), 'code_catalog_upsert', report)).toMatchObject({ status: 'accepted', added: 3 });
@@ -68,6 +70,15 @@ test('очередь утверждения: новые записи выдел�
   await expect(main(page).getByTestId('code-entry-edit-error')).toContainText('Запись изменилась');
   await expect(edit.getByLabel('Когда возникает')).toHaveValue('Условие из правки сотрудника');
   await expect(main(page).getByTestId('code-entry-edit-error').getByRole('link')).toHaveAttribute('target', '_blank');
+
+  // HDA2, У9: "Утвердить" при несохранённой правке не утверждает и не теряет ввод, а просит сначала сохранить.
+  await page.goto(`/ru/agent/code-knowledge/${encodeURIComponent(stock)}`);
+  await main(page).locator('summary', { hasText: 'Править' }).click();
+  await main(page).getByTestId('code-entry-edit').getByLabel('Когда возникает').fill('Правка перед утверждением');
+  await main(page).getByRole('button', { name: 'Утвердить' }).click();
+  await expect(main(page).getByTestId('code-entry-approve-hint')).toHaveText('Сначала сохраните правку: утверждается сохранённая версия записи.');
+  await expect(main(page).getByTestId('code-entry-edit').getByLabel('Когда возникает')).toHaveValue('Правка перед утверждением');
+  expect((await dbRows<{ status: string }>(`select status from hda_code_error_entries where key = $1`, [stock]))[0]?.status).not.toBe('approved');
 
   // Отклонение спрашивает подтверждение, причина в окне (HDA1, часть Е, находка У3).
   await page.goto(`/ru/agent/code-knowledge/${encodeURIComponent(stock)}`);

@@ -105,22 +105,27 @@ test('/agent/ai-review: отмеченные, ответы в обращения
   const low = await answered();
   await pools.root.query(`update hdt_tickets set csat_score = 2 where ticket_id = $1`, [low.ticketId]);
   const plain = await answered();
-  const list = await aiReviewList(staffCtx(f.l1));
-  expect(list.flagged.map((r) => r.number)).toEqual([flagged.number]);
-  expect(list.flagged[0]).toMatchObject({ flagReason: 'should_handoff', solutionId: ARTICLE });
-  expect(list.lowRated.map((r) => r.number)).toEqual([low.number]);
-  expect(list.lowRated[0]!.rating).toBe(2);
-  expect(list.sample.map((r) => r.number)).toEqual(expect.arrayContaining([flagged.number, low.number, plain.number]));
+  const list = (name: string, input: Record<string, unknown> = {}) => aiReviewList(staffCtx(f.l1), { list: name, ...input });
+  const flaggedList = await list('flagged');
+  expect(flaggedList.rows.map((r) => r.number)).toEqual([flagged.number]);
+  expect(flaggedList.rows[0]).toMatchObject({ flagReason: 'should_handoff', solutionId: ARTICLE });
+  const lowList = await list('low_rated');
+  expect(lowList.rows.map((r) => r.number)).toEqual([low.number]);
+  expect(lowList.rows[0]!.rating).toBe(2);
+  // HDA2, У6 (решение 0568): вызов не повторяется в двух списках. Отмеченный и с низкой оценкой в выборке не стоят.
+  expect((await list('sample')).rows.map((r) => r.number)).toEqual([plain.number]);
 
-  await expect(reviewAiAnswer(staffCtx(f.l1), { runId: flagged.runId, result: 'solution_fixed' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(reviewAiAnswer(staffCtx(f.l1), { runId: flagged.runId, result: 'solution_fixed', expected: null })).rejects.toMatchObject({ code: 'forbidden' });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
-  await expect(reviewAiAnswer(l2, { runId: flagged.runId, result: 'anything' })).rejects.toMatchObject({ code: 'invalid_input' });
-  await reviewAiAnswer(l2, { runId: flagged.runId, result: 'solution_fixed' });
+  await expect(reviewAiAnswer(l2, { runId: flagged.runId, result: 'anything', expected: null })).rejects.toMatchObject({ code: 'invalid_input' });
+  await reviewAiAnswer(l2, { runId: flagged.runId, result: 'solution_fixed', expected: null });
+  // HDA2, Б10 (решение 0568): второй сотрудник видел строку неразобранной: его итог не перезаписывает первый.
+  await expect(reviewAiAnswer(l2, { runId: flagged.runId, result: 'no_change', expected: null })).rejects.toMatchObject({ code: 'conflict' });
   expect((await pools.root.query(`select review_result from hda_runs where run_id = $1`, [flagged.runId])).rows[0].review_result).toBe('solution_fixed');
   expect((await pools.root.query(`select 1 from hdc_audit_log where action = 'ticket.ai_answer_reviewed'`)).rowCount).toBe(1);
   // Разобранный уходит из списка "не разобрано" (по умолчанию) и остаётся в "все" (HDA1, часть Д).
-  expect((await aiReviewList(l2)).flagged).toEqual([]);
-  expect((await aiReviewList(l2, { scope: 'all' })).flagged[0]!.reviewResult).toBe('solution_fixed');
+  expect((await aiReviewList(l2)).rows).toEqual([]);
+  expect((await aiReviewList(l2, { scope: 'all' })).rows[0]!.reviewResult).toBe('solution_fixed');
   await expect(aiReviewList({ actor: f.aUser.actor } as never)).rejects.toMatchObject({ code: 'forbidden' });
 });
 
@@ -231,9 +236,34 @@ test('разбор ответов AI: неразобранные по умолч
   for (const a of [first, second]) await flagAiAnswer(staffCtx(f.l1), { messageId: a.messageId, reason: 'wrong_solution', comment: '' });
   await pools.root.query(`update hda_runs set flagged_on = now() - interval '1 day' where run_id = $1`, [first.runId]);
   const page1 = await aiReviewList(staffCtx(f.l1), { limit: 1 });
-  expect(page1.flagged.map((r) => r.number)).toEqual([second.number]);
+  expect(page1.rows.map((r) => r.number)).toEqual([second.number]);
   expect(page1.nextBefore).not.toBeNull();
   const page2 = await aiReviewList(staffCtx(f.l1), { limit: 1, before: page1.nextBefore! });
-  expect(page2.flagged.map((r) => r.number)).toEqual([first.number]);
+  expect(page2.rows.map((r) => r.number)).toEqual([first.number]);
   await expect(aiReviewList(staffCtx(f.l1), { scope: 'nonsense' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(aiReviewList(staffCtx(f.l1), { list: 'nonsense' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+// HDA2, У6 (решение 0568): у каждого списка свой курсор; в строке вид ответа, уверенность, что было после ответа и
+// ссылка на сообщение помощника.
+test('разбор ответов AI: курсор у выборки и оценок, вид ответа, уверенность, причина передачи, сообщение', async () => {
+  const older = await answered();
+  const newer = await answered();
+  await pools.root.query(`update hda_runs set created_on = now() - interval '1 day', confidence = 0.42 where run_id = $1`, [older.runId]);
+  await pools.root.query(`update hda_runs set confidence = 0.9 where run_id = $1`, [newer.runId]);
+  await aiHandoff(SYSTEM, { ticketId: older.ticketId, reason: 'not_helped', questionIds: [] });
+  const l1 = staffCtx(f.l1);
+  const page1 = await aiReviewList(l1, { list: 'sample', limit: 1 });
+  expect(page1.rows.map((r) => r.number)).toEqual([newer.number]);
+  expect(page1.rows[0]).toMatchObject({ decision: 'answer', confidence: 0.9, handoffReason: null, messageId: newer.messageId });
+  const page2 = await aiReviewList(l1, { list: 'sample', limit: 1, before: page1.nextBefore! });
+  expect(page2.rows.map((r) => r.number)).toEqual([older.number]);
+  expect(page2.rows[0]).toMatchObject({ confidence: 0.42, handoffReason: 'not_helped', messageId: older.messageId });
+  // Курсор оценок свой: те же два обращения с оценкой 2 листаются по одному.
+  await pools.root.query(`update hdt_tickets set csat_score = 2 where ticket_id = any($1)`, [[older.ticketId, newer.ticketId]]);
+  const low1 = await aiReviewList(l1, { list: 'low_rated', limit: 1 });
+  expect(low1.rows.map((r) => r.number)).toEqual([newer.number]);
+  const low2 = await aiReviewList(l1, { list: 'low_rated', limit: 1, before: low1.nextBefore! });
+  expect(low2.rows.map((r) => r.number)).toEqual([older.number]);
+  expect((await aiReviewList(l1, { list: 'sample' })).rows).toEqual([]);
 });

@@ -28,6 +28,9 @@ export const generateMetadata = localizedTitle('agent.candidates.title');
 // (телефоны, почта и другие), обращения-источники только сотрудникам, похожее опубликованное решение по вектору и
 // три действия: сделать черновиком решения, объединить с решением, отклонить с причиной. Текст модели показывается
 // текстом: ни ссылок, ни разметки он получить не может.
+// HDA2, У10 (решение 0568): при сходстве с опубликованным решением не ниже порога основное действие "Объединить", а
+// "Сделать черновиком" второстепенное (иначе появляется дубль). Объединение меняет опубликованное решение (его
+// источники), поэтому всегда спрашивает подтверждение с номером и заголовком решения.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found']);
@@ -72,6 +75,9 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
   const marks = card.findings.map((f) => f.text);
   const open = card.status === 'new' || card.status === 'rejected';
   const hidden = <input type="hidden" name="id" value={card.candidateId} />;
+  const similarNumber = card.similar?.number ?? null;
+  const mergeFirst = card.similarAbove && similarNumber !== null;
+  const similarRef = card.similar && similarNumber ? (card.similar.title ? s('similarRef', { number: similarNumber, title: card.similar.title }) : s('similarNumber', { number: similarNumber })) : '';
   return (
     <>
       <PageHeader
@@ -121,23 +127,39 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
           {open && (
             <Card>
               <CardContent className="flex flex-col gap-4 pt-6">
+                {mergeFirst && similarNumber !== null && (
+                  <div className="flex flex-col gap-2" data-testid="candidate-merge-similar">
+                    <p className="text-sm text-secondary-foreground">{s('mergeSimilarHint', { ref: similarRef })}</p>
+                    <ConfirmDialog
+                      action={mergeCandidateAction}
+                      fields={{ id: card.candidateId, articleNumber: String(similarNumber) }}
+                      tone="primary"
+                      triggerVariant="primary"
+                      testId="candidate-merge-open"
+                      labels={{ open: s('mergeShort'), title: s('mergeTitle', { number: similarNumber }), text: s('mergeText', { ref: similarRef }), confirm: s('mergeShort'), cancel: s('cancel'), close: c('close') }}
+                    />
+                  </div>
+                )}
                 <form action={candidateToDraftAction} className="flex flex-col gap-2">
                   {hidden}
                   <p className="text-sm text-secondary-foreground">{s('toDraftHint')}</p>
-                  <SubmitButton className="self-start">
+                  <SubmitButton className="self-start" variant={mergeFirst ? 'secondary' : 'primary'}>
                     {s('toDraft')}
                   </SubmitButton>
                 </form>
-                <form action={mergeCandidateAction} className="flex flex-wrap items-end gap-2">
-                  {hidden}
+                <ConfirmDialog
+                  action={mergeCandidateAction}
+                  fields={{ id: card.candidateId }}
+                  tone="primary"
+                  triggerVariant="secondary"
+                  testId="candidate-merge-number-open"
+                  labels={{ open: mergeFirst ? s('mergeOther') : s('merge'), title: s('mergeNumberTitle'), text: s('mergeNumberText'), confirm: s('mergeShort'), cancel: s('cancel'), close: c('close') }}
+                >
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="candidate-article">{s('mergeNumber')}</Label>
-                    <Input id="candidate-article" name="articleNumber" type="number" min={1} required defaultValue={card.similar?.number ?? undefined} />
+                    <Input id="candidate-article" name="articleNumber" type="number" min={1} required defaultValue={mergeFirst ? undefined : (similarNumber ?? undefined)} />
                   </div>
-                  <SubmitButton variant="secondary">
-                    {s('merge')}
-                  </SubmitButton>
-                </form>
+                </ConfirmDialog>
                 {/* Отклонение необратимо (HDA1, часть Е, находка У3): окно подтверждения, причина и комментарий внутри него. */}
                 <ConfirmDialog
                   action={rejectCandidateAction}

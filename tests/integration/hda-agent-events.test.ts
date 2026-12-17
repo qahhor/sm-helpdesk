@@ -210,3 +210,25 @@ test('повторный захват события после обрыва о�
   expect((await pools.root.query(`select revoked_at from hda_agent_tokens where token_id = $1`, [first])).rows[0].revoked_at).not.toBeNull();
   expect((await pools.root.query(`select revoked_at from hda_agent_tokens where token_id = $1`, [second])).rows[0].revoked_at).toBeNull();
 });
+
+// HDA2, К15 (решение 0568): событие проверяется схемой по виду; запрос анализа без requestId не ставится; срок
+// повтора считается от now запуска, а не от часов процесса.
+test('HDA2 К15: запрос анализа без requestId не ставится; повтор от now запуска', async () => {
+  const events: string[] = [];
+  setLogSinkForTests((_level, event) => void events.push(event));
+  await domainEvent(f.tickets.aOrg.ticketId, f.orgA.orgId, 'code_analysis_requested', {});
+  await domainEvent(f.tickets.aOrg.ticketId, f.orgA.orgId, 'code_analysis_requested', { requestId: '' });
+  expect(await drain()).toMatchObject({ failed: 0 });
+  expect(await queue()).toEqual([]);
+  expect(events).toContain('agent.event_invalid');
+
+  await domainEvent(f.tickets.aOrg.ticketId, f.orgA.orgId, 'sla_breached', { deadline: 'resolution' });
+  await drain();
+  sender.fail = true;
+  const now = new Date('2030-01-01T00:00:00Z');
+  await rootWithoutTriggers(`update hda_agent_events set next_attempt_on = '2029-12-31T00:00:00Z'`);
+  await dispatchAgentEvents(SYSTEM, { now });
+  const [row] = (await pools.root.query(`select next_attempt_on from hda_agent_events`)).rows;
+  expect(new Date(row.next_attempt_on).getTime()).toBeGreaterThan(now.getTime());
+  expect(new Date(row.next_attempt_on).getTime()).toBeLessThanOrEqual(now.getTime() + 60 * 60_000);
+});

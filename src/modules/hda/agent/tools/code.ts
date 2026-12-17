@@ -1,4 +1,5 @@
 import 'server-only';
+import { constraintOf } from '@/lib/db-error';
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { containsText } from '@/db/contains';
@@ -153,13 +154,6 @@ const short = (max: number) =>
     .string()
     .max(max)
     .refine((text) => textViolations(text).length === 0);
-
-/** Ошибка базы с именем ограничения: драйвер кладёт её в cause. */
-function constraintOf(error: unknown): string | undefined {
-  const own = (error as { constraint?: unknown }).constraint;
-  const cause = (error as { cause?: { constraint?: unknown } }).cause?.constraint;
-  return typeof own === 'string' ? own : typeof cause === 'string' ? cause : undefined;
-}
 
 export const submitCodeAnalysis = defineTool({
   name: 'submit_code_analysis',

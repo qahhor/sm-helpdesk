@@ -3,15 +3,15 @@
 import { formatDateTime, formatTime, formatWeekday } from '@/i18n/format';
 import { DEFAULT_LOCALE, isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/doc-schema';
-import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
+import { type TezActions, type TezBody, TezMessageView, tezLabels } from '@/ui/ticket/TezMessageView';
 import { fill, useWidget } from './session';
 
-// Ответ AI-помощника в виджете (волна 7, T1; раздел 8.6 ТЗ, FR-AI-08, UX-B-01..05; решение 0158). Тот же вид, что у
-// сообщения Теза на портале (AiMessage): знак Теза только через TezMark, подпись "Тез · AI-ассистент", строка "Ответ
+// Ответ AI-помощника в виджете (волна 7, T1; раздел 8.6 ТЗ, FR-AI-08, UX-B-01..05; решение 0158). Вид общий с
+// сообщением Теза на портале (HDA2, Д9): ui/ticket/TezMessageView.tsx, подпись "Тез · AI-ассистент", строка "Ответ
 // подготовлен AI", кнопки "Помогло", "Не помогло", "Нужен сотрудник". Рисуется только для сообщения с автором ai и
 // только из данных проекции (GET /api/embed/tickets/{номер}): текст клиента этого вида не получает. Ни одного слова
 // модели: вступление и вопросы по идентификаторам из текстов виджета, заголовок и шаги из опубликованного решения.
@@ -28,7 +28,14 @@ export type TezAi = { actionable: boolean; canResolve: boolean } & (
 );
 export type TezFeedback = { messageId: string; choice: 'helped' | 'not_helped' | 'need_staff' | 'pick'; articleId?: string };
 
-export function TezMessage({ messageId, ai, createdOn, busy, onFeedback }: { messageId: string; ai: TezAi; createdOn: string; busy: boolean; onFeedback(feedback: TezFeedback): void }) {
+/** Ключ нажатой кнопки: по нему виджет показывает отправку только у неё (HDA2, Д9). */
+export const tezFeedbackKey = (f: TezFeedback) => `${f.messageId}:${f.choice}:${f.articleId ?? ''}`;
+
+/**
+ * pending: ключ кнопки, ответ на которую сейчас уходит (tezFeedbackKey), или null. Отправку показывает только нажатая
+ * кнопка, как на портале; повторное нажатие любой кнопки до ответа ничего не отправляет (busy).
+ */
+export function TezMessage({ messageId, ai, createdOn, busy, pending, onFeedback }: { messageId: string; ai: TezAi; createdOn: string; busy: boolean; pending: string | null; onFeedback(feedback: TezFeedback): void }) {
   const w = useWidget();
   const l = w.labels;
   const text = (key: string) => l[`tez.${key}`] ?? '';
@@ -54,118 +61,76 @@ export function TezMessage({ messageId, ai, createdOn, busy, onFeedback }: { mes
       </Card>
     );
 
-  const portalLink = (ref: string, label: string) => (
-    <a href={w.nav.portalHref(`/help/a/${ref}`)} target="_blank" rel="noopener noreferrer" className="self-start text-link underline underline-offset-2">
+  const portalLink = (ref: string, label: string, className = 'self-start text-link underline underline-offset-2') => (
+    <a href={w.nav.portalHref(`/help/a/${ref}`)} target="_blank" rel="noopener noreferrer" className={className}>
       {label}
     </a>
   );
-  let body: React.ReactNode;
-  let choices: { choice: TezFeedback['choice']; label: string; articleId?: string }[] = [];
-  if (ai.kind === 'answer') {
-    if (!ai.solution) body = <p data-testid="tez-withdrawn">{text('withdrawn')}</p>;
-    else {
-      const s = ai.solution;
-      body = (
-        <>
-          <p>{text(`intro.${ai.introId}`)}</p>
-          {s.updated && <p className="text-sm text-secondary-foreground">{text('updated')}</p>}
-          {s.notTranslated && <p className="text-sm text-secondary-foreground">{text('notTranslated')}</p>}
-          {s.isMachine && <p className="text-sm text-secondary-foreground">{text('machine')}</p>}
-          <h3 className="font-semibold break-words" lang={s.locale}>
-            {s.title}
-          </h3>
-          <div lang={s.locale} data-testid="tez-steps">
-            <DocView doc={s.doc as SolutionDoc} internalHref={w.nav.portalHref} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
-          </div>
-          {s.ref && portalLink(s.ref, text('openFull'))}
-        </>
-      );
-      choices = [...(ai.canResolve ? [{ choice: 'helped' as const, label: text('actions.helped') }] : []), { choice: 'not_helped' as const, label: text('actions.notHelped') }];
-    }
-  } else if (ai.kind === 'clarify') {
-    if (!ai.options) body = <p data-testid="tez-withdrawn">{text('withdrawn')}</p>;
-    else {
-      body = <p>{fill(text('clarify'), { a: ai.options[0]?.title ?? '', b: ai.options[1]?.title ?? '' })}</p>;
-      choices = ai.options.map((o) => ({ choice: 'pick' as const, articleId: o.articleId, label: fill(text('pick'), { title: o.title }) }));
-    }
-  } else if (ai.kind === 'known_problem') {
-    body = ai.problem ? (
-      <>
-        <p>{text('knownProblem.title')}</p>
-        <h3 className="font-semibold break-words">{ai.problem.title}</h3>
-        <p data-testid="tez-problem-status">{fill(text('knownProblem.status'), { status: l[`problemStatuses.${ai.problem.status}`] ?? ai.problem.status })}</p>
-        <p className="whitespace-pre-line break-words">{ai.problem.body}</p>
-        {ai.problem.workaround && (
-          <p>
-            {text('knownProblem.workaround')} {portalLink(ai.problem.workaround.ref, ai.problem.workaround.title)}
-          </p>
-        )}
-        <p>{text('knownProblem.after')}</p>
-      </>
-    ) : (
-      <p>{text('knownProblem.gone')}</p>
+  const button = (c: { choice: TezFeedback['choice']; label: string; articleId?: string }, ariaLabel?: string) => {
+    const feedback: TezFeedback = { messageId, choice: c.choice, ...(c.articleId ? { articleId: c.articleId } : {}) };
+    const sending = busy && pending === tezFeedbackKey(feedback);
+    return (
+      <Button
+        key={`${c.choice}-${c.articleId ?? ''}`}
+        variant={c.choice === 'helped' ? 'primary' : 'secondary'}
+        aria-label={ariaLabel}
+        disabled={sending}
+        aria-busy={sending}
+        onClick={() => {
+          if (!busy) onFeedback(feedback);
+        }}
+      >
+        {c.label}
+      </Button>
     );
-  } else if (ai.kind === 'outage') {
-    body = ai.announcement ? (
-      <>
-        <p>{text('outage.title')}</p>
-        <h3 className="font-semibold break-words" lang={ai.announcement.locale}>
-          {ai.announcement.title}
-        </h3>
-        {ai.announcement.body && (
-          <p className="whitespace-pre-line break-words" lang={ai.announcement.locale}>
-            {ai.announcement.body}
-          </p>
-        )}
-        <p>{text('outage.after')}</p>
-      </>
-    ) : (
-      <p>{text('outage.gone')}</p>
-    );
-  } else {
-    const dueText = due(ai, 'handoff');
-    body = (
-      <>
-        <p>{text('handoff.title')}</p>
-        {dueText && <p data-testid="tez-due">{dueText}</p>}
-        {ai.questionIds.length > 0 && (
-          <>
-            <p>{text('handoff.questions')}</p>
-            <ul className="list-disc ps-5">
-              {ai.questionIds.map((q) => (
-                <li key={q}>{text(`questions.${q}`)}</li>
-              ))}
-            </ul>
-          </>
-        )}
-      </>
-    );
-  }
+  };
+  const needStaff = button({ choice: 'need_staff', label: text('actions.needStaff') });
 
-  return (
-    <div className="flex flex-col gap-2" data-author="ai" data-message-kind={ai.kind} data-testid="tez-message">
-      <p className="flex items-center gap-2 text-sm text-secondary-foreground">
-        <TezMark size={32} />
-        <span>
-          <span className="font-semibold text-foreground">{text('signature')}</span>, {when}
-        </span>
-      </p>
-      <div className="flex flex-col gap-2 rounded-card bg-card-soft p-3">{body}</div>
-      {(ai.kind === 'answer' || ai.kind === 'clarify') && <p className="text-sm text-secondary-foreground">{text('caption')}</p>}
-      {ai.actionable && (
-        <div role="group" aria-label={text('actions.label')} className="flex flex-wrap gap-2" data-testid="tez-actions">
-          {[...choices, { choice: 'need_staff' as const, label: text('actions.needStaff') }].map((c) => (
-            <Button
-              key={`${c.choice}-${'articleId' in c ? c.articleId : ''}`}
-              variant={c.choice === 'helped' ? 'primary' : 'secondary'}
-              disabled={busy}
-              onClick={() => onFeedback({ messageId, choice: c.choice, ...('articleId' in c && c.articleId ? { articleId: c.articleId } : {}) })}
-            >
-              {c.label}
-            </Button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  let body: TezBody;
+  let actions: TezActions | null = null;
+  if (ai.kind === 'answer') {
+    const s = ai.solution;
+    body = {
+      kind: 'answer',
+      solution: s && {
+        intro: text(`intro.${ai.introId}`),
+        notes: [...(s.updated ? [text('updated')] : []), ...(s.notTranslated ? [text('notTranslated')] : []), ...(s.isMachine ? [text('machine')] : [])],
+        title: s.title,
+        locale: s.locale,
+        steps: <DocView doc={s.doc as SolutionDoc} internalHref={w.nav.portalHref} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />,
+        link: s.ref && portalLink(s.ref, text('openFull')),
+      },
+    };
+    actions = {
+      buttons: [
+        ...(s ? [...(ai.canResolve ? [button({ choice: 'helped', label: text('actions.helped') })] : []), button({ choice: 'not_helped', label: text('actions.notHelped') })] : []),
+        needStaff,
+      ],
+    };
+  } else if (ai.kind === 'clarify') {
+    body = { kind: 'clarify', question: ai.options ? fill(text('clarify'), { a: ai.options[0]?.title ?? '', b: ai.options[1]?.title ?? '' }) : null };
+    // Вариант: заголовок текстом, рядом кнопка "Выбрать" с полным именем (HDA2, У5).
+    actions = {
+      options: (ai.options ?? []).map((o) => ({
+        key: o.articleId,
+        title: o.title,
+        pick: button({ choice: 'pick', articleId: o.articleId, label: text('pickShort') }, fill(text('pick'), { title: o.title })),
+      })),
+      buttons: [needStaff],
+    };
+  } else if (ai.kind === 'known_problem') {
+    const p = ai.problem;
+    body = {
+      kind: 'known_problem',
+      problem: p && {
+        title: p.title,
+        status: fill(text('knownProblem.status'), { status: l[`problemStatuses.${p.status}`] ?? p.status }),
+        body: p.body,
+        workaround: p.workaround && portalLink(p.workaround.ref, p.workaround.title, 'text-link underline underline-offset-2'),
+      },
+    };
+  } else if (ai.kind === 'outage') body = { kind: 'outage', announcement: ai.announcement };
+  else body = { kind: 'handoff', due: due(ai, 'handoff'), questions: ai.questionIds.map((q) => text(`questions.${q}`)) };
+
+  return <TezMessageView kind={ai.kind} when={when} labels={tezLabels(text)} body={body} actions={ai.actionable ? actions : null} />;
 }

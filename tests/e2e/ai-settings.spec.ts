@@ -14,7 +14,7 @@ const main = (page: Page) => page.getByRole('main');
 
 // Настройки AI общие для всей базы браузерных тестов (проверка качества, Q6): тест идёт в одном проекте, а не в трёх
 // параллельно, и возвращает значения по умолчанию до и после себя, в том числе при падении посередине.
-const AI_SETTINGS = ['ai.models', 'ai.user_daily_limit', 'ai.org_daily_limit', 'ai.min_score', 'ai.monthly_budget_usd', 'ai.cutoff_share', 'ai.triage_enabled', 'ai.triage_fields_off'];
+const AI_SETTINGS = ['ai.models', 'ai.user_daily_limit', 'ai.org_daily_limit', 'ai.min_score', 'ai.monthly_budget_usd', 'ai.cutoff_share', 'ai.triage_enabled', 'ai.triage_fields_off', 'ai.restricted_topics'];
 const resetAiSettings = () => dbRows(`delete from hdc_settings where code = any($1)`, [AI_SETTINGS]);
 
 test.beforeEach(async ({}, testInfo) => {
@@ -29,7 +29,7 @@ test('администратор задаёт пределы и модели; с
   await expect(main(page).getByRole('heading', { name: 'Расход за месяц' })).toBeVisible();
   await expect(main(page).getByTestId('ai-spend')).toContainText('Израсходовано');
   // Помощник по умолчанию выключен (решение 4: включает администратор).
-  await expect(main(page).getByLabel('Помощник отвечает первым')).not.toBeChecked();
+  await expect(main(page).getByLabel('Тез отвечает первым')).not.toBeChecked();
 
   await main(page).getByLabel('Вызовов в сутки на пользователя').fill('25');
   await main(page).getByRole('button', { name: 'Сохранить', exact: true }).click();
@@ -37,7 +37,7 @@ test('администратор задаёт пределы и модели; с
   await expect(main(page).getByLabel('Вызовов в сутки на пользователя')).toHaveValue('25');
 
   // Разделы AI по вкладкам с одной полосой "Сохранить" (решение 0305): модели на своей вкладке.
-  await main(page).getByRole('navigation', { name: 'Разделы AI-помощника' }).getByRole('link', { name: 'Модели' }).click();
+  await main(page).getByRole('navigation', { name: 'Разделы настроек Теза' }).getByRole('link', { name: 'Модели' }).click();
   await expect(page).toHaveURL(/tab=models/);
   const firstLine = main(page).getByLabel('Ответ первой линии');
   await expect(firstLine).toHaveValue('claude-sonnet-5-5');
@@ -79,4 +79,35 @@ test('MR3 П: "Снять" отключение организации спра�
   } finally {
     await dbRows(`delete from hda_org_cutoffs where cutoff_id = $1`, [cutoffId]);
   }
+});
+
+// HDA2, У2 (решение 0568): ошибка значения не теряет ввод, называет поле и отмечает его; уход на другую вкладку с
+// несохранённой правкой спрашивает подтверждение; устаревший вход даёт ссылку войти заново.
+test('ошибка в теме называет поле и сохраняет ввод; смена вкладки с правкой спрашивает; устаревший вход', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/ai?tab=topics');
+  const field = main(page).getByRole('group', { name: 'Договор' }).getByLabel('Узбекский');
+  await field.fill('soliq\nx');
+  await main(page).getByRole('button', { name: 'Сохранить темы' }).click();
+  const error = main(page).getByTestId('ai-settings-error');
+  await expect(error).toHaveText('Проверьте слова темы «Договор, Узбекский»: ничего не сохранено.');
+  await expect(error).toBeFocused();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveValue('soliq\nx');
+  expect(await dbRows(`select 1 from hdc_settings where code = 'ai.restricted_topics'`)).toEqual([]);
+
+  // Отказ в подтверждении оставляет на вкладке с правкой.
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await main(page).getByRole('navigation', { name: 'Разделы настроек Теза' }).getByRole('link', { name: 'Модели' }).click();
+  await expect(page).toHaveURL(/tab=topics/);
+  await expect(field).toHaveValue('soliq\nx');
+
+  // Вход устарел: ошибка со ссылкой войти заново, ввод на месте.
+  const token = (await page.context().cookies()).find((c) => c.name.endsWith('hub.session_token'))!.value.split('.')[0];
+  await dbRows(`update auth.session set "createdAt" = now() - interval '20 minutes', "freshAuthAt" = now() - interval '20 minutes' where token = $1`, [decodeURIComponent(token!)]);
+  await field.fill('soliq');
+  await main(page).getByRole('button', { name: 'Сохранить темы' }).click();
+  await expect(error).toContainText('Для изменения настроек войдите заново.');
+  await expect(error.getByRole('link', { name: 'Войти заново' })).toBeVisible();
+  await expect(field).toHaveValue('soliq');
 });

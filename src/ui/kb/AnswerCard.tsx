@@ -6,6 +6,7 @@ import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-pat
 import { TezMark } from '@/ui/brand/TezMark';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { TezCircle } from '@/ui/components/TezCircle';
 import { SectionLabel } from '@/ui/components/typography';
 import { DocView, type DocViewLabels } from '@/ui/doc/DocView';
 import type { KbAnswerBlock, KbCard } from './search-client';
@@ -49,9 +50,9 @@ export const ANSWER_CARD_CLASS = 'flex flex-col gap-3 overflow-hidden rounded-ca
 /** Поля содержимого карточки по бокам: тело, источник, оценка, места ожидания. */
 export const ANSWER_PAD = 'px-4';
 /** Полоса заголовка: Тез 24 в круге с охранным полем. */
-export const ANSWER_HEAD_CLASS = 'flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 bg-selected px-4 py-2 text-selected-foreground';
+export const ANSWER_HEAD_CLASS = 'flex min-h-answer-head flex-wrap items-center gap-x-3 gap-y-1 bg-selected px-4 py-2 text-selected-foreground';
 /** Тело ответа фиксированной высоты на странице поиска: та же высота у ожидания (план KB1, решение 5). */
-export const ANSWER_BODY_CLASS = 'relative h-48 overflow-hidden';
+export const ANSWER_BODY_CLASS = 'relative h-answer-body overflow-hidden';
 
 /**
  * Заголовок "Ответ" и подпись Теза. pending: ответ ещё готовится, подпись невидима, но место строки занято (ожидание
@@ -61,9 +62,9 @@ export function AnswerHead({ labels, pending = false, titleId }: { labels: Pick<
   return (
     <div data-testid="kb-answer-head" className={ANSWER_HEAD_CLASS}>
       {/* Значок Теза 24 у ответа AI (UX-B-02: ТЗ сильнее холста, где Тез 32). */}
-      <span data-tez-circle="" aria-hidden="true" className={cn('inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-card', pending && 'invisible')}>
+      <TezCircle size="sm" className={cn(pending && 'invisible')} aria-hidden="true">
         <TezMark size={24} inCircle />
-      </span>
+      </TezCircle>
       <SectionLabel id={titleId} className="text-selected-foreground">
         {labels.title}
       </SectionLabel>
@@ -217,7 +218,7 @@ export function AnswerCard({
           {answer.sources.map((card, index) => (
             <span key={card.number} className="inline-flex items-center">
               {/* Цель нажатия не меньше 44 px, как у остальных ссылок зоны клиента (находка U-M3). */}
-              <a href={articleHref(card)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} onClick={() => onOpen?.(card)} className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-2 hover:underline" lang={card.locale}>
+              <a href={articleHref(card)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} onClick={() => onOpen?.(card)} className="inline-flex min-h-control items-center font-semibold text-link underline-offset-2 hover:underline" lang={card.locale}>
                 {card.title}
               </a>
               {index < answer.sources.length - 1 ? ',' : ''}

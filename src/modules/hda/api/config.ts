@@ -21,6 +21,10 @@ export type AiConfig = {
   freeMode: AiFreeMode;
   /** Действия чтения в свободных ответах (HG1-6, решение 0451): по умолчанию выключены. */
   readActions: boolean;
+  /** Доля обращений с тенью свободного ответа, 0..1 (HDA2, М2). */
+  freeShare: number;
+  /** Общий суточный предел вызовов тени на все организации (HDA2, М2). */
+  freeDailyLimit: number;
   models: Partial<Record<AiPurpose, AiModel>>;
   triageFieldsOff: TriageField[];
   /** Обязательные темы со списками слов по языкам (решение 17). */
@@ -41,6 +45,8 @@ export const aiConfigSchemas = {
   newOrgDefault: z.boolean(),
   freeMode: z.enum(AI_FREE_MODES),
   readActions: z.boolean(),
+  freeShare: z.number().min(0).max(1),
+  freeDailyLimit: z.number().int().min(0).max(100_000),
   models: z.partialRecord(z.enum(AI_PURPOSES), z.enum(AI_MODELS)),
   triageFieldsOff: z.array(z.enum(TRIAGE_FIELDS)).max(TRIAGE_FIELDS.length),
   restrictedTopics: z.strictObject(

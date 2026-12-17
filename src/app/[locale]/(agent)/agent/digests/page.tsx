@@ -16,6 +16,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { Pagination } from '@/ui/components/Pagination';
 
 export const generateMetadata = localizedTitle('agent.digests.title');
 
@@ -29,6 +30,7 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.digests');
+  const c = await getTranslations('common');
   const d = await getDates();
   const search = await searchParams;
   const kindRaw = firstParam(search.kind) ?? '';
@@ -37,7 +39,10 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
   const status = (STATUSES as readonly string[]).includes(statusRaw) ? (statusRaw as (typeof STATUSES)[number]) : undefined;
   const after = /^[0-9a-f-]{36}$/i.test(firstParam(search.after) ?? '') ? firstParam(search.after) : undefined;
   const { items, nextCursor } = await listDigests(staff, { ...(kind ? { kind } : {}), ...(status ? { status } : {}), ...(after ? { cursor: after } : {}) });
-  const next = nextCursor ? `/agent/digests?${new URLSearchParams({ ...(kind ? { kind } : {}), ...(status ? { status } : {}), after: nextCursor }).toString()}` : null;
+  const pageHref = (cursor?: string) => {
+    const query = new URLSearchParams({ ...(kind ? { kind } : {}), ...(status ? { status } : {}), ...(cursor ? { after: cursor } : {}) }).toString();
+    return query ? `/agent/digests?${query}` : '/agent/digests';
+  };
   return (
     <>
       <PageHeader title={s('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
@@ -103,11 +108,13 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
             </Table>
           </Card>
         )}
-        {next && (
-          <Link href={next} className="self-start text-link underline underline-offset-2">
-            {s('more')}
-          </Link>
-        )}
+        {/* Листание по курсору общим Pagination (HDA2, Д1): в начало и дальше, отборы сохраняются. */}
+        <Pagination
+          label={s('pages')}
+          labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+          {...(after ? { firstHref: pageHref() } : {})}
+          {...(nextCursor ? { nextHref: pageHref(nextCursor) } : {})}
+        />
       </div>
     </>
   );

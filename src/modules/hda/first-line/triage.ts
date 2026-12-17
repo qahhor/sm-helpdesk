@@ -10,8 +10,8 @@ import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleFirstLineData } from '../assemble';
 import { aiConfig } from '../api/config';
 import { callAi } from '../api/run';
-import { activeFieldOffsTx, hasSuggestionsTx, insertSuggestionsTx } from '../core/triage';
-import { AI_FIRST_LINE_TIMEOUT_MS, type TriageField } from '../pref';
+import { activeFieldOffsTx, insertSuggestionsTx, triageDoneTx } from '../core/triage';
+import { AI_FIRST_LINE_TIMEOUT_MS, AI_TRIAGE_STALE_MS, type TriageField } from '../pref';
 import { safeTriageSummary, safeTriageTitle } from '../triage-text';
 import { firstLineOutput } from './schema';
 import { redactionOf } from '../redaction';
@@ -69,14 +69,18 @@ export type TriageRunResult = 'saved' | 'skipped' | 'unavailable' | 'limited' | 
  * Разбор без ответа (решение 6): помощник не отвечает, AI-обработка организации включена и разбор включён. Один раз
  * на обращение: есть предложения, второй вызов не делается. Вход тот же, что у первой линии, без решений.
  */
-export async function runTriage(system: SystemActor, ticketId: string): Promise<TriageRunResult> {
+export async function runTriage(system: SystemActor, ticketId: string, now: Date = new Date()): Promise<TriageRunResult> {
   const t = await firstLineTicket(system, ticketId);
   if (!t) return 'skipped';
+  // Решённое, закрытое и слитое (слитое закрыто) не разбирается; разбор старого обращения сотрудник уже сделал сам
+  // (HDA2, К2, М7, решение 0568).
+  if (t.status === 'resolved' || t.status === 'closed') return 'skipped';
+  if (now.getTime() - t.createdOn.getTime() > AI_TRIAGE_STALE_MS) return 'skipped';
   const config = await aiConfig();
   if (!config.triageEnabled) return 'skipped';
   const profile = await orgAiProfile(system, { orgId: t.orgId, userIds: [t.authorId] });
   if (!profile?.isAiEnabled) return 'skipped';
-  if (await withActor(system, (tx) => hasSuggestionsTx(tx, t.ticketId))) return 'skipped';
+  if (await withActor(system, (tx) => triageDoneTx(tx, t.ticketId))) return 'skipped';
   const description = t.source === 'email' ? stripQuote(t.description) : t.description;
   const data = assembleFirstLineData({
     title: t.title,

@@ -3,6 +3,7 @@ import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
 import { getMetrics, isHdtError, type MetricsView, splitMinutes } from '@/modules/hdt/api';
+import { shareText } from './parts';
 import type { StaffContext } from '@/modules/hdc/api';
 
 // Период и числа "Показателей" для подразделов (решение 0305): разбор периода из адреса так же, как на прежней одной
@@ -39,7 +40,7 @@ export async function metricsText() {
   const locale = await getLocale();
   const none = t('metrics.none');
   const number = (value: number | null, digits = 1) => (value === null ? none : format.number(value, { maximumFractionDigits: digits }));
-  const share = (value: number | null) => (value === null ? none : `${format.number(value, { maximumFractionDigits: 1 })}%`);
+  const share = (value: number | null) => shareText((n, options) => format.number(n, options), value, none);
   const duration = (minutes: number | null) => {
     if (minutes === null) return none;
     const parts = splitMinutes(minutes);

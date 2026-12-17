@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { DRAFT_SYSTEM } from '@/modules/hda/api/draft';
 import { IDEA_TRANSLATION_SYSTEM, PUBLIC_TEXT_TRANSLATION_SYSTEM, TRANSLATION_SYSTEM } from '@/modules/hda/api/translate';
-import { assembleDraftData, assembleFirstLineData, assembleTranslationData } from '@/modules/hda/assemble';
+import { assembleDraftData, assembleFirstLineData, assembleIdeaTranslationData, assembleTranslationData } from '@/modules/hda/assemble';
+import { ideaRedaction } from '@/modules/hda/redaction';
 // Модуль первой линии тянет за собой почти весь сервер: его загрузка занимает от 2 секунд на прогретой машине и больше
 // 5 секунд сразу после установки пакетов. Импорт стоит в начале файла, а не внутри теста: время загрузки модулей в
 // предел времени теста (5 секунд) не входит, и тест подсказок не падает по времени на холодной машине.
@@ -246,4 +247,44 @@ test('тысячи имён: длинное имя заменяется цели
   const staff = Array.from({ length: 3000 }, (_, i) => `Сотрудник${i} Фамилия${i}`);
   const terms = [...staff.map((term) => ({ term, label: 'Сотрудник' })), { term: 'Иван Петров', label: 'Клиент' }, { term: 'Иван', label: 'Сотрудник' }];
   expect(redactTerms('Иван Петров и Иван, Сотрудник7 Фамилия7', terms)).toBe('Клиент и Сотрудник, Сотрудник');
+});
+
+// HDA2, часть Ж, К5 (решение 0568): перевод идеи вырезает не только автора, но и других участников организации и
+// сотрудников портала, как все остальные цели (redactionOf).
+test('HDA2 К5: имя другого участника организации и сотрудника портала не попадает во вход перевода идеи', () => {
+  const profile = {
+    name: 'ООО "Ромашка"',
+    inn: '302456789',
+    isAiEnabled: true,
+    people: [{ userId: 'u1', name: 'Тимур Каримов', isStaff: false }],
+    memberNames: ['Дилноза Рашидова'],
+    channelNames: [],
+    staffNames: ['Алишер Усманов'],
+  };
+  const data = assembleIdeaTranslationData({
+    from: 'русский',
+    to: 'английский',
+    title: 'Идея: Тимур Каримов',
+    body: 'Дилноза Рашидова и Алишер Усманов из ООО "Ромашка" просят выгрузку остатков',
+    redaction: ideaRedaction(profile, 'Тимур Каримов'),
+  });
+  for (const name of ['Тимур', 'Каримов', 'Дилноза', 'Рашидова', 'Алишер', 'Усманов', 'Ромашка']) expect(data, name).not.toContain(name);
+  expect(data).toContain('выгрузку остатков');
+});
+
+// HDA2, часть Ж (0564, пункт 3; решение 0568): имя канала связи ("Склад Ташкент") вырезается только целиком: слово
+// "склад" в тексте клиента остаётся. Имя человека по-прежнему вырезается и по словам.
+test('HDA2: имя канала вырезается целиком, а не по словам; имя человека по словам', () => {
+  const data = assembleDraftData({
+    locale: 'русский',
+    title: 'Склад закрыт',
+    description: 'Склад не проводит приход. Пишет Склад Ташкент, звонил Тимур.',
+    messages: [],
+    redaction: { clientNames: ['Тимур Каримов'], wholeNames: ['Склад Ташкент'], staffNames: [], orgTerms: [] },
+  });
+  expect(data).toContain('Склад закрыт');
+  expect(data).toContain('Склад не проводит приход');
+  expect(data).not.toContain('Склад Ташкент');
+  expect(data).not.toContain('Ташкент');
+  expect(data).not.toContain('Тимур');
 });

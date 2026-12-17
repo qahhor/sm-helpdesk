@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { TezMark } from '@/ui/brand/TezMark';
 import { cn } from '@/ui/cn';
+import { TezCircle } from './TezCircle';
 
 // Полоса подсказки Теза (ws-tip Smartup Web 11.11.2026; план U2, шаг U2-1): подложка выбранного, Тез 32 в круге цвета карточки, жирное начало фразы,
 // пояснение и необязательное действие справа. Заменяет карточки с подписью "Тез · AI-ассистент" в подсказках. Тез в
@@ -28,9 +29,9 @@ export function TezTip({
       data-tez-tip=""
       className={cn('flex flex-wrap items-center gap-3 rounded-card bg-selected py-3 ps-3 pe-4 text-sm text-selected-foreground', className)}
     >
-      <span className="inline-flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-card">
+      <TezCircle>
         <TezMark size={32} {...(motion ? { pose: 'vzmah' as const, motion } : {})} inCircle />
-      </span>
+      </TezCircle>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p>
           <b>{lead}</b>

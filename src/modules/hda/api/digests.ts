@@ -1,4 +1,5 @@
 import 'server-only';
+import { requireStaff, requireSystem } from './guards';
 import { and, desc, eq, gt, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
@@ -21,10 +22,6 @@ export const DIGESTS_PAGE = 50;
 
 export type DigestRow = { id: string; kind: ReportKind; title: string; status: 'unverified' | 'reviewed'; createdOn: Date; periodFrom: Date | null; periodTo: Date | null };
 export type DigestCard = DigestRow & { body: string; reviewedOn: Date | null; reviewedBy: string | null; ticketNumbers: number[]; numbers: Partial<Record<(typeof REPORT_CHAT_KEYS)[number], number>> };
-
-function requireStaff(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
-}
 
 const listInput = z.strictObject({
   kind: z.enum(REPORT_KINDS).optional(),
@@ -100,7 +97,7 @@ const CHAT_WINDOW_MS = 24 * 3_600_000;
  * бота: ничего не отправляется. Отметка chat_sent_on ставится и при сбое бота: повторов в чат нет.
  */
 export async function sendTeamChatMessages(system: SystemActor, now: Date = new Date()): Promise<{ sent: number }> {
-  if (system.type !== 'system') throw new HdaError('forbidden');
+  requireSystem(system);
   const raw = await readSetting(AGENT_SETTINGS.teamChatId);
   const chatId = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : typeof raw === 'string' ? raw : '';
   if (!TELEGRAM_CHAT_ID.test(chatId)) return { sent: 0 };

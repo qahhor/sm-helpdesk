@@ -1,5 +1,5 @@
 import 'server-only';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -37,8 +37,8 @@ export async function ticketAiTrace(ctx: StaffContext, input: unknown): Promise<
   if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
   const parsed = z.strictObject({ ticketId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
-  const rows = await withActor(ctx.actor, (tx) =>
-    tx
+  const { rows, total } = await withActor(ctx.actor, async (tx) => ({
+    rows: await tx
       .select({
         at: aiRuns.createdOn,
         purpose: aiRuns.purpose,
@@ -57,7 +57,14 @@ export async function ticketAiTrace(ctx: StaffContext, input: unknown): Promise<
       .where(eq(aiRuns.ticketId, parsed.data.ticketId))
       .orderBy(asc(aiRuns.createdOn), asc(aiRuns.runId))
       .limit(AI_TRACE_LIMIT),
-  );
+    // Итог по всем вызовам обращения, а не по показанным (HDA2, У14): шкала обрезана пределом.
+    total: (
+      await tx
+        .select({ count: sql<number>`count(*)::int`, latencyMs: sql<number>`coalesce(sum(${aiRuns.latencyMs}), 0)::bigint`, costUsd: sql<string>`coalesce(sum(${aiRuns.costUsd}), 0)` })
+        .from(aiRuns)
+        .where(eq(aiRuns.ticketId, parsed.data.ticketId))
+    )[0],
+  }));
   const steps = rows.map((row) => ({
     at: row.at,
     purpose: row.purpose,
@@ -72,12 +79,5 @@ export async function ticketAiTrace(ctx: StaffContext, input: unknown): Promise<
     errorCode: row.errorCode,
     flagged: row.flaggedOn !== null,
   }));
-  return {
-    steps,
-    total: {
-      count: steps.length,
-      latencyMs: steps.reduce((sum, step) => sum + step.latencyMs, 0),
-      costUsd: steps.reduce((sum, step) => sum + step.costUsd, 0),
-    },
-  };
+  return { steps, total: { count: Number(total?.count ?? 0), latencyMs: Number(total?.latencyMs ?? 0), costUsd: Number(total?.costUsd ?? 0) } };
 }

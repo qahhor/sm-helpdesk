@@ -7,6 +7,7 @@ import { closeTriageByEditTx } from '@/modules/hda/api/triage';
 import { HdtError } from '../error';
 import { canBeAssignee, canHandleLine, canTransition, canWriteTickets, DEVELOPMENT_ROLES, type EventKind, isDevelopmentRole, type Priority, type Queue, type ResolutionType, type TicketStatus, type TicketType } from '../pref';
 import { lineTransfers, ticketEvents, tickets } from '../schema';
+import { staffRepliedPatch, staffRepliedTx } from './ai';
 import { assertUnchangedTx } from './changes';
 import { refreshSla, type TicketPatch } from './sla';
 import { notifyTicketTx } from './notify';
@@ -116,6 +117,18 @@ export async function recordChange(
   await writeAudit(tx, { action: change.audit, objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: change.payload });
 }
 
+/**
+ * Сотрудник взялся за обращение (назначение человека, смена статуса, решение): помощник замолкает с причиной
+ * staff_replied, как после публичного ответа (HDA2, Б6, решение 0568). Строка пишется в flushTicketTx тем же
+ * обновлением, событие и журнал сразу. Правило автоматизации статусом помощника не останавливает.
+ */
+export async function stopAssistantByStaffTx(tx: Tx, actor: StaffActor, ticket: LockedTicket): Promise<void> {
+  if (ticket.aiState !== 'active') return;
+  stageTicket(ticket, staffRepliedPatch(new Date()));
+  await staffRepliedTx(tx, { ticketId: ticket.ticketId, orgId: ticket.orgId, staffUserId: actor.userId });
+  ticket.aiState = 'handed_off';
+}
+
 /** Переход статуса по таблице 7.2 с событием и аудитом. Строка и сроки пишутся в flushTicketTx. */
 export async function changeStatusTx(
   tx: Tx,
@@ -147,6 +160,7 @@ export async function changeStatusTx(
   // правилом: правила на макрос не срабатывают (FR-AUTO-07).
   await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: { from: ticket.status, to }, byRule: opts.byRule === true });
   ticket.status = to;
+  if (opts.byRule !== true) await stopAssistantByStaffTx(tx, actor, ticket);
 }
 
 /** Исполнитель с событием и аудитом. Тот же исполнитель: ничего не меняется. */
@@ -155,6 +169,7 @@ export async function changeAssigneeTx(tx: Tx, actor: StaffActor, ticket: Locked
   stageTicket(ticket, { assigneeId });
   await recordChange(tx, actor, ticket, { kind: 'assignee', payload: { from: ticket.assigneeId, to: assigneeId, toName: assigneeName }, audit: 'ticket.assigned' });
   ticket.assigneeId = assigneeId;
+  if (assigneeId) await stopAssistantByStaffTx(tx, actor, ticket);
 }
 
 /**

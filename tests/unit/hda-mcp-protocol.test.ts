@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { setLogSinkForTests } from '@/lib/log';
 import { handleJsonRpc, MCP_LATEST_VERSION, MCP_PROTOCOL_VERSIONS, type McpHandler, negotiateVersion } from '@/modules/hda/agent/server';
 
 // Свой разбор протокола MCP (веха M8b, задача 4; решение владельца 0110): JSON-RPC 2.0, initialize,
@@ -99,4 +100,18 @@ describe('методы', () => {
     const reply = await handleJsonRpc(JSON.stringify(req('tools/call', { name: 'list_ideas' })), broken);
     expect(reply.body).toEqual({ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'Internal error' } });
   });
+});
+
+// HDA2, К17 (решение 0568): сбой обработчика не проглатывается молча: в журнал работы mcp.dispatch_failed без данных.
+test('HDA2 К17: сбой tools/list даёт internal и запись mcp.dispatch_failed', async () => {
+  const events: { level: string; event: string }[] = [];
+  setLogSinkForTests((level, event) => void events.push({ level, event }));
+  try {
+    const broken: McpHandler = { ...handler, listTools: () => { throw new Error('сбой'); } };
+    const reply = await handleJsonRpc(JSON.stringify(req('tools/list', {})), broken);
+    expect(JSON.stringify(reply)).toContain('-32603');
+    expect(events).toContainEqual({ level: 'error', event: 'mcp.dispatch_failed' });
+  } finally {
+    setLogSinkForTests(null);
+  }
 });

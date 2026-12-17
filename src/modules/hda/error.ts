@@ -6,11 +6,14 @@ export type HdaErrorCode = (typeof HDA_ERROR_CODES)[number];
 
 export class HdaError extends Error {
   readonly code: HdaErrorCode;
+  /** Имя поля формы, которое не прошло проверку (HDA2, У2): экран ставит на него отметку и называет его в ошибке. */
+  readonly field: string | null;
 
-  constructor(code: HdaErrorCode) {
+  constructor(code: HdaErrorCode, field: string | null = null) {
     super(`hda: ${code}`);
     this.name = 'HdaError';
     this.code = code;
+    this.field = field;
   }
 }
 

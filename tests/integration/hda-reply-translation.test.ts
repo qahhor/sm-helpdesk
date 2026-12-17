@@ -170,3 +170,13 @@ test('перевод: текст сотрудника уже содержит [[
   expect(stub.calls[0]!.data).toContain('Шаблон [[1]] для [email]');
   expect(result).toEqual({ status: 'ok', locale: 'uz', text: '[узбекский] Шаблон [[1]] для [email]' });
 });
+
+// HDA2, часть Г, М13 (решение 0568): поле ждёт перевод 40 с; строка старше 45 с не переводится и вызова модели нет.
+test('HDA2 М13: строка перевода старше 45 секунд: failed без вызова модели и без строки журнала', async () => {
+  const { translationId } = await requestReplyTranslation(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'Перезапустите кассу.' });
+  await pools.root.query(`begin; set local session_replication_role = replica; update hda_reply_translations set created_on = now() - interval '46 seconds' where translation_id = '${translationId}'; commit`);
+  expect(await runReplyTranslationJob(SYSTEM, { translationId })).toBe('failed');
+  expect(stub.calls).toHaveLength(0);
+  expect((await pools.root.query(`select count(*)::int as n from hda_runs where purpose = 'reply_translation'`)).rows[0].n).toBe(0);
+  expect(await replyTranslationResult(staffCtx(f.l1), { translationId })).toEqual({ status: 'unavailable' });
+});

@@ -9,6 +9,14 @@ export const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-for
 export const cell = 'px-3 py-2 align-top';
 export const numeric = `${cell} tabular-nums`;
 
+/**
+ * Доля в процентах одной записью на всех подразделах (HDA2, Д4): число с одним знаком после запятой и знак процента,
+ * пустое значение словом none. format: форматер чисел языка страницы.
+ */
+export function shareText(format: (value: number, options: { maximumFractionDigits: number }) => string, value: number | null, none: string): string {
+  return value === null ? none : `${format(value, { maximumFractionDigits: 1 })}%`;
+}
+
 /** Пояснение к разделу раскрывающимся блоком (проверка интерфейса, U10): текст рядом, но страницу не удлиняет. */
 export function Explain({ label, children }: { label: string; children: ReactNode }) {
   return (

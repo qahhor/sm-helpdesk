@@ -137,7 +137,8 @@ test('ответ AI-помощника в виджете: Тез, "Ответ п
 
   await actions.getByRole('button', { name: 'Нужен сотрудник', exact: true }).click();
   // Передача: сообщение помощника о передаче, кнопок больше нет, обращение у сотрудников.
-  await expect(frame.getByText('Передал обращение сотруднику.')).toBeVisible();
+  // Точное совпадение: невидимая область объявлений говорит "Тез передал обращение сотруднику." (HDA2, У3).
+  await expect(frame.getByText('Передал обращение сотруднику.', { exact: true })).toBeVisible();
   await expect(frame.getByTestId('tez-actions')).toHaveCount(0);
   expect((await dbRows<{ ai_state: string; ai_handoff_reason: string }>(`select ai_state, ai_handoff_reason from hdt_tickets where number = $1`, [number]))[0]).toEqual({ ai_state: 'handed_off', ai_handoff_reason: 'customer_request' });
 });

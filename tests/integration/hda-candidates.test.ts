@@ -3,13 +3,14 @@ import type { SystemActor } from '@/db/with-actor';
 import { candidateConfig, runCandidateJob, runCandidatesEmbed, runCandidatesSweep } from '@/modules/hda/api/candidates';
 import { saveCandidateSettings } from '@/modules/hda/api/settings';
 import { stripForeignLinks } from '@/modules/hda/candidates/run';
-import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
+import { setAiClientForTests, setCandidateMergeHookForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { type EmbeddingProvider, EmbeddingUnavailableError, setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder, stubVector } from '@/modules/hdk/embeddings/stub';
 import { createTicket } from '@/modules/hdt/api';
 import { resolvedWithoutSolution } from '@/modules/hdt/api/solution-source';
-import { clientCtx, staffCtx } from './helpers/auth';
+import { candidateToDraft } from '@/modules/hda/api/candidate-actions';
+import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -281,4 +282,38 @@ test('обход: курсор по времени решения с микро�
   }
   expect(new Set(seen).size).toBe(seen.length);
   expect(seen).toEqual(expect.arrayContaining(ids));
+});
+
+// HDA2, часть Г, М5 (решение 0568): обход ставит не больше остатка суточного предела, последние решённые первыми.
+test('HDA2 М5: предел 2 и пять подходящих: два задания по самым свежим; после исчерпания предела заданий нет', async () => {
+  await pools.root.query(`insert into hdc_settings (code, value) values ('candidates.daily_limit', '2'::jsonb)`);
+  const ids: string[] = [];
+  for (const daysAgo of [5, 4, 3, 2, 1]) ids.push(await closed(f.aUser, { daysAgo }));
+  await runCandidatesSweep(SYSTEM);
+  expect(queued()).toEqual([ids[4], ids[3]]);
+  jobs.sent.length = 0;
+  for (const ticketId of [ids[4]!, ids[3]!]) await runCandidateJob(SYSTEM, { ticketId });
+  await runCandidatesSweep(SYSTEM);
+  expect(queued()).toEqual([]);
+});
+
+// HDA2, часть Е, К3 (решение 0568): кандидата приняли между поиском ближайшего и добавлением источника: источник не
+// уходит к принятому (в статью он уже не попадёт), появляется новый кандидат.
+test('HDA2 К3: кандидат принят во время склейки: источник у нового кандидата, принятый не тронут', async () => {
+  expect(await runCandidateJob(SYSTEM, { ticketId: await closed(f.aUser) })).toBe('created');
+  const [first] = await candidates();
+  setCandidateMergeHookForTests(async () => {
+    const labels = { what: 'Что видит пользователь', why: 'Почему так происходит', do: 'Что сделать' };
+    await candidateToDraft(staffCtx(await staffWithRole('agent_l2')), { id: first.candidate_id }, labels, () => `k3${Date.now()}`);
+  });
+  try {
+    expect(await runCandidateJob(SYSTEM, { ticketId: await closed(f.bUser) })).toBe('created');
+  } finally {
+    setCandidateMergeHookForTests(null);
+  }
+  const rows = await candidates();
+  expect(rows.map((c) => ({ status: c.status, source_count: c.source_count }))).toEqual([
+    { status: 'accepted', source_count: 1 },
+    { status: 'new', source_count: 1 },
+  ]);
 });

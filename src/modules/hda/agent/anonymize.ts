@@ -68,11 +68,48 @@ function personTerms(person: AgentPerson): { term: string; stem: boolean }[] {
   return terms.filter((t, i) => terms.findIndex((o) => toLegacyUzLatin(o.term).toLowerCase() === toLegacyUzLatin(t.term).toLowerCase()) === i);
 }
 
+type CompiledTerm = { pattern: RegExp; person: AgentPerson; key: string | null };
+
+/**
+ * Выражения имён собраны один раз на набор людей (HDA2, М1, решение 0568): раньше каждое слово каждого имени давало новое
+ * RegExp на каждый текст, 2000 участников и 200 сообщений это около полутора миллионов выражений. Порядок тот же: длинные
+ * раньше. key: первая буква в старой записи узбекской латиницы и нижнем регистре; у имени, начатого не с буквы, null.
+ */
+const compiledTerms = new WeakMap<readonly AgentPerson[], CompiledTerm[]>();
+
+const firstKey = (term: string): string | null => {
+  const first = toLegacyUzLatin(term).toLowerCase().charAt(0);
+  return /\p{L}/u.test(first) ? first : null;
+};
+
+function compiledFor(people: readonly AgentPerson[]): CompiledTerm[] {
+  const cached = compiledTerms.get(people);
+  if (cached) return cached;
+  const compiled = people
+    .flatMap((person) => personTerms(person).map((term) => ({ ...term, person })))
+    .sort((a, b) => b.term.length - a.term.length)
+    .map(({ term, stem, person }) => ({ pattern: termPattern(term, stem), person, key: firstKey(term) }));
+  compiledTerms.set(people, compiled);
+  return compiled;
+}
+
+/** Первые буквы слов текста в той же записи, что key: имя с другой первой буквой в тексте не встретится. */
+function wordKeys(text: string): Set<string> {
+  const legacy = toLegacyUzLatin(text).toLowerCase();
+  const keys = new Set<string>();
+  let previous = '';
+  for (const char of legacy) {
+    if (!/[\p{L}\p{N}]/u.test(previous)) keys.add(char);
+    previous = char;
+  }
+  return keys;
+}
+
 /**
  * Обезличенный текст и обновлённая карта обозначений. Порядок: невидимые знаки; ИНН организации из orgTerms; почта,
  * телефоны, номера и сервер (правила проверки решений, findInText); имена людей; название организации.
  */
-export function anonymizeForAgent(raw: string, known: AgentKnown, aliases: AliasMap = emptyAliases()): { text: string; aliases: AliasMap } {
+export function anonymizeForAgent(raw: string, known: AgentKnown, aliases: AliasMap = emptyAliases(), opts: { prefilter?: boolean } = {}): { text: string; aliases: AliasMap } {
   let text = scanText(raw);
   const digitTerms = known.orgTerms.map((term) => term.trim()).filter((term) => /^\p{Nd}+$/u.test(term) && term.length >= 5);
   for (const term of digitTerms) text = text.replace(termPattern(term, false), AGENT_LABELS.org);
@@ -87,16 +124,17 @@ export function anonymizeForAgent(raw: string, known: AgentKnown, aliases: Alias
 
   // Имена: сначала все вхождения (длинные раньше, без пересечений), затем обозначения по порядку появления в тексте.
   let map = aliases;
-  const terms = known.people
-    .flatMap((person) => personTerms(person).map((term) => ({ ...term, person })))
-    .sort((a, b) => b.term.length - a.term.length);
+  // Отбор по первой букве (prefilter: false только в тесте сравнения с полным перебором).
+  const keys = opts.prefilter === false ? null : wordKeys(text);
   const spans: { start: number; end: number; person: AgentPerson }[] = [];
-  for (const { term, stem, person } of terms)
-    for (const match of text.matchAll(termPattern(term, stem))) {
+  for (const { pattern, person, key } of compiledFor(known.people)) {
+    if (keys && key !== null && !keys.has(key)) continue;
+    for (const match of text.matchAll(pattern)) {
       const start = match.index ?? 0;
       const end = start + match[0].length;
       if (!spans.some((span) => start < span.end && end > span.start)) spans.push({ start, end, person });
     }
+  }
   spans.sort((a, b) => a.start - b.start);
   let named = '';
   let at = 0;

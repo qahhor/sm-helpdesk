@@ -43,7 +43,7 @@ import { notifyTicketTx } from './notify';
 import { createEmailTicketTx, ticketExists } from './tickets';
 import { clientReplyTx } from './client-reply';
 import { attachStagedTx, stageFiles } from './intake-files';
-import { startAssistant } from '../api/ai';
+import { assistantOnClientReply, startAssistant } from '../api/ai';
 import { thanksOnClientReply } from '../api/ai-messages';
 import { withActorForAuthor } from './notice-identity';
 
@@ -203,6 +203,8 @@ async function publishReply(actor: SystemActor, letter: Letter, ticket: Ticket, 
   // Итог "reply" мог прийти и от другого процесса, который разобрал письмо раньше: тогда наши загрузки лишние.
   await afterCommit(attached ? queued : []);
   // Благодарность на решённое уточняется у модели (FR-TK-14, план M5b, решение 24), как у ответа в портале.
+  // Ответ письмом будит помощника, как ответ в портале (HDA2, Б1, FR-AI-09).
+  if (result === 'reply') await assistantOnClientReply(ticket.ticketId);
   if (result === 'reply') await thanksOnClientReply(ticket.ticketId);
   return result;
 }

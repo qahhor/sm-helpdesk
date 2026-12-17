@@ -1,5 +1,5 @@
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { Link } from '@/i18n/navigation';
+import { SolutionRef } from '@/ui/components/SolutionRef';
 import { ticketAiTrace } from '@/modules/hda/api/trace';
 import { listActiveModules, type ModuleOption } from '@/modules/hdr/api';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
@@ -12,7 +12,7 @@ import { acceptTriageAction } from './property-actions';
 import { AiTrace } from './AiTrace';
 import { FreeAnswerBlock } from './FreeAnswerBlock';
 import { ReplyFromSolution } from './ReplyFromSolution';
-import { SideBlock } from './SideBlock';
+import { SideBlock, SideHeading } from './SideBlock';
 import { ticketTriage } from './triage-strip';
 import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
@@ -47,17 +47,20 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
 
   return (
     <SideBlock title={t('ai.title')} data-testid="ai-block" className="gap-3">
+      {/* HDA2, У8 (решение 0568): активный помощник готовит ответ или ждёт клиента; ответы из предела канала. */}
       <div className="flex flex-col gap-1">
-        <p data-ai-state={state.aiState}>{state.aiState === 'handed_off' && reason ? t('ai.handedOff', { reason }) : t(`ai.states.${state.aiState}`)}</p>
-        <p>{t('ai.replies', { count: state.aiReplyCount })}</p>
+        <p data-ai-state={state.aiState} data-ai-phase={state.phase ?? undefined}>
+          {state.aiState === 'handed_off' && reason ? t('ai.handedOff', { reason }) : state.phase ? t(`ai.phases.${state.phase}`) : t(`ai.states.${state.aiState}`)}
+        </p>
+        <p>{t('ai.repliesOf', { count: state.aiReplyCount, limit: state.replyLimit })}</p>
       </div>
 
       {summary && (
         <section className="flex flex-col gap-1" aria-labelledby="ai-summary">
-          <h4 id="ai-summary" className="flex flex-wrap items-center gap-2 font-semibold">
+          <SideHeading id="ai-summary" className="flex flex-wrap items-center gap-2">
             {t('ai.summary')}
             <AiMark label={t('ai.unverified')} />
-          </h4>
+          </SideHeading>
           <p className="break-words" data-ai-summary>
             {summary.value}
           </p>
@@ -74,20 +77,16 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
 
       {block.found.length > 0 && (
         <section className="flex flex-col gap-1" aria-labelledby="ai-found">
-          <h4 id="ai-found" className="font-semibold">
-            {t('ai.found')}
-          </h4>
+          <SideHeading id="ai-found">{t('ai.found')}</SideHeading>
           <ul className="flex flex-col gap-1">
             {block.found.map((f) => (
               <li key={f.number} className="flex flex-col items-start gap-1" data-ai-found={f.number}>
                 <span className="flex gap-2">
-                  {/* Число подписано (HDA1, часть Д, находка У10): без подписи "0,83" непонятно. */}
-                  <span className="tabular-nums text-secondary-foreground" title={t('ai.similarityHint')}>
+                  {/* Число подписано (HDA1, часть Д, находка У10), пояснение текстом под списком (HDA2, У12). */}
+                  <span className="tabular-nums text-secondary-foreground">
                     {t('ai.similarity', { value: format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 }) })}
                   </span>
-                  <Link href={`/agent/solutions/${f.number}`} className="break-words text-link underline">
-                    {f.title ?? `#${f.number}`}
-                  </Link>
+                  <SolutionRef number={f.number} title={f.title} />
                 </span>
                 {/* CMP1-1, часть А: черновик ответа из найденного решения. Аудиторию и вид проверяет сервер: решение,
                     которое клиент не откроет, даёт подсказку вместо черновика. */}
@@ -95,14 +94,15 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
               </li>
             ))}
           </ul>
+          <p className="text-xs text-secondary-foreground" data-ai-found-hint>
+            {t('ai.similarityHint')}
+          </p>
         </section>
       )}
 
       {(proposals.length > 0 || priorityHint) && (
         <section className="flex flex-col gap-2" aria-labelledby="ai-triage">
-          <h4 id="ai-triage" className="text-xs font-medium text-secondary-foreground">
-            {t('ai.triage')}
-          </h4>
+          <SideHeading id="ai-triage">{t('ai.triage')}</SideHeading>
           <ul className="flex flex-col gap-2">
             {proposals.map((s) => (
               <li key={s.suggestionId} className="flex flex-wrap items-center justify-between gap-2" data-triage-field={s.field}>

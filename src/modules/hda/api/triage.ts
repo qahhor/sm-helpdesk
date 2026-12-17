@@ -1,4 +1,5 @@
 import 'server-only';
+import { requireStaff } from './guards';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
@@ -15,10 +16,6 @@ import type { TriageField } from '../pref';
 // транзакцией.
 
 export type { SuggestionRow } from '../core/triage';
-
-function requireStaff(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
-}
 
 export type TriageBlockView = {
   suggestions: SuggestionRow[];

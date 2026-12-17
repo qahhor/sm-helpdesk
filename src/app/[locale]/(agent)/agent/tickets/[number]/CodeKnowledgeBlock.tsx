@@ -9,7 +9,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { AiMark } from '@/ui/components/AiMark';
 import { createSolutionFromEntryAction, requestAnalysisAction } from './code-actions';
-import { SideBlock } from './SideBlock';
+import { SideBlock, SideHeading } from './SideBlock';
 
 // Блок "Что известно по коду" в правой колонке обращения сотрудника (ТЗ 8.12, FR-CODE-06, 07, 11; план M8c, задача 6,
 // решения 16, 17). agent_l2, care, admin: запись по сигнатуре и записи по шаблону, черновики с пометкой "не
@@ -38,7 +38,7 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
         ) : (
           knowledge.checks.map((check) => (
             <div key={check.key} className="flex flex-col gap-1" data-code-check={check.key}>
-              <p className="font-medium">{t('whatToCheck')}</p>
+              <SideHeading>{t('whatToCheck')}</SideHeading>
               <ol className="list-decimal ps-5">
                 {check.whatToCheck.map((item, i) => (
                   <li key={i} className="break-words">
@@ -54,15 +54,15 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
       ) : (
         knowledge.entries.map((entry) => (
           <div key={entry.key} className="flex flex-col gap-2 border-b border-border pb-3 last:border-b-0 last:pb-0" data-code-entry={entry.key}>
-            <p className="flex flex-wrap items-center gap-2">
-              <Link href={`/agent/code-knowledge/${encodeURIComponent(entry.key)}`} className="break-all font-semibold text-link underline underline-offset-2">
+            <SideHeading className="flex flex-wrap items-center gap-2">
+              <Link href={`/agent/code-knowledge/${encodeURIComponent(entry.key)}`} className="break-all text-link underline underline-offset-2">
                 {entry.key}
               </Link>
               {entry.status === 'approved' ? <StatusLabel tone="green">{t('approved')}</StatusLabel> : <AiMark label={t('unverified')} />}
-            </p>
-            <p className="font-medium">{t('conditions')}</p>
+            </SideHeading>
+            <SideHeading as="h5">{t('conditions')}</SideHeading>
             <p className="whitespace-pre-wrap break-words">{entry.conditions}</p>
-            <p className="font-medium">{t('whatToCheck')}</p>
+            <SideHeading as="h5">{t('whatToCheck')}</SideHeading>
             <ol className="list-decimal ps-5">
               {entry.whatToCheck.map((item, i) => (
                 <li key={i} className="break-words">

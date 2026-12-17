@@ -33,7 +33,7 @@ const SNAPSHOT: [name: string, data: Record<string, string>, key: string | undef
   ['ai.candidate', { ticketId: 't' }, 't'],
   // Без ключа: одинаковые задачи этих видов не сливаются.
   ['ai.watchdog', { ticketId: 't' }, undefined],
-  ['ai.free_answer', { ticketId: 't', locale: 'ru', articles: '' }, undefined],
+  ['ai.free_answer', { ticketId: 't', locale: 'ru', articles: '' }, 't'],
   ['announcements.translate', { announcementId: 'a', locale: 'uz' }, undefined],
   ['problems.translate', { broadcastId: 'b', locale: 'uz' }, undefined],
   ['kb.ocr', { mediaId: 'm' }, undefined],

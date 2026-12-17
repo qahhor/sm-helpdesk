@@ -610,7 +610,8 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       body: m.body,
       createdOn: m.createdOn,
       attachments: (filesOf.get(m.messageId) ?? []).map(fileView),
-      aiPayload: m.authorType === 'ai' ? m.aiPayload : null,
+      // Вызов модели клиенту не показывается (HDA2, К4).
+      aiPayload: m.authorType === 'ai' ? withoutRunId(m.aiPayload) : null,
     })),
     events: found.events.map((e) => ({ kind: e.kind, actorType: e.actorType, payload: e.payload, createdOn: e.createdOn })),
     shown,
@@ -734,3 +735,11 @@ export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/sim
 export type { TicketFacts } from './api/ticket-facts';
 export { getMetricsTrend, type MetricsTrend, TREND_DAILY_MAX_DAYS, type TrendPoint } from './api/trend';
 export { exportStaffKpiToHrm, previousMonth } from './api/staff-kpi';
+
+/** Полезная нагрузка сообщения помощника без идентификатора вызова модели (HDA2, К4): клиент его не видит. */
+function withoutRunId(payload: AiPayload | null): AiPayload | null {
+  if (!payload || !('runId' in payload)) return payload;
+  const rest: Record<string, unknown> = { ...payload };
+  delete rest.runId;
+  return rest as AiPayload;
+}

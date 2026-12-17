@@ -1,4 +1,5 @@
 import 'server-only';
+import { LOCALES } from '@/i18n/locales';
 import { and, arrayContains, desc, eq, or } from 'drizzle-orm';
 import * as z from 'zod';
 import { containsText } from '@/db/contains';
@@ -19,7 +20,6 @@ import { cap, moduleCode, moduleCodes, moduleIdOf } from './common';
 const LIST_MAX = 20;
 const CANDIDATES_MAX = 50;
 const BODY_MAX = 20_000;
-const LOCALES = ['ru', 'uz', 'en'] as const;
 const clean = (text: string) => anonymizeForAgent(text, { people: [], orgTerms: [] }).text;
 
 const stats = z.strictObject({ shown: z.number().int(), helped: z.number().int(), not_helped: z.number().int(), staff_useful: z.number().int() });

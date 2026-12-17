@@ -209,6 +209,8 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
       node:
         entry.type === 'message' ? (
           <article
+            // Якорь сообщения: ссылка из разбора ответов AI ведёт к ответу помощника (HDA2, У6).
+            id={`message-${entry.id}`}
             className={cn(ENTRY, entryLook(entry))}
             data-internal={entry.isInternal ? '' : undefined}
           >

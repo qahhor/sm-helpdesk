@@ -35,7 +35,7 @@ export async function rejectEntryAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const key = text(form, 'key');
   const reason = text(form, 'reason').trim();
-  await run(`/agent/code-knowledge/${encodeURIComponent(key)}`, 'rejected', () => rejectCodeEntry(staff, { key, ...(reason ? { reason } : {}) }));
+  await run(`/agent/code-knowledge/${encodeURIComponent(key)}`, 'rejected', () => rejectCodeEntry(staff, { key, version: text(form, 'version'), ...(reason ? { reason } : {}) }));
 }
 
 export type EditEntryState = { error: string | null };

@@ -44,9 +44,9 @@ export async function TokenList({ tokens }: { tokens: AgentTokenView[] }) {
                 {token.isEventParent && <span className="block text-muted-foreground">{t('eventParent.mark')}</span>}
               </th>
               <Td>{t('toolCounts', { read: token.readTools, write: token.writeTools })}</Td>
-              <td className="whitespace-nowrap px-3 py-3">{d.date(token.expiresAt)}</td>
-              <td className="whitespace-nowrap px-3 py-3">{token.lastUsedAt ? d.calendar(token.lastUsedAt) : t('never')}</td>
-              <td className="whitespace-nowrap px-3 py-3 tabular-nums">{t('callsOf', { calls: token.callsToday, limit: token.dailyLimit })}</td>
+              <Td className="whitespace-nowrap">{d.date(token.expiresAt)}</Td>
+              <Td className="whitespace-nowrap">{token.lastUsedAt ? d.calendar(token.lastUsedAt) : t('never')}</Td>
+              <Td className="whitespace-nowrap tabular-nums">{t('callsOf', { calls: token.callsToday, limit: token.dailyLimit })}</Td>
               <Td>
                 <StatusLabel tone={STATE_TONES[token.state]}>{t(`states.${token.state}`)}</StatusLabel>
               </Td>

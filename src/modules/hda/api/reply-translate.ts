@@ -1,15 +1,17 @@
 import 'server-only';
+import { requireSystem } from './guards';
+import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
 import { eq, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { enqueue, type StaffContext } from '@/modules/hdc/api';
 import { glossaryPairsForText } from '@/modules/hdk/api/glossary';
-import { ticketSolutionSource } from '@/modules/hdt/api/solution-source';
-import { orgAiProfile } from '@/modules/hdu/api/orgs';
+import { ticketSolutionSource, ticketThreadFacts } from '@/modules/hdt/api/solution-source';
+import { orgAiEnabled, orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleReplyTranslationWithSlots, REPLY_TRANSLATION_MAX_CHARS, restoreSlots } from '../assemble';
 import { HdaError } from '../error';
-import { AI_FIRST_LINE_TIMEOUT_MS } from '../pref';
+import { AI_FIRST_LINE_TIMEOUT_MS, AI_REPLY_TRANSLATION_STALE_MS } from '../pref';
 import { aiReplyTranslations } from '../schema';
 import { errorCode, LOCALE_NAMES, unescapeData } from '../util';
 import { callAi } from './run';
@@ -30,7 +32,7 @@ export { isHdaError } from '../error';
 const input = z.strictObject({
   number: z.int().positive().max(999_999_999_999),
   text: z.string().trim().min(1).max(REPLY_TRANSLATION_MAX_CHARS),
-  from: z.enum(['ru', 'uz', 'en']),
+  from: z.enum(LOCALES),
 });
 
 export const REPLY_TRANSLATION_SYSTEM = `Ты переводишь ответ сотрудника службы поддержки Smartup клиенту.
@@ -43,7 +45,7 @@ export const REPLY_TRANSLATION_SYSTEM = `Ты переводишь ответ с
 
 const output = z.object({ text: z.string().min(1).max(12_000) });
 
-export type ReplyTranslation = { status: 'pending' } | { status: 'ok'; text: string; locale: 'ru' | 'uz' | 'en' } | { status: 'limited' } | { status: 'unavailable' };
+export type ReplyTranslation = { status: 'pending' } | { status: 'ok'; text: string; locale: Locale } | { status: 'limited' } | { status: 'unavailable' };
 
 /** Строки старше часа удаляет фоновый процесс: в строке лежит текст ответа сотрудника. */
 const TTL_MINUTES = 60;
@@ -59,12 +61,12 @@ export async function requestReplyTranslation(ctx: StaffContext, raw: unknown): 
   const actor = ctx.actor;
   const parsed = input.safeParse(raw);
   if (!parsed.success) throw new HdaError('invalid_input');
-  const source = await ticketSolutionSource(actor, { number: parsed.data.number });
+  // Организация и язык без текстов переписки (HDA2, М4).
+  const source = await ticketThreadFacts(actor, { number: parsed.data.number });
   if (!source) throw new HdaError('not_found');
-  const to = (['ru', 'uz', 'en'] as const).find((locale) => locale === source.locale);
+  const to = isLocale(source.locale) ? source.locale : undefined;
   if (!to || to === parsed.data.from) throw new HdaError('invalid_input');
-  const profile = await orgAiProfile(actor, { orgId: source.orgId, userIds: [] });
-  if (!profile?.isAiEnabled) throw new HdaError('ai_disabled');
+  if (!(await orgAiEnabled(actor, source.orgId))) throw new HdaError('ai_disabled');
   const [row] = await withActor(actor, (tx) =>
     tx
       .insert(aiReplyTranslations)
@@ -96,7 +98,7 @@ export async function replyTranslationResult(ctx: StaffContext, raw: unknown): P
 
 /** ai.reply_translation: перевод по строке запроса от имени системы. Сбой: строка "не получился", сотрудник пишет сам. */
 export async function runReplyTranslationJob(system: SystemActor, data: unknown): Promise<'ready' | 'limited' | 'failed' | 'skipped'> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const { translationId } = z.strictObject({ translationId: z.uuid() }).parse(data);
   const [row] = await withActor(system, (tx) => tx.select().from(aiReplyTranslations).where(eq(aiReplyTranslations.translationId, translationId)).limit(1));
   if (!row || row.status !== 'pending') return 'skipped';
@@ -104,6 +106,8 @@ export async function runReplyTranslationJob(system: SystemActor, data: unknown)
     await withActor(system, (tx) => tx.update(aiReplyTranslations).set({ status, resultText: text }).where(eq(aiReplyTranslations.translationId, translationId)));
     return status;
   };
+  // Поле ждёт перевод 40 секунд: строка старше никому не нужна, модель не вызывается (HDA2, М13, решение 0568).
+  if (Date.now() - row.createdOn.getTime() > AI_REPLY_TRANSLATION_STALE_MS) return finish('failed');
   const source = await ticketSolutionSource(system, { ticketId: row.ticketId });
   if (!source || source.orgId !== row.orgId) return finish('failed');
   const authorIds = [source.authorId, ...(source.assigneeId ? [source.assigneeId] : []), ...source.messages.flatMap((m) => (m.authorId ? [m.authorId] : []))];
@@ -141,7 +145,7 @@ export async function runReplyTranslationJob(system: SystemActor, data: unknown)
 
 /** Удаление строк старше часа. Возвращает число удалённых строк. */
 export async function cleanupReplyTranslations(system: SystemActor): Promise<number> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const removed = await withActor(system, (tx) =>
     tx
       .delete(aiReplyTranslations)

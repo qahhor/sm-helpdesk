@@ -43,6 +43,9 @@ export const AI_SETTINGS = {
   freeMode: 'ai.free.mode',
   // Действия чтения в свободных ответах (HG1-6, решение 0451): по умолчанию выключены.
   readActions: 'ai.actions.enabled',
+  // Тень свободных ответов (HDA2, М2, решение 0568): доля обращений и общий суточный предел вызовов.
+  freeShare: 'ai.free.share',
+  freeDailyLimit: 'ai.free.daily_limit',
 } as const;
 
 /** Поля предложений разбора (10.5 triage_suggestions, FR-TRI-01, 03). */
@@ -76,6 +79,9 @@ export const AI_DEFAULTS = {
   newOrgDefault: false,
   freeMode: 'off',
   readActions: false,
+  // Тень на четверти обращений и не больше 600 вызовов в сутки на всех (HDA2, М2, ответ владельца на вопрос 7).
+  freeShare: 0.25,
+  freeDailyLimit: 600,
 } as const;
 /** Ответы AI-помощника: 20 вызовов первой линии в час на пользователя (ТЗ 14.5). В коде: предел ТЗ не настройка. */
 export const AI_USER_HOURLY_LIMIT = 20;
@@ -110,6 +116,15 @@ export const AI_FREE_ANSWER_ORG_DAILY_LIMIT = 150;
 export const AI_FIRST_LINE_CONCURRENCY = 6;
 /** Задания тени свободных ответов разом (было 1): до двух вызовов по 25 с на задание (HDA1, часть А). */
 export const AI_FREE_ANSWER_CONCURRENCY = 2;
+/**
+ * Задания сотрудника разом: сводка, перевод сообщения, разбор (HDA2, М7, решение 0568). Было по одному: сводка до
+ * 25 с, и десятая за минуту ждала дольше окна опроса страницы.
+ */
+export const AI_STAFF_JOB_CONCURRENCY = 3;
+/** Разбор обращения старше этого не делается: сотрудник уже разобрал его сам (HDA2, М7). */
+export const AI_TRIAGE_STALE_MS = 10 * 60_000;
+/** Перевод ответа сотрудника старше этого не выполняется: поле ждёт его 40 секунд (HDA2, М13, решение 0568). */
+export const AI_REPLY_TRANSLATION_STALE_MS = 45_000;
 /** Сколько раз в сутки модель уточняет благодарность в одном обращении (I5): дальше остаётся решение кода. */
 export const AI_THANKS_PER_TICKET_DAY = 1;
 /** Повтор того же текста в организации ищется за столько часов (решение 12). */

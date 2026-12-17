@@ -42,6 +42,8 @@ import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { Eyebrow, PageTitle, SectionTitle } from '@/ui/components/typography';
 import { formatTicketRef } from '@/lib/ticket-ref';
+import { TezMessageView, tezLabels } from '@/ui/ticket/TezMessageView';
+import { formatDateTime } from '@/i18n/format';
 
 // Витрина компонентов: все базовые компоненты в зоне рабочего места и в зоне клиента.
 // Открыта только при HUB_SHOWCASE=1 (docs/decisions/0008-showcase-flag.md).
@@ -58,6 +60,9 @@ const TABLE_ROWS = [
   { number: 1041, status: 'in_progress', priority: 'p2', sla: 'calm' },
   { number: 1039, status: 'waiting_customer', priority: 'p3', sla: 'breached' },
 ] as const;
+
+// Время образца сообщения Теза: постоянное, снимки витрины не зависят от дня прогона.
+const SAMPLE_TIME = new Date('2026-12-17T05:00:00Z');
 
 const STATUSES = ['new', 'in_progress', 'waiting_customer', 'in_development', 'resolved', 'closed'] as const;
 
@@ -551,6 +556,63 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
           </div>
         </div>
       ),
+    },
+    {
+      // Сообщение Теза в обращении клиента (HDA2, Д9 и У5): один компонент у портала и виджета. Уточнение с длинными
+      // заголовками вариантов (заголовок текстом, кнопка "Выбрать") и ответ с отправкой у нажатой кнопки.
+      id: 'tez',
+      title: t('dev.sections.tez'),
+      body: () => {
+        const labels = tezLabels((key) => t(`client.tez.${key}` as never));
+        const options = [t('dev.tez.option1'), t('dev.tez.option2')];
+        return (
+          <div className="flex flex-col gap-4">
+            <TezMessageView
+              kind="clarify"
+              when={formatDateTime(SAMPLE_TIME, locale)}
+              labels={labels}
+              body={{ kind: 'clarify', question: t('client.tez.clarify', { a: options[0]!, b: options[1]! }) }}
+              actions={{
+                options: options.map((title) => ({
+                  key: title,
+                  title,
+                  pick: (
+                    <Button variant="secondary" aria-label={t('client.tez.pick', { title })}>
+                      {t('client.tez.pickShort')}
+                    </Button>
+                  ),
+                })),
+                buttons: [
+                  <Button key="staff" variant="secondary">
+                    {t('client.tez.actions.needStaff')}
+                  </Button>,
+                ],
+              }}
+            />
+            <TezMessageView
+              kind="answer"
+              when={formatDateTime(SAMPLE_TIME, locale)}
+              labels={labels}
+              body={{
+                kind: 'answer',
+                solution: { intro: t('client.tez.intro.likely_solution'), notes: [t('client.tez.machine')], title: options[1]!, locale, steps: <p>{t('dev.tez.steps')}</p>, link: null },
+              }}
+              actions={{
+                buttons: [
+                  <Button key="helped">{t('client.tez.actions.helped')}</Button>,
+                  // Отправка видна только у нажатой кнопки, остальные не гаснут.
+                  <Button key="not-helped" variant="secondary" disabled aria-busy>
+                    {t('client.tez.actions.notHelped')}
+                  </Button>,
+                  <Button key="staff" variant="secondary">
+                    {t('client.tez.actions.needStaff')}
+                  </Button>,
+                ],
+              }}
+            />
+          </div>
+        );
+      },
     },
     {
       id: 'brand',

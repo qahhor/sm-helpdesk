@@ -9,6 +9,7 @@ import { canTransition, type Impact, type Priority, type Queue, queueChangeRefus
 import { lineTransfers, ticketEvents, ticketMessages, tickets, ticketTags } from '../schema';
 import { isHdtError } from '../error';
 import { type LockedTicket } from './agent-actions';
+import { staffRepliedPatch, staffRepliedTx } from './ai';
 import { canAddTagTx } from './tags';
 import { lineSettingsTx, transferPickupTx } from './lines';
 import { notifyTicketTx, oncallP1Tx } from './notify';
@@ -194,7 +195,8 @@ export async function ruleAddNoteTx(tx: Tx, ticket: LockedTicket, text: string):
 /**
  * Автоматический ответ клиенту (FR-AUTO-11): публичное сообщение системы с отметкой is_auto, письмо и уведомление
  * клиенту как об ответе сотрудника. Первым ответом сотрудника он не считается: срок первого ответа не
- * останавливается, статус и исполнитель не меняются. В объединённое обращение клиенту не отвечают.
+ * останавливается, статус и исполнитель не меняются. В объединённое обращение клиенту не отвечают. Помощник
+ * замолкает, как после ответа сотрудника: иначе клиент получил бы два разных ответа (HDA2, Б13, решение 0568).
  */
 export async function ruleReplyTx(tx: Tx, ticket: LockedTicket, body: string): Promise<RuleActionResult> {
   if (ticket.mergedIntoId) return refused('merged');
@@ -203,6 +205,11 @@ export async function ruleReplyTx(tx: Tx, ticket: LockedTicket, body: string): P
     .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorType: 'system', body, isInternal: false, isAuto: true })
     .returning({ messageId: ticketMessages.messageId });
   if (!message) throw new Error('hdt: автоматический ответ не сохранён');
+  if (ticket.aiState === 'active') {
+    await tx.update(tickets).set(staffRepliedPatch(new Date())).where(eq(tickets.ticketId, ticket.ticketId));
+    await staffRepliedTx(tx, { ticketId: ticket.ticketId, orgId: ticket.orgId, staffUserId: null });
+    ticket.aiState = 'handed_off';
+  }
   await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'staff_reply', actorUserId: null, messageId: message.messageId });
   await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'staff_replied', payload: { messageId: message.messageId, auto: true }, byRule: true });
   return done();

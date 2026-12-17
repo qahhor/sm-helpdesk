@@ -171,6 +171,7 @@ export async function approveCodeEntry(ctx: StaffContext, input: unknown): Promi
 
 const rejectInput = z.strictObject({
   key: codeEntryKey,
+  version: codeEntryVersion,
   reason: z
     .string()
     .transform(normalizeCodeText)
@@ -192,11 +193,13 @@ export async function rejectCodeEntry(ctx: StaffContext, input: unknown): Promis
     const row = await entryByKeyTx(tx, data.key, { lock: true });
     if (!row || row.status === 'removed') throw new HdaError('not_found');
     if (row.status === 'rejected') return;
+    // Отклоняется то, что сотрудник видел, как у утверждения (HDA2, К16).
+    if (row.version !== data.version) throw new HdaError('conflict');
     await tx
       .update(codeErrorEntries)
       .set({ status: 'rejected', approvedBy: null, approvedOn: null, rejectReason: data.reason || null })
       .where(eq(codeErrorEntries.entryId, row.entryId));
-    await writeAudit(tx, { action: 'code.entry_rejected', objectType: 'code_entry', objectId: row.entryId, diff: { entry: data.key } });
+    await writeAudit(tx, { action: 'code.entry_rejected', objectType: 'code_entry', objectId: row.entryId, diff: { entry: data.key, ...(data.reason ? { reason: data.reason } : {}) } });
   });
 }
 

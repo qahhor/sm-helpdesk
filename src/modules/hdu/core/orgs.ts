@@ -376,11 +376,11 @@ export async function orgSmartupOf(actor: ClientActor): Promise<OrgSmartup> {
 }
 
 /**
- * memberNames: имена всех участников организации, и тех, кто в переписке не писал (0057, I3s), и имена их каналов связи
- * (HDA1, часть В). staffNames: имена всех сотрудников портала: клиент пишет "Дилшод обещал перезвонить" и о сотруднике,
+ * memberNames: имена всех участников организации, и тех, кто в переписке не писал (0057, I3s). channelNames: имена их каналов связи,
+ * вырезаются только целиком (HDA1, часть В; HDA2). staffNames: имена всех сотрудников портала: клиент пишет "Дилшод обещал перезвонить" и о сотруднике,
  * который в обращении не отвечал (HDA1, часть В, как у обезличивания агента, решение 8 M8b).
  */
-export type OrgAiProfile = { name: string; inn: string | null; isAiEnabled: boolean; people: { userId: string; name: string; isStaff: boolean }[]; memberNames: string[]; staffNames: string[] };
+export type OrgAiProfile = { name: string; inn: string | null; isAiEnabled: boolean; people: { userId: string; name: string; isStaff: boolean }[]; memberNames: string[]; channelNames: string[]; staffNames: string[] };
 
 /** Сколько имён участников организации берётся для вырезания: у организации их обычно десятки. */
 const MEMBER_NAMES_MAX = 2000;
@@ -389,6 +389,12 @@ const MEMBER_NAMES_MAX = 2000;
  * Что нужно отбору данных для модели (ТЗ 14.3; план M5, задача 5): включена ли AI-обработка организации, её название
  * и ИНН, имена участников переписки. Название, ИНН и имена в модель не уходят: по ним они вырезаются из текста.
  */
+/** Признак AI-обработки организации одним чтением (HDA2, М4). Нет организации: false. */
+export async function orgAiEnabledOf(actor: SystemActor | StaffActor, orgId: string): Promise<boolean> {
+  const [org] = await withActor(actor, (tx) => tx.select({ on: organizations.isAiEnabled }).from(organizations).where(eq(organizations.orgId, orgId)).limit(1));
+  return org?.on === true;
+}
+
 export async function orgAiProfileOf(actor: SystemActor | StaffActor, orgId: string, userIds: readonly string[]): Promise<OrgAiProfile | null> {
   return withActor(actor, async (tx) => {
     const [org] = await tx
@@ -414,7 +420,8 @@ export async function orgAiProfileOf(actor: SystemActor | StaffActor, orgId: str
         : await tx.select({ name: contactIdentities.displayName }).from(contactIdentities).where(inArray(contactIdentities.userId, channelUsers)).limit(MEMBER_NAMES_MAX);
     const staffRows = await tx.select({ name: userProfiles.name }).from(userProfiles).where(eq(userProfiles.isStaff, true)).limit(MEMBER_NAMES_MAX);
     const names = (rows: readonly { name: string | null }[]) => [...new Set(rows.flatMap((row) => (row.name?.trim() ? [row.name.trim()] : [])))];
-    return { ...org, people, memberNames: names([...members, ...channels]), staffNames: names(staffRows) };
+    // Имена каналов отдельно: их вырезают только целиком (HDA2, 0564 пункт 3).
+    return { ...org, people, memberNames: names(members), channelNames: names(channels), staffNames: names(staffRows) };
   });
 }
 

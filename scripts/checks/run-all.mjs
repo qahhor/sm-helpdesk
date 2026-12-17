@@ -17,7 +17,7 @@ import { findDashes, isDashCheckedFile } from './dashes.mjs';
 import { findDateFormatViolations, staleDateFormatExceptions } from './date-format.mjs';
 import { envVarsMissingInLaunch, missingInEnvExample } from './env-example.mjs';
 import { mailTokensDrift } from './mail-tokens.mjs';
-import { checkButtons, checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from './messages.mjs';
+import { AI_BUTTONS, checkButtons, checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from './messages.mjs';
 import { findForbiddenApis } from './forbidden-apis.mjs';
 import { findPlainSubmitButtons } from './submit-button.mjs';
 import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
@@ -159,7 +159,7 @@ const extraChecks = [
           .filter((name) => name.endsWith('.json'))
           .map((name) => [name.replace('.json', ''), JSON.parse(readFileSync(resolve(dir, name), 'utf8'))]),
       );
-      const problems = [...checkCompleteness(sources), ...checkIcu(sources), ...checkWords(sources), ...checkTerms(sources), ...checkReform(sources), ...checkButtons(sources)];
+      const problems = [...checkCompleteness(sources), ...checkIcu(sources), ...checkWords(sources), ...checkTerms(sources), ...checkReform(sources), ...checkButtons(sources), ...checkButtons(sources, AI_BUTTONS)];
       if (problems.length === 0) {
         const count = Object.keys(sources).length;
         const word = { one: 'язык', few: 'языка', many: 'языков', other: 'языка' }[new Intl.PluralRules('ru').select(count)];

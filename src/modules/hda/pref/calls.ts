@@ -134,8 +134,24 @@ export const AI_INPUT_MAX_CHARS = 8000;
  * модели из ответа API: при запасном пути сервера цену даёт модель, которая ответила. У Haiku цена до 100 тысяч токенов
  * входа: вход первой линии меньше. Сверяются с прайсом при первом вызове с ключом.
  */
-export const AI_PRICE_PER_MTOK: Readonly<Record<AiModel, { input: number; output: number }>> = {
-  'claude-opus-5-5': { input: 4, output: 20 },
-  'claude-sonnet-5-5': { input: 2, output: 10 },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+export const AI_PRICE_PER_MTOK: Readonly<Record<AiModel, { input: number; output: number; cacheRead: number }>> = {
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
+/** Запись кеша подсказки на 5 минут: 1,25 цены входа (HDA2, М8, документация API). */
+export const AI_CACHE_WRITE_FACTOR = 1.25;
+
+/**
+ * Цели с кешем системной подсказки (HDA2, М8, ответ владельца на вопрос 8): частые вызовы с одинаковой подсказкой, где
+ * запись кеша окупается чтением в пределах 5 минут. Редкие цели без кеша: запись стоит дороже входа.
+ */
+export const AI_CACHED_PURPOSES: readonly AiPurpose[] = ['first_line', 'triage', 'thanks', 'free_answer', 'message_translation'];
+/** Классификаторы без рассуждения (HDA2, М9): малый предел токенов, рассуждение оплачивается как выход и обрезает ответ. */
+export const AI_NO_THINKING_PURPOSES: readonly AiPurpose[] = ['triage', 'thanks'];
+
+/**
+ * Сколько отказов по бюджету за час задача ai.budget считает исчерпанным бюджетом, если расход уже от 80% (HDA2, Б2,
+ * решение 0568): остаток меньше оценки вызова, и без отключения помощник назначался бы и тут же передавал обращение.
+ */
+export const AI_BUDGET_REFUSALS_TO_CUT = 3;

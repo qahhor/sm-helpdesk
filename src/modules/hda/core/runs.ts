@@ -2,7 +2,7 @@ import 'server-only';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { AI_CLIENT_PURPOSES, AI_DAY_TIME_ZONE, AI_KB_PURPOSES, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
-import { type AiSpendScope, aiMonthSpend, aiOrgCutoffs, aiPublicCutoffs, aiRuns, aiSpendReservations } from '../schema';
+import { type AiSpendScope, type FoundRef, aiMonthSpend, aiOrgCutoffs, aiPublicCutoffs, aiRuns, aiSpendReservations } from '../schema';
 
 // Модуль hda, слой core: журнал вызовов модели (план M5, задача 5, решения 2 и 13; план M5b, задача 1, решения 11, 12).
 // Работает под системным актором: пишет только фоновый процесс. Текста запроса и ответа здесь нет (поправка 101).
@@ -47,11 +47,48 @@ const NOT_CALLS: AiOutcome[] = ['limited', 'repeated'];
  * справке (веха K4), тень свободных ответов и перевод строк интерфейса (HDA1, решение 0564) считаются отдельно.
  */
 export async function callsTodayTx(tx: Tx): Promise<number> {
+  const own = [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES, 'free_answer', 'ui_translation'] as AiPurpose[];
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(aiRuns)
-    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES, 'free_answer', 'ui_translation'])));
+    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, own)));
+  return (row?.count ?? 0) + (await openReservationsTx(tx, and(isNotNull(aiSpendReservations.purpose), notInArray(aiSpendReservations.purpose, own))));
+}
+
+/**
+ * Открытые резервы: вызовы, которые ещё идут (HDA2, К1, решение 0568). Счётчики пределов складывают их со строками
+ * журнала: строка появляется только после ответа модели, и параллельные задания иначе проходили проверку вместе.
+ * Считать только под блокировкой lockSpendTx, иначе соседний вызов успеет поставить резерв после подсчёта.
+ */
+async function openReservationsTx(tx: Tx, where: ReturnType<typeof and>): Promise<number> {
+  const [row] = await tx.select({ count: sql<number>`count(*)::int` }).from(aiSpendReservations).where(and(eq(aiSpendReservations.scope, 'assistant'), where));
   return row?.count ?? 0;
+}
+
+/**
+ * Отказы по месячному бюджету за последний час (HDA2, Б2, решение 0568). Резерв отказывает раньше, чем расход доходит
+ * до 100%: остаток меньше оценки вызова. Задача ai.budget считает такие отказы признаком исчерпанного бюджета.
+ */
+export async function budgetRefusalsLastHourTx(tx: Tx): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(aiRuns)
+    .where(and(gte(aiRuns.createdOn, sql`now() - interval '1 hour'`), eq(aiRuns.outcome, 'limited'), eq(aiRuns.errorCode, 'budget'), ne(aiRuns.purpose, 'kb_answer_public')));
+  return row?.count ?? 0;
+}
+
+/** Рекомендательная блокировка раздела расхода до конца транзакции: подсчёт пределов и резерв без гонки (HDA2, К1). */
+export async function lockSpendTx(tx: Tx, scope: AiSpendScope): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hda.month_spend.${scope}`}))`);
+}
+
+/** Вызовы тени свободных ответов всех организаций за сутки по Ташкенту с идущими (HDA2, М2): общий суточный предел. */
+export async function freeAnswerCallsAllTodayTx(tx: Tx): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(aiRuns)
+    .where(and(eq(aiRuns.purpose, 'free_answer'), gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS)));
+  return (row?.count ?? 0) + (await openReservationsTx(tx, eq(aiSpendReservations.purpose, 'free_answer')));
 }
 
 /** Вызовы тени свободных ответов организации за сутки по Ташкенту (HDA1, решение 0564). */
@@ -60,7 +97,7 @@ export async function freeAnswerCallsTodayTx(tx: Tx, orgId: string): Promise<num
     .select({ count: sql<number>`count(*)::int` })
     .from(aiRuns)
     .where(and(eq(aiRuns.orgId, orgId), eq(aiRuns.purpose, 'free_answer'), gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS)));
-  return row?.count ?? 0;
+  return (row?.count ?? 0) + (await openReservationsTx(tx, and(eq(aiSpendReservations.orgId, orgId), eq(aiSpendReservations.purpose, 'free_answer'))));
 }
 
 /**
@@ -71,14 +108,17 @@ export async function firstLineCallsTodayTx(tx: Tx, who: { userId: string | null
   const calls = and(notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES]));
   const base = and(gte(aiRuns.createdOn, dayStart), calls);
   const count = async (where: ReturnType<typeof and>) => (await tx.select({ count: sql<number>`count(*)::int` }).from(aiRuns).where(where))[0]?.count ?? 0;
+  const R = aiSpendReservations;
   return {
-    user: who.userId ? await count(and(base, eq(aiRuns.userId, who.userId))) : 0,
+    user: who.userId ? (await count(and(base, eq(aiRuns.userId, who.userId)))) + (await openReservationsTx(tx, and(inArray(R.purpose, [...AI_USER_LIMIT_PURPOSES]), eq(R.userId, who.userId)))) : 0,
     // Скользящий час (ТЗ 14.5: 20 в час на пользователя): только ответы помощника, без переводов (решение 0168).
     userHour: who.userId
-      ? await count(and(notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_USER_HOURLY_PURPOSES]), gte(aiRuns.createdOn, sql`now() - interval '1 hour'`), eq(aiRuns.userId, who.userId)))
+      ? (await count(and(notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_USER_HOURLY_PURPOSES]), gte(aiRuns.createdOn, sql`now() - interval '1 hour'`), eq(aiRuns.userId, who.userId)))) +
+        (await openReservationsTx(tx, and(inArray(R.purpose, [...AI_USER_HOURLY_PURPOSES]), eq(R.userId, who.userId))))
       : 0,
     org: who.orgId
-      ? await count(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_CLIENT_PURPOSES]), eq(aiRuns.orgId, who.orgId)))
+      ? (await count(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), inArray(aiRuns.purpose, [...AI_CLIENT_PURPOSES]), eq(aiRuns.orgId, who.orgId)))) +
+        (await openReservationsTx(tx, and(inArray(R.purpose, [...AI_CLIENT_PURPOSES]), eq(R.orgId, who.orgId))))
       : 0,
   };
 }
@@ -117,6 +157,9 @@ export async function publicAnswerSpendTx(tx: Tx): Promise<number> {
 export type SpendCheck = {
   scope: AiSpendScope;
   orgId: string | null;
+  /** Цель и пользователь вызова для счёта суточных пределов (HDA2, К1). */
+  purpose?: AiPurpose;
+  userId?: string | null;
   /** Оценка стоимости вызова: вход по длине текста, выход по пределу токенов. */
   estimateUsd: number;
   budgetUsd: number;
@@ -132,7 +175,7 @@ export type SpendCheck = {
 export async function reserveSpendTx(tx: Tx, check: SpendCheck): Promise<{ reservationId: string } | { limit: 'budget' | 'cutoff' }> {
   // Ключ блокировки по разделу (HDA1, часть И, находка М5): расход, резервы и доли считаются внутри раздела, и всплеск
   // вопросов посетителей справки (public) не задерживает резервы помощника (assistant).
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hda.month_spend.${check.scope}`}))`);
+  await lockSpendTx(tx, check.scope);
   const reserved = async (orgId: string | null) => {
     const [row] = await tx
       .select({ usd: sql<string>`coalesce(sum(${aiSpendReservations.usd}), 0)` })
@@ -160,7 +203,7 @@ export async function reserveSpendTx(tx: Tx, check: SpendCheck): Promise<{ reser
   }
   const [row] = await tx
     .insert(aiSpendReservations)
-    .values({ month: currentMonth, scope: check.scope, orgId: check.orgId, usd: check.estimateUsd.toFixed(6) })
+    .values({ month: currentMonth, scope: check.scope, orgId: check.orgId, usd: check.estimateUsd.toFixed(6), purpose: check.purpose ?? null, userId: check.userId ?? null })
     .returning({ id: aiSpendReservations.reservationId });
   return { reservationId: row!.id };
 }
@@ -239,7 +282,7 @@ export async function insertCutoffTx(tx: Tx, orgId: string | null, opts: { kbPub
   return inserted.length > 0;
 }
 
-export type PriorRun = { runId: string; decision: AiDecision | null; solutionId: string | null; handoffReason: AiHandoffReason | null };
+export type PriorRun = { runId: string; ticketId: string | null; decision: AiDecision | null; solutionId: string | null; handoffReason: AiHandoffReason | null };
 
 /**
  * Прошлый удачный вызов с тем же входом в той же организации за 24 часа (решение 12): его выбор повторяется без
@@ -247,11 +290,13 @@ export type PriorRun = { runId: string; decision: AiDecision | null; solutionId:
  */
 export async function priorRunTx(tx: Tx, input: { orgId: string; purpose: AiPurpose; inputHash: string }): Promise<PriorRun | null> {
   const [row] = await tx
-    .select({ runId: aiRuns.runId, decision: aiRuns.decision, solutionId: aiRuns.solutionId, handoffReason: aiRuns.handoffReason })
+    .select({ runId: aiRuns.runId, ticketId: aiRuns.ticketId, decision: aiRuns.decision, solutionId: aiRuns.solutionId, handoffReason: aiRuns.handoffReason })
     .from(aiRuns)
     .where(
       and(
         eq(aiRuns.orgId, input.orgId),
+        // Ответ, помеченный сотрудником "неверно", не повторяется (HDA2, Б3, решение 0568).
+        isNull(aiRuns.flaggedOn),
         eq(aiRuns.inputHash, input.inputHash),
         eq(aiRuns.purpose, input.purpose),
         eq(aiRuns.outcome, 'ok'),
@@ -268,8 +313,9 @@ export async function priorRunTx(tx: Tx, input: { orgId: string; purpose: AiPurp
 export async function recordDecisionTx(
   tx: Tx,
   runId: string,
-  decision: { decision: AiDecision; handoffReason?: AiHandoffReason | null; solutionId?: string | null; confidence?: number | null },
+  decision: { decision: AiDecision; handoffReason?: AiHandoffReason | null; solutionId?: string | null; confidence?: number | null; found?: FoundRef[] },
 ): Promise<void> {
+  // Найденные решения тем же обновлением: одна версия строки вместо двух (HDA2, М11).
   await tx
     .update(aiRuns)
     .set({
@@ -277,6 +323,22 @@ export async function recordDecisionTx(
       handoffReason: decision.handoffReason ?? null,
       solutionId: decision.solutionId ?? null,
       confidence: decision.confidence === null || decision.confidence === undefined || !Number.isFinite(decision.confidence) ? null : decision.confidence.toFixed(6),
+      ...(decision.found ? { found: decision.found.slice(0, 3) } : {}),
     })
     .where(eq(aiRuns.runId, runId));
+}
+
+/**
+ * Вызов, по которому написано сообщение помощника: по идентификатору в сообщении (HDA2, К4), у сообщений до HDA2 ответ
+ * или вопрос этого обращения, ближайший по времени к сообщению. Перенесено из api/review.ts (HDA2, К6).
+ */
+export async function runOfMessageTx(tx: Tx, message: { ticketId: string; createdOn: Date; runId?: string | null }, opts: { lock?: boolean } = {}) {
+  const query = tx
+    .select({ runId: aiRuns.runId, flaggedBy: aiRuns.flaggedBy, flaggedOn: aiRuns.flaggedOn, flagReason: aiRuns.flagReason })
+    .from(aiRuns)
+    .where(message.runId ? and(eq(aiRuns.runId, message.runId), eq(aiRuns.ticketId, message.ticketId)) : and(eq(aiRuns.ticketId, message.ticketId), inArray(aiRuns.decision, ['answer', 'clarify'])))
+    .orderBy(sql`abs(extract(epoch from ${aiRuns.createdOn} - ${message.createdOn.toISOString()}::timestamptz))`)
+    .limit(1);
+  const [run] = opts.lock ? await query.for('update') : await query;
+  return run ?? null;
 }

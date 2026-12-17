@@ -7,9 +7,9 @@ import { publicProblemOfTicket } from '@/modules/hdp/api/client';
 import { isLocale } from '@/i18n/locales';
 import type { ClientContext } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
-import { TezMark } from '@/ui/brand/TezMark';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { DocView } from '@/ui/doc/DocView';
+import { type TezActions, type TezBody, TezMessageView, tezLabels } from '@/ui/ticket/TezMessageView';
 import { aiFeedbackAction } from './actions';
 
 // Сообщение AI-помощника в обращении клиента (ТЗ 8.6, FR-AI-08, FR-TK-18, UX-B-01..05, UX-C-15; план M5b, задача 5,
@@ -19,7 +19,7 @@ import { aiFeedbackAction } from './actions';
 // (FR-SOL-10). Решение снято с публикации: "Решение больше не действует". Решение обновлено после ответа: пометка.
 // Известная проблема и сбой (веха M5c, решения 22, 23): публичное название, статус и обходной путь из
 // hdp_problems_public, заголовок и текст объявления на языке клиента в момент показа. Скрытая проблема и
-// закончившийся сбой: короткая строка без текста.
+// закончившийся сбой: короткая строка без текста. Вид общий с виджетом (HDA2, Д9): ui/ticket/TezMessageView.tsx.
 
 type Props = {
   client: Pick<ClientContext, 'actor'>;
@@ -41,33 +41,23 @@ async function solutionOf(client: Props['client'], articleNumber: number, locale
   return clientAssistantArticle(client, { number: articleNumber, locale });
 }
 
-function Buttons({
-  number,
-  messageId,
-  labels,
-  extra,
-  canResolve = true,
-}: {
-  number: number;
-  messageId: string;
-  labels: { label: string; helped: string; notHelped: string; needStaff: string };
-  extra?: { choice: string; label: string; articleId?: string }[];
-  canResolve?: boolean;
-}) {
-  const choices = extra ?? [...(canResolve ? [{ choice: 'helped', label: labels.helped }] : []), { choice: 'not_helped', label: labels.notHelped }];
+type Choice = { choice: string; label: string; articleId?: string };
+
+/**
+ * Кнопка под ответом: своя форма с серверным действием. Состояние отправки только у нажатой кнопки (HDA1, часть Ж,
+ * находка У9): на медленной связи клиент не жмёт второй раз. ariaLabel: полное имя кнопки "Выбрать" (HDA2, У5).
+ */
+function ChoiceForm({ number, messageId, c, ariaLabel }: { number: number; messageId: string; c: Choice; ariaLabel?: string }) {
   return (
-    <div role="group" aria-label={labels.label} className="flex flex-wrap gap-2" data-testid="tez-actions">
-      {[...choices, { choice: 'need_staff', label: labels.needStaff }].map((c) => (
-        <form key={`${c.choice}-${'articleId' in c ? c.articleId : ''}`} action={aiFeedbackAction}>
-          <input type="hidden" name="number" value={number} />
-          <input type="hidden" name="messageId" value={messageId} />
-          <input type="hidden" name="choice" value={c.choice} />
-          {'articleId' in c && c.articleId && <input type="hidden" name="articleId" value={c.articleId} />}
-          {/* Состояние отправки (HDA1, часть Ж, находка У9): на медленной связи клиент не жмёт второй раз. */}
-          <SubmitButton variant={c.choice === 'helped' ? 'primary' : 'secondary'}>{c.label}</SubmitButton>
-        </form>
-      ))}
-    </div>
+    <form action={aiFeedbackAction} className="shrink-0">
+      <input type="hidden" name="number" value={number} />
+      <input type="hidden" name="messageId" value={messageId} />
+      <input type="hidden" name="choice" value={c.choice} />
+      {c.articleId && <input type="hidden" name="articleId" value={c.articleId} />}
+      <SubmitButton variant={c.choice === 'helped' ? 'primary' : 'secondary'} aria-label={ariaLabel}>
+        {c.label}
+      </SubmitButton>
+    </form>
   );
 }
 
@@ -77,7 +67,9 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
   const locale = await getLocale();
   const d = await getClientDates();
   const when = d.dateTime(createdOn);
-  const buttons = { label: t('actions.label'), helped: t('actions.helped'), notHelped: t('actions.notHelped'), needStaff: t('actions.needStaff') };
+  const labels = tezLabels((key) => t(key as never));
+  const needStaff: Choice = { choice: 'need_staff', label: t('actions.needStaff') };
+  const buttons = (choices: Choice[]) => [...choices, needStaff].map((c) => <ChoiceForm key={`${c.choice}-${c.articleId ?? ''}`} number={number} messageId={messageId} c={c} />);
   // Срок в поясе клиента, как время сообщения (решение 0313): расчёт по календарю поддержки, показ момента у клиента.
   const dueText = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') => {
     if (p.startOn) {
@@ -98,126 +90,77 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
       </article>
     );
 
-  let body: React.ReactNode = null;
-  let actions: React.ReactNode = null;
+  let body: TezBody;
+  let actions: TezActions | null = null;
   if (payload.kind === 'answer') {
     const page = await solutionOf(client, payload.articleNumber, locale);
     if (!page) {
-      body = <p data-testid="tez-withdrawn">{t('withdrawn')}</p>;
-      if (actionable) actions = <Buttons number={number} messageId={messageId} labels={buttons} extra={[]} />;
+      body = { kind: 'answer', solution: null };
+      if (actionable) actions = { buttons: buttons([]) };
     } else {
       const { solution } = page;
-      body = (
-        <>
-          <p>{t(`intro.${payload.introId}`)}</p>
-          {solution.publishedOn.getTime() > createdOn.getTime() && <p className="text-sm text-muted-foreground">{t('updated')}</p>}
-          {page.notTranslated && <p className="text-sm text-muted-foreground">{t('notTranslated')}</p>}
-          {solution.isMachine && <p className="text-sm text-muted-foreground">{t('machine')}</p>}
-          <h3 className="font-semibold break-words" lang={solution.locale}>
-            {solution.title}
-          </h3>
-          <div lang={solution.locale} data-testid="tez-steps">
-            <DocView doc={solution.doc} labels={{ warning: s('view.warning'), info: s('view.info'), step: (n) => s('view.step', { n }) }} imageSrc={() => null} hideEmptySections />
-          </div>
-          {page.canonicalRef && (
+      body = {
+        kind: 'answer',
+        solution: {
+          intro: t(`intro.${payload.introId}`),
+          notes: [
+            ...(solution.publishedOn.getTime() > createdOn.getTime() ? [t('updated')] : []),
+            ...(page.notTranslated ? [t('notTranslated')] : []),
+            ...(solution.isMachine ? [t('machine')] : []),
+          ],
+          title: solution.title,
+          locale: solution.locale,
+          steps: <DocView doc={solution.doc} labels={{ warning: s('view.warning'), info: s('view.info'), step: (n) => s('view.step', { n }) }} imageSrc={() => null} hideEmptySections />,
+          link: page.canonicalRef && (
             <Link href={`/help/a/${page.canonicalRef}`} className="self-start text-link underline underline-offset-2">
               {t('openFull')}
             </Link>
-          )}
-        </>
-      );
-      if (actionable) actions = <Buttons number={number} messageId={messageId} labels={buttons} canResolve={canResolve} />;
+          ),
+        },
+      };
+      if (actionable)
+        actions = { buttons: buttons([...(canResolve ? [{ choice: 'helped', label: t('actions.helped') }] : []), { choice: 'not_helped', label: t('actions.notHelped') }]) };
     }
   } else if (payload.kind === 'clarify') {
     const pages = await Promise.all(payload.options.map((o) => solutionOf(client, o.articleNumber, locale)));
     const titles = pages.map((p) => p?.solution.title ?? null);
-    if (titles.some((x) => x === null)) body = <p data-testid="tez-withdrawn">{t('withdrawn')}</p>;
-    else {
-      body = <p>{t('clarify', { a: titles[0]!, b: titles[1]! })}</p>;
-      if (actionable)
-        actions = (
-          <Buttons
-            number={number}
-            messageId={messageId}
-            labels={buttons}
-            extra={payload.options.map((o, i) => ({ choice: 'pick', articleId: o.articleId, label: t('pick', { title: titles[i]! }) }))}
-          />
-        );
-    }
-    if (actionable && !actions) actions = <Buttons number={number} messageId={messageId} labels={buttons} extra={[]} />;
+    const known = titles.every((x) => x !== null);
+    body = { kind: 'clarify', question: known ? t('clarify', { a: titles[0]!, b: titles[1]! }) : null };
+    if (actionable)
+      actions = {
+        // Вариант: заголовок текстом, рядом кнопка "Выбрать" с полным именем (HDA2, У5).
+        options: known
+          ? payload.options.map((o, i) => ({
+              key: o.articleId,
+              title: titles[i]!,
+              pick: <ChoiceForm number={number} messageId={messageId} c={{ choice: 'pick', articleId: o.articleId, label: t('pickShort') }} ariaLabel={t('pick', { title: titles[i]! })} />,
+            }))
+          : [],
+        buttons: buttons([]),
+      };
   } else if (payload.kind === 'known_problem') {
     const problems = await getTranslations('client.problems');
     const problem = await publicProblemOfTicket(client, { ticketNumber: number, locale: isLocale(locale) ? locale : 'ru' });
-    body =
-      problem && problem.number === payload.problemNumber ? (
-        <>
-          <p>{t('knownProblem.title')}</p>
-          <h3 className="font-semibold break-words">{problem.publicTitle}</h3>
-          <p data-testid="tez-problem-status">{t('knownProblem.status', { status: problems(`statuses.${problem.status === 'closed' ? 'fixed' : problem.status}`) })}</p>
-          <p className="whitespace-pre-line break-words">{problem.publicBody}</p>
-          {problem.workaround && (
-            <p>
-              {t('knownProblem.workaround')}{' '}
-              <Link href={`/help/a/${problem.workaround.number}-${problem.workaround.slug}`} className="text-link underline underline-offset-2">
-                {problem.workaround.title}
-              </Link>
-            </p>
-          )}
-          <p>{t('knownProblem.after')}</p>
-        </>
-      ) : (
-        <p>{t('knownProblem.gone')}</p>
-      );
+    body = {
+      kind: 'known_problem',
+      problem:
+        problem && problem.number === payload.problemNumber
+          ? {
+              title: problem.publicTitle,
+              status: t('knownProblem.status', { status: problems(`statuses.${problem.status === 'closed' ? 'fixed' : problem.status}`) }),
+              body: problem.publicBody,
+              workaround: problem.workaround && (
+                <Link href={`/help/a/${problem.workaround.number}-${problem.workaround.slug}`} className="text-link underline underline-offset-2">
+                  {problem.workaround.title}
+                </Link>
+              ),
+            }
+          : null,
+    };
   } else if (payload.kind === 'outage') {
     const announcement = await clientAnnouncement(client, { announcementId: payload.announcementId, locale: isLocale(locale) ? locale : 'ru' });
-    body =
-      announcement && !announcement.ended ? (
-        <>
-          <p>{t('outage.title')}</p>
-          <h3 className="font-semibold break-words" lang={announcement.locale}>
-            {announcement.title}
-          </h3>
-          {announcement.body && (
-            <p className="whitespace-pre-line break-words" lang={announcement.locale}>
-              {announcement.body}
-            </p>
-          )}
-          <p>{t('outage.after')}</p>
-        </>
-      ) : (
-        <p>{t('outage.gone')}</p>
-      );
-  } else {
-    const due = dueText(payload, 'handoff');
-    body = (
-      <>
-        <p>{t('handoff.title')}</p>
-        {due && <p data-testid="tez-due">{due}</p>}
-        {payload.questionIds.length > 0 && (
-          <>
-            <p>{t('handoff.questions')}</p>
-            <ul className="list-disc ps-5">
-              {payload.questionIds.map((q) => (
-                <li key={q}>{t(`questions.${q}`)}</li>
-              ))}
-            </ul>
-          </>
-        )}
-      </>
-    );
-  }
+    body = { kind: 'outage', announcement: announcement && !announcement.ended ? { title: announcement.title, body: announcement.body, locale: announcement.locale } : null };
+  } else body = { kind: 'handoff', due: dueText(payload, 'handoff'), questions: payload.questionIds.map((q) => t(`questions.${q}`)) };
 
-  return (
-    <article className="flex flex-col gap-2" data-message-kind={payload.kind} data-testid="tez-message">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <TezMark size={32} />
-        <span>
-          <span className="font-semibold text-foreground">{t('signature')}</span>, {when}
-        </span>
-      </p>
-      <div className="flex flex-col gap-2 rounded-card bg-card-soft p-4">{body}</div>
-      {(payload.kind === 'answer' || payload.kind === 'clarify') && <p className="text-sm text-muted-foreground">{t('caption')}</p>}
-      {actions}
-    </article>
-  );
+  return <TezMessageView kind={payload.kind} when={when} labels={labels} body={body} actions={actions} />;
 }

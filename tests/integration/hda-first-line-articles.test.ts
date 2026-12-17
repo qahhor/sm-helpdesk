@@ -85,7 +85,7 @@ test('инструкция: во вход модели идёт найденна
   expect(sent).toContain(`<solution id="${guide.articleId}">`);
   expect(sent).toContain(PRINT_TEXT);
   expect(sent, 'начало статьи вне найденной части во вход не идёт').not.toContain('общие правила работы с документами');
-  expect(await aiMessages(ticketId)).toEqual([{ kind: 'answer', introId: 'likely_solution', articleId: guide.articleId, articleNumber: guide.number, locale: 'ru' }]);
+  expect(await aiMessages(ticketId)).toEqual([{ kind: 'answer', introId: 'likely_solution', articleId: guide.articleId, articleNumber: guide.number, locale: 'ru', runId: expect.any(String) }]);
   // Часть по номеру: текст раздела с его заголовком; вид статьи в ответе.
   const part = await assistantSolution(author(), { number: guide.number, locale: 'ru', part: 2 });
   expect(part).toMatchObject({ articleId: guide.articleId, type: 'instruction', invariantsOk: true });

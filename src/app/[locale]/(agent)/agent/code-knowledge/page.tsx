@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { aiPercent } from '@/lib/ai-format';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { codeKnowledgeMetrics, listCodeEntries } from '@/modules/hda/api/code-knowledge';
@@ -14,9 +15,10 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from './CodeTabs';
-import { CODE_STATUS_TONE } from './status-tone';
+import { CODE_CHANGE_TONE, CODE_STATUS_TONE } from './status-tone';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { Pagination } from '@/ui/components/Pagination';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
@@ -31,6 +33,8 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
+  const c = await getTranslations('common');
+  const locale = await getLocale();
   const search = await searchParams;
   const statusRaw = firstParam(search.status) ?? 'draft';
   const status = (FILTERS as readonly string[]).includes(statusRaw) ? (statusRaw as (typeof FILTERS)[number]) : 'draft';
@@ -38,7 +42,6 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
   const q = (firstParam(search.q) ?? '').trim().slice(0, 200);
   const [list, metrics] = await Promise.all([listCodeEntries(staff, { status, page, ...(q ? { q } : {}) }), codeKnowledgeMetrics(staff, { days: METRIC_DAYS })]);
   const pageHref = (n: number) => `/agent/code-knowledge?${new URLSearchParams({ status, ...(q ? { q } : {}), ...(n > 0 ? { page: String(n) } : {}) }).toString()}`;
-  const next = list.hasMore ? pageHref(page + 1) : null;
   return (
     <>
       <PageHeader title={s('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
@@ -92,19 +95,19 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
               <tbody>
                 {list.items.map((row) => (
                   <Tr key={row.key} data-code-entry={row.key}>
-                    <td className="break-all px-3 py-3">
+                    <Td className="break-all">
                       <Link href={`/agent/code-knowledge/${encodeURIComponent(row.key)}`} className="text-link underline underline-offset-2">
                         {row.key}
                       </Link>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3">{row.code ?? ''}</td>
+                    </Td>
+                    <Td className="whitespace-nowrap">{row.code ?? ''}</Td>
                     <Td>{row.moduleCode ?? ''}</Td>
                     <Td>{s(`kinds.${row.kind}`)}</Td>
-                    <Td>{Math.round(row.confidence * 100)}%</Td>
+                    <Td className="tabular-nums">{aiPercent(row.confidence, locale)}</Td>
                     <Td>
                       <span className="flex flex-wrap gap-1">
                         <StatusLabel tone={CODE_STATUS_TONE[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>
-                        {row.highlighted && <StatusLabel tone="blue">{s(`changes.${row.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
+                        {row.highlighted && <StatusLabel tone={CODE_CHANGE_TONE}>{s(`changes.${row.changeKind === 'changed' ? 'changed' : 'new'}`)}</StatusLabel>}
                       </span>
                     </Td>
                   </Tr>
@@ -113,20 +116,14 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
             </Table>
           </Card>
         )}
-        {(page > 0 || next) && (
-          <nav aria-label={s('pages')} className="flex flex-wrap gap-4 text-sm">
-            {page > 0 && (
-              <Link href={pageHref(page - 1)} className="text-link underline underline-offset-2">
-                {s('previous')}
-              </Link>
-            )}
-            {next && (
-              <Link href={next} className="text-link underline underline-offset-2">
-                {s('more')}
-              </Link>
-            )}
-          </nav>
-        )}
+        {/* Листание общим Pagination (HDA2, Д1): числа страниц каталог не считает, поэтому в начало, назад и дальше. */}
+        <Pagination
+          label={s('pages')}
+          labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+          {...(page > 1 ? { firstHref: pageHref(0) } : {})}
+          {...(page > 0 ? { prevHref: pageHref(page - 1) } : {})}
+          {...(list.hasMore ? { nextHref: pageHref(page + 1) } : {})}
+        />
       </div>
     </>
   );

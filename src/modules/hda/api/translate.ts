@@ -1,7 +1,10 @@
 import 'server-only';
+import { requireSystem } from './guards';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { assembleIdeaTranslationData, assemblePublicTextData, assembleTranslationData, type GlossaryPair, type TranslationSegment } from '../assemble';
+import { ideaRedaction } from '../redaction';
+import type { OrgAiProfile } from '@/modules/hdu/api/orgs';
 import { LOCALE_NAMES, unescapeData } from '../util';
 import { type RunOutcome, runAi } from './run';
 
@@ -32,7 +35,7 @@ export async function requestTranslation(
   system: SystemActor,
   input: { articleId: string; from: string; to: string; segments: readonly TranslationSegment[]; glossary?: readonly GlossaryPair[] },
 ): Promise<RunOutcome<Map<string, string>>> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const data = assembleTranslationData({ from: LOCALE_NAMES[input.from] ?? input.from, to: LOCALE_NAMES[input.to] ?? input.to, segments: input.segments, ...(input.glossary ? { glossary: input.glossary } : {}) });
   const outcome = await runAi(system, {
     purpose: 'translation',
@@ -70,15 +73,16 @@ export const ideaTranslationSchema = z.object({ title: z.string().min(1).max(200
  */
 export async function requestIdeaTranslation(
   system: SystemActor,
-  input: { ideaId: string; orgId: string; from: string; to: string; title: string; body: string; redaction: { names: readonly string[]; orgTerms: readonly string[] } },
+  input: { ideaId: string; orgId: string; from: string; to: string; title: string; body: string; profile: OrgAiProfile; authorName: string },
 ): Promise<RunOutcome<{ title: string; body: string }>> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const data = assembleIdeaTranslationData({
     from: LOCALE_NAMES[input.from] ?? input.from,
     to: LOCALE_NAMES[input.to] ?? input.to,
     title: input.title,
     body: input.body,
-    redaction: input.redaction,
+    // Участники организации и сотрудники портала тоже вырезаются, как у остальных целей (HDA2, К5).
+    redaction: ideaRedaction(input.profile, input.authorName),
   });
   const outcome = await runAi(system, {
     purpose: 'idea_translation',
@@ -101,13 +105,13 @@ export async function requestIdeaTranslation(
  * Цель вызова своя, idea_explanation (план MR3, задача З).
  */
 export async function requestExplanationDraft(system: SystemActor, input: { from: string; to: string; text: string }): Promise<RunOutcome<string>> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const data = assembleIdeaTranslationData({
     from: LOCALE_NAMES[input.from] ?? input.from,
     to: LOCALE_NAMES[input.to] ?? input.to,
     title: 'Идея месяца',
     body: input.text,
-    redaction: { names: [], orgTerms: [] },
+    redaction: { clientNames: [], staffNames: [], orgTerms: [] },
   });
   const outcome = await runAi(system, { purpose: 'idea_explanation', orgId: null, refId: null, system: IDEA_TRANSLATION_SYSTEM, data, schema: ideaTranslationSchema, maxTokens: 2000 });
   if (outcome.status !== 'ok') return outcome;
@@ -135,7 +139,7 @@ export async function requestPublicTextTranslation(
   system: SystemActor,
   input: { purpose: 'problem_translation' | 'announcement_translation'; refId: string; from: string; to: string; title: string; body: string },
 ): Promise<RunOutcome<{ title: string; body: string }>> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const data = assemblePublicTextData({ from: LOCALE_NAMES[input.from] ?? input.from, to: LOCALE_NAMES[input.to] ?? input.to, title: input.title, body: input.body });
   const outcome = await runAi(system, { purpose: input.purpose, orgId: null, refId: input.refId, system: PUBLIC_TEXT_TRANSLATION_SYSTEM, data, schema: publicTextTranslationSchema, maxTokens: 4000 });
   return outcome.status === 'ok' ? { ...outcome, value: { title: unescapeData(outcome.value.title), body: unescapeData(outcome.value.body) } } : outcome;

@@ -62,7 +62,8 @@ test('EmptyState компактный: без заголовка и отступ
 
 test('пустые состояния списков рабочего места через EmptyState, а не простым абзацем', () => {
   const pages: [string, string][] = [
-    ['ai-review/page.tsx', "r('empty')"],
+    // HDA2, У6: пустой список неразобранных пишет "Всё разобрано".
+    ['ai-review/page.tsx', "scope === 'open' && !before ? r('emptyOpen') : r('empty')"],
     ['kb/comments/page.tsx', "k('empty')"],
     ['kb/gaps/page.tsx', "g('empty')"],
     ['kb/imports/page.tsx', "t('empty')"],

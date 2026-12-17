@@ -1,4 +1,7 @@
 import 'server-only';
+import { needsRequeue, PENDING_LOST_MS } from '../core/pending';
+import { requireStaff, requireSystem } from './guards';
+import { LOCALES } from '@/i18n/locales';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
@@ -15,6 +18,7 @@ import { AI_FIRST_LINE_TIMEOUT_MS, AI_THANKS_PER_TICKET_DAY } from '../pref';
 import { aiMessageTranslations } from '../schema';
 import { errorCode, LOCALE_NAMES, unescapeData } from '../util';
 import { callAi } from './run';
+import { signalStaffTicketTx } from '../core/signal';
 import { redactionOf } from '../redaction';
 import { requireAiWriter } from '../roles';
 
@@ -28,10 +32,6 @@ export { isHdaError } from '../error';
 
 const TTL_HOURS = 24;
 
-function requireStaff(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
-}
-
 async function redactionFor(actor: SystemActor | StaffContext['actor'], message: ClientMessageForAi) {
   const profile = await orgAiProfile(actor, { orgId: message.orgId, userIds: [message.authorId] });
   if (!profile) return null;
@@ -42,11 +42,16 @@ async function redactionFor(actor: SystemActor | StaffContext['actor'], message:
 }
 
 /** Перевод "готовится" дольше этого срока считается потерянным (план MR3, задача Е). */
-const PENDING_LOST_MS = 3 * 60_000;
 
-const requestInput = z.strictObject({ messageId: z.uuid(), locale: z.enum(['ru', 'uz', 'en']) });
+const requestInput = z.strictObject({ messageId: z.uuid(), locale: z.enum(LOCALES) });
 
 /** "Перевести" у сообщения клиента: строка "готовится" и задание ai.message_translation. Повторная просьба возвращает ту же строку. */
+/** Система, которая ставит потерянный перевод снова (HDA2, К13). */
+const REQUEUE_ACTOR = { type: 'system', job: 'ai.message_translation.requeue' } as const;
+
+/** Условие в базе к needsRequeue: неудачная или "готовится" дольше срока; свежую отметку ставит само обновление. */
+const stillRequeuable = (table: typeof aiMessageTranslations) => sql`(${table.status} = 'failed' or ${table.modifiedOn} < now() - make_interval(secs => ${PENDING_LOST_MS / 1000}))`;
+
 export async function requestMessageTranslation(ctx: StaffContext, input: unknown): Promise<{ translationId: string }> {
   requireAiWriter(ctx);
   const parsed = requestInput.safeParse(input);
@@ -54,14 +59,16 @@ export async function requestMessageTranslation(ctx: StaffContext, input: unknow
   const message = await clientMessageForAi(ctx.actor, parsed.data.messageId);
   if (!message) throw new HdaError('invalid_input');
   const profile = await orgAiProfile(ctx.actor, { orgId: message.orgId, userIds: [] });
-  if (!profile?.isAiEnabled) throw new HdaError('forbidden');
-  const translationId = await withActor(ctx.actor, async (tx) => {
+  if (!profile) throw new HdaError('forbidden');
+  // Организация отказалась от AI-обработки: свой код, экран пишет об этом, а не о правах (HDA2, У7).
+  if (!profile.isAiEnabled) throw new HdaError('ai_disabled');
+  const found = await withActor(ctx.actor, async (tx) => {
     const inserted = await tx
       .insert(aiMessageTranslations)
       .values({ orgId: message.orgId, ticketId: message.ticketId, messageId: message.messageId, locale: parsed.data.locale, requestedBy: ctx.actor.userId })
       .onConflictDoNothing()
       .returning({ id: aiMessageTranslations.translationId });
-    if (inserted[0]) return { id: inserted[0].id, fresh: true };
+    if (inserted[0]) return { id: inserted[0].id, fresh: true, row: null };
     const [row] = await tx
       .select({ id: aiMessageTranslations.translationId, status: aiMessageTranslations.status, modifiedOn: aiMessageTranslations.modifiedOn })
       .from(aiMessageTranslations)
@@ -71,11 +78,25 @@ export async function requestMessageTranslation(ctx: StaffContext, input: unknow
     // Неудачный перевод повторное нажатие ставит снова (долг M5b M1): задание перепишет строку. Предел пользователя
     // на перевод сообщений держит повторы. "Готовится" дольше 3 минут значит, что задание потеряно (срок задания
     // 2 минуты, повторов нет): ставится снова (план MR3, задача Е). Дубли отсекает очередь (stately, ключ перевода).
-    const lost = row.status === 'pending' && Date.now() - row.modifiedOn.getTime() > PENDING_LOST_MS;
-    return { id: row.id, fresh: row.status === 'failed' || lost };
+    return { id: row.id, fresh: false, row };
   });
-  if (translationId.fresh) await enqueue('ai.message_translation', { translationId: translationId.id });
-  return { translationId: translationId.id };
+  // Неудачная или потерянная строка ставится снова одним нажатием из серии (HDA2, К13): строку меняет только система
+  // (политика hda_message_translations_system_update), условие на прежние статус и отметку времени.
+  let fresh = found.fresh;
+  if (found.row && needsRequeue(found.row)) {
+    const prior = found.row;
+    const moved = await withActor(REQUEUE_ACTOR, (tx) =>
+      // audit-exempt: служебная строка задания, статус задания, а не обращения
+      tx
+        .update(aiMessageTranslations)
+        .set({ status: 'pending', text: null })
+        .where(and(eq(aiMessageTranslations.translationId, prior.id), eq(aiMessageTranslations.status, prior.status), stillRequeuable(aiMessageTranslations)))
+        .returning({ id: aiMessageTranslations.translationId }),
+    );
+    fresh = moved.length > 0;
+  }
+  if (fresh) await enqueue('ai.message_translation', { translationId: found.id });
+  return { translationId: found.id };
 }
 
 export type MessageTranslationView = { messageId: string; locale: 'ru' | 'uz' | 'en'; status: 'pending' | 'ready' | 'failed'; text: string | null };
@@ -114,13 +135,17 @@ const translationOutput = z.object({ text: z.string().min(1).max(20_000) });
 
 /** ai.message_translation: перевод одного сообщения. Сбой: строка "не получилось", сотрудник попросит снова. */
 export async function runMessageTranslationJob(system: SystemActor, data: unknown): Promise<'ready' | 'failed' | 'skipped'> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const { translationId } = z.strictObject({ translationId: z.uuid() }).parse(data);
   const [row] = await withActor(system, (tx) => tx.select().from(aiMessageTranslations).where(eq(aiMessageTranslations.translationId, translationId)).limit(1));
   // Неудачный перевод берётся снова: его поставило повторное нажатие "Перевести" (долг M5b M1). Готовый не трогается.
   if (!row || row.status === 'ready') return 'skipped';
+  // Итог и сигнал потока обращения одной транзакцией (HDA2, М3).
   const finish = (set: { status: 'ready'; text: string } | { status: 'failed' }) =>
-    withActor(system, (tx) => tx.update(aiMessageTranslations).set({ ...set, ...(set.status === 'failed' ? { text: null } : {}) }).where(eq(aiMessageTranslations.translationId, translationId)));
+    withActor(system, async (tx) => {
+      await tx.update(aiMessageTranslations).set({ ...set, ...(set.status === 'failed' ? { text: null } : {}) }).where(eq(aiMessageTranslations.translationId, translationId));
+      await signalStaffTicketTx(tx, row.ticketId);
+    });
   const message = await clientMessageForAi(system, row.messageId);
   const context = message ? await redactionFor(system, message) : null;
   if (!message || !context?.isAiEnabled) {
@@ -156,7 +181,7 @@ export async function runMessageTranslationJob(system: SystemActor, data: unknow
 
 /** Удаление переводов старше 24 часов (решение 24). Возвращает число удалённых строк. */
 export async function cleanupMessageTranslations(system: SystemActor): Promise<number> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const removed = await withActor(system, (tx) =>
     tx
       .delete(aiMessageTranslations)
@@ -178,7 +203,7 @@ const thanksOutput = z.object({ thanks: z.boolean() });
  * сомнение кода открывает обращение сразу, до модели.
  */
 export async function runThanksJob(system: SystemActor, data: unknown): Promise<'reopened' | 'kept' | 'skipped'> {
-  if (system.type !== 'system') throw new Error('hda: задача только для системы');
+  requireSystem(system);
   const { messageId } = z.strictObject({ messageId: z.uuid() }).parse(data);
   const message = await clientMessageForAi(system, messageId);
   if (!message?.isThanks) return 'skipped';

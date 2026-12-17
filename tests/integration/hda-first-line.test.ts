@@ -85,7 +85,7 @@ test('ответ решением: только из найденных, вхо�
   await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal) values ($1, $2, $3, 'staff', 'ЗАМЕТКА-СЕКРЕТ', true)`, [f.orgA.orgId, ticketId, f.l1.userId]);
   expect(await runFirstLine(SYSTEM, ticketId)).toEqual({ status: 'answered', articleId: s.articleId });
   expect(await row(ticketId)).toMatchObject({ status: 'waiting_customer', ai_state: 'active', ai_reply_count: 1 });
-  expect(await aiMessages(ticketId)).toEqual([{ kind: 'answer', introId: 'likely_solution', articleId: s.articleId, articleNumber: s.number, locale: 'ru' }]);
+  expect(await aiMessages(ticketId)).toEqual([{ kind: 'answer', introId: 'likely_solution', articleId: s.articleId, articleNumber: s.number, locale: 'ru', runId: expect.any(String) }]);
   const sent = stub.calls[0]!;
   expect(sent.model).toBe('claude-sonnet-5-5');
   expect(sent.data).toContain(`<solution id="${s.articleId}">`);
@@ -469,4 +469,97 @@ test('"Меня это тоже затронуло" без сигнатуры: �
   expect(await runFirstLine(SYSTEM, t.ticket_id)).toEqual({ status: 'handed_off', reason: 'known_problem' });
   expect(stub.calls).toHaveLength(0);
   expect((await aiRows(t.ticket_id)).map((r) => r.ai_payload.kind)).toEqual(['known_problem', 'handoff']);
+});
+
+test('HDA2 К2: решённое обращение с активным помощником первая линия пропускает (closed) без вызова модели', async () => {
+  await STOCK();
+  const { ticketId } = await ticket(STOCK_TEXT);
+  await pools.root.query(`update hdt_tickets set status = 'resolved', resolution_type = 'answered', resolved_on = now(), ai_state = 'active' where ticket_id = $1`, [ticketId]);
+  stub.calls.length = 0;
+  expect(await runFirstLine(SYSTEM, ticketId)).toEqual({ status: 'skipped', why: 'closed' });
+  expect(stub.calls).toHaveLength(0);
+  expect(await aiMessages(ticketId)).toEqual([]);
+});
+
+// --- HDA2, часть В (решение 0568) ---
+
+test('HDA2 Б3: ответ помечен "неверно" или клиент сказал "Не помогло": тот же текст идёт в модель, а не в повтор', async () => {
+  await STOCK();
+  const first = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, first.ticketId);
+  await pools.root.query(`update hda_runs set flagged_on = now(), flagged_by = $1, flag_reason = 'wrong_solution' where ticket_id = $2`, [f.l1.userId, first.ticketId]);
+  const second = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, second.ticketId);
+  expect(stub.calls).toHaveLength(2);
+  // Ответ второго обращения не помечен, но клиент сказал "Не помогло": третье обращение тоже идёт в модель.
+  await pools.root.query(`insert into hdt_ticket_events (org_id, ticket_id, kind, actor_type, payload, is_internal) values ($1, $2, 'ai_handoff', 'system', '{"reason":"not_helped"}', true)`, [f.orgA.orgId, second.ticketId]);
+  const third = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, third.ticketId);
+  expect(stub.calls).toHaveLength(3);
+  // Без отметок повтор работает, как раньше.
+  const fourth = await ticket(STOCK_TEXT);
+  await runFirstLine(SYSTEM, fourth.ticketId);
+  expect(stub.calls).toHaveLength(3);
+  expect((await pools.root.query(`select outcome from hda_runs order by created_on`)).rows.map((r) => r.outcome)).toEqual(['ok', 'ok', 'ok', 'repeated']);
+});
+
+test('HDA2 Б4 и К4: решение, уже присланное в обращении, второй раз не предлагается; сообщение знает свой вызов', async () => {
+  const s = await STOCK();
+  const other = await solution('Заказ не сохраняется: склад закрыт для отгрузки', 'При сохранении заказа ошибка о складе и остатке', ['Откройте Склад и снимите запрет отгрузки']);
+  const { number, ticketId } = await ticket(STOCK_TEXT);
+  const firstResult = await runFirstLine(SYSTEM, ticketId);
+  expect(firstResult.status).toBe('answered');
+  const firstArticle = (firstResult as { articleId: string }).articleId;
+  await replyToTicket(await clientCtx(f.aUser), { number, body: 'Не помогло, ошибка при сохранении заказа осталась, склад и остаток' });
+  const secondResult = await runFirstLine(SYSTEM, ticketId);
+  const sent = stub.calls[1]!;
+  expect(sent.data).not.toContain(`<solution id="${firstArticle}">`);
+  const firstNumber = firstArticle === s.articleId ? s.number : other.number;
+  expect(sent.data).toContain(`<offered>уже предложено: ${firstNumber}</offered>`);
+  expect(secondResult).toEqual({ status: 'answered', articleId: firstArticle === s.articleId ? other.articleId : s.articleId });
+  // К4: у каждого ответа идентификатор своего вызова; отметка второго ответа помечает второй вызов.
+  const runs = (await pools.root.query(`select run_id from hda_runs where ticket_id = $1 order by created_on`, [ticketId])).rows.map((r) => r.run_id);
+  const messages = (await pools.root.query(`select message_id, ai_payload from hdt_ticket_messages where ticket_id = $1 and author_type = 'ai' order by created_on`, [ticketId])).rows;
+  expect(messages.map((m) => m.ai_payload.runId)).toEqual(runs);
+  const { flagAiAnswer } = await import('@/modules/hda/api/review');
+  await flagAiAnswer(staffCtx(f.l1), { messageId: messages[1].message_id, reason: 'wrong_solution' });
+  expect((await pools.root.query(`select run_id from hda_runs where flagged_on is not null`)).rows.map((r) => r.run_id)).toEqual([runs[1]]);
+  // Клиент идентификатора вызова не видит.
+  const { getTicket } = await import('@/modules/hdt/api');
+  const view = await getTicket(await clientCtx(f.aUser), number);
+  expect(view).not.toBeNull();
+  expect(JSON.stringify(view)).not.toContain(runs[0]);
+});
+
+test('HDA2 Б5: решения на языке обращения нет, есть только на русском: передача low_confidence, русский текст клиенту не уходит', async () => {
+  const s = await STOCK();
+  const signature = randomBytes(16).toString('hex');
+  await pools.root.query(`insert into hdk_error_signatures (signature, article_id, sample_code) values ($1, $2, 'ORA-20001')`, [signature, s.articleId]);
+  const { ticketId } = await ticket('Buyurtmani saqlashda xatolik chiqdi, omborda qoldiq yetarli emas deb yozadi', { locale: 'uz' });
+  await pools.root.query(`update hdt_tickets set error_signature = $2 where ticket_id = $1`, [ticketId, signature]);
+  expect(await runFirstLine(SYSTEM, ticketId)).toEqual({ status: 'handed_off', reason: 'low_confidence' });
+  expect((await aiMessages(ticketId)).filter((m) => m.kind === 'answer')).toEqual([]);
+  for (const call of stub.calls) expect(call.data).not.toContain(`<solution id="${s.articleId}">`);
+});
+
+// HDA2, часть Д, М11 (решение 0568): найденные решения и решение кода пишутся одним обновлением строки вызова: строка
+// журнала не получает лишнюю версию с найденными без решения.
+test('HDA2 М11: found и decision записаны одним обновлением', async () => {
+  await pools.root.query(`create or replace function hda2_found_alone_fn() returns trigger language plpgsql as $$
+    begin
+      if new.found is distinct from old.found and new.decision is null then raise exception 'hda2: found без решения'; end if;
+      return new;
+    end $$`);
+  await pools.root.query(`create trigger hda2_found_alone_t before update on hda_runs for each row execute function hda2_found_alone_fn()`);
+  try {
+    const s = await STOCK();
+    const { ticketId } = await ticket(STOCK_TEXT);
+    expect(await runFirstLine(SYSTEM, ticketId)).toEqual({ status: 'answered', articleId: s.articleId });
+    const [run] = (await pools.root.query(`select decision, found from hda_runs where purpose = 'first_line'`)).rows;
+    expect(run.decision).toBe('answer');
+    expect(run.found).toEqual([expect.objectContaining({ articleId: s.articleId, number: s.number })]);
+  } finally {
+    await pools.root.query(`drop trigger if exists hda2_found_alone_t on hda_runs`);
+    await pools.root.query(`drop function if exists hda2_found_alone_fn()`);
+  }
 });

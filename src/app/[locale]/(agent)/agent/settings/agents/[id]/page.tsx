@@ -2,7 +2,6 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { agentToolCalls, readAgentToken } from '@/modules/hda/api/agent-admin';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -20,6 +19,7 @@ import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { Table, THead, Td, Th, Tr } from '@/ui/components/DataTable';
+import { Pagination } from '@/ui/components/Pagination';
 
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
@@ -44,6 +44,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
   const cursor = cursorParam && UUID.test(cursorParam) ? cursorParam : null;
   const t = await getTranslations('agent');
   const a = await getTranslations('agent.settings.agents');
+  const c = await getTranslations('common');
   const d = await getDates();
   const locale = await getLocale();
   const here = `/agent/settings/agents/${token.tokenId}`;
@@ -207,18 +208,13 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                 </Table>
               </div>
             )}
-            <div className="flex flex-wrap gap-4">
-              {cursor && (
-                <Link href={here} className="text-sm text-link underline-offset-2 hover:underline">
-                  {a('calls.first')}
-                </Link>
-              )}
-              {log.nextCursor && (
-                <Link href={`${here}?cursor=${log.nextCursor}`} className="text-sm text-link underline-offset-2 hover:underline">
-                  {a('calls.next')}
-                </Link>
-              )}
-            </div>
+            {/* Журнал страницами по 50 общим Pagination (HDA2, Д1): к новым и дальше. */}
+            <Pagination
+              label={a('calls.pages')}
+              labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+              {...(cursor ? { firstHref: here } : {})}
+              {...(log.nextCursor ? { nextHref: `${here}?cursor=${log.nextCursor}` } : {})}
+            />
           </CardContent>
         </Card>
 

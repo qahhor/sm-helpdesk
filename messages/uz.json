@@ -306,6 +306,10 @@
       "next": "Keyingi",
       "first": "Boşiga",
       "page": "{page}-sahifa"
+    },
+    "solutionRef": {
+      "number": "№{number}",
+      "titled": "№{number}. {title}"
     }
   },
   "client": {
@@ -1057,6 +1061,11 @@
         "problemLine": "{number} «{title}»: «{status}».",
         "workaround": "Aylanma yõl: «{title}» maqolasi.",
         "hoursNone": "Qõllab-quvvatlaş iş vaqti belgilanmagan."
+      },
+      "pickShort": "Tanlaş",
+      "live": {
+        "answered": "Tez javob berdi.",
+        "handedOff": "Tez murojaatni xodimga õtkazdi."
       }
     },
     "problems": {
@@ -3663,34 +3672,37 @@
           "candidates": "Nomzodlar sozlamalari saqlandi.",
           "spikes": "Keskin oşiş sozlamalari saqlandi",
           "kb_answer": "Yordam javoblari sozlamalari saqlandi.",
-          "replyLimits": "Kanallar bõyiça javob çegaralari saqlandi."
+          "replyLimits": "Kanallar bõyiça javob çegaralari saqlandi.",
+          "free": "Erkin javoblar sozlamalari saqlandi."
         },
         "errors": {
           "stale_session": "Sozlamalarni õzgartiriş uçun qayta kiring.",
           "forbidden": "Sozlamani faqat administrator õzgartiradi.",
-          "invalid_input": "Qiymatlarni tekşiring: heç narsa saqlanmadi."
+          "invalid_input": "Qiymatlarni tekşiring: heç narsa saqlanmadi.",
+          "invalidField": "«{field}» maydonini tekşiring: heç narsa saqlanmadi.",
+          "invalidTopic": "«{field}» mavzusi sõzlarini tekşiring: heç narsa saqlanmadi."
         },
         "spend": {
           "title": "Oylik xarajat",
           "text": "{budget} dan {spent} sarflandi.",
           "noCutoffs": "Õçirib qõyilgan taşkilotlar yõq.",
           "cutOrg": "Oy oxirigaça õçirib qõyilgan: {name}",
-          "cutAll": "Yordamçi oy oxirigaça hammaga õçirib qõyilgan",
+          "cutAll": "Tez oy oxirigaça hammaga õçirib qõyilgan",
           "cutPublic": "Mehmonlarga yordam javoblari oy oxirigaça õçirib qõyilgan",
           "lift": "Bekor qiliş",
           "liftTitle": "Öçirişni bekor qilasizmi?",
-          "liftText": "Yordamçi yana javob beradi va şu oy byudjetini sarflaydi. Sarf yana çegaraga yetsa, öçiriş qaytadi.",
+          "liftText": "Tez yana javob beradi va şu oy byudjetini sarflaydi. Sarf yana çegaraga yetsa, õçiriş qaytadi.",
           "liftConfirm": "Öçirişni bekor qiliş",
           "liftCancel": "Bekor qiliş",
           "liftClose": "Yopiş"
         },
         "general": {
-          "title": "Yordamçi işi",
-          "enabled": "Yordamçi birinçi javob beradi",
-          "enabledHint": "Õçirib qõyilgan bõlsa, yangi murojaatlar darhol xodimlarga tuşadi. AI-işlov õçirib qõyilgan taşkilotlar yordamçi olmaydi.",
+          "title": "Tez işi",
+          "enabled": "Tez birinçi javob beradi",
+          "enabledHint": "Õçirib qõyilgan bõlsa, yangi murojaatlar darhol xodimlarga tuşadi. AI-işlov õçirib qõyilgan taşkilotlarga Tez javob bermaydi.",
           "triageEnabled": "Saralaş takliflari: modul, tur, sarlavha",
           "minScore": "Işonç çegarasi",
-          "minScoreHint": "Çegaradan past yeçim javobga kirmaydi.",
+          "minScoreHint": "Murojaat AI blokidagi «õxşaşlik» bilan bir xil baho: bahosi çegaradan past yeçim javobga kirmaydi. Bu foiz emas, baho 1 dan katta bõlişi mumkin.",
           "budget": "Oylik çegara, dollar",
           "userLimit": "Foydalanuvçiga sutkalik çaqiruvlar",
           "orgLimit": "Taşkilotga sutkalik çaqiruvlar",
@@ -3708,8 +3720,8 @@
           },
           "readActions": "Soyada õqiş amallari",
           "readActionsHint": "Soya rejimida Tez murojaat holatini raqami bõyiça, mijozning oçiq murojaatlarini, ma'lum muammolarni va iş vaqtini õzi kõra oladi. Mijoz nomidan õqiydi, heç narsani õzgartirmaydi; mijoz natijani kõrmaydi.",
-          "disableWarning": "Yordamçi barça taşkilotlar mijozlariga javob bermay qõyadi: yangi murojaatlar darhol xodimlarga õtadi.",
-          "disableConfirm": "Ha, yordamçini õçiriş"
+          "disableWarning": "Tez barça taşkilotlar mijozlariga javob bermay qõyadi: yangi murojaatlar darhol xodimlarga õtadi.",
+          "disableConfirm": "Tezni õçiriş"
         },
         "fields": {
           "module": "Modul",
@@ -3742,7 +3754,7 @@
           "kb_release_draft": "Reliz bandlari qoralamasi",
           "ticket_summary": "Xodim uçun yozişmalar xulosasi",
           "reply_translation": "Xodim javobini mijoz tiliga tarjima qiliş",
-          "free_answer": "Yordamçining manbalar bõyiça erkin javobi",
+          "free_answer": "Tezning manbalar bõyiça erkin javobi",
           "ui_translation": "Interfeys satrlarining dastlabki tarjimasi (konsol)"
         },
         "modelNames": {
@@ -3787,14 +3799,14 @@
           "published": "E'lon qilingan yeçim bilan õxşaşlik, %",
           "merge": "Nomzodlarni birlaştiriş uçun õxşaşlik, %",
           "hint": "Çegaralar boşlanğiç: ular haqiqiy vektorlarda sozlanadi.",
-          "save": "Nomzodlar sozlamalarini saqlaş"
+          "save": "Çegaralarni saqlaş"
         },
         "spikes": {
           "title": "Signatura keskin oşişi",
           "intro": "Bitta xato signaturasi qisqa vaqt içida bir neçta taşkilot murojaatlarida kelsa, portal keskin oşişni belgilaydi. Uni xodimlar ma'lum muammolar sahifasida kõradi, AI-xodim ham oladi.",
           "orgCount": "Kamida taşkilotlar",
           "windowMinutes": "Daqiqa içida",
-          "save": "Keskin oşiş sozlamalarini saqlaş"
+          "save": "Şartlarni saqlaş"
         },
         "kbAnswer": {
           "title": "Yordamda AI javoblari",
@@ -3810,7 +3822,7 @@
         },
         "replyLimits": {
           "title": "Tez kanalda neça marta javob beradi",
-          "intro": "Mijoz oxirgi marta yozgan kanal bõyiça bitta murojaatga AI-yordamçi javoblari çegarasi. Keyin murojaat xodimga õtadi. 1 dan 3 gaça.",
+          "intro": "Mijoz oxirgi marta yozgan kanal bõyiça bitta murojaatga Tez javoblari çegarasi. Keyin murojaat xodimga õtadi. 1 dan 3 gaça.",
           "portal": "Portal, vidjet va poçta",
           "telegram": "Telegram",
           "whatsapp": "WhatsApp",
@@ -3818,15 +3830,25 @@
           "save": "Çegaralarni saqlaş"
         },
         "tabs": {
-          "label": "AI yordamçi bõlimlari",
+          "label": "Tez sozlamalari bõlimlari",
           "general": "Asosiy",
+          "free": "Erkin javoblar",
           "kbAnswer": "Yordam",
           "replyLimits": "Kanallar",
           "candidates": "Nomzodlar",
           "spikes": "Keskin õsişlar",
           "topics": "Mavzular",
           "models": "Modellar"
-        }
+        },
+        "free": {
+          "title": "Erkin javoblar",
+          "intro": "Tez topilgan maqolalar asosida õz sõzlari bilan javob yozadi. «Soya» rejimida mijoz uni kõrmaydi, javobni xodimlar baholaydi.",
+          "share": "Soya javobli murojaatlar uluşi, %",
+          "shareHint": "Har bir murojaat uçun tanlov doimiy. Baholaş uçun 25% yetarli va model xarajatini tejaydi.",
+          "dailyLimit": "Barça taşkilotlar uçun kunlik soya çaqiruvlari çegarasi",
+          "dailyLimitHint": "Çegaraga yetgaç, soya Toşkent vaqti bilan kun oxirigaça hisoblanmaydi. Har bir taşkilotning kuniga 150 ta õz çegarasi ham bor."
+        },
+        "leaveConfirm": "Bu varaqda saqlanmagan õzgarişlar bor. Saqlamasdan çiqasizmi?"
       },
       "agents": {
         "title": "AI-xodimlar",
@@ -3951,8 +3973,6 @@
           },
           "noObjects": "Yõq",
           "ms": "{ms} ms",
-          "first": "Yangilariga",
-          "next": "Yana 50",
           "refs": {
             "ticket": "SUP-{ref}",
             "solution": "yeçim №{ref}",
@@ -3960,7 +3980,8 @@
             "idea": "ğoya №{ref}",
             "candidate": "nomzod {ref}",
             "report": "xulosa {ref}"
-          }
+          },
+          "pages": "Çaqiruvlar jurnali sahifalari"
         },
         "revoke": {
           "open": "Tokenni bekor qiliş",
@@ -4749,9 +4770,9 @@
         "csat_review": "{actor}: baho tahlili eslatmasi yozildi",
         "ai_handoff": "Xodimga topşirildi: {reason}",
         "triage_accepted": "{actor}: saralaş taklifi qabul qilindi",
-        "ai_state": "Yordamçi yoqildi",
-        "ai_answer": "Yordamçi javob berdi",
-        "ai_feedback": "{actor}: yordamçi xabariga javob",
+        "ai_state": "Tez yoqildi",
+        "ai_answer": "Tez javob berdi",
+        "ai_feedback": "{actor}: Tez xabariga javob",
         "problemLinked": "{actor}: {ref} ma'lum muammoga boğlandi",
         "problemUnlinked": "{actor}: {ref} ma'lum muammodan uzilgan",
         "priorityConfirmed": "{actor}: {to} ustuvorligi tasdiqlandi. Sabab: {reason}",
@@ -4953,7 +4974,9 @@
           "code_not_found": "Katalog yozuvi topilmadi yoki hali tasdiqlanmagan.",
           "code_forbidden": "Koddan bilimlar bilan bu amal sizga mavjud emas.",
           "code_ai_disabled": "Taşkilot AI-işlovdan voz keçgan: murojaat AI-xodimga berilmaydi.",
-          "code_invalid_input": "Bõlmadi: sahifani yangilab, qayta urinib kõring."
+          "code_invalid_input": "Bõlmadi: sahifani yangilab, qayta urinib kõring.",
+          "ai_disabled": "Taşkilot AI-işlovdan voz keçgan: Tez bu murojaatda işlamaydi.",
+          "already_flagged": "Bu javobni boşqa xodim allaqaçon belgilagan: uning belgisi javob yonida kõrsatilgan."
         },
         "publishSolution": "Yeçim sifatida e'lon qiliş",
         "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yeçim qoralamasi oçiladi: AI uni yozişma bõyiça tayyorlaydi, xodim e'lon qiladi.",
@@ -5206,15 +5229,14 @@
         "fromSolutionError": "Qoralamani yiğib bõlmadi: yeçim mijozga oçiq emas. Havolani qõying yoki õz sõzlaringiz bilan javob bering."
       },
       "ai": {
-        "title": "AI-yordamçi",
+        "title": "Tez",
         "states": {
-          "none": "Yordamçi javob bermagan",
-          "active": "Yordamçi murojaatni olib bormoqda",
+          "none": "Tez javob bermagan",
+          "active": "Tez murojaatni olib bormoqda",
           "handed_off": "Xodimga topşirildi",
-          "resolved_by_ai": "Yordamçi hal qildi"
+          "resolved_by_ai": "Tez hal qildi"
         },
         "handedOff": "Topşirildi: {reason}",
-        "replies": "Yordamçi javoblari: {count}",
         "summary": "Qisqaça mazmun",
         "unverified": "AI, tekşirilmagan",
         "unverifiedHint": "Huquqlar, ma'lumotlar va tõlov bilan boğliq harakatlar uçun asos emas. Asl matn bilan soliştiring.",
@@ -5239,11 +5261,10 @@
           "title": "Tez qanday javob berdi",
           "note": "Jurnal har bir model çaqiruvining natijasini sõrov va javob matnisiz saqlaydi.",
           "total": "Çaqiruvlar: {count}, vaqt {seconds} s, narx {cost}",
-          "more": "Birinçi {count} ta çaqiruv kõrsatilgan",
+          "more": "{total} ta çaqiruvdan birinçi {count} tasi kõrsatilgan",
           "confidence": "işonç {value}",
           "found": "topdi",
           "latency": "{seconds} s",
-          "error": "xato {code}",
           "flagged": "notõğri deb belgilangan",
           "outcomes": {
             "ok": "javob qabul qilindi",
@@ -5257,6 +5278,25 @@
             "clarify": "savolni aniqladi",
             "handoff": "xodimga õtkazdi",
             "skipped": "õtkazib yubordi"
+          },
+          "errors": {
+            "timeout": "model vaqtida javob bermadi",
+            "blocked_address": "xizmat manzili qoidalar bilan taqiqlangan",
+            "unreachable": "model xizmati mavjud emas",
+            "unexpected": "kutilmagan xato",
+            "bad_envelope": "xizmat javobi notõğri kõrinişda",
+            "truncated": "javob uzunlik bõyiça kesilgan",
+            "refusal": "model javob berişdan boş tortdi",
+            "not_json": "javob JSON formatida emas",
+            "schema": "javob sxemaga mos emas",
+            "prompt_echo": "javob qoidalar matnini takrorladi",
+            "budget": "oylik xarajat çegarasi tugadi",
+            "cutoff": "AI xarajat çegarasi bõyiça õçirilgan",
+            "user": "xodimning kunlik çegarasi tugadi",
+            "org": "taşkilotning kunlik çegarasi tugadi",
+            "daily": "umumiy kunlik çegara tugadi",
+            "http": "model xizmati {status} kodini qaytardi",
+            "other": "boşqa xato"
           }
         },
         "strip": {
@@ -5268,7 +5308,12 @@
           "acceptTitle": "Sarlavhani qabul qiliş"
         },
         "similarity": "õxşaşlik {value}",
-        "similarityHint": "Yeçim murojaatga qançalik õxşaş: 0 dan 1 gaça"
+        "similarityHint": "Õxşaşlik - qidiruv bahosi, AI sozlamalaridagi işonç çegarasi bilan bir xil. Bu foiz emas: yeçimlarni õzaro soliştiring.",
+        "phases": {
+          "thinking": "Tez javob tayyorlamoqda",
+          "waiting": "Tez javob berdi va mijozni kutmoqda"
+        },
+        "repliesOf": "Tez javoblari: {limit} tadan {count} ta"
       },
       "aiReasons": {
         "customer_request": "mijoz xodimni sõradi",
@@ -5276,10 +5321,10 @@
         "no_solution": "mos yeçim yõq",
         "restricted_topic": "faqat xodim uçun mavzu",
         "p1": "P1 ustuvorlik",
-        "low_confidence": "yordamçi işonçsiz",
-        "reply_limit": "yordamçining uçta javobi",
+        "low_confidence": "Tez işonçsiz",
+        "reply_limit": "kanaldagi Tez javoblari çegarasi tugadi",
         "ai_failure": "AI nosozligi",
-        "ai_disabled": "yordamçi õçirib qõyilgan",
+        "ai_disabled": "Tez õçirib qõyilgan",
         "ai_limit": "AI xarajatlari çegarasi",
         "no_text": "matnsiz murojaat",
         "language": "til qõllab-quvvatlanmaydi",
@@ -5491,7 +5536,7 @@
       },
       "chatSummary": {
         "title": "Yozişma xulosasi",
-        "button": "Xulosa",
+        "button": "Xulosa tuziş",
         "pending": "Xulosa tayyorlanmoqda, õzi şu yerda paydo bõladi. Bõlmasa, sahifani yangilang.",
         "failed": "Xulosa çiqmadi. Yana urinib kõring.",
         "unverified": "AI, tekşirilmagan",
@@ -5549,7 +5594,12 @@
           "prompt_echo": "qoidalar matni",
           "language": "boşqa til"
         },
-        "action": "Portal ma'lumotlari: {title}"
+        "action": "Portal ma'lumotlari: {title}",
+        "markedWrongReason": "Belgilandi: notõğri. Sabab: {reason}",
+        "markedBy": "{what} ({who}, {date})",
+        "byMe": "siz",
+        "byStaff": "xodim",
+        "wrongSubmit": "Notõğri deb belgilaş"
       },
       "triage": {
         "label": "Navbat murojaatlarini saralaş",
@@ -5997,7 +6047,9 @@
         "spend": "Oylik AI xarajati",
         "handoffs": "Sabablar bõyiça xodimga topşirişlar",
         "count": "Murojaatlar",
-        "hint": "Davrda yaratilgan va yordamçi olib borgan murojaatlar hisoblanadi. Birinçi javob vaqti soniyalarda, keça-kunduz: yordamçi istalgan vaqtda javob beradi. Xarajat Toşkent bõyiça joriy kalendar oyi uçun."
+        "hint": "Davrda yaratilgan va yordamçi olib borgan murojaatlar hisoblanadi. Birinçi javob vaqti soniyalarda, keça-kunduz: yordamçi istalgan vaqtda javob beradi. Xarajat Toşkent bõyiça joriy kalendar oyi uçun.",
+        "toReview": "Javoblar tahliliga",
+        "spendMonth": "{month} uçun"
       },
       "noProblems": "Ma'lum muammolarsiz",
       "line": {
@@ -6939,17 +6991,18 @@
     },
     "aiReview": {
       "title": "AI javoblari tahlili",
-      "intro": "Tekşiriş kerak bõlgan yordamçi javoblari: xodimlar belgilagan, bahosi 4 dan past murojaatlardagi va pilotning dastlabki ikki haftasini kõriş uçun oxirgi javoblar.",
+      "intro": "Tekşiriş kerak bõlgan Tez javoblari: xodimlar belgilagan, bahosi 4 dan past murojaatlardagi va pilotning dastlabki ikki haftasini kõriş uçun oxirgi javoblar.",
       "flagged": "Notõğri deb belgilanganlar",
       "lowRated": "Mijoz bahosi 4 dan past",
       "sample": "Ikki haftadagi oxirgi javoblar",
       "empty": "Hozirça heç narsa yõq.",
       "columns": {
         "ticket": "Murojaat",
-        "solution": "Yordamçi yeçimi",
         "reason": "Belgi sababi",
         "rating": "Baho",
-        "result": "Tahlil natijasi"
+        "result": "Tahlil natijasi",
+        "answer": "Tez javobi",
+        "after": "Keyin nima bõldi"
       },
       "noSolution": "Savol, yeçimsiz",
       "noReason": "Belgi yõq",
@@ -6964,13 +7017,26 @@
       "done": "Tahlil natijasi saqlandi.",
       "errors": {
         "forbidden": "Tahlil natijasini ikkinçi liniya, care va administrator yozadi.",
-        "invalid_input": "Tanlangan natijani tekşiring."
+        "invalid_input": "Tanlangan natijani tekşiring.",
+        "conflict": "Natijani boşqa xodim allaqaçon õzgartirgan. Sahifani yangilang."
       },
       "choose": "Natijani tanlang",
       "scopeLabel": "Qaysi javoblarni kõrsatiş",
       "scopeOpen": "Kõrib çiqilmagan",
       "scopeAll": "Hammasi",
-      "moreFlagged": "Yana belgilanganlar"
+      "listLabel": "Rõyxat",
+      "emptyOpen": "Kõrib çiqilmagan javoblar yõq.",
+      "kinds": {
+        "answer": "Yeçim bilan javob",
+        "clarify": "Aniqlaştiruvçi savol",
+        "unknown": "Javob"
+      },
+      "solutionNoNumber": "Raqamsiz yeçim",
+      "confidence": "işonç {value}",
+      "openMessage": "Xabarni oçiş",
+      "openMessageFor": "{ticket} murojaatidagi xabarni oçiş",
+      "noHandoff": "Topşirilmagan",
+      "pages": "Rõyxat sahifalari"
     },
     "problems": {
       "title": "Ma'lum muammolar",
@@ -7409,8 +7475,13 @@
       "rejectText": "Nomzod navbatdan çiqadi. Unga yangi õxşaş murojaatlar qõşilsagina qaytadi.",
       "cancel": "Bekor qiliş",
       "pages": "Navbat sahifalari",
-      "firstPage": "Navbat boşiga",
-      "nextPage": "Keyingi nomzodlar"
+      "mergeSimilarHint": "E'lon qilingan {ref} yeçimiga õxşaydi. Dublikat paydo bõlmasligi uçun nomzodni u bilan birlaştiring.",
+      "mergeShort": "Birlaştiriş",
+      "mergeTitle": "№{number} yeçim bilan birlaştirilsinmi?",
+      "mergeText": "Nomzod manbalari {ref} yeçimiga õtadi, nomzod esa yopiladi.",
+      "mergeOther": "Boşqa yeçim bilan birlaştiriş",
+      "mergeNumberTitle": "Yeçim bilan birlaştiriş",
+      "mergeNumberText": "E'lon qilingan yeçim raqamini kiriting. Nomzod manbalari unga õtadi, nomzod esa yopiladi."
     },
     "aiStaff": {
       "mark": "AI-xodim, tekşirilmagan",
@@ -7467,7 +7538,6 @@
       "author": "AI-xodim",
       "empty": "Hozirça xulosalar yõq",
       "emptyText": "AI-xodim portal bilan işlay boşlaganda xulosalar paydo bõladi.",
-      "more": "Yana kõrsatiş",
       "done": "Xulosa kõrib çiqilgan deb belgilandi",
       "error": "Xulosani belgilab bõlmadi",
       "createdOn": "Yozilgan: {time}",
@@ -7486,7 +7556,8 @@
         "ai_resolved": "Yordamçi hal qildi: {count}",
         "handed_off": "Xodimlarga uzatildi: {count}",
         "sla_risk": "Muddati xavf ostida: {count}"
-      }
+      },
+      "pages": "Xulosalar sahifalari"
     },
     "codeKnowledge": {
       "title": "Koddan bilimlar",
@@ -7536,7 +7607,6 @@
       "empty": "Hozirça bõş",
       "emptyText": "Yozuvlar AI-xodim kodni skanerlagandan keyin paydo bõladi.",
       "drafts": "Navbatdagi qoralamalar: {count}",
-      "more": "Keyingi yozuvlar",
       "card": {
         "template": "Xabar şabloni",
         "conditions": "Qaçon çiqadi",
@@ -7565,7 +7635,8 @@
         "cancel": "Bekor qiliş",
         "openFresh": "Yangi yozuvni yangi oynada oçiş",
         "rejectTitle": "Yozuvni rad etişmi?",
-        "rejectText": "Yozuv xodimlar va agent uçun maslahatlarga tuşmaydi. Uni tasdiqlab qaytariş mumkin."
+        "rejectText": "Yozuv xodimlar va agent uçun maslahatlarga tuşmaydi. Uni tasdiqlab qaytariş mumkin.",
+        "approveUnsaved": "Avval tahrirni saqlang: yozuvning saqlangan versiyasi tasdiqlanadi."
       },
       "errors": {
         "invalid_input": "Maydonlarni tekşiring: şablon oddiy matn, muntazam ifodalarsiz va õrinbosarlardan taşqari kamida 15 harf, har bir maydon 300 belgidan iborat 10 qatordan oşmasin, kod va kõrinmas belgilarsiz.",
@@ -7615,8 +7686,7 @@
         "rejectTitle": "{code} eslatmasini rad etişmi?",
         "rejectText": "Ma'lumotnoma õzgarmaydi, eslatma qoralamalardan çiqadi."
       },
-      "pages": "Katalog sahifalari",
-      "previous": "Oldingi yozuvlar"
+      "pages": "Katalog sahifalari"
     },
     "kb": {
       "discovery": {
@@ -10154,7 +10224,8 @@
       "confirm": "Tasdiqlaş va saqlaş",
       "status-counters": "Holat kartoçkalari",
       "list-page": "Rõyxat sahifasi",
-      "record-page": "Obyekt kartasi"
+      "record-page": "Obyekt kartasi",
+      "tez": "Tez xabari"
     },
     "tones": {
       "gray": "Qoralama",
@@ -10239,6 +10310,11 @@
       "noResultsText": "Bu şartlar bõyiça murojaatlar yõq. Tanlovni õzgartiring yoki filtrlarni tozalang.",
       "inlineText": "Muddatlar haqida batafsil:",
       "create": "Yaratiş"
+    },
+    "tez": {
+      "option1": "Bosib çiqariş sozlamalarida boşqa qoğoz õlçami tanlansa, buyurtma nakladnoyi bosib çiqarilmaydi va saqlanmaydi",
+      "option2": "Buyurtma õtkazilmaydi: omborda tovar qoldiği yetmaydi",
+      "steps": "Bosib çiqariş sozlamalarini oçing va varaq õlçamiga mos qoğoz õlçamini tanlang."
     }
   },
   "widget": {

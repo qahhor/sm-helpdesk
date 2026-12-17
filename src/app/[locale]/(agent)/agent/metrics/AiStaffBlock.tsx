@@ -1,12 +1,13 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { canSeeCodeKnowledgeMetrics, codeKnowledgeMetricsRange } from '@/modules/hda/api/code-knowledge';
 import { agentDraftStats, approvedShare } from '@/modules/hdk/api/agent-stats';
 import { agentProblemDraftStats } from '@/modules/hdp/api/agent-drafts';
 import { agentNoteCounts } from '@/modules/hdt/api/agent-notes';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
-import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
-import { Explain, numeric, Stat } from './_view/parts';
+import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { metricsText } from './_view/load';
+import { Explain, Stat } from './_view/parts';
 
 // Блок "AI-сотрудник" страницы показателей (волна 9, задача 3; FR-MET-11, FR-CODE-15; план W9, решения 8, 10). За
 // период страницы: записи AI-сотрудника по видам, черновики решений и известных проблем по итогу и доля утверждённых
@@ -26,7 +27,8 @@ export async function AiStaffBlock({ staff, from, to }: { staff: StaffContext; f
     codeReader ? codeKnowledgeMetricsRange(staff, range) : null,
   ]);
   const t = await getTranslations('agent.metrics');
-  const format = await getFormatter();
+  // Доля и числа той же записью, что в соседних блоках (HDA2, Д4): share() из общих подписей показателей.
+  const { format, share: shareOf } = await metricsText();
   const kinds = codeReader ? (['note', 'handoff_memo', 'code_analysis'] as const) : (['note', 'handoff_memo'] as const);
   const wrote = kinds.some((kind) => notes[kind] > 0) || solutions.created + problems.created > 0;
   const share = approvedShare([solutions, problems]);
@@ -46,7 +48,7 @@ export async function AiStaffBlock({ staff, from, to }: { staff: StaffContext; f
             {kinds.map((kind) => (
               <Stat key={kind} id={`ai-staff-${kind}`} label={t(`aiStaff.notes.${kind}`)} value={format.number(notes[kind])} quiet={notes[kind] === 0} />
             ))}
-            <Stat id="ai-staff-approved" label={t('aiStaff.approvedShare')} value={share === null ? t('none') : `${format.number(share, { maximumFractionDigits: 1 })}%`}
+            <Stat id="ai-staff-approved" label={t('aiStaff.approvedShare')} value={shareOf(share)}
               quiet={share === null}>
               {t('aiStaff.approvedOf', {
                 approved: solutions.approved + problems.approved,
@@ -70,13 +72,13 @@ export async function AiStaffBlock({ staff, from, to }: { staff: StaffContext; f
               <tbody>
                 {drafts.map(({ key, counts }) => (
                   <Tr key={key} data-drafts={key}>
-                    <th scope="row" className="px-3 py-2 text-start font-medium">
+                    <th scope="row" className="h-row px-3 text-start font-medium">
                       {t(`aiStaff.kinds.${key}`)}
                     </th>
-                    <td className={numeric}>{format.number(counts.created)}</td>
-                    <td className={numeric}>{format.number(counts.approved)}</td>
-                    <td className={numeric}>{format.number(counts.rejected)}</td>
-                    <td className={numeric}>{format.number(counts.waiting)}</td>
+                    <Td className="tabular-nums">{format.number(counts.created)}</Td>
+                    <Td className="tabular-nums">{format.number(counts.approved)}</Td>
+                    <Td className="tabular-nums">{format.number(counts.rejected)}</Td>
+                    <Td className="tabular-nums">{format.number(counts.waiting)}</Td>
                   </Tr>
                 ))}
               </tbody>

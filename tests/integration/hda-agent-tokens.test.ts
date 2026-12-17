@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { cleanupAgentData } from '@/modules/hda/api/agent-jobs';
 import { setLogSinkForTests } from '@/lib/log';
 import { setAgentServerSettingsForTests } from '@/modules/hda/api/agent';
 import {
@@ -27,6 +28,7 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 let f: Fixture;
 let admin: ReturnType<typeof staffCtx>;
 const events: { event: string; fields: unknown }[] = [];
+const SYSTEM_CLEANUP = { type: 'system', job: 'agent.cleanup' } as const;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
@@ -266,4 +268,39 @@ test('MR3 О: каталог кода вместе с инструментами
   await expect(updateAgentToken(admin, edit(other.tokenId, { tools: [...mixed, 'add_internal_note'] }))).rejects.toMatchObject({ code: 'needs_confirmation' });
   await updateAgentToken(admin, edit(other.tokenId, { tools: [...mixed, 'add_internal_note'], confirmMixed: true }));
   expect((await audit('agent.token_changed')).at(-1)!.diff.warning).toBe('catalog_with_tickets');
+});
+
+// HDA2, часть Д, М6 (решение 0568): счётчик идёт от вызовов за сутки к токену, а не от всех токенов запуска за год.
+test('HDA2 М6: 2000 токенов запуска со старыми вызовами и 5 вызовов сегодня дают 5', async () => {
+  const main = await issueAgentToken(admin, input());
+  const run = await seedAgentToken({ parentTokenId: main.tokenId, ticketId: f.tickets.aOrg.ticketId });
+  await pools.root.query(
+    `insert into hda_agent_tokens (name, staff_user_id, token_hash, token_last4, tools, allowed_ips, expires_at, parent_token_id, ticket_id, note_limit)
+     select 'запуск', t.staff_user_id, md5(g::text) || md5((g + 1)::text), 'abcd', t.tools, t.allowed_ips, now() - interval '1 day', $1, t.ticket_id, 1
+       from hda_agent_tokens t, generate_series(1, 2000) g where t.token_id = $2`,
+    [main.tokenId, run.tokenId],
+  );
+  // Отметку времени ставит триггер: старые вызовы пишутся без триггеров.
+  await pools.root.query(
+    `begin; set local session_replication_role = replica;
+     insert into hda_agent_tool_calls (token_id, tool, status, created_on)
+     select token_id, 'get_ticket', 'ok', now() - interval '30 days' from hda_agent_tokens where parent_token_id = '${main.tokenId}';
+     commit`,
+  );
+  await pools.root.query(`insert into hda_agent_tool_calls (token_id, tool, status) select $1, 'get_ticket', 'ok' from generate_series(1, 5)`, [run.tokenId]);
+  expect((await listAgentTokens(admin)).find((t) => t.tokenId === main.tokenId)).toMatchObject({ callsToday: 5 });
+});
+
+// HDA2, часть Д, М14 (решение 0568): ночная очистка журнала вызовов агента пачками по 5000, число строк по rowCount.
+test('HDA2 М14: 12 тысяч вызовов старше года удаляются пачками, свежие остаются', async () => {
+  const main = await issueAgentToken(admin, input());
+  await pools.root.query(
+    `begin; set local session_replication_role = replica;
+     insert into hda_agent_tool_calls (token_id, tool, status, created_on)
+     select '${main.tokenId}', 'get_ticket', 'ok', now() - interval '400 days' from generate_series(1, 12000);
+     commit`,
+  );
+  await pools.root.query(`insert into hda_agent_tool_calls (token_id, tool, status) values ($1, 'get_ticket', 'ok')`, [main.tokenId]);
+  expect(await cleanupAgentData(SYSTEM_CLEANUP)).toMatchObject({ calls: 12000 });
+  expect((await pools.root.query(`select count(*)::int as n from hda_agent_tool_calls`)).rows[0].n).toBe(1);
 });

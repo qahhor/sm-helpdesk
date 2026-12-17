@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -10,7 +10,7 @@ import { activateAiTx, type FirstLineTicket, firstLineTicketTx, handoffTx, postA
 import type { AiNoticeMail } from '../core/notify';
 import { HdtError } from '../error';
 import { AI_HANDOFF_REASONS, type AiHandoffReason, type AiPayload } from '../pref';
-import { tickets } from '../schema';
+import { ticketEvents, tickets } from '../schema';
 import { withActorForTicket } from '../core/notice-identity';
 import { tryAssignLiveChat } from './availability';
 import { requireSystem } from '../guard';
@@ -62,12 +62,13 @@ export async function startTriage(input: { ticketId: string; orgId: string }): P
 
 const uuid = z.uuid();
 const answerPayload = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('answer'), introId: z.string().regex(/^[a-z_]{1,40}$/), articleId: z.uuid(), articleNumber: z.number().int().positive(), locale: z.enum(['ru', 'uz', 'en']) }),
+  z.strictObject({ kind: z.literal('answer'), introId: z.string().regex(/^[a-z_]{1,40}$/), articleId: z.uuid(), articleNumber: z.number().int().positive(), locale: z.enum(['ru', 'uz', 'en']), runId: z.uuid().optional() }),
   z.strictObject({
     kind: z.literal('clarify'),
     introId: z.string().regex(/^[a-z_]{1,40}$/),
     options: z.array(z.strictObject({ articleId: z.uuid(), articleNumber: z.number().int().positive() })).length(2),
     locale: z.enum(['ru', 'uz', 'en']),
+    runId: z.uuid().optional(),
   }),
 ]);
 
@@ -232,3 +233,21 @@ export async function assistantOnClientReply(ticketId: string): Promise<void> {
 }
 export type { AiNoticeMail } from '../core/notify';
 export type { ThenHandoff } from '../core/ai';
+
+/**
+ * Клиент сказал, что ответ помощника не помог (кнопка "Не помогло" или открыл решённое помощником заново): в истории
+ * обращения передача с причиной not_helped. Первая линия не повторяет выбор такого ответа на тот же текст (HDA2, Б3).
+ */
+export async function aiNotHelped(actor: SystemActor, ticketId: string): Promise<boolean> {
+  requireSystem(actor);
+  const id = uuid.safeParse(ticketId);
+  if (!id.success) return false;
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({ id: ticketEvents.eventId })
+      .from(ticketEvents)
+      .where(and(eq(ticketEvents.ticketId, id.data), eq(ticketEvents.kind, 'ai_handoff'), sql`${ticketEvents.payload} ->> 'reason' = 'not_helped'`))
+      .limit(1),
+  );
+  return row !== undefined;
+}

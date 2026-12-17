@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { ticketAiTrace } from '@/modules/hda/api/trace';
+import { AI_TRACE_LIMIT, ticketAiTrace } from '@/modules/hda/api/trace';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -54,4 +54,18 @@ test('клиенту шкала недоступна, неверный вход 
   await expect(ticketAiTrace((await clientCtx(f.aUser)) as never, { ticketId: f.tickets.aOrg.ticketId })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(ticketAiTrace(staffCtx(f.l1), { ticketId: 'x' })).rejects.toMatchObject({ code: 'invalid_input' });
   expect(await ticketAiTrace(staffCtx(f.l1), { ticketId: f.tickets.bOrg.ticketId })).toEqual({ steps: [], total: { count: 0, latencyMs: 0, costUsd: 0 } });
+});
+
+// HDA2, У14 (решение 0568): шкала показывает первые AI_TRACE_LIMIT вызовов, а итог считает все вызовы обращения.
+test('итог по всем вызовам обращения, а не по показанным', async () => {
+  const { ticketId } = f.tickets.aOrg;
+  await pools.root.query(
+    `insert into hda_runs (org_id, ticket_id, purpose, outcome, latency_ms, cost_usd) select $1, $2, 'triage', 'ok', 100, 0.001 from generate_series(1, $3::int)`,
+    [f.orgA.orgId, ticketId, AI_TRACE_LIMIT + 5],
+  );
+  const trace = await ticketAiTrace(staffCtx(f.l1), { ticketId });
+  expect(trace.steps).toHaveLength(AI_TRACE_LIMIT);
+  expect(trace.total.count).toBe(AI_TRACE_LIMIT + 5);
+  expect(trace.total.latencyMs).toBe((AI_TRACE_LIMIT + 5) * 100);
+  expect(trace.total.costUsd).toBeCloseTo((AI_TRACE_LIMIT + 5) * 0.001, 6);
 });

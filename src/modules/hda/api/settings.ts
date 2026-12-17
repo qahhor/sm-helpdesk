@@ -1,8 +1,9 @@
 import 'server-only';
+import { requireAdmin, requireFreshAdmin } from './guards';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { orgFactsTx } from '@/modules/hdu/api/automation';
 import { KB_ANSWER_CLARIFY_SETTING, KB_ANSWER_ENABLED_SETTING } from '@/modules/hdk/pref';
 import { AI_REPLY_CHANNELS, AI_REPLY_LIMIT, AI_REPLY_LIMITS_SETTING, type AiReplyChannel, aiReplyLimitOf } from '@/modules/hdt/pref';
@@ -21,13 +22,13 @@ import { aiDailyLimit, aiModelsFor, kbPublicBudgetUsd } from './run';
 
 export { HdaError, isHdaError } from '../error';
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdaError('forbidden');
-}
-
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdaError('stale_session');
+/**
+ * Ошибка значения с именем поля формы (HDA2, У2): первое замечание схемы. Путь списка темы "тема, язык, номер слова"
+ * даёт имя поля "тема.язык", как у поля на экране.
+ */
+function invalidInput(error: z.ZodError): HdaError {
+  const path = error.issues[0]?.path.filter((part): part is string => typeof part === 'string') ?? [];
+  return new HdaError('invalid_input', path.length > 0 ? path.slice(0, 2).join('.') : null);
 }
 
 export async function aiDailyLimitSetting(ctx: StaffContext): Promise<number> {
@@ -88,20 +89,16 @@ const generalInput = z.strictObject({
   // Доля в процентах на экране, в настройке дробью.
   cutoffPercent: z.coerce.number().int().min(1).max(100),
   triageFieldsOff: z.array(z.enum(TRIAGE_FIELDS)).max(TRIAGE_FIELDS.length).default([]),
-  // Режим свободных ответов (решение 0450). Нет в форме: значение не меняется.
-  freeMode: aiConfigSchemas.freeMode.optional(),
-  // Действия чтения в свободных ответах (HG1-6, решение 0451).
-  readActions: flag,
 });
 
 /** Переключатели, порог, пределы и отключённые поля разбора: одна запись журнала на каждое изменённое значение. */
 export async function saveAiSettings(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const parsed = generalInput.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
+  if (!parsed.success) throw invalidInput(parsed.error);
   const d = parsed.data;
   const current = await aiConfig();
-  const next: Omit<AiConfig, 'models' | 'restrictedTopics'> = {
+  const next: Omit<AiConfig, 'models' | 'restrictedTopics' | FreeKey> = {
     enabled: d.enabled !== undefined,
     triageEnabled: d.triageEnabled !== undefined,
     newOrgDefault: d.newOrgDefault !== undefined,
@@ -111,13 +108,35 @@ export async function saveAiSettings(ctx: StaffContext, input: unknown): Promise
     orgDailyLimit: d.orgDailyLimit,
     cutoffShare: d.cutoffPercent / 100,
     triageFieldsOff: [...new Set(d.triageFieldsOff)],
-    freeMode: d.freeMode ?? current.freeMode,
-    readActions: d.readActions !== undefined,
   };
   await withActor(ctx.actor, async (tx) => {
     // Темы правятся своей формой: здесь их нет.
     for (const key of Object.keys(next) as (keyof typeof next)[])
       if (JSON.stringify(current[key]) !== JSON.stringify(next[key])) await writeSettingTx(tx, AI_SETTINGS[key], next[key]);
+  });
+}
+
+type FreeKey = 'freeMode' | 'readActions' | 'freeShare' | 'freeDailyLimit';
+
+const freeInput = z.strictObject({
+  // Режим свободных ответов (решение 0450) и действия чтения (HG1-6, решение 0451).
+  freeMode: aiConfigSchemas.freeMode,
+  readActions: flag,
+  // Доля тени в процентах на экране, в настройке дробью; общий суточный предел вызовов тени (HDA2, М2).
+  freePercent: z.coerce.number().int().min(0).max(100),
+  freeDailyLimit: z.coerce.number().pipe(aiConfigSchemas.freeDailyLimit),
+});
+
+/** Вкладка "Свободные ответы" (HDA2, М2, решение 0568): одна запись журнала на каждое изменённое значение. */
+export async function saveAiFreeSettings(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const parsed = freeInput.safeParse(input);
+  if (!parsed.success) throw invalidInput(parsed.error);
+  const d = parsed.data;
+  const current = await aiConfig();
+  const next: Pick<AiConfig, FreeKey> = { freeMode: d.freeMode, readActions: d.readActions !== undefined, freeShare: d.freePercent / 100, freeDailyLimit: d.freeDailyLimit };
+  await withActor(ctx.actor, async (tx) => {
+    for (const key of Object.keys(next) as FreeKey[]) if (JSON.stringify(current[key]) !== JSON.stringify(next[key])) await writeSettingTx(tx, AI_SETTINGS[key], next[key]);
   });
 }
 
@@ -127,7 +146,7 @@ const modelsInput = z.strictObject(Object.fromEntries(AI_PURPOSES.map((p) => [p,
 export async function saveAiModels(ctx: StaffContext, input: unknown): Promise<{ changed: boolean }> {
   requireFreshAdmin(ctx);
   const parsed = modelsInput.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
+  if (!parsed.success) throw invalidInput(parsed.error);
   const before = await aiModelsFor(AI_PURPOSES);
   const changed = AI_PURPOSES.some((p) => parsed.data[p] !== before[p]);
   if (changed) await withActor(ctx.actor, (tx) => writeSettingTx(tx, AI_SETTINGS.models, parsed.data));
@@ -174,7 +193,7 @@ export async function saveRestrictedTopics(ctx: StaffContext, input: unknown): P
   const raw = input as Record<string, unknown>;
   const lists = Object.fromEntries(RESTRICTED_TOPICS.map((t) => [t, { ru: lines(raw[`${t}.ru`]), uz: lines(raw[`${t}.uz`]), en: lines(raw[`${t}.en`]) }]));
   const parsed = aiConfigSchemas.restrictedTopics.safeParse(lists);
-  if (!parsed.success) throw new HdaError('invalid_input');
+  if (!parsed.success) throw invalidInput(parsed.error);
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, AI_SETTINGS.restrictedTopics, parsed.data));
 }
 
@@ -195,7 +214,7 @@ const replyLimitsInput = z.strictObject(
 export async function saveAiReplyLimits(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const parsed = replyLimitsInput.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
+  if (!parsed.success) throw invalidInput(parsed.error);
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, AI_REPLY_LIMITS_SETTING, parsed.data));
 }
 
@@ -219,7 +238,7 @@ export async function candidateSettingsView(ctx: StaffContext): Promise<Candidat
 export async function saveCandidateSettings(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const parsed = candidateInput.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
+  if (!parsed.success) throw invalidInput(parsed.error);
   const d = parsed.data;
   const next: CandidateConfig = { enabled: d.enabled !== undefined, dailyLimit: d.dailyLimit, publishedSimilarity: d.publishedPercent / 100, mergeSimilarity: d.mergePercent / 100 };
   const current = await candidateConfig();
@@ -262,7 +281,7 @@ export async function kbAnswerSettingsView(ctx: StaffContext): Promise<KbAnswerS
 export async function saveKbAnswerSettings(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const parsed = kbAnswerInput.safeParse(input);
-  if (!parsed.success) throw new HdaError('invalid_input');
+  if (!parsed.success) throw invalidInput(parsed.error);
   const current = await kbAnswerSettingsView(ctx);
   const enabled = parsed.data.enabled !== undefined;
   const clarify = parsed.data.clarify !== undefined;

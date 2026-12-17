@@ -69,9 +69,13 @@ export async function redactorFor(scope: RedactScope): Promise<Redactor> {
   const membersOf = (orgId: string) => (terms.orgs.get(orgId)?.memberNames ?? []).map((name) => ({ id: `client:${orgId}:${name}`, name, kind: 'client' as const }));
   const all = [...terms.orgs.keys()];
   let aliases: AliasMap = emptyAliases();
+  // Один набор людей на организацию в пределах ответа: выражения имён собираются один раз (HDA2, М1).
+  const peopleOf = new Map<string, AgentPerson[]>();
   return (orgId, text) => {
     const orgs = orgId === 'all' ? all : orgId ? [orgId] : [];
-    const people: AgentPerson[] = [...orgs.flatMap(membersOf), ...others, ...staff];
+    const peopleKey = orgId ?? '';
+    const people = peopleOf.get(peopleKey) ?? [...orgs.flatMap(membersOf), ...others, ...staff];
+    peopleOf.set(peopleKey, people);
     const orgTerms = orgs.flatMap((id) => terms.orgs.get(id)?.orgTerms ?? []);
     const result = anonymizeForAgent(text, { people, orgTerms }, aliases);
     aliases = result.aliases;

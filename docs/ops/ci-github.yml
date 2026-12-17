@@ -1,0 +1,160 @@
+# Включено решением владельца продукта от 24.11.2026 (docs/decisions/0041-owner-decisions.md, пункт 6).
+# С 20.11.2026 по 24.11.2026 проверки были выключены решением 0011.
+#
+# Проверки на каждую отправку и каждый запрос на слияние (ТЗ, раздел 13.6, шаги 1-6).
+# Выкладка на staging и production и откат (шаги 7-8) в .github/workflows/deploy.yml (решение 0187).
+# Сторонние действия закреплены по хешу коммита, версия указана в комментарии.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    name: Типы, линтер, правила ТЗ, модульные тесты
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+
+  integration:
+    name: Тесты с базой данных
+    runs-on: ubuntu-24.04
+    # Набор идёт около 10 минут, подготовка машины иногда занимает ещё 5: 15 минут не хватало.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # PostgreSQL 18 с pgvector поднимает Testcontainers, роли и миграции ставят те же сценарии, что на серверах.
+      - run: pnpm test:integration
+      # Проверочный набор помощника и набор атак на заглушке модели, без сети (решение 0096): правила кода не ослабли.
+      - run: pnpm eval:ai
+
+  e2e:
+    name: Браузерные тесты, бюджет скриптов
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Файл .env с одноразовыми значениями: его читают сборка и браузерные тесты. Базу в Docker, роли, миграции и
+      # ложные серверы Smartup готовят сами тесты (tests/e2e/global-setup.ts), как на машине разработчика.
+      - run: node scripts/dev-up.mjs --env-only
+      # WebKit (движок Safari) нужен проекту webkit: виджет в стороннем iframe без кук третьей стороны (план M6, задача 9).
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm build
+      - run: pnpm test:e2e
+      # Замер открывает страницу входа, она читает базу разработки из .env. Тесты выше готовят только свою базу.
+      - run: node scripts/dev-up.mjs --prepare
+      - run: pnpm budget
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  # Lighthouse после входа (решения 0188, пункт 5, и 0197): 10 страниц клиента и рабочего места по 3 замера. Отдельно
+  # от браузерных тестов, параллельно им. Базу hub_e2e, сотрудников и ложные серверы Smartup готовит Playwright
+  # (проект setup), Lighthouse получает куку сессии заголовком; сессии закрываются до сохранения отчётов.
+  lighthouse:
+    name: Lighthouse после входа
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/dev-up.mjs --env-only
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm lighthouse
+      # Медианы и отчёты нужны и при успехе: пороги рабочего места пока только предупреждают.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse
+          path: test-results/lighthouse
+          retention-days: 14
+
+  security:
+    name: Поиск секретов и уязвимых пакетов
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm audit --audit-level high
+
+  image:
+    name: Сборка образа и запуск контейнера
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --tag smartup-hub:ci .
+      - name: Миграции загружаются из готового образа
+        run: >-
+          docker run --rm --read-only --network none smartup-hub:ci node --input-type=module
+          -e "const { migrate } = await import('./scripts/db/migrate.mjs'); if (typeof migrate !== 'function') process.exit(1)"
+      - name: Контейнер запускается и отвечает на /api/health
+        run: |
+          docker run --detach --name hub --publish 3000:3000 --read-only --tmpfs /tmp \
+            --env HUB_URL=http://localhost:3000 --env HUB_DOMAIN=localhost \
+            --env DATABASE_URL_APP=postgres://hub_app:ci-app@127.0.0.1:5432/hub \
+            --env DATABASE_URL_AUTH=postgres://hub_auth:ci-auth@127.0.0.1:5432/hub \
+            --env BETTER_AUTH_SECRET=ci-only-session-secret-0123456789abcdef \
+            --env ENCRYPTION_KEY=Y2ktb25seS1lbmNyeXB0aW9uLWtleS0zMmJ5dGVzISE= \
+            smartup-hub:ci
+          for _ in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:3000/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs hub
+          exit 1
+      - name: Процесс в контейнере работает не от root
+        run: test "$(docker exec hub id -u)" = "1001"

@@ -8,6 +8,7 @@ import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 import { expectWithin } from './helpers/timing';
 import { openMetricsExport } from '@/modules/hdt/api/metrics/export';
+import { serviceReview, supportCases } from '@/modules/hdt/api/service-review';
 
 // Показатели поддержки (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решения 14-16; пункты 6 и 7
 // раздела "На что смотреть"). Набор из 200 обращений с известными ответами: времена заданы явно, ожидаемые числа
@@ -202,6 +203,34 @@ async function seedMetrics(): Promise<Seeded> {
 const audit = (action: string) =>
   pools.root.query(`select actor_id, object_type, object_id, org_id, diff from hdc_audit_log where action = $1 order by created_on, audit_id`, [action]).then((r) => r.rows);
 const lead = (member: { userId: string; name: string; actor: StaffContext['actor'] }): StaffContext => ({ ...staffCtx(member), isLead: true });
+
+test('MET1: сводка, причины и страницы нарушений используют один набор обращений', async () => {
+  await seedMetrics();
+  const ctx = staffCtx(f.care);
+  const options = { ...WEEK, metric: 'response', by: 'channel', group: 'email' };
+  const result = await serviceReview(ctx, options, NOW);
+  expect(result.groups.reduce((n, g) => n + g.total, 0)).toBe(180);
+  expect(result.groups.find((g) => g.key === 'email')).toMatchObject({ ok: 0, total: 50 });
+  expect(result.details).toHaveLength(10);
+  const next = await serviceReview(ctx, { ...options, page: 2 }, NOW);
+  expect(new Set([...result.details, ...next.details].map((r) => r.number)).size).toBe(20);
+  expect(result.flow.reduce((n, r) => n + r.created, 0)).toBe(200);
+  expect(result.flow.reduce((n, r) => n + r.finished, 0)).toBe(141);
+  const rating = await serviceReview(ctx, { ...WEEK, metric: 'rating', by: 'module' }, NOW);
+  expect(rating.groups.reduce((n, g) => n + g.total - g.ok, 0)).toBe(15);
+  const pending = await serviceReview(ctx, { ...WEEK, metric: 'rating', pending: 'on' }, NOW);
+  expect(pending.groups.reduce((n, g) => n + g.pending, 0)).toBe(pending.ratings.pending);
+  expect(pending.details).toHaveLength(Math.min(10, pending.ratings.pending));
+  const pairs = await supportCases(ctx, WEEK, NOW);
+  expect(pairs.reduce((n, r) => n + r.total, 0)).toBe(200);
+  await expect(supportCases(staffCtx(f.l1), WEEK, NOW)).rejects.toMatchObject({ code: 'forbidden' });
+  const sales = await serviceReview(ctx, { ...WEEK, line: 'sales' }, NOW);
+  expect(sales.groups).toEqual([]);
+  expect(sales.flow.every((r) => !r.finished)).toBe(true);
+  expect((await getMetrics(ctx, { ...WEEK, line: 'sales' }, NOW)).overview.finished).toBe(0);
+  await expect(serviceReview(staffCtx(f.l1), options, NOW)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(serviceReview(ctx, { ...WEEK, by: 'wrong' }, NOW)).rejects.toMatchObject({ code: 'invalid_input' });
+});
 
 test('сводка сходится с ручным пересчётом на наборе из 200 обращений', async () => {
   await seedMetrics();

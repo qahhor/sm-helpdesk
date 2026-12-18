@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
-import { qaReviewsTx, qaSampleTx, qaTargetTx, saveQaReviewTx } from '../core/qa';
+import { qaCoverageTx, qaReviewsTx, qaSampleTx, qaTargetTx, saveQaReviewTx } from '../core/qa';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
 import type { Period } from '../metrics-util';
@@ -42,6 +42,7 @@ export type QaReviewView = {
 
 export type QaMetrics = {
   period: Period;
+  coverage: { total: number; checked: number } | null;
   canReview: boolean;
   /** Выборка на проверку: только у проверяющих. */
   sample: { number: number; title: string; agentId: string; agentName: string; csatScore: number | null; replies: number; resolvedOn: Date }[];
@@ -57,7 +58,8 @@ export async function getQaMetrics(ctx: StaffContext, input: unknown, now: Date 
   const period = await metricsPeriod(ctx, input, now);
   const canReview = canReviewQa(ctx);
   const onlyAgent = canReview ? null : ctx.actor.userId;
-  const [sample, rows] = await withActor(ctx.actor, async (tx) => [canReview ? await qaSampleTx(tx, period, null) : [], await qaReviewsTx(tx, period, onlyAgent, QA_REVIEWS_MAX)] as const);
+  const mode = z.object({sample: z.enum(['risk','baseline','repeat']).optional()}).safeParse(input);
+  const [sample, rows, coverage] = await withActor(ctx.actor, async (tx) => [canReview ? await qaSampleTx(tx, period, null, mode.success ? mode.data.sample : undefined) : [], await qaReviewsTx(tx, period, onlyAgent, QA_REVIEWS_MAX), canReview ? await qaCoverageTx(tx, period) : null] as const);
   const names = await namesOf(ctx.actor, [...sample.map((row) => row.agentId), ...rows.flatMap((row) => [row.agentId, row.reviewerId])]);
   const reviews: QaReviewView[] = rows.map((row) => ({
     reviewId: row.reviewId,
@@ -79,7 +81,7 @@ export async function getQaMetrics(ctx: StaffContext, input: unknown, now: Date 
     .sort((a, b) => a.agentName.localeCompare(b.agentName) || a.agentId.localeCompare(b.agentId));
   return {
     period,
-    canReview,
+    canReview, coverage,
     sample: sample.map((row) => ({ number: row.number, title: row.title, agentId: row.agentId, agentName: names.get(row.agentId) ?? '', csatScore: row.csatScore, replies: row.replies, resolvedOn: row.resolvedOn })),
     agents,
     reviews,

@@ -3,6 +3,7 @@ import { runCli } from '@/cli/commands';
 import type { SystemActor } from '@/db/with-actor';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle, readPublishedSolution } from '@/modules/hdk/api/articles';
+import { regulationMatrix } from '@/modules/hdk/api/regulations';
 import { bindRegulation, listRegulations, regulationForTicket, transferPlaybooks } from '@/modules/hdk/api/regulations';
 import { getPlaybook, savePlaybook } from '@/modules/hdr/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
@@ -104,6 +105,12 @@ test('обращение: опубликованный регламент мод
   expect(await regulationForTicket(l1, { moduleId: stock, type: 'bug' })).toMatchObject({ kind: 'regulation', number: Number(generalBug.number), moduleId: null, items: ['Версия приложения клиента'] });
   await publishRegulation(Number(moduleBug.number));
   const shown = await regulationForTicket(l1, { moduleId: reports, type: 'bug' });
+  const [first, second, third] = await regulationMatrix(l1, { locale: 'uz', pairs: [
+    { moduleId: reports, type: 'bug' }, { moduleId: stock, type: 'bug' }, { moduleId: reports, type: 'question' },
+  ] });
+  expect(first).toMatchObject({ kind: 'regulation', general: false, locale: 'ru' });
+  expect(second).toMatchObject({ kind: 'regulation', general: true });
+  expect(third).toBeNull();
   expect(shown).toMatchObject({ kind: 'regulation', number: Number(moduleBug.number), moduleId: reports, items: ['Уточнён период отчёта'] });
   expect(shown?.kind === 'regulation' && shown.title).toBe(moduleBug.title);
   expect(await regulationForTicket(l1, { moduleId: reports, type: 'question' })).toBeNull();

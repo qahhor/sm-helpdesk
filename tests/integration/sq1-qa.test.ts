@@ -33,6 +33,7 @@ test('care проверяет ответы: итог по формуле, жур
   const open = await ticketWithReply(f.orgA.orgId, f.aUser.userId, f.l1.userId, { status: 'in_progress' });
   // Выборка: решённое с ответом клиенту есть, внутренняя заметка и открытое обращение нет.
   const before = await getQaMetrics(care, { period: '7' });
+  expect(before.coverage?.total).toBeGreaterThan(0);
   const mine = before.sample.filter((row) => row.agentId === f.l1.userId).map((row) => row.number);
   expect(mine).toContain(low.number);
   expect(mine).not.toContain(internal.number);
@@ -57,7 +58,9 @@ test('care проверяет ответы: итог по формуле, жур
 
   // Проверенное уходит из выборки; сотрудник видит свою проверку и только себя в сводке.
   expect((await getQaMetrics(care, { period: '7' })).sample.map((row) => row.number)).not.toContain(low.number);
+  expect((await getQaMetrics(care, { period: '7' })).coverage?.checked).toBe((before.coverage?.checked ?? 0) + 1);
   const own = await getQaMetrics(staffCtx(f.l1), { period: '7' });
+  expect(own.coverage).toBeNull();
   expect(own.canReview).toBe(false);
   expect(own.sample).toEqual([]);
   expect(own.agents.map((row) => row.agentId)).toEqual([f.l1.userId]);

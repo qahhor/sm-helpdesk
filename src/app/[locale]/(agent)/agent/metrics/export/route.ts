@@ -119,7 +119,7 @@ export async function GET(
         ? await exportChannelReport(staff, period)
         : report === NPS_REPORT
           ? await exportNps(staff, period)
-          : await exportStaffKpi(staff, period);
+          : await exportStaffKpi(staff, { ...period, line: query.get("line"), noProblems: query.get("noProblems") });
     const roles = await getTranslations({
       locale,
       namespace: "agent.settings.staff.roles",

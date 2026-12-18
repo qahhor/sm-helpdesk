@@ -63,6 +63,7 @@ const REFERENCES: Record<string, 'purge' | 'cascade' | 'set_null'> = {
   hdt_mentions: 'purge',
   hdt_message_originals: 'purge',
   hdt_qa_reviews: 'cascade',
+  hdt_repeat_reviews: 'cascade',
   hdt_reply_drafts: 'purge',
   hdt_ticket_events: 'purge',
   hdt_ticket_line_transfers: 'purge',

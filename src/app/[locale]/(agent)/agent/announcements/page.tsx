@@ -180,7 +180,7 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
             {list.map((a) => {
               const original = a.texts.find((x) => x.locale === a.sourceLocale);
               return (
-                <li key={a.announcementId}>
+                <li key={a.announcementId} id={`notice-${a.announcementId}`} className="scroll-mt-20 target:ring-2 target:ring-ring">
                   <Card data-announcement-id={a.announcementId}>
                     <CardContent className="flex flex-col gap-2 pt-4">
                       <p className="flex flex-wrap items-center gap-2 text-sm">

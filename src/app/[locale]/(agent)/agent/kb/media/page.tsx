@@ -1,3 +1,5 @@
+import * as z from 'zod';
+import { Link } from '@/i18n/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -31,14 +33,15 @@ export const generateMetadata = localizedTitle('agent.kb.media.title');
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 const DONE = new Set(['saved', 'deleted']);
 
-export default async function KbMediaPage({ searchParams }: { searchParams: Promise<{ space?: string; q?: string; done?: string; error?: string }> }) {
+export default async function KbMediaPage({ searchParams }: { searchParams: Promise<{ space?: string; mediaId?: string; q?: string; done?: string; error?: string }> }) {
   const staff = await requireStaffActor();
   const spaces = await visibleSections(staff);
   if (!spaces.some((space) => space.level >= KB_LEVELS.reader)) notFound();
   const params = await searchParams;
   const spaceCode = spaces.some((space) => space.code === params.space) ? params.space : undefined;
   const query = (params.q ?? '').trim().slice(0, 100);
-  const items = await listMedia(staff, { ...(spaceCode ? { spaceCode } : {}), ...(query ? { query } : {}) });
+  const focus = z.uuid().safeParse(params.mediaId).data;
+  const items = await listMedia(staff, { ...(focus ? { mediaId: focus } : {}), ...(spaceCode ? { spaceCode } : {}), ...(query ? { query } : {}) });
   const t = await getTranslations('agent');
   const m = await getTranslations('agent.kb.media');
   const o = await getTranslations('agent.kb.ocr');
@@ -86,6 +89,7 @@ export default async function KbMediaPage({ searchParams }: { searchParams: Prom
             <SubmitButton variant="secondary">
               {m('filters.apply')}
             </SubmitButton>
+            {focus && <Link className="text-sm text-link hover:underline" href="/agent/kb/media">{t('kb.list.filters.reset')}</Link>}
           </form>
           {items.length === 0 ? (
             <EmptyState title={m('empty.title')} text={m('empty.text')} />

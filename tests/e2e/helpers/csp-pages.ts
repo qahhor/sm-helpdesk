@@ -55,6 +55,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/metrics/quality/review`, path: '/ru/agent/metrics/quality/review', who: 'admin', status: 404 },
   { route: `${A}/metrics/clients`, path: '/ru/agent/metrics/clients', who: 'admin' },
   { route: `${A}/metrics/knowledge`, path: '/ru/agent/metrics/knowledge', who: 'admin' },
+  { route: `${A}/metrics/documents`, path: '/ru/agent/metrics/documents', who: 'admin' },
+  { route: `${A}/metrics/api`, path: '/ru/agent/metrics/api', who: 'admin' },
+  { route: `${A}/metrics/releases`, path: '/ru/agent/metrics/releases', who: 'admin' },
   // Известные проблемы (веха M5c): последняя проблема базы браузерных тестов, если её нет, "не найдено".
   { route: `${A}/announcements`, path: '/ru/agent/announcements', who: 'admin' },
   // Кандидаты в решения (веха M5c, задача 10): несуществующий кандидат даёт "не найдено".

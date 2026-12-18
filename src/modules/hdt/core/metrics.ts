@@ -78,7 +78,7 @@ export const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${t
 
 export const firstResponseDecided = (now: Date) =>
   sql`(${tickets.mergedIntoId} is null and (${tickets.firstRespondedOn} is not null or ${tickets.firstResponseBreachedOn} is not null or ${tickets.firstResponseDueOn} < ${now.toISOString()}::timestamptz))`;
-const resolutionDecided = (now: Date) =>
+export const resolutionDecided = (now: Date) =>
   sql`(${tickets.mergedIntoId} is null and not ${WITHDRAWN} and (${RESOLVED} or ${tickets.resolutionBreachedOn} is not null or (${tickets.resolutionDueOn} < ${now.toISOString()}::timestamptz and ${tickets.slaPausedOn} is null)))`;
 
 export const count = (where?: SQL) =>
@@ -153,20 +153,18 @@ export const FINISHED_ON = sql`(case when ${tickets.resolvedOn} is not null then
  * по текущему состоянию: открытое заново не завершено, объединённый дубль закрыт объединением и не считается.
  * Отдельный запрос по частичному индексу hdt_tickets_i26.
  */
+export const finishedWhere = (range: Range) => and(
+  sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`,
+  sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`,
+  inArray(tickets.status, [...SETTLED_STATUSES]),
+  isNull(tickets.mergedIntoId),
+  noProblem(range),
+  ofOrg(range),
+  ofLine(range),
+);
+
 export async function finishedTx(tx: Tx, range: Range): Promise<number> {
-  const [row] = await tx
-    .select({ n: count() })
-    .from(tickets)
-    .where(
-      and(
-        sql`${FINISHED_ON} >= ${range.from.toISOString()}::timestamptz`,
-        sql`${FINISHED_ON} < ${range.to.toISOString()}::timestamptz`,
-        inArray(tickets.status, [...SETTLED_STATUSES]),
-        isNull(tickets.mergedIntoId),
-        noProblem(range),
-        ofOrg(range),
-      ),
-    );
+  const [row] = await tx.select({ n: count() }).from(tickets).where(finishedWhere(range));
   return row?.n ?? 0;
 }
 

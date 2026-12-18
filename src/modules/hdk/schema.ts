@@ -40,6 +40,7 @@ import type {
 } from './pref';
 
 export * from './release-schema';
+export * from './review-schema';
 
 export const kbReleaseReviewQueue = pgTable('hdk_release_review_queue', {
   releaseId: uuid('release_id').primaryKey(),

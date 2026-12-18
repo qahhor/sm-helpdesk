@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type {
   AiHandoffReason,
@@ -29,6 +29,17 @@ import type {
 // drizzle/0011_hdt_tickets.sql. Здесь только описание колонок для запросов под ролью hub_app (withActor).
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
+
+export const hdtRepeatReviews = pgTable('hdt_repeat_reviews', {
+  reviewId: uuid('review_id').notNull().default(sql`uuidv7()`),
+  ticketId: uuid('ticket_id').notNull(),
+  nextId: uuid('next_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  verdict: text('verdict').notNull(),
+  basis: text('basis').notNull(),
+  expiresOn: timestamp('expires_on', { withTimezone: true }).notNull(),
+  ...stampColumns,
+}, (t) => [primaryKey({ name: 'hdt_repeat_reviews_pk', columns: [t.reviewId] })]);
 
 /** Контекст из Smartup (веха M6): экран, версия, платформа, код и текст ошибки, код модуля из подсказки виджета. */
 export type TicketContext = { screen?: string; version?: string; platform?: string; errorCode?: string; errorText?: string; moduleCode?: string };

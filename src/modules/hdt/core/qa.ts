@@ -14,28 +14,49 @@ import { qaReviews, ticketMessages, tickets } from '../schema';
 // оценкой клиента (1-3), затем в постоянном случайном порядке, не больше пяти на сотрудника. Проверку пишут Customer
 // Care и администратор (политики RLS 0374), запись в журнал аудита в той же транзакции.
 
-export type QaSampleRow = { ticketId: string; number: number; title: string; agentId: string; csatScore: number | null; replies: number; resolvedOn: Date };
-
-/** Обращения на проверку за период (по дате решения). agentId: только этот сотрудник. */
-export async function qaSampleTx(tx: Tx, period: Period, agentId: string | null): Promise<QaSampleRow[]> {
-  const rows = await tx.execute<{ ticket_id: string; number: string; title: string; agent_id: string; csat_score: number | null; replies: string; resolved_on: string }>(sql`
-    with replied as (
-      select t.ticket_id, t.number, t.title, t.csat_score, t.resolved_on, m.author_id as agent_id, count(*) as replies
+function eligiblePairs(period: Period, agentId: string | null) {
+  return sql`
         from hdt_tickets t
         join hdt_ticket_messages m on m.ticket_id = t.ticket_id
        where t.status in ('resolved', 'closed') and t.merged_into_id is null
          and t.resolved_on >= ${period.from.toISOString()}::timestamptz and t.resolved_on < ${period.to.toISOString()}::timestamptz
          and m.author_type = 'staff' and m.author_id is not null and not m.is_internal and not m.is_auto
-         ${agentId ? sql`and m.author_id = ${agentId}::uuid` : sql``}
+         ${agentId ? sql`and m.author_id = ${agentId}::uuid` : sql``}`;
+}
+
+// Оба числа по одной дате решения и до ограничения размера выборки.
+export async function qaCoverageTx(tx: Tx, period: Period) {
+  const { rows } = await tx.execute<{ total: number; checked: number }>(sql`
+    with pairs as (
+      select distinct t.ticket_id, m.author_id as agent_id
+      ${eligiblePairs(period, null)}
+    )
+    select count(*)::int total, count(q.review_id)::int checked
+    from pairs p left join hdt_qa_reviews q using (ticket_id, agent_id)`);
+  return rows[0]!;
+}
+
+export type QaSampleRow = { ticketId: string; number: number; title: string; agentId: string; csatScore: number | null; replies: number; resolvedOn: Date };
+
+/** Обращения на проверку за период (по дате решения). agentId: только этот сотрудник. */
+export async function qaSampleTx(tx: Tx, period: Period, agentId: string | null, mode = 'risk'): Promise<QaSampleRow[]> {
+  const priority = mode === 'risk' ? sql`(r.csat_score is not null and r.csat_score <= 3) desc,` : sql``;
+  const slice = mode === 'baseline' ? sql`r.queue, r.source,` : sql``;
+  const rows = await tx.execute<{ ticket_id: string; number: string; title: string; agent_id: string; csat_score: number | null; replies: string; resolved_on: string }>(sql`
+    with replied as (
+      select t.ticket_id, t.queue,t.source,t.number, t.title, t.csat_score, t.resolved_on, m.author_id as agent_id, count(*) as replies
+        ${eligiblePairs(period, agentId)}
+         ${mode === 'repeat' ? sql`and exists (select 1 from hdt_repeat_reviews v where v.ticket_id=t.ticket_id
+           and v.verdict='same' and v.expires_on>now())` : sql``}
          and not exists (select 1 from hdt_qa_reviews q where q.ticket_id = t.ticket_id and q.agent_id = m.author_id)
        group by t.ticket_id, t.number, t.title, t.csat_score, t.resolved_on, m.author_id
     ), ranked as (
-      select r.*, row_number() over (partition by r.agent_id order by (r.csat_score is not null and r.csat_score <= 3) desc, md5(r.ticket_id::text)) as rn
+      select r.*, row_number() over (partition by ${slice} r.agent_id order by ${priority} md5(r.ticket_id::text)) as rn
         from replied r
     )
     select ticket_id, number, title, agent_id, csat_score, replies, resolved_on from ranked
      where rn <= ${QA_SAMPLE_PER_AGENT}
-     order by agent_id, rn
+     order by rn, agent_id, ticket_id
      limit ${QA_SAMPLE_MAX}`);
   return rows.rows.map((row) => ({
     ticketId: row.ticket_id,

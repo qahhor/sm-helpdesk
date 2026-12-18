@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { listAttention } from '@/modules/hdk/api/attention';
+import { documentReview, importReview, searchReview } from '@/modules/hdk/api/content-review';
 import { rootWithoutTriggers } from './helpers/agent';
 import { staffCtx } from './helpers/auth';
 import { captureQueries } from './helpers/bulk';
@@ -23,6 +24,29 @@ async function setup() {
     Object.fromEntries((await listAttention(ctx, input)).map((row) => [row.number, row.reasons]));
   return { f, a: { id: a.article_id as string, number: Number(a.number), spaceId: a.space_id as string }, ctx, reasons };
 }
+
+test('MET1: поиск разделяет пустые выдачи и отсутствие перехода без текста запроса', async () => {
+  const { ctx } = await setup();
+  // Триггер штампа заменяет дату записи текущей. Здесь проверяются точные границы прошлых суток.
+  await rootWithoutTriggers(`insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count, created_on)
+    values ('пример', 'uz', 'public', 'site', 0, '2026-01-01T07:00:00Z'),
+           ('пример', 'uz', 'public', 'site', 2, '2026-01-01T08:00:00Z'),
+           ('пример', 'uz', 'public', 'site', 1, '2026-01-02T00:00:00Z')`);
+  expect(await searchReview(ctx, { from: new Date('2026-01-01'), to: new Date('2026-01-02') }))
+    .toEqual([{ zone: 'site', locale: 'uz', total: 2, empty: 1, ignored: 1, observed: 1 }]);
+});
+
+test('MET1: две причины у одной статьи не удваивают реестр и проверку', async () => {
+  const { a, ctx, f } = await setup();
+  const before = await documentReview(ctx, {});
+  await rootWithoutTriggers("update hdk_articles set needs_review_reason = 'manual', needs_review_since = now(), helped_count = 2, not_helped_count = 9 where article_id = $1", [a.id]);
+  const after = await documentReview(ctx, { filter: 'needs_review' });
+  expect(after.total).toBe(before.total);
+  expect(after.matched).toBe(1);
+  expect(after.items[0]?.number).toBe(a.number);
+  expect(after.items[0]?.reasons).toEqual(expect.arrayContaining(['needs_review', 'bad_outcomes']));
+  await expect(importReview(staffCtx(f.l1), {})).rejects.toMatchObject({ code: 'forbidden' });
+});
 
 test('each reason on its own makes the article listed; without reasons the list is empty', async () => {
   const { a, reasons } = await setup();

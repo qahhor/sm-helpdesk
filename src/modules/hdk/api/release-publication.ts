@@ -11,6 +11,7 @@ import { enqueueReleaseMailTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import { hasActiveClientOrgTx } from '@/modules/hdu/api/orgs';
 import { markNeedsReviewTx } from '../core/freshness';
 import { HdkError } from '../error';
+import { snapshotRelease } from './release-evidence';
 import { RELEASE_SUBJECT_MARK } from '../release-draft';
 import { canEditReleases, hasHiddenReleaseArticlesTx } from './release-editor';
 
@@ -92,6 +93,7 @@ export async function publishRelease(ctx: StaffContext, input: unknown): Promise
       await enqueueReleaseMailTx(tx, subscriptions.rows.map((s) => s.user_id), releaseId, release.version);
     }
     await tx.execute(sql`insert into hdk_release_review_queue (release_id) values (${releaseId})`);
+    await snapshotRelease(tx,releaseId,revision+1);
     await writeAudit(tx, { action: 'kb.release_published', objectType: 'kb_release', objectId: releaseId, diff: { version: release.version, status: 'published' } });
     return true;
   });

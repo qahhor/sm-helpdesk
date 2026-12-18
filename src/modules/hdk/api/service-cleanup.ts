@@ -19,8 +19,32 @@ export async function cleanupKbService(system: SystemActor, now: Date = new Date
   months.setUTCMonth(months.getUTCMonth() - KB_SERVICE_KEEP.months);
   const before = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
   const cutoff = months.toISOString();
+
   return withActor(system, async (tx) => {
     const count = async (query: ReturnType<typeof sql>) => (await tx.execute(query)).rowCount ?? 0;
+    // MET1. Срок идёт от замены или завершения. Открытые задачи и действующие эталоны остаются.
+    const limit = sql`${cutoff}::timestamptz`;
+    await count(sql`delete from hdk_inventory_reviews old using hdk_inventory_reviews newer
+      where newer.previous_id=old.review_id and newer.created_on<${limit}`);
+    await count(sql`delete from hdk_review_scopes x where exists(select 1 from hdk_review_scopes y
+      where y.space_id=x.space_id and y.created_on>x.created_on and y.created_on<${limit})`);
+    await count(sql`delete from hdk_material_reviews x where x.created_on<${limit} and (
+      exists(select 1 from hdk_material_reviews y where y.version_id=x.version_id and y.created_on>x.created_on and y.created_on<${limit})
+      or exists(select 1 from hdk_article_versions v where v.version_id=x.version_id and v.state<>'published' and v.modified_on<${limit}))`);
+    await count(sql`delete from hdk_api_links x where x.created_on<${limit} and (
+      exists(select 1 from hdk_api_links y where y.catalog_id=x.catalog_id and y.operation=x.operation
+        and y.version_id=x.version_id and y.created_on>x.created_on and y.created_on<${limit})
+      or exists(select 1 from hdk_article_versions v where v.version_id=x.version_id and v.state<>'published' and v.modified_on<${limit}))`);
+    await count(sql`delete from hdk_api_catalogs x where exists(select 1 from hdk_api_catalogs y
+      where y.space_id=x.space_id and y.service=x.service and y.audience=x.audience and y.version=x.version and y.complete
+        and y.created_on>x.created_on and y.created_on<${limit})`);
+    await count(sql`delete from hdk_release_api_pairs s where s.created_on<${limit}
+      and exists(select from hdk_releases r where r.release_id=s.release_id and (r.status<>'draft' or s.revision<>r.revision))`);
+    await count(sql`delete from hdk_release_scopes s where s.created_on<${limit}
+      and exists(select 1 from hdk_releases r where r.release_id=s.release_id and r.status='published')
+      and not exists(select 1 from hdk_release_checks c where c.release_id=s.release_id
+        and (c.verdict='pending' or c.modified_on>=${limit}))`);
+    await count(sql`delete from hdk_release_checks c where c.verdict<>'pending' and c.modified_on<${limit}`);
     // Отчёт качества старше срока удаляется, если у статьи есть отчёт новее: последний отчёт статьи остаётся всегда.
     // Замечания отчёта удаляются каскадом.
     const qualityReports = await count(sql`delete from hdk_quality_reports r where r.created_on < ${cutoff}::timestamptz

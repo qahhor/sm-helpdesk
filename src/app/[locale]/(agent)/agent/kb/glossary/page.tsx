@@ -137,7 +137,7 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
                 </THead>
                 <tbody>
                   {terms.map((term) => (
-                    <Tr key={term.termId} data-term={term.termId}>
+                    <Tr key={term.termId} id={`term-${term.termId}`} className="scroll-mt-20 target:ring-2 target:ring-ring" data-term={term.termId}>
                       <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                         <ul className="flex flex-col gap-1">
                           {LOCALES.filter((locale) => term.terms[locale]).map((locale) => (

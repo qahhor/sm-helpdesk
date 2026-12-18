@@ -79,6 +79,7 @@ const metaInput = z.strictObject({
   productVersion: z.union([z.literal(''), z.string().trim().regex(PRODUCT_VERSION_PATTERN)]),
 });
 const listInput = z.strictObject({
+  mediaId: mediaId.optional(),
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   query: z.string().trim().max(100).optional(),
 });
@@ -117,6 +118,7 @@ export async function listMedia(ctx: StaffContext, input: unknown = {}): Promise
     for (const row of spaces) levels.set(row.spaceId, await levelTx(tx, row.spaceId));
     const codes = new Map(spaces.map((row) => [row.spaceId, row.code]));
     const rows = await listMediaTx(tx, {
+      mediaId: data.mediaId,
       spaceId: space?.spaceId,
       query: data.query || undefined,
       limit: MEDIA_LIST_LIMIT,

@@ -70,6 +70,8 @@ function yearsBefore(now: Date, years: number): string {
 
 export async function runClientDataRetention(system: SystemActor, now: Date = new Date()): Promise<RetentionReport> {
   if (system.type !== 'system') throw new Error('hdt: задача сроков хранения только для системы');
+  // MET1. Срок производных связей не зависит от настройки удаления самих обращений.
+  await withActor(system, (tx) => tx.execute(sql`delete from hdt_repeat_reviews where expires_on <= ${now.toISOString()}::timestamptz`));
   const enabled = (await readSetting(RETENTION_ENABLED_SETTING)) === true;
   const closedBefore = new Date(now.getTime() - ATTACHMENT_RETENTION_DAYS * 86_400_000);
   const orgIds = await contractEndedOrgIds(system, yearsBefore(now, TICKET_RETENTION_YEARS));

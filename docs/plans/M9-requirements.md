@@ -10,7 +10,7 @@
 
 Доказательство выбрано так: тест, где код требования назван прямо; если код в тестах не назван, тест той области, которая требование проверяет (например, `tests/integration/lines.test.ts` для линий). Источник состояний: отчёты вех `docs/archive/plans/M0-report.md`-`M8c-report.md`, `W0-report.md`-`W6-report.md` и `M9-prep-report.md`.
 
-Итог: 291 код; сделано 190, сделано на заглушке 99, перенесено 2 (частично). Пересчитано 28.11.2026 (волна 7): проверка `fr-coverage` не видела коды с цифрой в имени раздела, десять требований FR-I18N раздела 7.11 в перечне не было. Строки FR-ADM-08, FR-AG-05 и FR-MET-11 отмечены "сделано" раньше, чем были сделаны (сверка `docs/archive/audits/2026-11-28/`); доказательства заменены тестами волны 9 (28.11.2026), итог не изменился.
+Итог: 299 кодов. Сделано 198, сделано на заглушке 99, перенесено 2 (частично). 18.12.2026 добавлены восемь требований MET1. Пересчитано 28.11.2026 (волна 7): проверка `fr-coverage` не видела коды с цифрой в имени раздела, десять требований FR-I18N раздела 7.11 в перечне не было. Строки FR-ADM-08, FR-AG-05 и FR-MET-11 отмечены "сделано" раньше, чем были сделаны (сверка `docs/archive/audits/2026-11-28/`); доказательства заменены тестами волны 9 (28.11.2026), итог не изменился.
 
 ### 7.1 Вход и организации
 
@@ -241,6 +241,14 @@
 | FR-MET-09 | сделано | `tests/integration/problems-metrics.test.ts` |  |
 | FR-MET-10 | сделано | `tests/integration/widget-mode-b.test.ts`, `tests/e2e/metrics.spec.ts` |  |
 | FR-MET-11 | сделано | `tests/integration/ai-staff-metrics.test.ts`, `tests/integration/hdp-draft-outcome-migration.test.ts`, `tests/e2e/metrics.spec.ts` | Блок "AI-сотрудник" на странице показателей добавлен волной 9 (`docs/archive/plans/W9.md`, задача 3); до неё строка была отмечена без основания (`docs/archive/audits/2026-11-28/2-ai-knowledge.md`) |
+| FR-MET-12 | сделано | `tests/integration/metrics.test.ts`, `tests/e2e/met1.spec.ts` | Сводка и обращения |
+| FR-MET-13 | сделано | `tests/integration/metrics-staff-kpi.test.ts`, `tests/integration/sq1-qa.test.ts`, `tests/integration/kb-attention.test.ts` | Сотрудники, проверка и поиск |
+| FR-MET-14 | сделано | `tests/integration/kb-attention.test.ts`, `tests/integration/kb-regulations.test.ts` | Реестр и подбор регламента |
+| FR-MET-15 | сделано | `tests/integration/doc1-openapi-import.test.ts`, `tests/integration/kb-release-publication.test.ts` | Импорты и выпуски |
+| FR-MET-16 | сделано | `tests/integration/met1-p1.test.ts` | Повторы и QA |
+| FR-MET-17 | сделано | `tests/integration/met1-p1.test.ts` | Точность материалов |
+| FR-MET-18 | сделано | `tests/integration/met1-p1.test.ts` | Операции API |
+| FR-MET-19 | сделано | `tests/integration/met1-p1.test.ts`, `tests/integration/kb-release-publication.test.ts` | История выпусков |
 
 ### 7.13 AI-помощник первой линии
 

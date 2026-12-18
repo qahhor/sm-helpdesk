@@ -7,6 +7,8 @@ import { SEALED, seedTwoOrgs } from './fixture';
 // Строки во все таблицы, чтобы "пусто" означало "закрыто политикой", а не "в таблице ничего нет".
 export async function seedEverything() {
   const f = await seedTwoOrgs();
+  await pools.root.query(`insert into hdt_repeat_reviews(ticket_id, next_id, reviewer_id, verdict, basis, expires_on)
+    values ($1,$2,$3,'different','author',now() + interval '90 days')`, [f.tickets.aOrg.ticketId, f.tickets.aPrivate.ticketId, f.adminStaff.userId]);
   for (const client of [f.aUser, f.bUser]) {
     await pools.root.query(`insert into hdk_exports (requested_by, actor_kind, org_id, target, target_number, locale, format)
       values ($1, 'client', $2, 'article', 1, 'ru', 'pdf')`, [client.userId, client.actor.orgId]);
@@ -306,6 +308,8 @@ export async function seedEverything() {
   await pools.root.query(`insert into hdk_regulation_bindings (article_id, ticket_type) values ($1, 'bug')`, [regulation]);
   // Глоссарий статей (веха K5, поток Б, миграция 0226): термин с вариантами; клиенту, посетителю и агенту ни одной строки.
   await pools.root.query(`insert into hdk_glossary_terms (terms, forbidden, note) values ('{"ru": "заказ", "uz": "buyurtma", "en": "order"}', '{"ru": ["заявка"]}', 'Термин бренда')`);
+  await pools.root.query(`insert into hdk_inventory_reviews(macro_id,fingerprint,checks,verdict,reviewer_id)
+    select macro_id,repeat('0',64),'["pending","pending","pending"]','pending',$1 from hdw_macros limit 1`,[f.adminStaff.userId]);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   // Со стоимостью: триггер ведёт счётчик расхода месяца (план MR3, задача Д): строка итога и строка организации A.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome, cost_usd) values ($1, 'solution_draft', 'stub-model', 'ok', 0.01)`, [f.orgA.orgId]);
@@ -479,6 +483,23 @@ export async function seedEverything() {
     insert into hdk_release_items(release_id,kind,position) select release_id,'new',0 from r returning item_id
   ) insert into hdk_release_item_translations select item_id,'ru','Обновление' from i`);
   await pools.root.query("insert into hdk_release_review_queue (release_id) select release_id from hdk_releases where version='1.1'");
+  await pools.root.query(`with pub as (select * from hdk_published limit 1),
+    scope as (insert into hdk_review_scopes(space_id,settings,reviewer_id) select space_id,'{}',$1 from pub),
+    mat as (insert into hdk_material_reviews(article_id,version_id,fingerprint,checks,reference,verdict,reviewer_id)
+      select article_id,version_id,'old','[]','1.0','pending',$1 from pub),
+    api as (insert into hdk_api_catalogs(space_id,service,version,audience,fingerprint,operations,expected,complete,reviewer_id)
+      select space_id,'example','1.0','clients','old','[]',1,false,$1 from pub returning catalog_id),
+    profiles as (insert into hdk_api_profiles(catalog_id,profiles) select catalog_id,'{}' from api),
+    target as (insert into hdk_api_catalogs(space_id,service,version,audience,fingerprint,operations,expected,complete,reviewer_id)
+      select space_id,'example','2.0','clients','new','[]',1,false,$1 from pub returning catalog_id),
+    pairs as (insert into hdk_release_api_pairs(release_id,revision,base_id,target_id,is_active,reviewer_id)
+      select release_id,revision,api.catalog_id,target.catalog_id,true,$1 from api cross join target cross join hdk_releases where version='1.1'),
+    links as (insert into hdk_api_links(catalog_id,operation,article_id,version_id,fingerprint,section,checks,verdict,reviewer_id)
+      select catalog_id,'GET /',article_id,version_id,'old','home','[]','pending',$1 from api cross join pub),
+    rel as (insert into hdk_release_scopes(release_id,revision,published,items,reviewer_id)
+      select release_id,revision,true,'[]',$1 from hdk_releases where version='1.1' returning release_id,revision)
+    insert into hdk_release_checks(release_id,revision,article_id,locale,due_on,verdict)
+    select release_id,revision,article_id,locale,now(),'pending' from rel cross join pub`, [f.adminStaff.userId]);
   for (const user of [f.aUser, f.aAdmin, f.bUser]) {
     await pools.root.query("insert into hdk_release_reads (release_id,user_id) select release_id,$1 from hdk_releases where version='1.1'", [user.userId]);
     await pools.root.query('insert into hdk_release_subscriptions (user_id) values ($1)', [user.userId]);

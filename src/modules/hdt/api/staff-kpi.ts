@@ -8,7 +8,9 @@ import { type Priority, readSlaConfig, type SlaConfig } from '@/modules/hdr/api'
 import { type HrmKpiRow, hrmKpiExportTargets, listStaffDirectory, namesOf, sendHrmKpi, type StaffContext, staffWorkdays } from '@/modules/hdu/api';
 import { auditAsStaff, type Range } from '../core/metrics';
 import { calendarFor } from '../core/sla';
-import { assigneeKpiTx, firstRespondersTx, staffActivityTx } from '../core/staff-kpi';
+import { sampled } from '../staff-kpi-util';
+import { metricsLineOf } from './metrics/shared';
+import { assigneeKpiTx, handoffTimesTx, firstRespondersTx, staffActivityTx } from '../core/staff-kpi';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
 import { type CsvValue, decimal, localDay, parsePeriod, type Period } from '../metrics-util';
@@ -33,7 +35,7 @@ const periodInput = z.object({
   noProblems: noProtoKeys(z.unknown()).optional(),
 });
 
-export type StaffKpiItem = KpiRow & { userId: string; name: string | null; role: string | null; workdays: { days: number; minutes: number } | null };
+export type StaffKpiItem = KpiRow & { handoff: KpiRow['firstResponse']; userId: string; name: string | null; role: string | null; workdays: { days: number; minutes: number } | null };
 export type StaffKpiView = { period: Period; scope: KpiScope; timeZone: string; items: StaffKpiItem[]; capped: boolean };
 
 /** Видит ли сотрудник подраздел "Сотрудники". */
@@ -104,9 +106,11 @@ export async function getStaffKpi(ctx: StaffContext, input: unknown, now: Date =
   const config = await withActor(ctx.actor, readSlaConfig);
   const period = parsePeriod(data, now, config.calendar.timeZone);
   if (!period) throw new HdtError('invalid_input');
-  const range: Range = { from: period.from, to: period.to, withoutProblems: noProblemsOf(input) };
+  const range: Range = { from: period.from, to: period.to, line: metricsLineOf(ctx, input), withoutProblems: noProblemsOf(input) };
 
   const raw = await kpiData(ctx.actor, range, now);
+  const delays = await withActor(ctx.actor, (tx) => handoffTimesTx(tx, range));
+  const handoffs = new Map(delays.map((row) => [row.author_id, { count: row.n, medianMinutes: sampled(row.minutes, row.n) }]));
   const { counters, responders, activity } = raw;
   const capped = responders.length > FIRST_RESPONSE_ROW_CAP;
 
@@ -122,6 +126,7 @@ export async function getStaffKpi(ctx: StaffContext, input: unknown, now: Date =
     for (const member of directory) visible.add(member.userId);
     for (const row of counters) visible.add(row.key);
     for (const row of responders) visible.add(row.authorId);
+    for (const id of handoffs.keys()) visible.add(id);
     for (const row of activity) visible.add(row.authorId);
   }
   const rowOf = kpiRowsOf(raw, config, visible);
@@ -130,7 +135,7 @@ export async function getStaffKpi(ctx: StaffContext, input: unknown, now: Date =
 
   const ids = [...visible];
   const names = await namesOf(ctx.actor, ids);
-  const items = ids.map((userId): StaffKpiItem => ({ userId, name: names.get(userId) ?? null, role: roleOf.get(userId) ?? null, workdays: workdays.get(userId) ?? null, ...rowOf(userId) }));
+  const items = ids.map((userId): StaffKpiItem => ({ userId, handoff: handoffs.get(userId) ?? { count: 0, medianMinutes: null }, name: names.get(userId) ?? null, role: roleOf.get(userId) ?? null, workdays: workdays.get(userId) ?? null, ...rowOf(userId) }));
   items.sort((x, y) => (x.name ?? '￿').localeCompare(y.name ?? '￿', 'ru') || x.userId.localeCompare(y.userId));
   return { period, scope, timeZone: config.calendar.timeZone, items, capped };
 }

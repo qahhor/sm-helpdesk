@@ -1,3 +1,5 @@
+import { Link } from "@/i18n/navigation";
+import { contentAccess } from "@/modules/hdk/api/content-review";
 import type { ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import {
@@ -37,13 +39,15 @@ export async function MetricsShell({
   children,
 }: {
   staff: StaffContext;
-  current: MetricsSectionKey;
+  current: MetricsSectionKey | "documents" | "api" | "releases";
   query: MetricsQuery;
   title?: string;
   children: ReactNode;
 }) {
-  const t = await getTranslations("agent");
-  const name = t(`metrics.nav.${current}`);
+  const [t, access] = await Promise.all([getTranslations("agent"), contentAccess(staff)]);
+  const reports = (["documents", "api", "releases"] as const).filter((key) => access[key]);
+  const name = t(current in access ? `metrics.review.${current}` : `metrics.nav.${current}`);
+  const carry = periodCarry(query);
   const groups = metricsNavFor(
     periodCarry(query),
     canSeePilot(staff),
@@ -79,6 +83,15 @@ export async function MetricsShell({
         menuLabel={t("metrics.nav.menu", { name })}
         chips
       >
+        {reports.length > 0 && (
+          <nav data-review-nav aria-label={t("metrics.review.reports")} className="flex flex-wrap items-center gap-x-4 border-b border-border text-sm">
+            {reports.map((key) => <Link key={key} data-report={key} aria-current={current === key ? "page" : undefined}
+              prefetch={false} href={`/agent/metrics/${key}${carry ? "?" + carry : ""}`}
+              className={current === key ? "inline-flex min-h-control items-center border-b-2 border-primary font-semibold text-link" : "inline-flex min-h-control items-center text-secondary-foreground hover:underline"}>
+              {t(`metrics.review.${key}`)}
+            </Link>)}
+          </nav>
+        )}
         {children}
       </SectionNav>
     </>
@@ -94,17 +107,21 @@ export async function PeriodBlock({
   invalid,
   query,
   problems = true,
+  compact = false,
+  supportOnly = false,
 }: {
   view: MetricsView;
   invalid: boolean;
   query: MetricsQuery;
   problems?: boolean;
+  compact?: boolean;
+  supportOnly?: boolean;
 }) {
   const t = await getTranslations("agent");
   const d = await getDates();
   const { period } = view;
   const error = firstParam(query.error);
-  return (
+  const controls = (
     <>
       {invalid && <Alert tone="danger">{t("metrics.period.invalid")}</Alert>}
       {firstParam(query.done) === "reviewed" && (
@@ -118,6 +135,7 @@ export async function PeriodBlock({
         className="flex flex-wrap items-end gap-3"
         data-period-form
       >
+        {supportOnly && <input type="hidden" name="tab" value="rules" />}
         <div className="flex flex-col gap-1">
           <Label htmlFor="metrics-period">{t("metrics.period.label")}</Label>
           <Select
@@ -156,7 +174,7 @@ export async function PeriodBlock({
           <Label htmlFor="metrics-line">{t("metrics.line.label")}</Label>
           <Select id="metrics-line" name="line" defaultValue={view.line}>
             <option value="support">{t("metrics.line.support")}</option>
-            <option value="sales">{t("metrics.line.sales")}</option>
+            {!supportOnly && <option value="sales">{t("metrics.line.sales")}</option>}
           </Select>
         </div>
         {problems && (
@@ -193,5 +211,17 @@ export async function PeriodBlock({
         {t("metrics.definition")}
       </p>
     </>
+  );
+
+  if (!compact && !supportOnly) return controls;
+  return (
+    <details open={invalid || !!error} className="rounded-card border border-border bg-card px-3 py-1">
+      <summary className="cursor-pointer py-2 text-sm font-medium text-link">
+        {t(`metrics.line.${view.line}`)} · {d.range(period.from, new Date(+period.to - 1), { timeZone: view.timeZone })}
+        {view.withoutProblems && " · " + t("metrics.noProblems")}
+        <span className="ms-3 text-muted-foreground">{view.timeZone}</span>
+      </summary>
+      <div className="flex flex-col gap-3 py-3">{controls}</div>
+    </details>
   );
 }

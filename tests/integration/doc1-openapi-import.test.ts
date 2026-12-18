@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { importReview } from '@/modules/hdk/api/content-review';
 import { afterEach, expect, test } from 'vitest';
 import { setJobQueueForTests } from '@/modules/hdc/testing';
 import { getKbImport, processKbImport, startKbImport } from '@/modules/hdk/api/imports';
@@ -18,6 +19,8 @@ test('спецификация YAML даёт черновики по групп�
   const runId = await startKbImport(manager, { source: 'openapi', spaceCode: 'help', locale: 'ru', filename: 'smartup-api.yaml', bytes: sample });
   await processKbImport(manager, runId);
   const run = await getKbImport(manager, runId);
+  const report = await importReview(manager, {});
+  expect(report.items.find((row) => row.id === runId)).toMatchObject({ linked: 4, published: 0 });
   expect(run).toMatchObject({ status: 'completed', counts: { created: 4, skipped: 0, failed: 0 } });
   const rows = (await pools.root.query(`select v.state, v.title, v.doc::text as doc from hdk_import_items i
     join hdk_article_versions v using (article_id) where i.run_id = $1 order by i.source_ref`, [runId])).rows as { state: string; title: string; doc: string }[];

@@ -1,13 +1,14 @@
 'use client';
 
-import { ChevronLeft, ChevronUp, Coins, Gamepad2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronUp, Coins, Gamepad2, MessageCircle } from 'lucide-react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/ui/cn';
 import { fillText, type WaitGameLabels } from './labels';
 import { readPlay, writePlay } from './round';
 import { catalog, earn, REWARD, restoreStore, type Store } from './store';
 import { Storefront } from './Storefront';
 import { GameArt } from './GameArt';
+import { ReplyDialog, type ReplyDialogProps } from './ReplyDialog';
 
 const games = {
   sort: lazy(() => import('./OrderSort')),
@@ -35,8 +36,21 @@ function readPick(): Pick | null {
 
 const readStore = () => restoreStore(readPlay(SHOP, true));
 
-export default function Arcade({ labels, paused, close }: { labels: WaitGameLabels; paused: boolean; close: () => void }) {
+type Props = {
+  labels: WaitGameLabels;
+  close: () => void;
+  openChat?: () => void;
+  dialog?: Omit<ReplyDialogProps, 'labels' | 'canResume'>;
+};
+
+export default function Arcade({ labels, close, openChat, dialog }: Props) {
+  // Меню временно закрывает поле. Держим последнюю игру на паузе вместе с незавершённым ходом.
   const [pick, setPick] = useState(readPick);
+  const [browsing, setBrowsing] = useState(false);
+  const current = browsing ? null : pick;
+  const paused = !!dialog;
+  const screen = useRef<HTMLDivElement>(null);
+  const gameScroll = useRef(0);
   const [store, setStore] = useState(readStore);
   const [prize, setPrize] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
@@ -71,32 +85,54 @@ export default function Arcade({ labels, paused, close }: { labels: WaitGameLabe
     setPrize(true);
   }
 
-  function choose(next: Pick | null) {
-    if (paused) return;
-    setPick(next);
-    setPrize(false);
+  useEffect(() => {
     try {
-      if (next) window.sessionStorage.setItem(PICK, next);
+      if (current) window.sessionStorage.setItem(PICK, current);
       else window.sessionStorage.removeItem(PICK);
     } catch {
       // Вкладке недоступно хранилище.
     }
+  }, [current]);
+
+  useLayoutEffect(() => {
+    if (screen.current) screen.current.scrollTop = current ? gameScroll.current : 0;
+  }, [current]);
+
+  function choose(next: Pick | null) {
+    if (paused) return;
+    if (!next) gameScroll.current = screen.current?.scrollTop ?? 0;
+    else if (next !== pick) gameScroll.current = 0;
+    if (next) setPick(next);
+    setBrowsing(!next);
+    setPrize(false);
     requestAnimationFrame(() => (next ? menu : active).current?.focus({ preventScroll: true }));
   }
 
+  function resume() {
+    setBrowsing(false);
+    dialog?.resume();
+  }
+
   const Game = pick && pick !== 'shop' ? games[pick] : null;
-  return (
-    <div data-game-screen={pick ?? 'menu'}>
-      <div className="flex items-center gap-1 bg-header p-1.5 text-header-foreground">
-        {pick ? (
+  const board = (
+    <div ref={screen} data-game-screen={current ?? 'menu'} inert={paused}
+      className={cn('min-h-0 overflow-y-auto', paused && 'opacity-25')}>
+      <div className="sticky top-0 z-sticky flex items-center gap-1 bg-header p-1.5 text-header-foreground">
+        {current ? (
           <button ref={menu} type="button" onClick={() => choose(null)} data-games-menu="" aria-label={labels.allGames} title={labels.allGames}
             className="flex min-h-control-small min-w-0 grow items-center gap-1 rounded-control pe-1 text-start text-xs font-semibold hover:bg-header-foreground/10">
-            <ChevronLeft aria-hidden className="size-5 shrink-0" />{titles[pick]}
+            <ChevronLeft aria-hidden className="size-5 shrink-0" />{titles[current]}
           </button>
         ) : (
           <h3 className="flex min-w-0 grow items-center gap-2 ps-2 text-sm font-semibold">
             <Gamepad2 aria-hidden className="size-5 text-logo-sky" />{labels.allGames}
           </h3>
+        )}
+        {openChat && (
+          <button type="button" aria-label={labels.thread} title={labels.thread} onClick={openChat}
+            className="grid size-control-small shrink-0 place-items-center rounded-control hover:bg-header-foreground/10">
+            <MessageCircle aria-hidden className="size-5" />
+          </button>
         )}
         <button type="button" data-wallet={store.coins} title={labels.shop} aria-label={fillText(labels.wallet, { n: store.coins })}
           onClick={() => choose('shop')} className="inline-flex min-h-control-small shrink-0 items-center rounded-control px-1 text-xs font-bold hover:bg-piece-white/10">
@@ -111,7 +147,7 @@ export default function Arcade({ labels, paused, close }: { labels: WaitGameLabe
         </button>
       </div>
       <div className="min-h-48 p-2.5">
-        {pick === null ? (
+        {current === null && (
           <div role="group" aria-label={labels.gamePick} className="grid grid-cols-2 gap-2">
             {order.map((key, index) => (
               <button type="button" key={key} ref={index === 0 ? active : undefined} data-wait-game-pick={key} aria-label={titles[key]}
@@ -136,12 +172,22 @@ export default function Arcade({ labels, paused, close }: { labels: WaitGameLabe
             ))}
             <p className="col-span-2 text-center text-xs text-secondary-foreground">{fillText(labels.earnCoins, { n: REWARD })}</p>
           </div>
-        ) : (
-          <Suspense fallback={<p role="status" className="text-sm text-secondary-foreground">{labels.loading}</p>}>
-            {Game ? <Game labels={labels} paused={paused} onWin={win} /> : <Shop labels={labels} store={store} update={update} games={() => choose(null)} />}
-          </Suspense>
+        )}
+        {pick && (
+          <div hidden={browsing}>
+            <Suspense fallback={<p role="status" className="min-h-48 p-3 text-sm text-secondary-foreground">{labels.loading}</p>}>
+              {Game ? <Game labels={labels} paused={paused || browsing} onWin={win} /> : <Shop labels={labels} store={store} update={update} games={() => choose(null)} />}
+            </Suspense>
+          </div>
         )}
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {board}
+      {dialog && <ReplyDialog {...dialog} labels={labels} canResume={pick !== null} resume={resume} />}
+    </>
   );
 }

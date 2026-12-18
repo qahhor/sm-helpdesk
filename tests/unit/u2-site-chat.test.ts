@@ -26,8 +26,15 @@ test('поле ввода чата сайта закреплено внизу, �
 
 test('живой чат в виджете: поле ответа закреплено внизу панели только в режиме чата', () => {
   const ticket = read('src/ui/widget/TicketView.tsx');
-  expect(ticket).toContain("className={chat ? 'sticky bottom-0 z-sticky -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}");
+  expect(ticket).toMatch(/<div className=\{chat \? 'sticky bottom-0 z-sticky [^']*bg-card[^']*' : 'contents'\}>\s*\{chat && <ChatGameSlot \/>\}\s*<form\s+[^>]*data-chat-composer/);
   expect(ticket).toMatch(/if \(chat && lines > 0\) window\.scrollTo/);
+});
+
+test('приглашение в чате сайта и кабинете стоит после переписки перед полем ответа', () => {
+  const site = read('src/ui/site-chat/SiteChat.tsx');
+  expect(site).toMatch(/data-site-chat-composer="">\s*\{state === 'staff' && <ChatGameSlot \/>\}[\s\S]*?<form onSubmit=\{send\}/);
+  const portal = read('src/app/[locale]/(portal)/tickets/[number]/page.tsx');
+  expect(portal).toMatch(/<PortalChatBar[\s\S]+<ChatGameSlot \/>\}\s*<\/ChatGameLayout>\s*\{ticket\.can\.reply && \(\s*<ReplyForm/);
 });
 
 test('CR-1: строка срока ответа под заголовком шапки чата сайта и в пустом чате виджета', () => {

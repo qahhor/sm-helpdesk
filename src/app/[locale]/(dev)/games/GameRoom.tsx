@@ -13,7 +13,7 @@ export function GameRoom({ labels }: { labels: WaitGameLabels }) {
   if (!open) return <Button onClick={() => setOpen(true)}>{labels.play}</Button>;
   return (
     <section aria-label={labels.title} className="overflow-hidden rounded-card border border-border bg-card shadow-card">
-      <Arcade labels={labels} paused={false} close={() => setOpen(false)} />
+      <Arcade labels={labels} close={() => setOpen(false)} />
     </section>
   );
 }

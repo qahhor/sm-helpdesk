@@ -3,6 +3,8 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import type { callbackNumberOf } from '@/modules/hdh/api/calls';
 import { DEVELOPMENT_ROLES, ORG_PULSE_DAYS, type OrgTicketPulse, PRIORITIES, TICKET_TYPES } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
+import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
+import { OTHER_TICKETS } from '@/modules/hdt/api/history';
 import { Link } from '@/i18n/navigation';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { firstResponseLine, SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -14,6 +16,7 @@ import { priorityText } from '@/ui/ticket-status';
 import { AiBlock } from './AiBlock';
 import { AutoSaveSelect, type FieldLabels } from './AutoSaveSelect';
 import { CodeKnowledgeBlock } from './CodeKnowledgeBlock';
+import { CustomerHistory } from './CustomerHistory';
 import { DevTaskBlock } from './DevTaskBlock';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { KnowledgeMark } from './KnowledgeMark';
@@ -57,6 +60,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
   const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
   const role = staff.actor.staffRole;
+  const profile = `/agent/organizations/${ticket.orgId}/members/${ticket.author.id}`;
   const assigneeField = assigneeChoice({ canWrite, line: ticket.line, role, assignable, developmentRoles: DEVELOPMENT_ROLES });
   const fieldLabels: FieldLabels = {
     save: t('ticket.controls.save'),
@@ -115,8 +119,31 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
         />
         {/* Единая история клиента (веха C7; CH-07, CH-52; ТЗ 19.14): карточка автора с его каналами, обращениями и
             звонками. У гостя "Неопознанных" она тоже есть (план C7, решение 12). */}
+        {ticket.org && ticket.orgId !== SERVICE_ORG_ID && !ticket.senderUnconfirmed && !ticket.guestSender && (
+          <CustomerHistory
+            key={`${ticket.number}:${profile}`}
+            number={ticket.number}
+            profile={profile}
+            name={ticket.author.name ?? ticket.author.email}
+            labels={{
+              title: t('ticket.history.title'),
+              scope: t('ticket.history.scope', { count: OTHER_TICKETS, org: ticket.org.name }),
+              back: t('ticket.history.back'),
+              open: t('ticket.history.open'),
+              loading: t('ticket.history.loading'),
+              empty: t('ticket.history.empty'),
+              error: t('ticket.history.error'),
+              retry: t('ticket.history.retry'),
+              description: t('ticket.history.description'),
+              messages: t('ticket.history.messages'),
+              earlier: t('ticket.history.earlier'),
+              profile: t('clientCard.allChannelsLink'),
+              close: t('queues.preview.close'),
+            }}
+          />
+        )}
         <Link
-          href={`/agent/organizations/${ticket.orgId}/members/${ticket.author.id}`}
+          href={profile}
           className="mt-2 self-start font-medium text-link underline-offset-2 hover:underline"
           data-testid="ticket-all-channels"
         >

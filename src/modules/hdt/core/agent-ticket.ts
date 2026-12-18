@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { Tag } from '@/modules/hdr/api';
@@ -21,6 +22,31 @@ export type AgentAttachmentRecord = Pick<
   typeof attachments.$inferSelect,
   'attachmentId' | 'messageId' | 'uploaderId' | 'fileName' | 'mime' | 'size' | 'scanStatus' | 'scanSignature' | 'isInternal' | 'createdOn'
 >;
+
+/** След доступа к переписке в журнале. Возвращает прошлый визит, не меняя его. */
+export async function logStaffTicketAccessTx(tx: Tx, actor: StaffActor, ticket: Pick<AgentTicketRecord, 'ticketId' | 'orgId' | 'number'>) {
+  // Чтение обращения сотрудником оставляет след в журнале аудита (аудит 23.11.2026, находка S8), не чаще раза
+  // в час на пару сотрудник и обращение. Запись идёт на сервере в транзакции чтения: от действий страницы она
+  // не зависит, её нельзя пропустить, отключив скрипты. Отметку "просмотрено" (seen_on) эта запись не трогает.
+  // Пора ли писать, читается вместе с отметкой по времени базы: в пределах часа показ строку не пишет (аудит
+  // удобства 06.12.2026, П11; план UX7, решение 13). Условие в самой вставке остаётся: два одновременных показа
+  // увидят "пора" оба, а запись в журнал сделает только тот, чья вставка изменила строку.
+  const due = sql<boolean>`(${ticketReads.viewLoggedOn} is null or ${ticketReads.viewLoggedOn} < now() - make_interval(mins => ${VIEW_LOG_EVERY_MIN}))`;
+  const [read] = await tx
+    .select({ seenOn: ticketReads.seenOn, due })
+    .from(ticketReads)
+    .where(and(eq(ticketReads.ticketId, ticket.ticketId), eq(ticketReads.userId, actor.userId)));
+  if (!read || read.due) {
+    const logged = await tx
+      .insert(ticketReads)
+      .values({ ticketId: ticket.ticketId, userId: actor.userId, viewLoggedOn: sql`now()` })
+      .onConflictDoUpdate({ target: [ticketReads.ticketId, ticketReads.userId], set: { viewLoggedOn: sql`now()` }, setWhere: due })
+      .returning({ ticketId: ticketReads.ticketId });
+    if (logged.length > 0)
+      await writeAudit(tx, { action: 'ticket.viewed_by_staff', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { number: ticket.number } });
+  }
+  return read?.seenOn ?? null;
+}
 
 export async function readAgentTicketTx(
   actor: StaffActor,
@@ -104,26 +130,7 @@ export async function readAgentTicketTx(
       .orderBy(desc(lineTransfers.createdOn))
       .limit(1);
     const transfer = lastTransfer;
-    // Чтение обращения сотрудником оставляет след в журнале аудита (аудит 23.11.2026, находка S8), не чаще раза
-    // в час на пару сотрудник и обращение. Запись идёт на сервере в транзакции чтения: от действий страницы она
-    // не зависит, её нельзя пропустить, отключив скрипты. Отметку "просмотрено" (seen_on) эта запись не трогает.
-    // Пора ли писать, читается вместе с отметкой по времени базы: в пределах часа показ строку не пишет (аудит
-    // удобства 06.12.2026, П11; план UX7, решение 13). Условие в самой вставке остаётся: два одновременных показа
-    // увидят "пора" оба, а запись в журнал сделает только тот, чья вставка изменила строку.
-    const due = sql<boolean>`(${ticketReads.viewLoggedOn} is null or ${ticketReads.viewLoggedOn} < now() - make_interval(mins => ${VIEW_LOG_EVERY_MIN}))`;
-    const [read] = await tx
-      .select({ seenOn: ticketReads.seenOn, due })
-      .from(ticketReads)
-      .where(and(eq(ticketReads.ticketId, ticket.ticketId), eq(ticketReads.userId, actor.userId)));
-    if (!read || read.due) {
-      const logged = await tx
-        .insert(ticketReads)
-        .values({ ticketId: ticket.ticketId, userId: actor.userId, viewLoggedOn: sql`now()` })
-        .onConflictDoUpdate({ target: [ticketReads.ticketId, ticketReads.userId], set: { viewLoggedOn: sql`now()` }, setWhere: due })
-        .returning({ ticketId: ticketReads.ticketId });
-      if (logged.length > 0)
-        await writeAudit(tx, { action: 'ticket.viewed_by_staff', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { number: ticket.number } });
-    }
+    const seenOn = await logStaffTicketAccessTx(tx, actor, ticket);
     const mergedIntoNumber = await finalMainNumberTx(tx, ticket.mergedIntoId);
     const tags = (await ticketTagsTx(tx, [ticket.ticketId])).get(ticket.ticketId) ?? [];
     // Записка второй линии, источник последнего сообщения клиента и смены режима одним запросом (план HDT1, М8): три
@@ -155,7 +162,7 @@ export async function readAgentTicketTx(
       messages,
       events,
       attachments: files,
-      seenOn: read?.seenOn ?? null,
+      seenOn,
       window,
       transfer: transfer ?? null,
       mergedIntoNumber,

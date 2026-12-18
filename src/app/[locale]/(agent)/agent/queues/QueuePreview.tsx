@@ -1,3 +1,4 @@
+import { ArrowUpRight, LockKeyhole, X } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -10,6 +11,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
+import { previewMessages } from './preview-messages';
 
 // Обращение рядом со списком (UX-A-01): только на широком экране и только когда строка выбрана (стрелки или нажатие
 // на строку); пустой колонки "выберите обращение" больше нет (план U1, решение 6; решение 0303). Полная страница по
@@ -23,43 +26,70 @@ export async function QueuePreview({ number, location, staff }: { number: number
     if (isHdtError(error)) return null;
     throw error;
   });
-  const last = ticket?.timeline.filter((entry) => entry.type === 'message').at(-1);
   const close = queueHref(location, location.after ? { after: location.after } : { page: location.page });
+  const running = ticket && ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
+  const left = running && slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
   return (
-    <aside data-preview-pane aria-label={t('queues.preview.label')} className="hidden wide:block wide:w-1/3 wide:shrink-0">
-      <Card>
-        <CardContent className="flex flex-col gap-3 pt-6">
-          <Link href={close} className="self-end text-sm text-link underline-offset-2 hover:underline" data-preview-close="">
+    <aside data-preview-pane aria-label={t('queues.preview.label')} className="hidden min-w-0 wide:sticky wide:top-header wide:block wide:w-1/3 wide:shrink-0 wide:self-start">
+      <Card className="flex max-h-sheet flex-col overflow-hidden">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+          {ticket && (
+            <Link href={queueTicketHref(ticket.number, location, location)} prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+              {t('queues.preview.open')}
+              <ArrowUpRight aria-hidden className="size-4" />
+            </Link>
+          )}
+          <Link href={close} className={buttonVariants({ variant: 'ghost', size: 'small', className: 'ms-auto' })} data-preview-close="">
+            <X aria-hidden className="size-4" />
             {t('queues.preview.close')}
           </Link>
+        </div>
+        <CardContent className="flex min-h-0 flex-col gap-4 overflow-y-auto pt-4 text-sm wrap-anywhere">
           {!ticket ? (
-            <p className="text-sm text-muted-foreground">{t('queues.preview.missing')}</p>
+            <p className="text-muted-foreground">{t('queues.preview.missing')}</p>
           ) : (
             <>
-              <h2 className="font-semibold">
-                {formatTicketRef(ticket.number)} {ticket.title}
-              </h2>
-              <p className="flex flex-wrap items-center gap-2 text-sm">
-                <TicketStatusLabel status={ticket.status} label={t(`queues.statuses.${ticket.status}`)} />
-                <PriorityBadge priority={ticket.priority} />
-                <span>{ticket.org?.name ?? ''}</span>
-              </p>
-              <Markdown text={ticket.description} />
-              {last && last.type === 'message' && (
-                <div className="flex flex-col gap-1 border-t border-border pt-3 text-sm" data-internal={last.isInternal ? '' : undefined}>
-                  <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                    {/* Заметку клиент не видит: без отметки её легко принять за ответ клиенту (M3, мелкое 8). */}
-                    {last.isInternal && <StatusLabel tone="orange">{t('ticket.note')}</StatusLabel>}
-                    <span>
-                      {last.authorName ?? t(`ticket.authors.${last.authorType}`)}, {d.calendar(last.createdOn)}
-                    </span>
-                  </p>
-                  <Markdown text={last.body} />
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold tabular-nums text-muted-foreground">{formatTicketRef(ticket.number)}</span>
+                  <PriorityBadge priority={ticket.priority} />
+                  <TicketStatusLabel status={ticket.status} label={t(`queues.statuses.${ticket.status}`)} />
+                  {left && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
                 </div>
-              )}
-              <Link href={queueTicketHref(ticket.number, location, location)} className={buttonVariants({ variant: 'secondary' })}>
-                {t('queues.preview.open')}
-              </Link>
+                <h2 className="text-base font-semibold">{ticket.title}</h2>
+                <div className="flex flex-col gap-1 text-secondary-foreground">
+                  <p className="flex flex-wrap gap-x-3">
+                    {ticket.org && <span className="font-medium">{ticket.org.name}</span>}
+                    <span data-source={ticket.source}>{t(`metrics.sources.names.${ticket.source}`)}</span>
+                  </p>
+                  <p data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</p>
+                </div>
+              </div>
+              <section className="flex flex-col gap-1 border-t border-border pt-3">
+                <h3 className="font-semibold">{t('ticket.history.description')}</h3>
+                <Markdown text={ticket.description} />
+              </section>
+              {previewMessages(ticket.timeline).map((message) => (
+                <section
+                  key={message.id}
+                  data-internal={message.isInternal ? '' : undefined}
+                  className={message.isInternal
+                    ? 'flex flex-col gap-1 rounded-control border border-warning bg-warning-bg p-3'
+                    : 'flex flex-col gap-1 border-t border-border pt-3'}
+                >
+                  <h3 className="font-semibold">
+                    {message.isInternal ? (
+                      <StatusLabel tone="orange"><LockKeyhole aria-hidden className="me-1 size-3" />{t('ticket.note')}</StatusLabel>
+                    ) : t(message.authorType === 'client' ? 'queues.preview.lastClient' : 'queues.preview.last')}
+                  </h3>
+                  <p className="mb-1 flex flex-wrap justify-between gap-x-2 text-caption text-muted-foreground">
+                    <span>{message.authorName ?? t(`ticket.authors.${message.authorType}`)}</span>
+                    <span>{d.calendar(message.createdOn)}</span>
+                  </p>
+                  <Markdown text={message.body} />
+                </section>
+              ))}
+              {ticket.hasEarlier && <p className="text-caption text-muted-foreground">{t('queues.preview.partial')}</p>}
             </>
           )}
         </CardContent>

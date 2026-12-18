@@ -4615,6 +4615,9 @@
       },
       "preview": {
         "label": "Ticket next to the list",
+        "lastClient": "Last customer message",
+        "last": "Last message",
+        "partial": "Only part of the conversation is shown. Open the ticket for earlier messages.",
         "open": "Open in full",
         "close": "Close",
         "missing": "Ticket not found."
@@ -4867,6 +4870,19 @@
         "development": "Development"
       },
       "clientTitle": "Client",
+      "history": {
+        "title": "Other tickets",
+        "scope": "Up to {count} recent tickets from this author at {org}.",
+        "back": "Back to list",
+        "open": "Open in new tab",
+        "loading": "Loading history…",
+        "empty": "No other tickets from this author are available in this organization.",
+        "error": "Could not open the history. The ticket may no longer be available.",
+        "retry": "Try again",
+        "description": "Description",
+        "earlier": "Only recent messages are shown. Open the ticket for the full conversation.",
+        "messages": "Conversation with the client"
+      },
       "inn": "TIN {inn}",
       "slaTitle": "Deadlines",
       "done": "given {time}",

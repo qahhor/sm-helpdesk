@@ -748,7 +748,8 @@ async function QueueList({
             className="max-laptop:hidden"
             footer={after ? undefined : await listFooter({ ...listRange(page, QUEUE_PAGE_SIZE, list.items.length), ...(statusCounts && countsTotal !== null ? { total: status ? (statusCounts[status] ?? 0) : countsTotal } : {}), select: canWrite, ownKeys: true })}
           >
-            <Table data-queue-table="">
+            {/* С открытой панелью на 1440 px оставляем в поле зрения столбец срока. */}
+            <Table data-queue-table="" className={openNumber !== null ? 'wide:[&_th]:px-1.5 wide:[&_td]:px-1.5' : undefined}>
               <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
               <THead>
                 <tr>
@@ -777,7 +778,7 @@ async function QueueList({
                 {list.items.map((row) => (
                   <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
                     {columns.map((column) => (
-                      <Td key={column} className={column === 'title' ? 'w-full max-w-0 min-w-48' : 'whitespace-nowrap'}>
+                      <Td key={column} className={column === 'title' ? cn('w-full max-w-0 min-w-48', openNumber !== null && 'wide:min-w-40') : 'whitespace-nowrap'}>
                         {cell(row, column)}
                       </Td>
                     ))}

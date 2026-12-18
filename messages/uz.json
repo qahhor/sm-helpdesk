@@ -4615,6 +4615,9 @@
       },
       "preview": {
         "label": "Rõyxat yonidagi murojaat",
+        "lastClient": "Mijozning sõnggi xabari",
+        "last": "Sõnggi xabar",
+        "partial": "Yozişmalarning bir qismi kõrsatilgan. Oldingi xabarlar murojaat kartasida.",
         "open": "Tõliq oçiş",
         "close": "Yopiş",
         "missing": "Murojaat topilmadi."
@@ -4867,6 +4870,19 @@
         "development": "Işlab çiqiş"
       },
       "clientTitle": "Mijoz",
+      "history": {
+        "title": "Boşqa murojaatlar",
+        "scope": "Muallifning «{org}» taşkilotidagi sõnggi {count} tagaça murojaati.",
+        "back": "Rõyxatga qaytiş",
+        "open": "Yangi varaqda oçiş",
+        "loading": "Tarix yuklanmoqda…",
+        "empty": "Bu taşkilotda muallifning siz kõra oladigan boşqa murojaati yõq.",
+        "error": "Tarixni oçib bõlmadi. Murojaatga kiriş çeklangan bõlişi mumkin.",
+        "retry": "Qayta uriniş",
+        "description": "Tavsif",
+        "earlier": "Faqat sõnggi xabarlar kõrsatilgan. Barça xabarlar murojaat kartasida.",
+        "messages": "Mijoz bilan yozişmalar"
+      },
       "inn": "STIR {inn}",
       "slaTitle": "Muddatlar",
       "done": "{time} da berildi",

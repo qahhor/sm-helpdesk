@@ -161,6 +161,28 @@ test('ответ сотрудника в живом чате без письма
   expect(await replyMails(ticketId)).toEqual(['email']);
 });
 
+test('превью чата показывает последнюю публичную реплику, заметка не сбрасывает таймер', async () => {
+  await waitingChat('Помогите с заказом');
+  const ctx = staffCtx(f.l1);
+  const [chat] = (await chatsBoard(ctx)).waiting;
+  expect(chat).toMatchObject({ preview: 'Помогите с заказом', lastAuthor: 'client', authorName: f.aUser.name });
+  expect(chat).not.toHaveProperty('authorId');
+  const reply = async (body: string, internal: boolean) => {
+    const view = await getAgentTicket(ctx, chat.number);
+    const result = await postStaffMessage(ctx, { number: chat.number, body, internal, seenVersion: view!.version });
+    expect(result.ok).toBe(true);
+  };
+  const read = async () => {
+    const board = await chatsBoard(ctx);
+    return [...board.waiting, ...board.mine].find((row) => row.number === chat.number);
+  };
+  await reply('Проверяем заказ', false);
+  const sent = await read();
+  expect(sent).toMatchObject({ preview: 'Проверяем заказ', lastAuthor: 'staff' });
+  await reply('Внутренние данные', true);
+  expect(await read()).toMatchObject({ preview: 'Проверяем заказ', lastAuthor: 'staff', lastMessageOn: sent!.lastMessageOn });
+});
+
 test('раздел "Чаты": ждут ответа, мои с пределом, очередь AI, число на линии; обычные обращения не попадают', async () => {
   const waiting = await waitingChat('Ждёт сотрудника');
   const ai = await sendChatMessage(await clientCtx(f.aAdmin), { body: 'Отвечает помощник' });

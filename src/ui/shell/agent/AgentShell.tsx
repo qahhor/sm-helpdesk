@@ -22,6 +22,7 @@ export async function AgentShell({
   role = null,
   kbManager = false,
   kbCandidates = false,
+  clientCare = false,
 }: {
   children: ReactNode;
   userMenu?: ReactNode;
@@ -32,6 +33,7 @@ export async function AgentShell({
   /** Уровень 5 хотя бы в одном пространстве базы знаний: пункт "Пространства базы знаний" (веха K0). */
   kbManager?: boolean;
   kbCandidates?: boolean;
+  clientCare?: boolean;
 }) {
   const t = await getTranslations('common');
   const ta = await getTranslations('agent');
@@ -39,7 +41,7 @@ export async function AgentShell({
   // Разделы палитры команд (UX-A-02; план U1, решение 3): из того же описания, что меню (nav-config.ts), только
   // доступные роли. Раздел внутри пункта меню подписан путём "Очереди / Мои", справа название группы.
   const sections = role
-    ? paletteEntries(role, { kbManager, kbCandidates }).map((entry) => ({
+    ? paletteEntries(role, { kbManager, kbCandidates, clientCare }).map((entry) => ({
         href: entry.href,
         label: entry.parentLabelKey ? `${all(entry.parentLabelKey)} / ${all(entry.labelKey)}` : all(entry.labelKey),
         group: entry.group === 'settings' ? ta('nav.settings') : ta(`nav.groups.${entry.group}`),
@@ -57,7 +59,7 @@ export async function AgentShell({
       >
         {t('skipToContent')}
       </a>
-      <TopBar userMenu={userMenu} bell={bell} role={role} kbManager={kbManager} kbCandidates={kbCandidates} />
+      <TopBar userMenu={userMenu} bell={bell} role={role} kbManager={kbManager} kbCandidates={kbCandidates} clientCare={clientCare} />
       {role && (
         <AgentHotkeys
           locale={await getLocale()}
@@ -77,7 +79,7 @@ export async function AgentShell({
       )}
       {/* Меню группы слева от 1024 px (план U2, шаг U2-3; решение 0382), справа содержимое страницы. */}
       <div className="flex w-full flex-1">
-        <AgentSideNav groups={staffNavGroups(all, role, { kbManager, kbCandidates })} label={ta('nav.sideMenu')} toggle={{ expand: ta('nav.expand'), collapse: ta('nav.collapse') }} />
+        <AgentSideNav groups={staffNavGroups(all, role, { kbManager, kbCandidates, clientCare })} label={ta('nav.sideMenu')} toggle={{ expand: ta('nav.expand'), collapse: ta('nav.collapse') }} />
         <main id="main" className="mx-auto flex w-full min-w-0 max-w-dashboard flex-1 flex-col gap-4 px-4 py-4 laptop:px-6">
           {children}
         </main>

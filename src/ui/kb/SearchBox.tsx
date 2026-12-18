@@ -193,7 +193,7 @@ export function SearchBox({
           className={cn(
             hero ? 'h-search-hero border-0 bg-transparent ps-12 font-medium focus-visible:ring-0' : 'ps-9',
             // Значок очистки браузера мелкий и есть не везде: вместо него своя кнопка 44 px (план U2, шаг U2-6б).
-            labels.clear && 'pe-11 [&::-webkit-search-cancel-button]:appearance-none',
+            labels.clear && value !== '' && 'pe-11 [&::-webkit-search-cancel-button]:appearance-none',
           )}
         />
         {labels.clear && value !== '' && (

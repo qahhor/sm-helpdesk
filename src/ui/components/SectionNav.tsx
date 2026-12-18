@@ -22,7 +22,7 @@ export function currentNavItem(groups: SectionNavGroup[], current: string | null
 // Подпункт колонки по прототипу Smartup Web (план U2, шаг U2-3б; решение 0383): строка 32 px, текущий полужирный
 // с чертой в начале строки, а не только цветом.
 const COLUMN_ITEM =
-  'flex min-h-8 items-center rounded-e-control border-s-2 px-3 text-sm outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
+  'flex min-h-8 items-center rounded-e-control border-s-2 px-3 text-sm outline-none motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
 
 function NavList({ groups, current, idPrefix, column = false }: { groups: SectionNavGroup[]; current: string | null; idPrefix: string; column?: boolean }) {
   return (
@@ -51,7 +51,7 @@ function NavList({ groups, current, idPrefix, column = false }: { groups: Sectio
                       aria-current={active ? 'page' : undefined}
                       className={
                         column
-                          ? cn(COLUMN_ITEM, active ? 'border-primary font-semibold text-foreground' : 'border-transparent text-secondary-foreground')
+                          ? cn(COLUMN_ITEM, active ? 'border-primary bg-selected font-semibold text-selected-foreground' : 'border-transparent text-secondary-foreground')
                           : cn(
                               'flex min-h-control items-center rounded-control px-3 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                               active ? 'bg-selected text-selected-foreground' : 'text-foreground',

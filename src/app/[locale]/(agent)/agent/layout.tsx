@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutStaffAction } from '@/app/[locale]/session-actions';
+import { canSeeCare } from '@/modules/hdt/api/client-care';
 import { knowledgeNavRights } from '@/modules/hdk/api/levels';
 import { unreadCount } from '@/modules/hdn/api/notifications';
 import { mediaAccess } from '@/modules/hdh/api/recordings';
@@ -77,12 +78,13 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
   // Независимые чтения оболочки параллельно (аудит удобства 06.12.2026, П9; решение 0319).
   // Пункт "Пространства базы знаний" (веха K0): уровень "Управляющий" хотя бы в одном пространстве. Пункт "Кандидаты":
   // право на очередь по уровню во "Внутреннем", а не по роли (волна W15, решения 0221 и 0224).
-  const [t, e, account, locale, nav, unread, bell, callLabels, callMedia] = await Promise.all([
+  const [t, e, account, locale, nav, clientCare, unread, bell, callLabels, callMedia] = await Promise.all([
     getTranslations('common.userMenu'),
     getTranslations('common.error'),
     getTranslations('agent.account'),
     getLocale(),
     knowledgeNavRights(staff),
+    canSeeCare(staff),
     unreadCount(staff.actor),
     bellLabels(),
     lines ? callCardLabels() : null,
@@ -91,6 +93,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
   return (
     <AgentShell
       role={staff.actor.staffRole}
+      clientCare={clientCare}
       kbManager={nav.manager}
       kbCandidates={nav.candidates}
       bell={<NotificationBell href="/agent/notifications" initialCount={unread} labels={bell} refresh={WORKSPACE_API.unread} />}

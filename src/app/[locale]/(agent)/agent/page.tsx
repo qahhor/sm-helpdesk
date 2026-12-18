@@ -1,3 +1,5 @@
+import { AlarmClock, ArrowUpRight, Hourglass, Inbox, UserRound } from 'lucide-react';
+import { cn } from '@/ui/cn';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { formatTicketRef } from '@/lib/ticket-ref';
@@ -20,6 +22,7 @@ export const generateMetadata = localizedTitle('agent.home.title');
 const HOME_QUEUES = ['mine', 'new', 'breached', 'waiting'] as const;
 /** Строк в "Ближе всего к сроку" (холст, метка РМ3). */
 const DUE_ROWS = 3;
+const QUEUE_ICONS = { mine: UserRound, new: Inbox, breached: AlarmClock, waiting: Hourglass };
 
 // Главная рабочего места: работа начинается с очередей (веха M3). Счётчики показывают, что ждёт прямо сейчас.
 // Подсказка "Начните с очередей" только когда в "Моих" и "Новых" пусто (Р-10; план UX8, решение 6): иначе путь в
@@ -29,7 +32,10 @@ export default async function AgentHomePage() {
   const staff = await requireStaffActor();
   const [{ counts }, mine] = await Promise.all([queueSidebar(staff), listQueue(staff, { queue: 'mine', sort: 'sla' })]);
   const t = await getTranslations('agent');
-  const due = mine.items.slice(0, DUE_ROWS);
+  // Если у сотрудника нет своих обращений, даём ему открыть новое прямо со стартовой страницы.
+  const showNew = mine.items.length === 0 && (counts.new ?? 0) > 0;
+  const work = showNew ? await listQueue(staff, { queue: 'new', sort: 'sla' }) : mine;
+  const due = work.items.slice(0, DUE_ROWS);
   const slaText = (row: (typeof due)[number]) => {
     if (row.status === 'waiting_customer') return t('queues.sla.paused');
     const label = slaLabelKey(row.minutesLeft, row.overdue, row.slaClock);
@@ -62,14 +68,33 @@ export default async function AgentHomePage() {
           {t('home.countersTitle')}
         </h2>
         <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-4">
-          {HOME_QUEUES.map((queue) => (
-            <li key={queue}>
-              <Link href={`/agent/queues?queue=${queue}`} className="flex flex-col gap-1 rounded-card border border-border bg-card p-4 hover:bg-card-soft" data-queue={queue}>
-                <span className="text-sm text-secondary-foreground">{t(`queues.names.${queue}`)}</span>
-                <span className="text-figure font-bold tabular-nums">{counts[queue] ?? t('metrics.none')}</span>
-              </Link>
-            </li>
-          ))}
+          {HOME_QUEUES.map((queue) => {
+            const Icon = QUEUE_ICONS[queue];
+            const urgent = queue === 'breached' && (counts[queue] ?? 0) > 0;
+            return (
+              <li key={queue}>
+                <Link
+                  href={`/agent/queues?queue=${queue}`}
+                  className="group flex h-full flex-col gap-3 rounded-card bg-card p-4 shadow-hairline outline-none motion-safe:transition-shadow hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
+                  data-queue={queue}
+                >
+                  <span className="flex items-center justify-between gap-2 text-sm font-semibold">
+                    {t(`queues.names.${queue}`)}
+                    <ArrowUpRight aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-link" />
+                  </span>
+                  <span className="mt-auto flex items-center justify-between gap-2">
+                    <span className={cn('text-figure font-bold tabular-nums', urgent && 'text-destructive-on-bg')}>
+                      {counts[queue] ?? t('metrics.none')}
+                    </span>
+                    <span className={cn('inline-flex size-9 items-center justify-center rounded-control',
+                      urgent ? 'bg-destructive-bg text-destructive-on-bg' : 'bg-selected text-selected-foreground')}>
+                      <Icon aria-hidden className="size-5" />
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </section>
       {queuesHintVisible(counts) ? (
@@ -91,9 +116,9 @@ export default async function AgentHomePage() {
         </Card>
       ) : (
         <SectionCard
-          title={t('home.dueTitle')}
+          title={showNew ? t('queues.names.new') : t('home.dueTitle')}
           action={
-            <TextLink href="/agent/queues?queue=mine" variant="standalone" className="text-sm">
+            <TextLink href={showNew ? '/agent/queues?queue=new' : '/agent/queues?queue=mine'} variant="standalone" className="text-sm">
               {t('home.openQueues')}
             </TextLink>
           }
@@ -101,7 +126,7 @@ export default async function AgentHomePage() {
           {due.length === 0 ? (
             <p className="text-sm text-secondary-foreground">{t('home.dueEmpty')}</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-border" data-testid="home-due">
+            <ul className="flex flex-col divide-y divide-border" data-testid={showNew ? 'home-new' : 'home-due'}>
               {due.map((row) => (
                 <li key={row.number} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <PriorityBadge priority={row.priority} />

@@ -28,15 +28,17 @@ export async function TopBar({
   role,
   kbManager = false,
   kbCandidates = false,
+  clientCare = false,
 }: {
   userMenu?: ReactNode;
   bell?: ReactNode;
   role: StaffRole | null;
   kbManager?: boolean;
   kbCandidates?: boolean;
+  clientCare?: boolean;
 }) {
   const t = await getTranslations();
-  const tabs = staffNavGroups(t, role, { kbManager, kbCandidates });
+  const tabs = staffNavGroups(t, role, { kbManager, kbCandidates, clientCare });
   // Кнопка "Разделы" ниже 1024 px: все группы одним списком.
   const groups: NavGroupView[] = tabs.map((group) => ({ key: group.key, label: group.label, columns: [{ key: 'main', items: group.items }] }));
   const settings = settingsHref(role);

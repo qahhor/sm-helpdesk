@@ -1,3 +1,4 @@
+import { ArrowRight, Mail, Server } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -76,7 +77,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
         {(server.state === 'default' || server.state === 'remembered') && (
           // Обычная ссылка: вход начинает обработчик /login/smartup (см. его комментарий).
           <a href={startHref} className={cn(buttonVariants(), 'h-auto min-h-control flex-col gap-0 py-2')}>
-            <span>{t('signInWithSmartup')}</span>
+            <span className="inline-flex items-center gap-2">{t('signInWithSmartup')}<ArrowRight aria-hidden className="size-4" /></span>
             {server.state === 'remembered' && <span className="text-sm font-medium opacity-90">{server.host}</span>}
           </a>
         )}
@@ -93,8 +94,9 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
         {server.state === 'default' && !showAddress && (
           <Link
             href={`/login?mode=server&next=${encodeURIComponent(next)}`}
-            className="inline-flex min-h-11 items-center self-center text-sm font-medium text-link underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center gap-2 self-center text-sm font-medium text-link underline-offset-4 hover:underline"
           >
+            <Server className="size-4" aria-hidden />
             {t('ownServer')}
           </Link>
         )}
@@ -136,7 +138,8 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
           <form method="get" className="border-t border-border pt-4">
             <input type="hidden" name="mode" value="link" />
             <input type="hidden" name="next" value={next} />
-            <button type="submit" className={cn(buttonVariants({ variant: 'ghost' }), 'w-full')}>
+            <button type="submit" className={cn(buttonVariants({ variant: 'secondary' }), 'w-full')}>
+              <Mail className="size-4" aria-hidden />
               {tl('request.open')}
             </button>
           </form>

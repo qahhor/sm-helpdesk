@@ -386,6 +386,8 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'automation.process', cron: '* * * * *', timezone: 'UTC' },
     // Лицензия из биллинга Smartup (план INT1-2, решение 0433): 04:30 по Ташкенту.
     { name: 'billing.sync', cron: '30 4 * * *', timezone: 'Asia/Tashkent' },
+    { name: 'care.due', cron: '*/5 * * * *', timezone: 'Asia/Tashkent' },
+    { name: 'care.evaluate', cron: '50 * * * *', timezone: 'Asia/Tashkent' },
     // Ежедневная проверка бота Telegram (веха CA, CH-55; решение 0312): 09:05 по Ташкенту.
     { name: 'channel.telegram_check', cron: '5 9 * * *', timezone: 'Asia/Tashkent' },
     // Признаки клиентов, которым нужно внимание (план ST1, Б3): 08:40 по Ташкенту, до начала смены Customer Care.

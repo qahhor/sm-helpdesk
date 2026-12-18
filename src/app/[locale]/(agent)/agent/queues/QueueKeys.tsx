@@ -46,7 +46,7 @@ export function QueueKeys() {
     (step: 1 | -1, letter = false): boolean => {
       const list = rows();
       if (list.length === 0) return false;
-      if (!letter && !arrowsMoveRows(arrowPlaceIn(document, document.querySelector('[data-queue-table]'), pointer.current))) return false;
+      if (!letter && !arrowsMoveRows(arrowPlaceIn(document, document.querySelector('[data-queue-table], [data-dialog-list]'), pointer.current))) return false;
       const at = list.findIndex((link) => link === document.activeElement || link.dataset.open !== undefined);
       const next = list[stepRow(list.length, at, step)];
       if (!next) return false;

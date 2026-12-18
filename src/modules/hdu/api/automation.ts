@@ -1,5 +1,5 @@
 import 'server-only';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffMember, staffDirectoryTx } from '../core/staff-lookup';
 import { SERVICE_ORG_ID } from '../pref';
@@ -27,6 +27,25 @@ export function lineLeadIds(roster: readonly StaffMember[], line: 'l1' | 'l2' | 
 }
 
 export type OrgFacts = { name: string; category: 'A' | 'B' | 'C' | 'D' | null };
+
+/** Месячный реестр включает и бывших клиентов. Служебные организации исключены. */
+export async function careDirectoryTx(tx: Tx) {
+  const rows = await tx.select({id:organizations.orgId, server:organizations.serverId, company:organizations.externalCompanyId})
+    .from(organizations).where(eq(organizations.kind,'client'));
+  const directory = new Map<string,string>();
+  for (const r of rows) if (r.server && r.company) directory.set(r.server + '/' + r.company, r.id);
+  return directory;
+}
+
+/** RET1. Рабочий список ограничен действующими организациями клиентов из пилота. */
+export async function careOrgsTx(tx: Tx, ids: readonly string[]) {
+  if (!ids.length) return [];
+  const rows = await tx
+    .select({ orgId: organizations.orgId, name: organizations.name, category: organizations.category, kind: organizations.kind, state: organizations.state })
+    .from(organizations)
+    .where(inArray(organizations.orgId, [...ids]));
+  return rows.filter((row) => row.kind === 'client' && row.state === 'active');
+}
 
 /** Название и категория организаций в транзакции сотрудника или системы: условия правил и пробный прогон. */
 export async function orgFactsTx(tx: Tx, orgIds: readonly string[]): Promise<Map<string, OrgFacts>> {

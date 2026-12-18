@@ -52,8 +52,17 @@ test('SC3: чат из виджета, сотрудник видит его в �
   // Чат виден сотруднику в разделе "Чаты" ("Мои" в рабочее время или "Ждут ответа" вне его).
   await staff.goto('/ru/agent/chats');
   await expect(staff.getByRole('link', { name: new RegExp(`SUP-${number}`) })).toBeVisible();
+  // UX9. На телефоне номер, тема, состояние и ожидание читаются без прокрутки таблицы вбок.
+  const original = staff.viewportSize();
+  await staff.setViewportSize({ width: 360, height: 780 });
+  const list = staff.locator('[data-chat-inbox]');
+  await expect(list.locator(`[data-chat="${number}"]`)).toContainText('Не могу добавить товар в заказ');
+  expect(await list.evaluate((el) => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  if (process.env.UX9_DIR) await staff.screenshot({ path: `${process.env.UX9_DIR}/chats-phone.png` });
+  if (original) await staff.setViewportSize(original);
   await staff.getByRole('link', { name: new RegExp(`SUP-${number}`) }).click();
   await expect(staff).toHaveURL(new RegExp(`/ru/agent/tickets/SUP-${number}`));
+  await expect(list.locator(`[data-chat="${number}"]`)).toHaveAttribute('aria-current', 'page');
   await expect(staff.getByText('Не могу добавить товар в заказ').first()).toBeVisible();
 
   // Сотрудник печатает ответ: клиент видит "Поддержка Smartup печатает", затем сам ответ без обновления страницы.
@@ -63,5 +72,6 @@ test('SC3: чат из виджета, сотрудник видит его в �
   await staff.getByRole('button', { name: 'Отправить', exact: true }).click();
   await expect(frame.getByText('Проверьте, что товар есть в прайс-листе клиента')).toBeVisible({ timeout: 10_000 });
   await expect(frame.locator('[data-author="support"]').first()).toContainText('Поддержка Smartup');
+  await expect(list.locator(`[data-chat="${number}"]`)).toContainText('Проверьте, что товар есть в прайс-листе клиента');
   await staffContext.close();
 });

@@ -34,10 +34,15 @@ export async function QueuePreview({ number, location, staff }: { number: number
       <Card className="flex max-h-sheet flex-col overflow-hidden">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           {ticket && (
-            <Link href={queueTicketHref(ticket.number, location, location)} prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-              {t('queues.preview.open')}
-              <ArrowUpRight aria-hidden className="size-4" />
-            </Link>
+            <>
+              <Link href={queueTicketHref(ticket.number, { ...location, dialogs: true }, location)} prefetch={false} className={buttonVariants({ variant: 'primary', size: 'small' })}>
+                {t('queues.view.open')}
+              </Link>
+              <Link href={queueTicketHref(ticket.number, location, location)} prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                {t('queues.preview.open')}
+                <ArrowUpRight aria-hidden className="size-4" />
+              </Link>
+            </>
           )}
           <Link href={close} className={buttonVariants({ variant: 'ghost', size: 'small', className: 'ms-auto' })} data-preview-close="">
             <X aria-hidden className="size-4" />

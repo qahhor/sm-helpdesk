@@ -26,6 +26,10 @@ const labels = {
   mode: 'Режим',
   modeReply: 'Ответ клиенту',
   modeNote: 'Внутренняя заметка',
+  sendOptions: 'Варианты отправки',
+  noteOptions: 'Варианты сохранения',
+  replyPlaceholder: 'Напишите ответ клиенту…',
+  notePlaceholder: 'Добавьте заметку для коллег…',
   replyField: 'Текст ответа',
   noteField: 'Текст заметки',
   noteHint: 'Клиент заметку не увидит',
@@ -53,6 +57,19 @@ const render = (draft: { body: string; internal: boolean } | null) =>
   renderToStaticMarkup(<Composer number={7} version="v1" draft={draft} accept="" maxFiles={5} templates={[]} queue="all" sort="sla" labels={labels} />);
 
 // --- И5: видимая подпись поля по режиму ---
+
+test('UX9: подсказка, основная кнопка и варианты действия соответствуют адресату', () => {
+  const reply = render(null);
+  const note = render({ body: 'Для коллег', internal: true });
+  expect(reply).toContain('placeholder="Напишите ответ клиенту…"');
+  expect(note).toContain('placeholder="Добавьте заметку для коллег…"');
+  expect(reply).toContain('aria-label="Варианты отправки"');
+  expect(note).toContain('aria-label="Варианты сохранения"');
+  expect(reply).toMatch(/Отправить<\/button>[\s\S]*name="next"/);
+  expect(note).not.toContain('Отправить и к следующему');
+  expect(note).not.toContain('name="waitForClient"');
+  expect(note).toContain('aria-describedby="composer-note-hint"');
+});
 
 test('И5: над полем видна подпись режима "Ответ клиенту", имя поля для экранного доступа прежнее', () => {
   const html = render(null);
@@ -124,6 +141,7 @@ test('К11: отметка "Черновик не сохранён" видна �
   const saved = renderToStaticMarkup(<DraftMark state="saved" saved="Черновик сохранён" failed="Черновик не сохранён" />);
   expect(saved).toContain('Черновик сохранён');
   expect(saved).toContain('data-draft="saved"');
+  expect(saved).toContain('max-tablet:sr-only');
   // Область объявлений на месте и до итога: программа экранного доступа слышит первое изменение.
   expect(renderToStaticMarkup(<DraftMark state="idle" saved="Черновик сохранён" failed="Черновик не сохранён" />)).toMatch(/^<span role="status"[^>]*><\/span>$/);
 });

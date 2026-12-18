@@ -218,6 +218,7 @@ export async function waitingLiveChatsTx(tx: Tx, limit: number): Promise<string[
 export type LiveChatRow = {
   number: number;
   title: string;
+  authorId: string;
   orgId: string;
   queue: string;
   status: string;
@@ -227,12 +228,15 @@ export type LiveChatRow = {
   firstRespondedOn: Date | null;
   createdOn: Date;
   lastMessageOn: Date | null;
+  preview: string;
+  lastAuthor: string;
 };
 
 /** Живые открытые чаты для раздела "Чаты" (19.14): сотрудник видит все обращения, отбор по линии делает экран. */
 export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]> {
   const result = await tx.execute<{
     number: number;
+    author_id: string;
     title: string;
     org_id: string;
     queue: string;
@@ -243,17 +247,28 @@ export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]>
     first_responded_on: Date | string | null;
     created_on: Date | string;
     last_message_on: Date | string | null;
+    preview: string;
+    last_author: string;
   }>(sql`
-    select t.number, t.title, t.org_id, t.queue, t.status, t.ai_state, t.assignee_id, t.first_response_due_on, t.first_responded_on, t.created_on,
-           (select max(m.created_on) from hdt_ticket_messages m where m.ticket_id = t.ticket_id and not m.is_internal) as last_message_on
+    select t.number, t.title, t.author_id, t.org_id, t.queue, t.status, t.ai_state, t.assignee_id, t.first_response_due_on, t.first_responded_on, t.created_on,
+           recent.created_on as last_message_on, left(coalesce(recent.body, t.description), 160) as preview,
+           coalesce(recent.author_type, 'client') as last_author
       from hdt_tickets t
+      left join lateral (
+        select m.created_on, m.author_type, m.body
+          from hdt_ticket_messages m
+         where m.ticket_id = t.ticket_id and not m.is_internal
+         order by m.created_on desc, m.message_id desc
+         limit 1
+      ) recent on true
      where t.mode = 'live' and t.merged_into_id is null and t.status in (${sql.join(OPEN.map((s) => sql`${s}`), sql`, `)})
-     order by t.created_on
+     order by t.created_on, t.number
      limit ${limit}`);
   const date = (v: Date | string | null) => (v ? new Date(v) : null);
   return result.rows.map((r) => ({
     number: Number(r.number),
     title: r.title,
+    authorId: r.author_id,
     orgId: r.org_id,
     queue: r.queue,
     status: r.status,
@@ -263,6 +278,8 @@ export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]>
     firstRespondedOn: date(r.first_responded_on),
     createdOn: new Date(r.created_on),
     lastMessageOn: date(r.last_message_on),
+    preview: r.preview,
+    lastAuthor: r.last_author,
   }));
 }
 

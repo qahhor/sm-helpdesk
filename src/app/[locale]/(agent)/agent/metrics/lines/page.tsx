@@ -77,11 +77,13 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
       </CardHeader>
       <Table>
         <THead>
-          <Th>{t('metrics.slaCategories.category')}</Th>
-          <Th className="text-end">{t('metrics.slaCategories.created')}</Th>
-          <Th className="text-end">{t('metrics.slaCategories.firstResponse')}</Th>
-          <Th className="text-end">{t('metrics.slaCategories.resolution')}</Th>
-          <Th className="text-end">{t('metrics.slaCategories.compliance')}</Th>
+          <tr>
+            <Th>{t('metrics.slaCategories.category')}</Th>
+            <Th className="text-end">{t('metrics.slaCategories.created')}</Th>
+            <Th className="text-end">{t('metrics.slaCategories.firstResponse')}</Th>
+            <Th className="text-end">{t('metrics.slaCategories.resolution')}</Th>
+            <Th className="text-end">{t('metrics.slaCategories.compliance')}</Th>
+          </tr>
         </THead>
         <tbody>
           {[...data.items, data.total].map((row, i, all) => {

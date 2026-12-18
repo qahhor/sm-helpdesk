@@ -131,7 +131,7 @@ async function errorCode(response: Response): Promise<string> {
 // пузырями на фоне страницы, поле ввода закреплено внизу.
 const SHELL = 'flex min-h-dvh flex-col';
 const BODY = 'flex flex-1 flex-col gap-3 p-4';
-const OWN = 'motion-safe:animate-message-in self-end rounded-card rounded-ee-bubble-tail bg-selected px-4 py-3 text-sm';
+const OWN = 'motion-safe:animate-message-in self-end rounded-card rounded-ee-bubble-tail bg-selected min-w-0 max-w-full wrap-anywhere px-4 py-3 text-sm';
 const OTHER = 'whitespace-pre-wrap break-words rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
 const BOT = 'flex flex-col gap-2 rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
 
@@ -379,8 +379,8 @@ export function SiteChat({
       <section className={SHELL} aria-labelledby="site-chat-title">
         <ChatHeader title={labels.title} reply={reply} />
         <div className={BODY}>
-          <p className="text-secondary-foreground">{labels.off}</p>
-          <a href={helpHref} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+          <p className={OTHER}>{labels.off}</p>
+          <a href={helpHref} target="_blank" rel="noopener" className="inline-flex min-h-control items-center justify-center rounded-control border border-input bg-card px-3 text-center text-sm font-semibold text-link outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring">
             {labels.helpLink}
           </a>
         </div>
@@ -393,7 +393,7 @@ export function SiteChat({
       <section className={SHELL} aria-labelledby="site-chat-title">
         <ChatHeader title={labels.title} reply={reply} />
         <div className={BODY}>
-        <p className="text-secondary-foreground">{purpose === 'sales' ? labels.introSales : purpose === 'partners' ? labels.introPartners : labels.intro}</p>
+        <p className={OTHER}>{purpose === 'sales' ? labels.introSales : purpose === 'partners' ? labels.introPartners : labels.intro}</p>
         <form onSubmit={start} className="flex flex-col gap-3" data-testid="site-chat-start">
           <div className="flex flex-col gap-1">
             <Label htmlFor="site-chat-name">{labels.name}</Label>
@@ -587,7 +587,7 @@ export function SiteChat({
                 maxLength={2000}
                 rows={1}
                 // Одна строка, растёт по вводу (находка треда UI/UX 13.12, решение 0389 п.17).
-                className="min-h-control max-h-40"
+                className="min-h-control max-h-40 resize-none"
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value);

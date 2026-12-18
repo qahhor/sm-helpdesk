@@ -26,18 +26,18 @@ const DOT: Record<StatusTone, string> = {
   danger: 'bg-destructive',
 };
 
-const card = 'flex min-w-32 flex-col gap-1 rounded-card border px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const card = 'flex min-w-0 flex-col gap-1 rounded-card tablet:min-w-32 motion-safe:transition-colors border px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 export function StatusCounters({ label, items, current = null }: { label: string; items: StatusCounter[]; current?: string | null }) {
   if (items.length === 0) return null;
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2" data-status-counters="">
+    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 tablet:flex tablet:flex-wrap" data-status-counters="">
       {items.map((item) => {
         const active = item.key === current;
         const body = (
           <>
             <span className="text-figure font-semibold tabular-nums">{item.count}</span>
-            <span className="flex items-center gap-2 text-sm text-secondary-foreground">
+            <span className="flex items-center gap-2 text-sm wrap-anywhere text-secondary-foreground">
               {item.tone && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-chip', DOT[item.tone])} />}
               {item.label}
             </span>

@@ -15,7 +15,7 @@ import { cn } from '@/ui/cn';
 export function TableFrame({ label, className, footer, children }: { label: string; className?: string; footer?: ReactNode; children: ReactNode }) {
   // Прокручиваемая область получает фокус, чтобы её можно было листать клавишами (WCAG 2.1.1). relative: скрытые
   // подписи (sr-only, absolute) остаются внутри прокрутки и не раздвигают страницу (план TQ1, задача Г; решение 0390).
-  const scroll = 'relative overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const scroll = 'relative min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring';
   if (!footer) {
     return (
       <div role="region" aria-label={label} tabIndex={0} data-table-frame="" className={cn(scroll, 'rounded-card border border-border bg-card', className)}>
@@ -34,7 +34,7 @@ export function TableFrame({ label, className, footer, children }: { label: stri
 }
 
 export function Table({ className, ...props }: ComponentProps<'table'>) {
-  return <table className={cn('w-full border-collapse text-sm', className)} {...props} />;
+  return <table className={cn('w-full border-collapse text-sm tabular-nums', className)} {...props} />;
 }
 
 /** Шапка таблицы на светлой подложке. */
@@ -49,7 +49,7 @@ export type ThSort = { href: string; direction: 'asc' | 'desc' | null };
  * (null: таблица сортирована по другой колонке). Без sort колонка не сортируется и aria-sort не ставится.
  */
 export function Th({ sort, className, children, ...props }: ComponentProps<'th'> & { sort?: ThSort }) {
-  const base = 'h-row px-3 text-start align-middle font-semibold whitespace-nowrap text-secondary-foreground';
+  const base = 'h-row px-3 text-start align-middle font-semibold whitespace-nowrap text-secondary-foreground aria-[sort=ascending]:text-link aria-[sort=descending]:text-link';
   if (!sort) {
     return (
       <th scope="col" className={cn(base, className)} {...props}>
@@ -73,7 +73,7 @@ export function Tr({ selected = false, className, ...props }: ComponentProps<'tr
   return (
     <tr
       data-selected={selected ? '' : undefined}
-      className={cn('border-b border-border last:border-0', selected ? 'bg-selected' : 'hover:bg-accent', className)}
+      className={cn('border-b border-border last:border-0', selected ? 'bg-selected' : 'motion-safe:transition-colors hover:bg-accent focus-within:bg-accent', className)}
       {...props}
     />
   );

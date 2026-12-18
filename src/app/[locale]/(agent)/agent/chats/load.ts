@@ -1,0 +1,34 @@
+import 'server-only';
+import { getTranslations } from 'next-intl/server';
+import { chatsBoard, chatsBoardStamp, type ChatsBoard } from '@/modules/hdt/api/chats-board';
+import type { StaffContext } from '@/modules/hdu/api';
+import { GROUPS, type ChatRow } from './inbox';
+
+// В браузер не передаём идентификаторы сотрудников и служебные поля маршрутизации.
+export function boardRows(board: ChatsBoard, visitor: string): ChatRow[] {
+  return GROUPS.flatMap((group) => board[group].map((item) => ({
+    group,
+    number: item.number,
+    name: item.visitor ? visitor : item.orgName,
+    contact: item.authorName,
+    title: item.title,
+    preview: item.preview,
+    lastAuthor: item.lastAuthor,
+    since: (item.lastMessageOn ?? item.createdOn).getTime(),
+    start: item.createdOn.getTime(),
+    due: item.firstRespondedOn ? null : (item.firstResponseDueOn?.getTime() ?? null),
+  })));
+}
+
+export async function loadInbox(staff: StaffContext, stamp?: string) {
+  // Отметка до чтения: изменение во время подготовки попадёт в следующий опрос.
+  const next = await chatsBoardStamp(staff);
+  if (next === stamp) return null;
+  const [board, t] = await Promise.all([chatsBoard(staff), getTranslations('agent.chats')]);
+  return {
+    stamp: next, me: board.me, online: t('online', { count: board.online }),
+    rows: boardRows(board, t('visitor')), now: Date.now(),
+  };
+}
+
+export type InboxData = NonNullable<Awaited<ReturnType<typeof loadInbox>>>;

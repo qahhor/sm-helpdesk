@@ -18,13 +18,13 @@ export function HomeTiles({ title, items }: { title: string; items: { href: stri
           <li key={href} className="flex">
             <Link
               href={href}
-              className="flex min-h-control w-full items-center gap-3 rounded-card bg-card p-3 shadow-hairline outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex min-h-control w-full items-center gap-3 rounded-card bg-card p-3 shadow-hairline outline-none motion-safe:transition-shadow hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span data-tile-icon="" aria-hidden="true" className="inline-flex size-section-icon shrink-0 items-center justify-center rounded-control bg-selected text-primary">
                 <Icon className="size-5" strokeWidth={2} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-semibold wrap-anywhere">{name}</span>
+                <span className="font-semibold wrap-anywhere group-hover:text-link group-focus-visible:text-link">{name}</span>
                 <span className="text-sm text-secondary-foreground">{text}</span>
               </span>
             </Link>

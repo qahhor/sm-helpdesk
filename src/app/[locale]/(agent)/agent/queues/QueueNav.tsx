@@ -15,6 +15,8 @@ import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 // Свой список можно переименовать и удалить с подтверждением (план UX8, решение 4); у "Не открыли обращение" строка
 // пояснения под названием (Р-12, ответ владельца на вопрос 1).
 
+const countStyle = 'inline-flex min-w-6 shrink-0 justify-center rounded-chip bg-card-soft px-1.5 py-0.5 text-xs font-bold tabular-nums group-aria-[current=page]:bg-card group-aria-[current=page]:text-link';
+
 type Props = {
   /** Где сотрудник сейчас: по этому считаются адреса ссылок. */
   location: QueueLocation;
@@ -46,7 +48,7 @@ export async function QueueNav({ location, keys, counts, filters, unidentified }
               className={queueLink(key === queue)}
             >
               <span>{t(`queues.names.${key}`)}</span>
-              {counts[key] !== null && <span className="font-bold tabular-nums">{counts[key]}</span>}
+              {counts[key] !== null && <span className={countStyle}>{counts[key]}</span>}
             </Link>
           </li>
         ))}
@@ -54,7 +56,7 @@ export async function QueueNav({ location, keys, counts, filters, unidentified }
           {/* Счётчик в том же виде, что у очередей выше: число справа, без скобок (проверка интерфейса, U28). */}
           <Link href="/agent/queues/unidentified" className={queueLink(false)}>
             <span>{t('queues.unidentified.title')}</span>
-            <span className="font-bold tabular-nums" data-testid="unidentified-count">
+            <span className={countStyle} data-testid="unidentified-count">
               {unidentified}
             </span>
           </Link>

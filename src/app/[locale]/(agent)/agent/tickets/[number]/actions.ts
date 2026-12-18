@@ -7,6 +7,10 @@ import { replyTranslationResult, requestReplyTranslation } from '@/modules/hda/a
 import { isHdaError } from '@/modules/hda/api/review';
 import { type ChangeSummary, isHdtError, nextInQueue, postStaffMessage, replyDraftSource, replyDraftText, saveDraft, setStatus, STAFF_RESOLUTION_TYPES, ticketQueueLocation } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { chatsBoard } from '@/modules/hdt/api/chats-board';
+import { canGoLive } from '@/modules/hdt/api/availability';
+import { chatHref, nextChat, readChatSource } from '../../chats/inbox';
+import { boardRows } from '../../chats/load';
 import { redirectAfterTicketAction, ticketRequestPath } from './action-location';
 import { text } from './action-run';
 
@@ -33,7 +37,9 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   // "Отправить и к следующему" (FR-AG-17): следующее берётся до отправки, пока текущее ещё стоит на своём месте в очереди.
   const wantNext = text(form, 'next') === '1';
   const context = { queue: text(form, 'queue') || 'mine', sort: text(form, 'sort') || 'sla' };
-  const from = wantNext ? ticketQueueLocation(await ticketRequestPath()) : null;
+  const source = wantNext ? await ticketRequestPath() : '';
+  const chats = canGoLive(staff.actor.staffRole) ? readChatSource(source) : null;
+  const from = ticketQueueLocation(source);
   // "Отправить и решить" (холст, поле ответа; решение 0389 п.32): ответ, затем переход в "Решено" с итогом из окна.
   // Итог проверяется до отправки, чтобы ответ не ушёл без решения из-за пустого поля; переход проверяет модуль
   // обращений теми же правилами, что и кнопка "Решено" (права, переходы, итог, версия).
@@ -55,7 +61,10 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   let result: Awaited<ReturnType<typeof postStaffMessage>>;
   let next: number | null = null;
   try {
-    if (wantNext) next = await nextInQueue(staff, { ...(from ?? context), afterNumber: number });
+    if (chats) {
+      const rows = boardRows(await chatsBoard(staff), (await getTranslations('agent.chats'))('visitor'));
+      next = nextChat(rows, chats, number) ?? null;
+    } else if (wantNext) next = await nextInQueue(staff, { ...(from ?? context), afterNumber: number });
     result = await postStaffMessage(staff, {
       number,
       body: translation ? translatedBody : String(form.get('body') ?? ''),
@@ -75,8 +84,12 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   const locale = await getLocale();
   const back = new URLSearchParams(context).toString();
   if (wantNext) {
+    if (chats) {
+      await redirectAfterTicketAction(`/${locale}${chatHref(chats, next ?? undefined)}`);
+      return { status: 'idle' };
+    }
     // Режим разбора очереди (CR-9, решение 0529) остаётся включённым на следующем обращении.
-    const triage = new URLSearchParams((await ticketRequestPath()).split('?')[1] ?? '').get('triage') === '1' ? '&triage=1' : '';
+    const triage = new URLSearchParams(source.split('?')[1] ?? '').get('triage') === '1' ? '&triage=1' : '';
     await redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}${triage}` : `/${locale}/agent/queues?${back}&done=queue_done`);
     return { status: 'idle' };
   }

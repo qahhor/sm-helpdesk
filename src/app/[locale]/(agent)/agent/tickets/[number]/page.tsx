@@ -1,4 +1,13 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { ArrowDownToLine, ArrowLeft } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
+import { DialogRail } from '../../queues/DialogList';
+import { ChatPanel } from '../../chats/ChatPanel';
+import { ChatJump } from '../../chats/ChatJump';
+import { canGoLive } from '@/modules/hdt/api/availability';
+import { chatHref, chatLocation } from '../../chats/inbox';
+import { queueKeysFor, readQueueLocation } from '@/modules/hdt/api';
 import { callbackNumberOf, canCallFromTicket } from '@/modules/hdh/api/calls';
 import { mediaAccess, voiceTranscriptStates } from '@/modules/hdh/api/recordings';
 import { CallMediaBlock } from './CallMediaBlock';
@@ -15,6 +24,7 @@ import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MA
 import { requireStaffActor } from '@/modules/hdu/api';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { cn } from '@/ui/cn';
 import { acceptOf } from '@/ui/ticket-status';
 import type { ArticlePickerLabels } from './ArticlePicker';
 import { Composer } from './Composer';
@@ -98,6 +108,11 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
   const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const role = staff.actor.staffRole;
+  const location = readQueueLocation(search);
+  const chats = search.inbox === 'chats' && search.queue === undefined && canGoLive(role) ? chatLocation(search) : null;
+  const dialogs = Boolean(chats) || (location.dialogs && search.queue === location.queue && queueKeysFor(role).includes(location.queue));
+  const back = chats ? chatHref(chats) : queueReturnHref(search);
+  const contact = ticket.author.name || ticket.org?.name || t('chats.visitor');
   // Шаблоны на языке обращения одним массивом для поля ответа и палитры команд: один и тот же объект React передаёт
   // в браузер один раз, а не дважды (план HDR1, Г; разбор hdr-improve, М2).
   const pickerTemplates = templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }));
@@ -121,31 +136,67 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         statuses: Object.fromEntries(transitions.map((to) => [to, statusName(to)])),
       }}
     >
+      <div data-dialog-workspace={dialogs ? '' : undefined} className={dialogs ? 'flex min-w-0 items-start gap-4' : 'contents'}>
+      {chats ? (
+        <Suspense fallback={<div aria-hidden className="hidden w-72 shrink-0 laptop:block wide:w-80" />}>
+          <ChatPanel staff={staff} location={chats} current={ticket.number} />
+        </Suspense>
+      ) : dialogs && (
+        <Suspense fallback={<div aria-hidden className="hidden laptop:block laptop:w-64 laptop:shrink-0 wide:w-72" />}>
+          <DialogRail staff={staff} location={location} current={ticket.number} />
+        </Suspense>
+      )}
+      <div className={cn(dialogs ? 'flex min-w-0 flex-1 flex-col gap-1 laptop:gap-3' : 'contents', chats && '@container/chat')}>
+      {dialogs && (
+        <div className={cn('flex flex-wrap items-center gap-1 text-sm font-semibold text-link', chats ? '@3xl/chat:hidden' : 'wide:hidden')}>
+          <Link href={back} className="inline-flex min-h-11 items-center gap-2 laptop:hidden">
+            <ArrowLeft aria-hidden className="size-4" />
+            {chats ? t('chats.inbox.back') : t('queues.view.back')}
+          </Link>
+          <a href="#dialog-details" className="inline-flex min-h-11 items-center hover:underline max-laptop:ms-auto" aria-label={t('ticket.details')}>
+            <span className="laptop:hidden">{t('ticket.sections.details')}</span>
+            <span className="max-laptop:hidden">{t('ticket.details')}</span>
+          </a>
+          <a href="#latest-message" title={t('queues.view.latest')} aria-label={t('queues.view.latest')} className="inline-flex size-11 items-center justify-center rounded-control hover:bg-selected">
+            <ArrowDownToLine className="size-4" aria-hidden />
+          </a>
+        </div>
+      )}
       <PageHeader
-        title={
+        title={chats ? (
+          <span className="flex items-center gap-3">
+            <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-chip bg-selected font-semibold text-selected-foreground uppercase">
+              {Array.from(contact)[0]}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate" title={contact}>{contact}</span>
+              <span className="block truncate text-sm font-medium text-secondary-foreground" title={ticket.title}>{label} · {ticket.title}</span>
+            </span>
+          </span>
+        ) : (
           <>
             <TicketRef number={ticket.number} link={false} className="me-2" />
             {ticket.title}
           </>
-        }
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: queueReturnHref(search) }, { label }]}
+        )}
+        breadcrumbs={chats ? [] : [{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: back }, { label }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={<TicketHeaderActions data={data} role={role} canTake={canTake} canCall={canCall} transitions={transitions} statusName={statusName} when={when} />}
         meta={
           <>
             <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
             <PriorityBadge priority={ticket.priority} />
-            {!ticket.priorityConfirmed && <span className="text-muted-foreground">{t('ticket.priorityUnconfirmed')}</span>}
+            {!ticket.priorityConfirmed && <span className={cn('text-muted-foreground', chats && 'max-tablet:sr-only')}>{t('ticket.priorityUnconfirmed')}</span>}
             {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
-            <span data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</span>
-            <span>{t(`ticket.types.${ticket.type}`)}</span>
-            <span>{t(`ticket.lines.${ticket.line}`)}</span>
+            <span className={chats ? 'max-tablet:sr-only' : undefined} data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</span>
+            <span className={chats ? 'max-tablet:sr-only' : undefined}>{t(`ticket.types.${ticket.type}`)}</span>
+            <span className={chats ? 'max-tablet:sr-only' : undefined}>{t(`ticket.lines.${ticket.line}`)}</span>
           </>
         }
       />
       {/* grid-cols-1: на телефоне колонка не шире окна, даже если содержимое боковой колонки длиннее (план M9, решение 24). */}
-      <div className="grid grid-cols-1 gap-4 laptop:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
+      <div className={cn('grid grid-cols-1 gap-4', chats ? '@3xl/chat:grid-cols-3' : dialogs ? 'wide:grid-cols-3' : 'laptop:grid-cols-3')}>
+        <div id={dialogs ? 'dialog-thread' : undefined} className={cn('flex min-w-0 flex-col gap-4', dialogs && 'scroll-mt-header gap-2 laptop:gap-4', chats ? '@3xl/chat:col-span-2' : dialogs ? 'wide:col-span-2' : 'laptop:col-span-2')}>
           {/* Итог действия: одно сообщение на месте прежних строк над перепиской. Отметка показа notice.id
               пересоздаёт сообщение, чтобы второй одинаковый итог подряд снова получил фокус. */}
           {notice && <NoticeCookieClear id={notice.id} />}
@@ -176,6 +227,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               тот же, что у поля ответа: при двух одинаковых ключах в одной колонке React после каждого перечитывания
               создавал обновление заново, оно снова спрашивало "изменилось ли" и снова перечитывало страницу (U1-3). */}
           <LiveRefresh key={`live-${ticket.version}`} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
+          <div data-conversation="" className="flex min-w-0 flex-1 flex-col gap-2 rounded-card border border-border bg-card laptop:min-h-96">
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} voiceStates={voiceStates} originals={originals} />
           {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
           {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
@@ -205,10 +257,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             />
           )}
           {canWrite && (
-            // Ниже 1024 px поле ответа прилипает к низу экрана, пока видна переписка: дежурный отвечает с телефона без
-            // прокрутки к концу страницы (ТЗ UX-S-11; холст, метки М6 и М9; план CMP1-2, шаг 2b). Элементы страницы
-            // прокручиваются над полем, а не под него (решение 0575, пункт 17).
-            <ComposerDock className="max-laptop:sticky max-laptop:bottom-0 max-laptop:z-sticky max-laptop:rounded-card max-laptop:shadow-card">
+            // Пока видна переписка, редактор остаётся под рукой. Слишком высокое поле возвращается в поток.
+            <ComposerDock className="sticky bottom-0 z-sticky rounded-b-card bg-card p-2 pt-1 tablet:p-3 tablet:pt-1">
+              {chats && <ChatJump key={ticket.number} label={t('queues.view.latest')} history={Boolean(search.shown)} />}
               <Composer
                 key={`composer-${ticket.version}`}
                 number={ticket.number}
@@ -298,6 +349,10 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   mode: t('ticket.composer.mode'),
                   modeReply: t('ticket.composer.modeReply'),
                   modeNote: t('ticket.composer.modeNote'),
+                  sendOptions: t('ticket.composer.sendOptions'),
+                  noteOptions: t('ticket.composer.noteOptions'),
+                  replyPlaceholder: t('ticket.composer.replyPlaceholder'),
+                  notePlaceholder: t('ticket.composer.notePlaceholder'),
                   replyField: t('ticket.composer.replyField'),
                   noteField: t('ticket.composer.noteField'),
                   noteHint: t('ticket.composer.noteHint'),
@@ -346,9 +401,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               />
             </ComposerDock>
           )}
+          </div>
         </div>
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}
-        <TicketSidebar staff={staff} data={data} pulse={pulse} callback={callback} when={when} />
+        <div id={dialogs ? 'dialog-details' : undefined} className={dialogs ? 'min-w-0 scroll-mt-header' : 'contents'}>
+          {dialogs && <a href="#dialog-thread" className={cn('inline-flex min-h-11 items-center text-sm font-semibold text-link hover:underline', chats ? '@3xl/chat:hidden' : 'wide:hidden')}>{t('queues.view.skip')}</a>}
+          <TicketSidebar staff={staff} data={data} pulse={pulse} callback={callback} when={when} />
+        </div>
+      </div>
+      </div>
       </div>
     </TicketNoticeProvider>
   );

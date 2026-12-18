@@ -50,6 +50,7 @@ test('"Отправить и к следующему" открывает сле�
   const composer = main(page).getByRole('form', { name: 'Ответ по обращению' });
   await expect(composer).toHaveAttribute('data-ready', '');
   await composer.getByLabel('Текст ответа').fill('Готово, проверьте, пожалуйста');
+  await composer.getByLabel('Варианты отправки').click();
   await composer.getByRole('button', { name: 'Отправить и к следующему' }).click();
   await confirmReply(page);
   // Переход на другое обращение той же очереди с теми же параметрами. Какое именно следующее, проверяет

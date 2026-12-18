@@ -1,5 +1,5 @@
-import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { cn } from '@/ui/cn';
 
 /**
@@ -7,10 +7,14 @@ import { cn } from '@/ui/cn';
  * фокуса как у кнопок, значок поворачивается у открытого блока. Вид текста (ссылка, подпись поля) задаёт место через
  * className.
  */
-export function DisclosureSummary({ children, className }: { children: ReactNode; className?: string }) {
+export function DisclosureSummary({ children, className, ...props }: ComponentProps<'summary'>) {
   return (
-    <summary className={cn('flex min-h-control cursor-pointer list-none items-center gap-1 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden', className)}>
-      <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform motion-reduce:transition-none [[open]>summary>&]:rotate-90" />
+    <summary className={cn('flex min-h-control cursor-pointer list-none items-center gap-1 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden', className)} {...props}>
+      {children == null ? (
+        <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform motion-reduce:transition-none [[open]>summary>&]:rotate-180" />
+      ) : (
+        <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform motion-reduce:transition-none [[open]>summary>&]:rotate-90" />
+      )}
       {children}
     </summary>
   );

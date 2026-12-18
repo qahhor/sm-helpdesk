@@ -23,7 +23,7 @@ const SOLUTION_ERROR_CODES = ['solution_not_resolved', 'solution_forbidden', 'so
 /** Отказы действий с известной проблемой (план M5c): код модуля проблем с приставкой problem_. */
 const PROBLEM_ERROR_CODES = HDP_ERROR_CODES.map((code) => `problem_${code}` as const);
 
-export type TicketPageSearch = { done?: string; error?: string; call?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string; triage?: string };
+export type TicketPageSearch = { done?: string; error?: string; call?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string; triage?: string; view?: string; inbox?: string; order?: string };
 
 /**
  * Режим разбора очереди (CR-9 разбора Crisp, решение 0529): обращения очереди одно за другим. Следующее по той же

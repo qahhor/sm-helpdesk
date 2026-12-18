@@ -1,5 +1,6 @@
 'use client';
 
+import { SendHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { useRouter } from 'next/navigation';
@@ -15,7 +16,7 @@ import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 // Сбой связи или портала (веха C7, поток Д): текст остаётся в поле с пометкой "не отправлено", лежит на устройстве
 // и уходит сам с тем же ключом клиента; сервер повтор узнаёт и второго обращения не создаёт.
 
-export type ChatStartLabels = { intro: string; placeholder: string; send: string; sending: string; errorSend: string; errorRate: string; unsent: UnsentLabels & { newRequest: string } };
+export type ChatStartLabels = { example: string; placeholder: string; send: string; sending: string; errorSend: string; errorRate: string; unsent: UnsentLabels & { newRequest: string } };
 
 /** initialBody: текст с главной кабинета (HDT2, И20); клиент проверяет его и отправляет сам. */
 export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale: string; userId: string; labels: ChatStartLabels; initialBody?: string }) {
@@ -53,7 +54,6 @@ export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale
   };
   return (
     <form onSubmit={send} className="flex flex-col gap-3">
-      <p className="text-secondary-foreground">{labels.intro}</p>
       {shownError && <Alert tone="danger">{shownError}</Alert>}
       {/* Подпись видна (HDT2, И23): подсказка в поле пропадает при вводе. */}
       <Label htmlFor="chat-first">{labels.placeholder}</Label>
@@ -65,7 +65,14 @@ export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale
           // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт (решение 0277).
           if (queue.state.unsent && e.target.value !== queue.state.unsent.body) queue.drop();
         }}
-        placeholder={labels.placeholder}
+        placeholder={labels.example}
+        className="min-h-24 max-h-56"
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
         rows={4}
         maxLength={20000}
         aria-describedby={unsentVisible(queue.state) ? 'chat-first-unsent' : undefined}
@@ -87,8 +94,9 @@ export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale
       <p role="status" className="sr-only">
         {busy ? labels.sending : ''}
       </p>
-      <Button type="submit" disabled={busy || !body.trim()} className="self-end">
+      <Button type="submit" disabled={busy || !body.trim()} className="tablet:self-end">
         {busy ? labels.sending : labels.send}
+        <SendHorizontal aria-hidden className="size-4" />
       </Button>
     </form>
   );

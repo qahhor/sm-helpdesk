@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { cn } from '@/ui/cn';
 
 // Таймер ожидания чата (ТЗ 19.14): минуты и секунды с последнего сообщения; цвет меняется за 20% до срока первого
@@ -9,21 +9,40 @@ import { cn } from '@/ui/cn';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+// Одни часы на весь список. Серверная метка нужна и при гидратации страницы.
+const ticks = new Set<() => void>();
+let clock: number | undefined;
+let now: number | undefined;
+const readTime = () => now;
+function subscribe(tick: () => void) {
+  ticks.add(tick);
+  if (clock === undefined) {
+    now = Date.now();
+    clock = window.setInterval(() => {
+      now = Date.now();
+      for (const listener of ticks) listener();
+    }, 1000);
+  }
+  return () => {
+    ticks.delete(tick);
+    if (ticks.size) return;
+    window.clearInterval(clock);
+    clock = undefined;
+    now = undefined;
+  };
+}
+
 export function WaitTimer({ since, due, start, serverNow, labels }: { since: string; due: string | null; start: string; serverNow: number; labels: { soon: string; breached: string } }) {
-  const [now, setNow] = useState<number>(serverNow);
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+  const time = useSyncExternalStore(subscribe, readTime, () => serverNow) ?? serverNow;
+  const seconds = Math.max(0, Math.floor((time - Date.parse(since)) / 1000));
   const text = `${Math.floor(seconds / 60)}:${pad(seconds % 60)}`;
   const dueAt = due ? Date.parse(due) : null;
   const soonAt = dueAt !== null ? dueAt - (dueAt - Date.parse(start)) * 0.2 : null;
-  const phase = dueAt !== null && now >= dueAt ? 'breached' : soonAt !== null && now >= soonAt ? 'soon' : 'ok';
+  const phase = dueAt !== null && time >= dueAt ? 'breached' : soonAt !== null && time >= soonAt ? 'soon' : 'ok';
   return (
-    <span className={cn('tabular-nums', phase === 'breached' ? 'font-semibold text-destructive' : phase === 'soon' ? 'font-semibold text-warning' : 'text-secondary-foreground')}>
+    <span className={cn('tabular-nums', phase === 'breached' ? 'font-semibold text-destructive-on-bg' : phase === 'soon' ? 'font-semibold text-label-orange-fg' : 'text-secondary-foreground')}>
       {text}
-      {phase !== 'ok' && <span className="sr-only"> {phase === 'breached' ? labels.breached : labels.soon}</span>}
+      {phase !== 'ok' && <span className="ms-1 inline-block text-xs whitespace-normal"> {phase === 'breached' ? labels.breached : labels.soon}</span>}
     </span>
   );
 }

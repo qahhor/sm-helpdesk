@@ -124,16 +124,24 @@ test.describe('рабочее место', () => {
     const number = await createClientTicket(browser, mark());
     await page.goto(`/ru/agent/tickets/SUP-${number}`);
     // Из "Нового" в "Решено" сразу перейти нельзя: сначала обращение берут себе (как у кнопки "Решено" в шапке).
+    await page.locator('form[data-mode][data-ready]').waitFor();
+    await page.getByLabel('Варианты отправки').click();
+    await expect(page.locator('[data-send-options]')).toHaveAttribute('open', '');
     await expect(page.getByRole('button', { name: 'Отправить и решить', exact: true })).toHaveCount(0);
+    await page.getByLabel('Варианты отправки').press('Escape');
     await page.getByRole('button', { name: 'Взять себе' }).click();
     await expect(page.getByText('Обращение у вас')).toBeVisible();
-    await page.locator('form[data-mode][data-ready]').waitFor();
+    // Быстрый отклик предшествует обновлению версии обращения и замене редактора.
+    await expect(page.locator('form[data-mode][data-ready] [data-composer-resolve]')).toBeAttached();
     await page.getByRole('button', { name: 'На вторую линию', exact: true }).click();
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Передать на вторую линию' })).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     const send = page.getByRole('button', { name: 'Отправить и решить', exact: true });
+    await page.getByLabel('Варианты отправки').click();
     await expect(send).toBeDisabled();
     await page.getByLabel('Текст ответа').fill('Период открыт, накладная проводится.');
+    await expect(send).toBeEnabled();
     await send.click();
     const dialog = page.locator('[data-resolve-reply]');
     await expect(dialog.getByRole('heading', { name: 'Отправить ответ и решить обращение' })).toBeVisible();

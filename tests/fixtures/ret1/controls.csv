@@ -1,0 +1,7 @@
+package,period,source,rows,links,paid_open,paid_close,expected
+P0/month,2026-11,fixture,5,5,4,4,final
+P0/unknown,2026-11,fixture,5,5,4,4,preliminary
+P0/duplicate,2026-11,fixture,5,5,4,4,rejected
+P0/conflict,2026-11,fixture,5,5,4,4,rejected
+P1/2026-10-31,2026-10-31,fixture,5,,,,baseline
+P1/2026-11-30,2026-11-30,fixture,5,,,,evaluate

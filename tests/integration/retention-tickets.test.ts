@@ -60,6 +60,7 @@ const REFERENCES: Record<string, 'purge' | 'cascade' | 'set_null'> = {
   hdn_outbox: 'purge',
   hdp_problem_proposals: 'purge',
   hdt_attachments: 'purge',
+  hdt_care_events: 'set_null',
   hdt_mentions: 'purge',
   hdt_message_originals: 'purge',
   hdt_qa_reviews: 'cascade',
@@ -115,11 +116,22 @@ test('включённое удаление: обращения организа
   const keptTickets = await ticketsOf(f.orgB.orgId);
   const auditBefore = (await pools.root.query(`select count(*)::int as n from hdc_audit_log`)).rows[0].n as number;
   expect(removedTickets.length).toBeGreaterThan(0);
+  // RET1. Очистка обращений снимает ссылку в истории, само событие остаётся в деле.
+  const linked = await pools.root.query(
+    `update hdt_care_events set ticket_id = $1 where org_id = $2 returning event_id, case_id`,
+    [removedTickets[0], f.orgA.orgId],
+  );
+  expect(linked.rowCount).toBe(1);
 
   const report = await runClientDataRetention(SYSTEM);
   expect(report).toMatchObject({ orgsDue: 1, ticketsDue: removedTickets.length, ticketsDeleted: removedTickets.length, ticketFilesFailed: 0 });
   expect(await ticketsOf(f.orgA.orgId)).toBe(0);
   expect(await ticketsOf(f.orgB.orgId)).toBe(keptTickets);
+  const kept = await pools.root.query(
+    `select event_id, case_id, ticket_id from hdt_care_events where event_id = $1`,
+    [linked.rows[0].event_id],
+  );
+  expect(kept.rows).toEqual([{ ...linked.rows[0], ticket_id: null }]);
   // Ни в одной таблице со ссылкой на обращение не осталось строк удалённых обращений.
   for (const table of Object.keys(REFERENCES).filter((t) => t !== 'hdt_mentions')) {
     const column = (await pools.root.query(`select 1 from information_schema.columns where table_name = $1 and column_name = 'ticket_id'`, [table])).rowCount ? 'ticket_id' : null;

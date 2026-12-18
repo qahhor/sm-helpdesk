@@ -1,5 +1,6 @@
 import 'server-only';
 import * as z from 'zod';
+import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { FRESH_SIGN_IN_SEC, isFresh, readSetting, writeSettingTx } from '@/modules/hdc/api';
@@ -73,21 +74,37 @@ export async function competitorWords(): Promise<string[]> {
 type Scope = { actor: Parameters<typeof withActor>[0]; now: Date; orgId?: string; limit: number };
 
 /** Счёт по организациям: показатели, NPS, объём обращений по окнам и упоминания конкурента. Одна транзакция актора. */
-async function healthRows({ actor, now, orgId, limit }: Scope): Promise<{ orgId: string; stats: ClientHealthStats }[]> {
-  const { range, npsSince, competitorSince } = windows(now);
+async function healthRows({ actor, now, orgId, limit }: Scope): Promise<{ orgId: string; stats: ClientHealthStats; lastMention?: string }[]> {
   const words = await competitorWords();
-  const [rows, nps, volume, competitor] = await withActor(actor, async (tx) => [
+  return withActor(actor, (tx) => healthRowsTx(tx, { now, orgId, limit }, words));
+}
+
+async function healthRowsTx(tx: Tx, { now, orgId, limit }: Omit<Scope, 'actor'>, words: readonly string[]) {
+  const { range, npsSince, competitorSince } = windows(now);
+  const [rows, nps, volume, competitor] = [
     await clientHealthTx(tx, orgId ? { ...range, orgId } : range, now, limit),
     await npsDetractorsByOrgTx(tx, npsSince, orgId ?? null),
     await ticketVolumeTx(tx, { now, recentDays: CLIENT_SPIKE_DAYS, priorDays: CLIENT_HEALTH_DAYS, orgId }),
     await competitorTicketsTx(tx, { words, since: competitorSince, orgId }),
-  ] as const);
+  ] as const;
   const byOrg = new Map(rows.map((row) => [row.orgId, row]));
   const npsByOrg = new Map(nps.map((row) => [row.orgId, row]));
   const volumeByOrg = new Map(volume.map((row) => [row.orgId, row]));
   const competitorByOrg = new Map(competitor.map((row) => [row.orgId, row.tickets]));
   const ids = orgId ? [orgId] : [...new Set([...byOrg.keys(), ...npsByOrg.keys(), ...volumeByOrg.keys(), ...competitorByOrg.keys()])];
-  return ids.map((id) => ({ orgId: id, stats: statsOf(byOrg.get(id), npsByOrg.get(id), { volume: volumeByOrg.get(id), competitor: competitorByOrg.get(id) }) }));
+  return ids.map((id) => ({
+    orgId: id,
+    stats: statsOf(byOrg.get(id), npsByOrg.get(id), { volume: volumeByOrg.get(id), competitor: competitorByOrg.get(id) }),
+    lastMention: orgId ? competitor[0]?.lastMention : undefined,
+  }));
+}
+
+/** RET1. Для пилота считаем по каждой организации отдельно, без лимита таблицы показателей. */
+export async function careHealthTx(tx: Tx, actor: SystemActor, orgId: string, now: Date, words: readonly string[]) {
+  if (actor?.type !== 'system' || actor.job !== 'care.evaluate') throw new HdtError('forbidden');
+  const [row] = await healthRowsTx(tx, { now, orgId: parseInput(z.uuid(), orgId), limit: 1 }, words);
+  const stats = row?.stats ?? statsOf(undefined, undefined);
+  return { stats, flags: clientFlags(stats), lastMention: row?.lastMention };
 }
 
 /** Карточка организации: счёт за 90 дней и признаки. Нет права на срез по организациям: null. */

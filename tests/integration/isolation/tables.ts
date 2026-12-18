@@ -490,6 +490,13 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   hdt_nps_responses: { client: 'own-user', app: IU },
   // Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425, миграция 0374): пишут Customer Care и
   // администратор, сотрудник читает свои, клиент не видит; строки не удаляются.
+  hdt_care_cases: { client: 'none', app: IU },
+  hdt_care_imports: { client: 'none', app: ['insert'] },
+  hdt_care_outcomes: { client: 'none', app: ['insert'] },
+  hdt_care_losses: { client: 'none', app: ['insert'] },
+  hdt_care_signals: { client: 'none', app: IU },
+  hdt_care_events: { client: 'none', app: ['insert'] },
+  hdt_care_reminders: { client: 'none', app: ['insert'] },
   hdt_qa_reviews: { client: 'none', app: IU },
   // Теги на обращении (веха M8): ставит и снимает сотрудник с правом записи и система, клиент не видит.
   hdt_ticket_tags: { client: 'none', app: ['insert', 'delete'] },

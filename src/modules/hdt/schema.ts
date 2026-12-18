@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { CareTotals } from './care-month';
 import { stampColumns } from '@/db/columns';
 import type {
   AiHandoffReason,
@@ -358,5 +359,108 @@ export const qaReviews = pgTable('hdt_qa_reviews', {
   critical: boolean('critical').notNull().default(false),
   score: smallint('score').notNull(),
   comment: text('comment'),
+  ...stampColumns,
+});
+
+export const careImports = pgTable('hdt_care_imports', {
+  importId: uuid('import_id').primaryKey().default(sql`uuidv7()`),
+  period: date('period').notNull(),
+  revision: integer('revision').notNull(),
+  source: text('source').notNull(),
+  asOf: date('as_of').notNull(),
+  digest: text('digest').notNull(),
+  controls: jsonb('controls').$type<Record<string,number>>().notNull(),
+  totals: jsonb('totals').$type<CareTotals>().notNull(),
+  approvedBy: uuid('approved_by').notNull(),
+  reason: text('reason'),
+  ...stampColumns,
+});
+
+export const careOutcomes = pgTable('hdt_care_outcomes', {
+  orgId: uuid('org_id').notNull(),
+  outcomeId: uuid('outcome_id').primaryKey().default(sql`uuidv7()`),
+  importId: uuid('import_id').notNull(),
+  payerRef: text('payer_ref').notNull(),
+  paidOpen: text('paid_open').notNull(),
+  paidClose: text('paid_close').notNull(),
+  reasonCode: text('reason_code'),
+  dueOn: date('due_on'),
+  renewal: text('renewal'),
+  ...stampColumns,
+});
+
+/** Ушедшие плательщики за версию месяца, включая записи без связи с Hub. */
+export const careLosses = pgTable('hdt_care_losses', {
+  lossId: uuid('loss_id').primaryKey().default(sql`uuidv7()`),
+  importId: uuid('import_id').notNull(),
+  payerRef: text('payer_ref').notNull(),
+  payerKey: text('payer_key').notNull(),
+  hubScope: text('hub_scope').notNull(),
+  reasonCode: text('reason_code').notNull(),
+  dueOn: date('due_on'),
+  renewal: text('renewal'),
+  ...stampColumns,
+});
+
+/** Работа Customer Care по одному эпизоду риска (RET1). */
+export const careCases = pgTable('hdt_care_cases', {
+  orgId: uuid('org_id').notNull(),
+  caseId: uuid('case_id').primaryKey().default(sql`uuidv7()`),
+  previousCaseId: uuid('previous_case_id'),
+  ownerId: uuid('owner_id'),
+  category: text('category'),
+  status: text('status').notNull(),
+  detectedOn: moment('detected_on').notNull(),
+  contactDueOn: moment('contact_due_on').notNull(),
+  contactedOn: moment('contacted_on'),
+  nextDueOn: moment('next_due_on'),
+  escalationOn: moment('escalation_on'),
+  reportedOn: moment('reported_on'),
+  closedOn: moment('closed_on'),
+  reasonCode: text('reason_code'),
+  outcomeCode: text('outcome_code'),
+  version: integer('version').notNull(),
+  ...stampColumns,
+});
+
+/** Основания дела без текста обращения (RET1). */
+export const careSignals = pgTable('hdt_care_signals', {
+  orgId: uuid('org_id').notNull(),
+  signalId: uuid('signal_id').primaryKey().default(sql`uuidv7()`),
+  caseId: uuid('case_id').notNull(),
+  signalKind: text('signal_kind').notNull(),
+  evidenceKey: text('evidence_key').notNull(),
+  detectedOn: moment('detected_on').notNull(),
+  clearedOn: moment('cleared_on'),
+  stats: jsonb('stats').notNull(),
+  ...stampColumns,
+});
+
+/** История действий по делу (RET1). */
+export const careEvents = pgTable('hdt_care_events', {
+  orgId: uuid('org_id').notNull(),
+  eventId: uuid('event_id').primaryKey().default(sql`uuidv7()`),
+  caseId: uuid('case_id').notNull(),
+  actorId: uuid('actor_id'),
+  eventKind: text('event_kind').notNull(),
+  eventOn: moment('event_on').notNull(),
+  commandId: uuid('command_id').notNull(),
+  payloadHash: text('payload_hash').notNull(),
+  channel: text('channel'),
+  note: text('note'),
+  ticketId: uuid('ticket_id'),
+  details: jsonb('details').notNull(),
+  ...stampColumns,
+});
+
+/** Отправленные напоминания по срокам дела (RET1). */
+export const careReminders = pgTable('hdt_care_reminders', {
+  orgId: uuid('org_id').notNull(),
+  reminderId: uuid('reminder_id').primaryKey().default(sql`uuidv7()`),
+  caseId: uuid('case_id').notNull(),
+  recipientId: uuid('recipient_id').notNull(),
+  reminderKind: text('reminder_kind').notNull(),
+  dueOn: moment('due_on').notNull(),
+  sentOn: moment('sent_on').notNull(),
   ...stampColumns,
 });

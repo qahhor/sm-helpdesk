@@ -20,10 +20,25 @@ test('живые чаты: поиск, смена диалога с чернов
   const ref = 'Склад ' + Date.now().toString().slice(-6);
   const first = await clientTicket(browser, 'Как добавить товар в заказ? В каталоге товар есть, а у клиента его не видно.');
   const second = await clientTicket(browser, 'Подскажите, как посмотреть остатки на складе за прошлую неделю?');
-  // Независимая от рабочего времени подготовка двух диалогов. Сценарий реального создания из виджета в chat-c3.
-  await dbRows(`update hdt_tickets set mode = 'live', source = 'chat', assignee_id = null, ai_state = 'handed_off',
-    title = $1 || ' · ' || title where number in ($2, $3)`, [ref, first, second]);
+  // В кабинете любой незакрытый чат автора открывается вместо формы нового сообщения.
+  // Своим диалогам даём отдельных авторов, чтобы не перехватывать чат общего клиента.
   try {
+    for (const number of [first, second]) {
+      const [author] = await dbRows<{ id: string }>(
+        `insert into auth."user" (name,email,"emailVerified") values ('Клиент чата',$1,true) returning id`,
+        [`inbox-${number}@users.invalid`],
+      );
+      await dbRows(
+        `insert into hdu_memberships(org_id,user_id,role,source)
+         select org_id,$1,'client_user','smartup' from hdt_tickets where number=$2`,
+        [author!.id, number],
+      );
+      await dbRows(
+        `update hdt_tickets set mode = 'live', source = 'chat', assignee_id = null, ai_state = 'handed_off',
+         author_id = $1, title = $2 || ' · ' || title where number = $3`,
+        [author!.id, ref, number],
+      );
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/ru/agent/chats');
     await expect(page).toHaveTitle(/Чаты/);
@@ -123,6 +138,6 @@ test('живые чаты: поиск, смена диалога с чернов
     await expect(jump).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
-    await dbRows(`update hdt_tickets set mode = 'async' where number in ($1, $2)`, [first, second]);
+    await dbRows(`update hdt_tickets set mode = 'async', status = 'closed', closed_on = now(), resolved_on = now() where number in ($1, $2)`, [first, second]);
   }
 });

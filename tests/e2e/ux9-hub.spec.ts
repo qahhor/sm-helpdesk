@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { clientTicket } from './helpers/agent-workplace';
 import { CLIENT_STATE } from './helpers/client';
 import { storageStateOf } from './helpers/staff';
 
@@ -8,10 +9,12 @@ import { storageStateOf } from './helpers/staff';
 test.describe('UX9. Рабочее место', () => {
   test.use({ storageState: storageStateOf('admin') });
 
-  test('заголовок таблицы SLA сохраняет разметку после загрузки скриптов', async ({ page }, info) => {
+  test('заголовок таблицы SLA сохраняет разметку после загрузки скриптов', async ({ page, browser }, info) => {
     test.skip(info.project.name !== 'desktop');
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    // На новой базе без обращений вместо таблицы показывается пустое состояние.
+    await clientTicket(browser, 'В отчёте за сегодня не вижу продажи по новому маршруту.');
     await page.goto('/ru/agent/metrics/lines');
     const head = page.locator('[data-block="sla-categories"] thead');
     await expect(head.locator(':scope > tr > th')).toHaveCount(5);

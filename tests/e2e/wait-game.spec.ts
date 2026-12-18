@@ -17,6 +17,9 @@ async function l1Id(): Promise<string> {
   return row.id;
 }
 
+// Два сценария делят настройку портала. В разных процессах завершение витрины
+// выключало игру в соседнем чате раньше порога приглашения.
+test.describe.configure({ mode: 'default' });
 test.beforeEach(blockThirdPartyCookies);
 test.afterAll(async () => {
   await dbRows(`delete from hdc_settings where code = 'chat.wait_game'`);

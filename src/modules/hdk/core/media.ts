@@ -96,6 +96,7 @@ export async function listMediaTx(
   tx: Tx,
   input: {
     spaceId?: string | undefined;
+    mediaId?: string | undefined;
     query?: string | undefined;
     limit: number;
   },
@@ -106,7 +107,11 @@ export async function listMediaTx(
       articles: sql<number>`(select count(distinct u.article_id)::int from hdk_media_usages u where u.media_id = hdk_media.media_id)`,
     })
     .from(kbMedia)
-    .where(and(input.spaceId ? eq(kbMedia.spaceId, input.spaceId) : sql`true`, sql`${kbMedia.replacedBy} is null`))
+    .where(and(
+      input.mediaId ? eq(kbMedia.mediaId, input.mediaId) : undefined,
+      input.spaceId ? eq(kbMedia.spaceId, input.spaceId) : undefined,
+      sql`${kbMedia.replacedBy} is null`,
+    ))
     .orderBy(desc(kbMedia.createdOn))
     .limit(input.limit);
   const query = input.query?.toLocaleLowerCase();

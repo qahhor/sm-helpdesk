@@ -2,11 +2,25 @@ import { mkdtempSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { getPolicy, getPolicyVersion, parsePolicy } from '@/modules/hdc/legal';
+import { getPolicy, getPolicyVersion, parsePolicy, policyFiles } from '@/modules/hdc/legal';
 
 // Политика обработки данных из файлов content/legal/ (раздел 14.6 ТЗ, решение 0017).
 
 const dir = () => mkdtempSync(join(tmpdir(), 'legal-'));
+
+test('MET1. У комплекта политики есть свой отпечаток каждого файла, запасной язык не подставляется', async () => {
+  const folder = dir();
+  expect(await policyFiles(folder)).toBeNull();
+  writeFileSync(join(folder, 'manifest.json'), '{"privacy":{"version":"2026-12-01"}}');
+  writeFileSync(join(folder, 'privacy.ru.md'), '# Политика');
+  writeFileSync(join(folder, 'privacy.en.md'), '  ');
+  const before = await policyFiles(folder);
+  expect(before?.files.map(f => f.locale)).toEqual(['ru']);
+  expect(before?.files[0]?.hash).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(before)).not.toContain('Политика');
+  writeFileSync(join(folder, 'privacy.ru.md'), '# Новая редакция');
+  expect((await policyFiles(folder))?.files[0]?.hash).not.toBe(before?.files[0]?.hash);
+});
 
 test('текст политики разбирается на заголовки, абзацы и пункты, разметка остаётся текстом', () => {
   expect(

@@ -1,8 +1,10 @@
+import { searchReview } from '@/modules/hdk/api/content-review';
+import { Evaluation } from '../_view/Evaluation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
 import { Link } from '@/i18n/navigation';
 import { type CandidateMetrics, candidateMetrics, canSeeCandidateMetrics } from '@/modules/hda/api/candidate-metrics';
-import { getKnowledgeMetrics, type KnowledgeMetrics } from '@/modules/hdk/api/metrics';
+import { getKnowledgeMetrics } from '@/modules/hdk/api/metrics';
 import { canSeeSuggestMisses, type MissSummary, suggestMisses } from '@/modules/hdk/api/misses';
 import { type ProblemMetrics, problemMetrics } from '@/modules/hdp/api/metrics';
 import { type OutageMetrics, outageMetrics } from '@/modules/hdp/api/outages';
@@ -37,9 +39,12 @@ export default async function MetricsKnowledgePage({ searchParams }: PageProps<'
 }
 
 async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: MetricsQuery }) {
-  const { view, invalid } = await loadMetricsView(staff, query);
+  const { view, invalid, periodQuery } = await loadMetricsView(staff, query);
   const range = { from: view.period.from, to: view.period.to };
-  const knowledge: KnowledgeMetrics = await getKnowledgeMetrics(staff, range);
+  const [knowledge, searches] = await Promise.all([
+    getKnowledgeMetrics(staff, range),
+    searchReview(staff, range),
+  ]);
   // Известные проблемы и кандидаты в решения (план M5c, задача 11; FR-MET-08, 09, FR-CAND-08).
   const problemsBlock: ProblemMetrics = await problemMetrics(staff, range);
   // Сбои сервиса, начавшиеся в периоде (план SQ1, решение 0423).
@@ -55,6 +60,28 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
   return (
     <>
       <PeriodBlock view={view} invalid={invalid} query={query} problems={false} />
+      {searches && <Evaluation locale={locale} labels={{ none, ...Object.fromEntries(
+        ['bench','benchText','benchDate','benchSet','benchSource','benchNone','benchSearch','benchPass','benchFail','benchHit','benchMiss','demo']
+          .map(k => [k,t(`metrics.p1.${k}`)])) }} />}
+      {searches && <section className="flex flex-col gap-3 rounded-card border border-border bg-card p-4" data-review-search>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">{t('metrics.review.search')}</h2>
+          <div className="flex flex-wrap gap-4 text-sm font-medium text-link">
+            <Link href="/agent/kb/gaps" className="hover:underline">{t('kb.gaps.title')}</Link>
+            <Link href={`/agent/metrics/ai?${periodQuery}`} className="hover:underline">{t('metrics.nav.ai')}</Link>
+          </div>
+        </div>
+        <p className="text-sm text-secondary-foreground">{t('metrics.review.searchNote')}</p>
+        {!searches.length && <p className="text-sm">{none}</p>}
+        <p className="text-sm text-secondary-foreground">{t('metrics.p1.cutoff')}</p>
+        {searches.map((row) => <div key={row.zone + row.locale} className="grid gap-2 border-t border-border pt-3 text-sm tabular-nums tablet:grid-cols-3">
+          <strong>{t(`metrics.review.${row.zone}`)} · {row.locale.toUpperCase()}</strong>
+          <div>{t('metrics.review.emptySearch')} · {share(row.empty / row.total * 100)}
+            <p className="text-muted-foreground">{t('metrics.review.outOf', { bad: row.empty, total: row.total })}</p>
+          </div>
+          <div>{t('metrics.review.ignored')} · {row.ignored} / {row.observed} · {share(row.observed ? 100*row.ignored/row.observed : null)}</div>
+        </div>)}
+      </section>}
 
       <section aria-labelledby="metrics-deflection" className="flex flex-col gap-3" data-block="deflection">
         <h2 id="metrics-deflection" className="text-base font-semibold">

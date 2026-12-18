@@ -234,6 +234,10 @@ export const AUDIT_ACTIONS = [
   'nps.reviewed',
   // Проверка ответов сотрудника по чек-листу (план SQ1, решение 0425).
   'qa.reviewed',
+  'qa.repeat',
+  'qa.material',
+  'qa.contract',
+  'qa.release',
   // AI-помощник (веха M5b): передача сотруднику, кнопки клиента под ответом помощника.
   'ticket.ai_handoff',
   'ticket.ai_feedback',
@@ -484,6 +488,7 @@ export const AUDIT_OBJECT_TYPES = [
   'agent_token', 'agent_report', 'candidate', 'code_analysis', 'code_entry', 'code_module_note', 'code_scan',
   'solution', 'solution_file', 'article', 'kb_space', 'kb_section', 'kb_tag', 'kb_template', 'kb_staff_note',
   'kb_reusable_block', 'kb_media', 'kb_gap', 'kb_glossary_term', 'kb_export', 'kb_import', 'kb_import_item', 'kb_release',
+  'kb_inventory',
   'idea', 'idea_attachment', 'idea_comment', 'idea_cycle',
   'problem', 'known_problem', 'announcement',
   'nps_response',

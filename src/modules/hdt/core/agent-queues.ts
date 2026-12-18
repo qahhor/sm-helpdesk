@@ -136,6 +136,19 @@ function queueBaseWhere(queue: QueueKey, me: string): SQL | undefined {
 }
 
 
+// Срез открытой очереди MET1. Фильтр и список используют одно и то же условие.
+export function liveConditions(actor: StaffActor) {
+  const available = and(OPEN, notSnoozed, queueWhere('all', actor.userId, actor.staffRole));
+  const running = or(and(isNull(tickets.firstRespondedOn), FIRST_RESPONSE_SLA_RUNS),
+    and(isNotNull(tickets.firstRespondedOn), ne(tickets.status, 'waiting_customer'), RESOLUTION_SLA_RUNS));
+  return {
+    unassigned: and(available, isNull(tickets.assigneeId), AI_NOT_ANSWERING),
+    waiting: and(available, isNotNull(tickets.clientWaitingSince), AI_NOT_ANSWERING),
+    soon: and(available, running, sql`${dueOn} >= now() and ${dueOn} < now() + interval '30 minutes'`),
+    breached: queueWhere('breached', actor.userId, actor.staffRole),
+  };
+}
+
 /** Поиск (FR-AG-10): номер, текст темы и описания, организация, автор. Части соединяются через "или". */
 function searchWhere(search: QueueSearch | undefined): SQL | undefined {
   if (!search) return undefined;

@@ -8,6 +8,54 @@ import { article, readerStaff, SYSTEM } from './helpers/kb-reader';
 import { withActor } from '@/db/with-actor';
 import { sql } from 'drizzle-orm';
 import { RELEASE_SUBJECT_MARK } from '@/modules/hdk/release-draft';
+import { releaseReview } from '@/modules/hdk/api/content-review';
+import { classifyRelease, releaseEvidence, resolveReleaseCheck } from '@/modules/hdk/api/release-evidence';
+import { materialReport, reviewMaterial } from '@/modules/hdk/api/review-policy';
+import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
+
+test('MET1 P1. У одной статьи независимые сроки двух выпусков, после очистки остаются открытые задачи', async () => {
+  const {id,f}=await releaseFixture();
+  const admin=staffCtx(f.adminStaff);
+  const author=await readerStaff();
+  const a=await article(author,{title:'Смена склада',space:'clients',audience:'clients'});
+  await pools.root.query('update hdk_release_items set article_id=$1 where release_id=$2',[a.articleId,id]);
+  const record=async()=> (await materialReport(admin,{})).items.find(row=>row.article===a.articleId&&row.locale==='ru')!;
+  async function complete(releaseId:string,late:boolean){
+    await publishRelease(admin,{releaseId,revision:1});
+    const item=await record();
+    const task=item.tasks.find(t=>t.release==='4.8.'+(late?2:1))!;
+    expect(task).toBeDefined();
+    expect(new Date(task.due).getTime()).toBeGreaterThan(Date.now());
+    const work={id:task.id,version:item.version,unaffected:false};
+    await expect(resolveReleaseCheck(admin,work)).rejects.toMatchObject({code:'not_ready'});
+    await reviewMaterial(admin,{version:item.version,fingerprint:item.fingerprint,reference:'4.8',checks:Array(5).fill('passed')});
+    if(late)await pools.root.query("update hdk_release_checks set due_on=now()-interval '1 day' where check_id=$1",[task.id]);
+    await resolveReleaseCheck(admin,work);
+    const evidence=await releaseEvidence(admin,{id:releaseId});
+    expect(evidence.checks.find(c=>c.id===task.id)).toMatchObject({done:true,late,verdict:'unchanged'});
+    await expect(resolveReleaseCheck(admin,work)).rejects.toMatchObject({code:'not_ready'});
+  }
+  await complete(id,false);
+  const other=(await pools.root.query("insert into hdk_releases(version,released_at,audience) values('4.8.2',current_date,'clients') returning release_id")).rows[0].release_id;
+  await pools.root.query("insert into hdk_release_translations(release_id,locale,title,intro) values ($1,'ru','Склады','')",[other]);
+  await pools.root.query(`with item as (insert into hdk_release_items(release_id,kind,position,article_id) values ($1,'new',1,$2) returning item_id)
+    insert into hdk_release_item_translations(item_id,locale,text) select item_id,'ru','Смена склада' from item`,[other,a.articleId]);
+  await complete(other,true);
+  expect((await releaseEvidence(admin,{id})).checks.find(c=>c.locale==='ru')?.late).toBe(false);
+  await cleanupKbService(SYSTEM,new Date(Date.now()+450*86400000));
+  expect((await pools.root.query('select locale from hdk_release_checks where article_id=$1',[a.articleId])).rows)
+    .toEqual([{locale:'uz'},{locale:'uz'}]);
+});
+
+test('MET1 P1. Решение по пункту сохраняется при публикации, повтор не удваивает снимок', async () => {
+  const {product,id}=await releaseFixture();
+  const r=await releaseEvidence(product,{id});
+  await classifyRelease(product,{id,item:r.items![0]!.id,revision:r.revision,reason:'required'});
+  await publishRelease(product,{releaseId:id,revision:1});
+  await publishRelease(product,{releaseId:id,revision:1});
+  expect((await releaseEvidence(product,{id})).items).toMatchObject([{reason:'required',ready:false}]);
+  expect((await pools.root.query('select * from hdk_release_scopes where published and release_id=$1',[id])).rowCount).toBe(1);
+});
 
 async function releaseFixture() {
   const f = await seedTwoOrgs();
@@ -20,6 +68,15 @@ async function releaseFixture() {
   await pools.root.query('insert into hdk_release_subscriptions (user_id) values ($1)', [f.aUser.userId]);
   return { f, id, product: staffCtx(await staffWithRole('product')) };
 }
+
+test('MET1: готовность выпуска без подстановки русского перевода', async () => {
+  const { product, f, id } = await releaseFixture();
+  const report = await releaseReview(product, {});
+  const row = report.items.find((r) => r.id === id)!;
+  expect(row.languages.ru.ready).toBe(true);
+  expect(row.languages.uz).toMatchObject({ ready: false, missing: 1 });
+  await expect(releaseReview(staffCtx(f.l1), {})).rejects.toMatchObject({ code: 'forbidden' });
+});
 
 test('только редактор выпускает проверенную ревизию, повтор публикации не дублирует письма', async () => {
   const { f, id, product } = await releaseFixture();
@@ -53,6 +110,10 @@ test('релиз обновляет идею, уведомляет прогол�
   await processReleaseReviews(SYSTEM, id);
   expect((await pools.root.query('select needs_review_reason from hdk_articles where article_id=$1',[a.articleId])).rows).toEqual([{needs_review_reason:'release'}]);
   expect((await pools.root.query('select 1 from hdk_release_review_queue where release_id=$1', [id])).rowCount).toBe(0);
+  const evidence=await releaseEvidence(staffCtx(f.adminStaff),{id});
+  expect(evidence.impact?.map(row=>row.before)).toEqual([true,false]);
+  expect(evidence.checks.map(row=>row.locale).sort()).toEqual(['ru','uz']);
+  expect(evidence.checks.every(row=>!row.late&&row.verdict==='pending')).toBe(true);
 });
 
 test('служебный релиз не создаёт клиентских писем', async () => {

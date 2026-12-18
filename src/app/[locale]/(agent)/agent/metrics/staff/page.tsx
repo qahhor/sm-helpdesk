@@ -69,6 +69,18 @@ async function StaffContent({ staff, query }: { staff: StaffContext; query: Metr
   return (
     <>
       <PeriodBlock view={view} invalid={invalid} query={query} />
+      <section className="flex flex-col gap-3 rounded-card border border-border bg-card p-4">
+        <h2 className="font-semibold">{t('metrics.review.handoff')}</h2>
+        <p className="text-sm text-secondary-foreground">{t('metrics.review.handoffNote')}</p>
+        {!kpi.items.some((r) => r.handoff.count) && <p className="text-sm">{t('metrics.none')}</p>}
+        <div className="grid gap-3 tablet:grid-cols-2 laptop:grid-cols-3">
+          {kpi.items.filter((r) => r.handoff.count).map((r) => <div key={r.userId} className="flex flex-col gap-1 border-t border-border pt-2 text-sm">
+            <strong>{r.name ?? t('metrics.breaches.unknownStaff')}</strong>
+            <span>{t('metrics.overview.median')} · {sampled(duration(r.handoff.medianMinutes), r.handoff.medianMinutes, r.handoff.count)}</span>
+            <span className="text-muted-foreground">{t('metrics.overview.basedOn', { count: r.handoff.count })}</span>
+          </div>)}
+        </div>
+      </section>
       {kpi.capped && <Alert tone="info">{t('metrics.capped', { count: METRICS_ROW_CAP })}</Alert>}
       <Card className="overflow-x-auto" role="region" aria-labelledby="metrics-staff-title" data-staff-scope={kpi.scope}>
         <CardHeader>
@@ -112,7 +124,7 @@ async function StaffContent({ staff, query }: { staff: StaffContext; query: Metr
         <Card data-block="export">
           <CardContent className="flex flex-wrap items-center gap-2 pt-4">
             {/* Обычная ссылка, а не Link: предзагрузка ссылки не должна запускать выгрузку. */}
-            <a href={`/${locale}/agent/metrics/export?report=${STAFF_KPI_REPORT}&${periodQuery}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-export={STAFF_KPI_REPORT}>
+            <a href={`/${locale}/agent/metrics/export?report=${STAFF_KPI_REPORT}&${periodQuery}${view.withoutProblems ? '&noProblems=on' : ''}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-export={STAFF_KPI_REPORT}>
               {t('metrics.staff.export')}
             </a>
           </CardContent>

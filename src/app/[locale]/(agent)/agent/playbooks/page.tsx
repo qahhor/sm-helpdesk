@@ -70,7 +70,7 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
           list.map((playbook) => {
             const regulation = byPlaybook.get(playbook.playbookId);
             return (
-              <Card key={playbook.playbookId} data-playbook={playbook.playbookId}>
+              <Card key={playbook.playbookId} id={`playbook-${playbook.playbookId}`} className="scroll-mt-20 target:ring-2 target:ring-ring" data-playbook={playbook.playbookId}>
                 <CardContent className="flex flex-col gap-2 pt-6">
                   <SectionTitle size="sub">
                     {moduleName(playbook.moduleId)} / {t(`ticket.types.${playbook.type}`)}

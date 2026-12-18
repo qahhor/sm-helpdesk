@@ -8,7 +8,7 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { stripInvisible } from '@/modules/hdc/pref';
-import { getPlaybook, moduleCatalog, type Playbook, playbooksForTransfer } from '@/modules/hdr/api';
+import { getPlaybook, listPlaybooks, moduleCatalog, type Playbook, playbooksForTransfer } from '@/modules/hdr/api';
 import { TICKET_TYPES } from '@/modules/hdt/pref';
 import ru from '../../../../messages/ru.json';
 import { createDraftTx } from '../core/articles';
@@ -215,4 +215,44 @@ export async function transferPlaybooks(system: SystemActor): Promise<{ created:
     else skipped++;
   }
   return { created, skipped };
+}
+
+/** Один набор данных для всех сочетаний. Правила выбора совпадают с карточкой обращения. */
+export async function regulationMatrix(ctx: StaffContext, input: unknown) {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  const { locale, pairs } = parseOrThrow(z.object({
+    locale: z.enum(['ru','uz','en']),
+    pairs: z.array(z.object({ moduleId: z.uuid().nullable(), type: z.enum(TICKET_TYPES) })),
+  }), input);
+  const locales = [locale, ...(['ru', 'uz', 'en'] as const).filter((l) => l !== locale)];
+  const [books, rows] = await Promise.all([
+    listPlaybooks(ctx),
+    withActor(ctx.actor, (tx) => tx.execute<{
+      module_id: string | null; ticket_type: string; article_number: string; title: string; locale: Locale;
+      doc: unknown; is_outdated: boolean; verified_until: string | null; flagged: boolean;
+    }>(sql`
+      select distinct on (b.module_id, b.ticket_type) b.module_id, b.ticket_type, p.article_number,
+        p.title, p.locale, p.doc, p.is_outdated, a.verified_until::text, a.needs_review_reason is not null flagged
+      from hdk_regulation_bindings b join hdk_published p using (article_id)
+      left join hdk_articles a on a.article_id = b.article_id and a.space_id = any((select app.kb_spaces(2))::uuid[])
+      where p.type = 'regulation'
+      order by b.module_id, b.ticket_type, array_position(${sql.param(locales)}::text[], p.locale)`)),
+  ]);
+  const key = (id: string | null, type: string) => [id, type].join('/');
+  const byBook = new Map(books.map((b) => [key(b.moduleId, b.type), b]));
+  const byDoc = new Map(rows.rows.map((r) => [key(r.module_id, r.ticket_type), r]));
+  return pairs.map(({ moduleId, type }) => {
+    for (const id of moduleId ? [moduleId, null] : [null]) {
+      const row = byDoc.get(key(id, type));
+      if (row) {
+        const doc = safeParseSolutionDoc(row.doc);
+        if (doc.success) return { kind: 'regulation' as const, general: id === null, number: Number(row.article_number),
+          title: row.title, locale: row.locale, steps: regulationItems(doc.data).length, verified: row.verified_until,
+          flagged: row.is_outdated || row.flagged };
+      }
+      const book = byBook.get(key(id, type));
+      if (book) return { kind: 'playbook' as const, general: id === null, steps: book.items.length };
+    }
+    return null;
+  });
 }

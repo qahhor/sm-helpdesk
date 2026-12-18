@@ -23,7 +23,7 @@ export function MediaGrid({ items, labels, locales }: { items: MediaGridItem[]; 
   return (
     <ul aria-label={labels.list} className="grid gap-4 tablet:grid-cols-2 laptop:grid-cols-3" data-testid="kb-media">
       {items.map((item) => (
-        <li key={item.mediaId} data-media={item.mediaId}>
+        <li key={item.mediaId} id={`media-${item.mediaId}`} className="scroll-mt-20 target:ring-2 target:ring-ring" data-media={item.mediaId}>
           <Card className="h-full">
             <CardContent className="flex flex-col gap-3 pt-6">
               {item.scanStatus === 'clean' ? (

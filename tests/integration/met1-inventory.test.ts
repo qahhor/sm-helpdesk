@@ -1,0 +1,71 @@
+import { expect, test } from 'vitest';
+import { inventoryReport, saveInventoryReview } from '@/modules/hdk/api/inventory-review';
+import { inventorySources } from '@/app/[locale]/(agent)/agent/metrics/inventory-sources';
+import { staffCtx } from './helpers/auth';
+import { pools } from './helpers/db';
+import { seedEverything } from './isolation/seed-everything';
+import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
+import { listMedia } from '@/modules/hdk/api/media';
+import { SYSTEM } from './helpers/kb-reader';
+
+test('MET1. Один объект на строку, у замечаний и решений редактора разные итоги', async () => {
+  const f = await seedEverything();
+  const admin = staffCtx(f.adminStaff);
+  const read = (filter = 'all') => inventoryReport(admin, inventorySources, { kind: 'glossary', filter });
+  const overview = await inventoryReport(admin, inventorySources, {});
+  expect(overview.errors).toEqual([]);
+  expect(overview.rows.map(row => row.kind)).toHaveLength(overview.bundle ? 15 : 14);
+  const blocks = (await inventoryReport(admin, inventorySources, {kind:'blocks'})).detail!;
+  const shared = blocks.items.find(b => b.impact && b.impact>0)!;
+  expect(shared.related.length).toBeGreaterThan(0);
+  expect(shared.related[0]?.number).toMatch(/^\d+$/);
+  expect(Object.keys(shared.related[0]!).sort()).toEqual(['locale','number']);
+  const files = await inventoryReport(admin,inventorySources,{kind:'files'});
+  expect(files.unlinked!.total).toBeGreaterThan(0);
+  for (const row of files.unlinked!.items) expect(files.detail!.items.some(f=>f.id===row.id)).toBe(false);
+  const media = (await listMedia(admin))[0]!;
+  expect((await listMedia(admin,{mediaId:media.mediaId})).map(m=>m.mediaId)).toEqual([media.mediaId]);
+  expect(await listMedia(admin,{mediaId:f.adminStaff.userId})).toEqual([]);
+  for (const row of overview.rows) {
+    const detail = await inventoryReport(admin, inventorySources, { kind: row.kind });
+    expect(detail.detail?.matched).toBe(row.total);
+    expect(new Set(detail.detail?.items.map(r => r.id)).size).toBe(detail.detail?.items.length);
+    expect(row.ready).toBeLessThanOrEqual(row.checked);
+    expect(row.checked).toBeLessThanOrEqual(row.total);
+  }
+  const first = (await read()).detail!.items.find(row => row.label === 'заказ')!;
+  expect(first).toBeDefined();
+  const item = {kind:'glossary', id:first.id, fingerprint:first.fingerprint, previous:first.latest, checks:['passed','passed','passed']};
+  const write = () => saveInventoryReview(admin, inventorySources, item);
+  const concurrent = await Promise.allSettled([write(), write()]);
+  expect(concurrent.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+  const passed = (await read('ready')).detail!.items.find(r => r.id === first.id)!;
+  expect(passed.verdict).toBe('passed');
+  expect(passed.owner).toBe(f.adminStaff.userId);
+  await pools.root.query(`update hdk_glossary_terms set terms=terms-'en' where term_id=$1`, [first.id]);
+  await expect(write()).rejects.toMatchObject({code:'conflict'});
+  const changed = (await read('unreviewed')).detail!.items.find(r=>r.id===first.id)!;
+  expect(changed.gap).toBe(true);
+  expect(changed.history[0]).toMatchObject({current:false, verdict:'passed'});
+  await saveInventoryReview(admin, inventorySources, {...item,previous:changed.latest,fingerprint:changed.fingerprint,checks:['critical','pending','pending']});
+  expect((await read('critical')).detail!.items.find(r=>r.id===first.id)?.history).toHaveLength(2);
+  await cleanupKbService(SYSTEM, new Date(Date.now()+450*86400000));
+  expect((await read('critical')).detail!.items.find(r=>r.id===first.id)?.history).toHaveLength(1);
+  await pools.root.query('delete from hdk_glossary_terms where term_id=$1', [first.id]);
+  expect((await pools.root.query('select 1 from hdk_inventory_reviews where term_id=$1',[first.id])).rowCount).toBe(0);
+});
+
+test('MET1. Макросы доступны администратору, отзыв прав закрывает и историю', async () => {
+  const f=await seedEverything();
+  const admin=staffCtx(f.adminStaff);
+  const input={kind:'macros'};
+  const detail=(await inventoryReport(admin,inventorySources,input)).detail!;
+  const m=detail.items[0]!;
+  const args={...input,id:m.id,fingerprint:m.fingerprint,previous:m.latest,checks:['passed','issue','passed']};
+  await saveInventoryReview(admin,inventorySources,args);
+  expect((await inventoryReport(admin,inventorySources,input)).detail!.items[0]?.verdict).toBe('issue');
+  expect(JSON.stringify(detail)).not.toContain('set_status');
+  await expect(inventoryReport(staffCtx(f.l1),inventorySources,input)).rejects.toMatchObject({code:'forbidden'});
+  await expect(saveInventoryReview(staffCtx(f.l1),inventorySources,args)).rejects.toMatchObject({code:'forbidden'});
+  await expect(saveInventoryReview(admin,inventorySources,{...args,checks:['passed']})).rejects.toThrow();
+});

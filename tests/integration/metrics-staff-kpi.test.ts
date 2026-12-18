@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { getStaffKpi } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdc/api';
 import { staffCtx, staffWithRole } from './helpers/auth';
+import { rootWithoutTriggers } from './helpers/agent';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -45,6 +46,7 @@ async function seed(orgId: string, authorId: string, rows: Seed[]): Promise<void
            values ($1, $2, 'system', 'Автоответ', true, '2026-10-06T05:10:00Z', '2026-10-06T05:10:00Z')`,
           [orgId, ticketId],
         );
+      await client.query("update hdt_tickets set ai_state='handed_off', ai_handoff_reason='customer_request', ai_handoff_on='2026-10-06T05:30:00Z' where ticket_id=$1", [ticketId]);
       await message(r.responder, RESPONDED, false);
       for (let n = 0; n < (r.notes ?? 0); n += 1) await message(r.assignee, '2026-10-06T08:00:00Z', true);
       if (r.reopened)
@@ -66,6 +68,21 @@ async function seed(orgId: string, authorId: string, rows: Seed[]): Promise<void
   }
 }
 
+test('MET1: если Тез уже дал первый ответ, реакция человека отсчитывается от передачи, заметка её не завершает', async () => {
+  const f = await seedTwoOrgs();
+  await seed(f.orgA.orgId, f.aUser.userId, Array.from({ length: 5 }, () => ({
+    assignee: f.care.userId, responder: f.l1.userId, auto: true,
+  })));
+  await rootWithoutTriggers(`update hdt_tickets set first_responded_on = '2026-10-06T05:46:00Z',
+    ai_handoff_on = '2026-10-06T05:46:00Z' where title like 'KPI-%'`);
+  await rootWithoutTriggers(`insert into hdt_ticket_messages
+    (org_id, ticket_id, author_id, author_type, body, is_internal, created_on, modified_on)
+    select org_id, ticket_id, $1, 'staff', 'Заметка', true, '2026-10-06T05:47:00Z', '2026-10-06T05:47:00Z'
+    from hdt_tickets where title like 'KPI-%'`, [f.care.userId]);
+  const kpi = await getStaffKpi(staffCtx(f.l1), WEEK, NOW);
+  expect(kpi.items[0]?.handoff).toEqual({ count: 5, medianMinutes: 14 });
+});
+
 const lead = (ctx: StaffContext): StaffContext => ({ ...ctx, isLead: true });
 
 test('показатели сотрудника: решено, первый ответ, сроки, оценки, открытые заново, ответы и заметки', async () => {
@@ -84,6 +101,8 @@ test('показатели сотрудника: решено, первый от
   const view = await getStaffKpi(staffCtx(f.care), WEEK, NOW);
   expect(view.scope).toBe('all');
   const row = view.items.find((item) => item.userId === aziz);
+  expect(view.items.find((item) => item.userId === kamila)?.handoff).toEqual({ count: 1, medianMinutes: null });
+  expect(row?.handoff).toEqual({ count: 5, medianMinutes: 30 });
   expect(row).toMatchObject({
     name: f.l1.name,
     role: 'agent_l1',

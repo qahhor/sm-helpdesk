@@ -1,6 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
-import { METRICS_ROW_CAP } from '@/modules/hdt/api';
+import { canSeeBreakdown, METRICS_ROW_CAP } from '@/modules/hdt/api';
+import { ServiceReview } from './_view/ServiceReview';
 import type { StaffContext } from '@/modules/hdc/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -31,7 +32,9 @@ export default async function MetricsPage({ searchParams }: PageProps<'/[locale]
 }
 
 async function OverviewContent({ staff, query }: { staff: StaffContext; query: MetricsQuery }) {
-  const { view, invalid, empty } = await loadMetricsView(staff, query);
+  const loaded = await loadMetricsView(staff, query);
+  if (canSeeBreakdown(staff)) return <ServiceReview staff={staff} query={query} loaded={loaded} />;
+  const { view, invalid, empty } = loaded;
   const { t, format, number, share, duration, quietMinutes } = await metricsText();
   const { overview } = view;
   return (

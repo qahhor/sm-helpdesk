@@ -1,6 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
 import { firstParam } from '@/lib/search-params';
+import { Link } from '@/i18n/navigation';
 import type { StaffContext } from '@/modules/hdc/api';
 import { getQaMetrics, QA_CRITERIA } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -34,7 +35,9 @@ export default async function MetricsQualityPage({ searchParams }: PageProps<'/[
 
 async function QualityContent({ staff, query }: { staff: StaffContext; query: MetricsQuery }) {
   const { view, invalid, input, periodQuery } = await loadMetricsView(staff, query);
-  const qa = await getQaMetrics(staff, input);
+  const sample = firstParam(query.sample);
+  const mode = sample === 'baseline' || sample === 'repeat' ? sample : 'risk';
+  const qa = await getQaMetrics(staff, { ...input, sample: mode });
   const { t, format, d, none, share } = await metricsText();
   const reviewHref = (number: number, agent: string) => `/agent/metrics/quality/review?${new URLSearchParams({ number: String(number), agent }).toString()}${periodQuery ? `&${periodQuery}` : ''}`;
   return (
@@ -45,6 +48,10 @@ async function QualityContent({ staff, query }: { staff: StaffContext; query: Me
         <h2 id="metrics-qa" className="text-base font-semibold">
           {t('metrics.qa.title')}
         </h2>
+        {qa.coverage && <p className="rounded-card border border-border bg-card p-4" data-review-coverage>
+          <strong>{t('metrics.review.coverage')} · {qa.coverage.total ? share(qa.coverage.checked / qa.coverage.total * 100) : t('metrics.none')}</strong>
+          <span className="block text-sm text-secondary-foreground">{t('metrics.review.coverageNote', qa.coverage)}</span>
+        </p>}
         <Explain label={t('metrics.explain')}>{t(qa.canReview ? 'metrics.qa.hint' : 'metrics.qa.hintOwn')}</Explain>
       </section>
 
@@ -52,7 +59,12 @@ async function QualityContent({ staff, query }: { staff: StaffContext; query: Me
         <Card className="overflow-x-auto" id="qa-sample" data-block="qa-sample">
           <CardHeader>
             <h2 className="text-base font-semibold">{t('metrics.qa.sample')}</h2>
-            <p className="text-sm text-muted-foreground">{t('metrics.qa.sampleHint')}</p>
+            <div className="flex flex-wrap gap-3 text-sm">
+              {['risk','baseline','repeat'].map(k => <Link key={k} aria-current={mode === k ? 'page' : undefined}
+                className={'inline-flex min-h-control items-center rounded-control px-2 hover:underline '+(mode===k?'bg-selected font-semibold text-selected-foreground':'text-link')}
+                href={`/agent/metrics/quality?${periodQuery}&sample=${k}#qa-sample`}>{t(`metrics.p1.${k}`)}</Link>)}
+            </div>
+            {mode === 'risk' && <p className="text-sm text-muted-foreground">{t('metrics.qa.sampleHint')}</p>}
           </CardHeader>
           {qa.sample.length === 0 ? (
             <CardContent>

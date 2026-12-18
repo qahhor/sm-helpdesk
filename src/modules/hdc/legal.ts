@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/locales';
@@ -96,4 +97,21 @@ export async function getPolicy(locale: Locale, dir: string = DEFAULT_DIR): Prom
     }
   }
   return null;
+}
+
+/** Сверка комплекта на диске без подстановки перевода и без передачи текста в отчёт. */
+export async function policyFiles(dir: string = DEFAULT_DIR) {
+  const version = await getPolicyVersion(dir);
+  if (!version) return null;
+  const files = await Promise.all((['ru', 'uz', 'en'] as const).map(async locale => {
+    try {
+      const bytes = await readFile(join(dir, `privacy.${locale}.md`));
+      if (!bytes.toString('utf8').trim()) return null;
+      return { locale, hash: createHash('sha256').update(bytes).digest('hex') };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      return null;
+    }
+  }));
+  return { version, files: files.filter(file => file !== null) };
 }

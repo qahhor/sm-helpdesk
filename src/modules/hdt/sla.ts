@@ -104,6 +104,18 @@ function hoursOf(date: LocalDate, cal: WorkCalendar): [number, number] | null {
   return hours ? [minutesOf(hours[0]), minutesOf(hours[1])] : null;
 }
 
+// Срок после выпуска начинается со следующего местного дня даже при публикации вне смены.
+export function endOfFifthDay(from: Date, cal: WorkCalendar): Date | null {
+  let day: LocalDate = localParts(+from, cal.timeZone);
+  let count = 0;
+  for (let i=0; i<SEARCH_DAYS; i++) {
+    day = nextDate(day);
+    const hours = hoursOf(day,cal);
+    if (hours && ++count === 5) return new Date(toInstant(day,hours[1],cal.timeZone));
+  }
+  return null;
+}
+
 /** Рабочие интервалы, начиная с местного дня момента from: [начало, конец] в мс. */
 function* intervalsFrom(from: number, cal: WorkCalendar): Generator<[number, number]> {
   let date: LocalDate = localParts(from, cal.timeZone);

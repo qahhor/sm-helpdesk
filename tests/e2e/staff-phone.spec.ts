@@ -77,18 +77,19 @@ test('очередь ниже 1024 px карточками, от 1024 px таб�
 
 test('обращение на 360 px: поле ответа у нижнего края без прокрутки, файлы и канал под кнопкой', async ({ browser }) => {
   const number = await clientTicket(browser, `Отчёт по дебиторке на телефоне ${Date.now()}`);
-  // Длинная переписка: без прилипания поле ответа было бы далеко внизу.
+  // У нового обращения есть описание, но ещё нет сообщений, которые можно размножить.
+  // Берём автора из обращения и проверяем длину ленты до прокрутки.
   await dbRows(
-    `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, created_by)
-     select m.org_id, m.ticket_id, m.author_id, m.author_type, m.body || ' ' || g, m.created_by
-     from hdt_ticket_messages m join hdt_tickets t on t.ticket_id = m.ticket_id, generate_series(1, 12) g
-     where t.number = $1 and m.author_type = 'client'`,
+    `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source)
+     select t.org_id, t.ticket_id, t.author_id, 'client', t.title || ' ' || g, t.source
+     from hdt_tickets t cross join generate_series(1, 12) g where t.number = $1`,
     [number],
   );
   const context = await browser.newContext({ storageState: storageStateOf('l1'), viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
   const field = page.getByRole('textbox', { name: 'Текст ответа' });
+  await expect(page.locator('[data-timeline] [data-side="client"]')).toHaveCount(13);
   await expect(field).toBeInViewport();
   await expect(page.locator('[data-composer-dock]')).toHaveCSS('position', 'sticky');
   await expect(page.locator('[data-composer-dock]').getByRole('button', { name: 'Отправить', exact: true })).toBeInViewport({ ratio: 1 });
@@ -106,6 +107,7 @@ test('обращение на 360 px: поле ответа у нижнего к
   await page.mouse.wheel(0, 600);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const scrolled = await page.evaluate(() => window.scrollY);
+  await expect(field).toBeInViewport({ ratio: 1 });
   await field.tap();
   await expect(field).toBeFocused();
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);

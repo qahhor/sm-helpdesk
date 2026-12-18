@@ -256,7 +256,9 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
       // пропадали между перезагрузкой и замером (полный прогон UX7).
       const name = `Клиент подсказок ${Date.now()}`;
       await signInAsCustom(page, { sub: uniqueSub(), name, company_id: '501', company_name: 'ACME Trade' });
-      // Вход мог уже открыть главную: отметка устройства и подсказки возвращаются к первому показу.
+      // После входа главная ещё может записать отметку из HintsSeen. Завершаем её
+      // до сброса cookie, иначе поздний эффект меняет условия первого показа.
+      await page.goto('about:blank');
       await dbRows(`update auth."user" set "hintsSeenAt" = null, "onboardedAt" = coalesce("onboardedAt", now()) where name = $1`, [name]);
       await context.clearCookies({ name: 'hub_hints_folded' });
       await page.goto('/ru');

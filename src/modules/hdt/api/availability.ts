@@ -168,4 +168,4 @@ export async function availabilityTick(actor: SystemActor, now: Date = new Date(
   return { offline, assigned };
 }
 
-export { AVAILABILITY_STATUSES, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '../pref';
+export { AVAILABILITY_STATUSES, LIVE_CHAT_ROLES, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '../pref';

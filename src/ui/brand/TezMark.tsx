@@ -95,6 +95,8 @@ export function TezMark({ size, onDark, pose, motion, inCircle, className }: { s
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={`/brand/tez/${TEZ_ASSETS[asset]}`}
+        // Без ранней загрузки обоих крупных вариантов, когда фон выбирает CSS или блок пока скрыт.
+        loading={visibility && size > 40 ? 'lazy' : undefined}
         width={size}
         height={size}
         alt=""

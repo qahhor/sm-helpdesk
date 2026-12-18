@@ -19,7 +19,7 @@ export const SAVED_QUERY_KEYS = ['queue', 'sort', 'q', 'tag', ...QUEUE_FILTERS] 
 export type SavedQueryLike = Partial<Record<(typeof SAVED_QUERY_KEYS)[number], string>>;
 
 /** Где сотрудник сейчас. sortChosen: сортировка задана в адресе им самим, а не взята по умолчанию. */
-export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: boolean; q?: string; tag?: string } & QueueFilters;
+export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: boolean; q?: string; tag?: string; dialogs?: boolean } & QueueFilters;
 /** after: ключ листания (значение сортировки и ticket_id, план HDT1, М4); с ним номер страницы в адрес не пишется. */
 export type QueueTarget = { queue?: QueueKey; sort?: QueueSort; q?: string; tag?: string; page?: number; after?: string } & QueueFilters;
 
@@ -30,7 +30,7 @@ const TAG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ORG = TAG;
 const ASSIGNEE = /^(?:me|none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-type QueueSearch = Partial<Record<'queue' | 'sort' | 'q' | 'tag' | 'page' | 'after' | (typeof QUEUE_FILTERS)[number], unknown>>;
+type QueueSearch = Partial<Record<'queue' | 'sort' | 'q' | 'tag' | 'page' | 'after' | 'view' | (typeof QUEUE_FILTERS)[number], unknown>>;
 type QueuePagination = Pick<QueueTarget, 'after' | 'page'>;
 type QueueView = QueueLocation & QueuePagination & { page: number };
 
@@ -50,7 +50,7 @@ export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new
   const cursor = typeof params.after === 'string' ? params.after : '';
   // Ключ листания у всех сортировок (план HDT1, М4); "-" вместо значения: срока или ожидания клиента нет.
   const after = AFTER.test(cursor) && (cursor.startsWith('-_') || !Number.isNaN(Date.parse(`${cursor.slice(0, 23)}Z`))) ? cursor : undefined;
-  return { queue, sort, sortChosen: Boolean(chosen), q, tag, priority, status, assignee, channel, org, page, after };
+  return { queue, sort, sortChosen: Boolean(chosen), q, tag, priority, status, assignee, channel, org, page, after, ...(params.view === 'dialogs' && { dialogs: true }) };
 }
 
 /** Задан ли отбор: тег или любой из отборов очереди. По нему страница предлагает "Сбросить фильтры". */
@@ -113,7 +113,7 @@ export function triageTicketHref(number: number, current: QueueView): string {
 
 const TICKET_PATH = /^\/[a-z]{2}\/agent\/tickets\/(?:SUP-)?\d{1,12}$/i;
 const QUEUE_PATH = /^\/[a-z]{2}\/agent\/queues$/;
-const QUEUE_PARAMS = ['queue', 'sort', 'q', 'tag', ...QUEUE_FILTERS, 'page', 'after'] as const;
+const QUEUE_PARAMS = ['queue', 'sort', 'q', 'tag', ...QUEUE_FILTERS, 'page', 'after', 'view'] as const;
 
 export function ticketQueueLocation(path: string): QueueView | null {
   const queryStart = path.indexOf('?');
@@ -147,6 +147,8 @@ export function queueHref(current: QueueLocation, next: QueueTarget): string {
   const sort = next.sort ?? (keepsSort ? current.sort : defaultQueueSort(queue));
   const search = new URLSearchParams();
   search.set('queue', queue);
+  // Вид рабочего места живёт в адресе и не изменяет сохранённые отборы.
+  if (current.dialogs) search.set('view', 'dialogs');
   if (sort !== defaultQueueSort(queue)) search.set('sort', sort);
   const query = 'q' in next ? next.q : current.q;
   if (query) search.set('q', query);

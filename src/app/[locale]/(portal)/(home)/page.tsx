@@ -11,6 +11,7 @@ import { listTickets, npsPrompt } from '@/modules/hdt/api';
 import { clientChatEnabled, hintsPending, requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { AnnouncementBanners } from '../announcements-view';
+import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
@@ -64,14 +65,18 @@ export default async function ClientHomePage() {
   ];
   return (
     <div data-wide className="grid grid-cols-1 items-start gap-6 laptop:grid-cols-[minmax(0,1fr)_var(--spacing-home-side)] laptop:grid-rows-[auto_1fr] laptop:gap-x-8">
-      <section aria-labelledby="home-title" className="flex min-w-0 flex-col gap-4 rounded-card bg-card p-4 shadow-hairline laptop:col-start-1 laptop:row-start-1">
-        <PageTitle id="home-title">{t('home.title')}</PageTitle>
+      <section aria-labelledby="home-title" className="flex min-w-0 flex-col gap-4 rounded-card bg-card p-4 shadow-hairline tablet:p-6 laptop:col-start-1 laptop:row-start-1">
+        <div className="flex items-center gap-3">
+          {items.length > 0 && <TezMark size={40} motion="once" />}
+          <PageTitle id="home-title">{t('home.title')}</PageTitle>
+        </div>
         <DescribeBox
           sessionId={randomUUID()}
           note={offHours}
           labels={{
             label: t('home.describe'),
             hint: t('home.describeHint'),
+            example: t('home.example'),
             report: t('home.report'),
             // Кнопка чата только организации, которой чат включён (решение 0304).
             chat: chatEnabled ? t('chat.title') : null,

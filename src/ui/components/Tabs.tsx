@@ -11,7 +11,7 @@ export function Tabs({ label, items, current }: { label: string; items: TabItem[
   // Одна вкладка ничего не переключает: полосу не показываем.
   if (items.length < 2) return null;
   return (
-    <nav aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border">
+    <nav aria-label={label} className="flex gap-1 overflow-x-auto overscroll-x-contain border-b border-border">
       {items.map((item) => {
         const active = item.key === current;
         return (
@@ -21,8 +21,8 @@ export function Tabs({ label, items, current }: { label: string; items: TabItem[
             aria-current={active ? 'page' : undefined}
             data-tab={item.key}
             className={cn(
-              'inline-flex min-h-control shrink-0 items-center gap-2 border-b-2 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              active ? 'border-primary font-semibold text-foreground' : 'border-transparent font-medium text-secondary-foreground hover:text-foreground',
+              'inline-flex min-h-control shrink-0 items-center gap-2 border-b-2 px-3 text-sm outline-none motion-safe:transition-colors focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring',
+              active ? 'border-primary bg-selected rounded-t-control font-semibold text-selected-foreground' : 'border-transparent font-medium text-secondary-foreground hover:text-foreground',
             )}
           >
             {item.label}

@@ -57,6 +57,9 @@ export async function QueuePreview({ number, location, staff }: { number: number
                   <Markdown text={last.body} />
                 </div>
               )}
+              <Link href={queueTicketHref(ticket.number, { ...location, dialogs: true }, location)} className={buttonVariants({ variant: 'primary' })}>
+                {t('queues.view.open')}
+              </Link>
               <Link href={queueTicketHref(ticket.number, location, location)} className={buttonVariants({ variant: 'secondary' })}>
                 {t('queues.preview.open')}
               </Link>

@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowRight, Clock3, MessagesSquare } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Link, useLocale } from '@/i18n/navigation';
@@ -17,7 +18,7 @@ import { type SuggestLabels, Suggestions } from './tickets/new/Suggestions';
 // подсказки пишется в одну строку. Без скриптов форма уходит обычным переходом GET.
 
 /** chat: подпись кнопки "Чат с поддержкой"; null, когда чат не включён организации (решение 0304): кнопки нет. */
-export type DescribeLabels = { label: string; hint: string; report: string; chat: string | null; suggest: SuggestLabels };
+export type DescribeLabels = { label: string; hint: string; example?: string; report: string; chat: string | null; suggest: SuggestLabels };
 
 const noop = () => {};
 
@@ -41,6 +42,8 @@ export function DescribeBox({ sessionId, labels, note }: { sessionId: string; la
           id="home-describe"
           name="q"
           rows={2}
+          className="min-h-20 max-h-44"
+          placeholder={labels.example}
           maxLength={TICKET_QUESTION_MAX}
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -53,16 +56,17 @@ export function DescribeBox({ sessionId, labels, note }: { sessionId: string; la
       {/* "Не помогло" здесь не нужно: форма обращения открывается кнопкой ниже. */}
       <Suggestions text={text} moduleId="" sessionId={sessionId} open labels={labels.suggest} onChange={noop} onNotHelped={noop} />
       <div className="flex flex-col gap-3 tablet:flex-row tablet:flex-wrap">
-        <Button type="submit">{labels.report}</Button>
+        <Button type="submit">{labels.report}<ArrowRight aria-hidden className="size-4" /></Button>
         {labels.chat !== null && (
           <Button asChild variant="secondary">
             {/* Описанное уходит в поле первого сообщения чата (HDT2, И20). */}
-            <Link href={chatHref(text)}>{labels.chat}</Link>
+            <Link href={chatHref(text)}><MessagesSquare aria-hidden className="size-4" />{labels.chat}</Link>
           </Button>
         )}
       </div>
       {note && (
-        <p className="text-sm text-secondary-foreground" data-testid="off-hours">
+        <p className="flex items-start gap-2 border-t border-border pt-3 text-sm text-secondary-foreground" data-testid="off-hours">
+          <Clock3 className="mt-0.5 size-4 shrink-0" aria-hidden />
           {note}
         </p>
       )}

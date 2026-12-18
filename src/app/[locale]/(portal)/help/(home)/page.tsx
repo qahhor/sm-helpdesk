@@ -1,3 +1,5 @@
+import { Link } from '@/i18n/navigation';
+import { buttonVariants } from '@/ui/components/button';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
@@ -36,7 +38,11 @@ export default async function HelpHomePage() {
         </SearchSlot>
       </section>
       {spaces.length === 0 ? (
-        <EmptyState title={t('home.empty.title')} text={t('home.empty.text')} />
+        <EmptyState
+          title={t('home.empty.title')}
+          text={t('home.empty.text')}
+          action={<Link href="/tickets/new" className={buttonVariants({ variant: 'secondary' })}>{t('ask.button')}</Link>}
+        />
       ) : (
         spaces.map((space) => (
           <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">

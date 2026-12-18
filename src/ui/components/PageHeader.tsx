@@ -27,15 +27,15 @@ export function PageHeader({
   meta?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       {breadcrumbs.length > 0 && (
         <nav aria-label={breadcrumbsLabel}>
           <ol className="flex flex-wrap items-center gap-1 text-caption text-muted-foreground">
             {breadcrumbs.map((crumb, index) => (
-              <li key={`${crumb.label}-${index}`} className="inline-flex items-center gap-1">
+              <li key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-1 wrap-anywhere">
                 {index > 0 && <span aria-hidden="true">/</span>}
                 {crumb.href ? (
-                  <Link href={crumb.href} className="text-link underline-offset-2 hover:underline">
+                  <Link href={crumb.href} className="rounded-control text-link underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                     {crumb.label}
                   </Link>
                 ) : index === breadcrumbs.length - 1 ? (

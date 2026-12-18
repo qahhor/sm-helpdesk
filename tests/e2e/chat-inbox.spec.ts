@@ -1,0 +1,128 @@
+import { expect, test } from '@playwright/test';
+import { clientTicket, main, noSideScroll, seriousViolations } from './helpers/agent-workplace';
+import { dbRows } from './helpers/db';
+import { storageStateOf } from './helpers/staff';
+
+test.use({ storageState: storageStateOf('l1') });
+
+test('живые чаты: поиск, смена диалога с черновиком, обновление списка и ответ с переходом', async ({ page, browser, context, baseURL }, info) => {
+  test.skip(info.project.name !== 'desktop');
+  test.setTimeout(160_000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'warning' && message.text() === 'Service Worker registration blocked by Playwright') return;
+    if (['warning', 'error'].includes(message.type())) errors.push(message.text());
+  });
+  const shot = async (name: string) => {
+    if (process.env.HUB_UX_SHOTS) await page.screenshot({ path: `${process.env.HUB_UX_SHOTS}/${name}.png` });
+  };
+  const ref = 'Склад ' + Date.now().toString().slice(-6);
+  const first = await clientTicket(browser, 'Как добавить товар в заказ? В каталоге товар есть, а у клиента его не видно.');
+  const second = await clientTicket(browser, 'Подскажите, как посмотреть остатки на складе за прошлую неделю?');
+  // Независимая от рабочего времени подготовка двух диалогов. Сценарий реального создания из виджета в chat-c3.
+  await dbRows(`update hdt_tickets set mode = 'live', source = 'chat', assignee_id = null, ai_state = 'handed_off',
+    title = $1 || ' · ' || title where number in ($2, $3)`, [ref, first, second]);
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/ru/agent/chats');
+    await expect(page).toHaveTitle(/Чаты/);
+    const inbox = main(page).locator('[data-chat-inbox]');
+    const search = inbox.getByRole('textbox', { name: 'Поиск по чатам' });
+    const sort = inbox.getByLabel('Сортировка чатов');
+    const row = (n: number) => inbox.locator(`[data-chat="${n}"]`);
+    await expect(row(first)).toBeVisible();
+    await shot('list');
+    await search.fill('SUP-' + first);
+    await expect(row(second)).toHaveCount(0);
+    await search.fill('SUP-000000000000');
+    await expect(inbox.getByText('Совпадений нет')).toBeVisible();
+    await search.press('Escape');
+    await search.fill(ref);
+    await expect(inbox.locator('[data-chat]')).toHaveCount(2);
+    await sort.selectOption('recent');
+    await expect(inbox.locator('[data-chat]').first()).toHaveAttribute('data-chat', String(second));
+    await sort.selectOption('waiting');
+    await inbox.getByRole('link', { name: /Ждут ответа/ }).click();
+    await expect(page).toHaveURL(/view=waiting/);
+    await search.press('ArrowDown');
+    await expect(row(first)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(row(second)).toBeFocused();
+    await row(first).click();
+    await expect(row(first)).toHaveAttribute('aria-current', 'page');
+    await expect(search).toHaveValue(ref);
+    const editor = main(page).locator('form[data-ready] #composer-body');
+    const draft = 'Проверьте, пожалуйста, какой прайс-лист выбран в заказе.';
+    await editor.fill(draft);
+    await row(second).click();
+    await expect(row(second)).toHaveAttribute('aria-current', 'page');
+    await expect(editor).toHaveValue('');
+    await row(first).click();
+    await expect(editor).toHaveValue(draft);
+    await editor.focus();
+    await dbRows(`update hdt_tickets set ai_state = 'active', modified_on = now() where number = $1`, [second]);
+    await expect(row(second)).toHaveCount(0, { timeout: 25_000 });
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue(draft);
+    await dbRows(`update hdt_tickets set ai_state = 'handed_off', modified_on = now() where number = $1`, [second]);
+    await expect(row(second)).toBeVisible({ timeout: 25_000 });
+    await main(page).getByLabel('Варианты отправки').click();
+    await main(page).getByRole('button', { name: 'Отправить и к следующему' }).click();
+    await expect(row(second)).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
+    await expect(page).toHaveURL(/view=waiting/);
+    // Ответ назначает обращение сотруднику. В «Ждут ответа» его больше нет, в «Мои» есть ответ.
+    await expect(row(first)).toHaveCount(0);
+    await inbox.getByRole('link', { name: /^Мои/ }).click();
+    await expect(row(first)).toHaveAttribute('data-group', 'mine');
+    await expect(row(first)).toContainText(draft);
+    await expect(editor).toHaveValue('');
+    await expect(search).toHaveValue(ref);
+    await inbox.getByRole('link', { name: /^Все/ }).click();
+    await row(first).click();
+    await expect(row(first)).toHaveAttribute('aria-current', 'page');
+    await expect(main(page).locator('[data-side="staff"]').last()).toContainText(draft);
+    await expect(editor).toHaveValue('');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot('conversation');
+    expect(await seriousViolations(page)).toEqual([]);
+    for (const width of [1280, 1100, 390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await noSideScroll(page)).toBe(true);
+      await shot('chat-' + width);
+    }
+    await main(page).getByRole('link', { name: 'К списку чатов' }).click();
+    await expect(page).toHaveURL(/agent\/chats\?q=/);
+    await expect(search).toHaveValue(ref);
+    await expect(row(second)).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    await shot('phone-list');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await context.addCookies([{ name: 'hub_theme', value: 'dark', url: baseURL }]);
+    await row(first).click();
+    await expect(row(first)).toHaveAttribute('aria-current', 'page');
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await expect(row(first)).toHaveAttribute('aria-current', 'page');
+    await shot('night');
+    expect(await seriousViolations(page)).toEqual([]);
+    // При длинной истории сразу видна последняя реплика, а после прокрутки вверх есть возврат к ней.
+    await dbRows(
+      `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source)
+       select t.org_id, t.ticket_id, t.author_id, 'client', t.title || ' ' || g, t.source
+       from hdt_tickets t cross join generate_series(1, 14) g where t.number = $1`,
+      [first],
+    );
+    await page.reload();
+    const latest = main(page).locator('#latest-message');
+    const jump = main(page).getByRole('button', { name: 'К последнему сообщению' });
+    await expect.poll(async () => (await latest.boundingBox())!.y + (await latest.boundingBox())!.height <= (await editor.boundingBox())!.y).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(jump).toBeVisible();
+    await jump.click();
+    await expect(jump).toBeHidden();
+    expect(errors).toEqual([]);
+  } finally {
+    await dbRows(`update hdt_tickets set mode = 'async' where number in ($1, $2)`, [first, second]);
+  }
+});

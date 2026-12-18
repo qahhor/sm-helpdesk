@@ -317,7 +317,8 @@
     "home": {
       "title": "Sizga qanday yordam kerak?",
       "describe": "Muammo yoki savolingizni yozing",
-      "describeHint": "Yordamdan õxşaş yeçimlarni kõrsatamiz. Topilmasa, şu matn bilan murojaat yuboring.",
+      "describeHint": "Yordamdan yeçimlarni kõrsatamiz. Ular yordam bermasa, matnni murojaatga õtkazamiz.",
+      "example": "Masalan, smenani qanday yopaman?",
       "report": "Muammo haqida xabar beriş",
       "idea": "Ğoya taklif qiliş",
       "myTickets": "Mening murojaatlarim",
@@ -4783,6 +4784,16 @@
       }
     },
     "queues": {
+      "view": {
+        "label": "Navbat kõrinişi",
+        "table": "Jadval",
+        "dialogs": "Suhbatlar",
+        "back": "Suhbatlar rõyxatiga",
+        "latest": "Oxirgi xabarga õtiş",
+        "open": "Suhbatlarda oçiş",
+        "outside": "Murojaat endi bu rõyxatda yõq.",
+        "skip": "Yozişmaga"
+      },
       "title": "Navbatlar",
       "listLabel": "Navbatlar",
       "savedTitle": "Mening rõyxatlarim",
@@ -5309,6 +5320,10 @@
         "mode": "Qayerga yozamiz",
         "modeReply": "Mijozga javob",
         "modeNote": "Içki eslatma",
+        "sendOptions": "Yuboriş variantlari",
+        "noteOptions": "Saqlaş variantlari",
+        "replyPlaceholder": "Mijozga javob yozing…",
+        "notePlaceholder": "Hamkasblar uçun eslatma yozing…",
         "replyField": "Javob matni",
         "noteField": "Eslatma matni",
         "noteHint": "Eslatmani faqat xodimlar kõradi. Hamkasbni (@Ism) yoki butun liniyani (@L1, @L2) belgilang.",
@@ -9642,6 +9657,27 @@
     },
     "chats": {
       "title": "Çatlar",
+      "inbox": {
+        "search": "Çatlardan izlaş",
+        "clear": "Qidiruvni tozalaş",
+        "mine": "Meniki",
+        "sort": "Çatlarni saralaş",
+        "waiting": "Uzoq kutganlar",
+        "recent": "Yaqindagilar",
+        "outside": "Bu çat rõyxatda yõq",
+        "notFound": "Mos çat topilmadi",
+        "back": "Çatlarga qaytiş",
+        "retry": "Qayta uriniş",
+        "stale": "Rõyxat yangilanmadi",
+        "failed": "Holatni õzgartirib bõlmadi",
+        "staff": "Yordam xizmati",
+        "system": "Tizim",
+        "reply": "Javob kerak",
+        "skip": "Yozışmaga õtiş",
+        "unassigned": "Nomsiz",
+        "capacity": "Çatlarim, {max} tadan {count} ta",
+        "last": "Oxirgi xabar"
+      },
       "status": {
         "label": "Holatim",
         "online": "Liniyada",
@@ -10750,7 +10786,7 @@
     "search": {
       "box": {
         "label": "Yordam bõyiça qidiruv",
-        "placeholder": "Masalan: smenani qanday yopiş",
+        "placeholder": "Smenani yopiş",
         "submit": "Topiş",
         "suggestions": "Takliflar",
         "tooShort": "Kamida {min} ta belgi kiriting.",

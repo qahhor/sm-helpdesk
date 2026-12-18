@@ -5,6 +5,26 @@ import { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, queueActionHref, queu
 // (по последнему изменению), у остальных по сроку: ссылка не должна терять выбранную сортировку и не должна
 // переносить чужую сортировку по умолчанию в рабочую очередь.
 
+test('диалоги сохраняют очередь, поиск, приоритет и страницу при переключении, ответе и возврате', () => {
+  const location = readQueueLocation({ queue: 'mine', priority: 'p1', q: 'склад', page: '3', view: 'dialogs' });
+  const href = queueTicketHref(12, location, location);
+  const next = queueActionHref('/ru/agent/tickets/SUP-17?queue=new', '/ru' + href);
+  const params = Object.fromEntries(new URL(next, 'https://example.test').searchParams);
+  expect(params).toMatchObject({ view: 'dialogs', queue: 'mine', priority: 'p1', q: 'склад', page: '3' });
+  expect(queueReturnHref(params)).toBe(queueHref(location, location));
+  expect(queueHref(location, { queue: 'new' })).toContain('view=dialogs');
+  expect(queueHref({ ...location, dialogs: undefined }, location)).not.toContain('view=');
+});
+
+test('режим диалогов включается только явно и не входит в сохранённые фильтры', () => {
+  for (const view of [undefined, 'table', 'other', ['dialogs', 'dialogs']]) {
+    const location = readQueueLocation({ view });
+    expect(queueHref(location, {})).toBe('/agent/queues?queue=new');
+  }
+  expect(SAVED_QUERY_KEYS).not.toContain('view');
+  expect(queueActionHref('/ru/agent/queues?view=dialogs', '/ru/agent/tickets/SUP-12?queue=mine')).not.toContain('view=');
+});
+
 test('сортировка по умолчанию: "Все" по последнему изменению, остальные по сроку', () => {
   expect(defaultQueueSort('all')).toBe('updated');
   expect(defaultQueueSort('new')).toBe('sla');

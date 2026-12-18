@@ -317,7 +317,8 @@
     "home": {
       "title": "How can we help?",
       "describe": "Describe your problem or question",
-      "describeHint": "We will show similar solutions from Help. Nothing fits: send a request with this text.",
+      "describeHint": "We’ll suggest solutions from Help. If they don’t work, your text will carry over to your request.",
+      "example": "For example, how do I close a shift?",
       "report": "Report a problem",
       "idea": "Suggest an idea",
       "myTickets": "My requests",
@@ -4783,6 +4784,16 @@
       }
     },
     "queues": {
+      "view": {
+        "label": "Queue view",
+        "table": "Table",
+        "dialogs": "Conversations",
+        "back": "Back to conversations",
+        "latest": "Go to latest message",
+        "open": "Open in conversations",
+        "outside": "This ticket is no longer in this list.",
+        "skip": "Go to conversation"
+      },
       "title": "Queues",
       "listLabel": "Queues",
       "savedTitle": "My lists",
@@ -5309,6 +5320,10 @@
         "mode": "Where to write",
         "modeReply": "Reply to client",
         "modeNote": "Internal note",
+        "sendOptions": "Send options",
+        "noteOptions": "Save options",
+        "replyPlaceholder": "Write a reply to the client…",
+        "notePlaceholder": "Add a note for your team…",
         "replyField": "Reply text",
         "noteField": "Note text",
         "noteHint": "Only staff see the note. Mention a colleague (@Name) or a whole team (@L1, @L2, @Product).",
@@ -9642,6 +9657,27 @@
     },
     "chats": {
       "title": "Chats",
+      "inbox": {
+        "search": "Search chats",
+        "clear": "Clear search",
+        "mine": "Mine",
+        "sort": "Sort chats",
+        "waiting": "Longest waiting",
+        "recent": "Most recent",
+        "outside": "This chat is outside the list",
+        "notFound": "No matches",
+        "back": "Back to chats",
+        "retry": "Retry",
+        "stale": "Could not update the list",
+        "failed": "Could not change your status",
+        "staff": "Support",
+        "system": "System",
+        "reply": "Needs a reply",
+        "skip": "Go to conversation",
+        "unassigned": "Unnamed",
+        "capacity": "My chats, {count} of {max}",
+        "last": "Last message"
+      },
       "status": {
         "label": "My status",
         "online": "Online",
@@ -10750,7 +10786,7 @@
     "search": {
       "box": {
         "label": "Search help",
-        "placeholder": "For example: how to close a shift",
+        "placeholder": "Close a shift",
         "submit": "Search",
         "suggestions": "Suggestions",
         "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}.",

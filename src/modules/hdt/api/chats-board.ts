@@ -3,6 +3,7 @@ import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
 import { orgSummaries } from '@/modules/hdu/api/staff-lookup';
+import { namesOf } from '@/modules/hdu/api/members';
 import { type AvailabilityRow, availabilityRowsTx, chatsStampTx, type LiveChatRow, liveChatsTx } from '../core/live-assign';
 import { requireStaff } from '../guard';
 import { LIVE_LINE_ROLES, LIVE_SEEN_TIMEOUT_MIN, MAX_LIVE_CHATS_DEFAULT } from '../pref';
@@ -12,7 +13,7 @@ import { logFailure } from '../guard';
 // Модуль hdt, слой api: раздел "Чаты" рабочего места (веха C3, ТЗ 19.14; план C3, решение 12). Отдельный файл: его
 // берут только страницы, фоновый процесс его не тянет.
 /** visitor: посетитель сайта в "Неопознанных" (веха C4, макет 19.14 "Посетитель"). */
-export type LiveChatItem = Omit<LiveChatRow, 'orgId'> & { orgName: string; visitor: boolean };
+export type LiveChatItem = Omit<LiveChatRow, 'orgId' | 'authorId'> & { orgName: string; authorName: string; visitor: boolean };
 export type ChatsBoard = {
   waiting: LiveChatItem[];
   mine: LiveChatItem[];
@@ -27,8 +28,13 @@ export type ChatsBoard = {
  */
 export async function chatsBoard(ctx: StaffContext): Promise<ChatsBoard> {
   const { rows, availability } = await withActor(ctx.actor, async (tx) => ({ rows: await liveChatsTx(tx, 200), availability: await availabilityRowsTx(tx, { activeOr: ctx.actor.userId }) }));
-  const orgs = await orgSummaries(ctx, [...new Set(rows.map((r) => r.orgId))]).catch(logFailure('chats.org_names_failed', new Map<string, { name: string }>()));
-  const item = ({ orgId, ...rest }: LiveChatRow): LiveChatItem => ({ ...rest, orgName: orgs.get(orgId)?.name ?? '', visitor: orgId === SERVICE_ORG_ID });
+  const [orgs, authors] = await Promise.all([
+    orgSummaries(ctx, [...new Set(rows.map((r) => r.orgId))]).catch(logFailure('chats.org_names_failed', new Map<string, { name: string }>())),
+    namesOf(ctx.actor, rows.filter((r) => r.orgId !== SERVICE_ORG_ID).map((r) => r.authorId)).catch(logFailure('chats.author_names_failed', new Map<string, string>())),
+  ]);
+  const item = ({ orgId, authorId, ...rest }: LiveChatRow): LiveChatItem => ({
+    ...rest, orgName: orgs.get(orgId)?.name ?? '', authorName: orgId === SERVICE_ORG_ID ? '' : authors.get(authorId) ?? '', visitor: orgId === SERVICE_ORG_ID,
+  });
   // Ждущие и очередь AI своей линии (решение 5): администратор видит все линии.
   const role = ctx.actor.staffRole;
   const mineLine = (r: LiveChatRow) => role === 'admin' || (LIVE_LINE_ROLES[r.queue as 'l1' | 'l2' | 'care' | 'sales'] ?? []).includes(role);

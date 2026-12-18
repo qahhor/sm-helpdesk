@@ -64,6 +64,7 @@ import { bulkErrorLabels } from './bulk-labels';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { QueueNav } from './QueueNav';
 import { QueuePreview } from './QueuePreview';
+import { DialogList, QueueViewSwitch } from './DialogList';
 import { QueueKeys } from './QueueKeys';
 import { QueueLive } from '@/ui/realtime/QueueLive';
 import { formatTicketRef } from '@/lib/ticket-ref';
@@ -88,6 +89,7 @@ export const generateMetadata = localizedTitle('agent.queues.title');
 // (orgq, поиск организаций модуля hdu). Это отбор внутри видимого сотруднику под RLS, а не чья-то идентичность.
 
 type Search = {
+  view?: string;
   queue?: string;
   sort?: string;
   q?: string;
@@ -148,7 +150,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const locale = await getLocale();
   const canExport = canExportQueue(staff);
   const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
-  const openNumber = Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
+  const openNumber = !location.dialogs && Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
   const href = (next: QueueTarget) => queueHref(location, next);
   // Ключ границ списка: адрес списка без ?open=, ?done= и ?error=. Смена очереди, отбора, сортировки или страницы
   // показывает заготовку строк, смена обращения рядом и итог действия нет.
@@ -173,6 +175,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const toolbar = (
     <form method="get" role="search" aria-label={t('queues.filters.label')}>
       <input type="hidden" name="queue" value={queue} />
+      {location.dialogs && <input type="hidden" name="view" value="dialogs" />}
       <ListToolbar
         search={
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -308,6 +311,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         breadcrumbsLabel={t('breadcrumbs')}
         action={
           <>
+            <QueueViewSwitch location={location} />
             {/* Режим разбора очереди (CR-9, решение 0529): первое обращение списка с полосой разбора. */}
             <Suspense key={listKey} fallback={null}>
               <QueueTriage list={list} location={location} label={t('queues.triageStart')} />
@@ -377,7 +381,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
           <div className="flex flex-col gap-3">
           {/* Столбцы и выгрузка очереди в CSV (MR12, решение 0509; правило интерфейса 5 ТЗ). */}
           <div className="flex flex-wrap items-start gap-3">
-            <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
+            {!location.dialogs && <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
               <DisclosureSummary className="text-sm font-medium">{t('queues.columnsTitle')}</DisclosureSummary>
               <form action={saveQueueViewAction} className="mt-3 flex flex-col gap-2">
                 <input type="hidden" name="queue" value={queue} />
@@ -398,7 +402,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 ))}
                 <SubmitButton variant="secondary">{t('queues.columnsSave')}</SubmitButton>
               </form>
-            </details>
+            </details>}
             {canExport && (
               <a href={`/${locale}${href({ page: 1 }).replace('/agent/queues?', '/agent/queues/export?')}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-queue-export="">
                 {t('queues.exportCsv')}
@@ -433,13 +437,6 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             </form>
           </details>
           </div>
-        }
-        preview={
-          openNumber !== null ? (
-            <Suspense key={openNumber} fallback={<QueuePreviewSkeleton label={c('loading')} />}>
-              <QueuePreview number={openNumber} location={location} staff={staff} />
-            </Suspense>
-          ) : undefined
         }
       >
         <KeysPending>
@@ -515,7 +512,7 @@ async function QueueList({
   const c = await getTranslations('common');
   const d = await getDates();
   const locale = await getLocale();
-  const [list, assignable] = await Promise.all([pending, canWrite ? listAssignableStaff(staff) : Promise.resolve([])]);
+  const [list, assignable] = await Promise.all([pending, canWrite && !location.dialogs ? listAssignableStaff(staff) : Promise.resolve([])]);
   const { queue, sort, q, status, page, after } = location;
   const filtered = hasQueueFilters(location);
   const href = (next: QueueTarget) => queueHref(location, next);
@@ -695,6 +692,10 @@ async function QueueList({
       {!empty && soonTip && <div data-testid="queue-sla-soon">{soonTip}</div>}
       {empty ? (
         <Card>{empty}</Card>
+      ) : location.dialogs ? (
+        <div className="overflow-hidden rounded-card border border-border bg-card">
+          <DialogList rows={list.items} location={location} />
+        </div>
       ) : (
         <>
           {/* Выбор нескольких строк есть только у таблицы (от 1024 px): на телефоне карточки без флажков (решение 0351). */}
@@ -743,9 +744,11 @@ async function QueueList({
           )}
           {/* Подвал "Показано" с клавишами строк (холст, метка М3; решение 0389 п. 28): клавиши ведёт QueueKeys. По курсору
               номер первой строки неизвестен, тогда подвала нет. */}
+          {/* Панель сужает только таблицу. Фильтры и счётчики остаются на той же высоте. */}
+          <div className="hidden min-w-0 items-start gap-3 laptop:flex">
           <TableFrame
             label={t(`queues.names.${queue}`)}
-            className="max-laptop:hidden"
+            className="flex-1"
             footer={after ? undefined : await listFooter({ ...listRange(page, QUEUE_PAGE_SIZE, list.items.length), ...(statusCounts && countsTotal !== null ? { total: status ? (statusCounts[status] ?? 0) : countsTotal } : {}), select: canWrite, ownKeys: true })}
           >
             <Table data-queue-table="">
@@ -753,7 +756,7 @@ async function QueueList({
               <THead>
                 <tr>
                   {columns.map((column) => (
-                    <Th key={column} sort={sortHeader(column)} data-column={column}>
+                    <Th key={column} sort={sortHeader(column)} data-column={column} className={openNumber ? 'px-1.5' : undefined}>
                       {column === 'select' ? (
                         <>
                           <span className="sr-only">{header.select}</span>
@@ -777,7 +780,7 @@ async function QueueList({
                 {list.items.map((row) => (
                   <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
                     {columns.map((column) => (
-                      <Td key={column} className={column === 'title' ? 'w-full max-w-0 min-w-48' : 'whitespace-nowrap'}>
+                      <Td key={column} className={cn(column === 'title' ? 'w-full max-w-0 min-w-48' : 'whitespace-nowrap', openNumber && 'px-1.5', openNumber && column === 'title' && 'min-w-28')}>
                         {cell(row, column)}
                       </Td>
                     ))}
@@ -803,6 +806,12 @@ async function QueueList({
               </tfoot>
             </Table>
           </TableFrame>
+          {openNumber !== null && (
+            <Suspense key={openNumber} fallback={<QueuePreviewSkeleton label={c('loading')} />}>
+              <QueuePreview number={openNumber} location={location} staff={staff} />
+            </Suspense>
+          )}
+          </div>
           {/* Ниже 1024 px очередь карточками (ТЗ UX-S-11; холст "4 · Рабочее место", метка М3; план CMP1-2, шаг 2a). Те же
               строки, второго запроса нет. Тема карточки ведёт в обращение, цель нажатия не меньше 44 px. */}
           <ul data-queue-cards="" aria-label={t(`queues.names.${queue}`)} className="flex flex-col overflow-hidden rounded-card border border-border bg-card laptop:hidden">

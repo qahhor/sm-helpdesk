@@ -6,11 +6,9 @@ import { type ReactNode, useEffect, useRef } from 'react';
 export const COMPOSER_DOCK_VAR = '--hub-composer-dock';
 
 /**
- * Обёртка поля ответа. Ниже 1024 px поле прилипает к низу экрана (ТЗ UX-S-11) и на телефоне 360 x 740 занимает около
- * половины окна: плашка "Применить сейчас", сообщение о смене статуса и напоминание об отметке вставали под него
- * (решение 0575, пункт 17). Пока обёртка прилипает, её высота лежит в переменной страницы, и элементы обращения получают
- * нижний отступ прокрутки на эту высоту: фокус и прокрутка к ним оставляют их над полем. На ноутбуке поле в потоке
- * страницы, переменной нет.
+ * Редактор закреплён в пределах ленты. Прокрутка к элементам выше него учитывает его высоту (решение 0575).
+ * Если после раскрытия редактора, выбора файлов или поворота устройства останется меньше трети окна,
+ * оставляем поле в потоке. Так начало длинного ответа и предупреждения всегда доступны.
  */
 export function ComposerDock({ className, children }: { className?: string; children: ReactNode }) {
   const dock = useRef<HTMLDivElement>(null);
@@ -19,7 +17,10 @@ export function ComposerDock({ className, children }: { className?: string; chil
     if (!element) return;
     const root = document.documentElement;
     const measure = () => {
-      if (getComputedStyle(element).position === 'sticky') root.style.setProperty(COMPOSER_DOCK_VAR, `${Math.ceil(element.getBoundingClientRect().height)}px`);
+      const height = Math.ceil(element.getBoundingClientRect().height);
+      const fits = height <= window.innerHeight * 2 / 3;
+      element.toggleAttribute('data-in-flow', !fits);
+      if (fits) root.style.setProperty(COMPOSER_DOCK_VAR, `${height}px`);
       else root.style.removeProperty(COMPOSER_DOCK_VAR);
     };
     measure();
@@ -34,7 +35,7 @@ export function ComposerDock({ className, children }: { className?: string; chil
     };
   }, []);
   return (
-    <div ref={dock} data-composer-dock="" className={className}>
+    <div ref={dock} data-composer-dock="" className={`${className ?? ''} data-in-flow:static`}>
       {children}
     </div>
   );

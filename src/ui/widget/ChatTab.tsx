@@ -1,5 +1,6 @@
 'use client';
 
+import { SendHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -91,9 +92,9 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
   };
 
   return (
-    <form onSubmit={send} className="flex flex-col gap-3" data-testid="widget-chat-start">
+    <form onSubmit={send} className="flex flex-col gap-3 rounded-card bg-card p-4 shadow-hairline" data-testid="widget-chat-start">
       <PageTitle>{l['chat.title']}</PageTitle>
-      <p className="text-secondary-foreground">{l['chat.intro']}</p>
+      <p className="rounded-card rounded-ss-none bg-selected p-3 text-selected-foreground">{l['chat.intro']}</p>
       {replyMinutes !== null && (
         <p className="text-sm font-semibold" data-chat-reply="">
           {fill(l['chat.reply'] ?? '', { minutes: replyMinutes })}
@@ -105,6 +106,7 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
       </Label>
       <Textarea
         id="widget-chat-first"
+        className="min-h-24 max-h-48"
         value={body}
         maxLength={20000}
         rows={4}
@@ -135,7 +137,8 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
           </button>
         }
       />
-      <Button type="submit" disabled={busy || !body.trim()} className="self-end">
+      <Button type="submit" disabled={busy || !body.trim()} className="w-full">
+        <SendHorizontal aria-hidden className="size-4" />
         {busy ? l['chat.sending'] : l['chat.send']}
       </Button>
     </form>

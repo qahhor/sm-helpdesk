@@ -12,8 +12,8 @@ export const QUEUE_LIST = 'relative flex gap-1.5 overflow-x-auto pb-0.5 laptop:f
 
 export function queueLink(active: boolean): string {
   return cn(
-    'flex min-h-control-small shrink-0 items-center justify-between gap-3 whitespace-nowrap rounded-chip px-3 text-sm outline-none',
-    'focus-visible:ring-2 focus-visible:ring-ring laptop:min-h-10 laptop:rounded-control laptop:whitespace-normal',
+    'group flex min-h-control-small shrink-0 items-center justify-between gap-3 whitespace-nowrap rounded-chip px-3 text-sm outline-none',
+    'motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring laptop:min-h-10 laptop:rounded-control laptop:whitespace-normal',
     active
       ? 'bg-selected font-semibold text-selected-foreground'
       : 'bg-card text-secondary-foreground shadow-hairline hover:bg-card-soft hover:text-foreground laptop:bg-transparent laptop:shadow-none',

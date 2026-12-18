@@ -32,14 +32,14 @@ export function TezTip({
       <TezCircle>
         <TezMark size={32} {...(motion ? { pose: 'vzmah' as const, motion } : {})} inCircle />
       </TezCircle>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
         <p>
           <b>{lead}</b>
           {text ? <> {text}</> : null}
         </p>
         {children}
       </div>
-      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+      {action && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 max-tablet:w-full max-tablet:[&>*]:w-full">{action}</div>}
     </div>
   );
 }

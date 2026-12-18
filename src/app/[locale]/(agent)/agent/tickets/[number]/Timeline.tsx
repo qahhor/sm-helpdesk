@@ -1,3 +1,4 @@
+import { LockKeyhole } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -11,6 +12,7 @@ import { cn } from '@/ui/cn';
 import { FlagAiAnswer } from './FlagAiAnswer';
 import { translateMessageAction } from './ai-actions';
 import type { TicketPageSearch } from './loader';
+import { chatHref, chatLocation } from '../../chats/inbox';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { priorityText } from '@/ui/ticket-status';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -40,24 +42,54 @@ type Props = {
   originals?: Map<string, { body: string }>;
 };
 
-// Вид записи переписки (холст, метки М5-М6): сообщения клиента и сотрудников белой карточкой, ответы помощника и
-// AI-сотрудника на мягкой подложке, внутренняя заметка на жёлтой без рамки, события строкой между линиями.
-const ENTRY = 'flex flex-col gap-2 rounded-card p-4';
 const EVENT =
-  "flex items-center gap-3 px-2 text-xs text-muted-foreground before:h-px before:min-w-6 before:flex-1 before:bg-border before:content-[''] after:h-px after:min-w-6 after:flex-1 after:bg-border after:content-['']";
+  "flex items-center gap-3 text-xs text-muted-foreground before:h-px before:min-w-4 before:flex-1 before:bg-border before:content-[''] after:h-px after:min-w-4 after:flex-1 after:bg-border after:content-['']";
 
-function entryLook(entry: { isInternal: boolean; authorType: string }): string {
-  if (entry.isInternal) return 'bg-warning-bg';
-  if (entry.authorType === 'ai' || entry.authorType === 'agent') return 'bg-card-soft';
-  return 'border border-border bg-card';
+// Сторона сообщения определяется источником, а не именем. Заметка всегда выделена отдельно.
+function ThreadMessage({ name, author, internal = false, id, children }: {
+  name: string;
+  author: string;
+  internal?: boolean;
+  id?: string;
+  children: ReactNode;
+}) {
+  const outgoing = !internal && (author === 'staff' || author === 'agent' || author === 'ai');
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join('').toUpperCase();
+  return (
+    <div className={cn('flex min-w-0 items-end gap-2', outgoing && 'flex-row-reverse')} data-side={internal ? 'note' : author}>
+      {!internal && (
+        <span aria-hidden className={cn('flex size-8 shrink-0 items-center justify-center rounded-chip text-xs font-semibold',
+          outgoing ? 'bg-primary text-primary-foreground' : 'bg-background text-secondary-foreground')}>
+          {initials}
+        </span>
+      )}
+      <article
+        id={id}
+        data-internal={internal ? '' : undefined}
+        className={cn(
+          'flex min-w-0 scroll-mt-header flex-col gap-1.5 rounded-card px-3 py-2.5 text-sm leading-relaxed wrap-anywhere',
+          internal ? 'flex-1 bg-warning-bg tablet:mx-10' : 'tablet:max-w-5/6',
+          !internal && (outgoing ? 'rounded-ee-bubble-tail bg-selected' : 'rounded-es-bubble-tail bg-background'),
+        )}
+      >
+        {children}
+      </article>
+    </div>
+  );
 }
 
 export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false, voiceStates, originals }: Props) {
-  const older = new URLSearchParams(queueReturnHref(from).split('?')[1]);
+  const href = from.inbox === 'chats' && !from.queue ? chatHref(chatLocation(from), ticket.number) : queueReturnHref(from);
+  const older = new URLSearchParams(href.split('?')[1]);
   older.set('shown', String(ticket.shown + TIMELINE_PAGE));
   const t = await getTranslations('agent');
   const d = await getDates();
   const when = (date: Date) => d.dateTime(date);
+  const timestamp = (date: Date) => (
+    <time dateTime={date.toISOString()} title={when(date)} className="text-xs tabular-nums text-secondary-foreground">
+      {d.time(date)}
+    </time>
+  );
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
   const files = (list: AgentFileView[]) =>
@@ -188,42 +220,43 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
     }
   };
 
-  type Row = { at: Date; key: string; node: ReactNode };
+  type Row = { at: Date; key: string; node: ReactNode; message: boolean };
   const rows: Row[] = [
     {
       at: ticket.createdOn,
       key: 'description',
+      message: true,
       node: (
-        <article className={cn(ENTRY, 'border border-border bg-card')}>
-          <p className="text-sm text-muted-foreground">
-            <span className="font-semibold text-foreground">{ticket.author.name ?? t('ticket.client')}</span>, {when(ticket.createdOn)}
+        <ThreadMessage name={ticket.author.name ?? t('ticket.client')} author="client">
+          <p className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="font-semibold">{ticket.author.name ?? t('ticket.client')}</span>
+            {timestamp(ticket.createdOn)}
           </p>
           <Markdown text={ticket.description} />
           {files(ticket.attachments)}
-        </article>
+        </ThreadMessage>
       ),
     },
     ...ticket.timeline.map((entry): Row => ({
       at: entry.createdOn,
       key: entry.id,
+      message: entry.type === 'message',
       node:
         entry.type === 'message' ? (
-          <article
-            // Якорь сообщения: ссылка из разбора ответов AI ведёт к ответу помощника (HDA2, У6).
+          <ThreadMessage
             id={`message-${entry.id}`}
-            className={cn(ENTRY, entryLook(entry))}
-            data-internal={entry.isInternal ? '' : undefined}
+            author={entry.authorType}
+            name={entry.authorName ?? t(`ticket.authors.${entry.authorType}`)}
+            internal={entry.isInternal}
           >
-            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              {entry.isInternal && <StatusLabel tone="orange">{t('ticket.note')}</StatusLabel>}
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary-foreground">
+              {entry.isInternal && <span className="inline-flex items-center gap-1 font-semibold text-foreground"><LockKeyhole className="size-3.5" aria-hidden />{t('ticket.note')}</span>}
               {entry.isAuto && <StatusLabel tone="gray">{t('ticket.auto')}</StatusLabel>}
               {entry.authorType === 'agent' && <AgentMark label={t('aiStaff.mark')} />}
               {entry.agentNoteKind === 'handoff_memo' && <StatusLabel tone="gray">{t('aiStaff.memoTitle')}</StatusLabel>}
               {entry.agentNoteKind === 'code_analysis' && <StatusLabel tone="gray">{t('aiStaff.codeAnalysis')}</StatusLabel>}
-              {/* Имя и время одним элементом: в строке с промежутками запятая отрывалась от имени. */}
-              <span>
-                <span className="font-semibold text-foreground">{entry.authorName ?? t(`ticket.authors.${entry.authorType}`)}</span>, {when(entry.createdOn)}
-              </span>
+              <span className="font-semibold text-foreground">{entry.authorName ?? t(`ticket.authors.${entry.authorType}`)}</span>
+              {timestamp(entry.createdOn)}
               {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
               {entry.undelivered && <StatusLabel tone="danger">{t('ticket.undelivered')}</StatusLabel>}
               {/* Значок канала (CH-53) и состояние доставки ответа в канал (CH-17). */}
@@ -282,21 +315,22 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
               );
             })()}
             {canFlag && entry.authorType === 'ai' && (entry.aiKind === 'answer' || entry.aiKind === 'clarify') && <FlagAiAnswer number={ticket.number} messageId={entry.id} />}
-          </article>
+          </ThreadMessage>
         ) : (
           <p className={EVENT} data-event={entry.kind}>
             <span className="min-w-0 text-center">
-              {eventText(entry).trim()}, {when(entry.createdOn)}
+              {eventText(entry).trim()} · {timestamp(entry.createdOn)}
             </span>
             {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
           </p>
         ),
     })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  // Переход к реплике, даже если после неё есть служебные записи о статусе или назначении.
+  const latest = rows.findLast((row) => row.message);
 
   return (
-    // Холст "4 · Рабочее место" (М5, план U2, шаг U2-11б): записи отдельными карточками на фоне страницы, без общей рамки.
-    <div className="flex flex-col gap-3" data-timeline="">
+    <div className="flex min-w-0 flex-1 flex-col gap-3 px-2 py-3 tablet:px-4" data-timeline="">
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('ticket.earlierLimit', { count: ticket.shown })}</p>}
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
           // История читается частями (аудит 23.11.2026, находка P11): ссылка добавляет ещё 50 записей.
@@ -307,8 +341,15 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
             {t('ticket.showEarlier')}
           </Link>
         )}
-        {rows.map((row) => (
-          <div key={row.key}>{row.node}</div>
+        {rows.map((row, index) => (
+          <div key={row.key} id={row === latest ? 'latest-message' : undefined} className="scroll-mt-header">
+            {(index === 0 || d.dayOffset(rows[index - 1].at) !== d.dayOffset(row.at)) && (
+              <div className="mb-3 text-center text-xs font-medium text-muted-foreground">
+                <time dateTime={row.at.toISOString()} title={when(row.at)}>{d.date(row.at)}</time>
+              </div>
+            )}
+            {row.node}
+          </div>
         ))}
     </div>
   );

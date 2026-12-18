@@ -45,14 +45,14 @@ export function TicketList({ items, columns }: { items: TicketListItem[]; column
             <Link
               href={ticketPath(item.number, 'client')}
               className={cn(
-                'relative flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                'relative flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                 columns && ROW_GRID,
               )}
             >
-              <span className={cn('flex min-w-0 items-baseline gap-2', columns && 'laptop:contents')}>
-                <span className={cn('shrink-0 text-sm font-semibold text-secondary-foreground', columns && 'laptop:text-link')}>{formatTicketRef(item.number)}</span>
+              <span className={cn('flex min-w-0 flex-col gap-1', columns && 'laptop:contents')}>
+                <span className={cn('shrink-0 text-xs font-semibold text-secondary-foreground tabular-nums', columns && 'laptop:text-link')}>{formatTicketRef(item.number)}</span>
                 <span className="flex min-w-0 flex-col">
-                  <span className="min-w-0 break-words font-medium">{item.title}</span>
+                  <span className="min-w-0 wrap-anywhere font-semibold">{item.title}</span>
                   {columns && item.typeLabel && <span className="hidden text-xs text-muted-foreground laptop:inline">{item.typeLabel}</span>}
                 </span>
               </span>
@@ -69,7 +69,7 @@ export function TicketList({ items, columns }: { items: TicketListItem[]; column
                     {item.turn.label}
                   </span>
                 )}
-                <span className={cn(columns && 'laptop:text-end')}>{item.when}</span>
+                <span className={cn('ms-auto text-xs tabular-nums', columns && 'laptop:text-end')}>{item.when}</span>
               </span>
               {/* Скелетона у страницы обращения нет: строка сама показывает, что обращение открывается (решение 0470). */}
               <LinkPending />

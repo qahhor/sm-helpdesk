@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
+import { holdScripts } from './helpers/hold-scripts';
 import { createClientTicket } from './helpers/tickets';
 
 // Текст, набранный до загрузки скриптов, не теряется (план TQ1, задача В; решение 0390). Раньше ответ в обращении и
@@ -12,18 +13,6 @@ test.beforeEach(({}, testInfo) => {
 });
 
 test.use({ storageState: CLIENT_STATE });
-
-/** Задерживает скрипты Next.js страницы, пока не вызвана возвращённая функция. */
-async function holdScripts(page: Page): Promise<() => void> {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  // Только скрипты: стили тоже лежат в chunks и задерживают первую отрисовку.
-  await page.route((url) => url.pathname.startsWith('/_next/static/chunks/') && url.pathname.endsWith('.js'), async (route) => {
-    await gate;
-    await route.continue();
-  });
-  return release;
-}
 
 /** Дождаться, пока форма станет рабочей, и ещё двух кадров: черновик и пересоздание полей уже применены. */
 async function settled(page: Page): Promise<void> {

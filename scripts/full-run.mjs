@@ -21,13 +21,13 @@ import { createConnection } from 'node:net';
 import { cpus, homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { changedFiles, selectAffected } from './full-run/affected.mjs';
-import { e2eRetry, failedE2eTests } from './full-run/e2e-retry.mjs';
+import { e2eRetry, failedE2eTests, serverStartTimedOut } from './full-run/e2e-retry.mjs';
 import { cleanState, markGreen } from './full-run/green.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
 /**
- * @typedef {{ id: string; title: string; commands: string[][]; env?: Record<string, string>; before?: () => Promise<string | null>; group?: string; skip?: string; retry?: (log: string) => string[][] }} Step
+ * @typedef {{ id: string; title: string; commands: string[][]; env?: Record<string, string>; before?: () => Promise<string | null>; group?: string; skip?: string; retry?: (log: string, original: string[][]) => string[][] }} Step
  */
 
 // Порты портала и заглушек браузерных тестов (playwright.config.ts). Playwright вне CI подключается к уже занятому
@@ -225,14 +225,21 @@ async function runStep(step, logFile) {
     await new Promise((done) => log.write('', done));
     const firstRun = readFileSync(logFile, 'utf8');
     const failedTests = failedE2eTests(firstRun);
-    log.write(`\n# Повтор по одному воркеру: упало ${failedTests.length}\n`);
-    code = 0;
-    for (const [command, ...args] of step.retry(firstRun)) {
-      log.write(`$ ${[command, ...args].join(' ')}\n`);
-      code = await run(/** @type {string} */ (command), args, log, step.env);
-      if (code !== 0) break;
+    const restart = serverStartTimedOut(firstRun);
+    log.write(restart ? '\n# Сервер не запустился в срок. Повтор исходной команды.\n' : `\n# Повтор по одному воркеру: упало ${failedTests.length}\n`);
+    try {
+      // После остановки сервера порты мог занять соседний прогон.
+      if (step.before) await step.before();
+      for (const [command, ...args] of step.retry(firstRun, step.commands)) {
+        log.write(`$ ${[command, ...args].join(' ')}\n`);
+        code = await run(/** @type {string} */ (command), args, log, step.env);
+        if (code !== 0) break;
+      }
+    } catch (error) {
+      code = 1;
+      log.write(`${error instanceof Error ? error.message : String(error)}\n`);
     }
-    if (code === 0) note = `прошли повтором по одному: ${failedTests.length}, список в журнале`;
+    if (code === 0) note = restart ? 'сервер запустился со второй попытки' : `прошли повтором по одному: ${failedTests.length}, список в журнале`;
   }
   await new Promise((done) => log.end(done));
   return { code, ms: Date.now() - started, note };

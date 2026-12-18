@@ -198,7 +198,9 @@ export default defineConfig({
       command: 'pnpm start',
       url: `${baseURL}/api/health`,
       reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
+      // На Windows первый запуск после сборки включает копирование статики и холодное чтение модулей.
+      // Ждём только до первого ответа /api/health. У самих сценариев прежние сроки.
+      timeout: process.platform === 'win32' ? 180_000 : 60_000,
       env: APP_ENV,
     },
     // Фоновый процесс (решение 0028): проверка вложений заглушкой антивируса, файлы в локальном хранилище.

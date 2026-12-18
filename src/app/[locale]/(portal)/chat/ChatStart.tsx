@@ -11,6 +11,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { handOverUnsent, UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
 import { draftKey } from '@/ui/drafts';
 import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
+import { useTypedBeforeHydration } from '@/ui/typed-early';
 
 // Первое сообщение в чат из портала (веха C3): создаёт обращение в режиме живого диалога и открывает его страницу.
 // Сбой связи или портала (веха C7, поток Д): текст остаётся в поле с пометкой "не отправлено", лежит на устройстве
@@ -22,6 +23,9 @@ export type ChatStartLabels = { example: string; placeholder: string; send: stri
 export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale: string; userId: string; labels: ChatStartLabels; initialBody?: string }) {
   const router = useRouter();
   const [body, setBody] = useState(initialBody);
+  // Первое сообщение может появиться в поле до подключения onChange на медленном телефоне.
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  useTypedBeforeHydration(fieldRef, true, setBody);
   const [error, setError] = useState<string | null>(null);
   const created = useRef<number | null>(null);
   const queue = useUnsent({
@@ -58,6 +62,7 @@ export function ChatStart({ locale, userId, labels, initialBody = '' }: { locale
       {/* Подпись видна (HDT2, И23): подсказка в поле пропадает при вводе. */}
       <Label htmlFor="chat-first">{labels.placeholder}</Label>
       <Textarea
+        ref={fieldRef}
         id="chat-first"
         value={body}
         onChange={(e) => {

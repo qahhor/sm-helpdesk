@@ -15,8 +15,15 @@ export function failedE2eTests(log) {
   return log.split('\n').filter((line) => /^\s+(x|✘)\s+\d+ \[/.test(line));
 }
 
-/** Команды повтора по журналу первого прогона. @param {string} log @returns {string[][]} */
-export function e2eRetry(log) {
+/** До старта тестов списка упавших ещё нет. @param {string} log */
+export function serverStartTimedOut(log) {
+  return !/^Running \d+ tests?\b/m.test(log) && /^Error: Timed out waiting \d+ms from config\.webServer\./m.test(log);
+}
+
+/** Команды повтора по журналу первого прогона. @param {string} log @param {string[][]} original @returns {string[][]} */
+export function e2eRetry(log, original) {
+  // Сохраняем --forbid-only полного прогона или выбор файлов в режиме --changed.
+  if (serverStartTimedOut(log)) return original;
   // Незапущенные тесты Playwright тоже пишет в список упавших (.last-run.json). Они в хвостовых проектах, а те зависят
   // от основных: простой --last-failed запускал бы весь набор заново, по одному воркеру и на той же базе (план HO1, Д:
   // повтор шёл 53 минуты и добавил падения второго прохода). Поэтому повтор идёт только по основным проектам. Их

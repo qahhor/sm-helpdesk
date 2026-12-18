@@ -6,3 +6,32 @@
 # Волна 7b: тестовая константа NEW_PASSWORD в интеграционном тесте смены пароля сотрудника. Пароль придуман для теста
 # и существует только в базе контейнера тестов; старый коммит попал в диапазон проверки после слияния.
 fad2ea7086e02b8c87a96f8a3498522357709644:tests/integration/staff-password-change.test.ts:generic-api-key:14
+
+# Ключ для локальной проверки запуска образа в прежнем CI и в image-smoke. В рабочем окружении не используется.
+20a7e2840dc5f3dffd628392554557c3c4f84d4a:docs/ops/ci-github.yml:generic-api-key:151
+420487330d1cf0da73127ee8f543667f55df1a9b:.github/workflows-disabled/ci.yml:generic-api-key:81
+aef2804627ab1f3431cf43887ea3ffaa0fd5822b:.github/workflows-disabled/ci.yml:generic-api-key:141
+c290d67ddd27eca0d679f8ae1b643b0c891f6305:scripts/checks/image-smoke.mjs:generic-api-key:21
+# Проверки виджета. Образцы токенов для разбора формата и отклонения сообщений из постороннего окна.
+04817e9616b5441b2d7577f99a66b334045b6064:tests/e2e/widget-host.spec.ts:generic-api-key:238
+04817e9616b5441b2d7577f99a66b334045b6064:tests/e2e/widget-host.spec.ts:generic-api-key:239
+732201053e1a9f132b933c37a8362bf0f9b64211:tests/e2e/widget-host.spec.ts:generic-api-key:222
+732201053e1a9f132b933c37a8362bf0f9b64211:tests/e2e/widget-host.spec.ts:generic-api-key:223
+04817e9616b5441b2d7577f99a66b334045b6064:tests/unit/widget-protocol.test.ts:generic-api-key:9
+7550d0556daf68c400ce2da8a07392af2676f781:tests/unit/widget-protocol.test.ts:generic-api-key:9
+# Каналы. Заведомо неверный заголовок Telegram и два тестовых поля настройки канала на одной строке.
+420487330d1cf0da73127ee8f543667f55df1a9b:tests/e2e/m1-acceptance.spec.ts:generic-api-key:91
+b8f27f20af0672df77a9789d5772ae144dd7a1d9:tests/integration/channels-manage.test.ts:generic-api-key:76
+# Расшифровка речи. Тестовый ключ Gemini в проверках с подставным сетевым запросом.
+b1a2cec79e587759afadfa61eaed04dbcb7a7cef:tests/unit/hdh-transcriber.test.ts:generic-api-key:104
+b1a2cec79e587759afadfa61eaed04dbcb7a7cef:tests/unit/hdh-transcriber.test.ts:generic-api-key:119
+b1a2cec79e587759afadfa61eaed04dbcb7a7cef:tests/unit/hdh-transcriber.test.ts:generic-api-key:137
+b1a2cec79e587759afadfa61eaed04dbcb7a7cef:tests/unit/hdh-transcriber.test.ts:generic-api-key:75
+# Пароли в одноразовой базе. Смена пароля (тот же NEW_PASSWORD, что выше) и проверка отказа при слабом пароле.
+4437cc1efc17e3c27daed71aba348839b27391dc:tests/integration/staff-password-change.test.ts:generic-api-key:14
+4859d7fe214b17a764a44bd0c7ebe8d8b60c7f54:tests/integration/staff.test.ts:generic-api-key:411
+4859d7fe214b17a764a44bd0c7ebe8d8b60c7f54:tests/integration/staff.test.ts:generic-api-key:413
+# Проверка TOTP. Контрольный пример RFC 6238 и тестовый секрет для расчёта кодов соседних шагов.
+053337785782b91f8ab8a13cc9968ab0a3174a78:tests/unit/totp-helper.test.ts:generic-api-key:25
+732a0d92da2c79cd3fd913a7adb498005d290a06:tests/unit/totp-helper.test.ts:generic-api-key:5
+c17bcc5fb2a83e5648699edc82272d05bb3103d9:tests/unit/totp-helper.test.ts:generic-api-key:10

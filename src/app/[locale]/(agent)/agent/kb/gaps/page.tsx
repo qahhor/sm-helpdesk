@@ -150,7 +150,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
               </THead>
               <tbody>
                 {rows.map((row) => (
-                  <Tr key={row.gapId} data-gap={row.gapId}>
+                  <Tr key={row.gapId} id={`gap-${row.gapId}`} className="scroll-mt-20 target:bg-selected" data-gap={row.gapId}>
                     <th scope="row" className="h-row px-3 py-2 text-start align-middle font-normal">
                       <span className="flex flex-col gap-1">
                         <span className="break-words font-semibold" lang={row.locale} data-topic>

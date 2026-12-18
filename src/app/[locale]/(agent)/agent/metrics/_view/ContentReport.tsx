@@ -46,6 +46,8 @@ async function ReportBody({ staff, report, query }: Props) {
   const { t, format, d, share, none } = await metricsText();
   const path = `/agent/metrics/${report}`;
   const params = new URLSearchParams(periodCarry(query));
+  const status=firstParam(query.status) || 'all';
+  if(report==='releases'&&status!=='all')params.set('status',status);
   const url = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(changes)) {
@@ -77,7 +79,7 @@ async function ReportBody({ staff, report, query }: Props) {
   }
   const read = async () => {
     if (report === 'api') return { key: report, data: await importReview(staff, { page }) } as const;
-    if (report === 'releases') return { key: report, data: await releaseReview(staff, { page }) } as const;
+    if (report === 'releases') return { key: report, data: await releaseReview(staff, { page,status }) } as const;
     const type = firstParam(query.type) || undefined;
     const filter = firstParam(query.filter) || undefined;
     const spaceCode = firstParam(query.spaceCode) || undefined;
@@ -204,12 +206,27 @@ async function ReportBody({ staff, report, query }: Props) {
         </article>)}
       </>}
       {result.key === 'releases' && <>
+        <nav aria-label={t('metrics.p1.releaseQuality.dashboard')} className="flex flex-wrap gap-1">
+          {['all','draft','published'].map(state=><Link key={state} className={link+' rounded-control px-3 '+(status===state?'bg-selected text-selected-foreground':'')}
+            href={url({status:state})} data-release-state={state} aria-current={status===state?'page':undefined}>
+            {t('metrics.p1.releaseQuality.'+state)}
+          </Link>)}
+        </nav>
         <p className={caption}>{t('metrics.review.releaseNote')}</p>
         {result.data.items.map((r) => <article className={card} key={r.id}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2><Link href={`/agent/releases?edit=${r.id}`} className={link + ' wrap-anywhere'}>{r.version} · {r.date}</Link></h2>
-            <Link data-p1-review className={link} href={url({tab:'review',release:r.id})}>{t('metrics.p1.history')}</Link>
+            <Link data-p1-review className={link} href={url({tab:'review',release:r.id,page})}>{t('metrics.p1.releaseQuality.open')}</Link>
             <span className={caption}>{t(`metrics.review.${r.audience}`)} · {t(`metrics.review.${r.status}`)}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm tabular-nums">
+            {r.classified===null?<span className={caption}>{t('metrics.p1.notTracked')}</span>:
+              <span>{t('metrics.p1.classified')} <strong>{r.classified} / {r.total}</strong></span>}
+            {r.required!==null&&r.required>0&&<span>{t('metrics.p1.releaseQuality.docs')} <strong>{r.verified} / {r.required}</strong></span>}
+            {r.overdue>0&&<Link className="font-medium text-destructive underline"
+              href={url({tab:'review',release:r.id,tasks:'overdue',page})+'#release-checks'}>
+              {t('metrics.p1.releaseQuality.overdue')} · {r.overdue}
+            </Link>}
           </div>
           <div className="grid gap-3 tablet:grid-cols-3">
             {languages.map((lang) => {

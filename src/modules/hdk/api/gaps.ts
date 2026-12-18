@@ -64,7 +64,8 @@ export type GapRow = {
 
 const listInput = z.strictObject({
   source: z.enum(GAP_SOURCES).optional(),
-  moduleId: z.uuid().optional(),
+  moduleId: z.uuid().nullable().optional(),
+  locale: z.enum(['ru','uz','en']).optional(),
   periodDays: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(30),
   status: z.enum(GAP_STATUSES).default('open'),
 });
@@ -227,7 +228,8 @@ export async function listGaps(ctx: StaffContext, input: unknown): Promise<GapRo
           gte(kbGaps.lastSeenOn, since),
           inArray(kbGaps.source, rights.sources),
           data.source ? eq(kbGaps.source, data.source) : undefined,
-          data.moduleId ? eq(kbGaps.moduleId, data.moduleId) : undefined,
+          data.moduleId === null ? sql`${kbGaps.moduleId} is null` : data.moduleId ? eq(kbGaps.moduleId, data.moduleId) : undefined,
+          data.locale ? eq(kbGaps.locale, data.locale) : undefined,
         ),
       )
       .orderBy(desc(kbGaps.count), desc(kbGaps.lastSeenOn), kbGaps.gapId)

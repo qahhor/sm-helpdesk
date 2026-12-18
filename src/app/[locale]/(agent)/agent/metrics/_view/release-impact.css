@@ -1,0 +1,5 @@
+/* Шкала растёт снизу вверх. Направление текста страницы не меняется. */
+[data-release-impact] [data-activity-day] > progress {
+  writing-mode: vertical-lr;
+  direction: rtl;
+}

@@ -1,5 +1,5 @@
 import { submit } from '../review-actions';
-import { DraftApiRisks } from './ApiComparison';
+import { ReleaseDashboard } from './ReleaseDashboard';
 import { cn } from '@/ui/cn';
 import { PublishedExamples } from './PublishedExamples';
 import { ExampleDetails, ExampleState, type CheckText } from './ExampleDetails';
@@ -10,7 +10,7 @@ import type { StaffContext } from '@/modules/hdc/api';
 import { isHdkError } from '@/modules/hdk/api/content-review';
 import { apiReport, materialReport,
   criteria, locales, methodCriteria, marks } from '@/modules/hdk/api/review-policy';
-import { releaseEvidence, reasons } from '@/modules/hdk/api/release-evidence';
+
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
 import { listActiveModules } from '@/modules/hdr/api';
@@ -31,7 +31,14 @@ const tab=(current:boolean)=>'inline-flex min-h-control max-w-full items-center 
 type Props={report:'documents'|'api'|'releases';query:MetricsQuery;staff:StaffContext};
 export async function ReviewWorkspace(props:Props) {
   const {t}=await metricsText();
-  const back=`/agent/metrics/${props.report}?${new URLSearchParams(periodCarry(props.query))}`;
+  const params=new URLSearchParams(periodCarry(props.query));
+  if(props.report==='releases'){
+    for(const k of ['status','page']){
+      const value=firstParam(props.query[k]);
+      if(value)params.set(k,value);
+    }
+  }
+  const back=`/agent/metrics/${props.report}?${params}`;
   const content=await workspace(props).catch(e=>{
     if(!isHdkError(e)) throw e;
     return <Alert tone="danger">{t('metrics.errors.invalid_input')}</Alert>;
@@ -277,53 +284,6 @@ async function workspace({report,query,staff}:Props){
     </>;
   }
   const id=key('release');
-  if(!id) return null;
-  const r=await releaseEvidence(staff,{id});
-  const required=r.items?.filter(i=>i.reason==='required')??[];
-  const applicable=r.checks.filter(c=>c.verdict!=='unaffected');
-  const due=applicable.filter(c=>c.dueNow);
-  return <>
-    <div className={block}>
-      {heading('history')}
-      <Link className={link} href={`/agent/releases?edit=${id}`}>{r.version} · {r.day}</Link>
-      {!r.published&&<DraftApiRisks staff={staff} id={id} revision={r.revision} query={query}/>}
-      {!r.items?<Alert tone="info">{label('notTracked')}</Alert>:<>
-        {summary([['classified',r.items.filter(i=>i.reason!=='pending').length,r.items.length],
-          ['ready',required.filter(i=>i.ready).length,required.length],['done',applicable.filter(c=>c.done).length,applicable.length]])}
-        {r.items.some(i=>i.reason==='pending')?<Alert tone="info">{label('unfinished')}</Alert>:!required.length&&<p>{label('noStepsNeeded')}</p>}
-        <h3 className="font-medium">{label('items')}</h3>
-        {r.items.map(i=><div key={i.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2 text-sm">
-          <span>{label('item')} {i.position} · {label(i.reason)} {i.reason==='required'&&' · '+label(i.ready?'ready':'missing')}</span>
-          {!r.published&&<ReviewForm save={submit} labels={labels}>{hidden('task','classify')}{hidden('id',id)}{hidden('item',i.id)}{hidden('revision',r.revision)}
-            <Select name="reason" defaultValue={i.reason} aria-label={label('item')+' '+i.position}>{reasons.map(k=><option value={k} key={k}>{label(k)}</option>)}</Select>
-          </ReviewForm>}
-        </div>)}
-      </>}
-    </div>
-    {r.published&&r.items&&<div className={block}>
-      <h3 className="font-semibold">{label('deadline')} · {due.filter(c=>c.done&&!c.late).length} / {due.length}</h3>
-      <p className={secondary}>{label('releaseNote')}</p>
-      <Link className={link} href="/agent/metrics/documents?tab=review&filter=reviewDue">{label('accuracy')}</Link>
-      {r.checks.map(c=><div key={c.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-2 text-sm">
-        <div>
-          <Link className={link} href={`/agent/solutions/${c.number}?locale=${c.locale}`}>{t('kb.number',{number:Number(c.number)})} · {c.locale.toUpperCase()}</Link>
-          <p>{label(c.verdict)} · {Number.isFinite(+new Date(c.due))?d.dateTime(new Date(c.due),'Asia/Tashkent'):label('noCalendar')}</p>
-          {c.late&&c.verdict!=='unaffected'&&<span className="text-destructive">{label('late')}</span>}
-        </div>
-        {c.writable&&!c.done&&c.verdict==='pending'&&<ReviewForm save={submit} labels={labels}>
-          {hidden('task','finish')}{hidden('id',c.id)}{hidden('version',c.version??'')}
-          {outcome(!!c.version)}
-        </ReviewForm>}
-      </div>)}
-    </div>}
-    {r.impact&&<div className={block}>
-      <p className={secondary}>{label('impact')}</p>
-      {r.impact.map(row=><div key={String(row.before)} className="flex flex-wrap items-center justify-between gap-3">
-        <strong>{label(row.before?'before':'after')} · {row.affected} / {row.total}</strong>
-        <span>{label('known')} · {row.versions} / {row.affected}</span>
-        <span>{label('problem')} · {row.problems}</span>
-      </div>)}
-      {!r.impact[0]?.complete&&<p className={secondary}>{label('partial')}</p>}
-    </div>}
-  </>;
+  if(!id)return null;
+  return ReleaseDashboard({staff,id,query});
 }

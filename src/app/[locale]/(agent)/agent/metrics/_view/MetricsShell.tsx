@@ -109,6 +109,7 @@ export async function PeriodBlock({
   problems = true,
   compact = false,
   supportOnly = false,
+  supportTab = 'rules',
 }: {
   view: MetricsView;
   invalid: boolean;
@@ -116,6 +117,7 @@ export async function PeriodBlock({
   problems?: boolean;
   compact?: boolean;
   supportOnly?: boolean;
+  supportTab?: 'rules' | 'impact' | 'gaps';
 }) {
   const t = await getTranslations("agent");
   const d = await getDates();
@@ -135,7 +137,7 @@ export async function PeriodBlock({
         className="flex flex-wrap items-end gap-3"
         data-period-form
       >
-        {supportOnly && <input type="hidden" name="tab" value="rules" />}
+        {supportOnly && <input type="hidden" name="tab" value={supportTab} />}
         <div className="flex flex-col gap-1">
           <Label htmlFor="metrics-period">{t("metrics.period.label")}</Label>
           <Select

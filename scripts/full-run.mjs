@@ -145,7 +145,7 @@ const FULL_STEPS = [
   { id: 'image', title: 'Образ портала', commands: [['node', 'scripts/checks/image-smoke.mjs']] },
   { id: 'eval-ai', title: 'Проверочный набор AI', commands: [['pnpm', 'eval:ai']] },
   { id: 'eval-kb', title: 'Проверочный набор ответов справки', commands: [['pnpm', 'eval:kb']] },
-  { id: 'lighthouse', title: 'Lighthouse после входа', commands: [['pnpm', 'lighthouse']], before: quietMachine },
+  { id: 'lighthouse', title: 'Lighthouse после входа', commands: [['pnpm', 'lighthouse']], before: quietMachine, env: process.platform === 'win32' ? { pnpm_config_shell_emulator: 'true' } : {} },
 ];
 
 /** @param {string[]} argv */

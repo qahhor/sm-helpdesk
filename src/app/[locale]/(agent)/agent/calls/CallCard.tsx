@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronUp, PhoneCall } from 'lucide-react';
-import { useActionState, useCallback, useEffect, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
@@ -9,8 +9,6 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
-import { QUEUE_STREAM_URL, useLive } from '@/ui/realtime/live';
-import { SETTLE_MS, WORKSPACE_API, workspaceGet } from '@/ui/agent/workspace-requests';
 import { type BindState, bindCallAction, type CallCardView } from './actions';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
@@ -62,25 +60,7 @@ function Elapsed({ from }: { from: string }) {
   return <span className="tabular-nums text-secondary-foreground">{`${Math.floor(seconds / 60)}:${pad(seconds % 60)}`}</span>;
 }
 
-export function CallCard({ labels }: { labels: CallCardLabels }) {
-  const [card, setCard] = useState<CallCardView | null>(null);
-  // Обычный запрос, а не действие сервера: чтение карточки не стоит в очереди действий сотрудника (план IMP2, решение 3).
-  const load = useCallback(() => {
-    workspaceGet<CallCardView | null>(WORKSPACE_API.callCard).then(setCard, () => undefined);
-  }, []);
-  // Первое чтение после паузы открытия страницы (SETTLE_MS); новый звонок приходит сигналом потока сразу.
-  useEffect(() => {
-    const timer = window.setTimeout(load, SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [load]);
-  useLive(QUEUE_STREAM_URL, (signal) => {
-    if (signal === 'call' || signal === 'resync' || signal === 'poll') load();
-  });
-  // Новый звонок: своя карточка со своим состоянием формы (ошибка прошлого звонка не переносится).
-  return card ? <CardBody key={card.callId} card={card} labels={labels} reload={load} /> : null;
-}
-
-function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCardLabels; reload: () => void }) {
+export default function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCardLabels; reload: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const [ticket, setTicket] = useState(card.ticketNumber ? String(card.ticketNumber) : '');
   // Итог разговора в состоянии карточки (HDH1, У6): ответ действия с ошибкой не стирает набранный текст.

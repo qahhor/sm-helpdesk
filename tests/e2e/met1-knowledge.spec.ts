@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { dbTransaction } from './helpers/db';
 import { kbArticle, kbSection } from './helpers/kb-reader';
+import { keysReady } from './helpers/agent-workplace';
 import { storageStateOf } from './helpers/staff';
 
 test.use({ storageState: storageStateOf('admin') });
@@ -82,7 +83,13 @@ test('MET1. От сравнения статей к подтверждённым
   await expect(report.locator('[data-comparison]')).toContainText('16,7');
   await fit();
   await screenshot(page,'knowledge-impact','[data-knowledge-impact]');
-  await report.locator('[data-open-article]').first().press('Enter');
+  await keysReady(page);
+  const drillDown = report.locator('[data-open-article]').first();
+  await drillDown.scrollIntoViewIfNeeded();
+  await drillDown.focus();
+  await expect(drillDown).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#kb-detail$/);
   const detail=page.locator('[data-knowledge-detail]');
   await expect(detail).toContainText('Как изменить адрес');
   await expect(detail.locator('[data-comparison]')).toContainText('16,7');

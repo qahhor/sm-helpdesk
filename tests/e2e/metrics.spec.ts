@@ -252,7 +252,10 @@ test.describe('длинная таблица', () => {
 
 test.describe('пилот', () => {
   test.afterAll(async () => {
-    await dbRows(`delete from hdc_settings where code = 'pilot.org_ids'`);
+    // Удаляем из списка только участника этого сценария.
+    await dbRows(`update hdc_settings set value=value - (select org_id::text from hdu_organizations
+      where name='ACME Trade' limit 1) where code='pilot.org_ids'`);
+    await dbRows("delete from hdc_settings where code='pilot.org_ids' and value='[]'::jsonb");
   });
 
   test('первая линия заводит обращение с отметкой Telegram; администратор отмечает пилот; care видит сводку', async ({ browser }) => {

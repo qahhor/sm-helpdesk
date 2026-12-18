@@ -58,8 +58,12 @@ test('живые чаты: поиск, смена диалога с чернов
     await sort.selectOption('recent');
     await expect(inbox.locator('[data-chat]').first()).toHaveAttribute('data-chat', String(second));
     await sort.selectOption('waiting');
-    await inbox.getByRole('link', { name: /Ждут ответа/ }).click();
+    await expect(inbox.locator('[data-chat]').first()).toHaveAttribute('data-chat', String(first));
+    const waiting = inbox.getByRole('link', { name: /Ждут ответа/ });
+    await waiting.click();
     await expect(page).toHaveURL(/view=waiting/);
+    await expect(waiting).toHaveAttribute('aria-current', 'true');
+    await expect(row(first)).toHaveAttribute('href', /view=waiting/);
     await search.press('ArrowDown');
     await expect(row(first)).toBeFocused();
     await page.keyboard.press('ArrowDown');

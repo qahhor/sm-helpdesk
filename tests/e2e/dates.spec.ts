@@ -170,7 +170,11 @@ test.describe('client in another time zone', () => {
     await staff.addCookies([{ name: 'hub_tz', value: 'Europe/Berlin', domain: 'localhost', path: '/' }]);
     const agent = await staff.newPage();
     await agent.goto(`/ru/agent/tickets/${number}`);
-    await expect(agent.locator('main')).toContainText(FIXED_TEXT);
+    // В хронологии день вынесен в заголовок, время стоит у самого сообщения.
+    const times = agent.locator('main time[title="' + FIXED_TEXT + '"]');
+    await expect(times.filter({ hasText: /^10\.11\.2026$/ }).first()).toBeVisible();
+    await expect(times.filter({ hasText: /^16:30$/ }).first()).toBeVisible();
+    await expect(agent.locator('main time[title="' + FIXED_BERLIN + '"]')).toHaveCount(0);
     await expect(agent.locator('main')).not.toContainText(FIXED_BERLIN);
     await staff.close();
   });

@@ -46,9 +46,11 @@ test('страница обращения с длинной темой откр�
 
 test('очереди: список очередей слева от таблицы', async ({ page }) => {
   await page.goto('/ru/agent/queues');
-  const nav = page.getByRole('navigation', { name: 'Очереди' });
+  // «Вид очереди» переключает вид и не относится к боковому списку.
+  const nav = page.getByRole('navigation', { name: 'Очереди', exact: true });
   const search = page.getByRole('search').first();
   await expect(nav).toBeVisible();
+  await expect(search).toBeVisible();
   const navBox = (await nav.boundingBox())!;
   const searchBox = (await search.boundingBox())!;
   expect(navBox.x + navBox.width).toBeLessThanOrEqual(searchBox.x);

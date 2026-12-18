@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { dbRows, dbTransaction } from './helpers/db';
 import { kbArticle, kbSection } from './helpers/kb-reader';
+import { keysReady } from './helpers/agent-workplace';
 import { storageStateOf } from './helpers/staff';
 
 test.use({ storageState: storageStateOf('admin') });
@@ -94,7 +95,13 @@ test('MET1. От готовности черновика к обращениям
     await fit();
   }
   await screenshot(page,'release-impact','[data-release-impact]');
-  await impact.locator('[data-module-after]').first().press('Enter');
+  await keysReady(page);
+  const drillDown = impact.locator('[data-module-after]').first();
+  await drillDown.scrollIntoViewIfNeeded();
+  await drillDown.focus();
+  await expect(drillDown).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#impact-list$/);
   await expect(impact.locator('[data-impact-ticket]')).toHaveCount(10);
   await fit();
   await dbRows('update hdk_releases set released_at=current_date where release_id=$1',[published]);

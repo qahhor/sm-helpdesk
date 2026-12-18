@@ -1,12 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type Command, markHotkeysReady, runHotkey, useHotkey, useScreenCommands } from '@/ui/hotkeys/bus';
-import { HOTKEYS, matchHotkey } from '@/ui/hotkeys/registry';
-import { CommandPalette, type PaletteLabels } from './CommandPalette';
-import { ShortcutsHelp } from './ShortcutsHelp';
-import { ticketPath } from '@/lib/ticket-ref';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { markHotkeysReady, runHotkey, useHotkey } from '@/ui/hotkeys/bus';
+import { matchHotkey } from '@/ui/hotkeys/registry';
+import type { PaletteLabels } from './CommandPalette';
+
+const AgentCommands = lazy(() => import('./AgentCommands'));
 
 // Клавиши рабочего места (UX-A-17, UX-S-14; план M3, задача 14): один слушатель на оболочку. Нажатие превращается
 // в действие реестра, действие выполняет экран, который его зарегистрировал. Палитра и справка живут здесь.
@@ -23,10 +22,8 @@ const isField = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 export function AgentHotkeys({ locale, sections, labels }: { locale: string; sections: { label: string; href: string; group: string }[]; labels: AgentHotkeysLabels }) {
-  const router = useRouter();
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
-  const screen = useScreenCommands();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -47,34 +44,12 @@ export function AgentHotkeys({ locale, sections, labels }: { locale: string; sec
   useHotkey('palette.open', useCallback(() => setPalette(true), []));
   useHotkey('help.open', useCallback(() => setHelp(true), []));
 
-  const go = useCallback((href: string) => router.push(`/${locale}${href}`), [router, locale]);
-  const commands = useMemo<Command[]>(
-    () => [...screen, ...sections.map((s) => ({ id: `section-${s.href}`, group: s.group, label: s.label, run: () => go(s.href) }))],
-    [screen, sections, go],
-  );
-  const helpItems = useMemo(
-    () =>
-      HOTKEYS.filter((h) => labels.actions[h.action]).map((h) => ({
-        keys: h.keys
-          .split('+')
-          .map((key) => labels.keyNames[key] ?? key)
-          .join('+'),
-        label: labels.actions[h.action] as string,
-      })),
-    [labels.actions, labels.keyNames],
-  );
-
+  // До первого вызова сотруднику нужен только обработчик клавиш.
+  if (!palette && !help) return null;
   return (
-    <>
-      <CommandPalette
-        open={palette}
-        onOpenChange={setPalette}
-        commands={commands}
-        openTicket={(number) => go(ticketPath(number))}
-        openTicketLabel={labels.openTicket}
-        labels={labels}
-      />
-      <ShortcutsHelp open={help} onOpenChange={setHelp} items={helpItems} title={labels.helpTitle} close={labels.close} />
-    </>
+    <Suspense fallback={null}>
+      <AgentCommands locale={locale} sections={sections} labels={labels} palette={palette} help={help}
+        setPalette={setPalette} setHelp={setHelp} />
+    </Suspense>
   );
 }

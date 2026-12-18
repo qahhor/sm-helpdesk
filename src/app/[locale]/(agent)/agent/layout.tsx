@@ -15,7 +15,7 @@ import { APP_COLORS } from '@/ui/brand/app-manifest';
 import { NotificationBell } from '@/ui/shell/NotificationBell';
 import { UserMenu } from '@/ui/shell/UserMenu';
 import { bellLabels } from '../../notifications-view';
-import { CallCard } from './calls/CallCard';
+import { CallCard } from './calls/CallCardStream';
 
 // Рабочее место ставится на телефон как приложение (план CMP1-2, решение 0351): манифест на языке страницы, значок
 // для iPhone и цвет полосы состояния. Экранная клавиатура уменьшает область страницы: поле ответа, прилипшее к низу

@@ -6,7 +6,9 @@ test.use({ storageState: storageStateOf('care') });
 
 test('RET1. Сигнал, взятие в работу, разговор и проверка результата', async ({ page, browser }, info) => {
   test.skip(info.project.name !== 'desktop');
-  const codes = ['pilot.org_ids', 'care.pilot'];
+  const codes = ['care.pilot'];
+  // Отчёт по удержанию может проверяться одновременно на другой организации.
+  const [pilot] = await dbRows("select 1 from hdc_settings where code='pilot.org_ids'");
   const previous = await dbRows<{ code: string; value: unknown }>(
     'select code, value from hdc_settings where code = any($1)',
     [codes],
@@ -27,7 +29,8 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
       `insert into hdc_settings(code,value) values
       ('pilot.org_ids', $1::jsonb),
       ('care.pilot','{"enabled":true,"ownerId":null}'::jsonb)
-      on conflict (code) do update set value=excluded.value`,
+      on conflict (code) do update set value=case when excluded.code='pilot.org_ids'
+        then hdc_settings.value || excluded.value else excluded.value end`,
       [JSON.stringify([org.org_id])],
     );
     const path = '/ru/agent/client-care';
@@ -114,6 +117,8 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
     }
     expect(errors).toEqual([]);
   } finally {
+    await dbRows("update hdc_settings set value=value - $1::text where code='pilot.org_ids'", [org.org_id]);
+    if (!pilot) await dbRows("delete from hdc_settings where code='pilot.org_ids' and value='[]'::jsonb");
     await dbRows('delete from hdc_settings where code = any($1)', [codes]);
     await dbRows(
       `delete from hdn_notifications where kind='care_reminder'

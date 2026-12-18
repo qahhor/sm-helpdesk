@@ -1,0 +1,5 @@
+/* Полосы растут снизу вверх. Таблица ниже содержит те же значения для чтения. */
+[data-flow-chart] progress {
+  writing-mode: vertical-lr;
+  direction: rtl;
+}

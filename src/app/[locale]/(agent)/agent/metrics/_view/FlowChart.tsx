@@ -1,3 +1,5 @@
+import './flow-chart.css';
+import { cn } from '@/ui/cn';
 import { Table, Tr, Td, THead, Th } from '@/ui/components/DataTable';
 import type { ServiceReview } from '@/modules/hdt/api/service-review';
 import { metricsText } from './load';
@@ -6,7 +8,6 @@ import { cell, head } from './parts';
 export async function FlowChart({ flow, unit }: Pick<ServiceReview, 'flow' | 'unit'>) {
   const { t, format, d } = await metricsText();
   const max = Math.max(1, ...flow.flatMap((r) => [r.created, r.finished]));
-  const width = 800 / flow.length;
   const series = ['created', 'finished'] as const;
   const label = (day: string) => d.date(new Date(day), 'UTC');
   return (
@@ -22,18 +23,21 @@ export async function FlowChart({ flow, unit }: Pick<ServiceReview, 'flow' | 'un
       </div>
       <div className="flex gap-3 text-xs text-muted-foreground tabular-nums" aria-hidden="true">
         <div className="flex flex-col justify-between"><span>{format.number(max)}</span><span>{format.number(0)}</span></div>
-        <svg className="h-32 min-w-0 grow border-y border-border" viewBox="0 0 800 120" preserveAspectRatio="none">
-          <path d="M0 60H800" className="stroke-border" strokeDasharray="4 4" />
-          {flow.map((r, i) => <g key={r.day}>
-            <title>{[label(r.day), ...series.map((s) => t(`metrics.overview.${s}`) + ' ' + format.number(r[s]))].join(' · ')}</title>
-            {series.map((s, j) => {
-              const height = 120 * r[s] / max;
-              const w = Math.min(width * 0.36, 40);
-              return <rect key={s} x={width * (i + 0.5) + (j - 1) * w} y={120 - height} width={w * 0.93} height={height} rx={1}
-                className={j ? 'fill-secondary-foreground' : 'fill-primary'} />;
-            })}
-          </g>)}
-        </svg>
+        {/* Потоковая выдача SVG создаёт скрытые элементы с запрещённым встроенным стилем. */}
+        <div data-flow-chart="" className="flex h-32 min-w-0 grow border-y border-border">
+          {flow.map((r) => (
+            <div key={r.day} className="flex min-w-0 flex-1 justify-center"
+              title={[label(r.day), ...series.map((key) => t(`metrics.overview.${key}`) + ' ' + format.number(r[key]))].join(' · ')}>
+              {series.map((key) => (
+                <progress key={key} value={r[key]} max={max}
+                  className={cn('h-full w-1/3 max-w-10 appearance-none bg-transparent [&::-webkit-progress-bar]:bg-transparent',
+                    key === 'created'
+                      ? '[&::-moz-progress-bar]:bg-primary [&::-webkit-progress-value]:bg-primary'
+                      : '[&::-moz-progress-bar]:bg-secondary-foreground [&::-webkit-progress-value]:bg-secondary-foreground')} />
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
       <div className="flex justify-between text-xs text-secondary-foreground">
         <span>{label(flow[0]!.day)}</span><span>{t(`metrics.review.${unit}`)}</span>

@@ -34,7 +34,7 @@ export function TableFrame({ label, className, footer, children }: { label: stri
 }
 
 export function Table({ className, ...props }: ComponentProps<'table'>) {
-  return <table className={cn('w-full border-collapse text-sm tabular-nums', className)} {...props} />;
+  return <table className={cn('w-full border-collapse text-sm', className)} {...props} />;
 }
 
 /** Шапка таблицы на светлой подложке. */

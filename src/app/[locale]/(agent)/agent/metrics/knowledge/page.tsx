@@ -1,3 +1,7 @@
+import { firstParam } from '@/lib/search-params';
+import { gapRights } from '@/modules/hdk/api/gaps';
+import { canSeeBreakdown } from '@/modules/hdt/api';
+import { KnowledgeDashboard, KnowledgeTabs } from '../_view/KnowledgeDashboard';
 import { searchReview } from '@/modules/hdk/api/content-review';
 import { Evaluation } from '../_view/Evaluation';
 import { localizedTitle } from '@/i18n/page-metadata';
@@ -40,6 +44,18 @@ export default async function MetricsKnowledgePage({ searchParams }: PageProps<'
 
 async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: MetricsQuery }) {
   const { view, invalid, periodQuery } = await loadMetricsView(staff, query);
+  const allowed = (await gapRights(staff)).read;
+  const impact = allowed && canSeeBreakdown(staff);
+  const tab = firstParam(query.tab);
+  if ((tab === 'impact' && impact) || (tab === 'gaps' && allowed)) {
+    const params = new URLSearchParams(periodQuery);
+    params.delete('line');
+    if (view.withoutProblems) params.set('noProblems', 'on');
+    return <>
+      {impact && <PeriodBlock view={{...view,line:'support'}} invalid={invalid} query={query} supportOnly supportTab={tab} />}
+      <KnowledgeDashboard staff={staff} tab={tab} query={query} period={params.toString()} impact={impact} />
+    </>;
+  }
   const range = { from: view.period.from, to: view.period.to };
   const [knowledge, searches] = await Promise.all([
     getKnowledgeMetrics(staff, range),
@@ -60,6 +76,7 @@ async function KnowledgeContent({ staff, query }: { staff: StaffContext; query: 
   return (
     <>
       <PeriodBlock view={view} invalid={invalid} query={query} problems={false} />
+      {allowed && <KnowledgeTabs tab="overview" impact={impact} period={periodQuery} />}
       {searches && <Evaluation locale={locale} labels={{ none, ...Object.fromEntries(
         ['bench','benchText','benchDate','benchSet','benchSource','benchNone','benchSearch','benchPass','benchFail','benchHit','benchMiss','demo']
           .map(k => [k,t(`metrics.p1.${k}`)])) }} />}

@@ -13,6 +13,90 @@ import { classifyRelease, releaseEvidence, resolveReleaseCheck } from '@/modules
 import { materialReport, reviewMaterial } from '@/modules/hdk/api/review-policy';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 
+test('MET1. Предпроверка отличает перевод выпуска от точности инструкции и сохраняет причины до выпуска',async()=>{
+  const {id,f}=await releaseFixture();
+  const admin=staffCtx(f.adminStaff);
+  const load=()=>releaseEvidence(admin,{id});
+  await expect(releaseEvidence(staffCtx(f.l1),{id})).rejects.toMatchObject({code:'forbidden'});
+  const initial=await load();
+  expect(initial.quality).toMatchObject({state:'attention',pending:1,languages:[{locale:'ru',ready:true},{locale:'uz',ready:false}]});
+  const item=initial.items![0]!.id;
+  const draftList=await releaseReview(admin,{status:'draft'});
+  expect(draftList.items.find(i=>i.id===id)?.classified).toBe(0);
+  expect((await releaseReview(admin,{status:'published'})).items.some(i=>i.id===id)).toBe(false);
+  await classifyRelease(admin,{id,item,revision:1,reason:'required'});
+  expect((await load()).items![0]?.proof?.ru).toBe('unlinked');
+  const author=await readerStaff();
+  const a=await article(author,{title:'Смена склада',space:'clients',audience:'clients'});
+  await pools.root.query('update hdk_release_items set article_id=$1 where release_id=$2',[a.articleId,id]);
+  expect((await load()).items![0]?.proof).toMatchObject({ru:'unreviewed',uz:'absent'});
+  const pub=(await materialReport(admin,{})).items.find(i=>i.article===a.articleId&&i.locale==='ru')!;
+  await reviewMaterial(admin,{version:pub.version,fingerprint:pub.fingerprint,reference:'4.8',checks:Array(5).fill('critical')});
+  expect((await load()).items![0]?.proof?.ru).toBe('critical');
+  await reviewMaterial(admin,{version:pub.version,fingerprint:pub.fingerprint,reference:'4.8',checks:Array(5).fill('passed')});
+  expect((await load()).items![0]?.proof?.ru).toBe('passed');
+  await publishRelease(admin,{releaseId:id,revision:1});
+  await expect(classifyRelease(admin,{id,item,revision:1,reason:'noSteps'})).rejects.toThrow();
+  const release=await load();
+  expect((await releaseReview(admin,{status:'published'})).items.find(i=>i.id===id))
+    .toMatchObject({classified:1,required:1,verified:0,overdue:0});
+  expect(release.items![0]?.proof).toMatchObject({ru:'passed',uz:'absent'});
+  expect(release.quality).toMatchObject({verified:0,required:1});
+  expect(release.snapshot).toBeTruthy();
+  const saved=await pools.root.query('select items from hdk_release_scopes where release_id=$1 and published',[id]);
+  expect(JSON.stringify(saved.rows)).not.toMatch(/Смена склада|Выберите склад/);
+});
+
+test('MET1. Окна в часовом поясе SLA, исключения, пересечения и обезличенный разбор нагрузки',async()=>{
+  const {id,f}=await releaseFixture();
+  const ctx=staffCtx(f.adminStaff);
+  const {rows:[mod]}=await pools.root.query(`insert into hdr_product_modules(code,name) values ('rel-qa','{"ru":"Заказы"}') returning module_id id`);
+  const moduleId=mod.id;
+  await pools.root.query("update hdk_releases set released_at='2024-03-10',module_ids=array[$2::uuid] where release_id=$1",[id,moduleId]);
+  await pools.root.query("update hdk_release_items set module_id=$2 where release_id=$1",[id,moduleId]);
+  await pools.root.query(`insert into hdk_releases(version,released_at,status,audience,module_ids)
+    values('4.8.2','2024-03-11','published','clients',array[$1::uuid]),('4.8.3','2024-03-11','draft','clients',array[$1::uuid])`,[moduleId]);
+  await pools.root.query(`insert into hdp_problems(module_id,internal_title,kind,started_on,restored_on)
+    values ($1,'Ошибка сети','outage','2024-03-12','2024-03-13')`,[moduleId]);
+  const db=await pools.root.connect();
+  // Триггер stamp_row всегда проставляет текущую дату. Задаём исторические дни только в подготовке данных.
+  try {
+    await db.query('begin');
+    await db.query('set local session_replication_role = replica');
+    const make=async(day:string,mod:string|null,sig:string|null,version:string|null,queue='l1')=>{
+      await db.query(`insert into hdt_tickets(org_id,author_id,type,impact,priority,title,description,locale,source,
+        module_id,error_signature,context,queue,created_on) values ($1,$2,'bug','minor','p3','Закрытый текст','Текст','ru','portal',
+        $3,$4,jsonb_build_object('version',$5::text),$6,$7::date+time '12:00')`,[f.orgA.orgId,f.aUser.userId,mod,sig,version,queue,day]);
+    };
+    await make('2024-03-03',moduleId,'a'.repeat(32),null);
+    await make('2024-03-09',null,null,null);
+    await make('2024-03-10',moduleId,null,null);
+    await make('2024-03-11',moduleId,'a'.repeat(32),'4.8.1');
+    await make('2024-03-17',moduleId,'b'.repeat(32),'  ');
+    await make('2024-03-17',moduleId,null,null,'sales');
+    await make('2024-03-18',moduleId,null,null);
+    await db.query('commit');
+  } finally {
+    await db.query('rollback');
+    db.release();
+  }
+  await publishRelease(ctx,{releaseId:id,revision:1});
+  const r=await releaseEvidence(ctx,{id,window:'after',module:moduleId});
+  expect(r.impact).toMatchObject([{total:2,affected:1,complete:true},{total:2,affected:2,versions:1,matched:1,novel:1}]);
+  expect(r.impact![1]?.days).toHaveLength(7);
+  expect(r.analysis?.delta).toEqual({count:1,points:50});
+  expect(r.analysis?.outages).toHaveLength(1);
+  expect(r.analysis?.overlap.map(o=>o.version)).toEqual(['4.8.2']);
+  expect(r.analysis?.list?.total).toBe(2);
+  expect(JSON.stringify(r.analysis)).not.toMatch(/Закрытый текст|Ошибка сети|aaaaaaaaaa/);
+  await expect(releaseEvidence(ctx,{id,module:crypto.randomUUID()})).rejects.toThrow();
+  await pools.root.query("update hdk_releases set released_at=current_date where release_id=$1",[id]);
+  const recent=await releaseEvidence(ctx,{id});
+  expect(recent.analysis?.delta).toBeNull();
+  expect(recent.impact?.[1]?.complete).toBe(false);
+  expect(recent.impact?.[1]?.days.every(d=>d.value===null)).toBe(true);
+});
+
 test('MET1 P1. У одной статьи независимые сроки двух выпусков, после очистки остаются открытые задачи', async () => {
   const {id,f}=await releaseFixture();
   const admin=staffCtx(f.adminStaff);

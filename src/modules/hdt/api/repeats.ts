@@ -21,7 +21,7 @@ const filters = periodInput.extend({
 });
 
 type Pair = {
-  ticket: string; number: string; next: string | null; following: string | null;
+  solutionEvent: string; kind: string; language: string; ticket: string; number: string; next: string | null; following: string | null;
   solved: Date; started: Date | null; mature: boolean; trusted: boolean; expired: boolean;
   reopened: boolean; tez: boolean; module: string | null; credited: boolean;
   basis: 'problem' | 'related' | 'signature' | 'author'; verdict: 'pending' | 'same' | 'different';
@@ -42,19 +42,21 @@ const candidate = sql`b.org_id=a.org_id and b.author_id=a.author_id and b.ticket
 const basis = sql`case when a.known_problem_id=b.known_problem_id then 'problem'
   when b.related_ticket_id=a.ticket_id or a.related_ticket_id=b.ticket_id then 'related'
   when nullif(a.error_signature,'')=b.error_signature then 'signature' else 'author' end`;
-const first = sql`select distinct on (e.ticket_id) e.ticket_id, e.created_on solved, e.actor_type='client' tez
+const first = sql`select distinct on (e.ticket_id) e.ticket_id, e.event_id solution_event, e.created_on solved, e.actor_type='client' tez
     from hdt_ticket_events e where ${success('e')}`;
 const order = sql`order by e.ticket_id,e.created_on,e.event_id`;
 const size = 10;
 
-export async function repeatReport(ctx: StaffContext, input: unknown, now = new Date()) {
+// Один набор исходов для сводки и анализа знаний. Фильтровать статью можно только после
+// определения ближайшего подтверждённого решения во всей выборке.
+export async function repeatOrigins(ctx: StaffContext, input: unknown, now: Date, includePrior = false) {
   if (!canSeeBreakdown(ctx)) throw new HdtError('forbidden');
   const args = parseInput(filters, input);
   const { period, config } = await resolvePeriod(ctx, args, now);
   const at = sql`${now.toISOString()}::timestamptz`;
   const recent = previousDays(new Date(+now - 168 * 3600_000), config.calendar.timeZone, 28);
   const prior = previousDays(period.from, config.calendar.timeZone, period.days);
-  const compare = +period.to <= +now - 168 * 3600_000 && +prior.from > +now - 97 * 86400_000;
+  const compare = includePrior && +period.to <= +now - 168 * 3600_000 && +prior.from > +now - 97 * 86400_000;
   const data = await withActor(ctx.actor, async (tx) => {
     const { rows } = await tx.execute<Pair>(sql`
       with first_solution as (
@@ -68,8 +70,8 @@ export async function repeatReport(ctx: StaffContext, input: unknown, now = new 
             and ${success('earlier')}
         ) ${order}
       ), origins as (
-        select t.ticket_id,t.org_id,t.author_id,t.sender_unconfirmed,t.number,t.module_id,t.error_signature,
-          t.known_problem_id,t.related_ticket_id,f.solved,f.tez
+        select t.ticket_id,t.org_id,t.author_id,t.sender_unconfirmed,t.number,t.module_id,t.error_signature,t.type,t.locale,
+          t.known_problem_id,t.related_ticket_id,f.solved,f.tez,f.solution_event
         from first_solution f join hdt_tickets t using(ticket_id)
         where f.solved < ${period.to.toISOString()}::timestamptz
           and t.queue<>'sales' and t.merged_into_id is null
@@ -83,7 +85,7 @@ export async function repeatReport(ctx: StaffContext, input: unknown, now = new 
             and r.created_on > a.solved and r.created_on <= a.solved + interval '168 hours') reopened
         from origins a
       )
-      select a.ticket_id ticket, a.number, a.solved, a.tez, a.module_id module, a.trusted, a.mature, a.expired, a.reopened,
+      select a.ticket_id ticket, a.solution_event "solutionEvent", a.type kind, a.locale language, a.number, a.solved, a.tez, a.module_id module, a.trusted, a.mature, a.expired, a.reopened,
         b.ticket_id next,b.number following,b.created_on started, ${basis} basis, coalesce(v.verdict,'pending') verdict,
         v.verdict='same' and not exists (
           select 1 from hdt_repeat_reviews x join first_solution s on s.ticket_id=x.ticket_id
@@ -106,9 +108,13 @@ export async function repeatReport(ctx: StaffContext, input: unknown, now = new 
     if (row.next && row.verdict === 'pending') item.pending++;
     values.set(row.ticket, item);
   }
+  return { args, data, origins: [...values.values()], recent, prior, period, compare, capped: data.rows.length > METRICS_ROW_CAP };
+}
+
+export async function repeatReport(ctx: StaffContext, input: unknown, now = new Date()) {
+  const { args, data, origins, recent, prior, period, compare, capped } = await repeatOrigins(ctx, input, now, true);
   const current = (r: Pair) => +new Date(r.solved) >= +period.from;
   const scope = (r: Pair) => !args.module || (r.module ?? 'none') === args.module;
-  const origins = [...values.values()];
   const active = origins.filter(current);
   const groups = new Map<string, typeof active>();
   for (const r of active) {
@@ -120,7 +126,6 @@ export async function repeatReport(ctx: StaffContext, input: unknown, now = new 
   const modules = await listModuleOptions(ctx.actor,args.locale,[...groups.keys()].filter(id=>id!=='none'));
   const stats = repeatTotals(active.filter(scope));
   const previous = repeatTotals(origins.filter(r => !current(r) && scope(r)));
-  const capped = data.rows.length > METRICS_ROW_CAP;
   if (capped) stats.available = false;
   const selected = data.rows.filter(r => current(r) && scope(r) && (
     args.status === 'all' || (args.status === 'eligible' && r.trusted && r.mature && !r.expired) ||

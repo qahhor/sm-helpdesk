@@ -5,6 +5,7 @@ import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import type { Locale } from '@/i18n/locales';
 import { languageSummary } from '../content-review';
+import { RELEASE_SUBJECT_MARK } from '../release-draft';
 import { HdkError, parseOrThrow } from '../error';
 import { canEditReleases } from './release-editor';
 
@@ -65,19 +66,28 @@ export async function importReview(ctx: StaffContext, input: unknown) {
 }
 
 type Release = {
+  classified:number|null; required:number|null; verified:number|null; overdue:number;
   id: string; version: string; date: string; status: string; audience: string; total: number; unlinked: number; pending: number;
   titles: Locale[]; translated: Record<Locale, number>; linked: Partial<Record<Locale, number>>;
 };
 
 export async function releaseReview(ctx: StaffContext, input: unknown) {
   if (!canEditReleases(ctx)) throw new HdkError('forbidden');
-  const { page } = parseOrThrow(pagination, input);
+  const { page, status } = parseOrThrow(pagination.extend({status:z.enum(['all','draft','published']).default('all')}), input);
   const { rows } = await withActor(ctx.actor, (tx) => tx.execute<Release>(sql`
     with runs as (
-      select * from hdk_releases order by released_at desc, release_id
+      select * from hdk_releases where (${status}='all' or status=${status}) order by released_at desc, release_id
       limit ${limit + 1} offset ${(page - 1) * limit}
     )
     select r.release_id id, r.version, r.released_at::text date, r.status, r.audience,
+      case when r.status='draft' then (
+        select count(*)::int from hdk_release_items i where i.release_id=r.release_id and
+          (select decision->>'reason' from hdk_release_scopes sc,jsonb_array_elements(sc.items) decision
+           where sc.release_id=r.release_id and sc.revision=r.revision and not sc.published
+             and decision->>'id'=i.item_id::text order by sc.created_on desc,sc.scope_id desc limit 1)<>'pending'
+      ) else at_launch.classified end classified,at_launch.required,at_launch.verified,
+      (select count(*)::int from hdk_release_checks c where c.release_id=r.release_id and c.revision=r.revision
+        and c.verdict='pending' and c.due_on<now()) overdue,
       (select count(*)::int from hdk_release_items i where i.release_id = r.release_id) total,
       (select count(*)::int from hdk_release_items i where i.release_id = r.release_id and i.article_id is null) unlinked,
       (select count(*)::int from hdk_articles a where a.status = 'active' and a.module_id = any(r.module_ids)
@@ -85,12 +95,20 @@ export async function releaseReview(ctx: StaffContext, input: unknown) {
       array(select locale from hdk_release_translations t where t.release_id = r.release_id and btrim(t.title) <> '') titles,
       (select jsonb_object_agg(l.locale, (select count(*) from hdk_release_items i
         join hdk_release_item_translations t using (item_id)
-        where i.release_id = r.release_id and t.locale = l.locale and btrim(t.text) <> '')) from unnest(array['ru','uz','en']) l(locale)) translated,
+        where i.release_id = r.release_id and t.locale = l.locale and btrim(t.text) <> '' and strpos(t.text,${RELEASE_SUBJECT_MARK})=0)) from unnest(array['ru','uz','en']) l(locale)) translated,
       (select jsonb_object_agg(l.locale, (select count(*) from hdk_release_items i
         join hdk_published p on p.article_id = i.article_id and p.locale = l.locale
-        where i.release_id = r.release_id and not p.is_outdated and p.audience <> 'internal')) from unnest(array['ru','uz','en']) l(locale)) linked
-    from runs r order by r.released_at desc, r.release_id`));
-  return { page, more: rows.length > limit, items: rows.slice(0, limit).map((r) => {
+        where i.release_id = r.release_id and not p.is_outdated and not p.is_machine
+        and (p.audience=r.audience or p.audience='public' or r.audience='internal'))) from unnest(array['ru','uz','en']) l(locale)) linked
+    from runs r left join lateral (
+      select count(*) filter(where item->>'reason'<>'pending')::int classified,
+        count(*) filter(where item->>'reason'='required')::int required,
+        count(*) filter(where item->>'reason'='required' and item->>'ready'='true')::int verified
+      from hdk_release_scopes sc, jsonb_array_elements(sc.items) item
+      where sc.release_id=r.release_id and sc.revision=r.revision and sc.published
+      group by sc.scope_id,sc.created_on order by sc.created_on desc,sc.scope_id desc limit 1
+    ) at_launch on true order by r.released_at desc, r.release_id`));
+  return { page, status, more: rows.length > limit, items: rows.slice(0, limit).map((r) => {
     const language = (locale: Locale) => ({
       title: r.titles.includes(locale), ...languageSummary(r.total, r.titles.includes(locale), r.translated[locale]),
     });

@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { formatCalendar } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import type { ChatView } from '@/modules/hdt/api/chat';
 import { useLive } from '@/ui/realtime/live';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import type { WaitGameLabels } from './wait-game/labels';
+import type { GameMessage } from './wait-game/offer';
 import { WaitGame } from './wait-game/WaitGame';
 
 // Полоса онлайн-чата над перепиской (веха C3, ТЗ 19.9, 19.14, CH-39, CH-41; план C3, решения 6, 9 и 11): кто сейчас
@@ -25,6 +27,23 @@ const fill = (text: string, values: Record<string, string>) => text.replace(/\{(
 
 type Loaded = { ok: true; ticket: ChatView['ticket'] } | { ok: false };
 
+// Одна подписка на чат. Статус остаётся над историей, а игра открывается у поля ответа,
+// вне формы отправки. В кабинете между ними находятся серверные компоненты переписки.
+type GameChat = { gameMessages: readonly GameMessage[]; replyFieldId: string };
+type Slot = GameChat & { target: HTMLDivElement | null; attach: (node: HTMLDivElement | null) => void };
+const GameSlot = createContext<Slot | null>(null);
+
+export function ChatGameLayout({ children, gameMessages, replyFieldId }: GameChat & { children: ReactNode }) {
+  const [target, attach] = useState<HTMLDivElement | null>(null);
+  const slot = useMemo(() => ({ target, attach, gameMessages, replyFieldId }), [target, gameMessages, replyFieldId]);
+  return <GameSlot value={slot}>{children}</GameSlot>;
+}
+
+export function ChatGameSlot() {
+  const slot = useContext(GameSlot);
+  return <div className="contents" ref={slot?.attach} />;
+}
+
 export function ChatBar({
   number,
   labels,
@@ -40,6 +59,7 @@ export function ChatBar({
   request: Request;
   headers?: (() => Record<string, string>) | null;
 }) {
+  const gameSlot = useContext(GameSlot);
   const [state, setState] = useState<ChatView['ticket']>(null);
   const [typing, setTyping] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -110,7 +130,10 @@ export function ChatBar({
           {typing ? labels.typing : ''}
         </p>
       </div>
-      {labels.game && <WaitGame state={state} labels={labels.game} />}
+      {labels.game && gameSlot?.target && createPortal(
+        <WaitGame key={number} state={state} labels={labels.game} locale={locale} timeZone={timeZone} gameMessages={gameSlot.gameMessages} replyFieldId={gameSlot.replyFieldId} />,
+        gameSlot.target,
+      )}
     </>
   );
 }

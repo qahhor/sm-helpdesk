@@ -131,7 +131,7 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date, opts: { wit
   return true;
 }
 
-export type ChatMessageRow = { messageId: string; authorType: 'client' | 'staff' | 'ai' | 'system'; mine: boolean; body: string; aiPayload: unknown; createdOn: Date; files: number };
+export type ChatMessageRow = { messageId: string; authorType: 'client' | 'staff' | 'ai' | 'system'; mine: boolean; isAuto: boolean; body: string; aiPayload: unknown; createdOn: Date; files: number };
 /**
  * awaitingSince (план GAME1, решение 0460): время последнего сообщения клиента, если после него нет ответа сотрудника
  * или Теза; первое сообщение чата - описание обращения. Автоответы и системные строки ответом не считаются.
@@ -172,8 +172,8 @@ export async function chatViewTx(actor: ClientActor, afterId: string | null, lim
       .limit(1);
     const awaitingSince = !last ? t.createdOn : last.authorType === 'client' ? last.createdOn : null;
     // limit 0: только состояние (полоса чата), сообщения не читаются.
-    const result = limit === 0 ? { rows: [] } : await tx.execute<{ message_id: string; author_type: ChatMessageRow['authorType']; author_id: string | null; body: string; ai_payload: unknown; created_on: Date | string; files: number }>(sql`
-      select m.message_id, m.author_type, m.author_id, m.body, m.ai_payload, m.created_on,
+    const result = limit === 0 ? { rows: [] } : await tx.execute<{ message_id: string; author_type: ChatMessageRow['authorType']; author_id: string | null; is_auto: boolean; body: string; ai_payload: unknown; created_on: Date | string; files: number }>(sql`
+      select m.message_id, m.author_type, m.author_id, m.is_auto, m.body, m.ai_payload, m.created_on,
              (select count(*)::int from hdt_attachments a where a.message_id = m.message_id and not a.is_internal) as files
         from hdt_ticket_messages m
        where m.ticket_id = ${t.ticketId} and not m.is_internal
@@ -197,6 +197,7 @@ export async function chatViewTx(actor: ClientActor, afterId: string | null, lim
       messages: result.rows.map((r) => ({
         messageId: r.message_id,
         authorType: r.author_type,
+        isAuto: r.is_auto,
         mine: r.author_type === 'client' && r.author_id === actor.userId,
         body: r.body,
         aiPayload: r.ai_payload,

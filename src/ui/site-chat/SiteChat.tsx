@@ -5,7 +5,8 @@ import type { Locale } from '@/i18n/locales';
 import type { VisitorView } from '@/modules/hdh/api/visitor';
 import type { VisitorTurn } from '@/modules/hdh/pref';
 import { publicArticlePath } from '@/modules/hdk/api/search-paths';
-import { ChatBar, type ChatBarLabels, useChatTyping } from '@/ui/chat/ChatBar';
+import { ChatBar, type ChatBarLabels, ChatGameLayout, ChatGameSlot, useChatTyping } from '@/ui/chat/ChatBar';
+import { gameMessages } from '@/ui/chat/wait-game/offer';
 import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
@@ -442,6 +443,7 @@ export function SiteChat({
   return (
     <section className={SHELL} aria-labelledby="site-chat-title" data-site-chat-state={state}>
       <ChatHeader title={labels.title} reply={reply} />
+      <ChatGameLayout gameMessages={gameMessages(view?.chat?.messages ?? [])} replyFieldId="site-chat-text">
       <div className={BODY}>
       <ol className="flex flex-col gap-3" aria-label={labels.title} role="log" aria-live="polite">
         {(view?.turns ?? []).map((turn, index) => {
@@ -568,13 +570,14 @@ export function SiteChat({
       {state !== 'closed' && (
         // Поле ввода закреплено внизу окна (холст, метка Ч4; план U2, шаг U2-8; находка Н1 решения 0402): переписка
         // прокручивается, поле и "Нужен сотрудник" всегда на экране.
-        <div className="sticky bottom-0 z-sticky flex flex-col gap-2 border-t border-border bg-card p-3" data-site-chat-composer="">
+        <div className="sticky bottom-0 z-sticky flex max-h-sheet flex-col gap-2 border-t border-border bg-card p-3" data-site-chat-composer="">
+          {state === 'staff' && <ChatGameSlot />}
           {errorText && (
             <p role="alert" className="text-sm text-destructive-on-bg">
               {errorText}
             </p>
           )}
-          <form onSubmit={send} className="flex flex-col gap-2">
+          <form onSubmit={send} className="flex shrink-0 flex-col gap-2">
             <Label htmlFor="site-chat-text" className="sr-only">
               {labels.message}
             </Label>
@@ -613,6 +616,7 @@ export function SiteChat({
           {state === 'staff' && <VoiceButton labels={labels.voice} request={request} onSent={() => void load()} />}
         </div>
       )}
+      </ChatGameLayout>
     </section>
   );
 }

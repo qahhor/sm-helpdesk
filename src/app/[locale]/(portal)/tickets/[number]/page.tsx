@@ -36,6 +36,8 @@ import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
+import { ChatGameLayout, ChatGameSlot } from '@/ui/chat/ChatBar';
+import { gameMessages } from '@/ui/chat/wait-game/offer';
 import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
@@ -404,6 +406,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             }}
           />
 
+          <ChatGameLayout gameMessages={ticket.chat ? gameMessages(ticket.messages) : []} replyFieldId="field-body">
           {/* Границы Suspense вокруг чата и живого обновления (решение 0470, п. 8): у них нет серверных действий и своих
               запросов, сервер рисует их сразу в первом ответе, а браузер оживляет каждую отдельной задачей. Действия и форма
               ответа вне границ: их серверные действия с параметрами сервер шифрует асинхронно, и в границе они пришли бы
@@ -461,6 +464,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
 
           <TicketActions part="main" {...ticketActions} />
 
+          {ticket.chat && ticket.can.reply && <ChatGameSlot />}
+          </ChatGameLayout>
           {ticket.can.reply && (
             <ReplyForm
               userId={client.actor.userId}

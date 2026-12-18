@@ -8,7 +8,8 @@ import { Card } from '@/ui/components/card';
 import { FilePicker } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
+import { ChatBar, ChatGameLayout, ChatGameSlot, useChatTyping } from '@/ui/chat/ChatBar';
+import { gameMessages } from '@/ui/chat/wait-game/offer';
 import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { latestOnly } from '@/ui/realtime/latest';
 import { useLive } from '@/ui/realtime/live';
@@ -295,6 +296,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
 
   return (
     <article className="flex flex-col gap-4" data-testid="widget-ticket">
+      <ChatGameLayout gameMessages={chat ? gameMessages(ticket.messages) : []} replyFieldId="widget-reply">
       {back}
       <header className="flex flex-col gap-1">
         <p className="text-sm text-secondary-foreground">{formatTicketRef(ticket.number)}</p>
@@ -400,83 +402,86 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
         </Button>
       )}
       {ticket.can.reply && (
-        <form
-          // В чате поле ответа закреплено внизу панели, переписка прокручивается над ним (план U2, шаг U2-8).
-          className={chat ? 'sticky bottom-0 z-sticky -mx-4 flex flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'flex flex-col gap-2'}
-          data-chat-composer={chat ? '' : undefined}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (body.trim() === '') return;
-            if (!chat) {
-              void act({ action: 'reply', body, attachmentIds });
-              return;
-            }
-            if (queue.state.phase === 'sending' || uploading) return;
-            replyFiles.current = attachmentIds;
-            queue.submit(body);
-          }}
-        >
-          <Label htmlFor="widget-reply" className={chat ? 'sr-only' : undefined}>
-            {l['page.reply']}
-          </Label>
-          {!chat && replyField}
-          <FilePicker
-            key={pickerKey}
-            accept={accept}
-            maxFiles={maxFiles}
-            labels={{
-              add: l['files.add'] ?? '',
-              hint: l['files.hint'] ?? '',
-              remove: l['files.remove'] ?? '',
-              uploading: l['files.uploading'] ?? '',
-              ready: l['files.ready'] ?? '',
-              failed: l['files.failed'] ?? '',
-              errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, l[`errors.${code}`] ?? ''])),
+        <div className={chat ? 'sticky bottom-0 z-sticky -mx-4 flex max-h-sheet flex-col gap-2 border-t border-border bg-card px-4 py-3' : 'contents'}>
+          {chat && <ChatGameSlot />}
+          <form
+            className="flex shrink-0 flex-col gap-2"
+            data-chat-composer={chat ? '' : undefined}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (body.trim() === '') return;
+              if (!chat) {
+                void act({ action: 'reply', body, attachmentIds });
+                return;
+              }
+              if (queue.state.phase === 'sending' || uploading) return;
+              replyFiles.current = attachmentIds;
+              queue.submit(body);
             }}
-            onBusyChange={setUploading}
-            onReadyChange={setAttachmentIds}
-            requestHeaders={w.authHeaders}
-            row={
-              chat
-                ? (attach) => (
-                    <div className="flex items-end gap-2">
-                      {attach}
-                      {replyField}
-                      {sendButton}
-                    </div>
-                  )
-                : undefined
-            }
-          />
-          {chat && (
-            <UnsentNotice
-              id="widget-reply-unsent"
-              state={queue.state}
-              labels={unsentWidgetLabels(l)}
-              onRetry={queue.retry}
-              onResume={queue.resume}
-              fallback={
-                // Текст уходит в черновик вкладки "Сообщить", очередь снимается (проверка C7, И2).
-                <button
-                  type="button"
-                  className="text-link underline underline-offset-2"
-                  onClick={() => {
-                    handOverUnsent(queue, w.draftScope ? draftKey(w.draftScope, 'widget-report') : null);
-                    w.nav.report();
-                  }}
-                >
-                  {l['chat.unsent.newRequest']}
-                </button>
+          >
+            <Label htmlFor="widget-reply" className={chat ? 'sr-only' : undefined}>
+              {l['page.reply']}
+            </Label>
+            {!chat && replyField}
+            <FilePicker
+              key={pickerKey}
+              accept={accept}
+              maxFiles={maxFiles}
+              labels={{
+                add: l['files.add'] ?? '',
+                hint: l['files.hint'] ?? '',
+                remove: l['files.remove'] ?? '',
+                uploading: l['files.uploading'] ?? '',
+                ready: l['files.ready'] ?? '',
+                failed: l['files.failed'] ?? '',
+                errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, l[`errors.${code}`] ?? ''])),
+              }}
+              onBusyChange={setUploading}
+              onReadyChange={setAttachmentIds}
+              requestHeaders={w.authHeaders}
+              row={
+                chat
+                  ? (attach) => (
+                      <div className="flex items-end gap-2">
+                        {attach}
+                        {replyField}
+                        {sendButton}
+                      </div>
+                    )
+                  : undefined
               }
             />
-          )}
-          {!chat && sendButton}
-        </form>
+            {chat && (
+              <UnsentNotice
+                id="widget-reply-unsent"
+                state={queue.state}
+                labels={unsentWidgetLabels(l)}
+                onRetry={queue.retry}
+                onResume={queue.resume}
+                fallback={
+                  // Текст уходит в черновик вкладки "Сообщить", очередь снимается (проверка C7, И2).
+                  <button
+                    type="button"
+                    className="text-link underline underline-offset-2"
+                    onClick={() => {
+                      handOverUnsent(queue, w.draftScope ? draftKey(w.draftScope, 'widget-report') : null);
+                      w.nav.report();
+                    }}
+                  >
+                    {l['chat.unsent.newRequest']}
+                  </button>
+                }
+              />
+            )}
+            {!chat && sendButton}
+          </form>
+        </div>
       )}
       <a href={w.nav.portalHref(ticketPath(ticket.number, 'client'))} target="_blank" rel="noopener noreferrer" className="text-link underline-offset-2 hover:underline">
         {l['panel.openPortal']}
       </a>
+      </ChatGameLayout>
     </article>
   );
 }

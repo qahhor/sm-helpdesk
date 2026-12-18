@@ -1,349 +1,228 @@
 'use client';
 
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { TezMark } from '@/ui/brand/TezMark';
+import { ArrowDown, CalendarDays, Check, Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/components/button';
 import { cn } from '@/ui/cn';
-import { fillText, type WaitGameLabels } from './labels';
-import { CAPACITY, deal, isSolved, kindsOf, LEVEL_KINDS, move, parseShelves, type Shelves, SPARE_SHELVES } from './order-sort';
+import { goods, Item } from './Item';
+import type { RoundProps } from './round';
+import { GameNote } from './GameNote';
+import { fillText } from './labels';
+import { CAPACITY, dailyOrder, deal, findSolution, type Game, HISTORY_LIMIT, isSolved, kindsOf, LEVEL_KINDS, move, parseGame, SPARE_SHELVES } from './order-sort';
 
-// Экран головоломки "Сборка заказа" (план GAME1, шаг 4; решение 0460). Грузится отдельным куском только по кнопке
-// "Поиграть" (WaitGame.tsx). Оформление Smartup: токены слоя 2, шрифт портала, Тез из пакета бренда через TezMark.
-// Тез неподвижен (ТЗ 8.13: движение только пока он готовит ответ): меняется лишь поза - основной Тез или "Вираж",
-// когда нужно внимание (ход нельзя сделать, пришёл ответ). Один крупный Тез в игре. Пошаговая игра без движения:
-// пауза ничего не ломает. Полки - кнопки с подписью для экранного диктора, стрелки переходят между полками, фраза
-// Теза объявляется живой областью. Товар отличается и цветом, и значком.
-
-type Game = { level: number; shelves: Shelves; moves: number };
-type Pose = 'main' | 'virazh';
-
-/** Партия на время вкладки: свернули панель или перезагрузили страницу - игра продолжается с того же места. */
+// У обычной партии и заказа дня разные полки, история и рекорды. В памяти и на устройстве храним только последний день.
 const GAME_KEY = 'hub:wait-game';
-/** Лучший результат уровня на устройстве (меньше ходов - лучше). */
+const DAY_KEY = 'hub:wait-game-day';
+const PICK_KEY = 'hub:wait-game-daily';
 const BEST_KEY = 'hub:wait-game-best-';
-/** Хранилище недоступно (запрет в рамке): партия живёт в памяти страницы. */
-let memory: Game | null = null;
+const memory = new Map<string, string>();
 
-const newGame = (level: number): Game => ({ level, shelves: deal(kindsOf(level)), moves: 0 });
-
-function loadGame(): Game {
+function read(key: string, permanent = false) {
   try {
-    const saved = JSON.parse(window.sessionStorage.getItem(GAME_KEY) ?? 'null') as { level?: unknown; shelves?: unknown; moves?: unknown } | null;
-    const shelves = parseShelves(saved?.shelves);
-    if (shelves) {
-      // Уровень не меньше того, что следует из числа полок: запись с чужим уровнем не ломает игру.
-      const byShelves = (LEVEL_KINDS as readonly number[]).indexOf(shelves.length - SPARE_SHELVES) + 1;
-      const level = Math.max(byShelves, Number.isInteger(saved?.level) ? (saved?.level as number) : 1);
-      return { level, shelves, moves: Number.isInteger(saved?.moves) ? (saved?.moves as number) : 0 };
-    }
+    return (permanent ? window.localStorage : window.sessionStorage).getItem(key) ?? memory.get(key);
   } catch {
-    // испорченная запись: новая партия
-  }
-  return memory ?? newGame(1);
-}
-
-function saveGame(game: Game): void {
-  memory = game;
-  try {
-    window.sessionStorage.setItem(GAME_KEY, JSON.stringify(game));
-  } catch {
-    // память страницы уже обновлена
+    return memory.get(key);
   }
 }
 
-function readBest(level: number): number {
+function write(key: string, value: string, permanent = false) {
+  memory.set(key, value);
   try {
-    const value = Number(window.localStorage.getItem(`${BEST_KEY}${level}`));
-    return Number.isInteger(value) && value > 0 ? value : 0;
+    (permanent ? window.localStorage : window.sessionStorage).setItem(key, value);
   } catch {
-    return 0;
+    // В рамке хранилище может быть недоступно. Партия остаётся в памяти страницы.
   }
 }
 
-function writeBest(level: number, moves: number): void {
+function today() {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+function newGame(level: number, date: string): Game {
+  return { level, shelves: date ? dailyOrder(date) : deal(kindsOf(level)), moves: 0, history: [] };
+}
+
+function loadGame(date: string): Game {
   try {
-    window.localStorage.setItem(`${BEST_KEY}${level}`, String(moves));
+    const saved = JSON.parse(read(date ? DAY_KEY : GAME_KEY) ?? 'null');
+    const game = parseGame(saved);
+    if (game && (!date || saved.date === date)) return game;
   } catch {
-    // без лучшего результата игра та же
+    // Повреждённую запись заменит новая раскладка.
   }
+  return newGame(date ? LEVEL_KINDS.length : 1, date);
 }
 
-/** Цвет товара: пары меток статуса из токенов, в тёмной теме свои значения. */
-const KIND_STYLE = [
-  'border-label-green-fg/25 bg-label-green-bg text-label-green-fg',
-  'border-label-orange-fg/25 bg-label-orange-bg text-label-orange-fg',
-  'border-label-blue-fg/25 bg-label-blue-bg text-label-blue-fg',
-  'border-label-purple-fg/25 bg-label-purple-bg text-label-purple-fg',
-  'border-label-teal-fg/25 bg-label-teal-bg text-label-teal-fg',
-] as const;
-
-/** Значки товаров: чай, сок, вода, йогурт, печенье. Линии цвета товара, рисунок свой для игры. */
-const KIND_ICON: readonly ReactNode[] = [
-  <>
-    <path d="M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" />
-    <path d="M16 10h1a2.5 2.5 0 0 1 0 5h-1.5" />
-    <path d="M9 3.5v2.5M12 3.5v2.5" />
-    <path d="M4 21h14" />
-  </>,
-  <>
-    <path d="M7 9l2-4h6l2 4v11H7z" />
-    <path d="M7 9h10" />
-    <path d="M13 5l1.5-3h2.5" />
-    <path d="M10 14h4" />
-  </>,
-  <>
-    <path d="M10 2h4v3l2 3v12a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8l2-3z" />
-    <path d="M8 13c1.3 1 2.7 1 4 0s2.7-1 4 0" />
-  </>,
-  <>
-    <path d="M5 5h14v3H5z" />
-    <path d="M6.5 8l1.5 12h8l1.5-12" />
-    <path d="M9.5 13h5" />
-  </>,
-  <>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M9 9h.01M14.5 8.5h.01M15.5 13.5h.01M10 15h.01M12 11.5h.01" />
-  </>,
-];
-
-function Item({ kind, lifted = false, small = false }: { kind: number; lifted?: boolean; small?: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'flex aspect-square max-w-full items-center justify-center rounded-control border motion-safe:transition-transform',
-        small ? 'size-6' : 'size-10',
-        KIND_STYLE[kind],
-        lifted && '-translate-y-1.5 shadow-card',
-      )}
-    >
-      <svg viewBox="0 0 24 24" className="size-3/5 fill-none stroke-current stroke-2" strokeLinecap="round" strokeLinejoin="round">
-        {KIND_ICON[kind]}
-      </svg>
-    </span>
-  );
+function bestFor(level: number, date: string) {
+  const value = read(BEST_KEY + (date ? 'day' : level), true);
+  const count = Number(date ? value?.startsWith(date + '/') && value.slice(date.length + 1) : value);
+  return Number.isSafeInteger(count) && count > 0 ? count : 0;
 }
 
-// Встроенный стиль запрещён политикой CSP (pnpm check, правило inline-style): ширина шкалы и число колонок стеллажа
-// берутся готовыми классами по числу полок уровня.
-const PROGRESS: Record<number, readonly string[]> = {
-  4: ['w-0', 'w-1/4', 'w-2/4', 'w-3/4', 'w-full'],
-  5: ['w-0', 'w-1/5', 'w-2/5', 'w-3/5', 'w-4/5', 'w-full'],
-};
-const COLUMNS: Record<number, string> = { 6: 'grid-cols-6', 7: 'grid-cols-7' };
-
-/** Сколько верхних товаров одного вида уйдёт с полки за один ход. */
-function topRun(shelf: number[]): number {
-  let run = 0;
-  for (let i = shelf.length - 1; i >= 0 && shelf[i] === shelf[shelf.length - 1]; i--) run++;
-  return run;
-}
-
-/** Пришёл ответ: пауза с кнопками "К ответу" и "Доиграть". null - игра идёт. */
-export type Reply = { onToReply: () => void; onResume: () => void } | null;
-
-export default function OrderSort({ labels, reply }: { labels: WaitGameLabels; reply: Reply }) {
-  const [game, setGame] = useState(loadGame);
-  const [best, setBest] = useState(() => readBest(game.level));
+export default function OrderSort({ labels, paused, onWin }: RoundProps) {
+  const [date, setDate] = useState(() => read(PICK_KEY) === '1' ? today() : '');
+  const [game, setGame] = useState(() => loadGame(date));
+  const [best, setBest] = useState(() => bestFor(game.level, date));
+  const [record, setRecord] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
-  const [history, setHistory] = useState<Shelves[]>([]);
-  const [tez, setTez] = useState<{ pose: Pose; line: string }>({ pose: 'main', line: labels.rules });
+  const [hint, setHint] = useState<number | null>(null);
+  const [line, setLine] = useState(labels.rules);
   const shelfRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const toReply = useRef<HTMLButtonElement | null>(null);
-  const kinds = [labels.kind0, labels.kind1, labels.kind2, labels.kind3, labels.kind4];
+  const kinds = goods(labels);
   const total = game.shelves.length - SPARE_SHELVES;
   const solved = isSolved(game.shelves);
   const done = game.shelves.filter((shelf) => shelf.length === CAPACITY && isSolved([shelf])).length;
-  const lastLevel = game.level >= LEVEL_KINDS.length;
-  const paused = reply !== null;
 
+  // Сохраняем также самую первую раскладку до хода и после переключения режима.
   useEffect(() => {
-    if (paused) toReply.current?.focus();
-  }, [paused]);
+    write(date ? DAY_KEY : GAME_KEY, JSON.stringify({ ...game, date }));
+  }, [date, game]);
 
-  const update = (next: Game) => {
-    setGame(next);
-    saveGame(next);
+  const clearPick = () => {
+    setSelected(null);
+    setHint(null);
+  };
+  const showHint = () => {
+    const step = findSolution(game.shelves)?.[0];
+    clearPick();
+    if (!step) return setLine(labels.deadEnd);
+    setSelected(step.from);
+    setHint(step.to);
+    setLine(fillText(labels.sortHint, { from: step.from + 1, to: step.to + 1 }));
+    shelfRefs.current[step.to]?.focus();
   };
 
-  const describe = (shelf: number[], index: number) =>
-    shelf.length === 0
-      ? fillText(labels.shelfEmpty, { n: index + 1 })
-      : fillText(labels.shelf, { n: index + 1, items: shelf.map((kind) => kinds[kind]).join(', '), top: kinds[shelf[shelf.length - 1] as number] ?? '' });
-
   const tap = (index: number) => {
-    if (solved) return;
-    const shelf = game.shelves[index] ?? [];
+    if (paused || solved) return;
+    const shelf = game.shelves[index]!;
     if (selected === null) {
-      if (shelf.length === 0) return;
+      if (!shelf.length) return;
       setSelected(index);
-      setTez({ pose: 'main', line: fillText(labels.pick, { kind: kinds[shelf[shelf.length - 1] as number] ?? '' }) });
+      return setLine(fillText(labels.pick, { kind: kinds[shelf.at(-1)!]! }));
+    }
+    clearPick();
+    if (selected === index) return setLine(labels.rules);
+    const next = move(game.shelves, selected, index);
+    if (!next) return setLine(labels.blocked);
+    const moves = game.moves + 1;
+    setGame({ ...game, shelves: next, moves, history: [...game.history, game.shelves].slice(-HISTORY_LIMIT) });
+    if (isSolved(next)) {
+      onWin();
+      if (!best || moves < best) {
+        write(BEST_KEY + (date ? 'day' : game.level), date ? date + '/' + moves : String(moves), true);
+        setBest(moves);
+        setRecord(true);
+      }
       return;
     }
-    if (selected === index) return setSelected(null);
-    const next = move(game.shelves, selected, index);
-    setSelected(null);
-    if (!next) return setTez({ pose: 'virazh', line: labels.blocked });
-    setHistory((all) => [...all, game.shelves]);
-    const moves = game.moves + 1;
-    update({ ...game, shelves: next, moves });
-    if (isSolved(next)) {
-      if (best === 0 || moves < best) {
-        writeBest(game.level, moves);
-        setBest(moves);
-      }
-      return setTez({ pose: 'main', line: fillText(labels.solved, { count: moves }) });
-    }
-    const target = next[index] as number[];
-    const finished = target.length === CAPACITY && isSolved([target]);
-    setTez({ pose: 'main', line: finished ? fillText(labels.shelfDone, { kind: kinds[target[0] as number] ?? '' }) : labels.good });
+    const target = next[index]!;
+    setLine(isSolved([target]) ? fillText(labels.shelfDone, { kind: kinds[target[0]!]! }) : labels.good);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (step === 0) return;
+    if (!step) return;
     event.preventDefault();
     shelfRefs.current[(index + step + game.shelves.length) % game.shelves.length]?.focus();
   };
 
   const undo = () => {
-    const previous = history[history.length - 1];
-    if (!previous) return;
-    setHistory((all) => all.slice(0, -1));
-    setSelected(null);
-    update({ ...game, shelves: previous, moves: game.moves + 1 });
-    setTez({ pose: 'main', line: labels.undone });
+    const shelves = game.history.at(-1);
+    if (!shelves || paused) return;
+    clearPick();
+    setGame({ ...game, shelves, history: game.history.slice(0, -1), moves: Math.max(0, game.moves - 1) });
+    setLine(labels.undone);
   };
 
-  const start = (level: number) => {
-    setHistory([]);
-    setSelected(null);
-    setBest(readBest(level));
-    update(newGame(level));
-    setTez({ pose: 'main', line: labels.rules });
-    shelfRefs.current[0]?.focus();
+  const start = (nextDate: string, next = loadGame(nextDate)) => {
+    clearPick();
+    setRecord(false);
+    setBest(bestFor(next.level, nextDate));
+    setGame(next);
+    setDate(nextDate);
+    write(PICK_KEY, nextDate ? '1' : '0');
+    setLine(labels.rules);
   };
+  const level = fillText(labels.level, { n: game.level });
+  const reset = () => start(date, newGame(game.level, date));
+  const change = () => start(date ? '' : today());
+  const caption = record ? labels.record : date ? labels.daily : level;
 
-  const chip = 'rounded-chip border border-border bg-card px-2.5 py-0.5 text-secondary-foreground';
   return (
-    <div className="flex flex-col gap-3" data-wait-game-level={game.level}>
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded-chip bg-selected px-2.5 py-0.5 font-semibold text-selected-foreground">{fillText(labels.level, { n: game.level })}</span>
-        <span className={chip} data-wait-game-moves={game.moves}>
-          {fillText(labels.moves, { count: game.moves })}
-        </span>
-        {best > 0 && <span className={chip}>{fillText(labels.best, { count: best })}</span>}
-      </div>
-
-      {/* Тез с подсказкой: поза меняется по событию, сам он неподвижен. */}
-      <div className="flex items-center gap-1">
-        <TezMark size={64} {...(paused || tez.pose === 'virazh' ? { pose: 'virazh' as const } : {})} className="-m-2.75" />
-        <p className="flex min-h-11 flex-1 flex-col justify-center rounded-card border border-border bg-card px-3 py-2 text-sm" aria-live="polite">
-          <span className="text-xs font-semibold text-muted-foreground">{labels.tez}</span>
-          <span data-wait-game-line="">{paused ? labels.replyTez : tez.line}</span>
-        </p>
-      </div>
-
-      <div className="flex items-center gap-2 text-xs text-secondary-foreground">
-        <span>{labels.progress}</span>
-        <span className="h-2 flex-1 overflow-hidden rounded-chip bg-border" role="progressbar" aria-label={labels.progress} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-          <span className={cn('block h-full rounded-chip bg-nav-active motion-safe:transition-all', PROGRESS[total]?.[done])} />
-        </span>
-        <span>{fillText(labels.progressOf, { done, total })}</span>
-      </div>
-
-      <div className="relative flex flex-col gap-3">
-        <div
-          className={cn('grid gap-1.5 rounded-card border border-border bg-card px-1.5 pt-2', COLUMNS[game.shelves.length])}
-          role="group"
-          aria-label={labels.rack}
-        >
-          {game.shelves.map((shelf, index) => {
-            const full = shelf.length === CAPACITY && isSolved([shelf]);
-            const target = selected !== null && selected !== index && move(game.shelves, selected, index) !== null;
-            const lift = selected === index ? topRun(shelf) : 0;
-            return (
-              <button
-                key={index}
-                ref={(node) => {
-                  shelfRefs.current[index] = node;
-                }}
-                type="button"
-                data-shelf={index}
-                aria-pressed={selected === index}
-                aria-label={describe(shelf, index)}
-                onClick={() => tap(index)}
-                onKeyDown={(event) => onKeyDown(event, index)}
-                className={cn(
-                  'relative flex min-h-48 flex-col-reverse items-center gap-1 rounded-control px-0.5 pb-3 pt-5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring',
-                  // Планка полки снизу.
-                  'after:absolute after:inset-x-0.5 after:bottom-1 after:h-1 after:rounded-chip after:bg-input',
-                  selected === index && 'bg-selected shadow-primary-ring',
-                  target && 'ring-2 ring-primary/40',
-                  full && 'bg-success-bg after:bg-success',
-                )}
-              >
-                {full && (
-                  <span aria-hidden className="absolute top-0.5 text-sm font-bold text-success">
-                    ✓
-                  </span>
-                )}
-                {shelf.map((kind, position) => (
-                  <Item key={position} kind={kind} lifted={position >= shelf.length - lift} />
-                ))}
-              </button>
-            );
-          })}
+    <div className="flex flex-col gap-2.5" data-wait-game-level={game.level}>
+      <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs font-semibold tabular-nums">
+        <div className="flex flex-wrap gap-2">
+          <span data-wait-game-moves={game.moves}>{fillText(labels.moves, { count: game.moves })}</span>
+          {best > 0 && <span className="text-label-green-fg">{fillText(labels.best, { count: best })}</span>}
         </div>
-
-        {solved ? (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="small" onClick={() => start(game.level + 1)}>
-              {lastLevel ? labels.reset : labels.next}
-            </Button>
-            <Button type="button" size="small" variant="secondary" onClick={() => start(game.level)}>
-              {labels.retry}
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="small" disabled={history.length === 0} onClick={undo}>
-              {labels.undo}
-            </Button>
-            <Button type="button" variant="secondary" size="small" onClick={() => start(game.level)}>
-              {labels.reset}
-            </Button>
-          </div>
-        )}
-
-        <ul className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs text-secondary-foreground" aria-hidden>
-          {kinds.slice(0, total).map((name, kind) => (
-            <li key={kind} className="flex items-center gap-1.5">
-              <Item kind={kind} small />
-              {name}
-            </li>
-          ))}
-        </ul>
-
-        {reply && (
-          <div role="alertdialog" aria-labelledby="wait-game-reply" aria-describedby="wait-game-reply-text" className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-card bg-card/95 p-4 text-center">
-            <p id="wait-game-reply" className="font-semibold">
-              {labels.replyTitle}
-            </p>
-            <p id="wait-game-reply-text" className="text-sm text-secondary-foreground">
-              {labels.replyText}
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button ref={toReply} type="button" size="small" onClick={reply.onToReply}>
-                {labels.toReply}
-              </Button>
-              <Button type="button" size="small" variant="secondary" onClick={reply.onResume}>
-                {labels.resume}
-              </Button>
-            </div>
-          </div>
-        )}
+        <Button type="button" variant="ghost" size="small" className="gap-1 px-1.5 text-xs text-link" onClick={change}>
+          <CalendarDays aria-hidden className="size-4" />{date ? labels.practice : labels.daily}
+        </Button>
       </div>
+      <GameNote labels={labels} caption={caption} won={solved} attention={line === labels.blocked || line === labels.deadEnd}
+        line={solved ? fillText(labels.solved, { count: game.moves }) : line} />
+      <div className="flex items-center gap-2 text-xs font-medium">
+        <span>{labels.progress}</span>
+        <div role="progressbar" aria-label={labels.progress} aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="flex grow gap-1">
+          {kinds.slice(0, total).map((name, i) => <span key={name} className={cn('h-1.5 grow rounded-chip motion-safe:transition-colors', i < done ? 'bg-nav-active' : 'bg-border')} />)}
+        </div>
+        <span className="font-semibold tabular-nums">{fillText(labels.progressOf, { done, total })}</span>
+      </div>
+      <div role="group" aria-label={labels.rack} className={cn('grid gap-1 rounded-card bg-linear-to-br from-header to-board-hint p-1.5', total === 4 ? 'grid-cols-6' : 'grid-cols-7')}>
+        {game.shelves.map((shelf, index) => {
+          const full = shelf.length === CAPACITY && isSolved([shelf]);
+          const target = selected !== null && move(game.shelves, selected, index) !== null;
+          const picked = selected === index;
+          const describe = shelf.length === 0 ? fillText(labels.shelfEmpty, { n: index + 1 })
+            : fillText(labels.shelf, { n: index + 1, items: shelf.map((kind) => kinds[kind]).join(', '), top: kinds[shelf.at(-1)!]! });
+          return (
+            <button type="button" key={index} data-shelf={index} aria-pressed={picked} aria-label={describe}
+              ref={(node) => { shelfRefs.current[index] = node; }}
+              onClick={() => tap(index)} onKeyDown={(event) => onKeyDown(event, index)}
+              className={cn('flex min-w-0 flex-col items-center gap-1 rounded-control bg-piece-white/10 p-0.5 pb-1.5 text-header-foreground outline-none hover:bg-piece-white/20 focus-visible:ring-2 focus-visible:ring-piece-white',
+                full && 'bg-nav-active/25', picked && 'bg-logo-sky/30 ring-2 ring-logo-sky',
+                target && 'bg-nav-active/20 ring-1 ring-inset ring-nav-active', hint === index && 'bg-nav-active/40 ring-2 ring-nav-active')}>
+              <span aria-hidden className="flex h-5 items-center text-xs font-semibold">
+                {full ? <Check className="size-4 text-nav-active" /> : index + 1}
+                {target && <ArrowDown className="size-3 text-nav-active" />}
+              </span>
+              {Array.from({ length: CAPACITY }, (_, pos) => {
+                const slot = CAPACITY - 1 - pos;
+                const kind = shelf[slot];
+                const lifted = picked && kind !== undefined && shelf.slice(slot).every((item) => item === kind);
+                return (
+                  <span key={slot} className={cn('grid aspect-square w-full max-w-11 place-items-center rounded-control motion-safe:transition-transform',
+                    kind === undefined && 'border border-dashed border-piece-white/20', lifted && 'motion-safe:-translate-y-1 shadow-card')}>
+                    {kind !== undefined && <Item kind={kind} />}
+                  </span>
+                );
+              })}
+              <span aria-hidden className={cn('h-1 w-full rounded-chip', full ? 'bg-nav-active' : 'bg-piece-white/30')} />
+            </button>
+          );
+        })}
+      </div>
+      {solved ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="small" className="grow" onClick={date ? change : () => start('', newGame(Math.min(game.level + 1, LEVEL_KINDS.length), ''))}>
+            {date ? labels.practice : game.level === LEVEL_KINDS.length ? labels.reset : labels.next}
+          </Button>
+          <Button type="button" size="small" variant="secondary" className="grow" onClick={reset}>{labels.retry}</Button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button type="button" variant="secondary" size="small" aria-label={labels.undo} title={labels.undo} className="w-control-small px-0" disabled={!game.history.length} onClick={undo}>
+            <Undo2 aria-hidden className="size-5" />
+          </Button>
+          <Button type="button" size="small" className="grow gap-1.5 px-2 text-xs" onClick={showHint}>
+            <Lightbulb aria-hidden className="size-4" />{labels.chessHint}
+          </Button>
+          <Button type="button" variant="secondary" size="small" aria-label={date ? labels.restart : labels.reset} title={date ? labels.restart : labels.reset} className="w-control-small px-0" onClick={reset}>
+            <RotateCcw aria-hidden className="size-5" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

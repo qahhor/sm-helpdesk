@@ -1,7 +1,7 @@
 'use client';
 
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { TezMark } from '@/ui/brand/TezMark';
+import { ArrowRight, Check, Grid3x3, Lightbulb, RotateCcw, SkipForward, Undo2, X } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Button } from '@/ui/components/button';
 import { cn } from '@/ui/cn';
 import {
@@ -23,7 +23,8 @@ import {
 } from './chess';
 import { CHESS_PUZZLES } from './chess-puzzles';
 import { fillText, type WaitGameLabels } from './labels';
-import type { Reply } from './OrderSort';
+import type { RoundProps } from './round';
+import { GameNote } from './GameNote';
 
 // Шахматы, пока клиент ждёт ответа (план GAME1, раздел 8; решение 0461). Вторая игра в панели мини-игры, грузится
 // отдельным куском только при выборе. Два режима: задачи "мат в 1-2 хода" (свои позиции, проверены решателем в
@@ -53,7 +54,7 @@ const freshPuzzle = (index: number): PuzzleState => {
 const freshGame = (): GameState => ({ fen: START_FEN, history: [], done: false });
 
 function loadSaved(): Saved {
-  const fallback: Saved = memory ? settle(memory) : { mode: 'puzzle', puzzle: freshPuzzle(0), game: freshGame() };
+  const fallback: Saved = memory ?? { mode: 'puzzle', puzzle: freshPuzzle(0), game: freshGame() };
   try {
     const raw = JSON.parse(window.sessionStorage.getItem(STATE_KEY) ?? 'null') as Partial<Saved> | null;
     if (!raw) return fallback;
@@ -66,40 +67,21 @@ function loadSaved(): Saved {
       puzzle.index < CHESS_PUZZLES.length &&
       typeof puzzle.fen === 'string' &&
       parseFen(puzzle.fen) !== null &&
-      (puzzle.left === 1 || puzzle.left === 2);
+      (puzzle.done === true ? puzzle.left === 0 && statusOf(parseFen(puzzle.fen)!) === 'checkmate' : puzzle.left === 1 || puzzle.left === 2);
     const gameOk =
       game !== undefined &&
       typeof game.fen === 'string' &&
       parseFen(game.fen) !== null &&
       Array.isArray(game.history) &&
       game.history.every((fen) => typeof fen === 'string' && parseFen(fen) !== null);
-    return settle({
+    return {
       mode: raw.mode === 'game' ? 'game' : 'puzzle',
       puzzle: puzzleOk ? { ...puzzle, done: puzzle.done === true } : fallback.puzzle,
       game: gameOk ? { ...game, history: game.history.slice(-HISTORY_LIMIT), done: game.done === true } : fallback.game,
-    });
+    };
   } catch {
     return fallback;
   }
-}
-
-/**
- * Панель свернули или переключили игру, пока чёрные думали: позиция сохранена с ходом чёрных. Ответ чёрных делается
- * сразу при открытии, иначе игрок взял бы их фигуры.
- */
-function settle(saved: Saved): Saved {
-  const puzzle = parseFen(saved.puzzle.fen);
-  const game = parseFen(saved.game.fen);
-  let next = saved;
-  if (puzzle && puzzle.turn === 'b' && !saved.puzzle.done) {
-    const defence = bestDefence(puzzle, saved.puzzle.left);
-    next = defence ? { ...next, puzzle: { ...next.puzzle, fen: toFen(makeMove(puzzle, defence)) } } : { ...next, puzzle: freshPuzzle(saved.puzzle.index) };
-  }
-  if (game && game.turn === 'b' && !saved.game.done) {
-    const answer = botMove(game);
-    next = { ...next, game: answer ? { ...next.game, fen: toFen(makeMove(game, answer)), done: statusOf(makeMove(game, answer)) !== 'play' } : { ...next.game, done: true } };
-  }
-  return next;
 }
 
 function save(saved: Saved): void {
@@ -111,16 +93,19 @@ function save(saved: Saved): void {
   }
 }
 
+let solvedMemory: number[] = [];
+
 function readSolved(): number[] {
   try {
     const value = JSON.parse(window.localStorage.getItem(SOLVED_KEY) ?? '[]') as unknown;
-    return Array.isArray(value) ? value.filter((index): index is number => Number.isInteger(index)) : [];
+    return Array.isArray(value) ? [...new Set(value.filter((index): index is number => Number.isInteger(index) && index >= 0 && index < CHESS_PUZZLES.length))] : [];
   } catch {
-    return [];
+    return solvedMemory;
   }
 }
 
 function writeSolved(solved: number[]): void {
+  solvedMemory = solved;
   try {
     window.localStorage.setItem(SOLVED_KEY, JSON.stringify(solved));
   } catch {
@@ -128,74 +113,46 @@ function writeSolved(solved: number[]): void {
   }
 }
 
-/** Фигуры: свои силуэты. Белые - светлая заливка с тёмным контуром, чёрные - тёмная заливка со светлыми линиями. */
-const PIECE_SHAPES: Record<string, (fill: string, line: string, detail: string) => ReactNode> = {
-  p: (fill) => (
-    <>
-      <circle className={fill} cx="22.5" cy="13" r="5.5" />
-      <path className={fill} d="M15.5 34c0-6 2.6-9.6 7-12.6 4.4 3 7 6.6 7 12.6z" />
-      <rect className={fill} x="11" y="34" width="23" height="5" rx="2" />
-    </>
-  ),
-  r: (fill, _line, detail) => (
-    <>
-      <path className={fill} d="M14.5 34l1.8-15h12.4l1.8 15z" />
-      <path className={fill} d="M13 19V9h4v3h3V9h5v3h3V9h4v10z" />
-      <rect className={fill} x="11" y="34" width="23" height="5" rx="2" />
-      <path className={detail} d="M16 22.5h13" />
-    </>
-  ),
-  n: (fill, _line, detail) => (
-    <>
-      <path className={fill} d="M13 34c0-7 3.6-10.4 6.4-14.2l-5.2 2.4c-2.8 1.3-5-1.6-3.4-3.8L18 9.6 19 5.5l3.2 3.6C29 9.4 33.5 15 33.5 23v11z" />
-      <rect className={fill} x="11" y="34" width="23" height="5" rx="2" />
-      <circle className={cn(detail, 'fill-current stroke-0')} cx="20.5" cy="13.5" r="1.6" />
-      <path className={detail} d="M26 12.5c2.6 2.2 3.8 5.6 3.8 10" />
-    </>
-  ),
-  b: (fill, _line, detail) => (
-    <>
-      <circle className={fill} cx="22.5" cy="6" r="2.4" />
-      <path className={fill} d="M22.5 8.6c-4.8 3.8-7 7.6-7 11 0 3 3 4.9 7 4.9s7-1.9 7-4.9c0-3.4-2.2-7.2-7-11z" />
-      <path className={fill} d="M15.5 34c0-4.6 2.4-7 4-9.5h6c1.6 2.5 4 4.9 4 9.5z" />
-      <rect className={fill} x="11" y="34" width="23" height="5" rx="2" />
-      <path className={detail} d="M24.6 13.4l-3.8 5" />
-    </>
-  ),
-  q: (fill) => (
-    <>
-      <path className={fill} d="M11.5 31L8.5 15.5l6 6.5 1.6-11.2 4.2 9.6 2.2-12.4 2.2 12.4 4.2-9.6 1.6 11.2 6-6.5L33.5 31z" />
-      {[
-        [8.5, 13.6],
-        [16.1, 8.8],
-        [22.5, 5.9],
-        [28.9, 8.8],
-        [36.5, 13.6],
-      ].map(([cx, cy]) => (
-        <circle key={cx} className={fill} cx={cx} cy={cy} r="2" />
-      ))}
-      <rect className={fill} x="10" y="31" width="25" height="7" rx="2" />
-    </>
-  ),
-  k: (fill, line, detail) => (
-    <>
-      <path className={cn(line, 'stroke-3')} d="M22.5 3.5v8M19 7h7" />
-      <path className={fill} d="M12 18.5c1-4.2 5.4-6.5 10.5-6.5s9.5 2.3 10.5 6.5z" />
-      <path className={fill} d="M12 18.5h21l-2.2 12.5H14.2z" />
-      <rect className={fill} x="10" y="31" width="25" height="7" rx="2" />
-      <path className={detail} d="M14.5 24.5h16" />
-    </>
-  ),
+// У фигур общий постамент и светлый блик. У каждой свой силуэт даже на узкой доске.
+const SHAPES: Record<string, ReactNode> = {
+  p: <path d="M13 33Q13 29 18 24L17 21H28L27 24Q32 29 32 33ZM15 21Q14 19 18 18A7.5 7.5 0 1 1 27 18Q31 19 30 21Z" />,
+  r: <path d="M10 6H16V11H20V6H25V11H29V6H35V16L31 20V29L34 33H11L14 29V20L10 16Z" />,
+  n: <path d="M10 33Q11 27 20 19L12 23L7 21L8 17L16 9L17 4L21 7L26 4L26 8Q36 12 35 33Z" />,
+  b: <>
+    <path d="M12 33L17 26Q5 19 22.5 6Q40 19 28 26L33 33Z" />
+    <circle cx="22.5" cy="5" r="2.5" />
+  </>,
+  q: <>
+    <path d="M13 33L8 13L16 21L16 9L21 19L22.5 6L25 19L30 9L29 21L37 13L32 33Z" />
+    {[[8,12],[16,8],[22.5,5],[30,8],[37,12]].map(([cx, cy]) => <circle key={cx} cx={cx} cy={cy} r="2" />)}
+  </>,
+  k: <>
+    <path d="M22.5 3V13M18 7H27" className="stroke-3" />
+    <path d="M12 33L13 29Q3 18 10 14Q15 11 19 16Q18 12 22.5 10Q27 12 26 16Q30 11 35 14Q42 18 32 29L33 33Z" />
+  </>,
+};
+
+const ENGRAVING: Record<string, string> = {
+  p: 'M17 22H28',
+  r: 'M12 16H33M15 20H30M15 29H30',
+  n: 'M18 13h1M10 19h1M26 13Q32 20 30 28M11 32Q17 30 24 31',
+  b: 'M23 18L27 12M17 25H28M16 29H29',
+  q: 'M13 26Q22 23 32 26M14 30Q22 27 31 30',
+  k: 'M13 28Q22 24 32 28M19 16L22.5 24L26 16',
 };
 
 function Piece({ piece }: { piece: string }) {
   const white = colorOf(piece) === 'w';
-  const fill = white ? 'fill-piece-white stroke-piece-black' : 'fill-piece-black stroke-piece-black';
-  const line = 'fill-none stroke-piece-black';
-  const detail = white ? 'fill-none stroke-piece-black text-piece-black' : 'fill-none stroke-piece-white text-piece-white';
+  const type = piece.toLowerCase();
   return (
-    <svg viewBox="0 0 45 45" aria-hidden strokeLinecap="round" strokeLinejoin="round" className="relative z-raised size-5/6 stroke-2 motion-safe:transition-transform">
-      {PIECE_SHAPES[piece.toLowerCase()]?.(fill, line, detail)}
+    <svg viewBox="0 0 45 45" aria-hidden strokeLinecap="round" strokeLinejoin="round" className="relative z-raised size-full motion-safe:transition-transform">
+      <ellipse cx="23" cy="39" rx="17" ry="3.5" className="fill-piece-black/20" />
+      <g className={cn('stroke-piece-black stroke-2', white ? 'fill-piece-white' : 'fill-piece-black')}>
+        {SHAPES[type]}
+        <path d="M8 39L10 35Q11 33 14 33H31Q34 33 35 35L37 39Z" />
+      </g>
+      <path d={ENGRAVING[type]} className={cn('fill-none stroke-2', white ? 'stroke-piece-black' : 'stroke-piece-white')} />
+      <path d="M12 36H32" className={cn('stroke-2', white ? 'stroke-board-dark' : 'stroke-board-light/60')} />
     </svg>
   );
 }
@@ -218,40 +175,35 @@ const NAME_KEYS: Record<string, keyof WaitGameLabels> = { p: 'chessP', n: 'chess
 
 const capital = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
-export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply: Reply }) {
+export default function Chess({ labels, paused, onWin }: RoundProps) {
   const [saved, setSaved] = useState(loadSaved);
   const [solved, setSolved] = useState(readSolved);
   const [selected, setSelected] = useState<number | null>(null);
   const [last, setLast] = useState<Move | null>(null);
   const [hint, setHint] = useState<number | null>(null);
   const [focus, setFocus] = useState(52);
-  const [busy, setBusy] = useState(false);
+  const [hintTarget, setHintTarget] = useState<number | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [tez, setTez] = useState<{ pose: Pose; line: string }>(() => ({ pose: 'main', line: introLine(saved) }));
   const squares = useRef<(HTMLButtonElement | null)[]>([]);
-  const toReply = useRef<HTMLButtonElement | null>(null);
-  const timer = useRef<number | null>(null);
-  const paused = reply !== null;
   const mode = saved.mode;
   const current = mode === 'puzzle' ? saved.puzzle : saved.game;
   const position = parseFen(current.fen) as Position;
   const puzzle = CHESS_PUZZLES[saved.puzzle.index];
+  const busy = !current.done && position.turn === 'b';
 
   function introLine(state: Saved): string {
-    if (state.mode === 'game') return labels.chessGameRules;
+    if (state.mode === 'game') {
+      const board = parseFen(state.game.fen)!;
+      if (state.game.done) return resultLine(board);
+      return board.turn === 'b' ? labels.chessBlack : labels.chessGameRules;
+    }
+    if (state.puzzle.done) return labels.chessSolved;
+    if (parseFen(state.puzzle.fen)?.turn === 'b') return labels.chessRight;
     const moves = CHESS_PUZZLES[state.puzzle.index]?.moves ?? 1;
+    if (moves === 2 && state.puzzle.left === 1) return labels.chessToPlay;
     return moves === 1 ? labels.chessRules1 : labels.chessRules2;
   }
-
-  useEffect(() => {
-    if (paused) toReply.current?.focus();
-  }, [paused]);
-
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
 
   const update = (next: Saved) => {
     setSaved(next);
@@ -267,8 +219,8 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
     });
 
   const reset = (next: Saved, line: string) => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    setBusy(false);
+    setMapOpen(false);
+    setHintTarget(null);
     setSelected(null);
     setLast(null);
     setHint(null);
@@ -287,14 +239,51 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
     reset(next, introLine(next));
   };
 
-  const finishGame = (after: Position, byPlayer: boolean, state: Saved): boolean => {
-    const status = statusOf(after);
-    if (status === 'play') return false;
+  function resultLine(board: Position) {
+    const status = statusOf(board);
+    if (status === 'checkmate') return board.turn === 'b' ? labels.chessWin : labels.chessLose;
+    return status === 'stalemate' ? labels.chessStalemate : labels.chessDraw;
+  }
+
+  const finishGame = (after: Position, state: Saved): boolean => {
+    if (statusOf(after) === 'play') return false;
     update({ ...state, game: { ...state.game, done: true } });
-    const line = status === 'checkmate' ? (byPlayer ? labels.chessWin : labels.chessLose) : status === 'stalemate' ? labels.chessStalemate : labels.chessDraw;
-    setTez({ pose: status === 'checkmate' && !byPlayer ? 'virazh' : 'main', line });
+    const line = resultLine(after);
+    if (after.turn === 'b' && statusOf(after) === 'checkmate') onWin();
+    setTez({ pose: line === labels.chessLose ? 'virazh' : 'main', line });
     return true;
   };
+
+  // Очередь определяется позицией. При смене режима и на паузе отменяем только таймер:
+  // если на доске ход чёрных, после возврата запланируем его заново.
+  const respond = useEffectEvent(() => {
+    if (paused || !busy || mapOpen) return;
+    const answer = mode === 'puzzle' ? bestDefence(position, saved.puzzle.left) : botMove(position);
+    if (!answer) {
+      if (mode === 'puzzle') openPuzzle(saved.puzzle.index);
+      else finishGame(position, saved);
+      return;
+    }
+    const after = makeMove(position, answer);
+    const fen = toFen(after);
+    const move = moveText(position, answer);
+    setLast(answer);
+    if (mode === 'puzzle') {
+      update({ ...saved, puzzle: { ...saved.puzzle, fen } });
+      return setTez({ pose: 'main', line: fillText(labels.chessReply, { move }) });
+    }
+    const next = { ...saved, game: { ...saved.game, fen } };
+    if (finishGame(after, next)) return;
+    update(next);
+    const check = inCheck(after);
+    setTez({ pose: check ? 'virazh' : 'main', line: fillText(check ? labels.chessBotCheck : labels.chessBot, { move }) });
+  });
+
+  useEffect(() => {
+    if (!busy || paused || mapOpen) return;
+    const timer = window.setTimeout(() => respond(), BOT_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [busy, paused, mapOpen, mode, current.fen]);
 
   const playPuzzle = (move: Move) => {
     const left = saved.puzzle.left;
@@ -302,8 +291,10 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
     const after = makeMove(position, move);
     setLast(move);
     setHint(null);
+    setHintTarget(null);
     if (statusOf(after) === 'checkmate') {
       update({ ...saved, puzzle: { ...saved.puzzle, fen: toFen(after), left: 0, done: true } });
+      onWin();
       if (!solved.includes(saved.puzzle.index)) {
         const next = [...solved, saved.puzzle.index];
         setSolved(next);
@@ -313,42 +304,17 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
     }
     const state: Saved = { ...saved, puzzle: { ...saved.puzzle, fen: toFen(after), left: left - 1 } };
     update(state);
-    setBusy(true);
     setTez({ pose: 'main', line: labels.chessRight });
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      const defence = bestDefence(after, left - 1);
-      setBusy(false);
-      if (!defence) return;
-      const answered = makeMove(after, defence);
-      setLast(defence);
-      update({ ...state, puzzle: { ...state.puzzle, fen: toFen(answered) } });
-      setTez({ pose: 'main', line: fillText(labels.chessReply, { move: moveText(after, defence) }) });
-    }, BOT_DELAY_MS);
   };
 
   const playGame = (move: Move) => {
     const after = makeMove(position, move);
     const text = moveText(position, move);
     const state: Saved = { ...saved, game: { fen: toFen(after), history: [...saved.game.history, saved.game.fen].slice(-HISTORY_LIMIT), done: false } };
-    update(state);
     setLast(move);
-    if (finishGame(after, true, state)) return;
-    setBusy(true);
+    if (finishGame(after, state)) return;
+    update(state);
     setTez({ pose: 'main', line: fillText(labels.chessThinking, { move: capital(text) }) });
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      setBusy(false);
-      const answer = botMove(after);
-      if (!answer) return;
-      const answered = makeMove(after, answer);
-      const next: Saved = { ...state, game: { ...state.game, fen: toFen(answered) } };
-      update(next);
-      setLast(answer);
-      if (finishGame(answered, false, next)) return;
-      const check = inCheck(answered);
-      setTez({ pose: check ? 'virazh' : 'main', line: fillText(check ? labels.chessBotCheck : labels.chessBot, { move: moveText(after, answer) }) });
-    }, BOT_DELAY_MS);
   };
 
   const tap = (square: number) => {
@@ -362,7 +328,10 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
       setSelected(square);
       return setTez({ pose: 'main', line: fillText(labels.chessPicked, { piece: capital(pieceName(piece)), square: squareName(square) }) });
     }
-    if (selected === square) return setSelected(null);
+    if (selected === square) {
+      setSelected(null);
+      return setTez({ pose: 'main', line: introLine(saved) });
+    }
     const move = legalMoves(position).find((candidate) => candidate.from === selected && candidate.to === square && (candidate.promo ?? 'q') === 'q');
     setSelected(null);
     if (!move) return setTez({ pose: 'virazh', line: labels.chessIllegal });
@@ -389,163 +358,166 @@ export default function Chess({ labels, reply }: { labels: WaitGameLabels; reply
   const showHint = () => {
     const key = mateKeys(position, saved.puzzle.left)[0];
     if (!key) return;
+    if (hint === key.from) {
+      setHintTarget(key.to);
+      setSelected(key.from);
+      setFocus(key.to);
+      squares.current[key.to]?.focus();
+      return setTez({ pose: 'main', line: fillText(labels.chessHintMove, { from: squareName(key.from), to: squareName(key.to) }) });
+    }
+    setSelected(null);
     setHint(key.from);
+    setFocus(key.from);
+    squares.current[key.from]?.focus();
     setTez({ pose: 'main', line: fillText(labels.chessHintLine, { square: squareName(key.from) }) });
   };
 
   const targets = selected === null ? [] : legalMoves(position).filter((move) => move.from === selected).map((move) => move.to);
   const king = inCheck(position) ? position.board.indexOf(position.turn === 'w' ? 'K' : 'k') : -1;
-  const chip = 'rounded-chip border border-border bg-card px-2.5 py-0.5 text-secondary-foreground';
-  const segment = (pressed: boolean) =>
-    cn('min-h-control-small rounded-control px-3 text-sm font-semibold', pressed ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft');
+  const isPuzzle = mode === 'puzzle';
+  const total = CHESS_PUZZLES.length;
+  const labelFor = (index: number) => fillText(labels.chessPuzzle, { n: index + 1, total });
+  const kind = (moves?: number) => moves === 2 ? labels.chessMate2 : labels.chessMate1;
+  const caption = isPuzzle ? (solved.length === total && current.done ? labels.chessComplete : kind(puzzle?.moves)) : labels.tez;
+  const segment = (active: boolean) => cn('min-h-control-small rounded-control px-2 text-xs font-semibold', active ? 'bg-selected text-selected-foreground' : 'text-secondary-foreground hover:bg-card-soft');
 
   return (
-    <div className="flex flex-col gap-3" data-wait-game-chess={mode}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label={labels.chessMode} className="inline-flex gap-0.5 rounded-control border border-border bg-card p-0.5">
-          <button type="button" aria-pressed={mode === 'puzzle'} className={segment(mode === 'puzzle')} onClick={() => switchMode('puzzle')}>
-            {labels.chessPuzzles}
-          </button>
-          <button type="button" aria-pressed={mode === 'game'} className={segment(mode === 'game')} onClick={() => switchMode('game')}>
-            {labels.chessGame}
-          </button>
+    <div className="flex flex-col gap-2" data-wait-game-chess={mode}>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <div role="group" aria-label={labels.chessMode} className="flex gap-0.5">
+          <button type="button" aria-pressed={isPuzzle} className={segment(isPuzzle)} onClick={() => switchMode('puzzle')}>{labels.chessPuzzles}</button>
+          <button type="button" aria-pressed={!isPuzzle} className={segment(!isPuzzle)} onClick={() => switchMode('game')}>{labels.chessGame}</button>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {mode === 'puzzle' ? (
-            <span className={chip}>{fillText(labels.chessSolvedCount, { count: solved.length })}</span>
-          ) : (
-            <>
-              <span className="rounded-chip bg-selected px-2.5 py-0.5 font-semibold text-selected-foreground">{labels.chessWhite}</span>
-              <span className={chip}>{fillText(labels.chessMoveNo, { n: position.full })}</span>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1">
-        <TezMark size={64} {...(paused || tez.pose === 'virazh' ? { pose: 'virazh' as const } : {})} className="-m-2.75" />
-        {/* Номер и вид задачи в подписи реплики, а не отдельными плашками: на телефоне на ряд меньше (решение 0462). */}
-        <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-card border border-border bg-card px-3 py-2 text-sm">
-          <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
-            <span className="font-semibold text-muted-foreground">{labels.tez}</span>
-            {mode === 'puzzle' && (
-              <span className="text-secondary-foreground">
-                <span className="font-semibold text-foreground" data-wait-game-puzzle={saved.puzzle.index}>
-                  {fillText(labels.chessPuzzle, { n: saved.puzzle.index + 1, total: CHESS_PUZZLES.length })}
-                </span>
-                {' · '}
-                {puzzle?.moves === 2 ? labels.chessMate2 : labels.chessMate1}
-              </span>
-            )}
-          </span>
-          <span aria-live="polite" data-wait-game-line="">
-            {paused ? labels.replyTez : tez.line}
-          </span>
-        </div>
-      </div>
-
-      <div className="relative flex flex-col gap-3">
-        <div role="group" aria-label={labels.chessBoard} className="mx-auto grid w-full max-w-100 grid-cols-8 overflow-hidden rounded-control shadow-hairline">
-          {position.board.map((piece, square) => {
-            const file = square & 7;
-            const rank = square >> 3;
-            const light = (file + rank) % 2 === 0;
-            const isLast = last !== null && (last.from === square || last.to === square);
-            const target = targets.includes(square);
-            return (
-              <button
-                key={square}
-                ref={(node) => {
-                  squares.current[square] = node;
-                }}
-                type="button"
-                tabIndex={focus === square ? 0 : -1}
-                data-square={squareName(square)}
-                aria-pressed={selected === square}
-                aria-label={fillText(labels.chessSquare, { square: squareName(square), piece: piece ? pieceName(piece) : labels.chessEmpty })}
-                onClick={() => tap(square)}
-                onKeyDown={(event) => onKeyDown(event, square)}
-                className={cn(
-                  'relative grid aspect-square place-items-center outline-none focus-visible:z-raised-focus focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring',
-                  light ? 'bg-board-light' : 'bg-board-dark',
-                  isLast && (light ? 'bg-board-last-light' : 'bg-board-last-dark'),
-                  selected === square && 'bg-nav-active/60 [&>svg]:motion-safe:-translate-y-0.5',
-                  hint === square && 'ring-3 ring-inset ring-nav-active',
-                  king === square && 'before:absolute before:inset-1 before:rounded-chip before:bg-warning/70',
-                  // Возможный ход: тёмная точка, взятие: кольцо. Цвет board-hint с контрастом 3:1 к обеим клеткам (решение 0462).
-                  target && !piece && 'after:absolute after:size-1/4 after:rounded-chip after:bg-board-hint',
-                  target && piece && 'after:absolute after:inset-0.5 after:rounded-chip after:border-3 after:border-board-hint',
-                )}
-              >
-                {file === 0 && (
-                  <span aria-hidden className={cn('absolute start-0.5 top-0.5 z-raised text-3xs font-semibold leading-none', light ? 'text-board-coord-light' : 'text-board-coord-dark')}>
-                    {8 - rank}
-                  </span>
-                )}
-                {rank === 7 && (
-                  <span aria-hidden className={cn('absolute bottom-0.5 end-0.5 z-raised text-3xs font-semibold leading-none', light ? 'text-board-coord-light' : 'text-board-coord-dark')}>
-                    {'abcdefgh'[file]}
-                  </span>
-                )}
-                {piece && <Piece piece={piece} />}
-              </button>
-            );
-          })}
-        </div>
-
-        {mode === 'puzzle' ? (
-          saved.puzzle.done ? (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="small" onClick={() => openPuzzle(saved.puzzle.index + 1)}>
-                {labels.chessNext}
-              </Button>
-              <Button type="button" size="small" variant="secondary" onClick={() => openPuzzle(saved.puzzle.index)}>
-                {labels.chessRetry}
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="small" variant="secondary" disabled={busy} onClick={showHint}>
-                {labels.chessHint}
-              </Button>
-              <Button type="button" size="small" variant="secondary" onClick={() => openPuzzle(saved.puzzle.index)}>
-                {labels.chessAgain}
-              </Button>
-              <Button type="button" size="small" variant="secondary" onClick={() => openPuzzle(saved.puzzle.index + 1)}>
-                {labels.chessSkip}
-              </Button>
-            </div>
-          )
+        {isPuzzle ? (
+          <Button type="button" size="small" variant="ghost" aria-label={labels.chessMap} aria-expanded={mapOpen} title={labels.chessMap}
+            className="gap-1 px-1.5 text-xs text-link" onClick={() => setMapOpen(!mapOpen)}>
+            {mapOpen ? <X aria-hidden className="size-4" /> : <Grid3x3 aria-hidden className="size-4" />}
+            {fillText(labels.chessSolvedCount, { count: solved.length })}
+          </Button>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="small" variant="secondary" disabled={busy || saved.game.history.length === 0} onClick={undo}>
-              {labels.undo}
-            </Button>
-            <Button type="button" size="small" variant="secondary" onClick={() => reset({ ...saved, game: freshGame() }, labels.chessGameRules)}>
-              {labels.chessNew}
-            </Button>
-          </div>
-        )}
-
-        {reply && (
-          <div role="alertdialog" aria-labelledby="wait-game-reply" aria-describedby="wait-game-reply-text" className="absolute inset-0 z-raised-cover flex flex-col items-center justify-center gap-2 rounded-card bg-card/95 p-4 text-center">
-            <p id="wait-game-reply" className="font-semibold">
-              {labels.replyTitle}
-            </p>
-            <p id="wait-game-reply-text" className="text-sm text-secondary-foreground">
-              {labels.replyText}
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button ref={toReply} type="button" size="small" onClick={reply.onToReply}>
-                {labels.toReply}
-              </Button>
-              <Button type="button" size="small" variant="secondary" onClick={reply.onResume}>
-                {labels.resume}
-              </Button>
-            </div>
-          </div>
+          <span className="pe-1 text-xs font-semibold tabular-nums">{fillText(labels.chessMoveNo, { n: position.full })}</span>
         )}
       </div>
+
+      {mapOpen ? (
+        <div role="group" aria-label={labels.chessMap} className="flex flex-col gap-2">
+          {[1, 2].map((moves) => (
+            <div key={moves}>
+              <p className="mb-1 text-xs font-semibold text-secondary-foreground">{kind(moves)}</p>
+              <div className="grid grid-cols-5 gap-1">
+                {CHESS_PUZZLES.map((item, index) => {
+                  if (item.moves !== moves) return null;
+                  const done = solved.includes(index);
+                  const active = index === saved.puzzle.index;
+                  return (
+                    <button key={index} type="button" aria-current={active ? 'step' : undefined}
+                      aria-label={labelFor(index) + (done ? ', ' + labels.chessDone : '')}
+                      onClick={() => active ? setMapOpen(false) : openPuzzle(index)}
+                      className={cn('relative min-h-control-small rounded-control text-sm font-semibold tabular-nums hover:ring-1 hover:ring-ring',
+                        done ? 'bg-label-green-bg text-label-green-fg' : 'bg-card-soft', active && 'ring-2 ring-inset ring-primary')}>
+                      {index + 1}
+                      {done && <Check aria-hidden className="absolute end-1 top-1 size-3" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <>
+          <GameNote labels={labels} caption={caption} attention={tez.pose === 'virazh'} won={current.done && (isPuzzle || tez.line === labels.chessWin)} line={tez.line} />
+          {isPuzzle && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-medium" data-wait-game-puzzle={saved.puzzle.index}>{labelFor(saved.puzzle.index)}</span>
+              <span aria-hidden className="flex grow gap-px">
+                {CHESS_PUZZLES.map((item, index) => (
+                  <span key={item.fen} className={cn('h-1.5 flex-1 rounded-chip', solved.includes(index) ? 'bg-nav-active' : index === saved.puzzle.index ? 'bg-primary' : 'bg-border')} />
+                ))}
+              </span>
+            </div>
+          )}
+          <div className="mx-auto w-full max-w-104 rounded-card bg-header pb-1 pe-2 ps-1 pt-2 text-header-foreground">
+            <div className="flex">
+              <div aria-hidden className="grid w-4 shrink-0 grid-rows-8 place-items-center text-label font-medium">
+                {Array.from('87654321', (rank) => <span key={rank}>{rank}</span>)}
+              </div>
+              <div role="group" aria-label={labels.chessBoard} className="grid min-w-0 grow grid-cols-8 overflow-hidden rounded-control">
+                {position.board.map((piece, square) => {
+                  const file = square & 7;
+                  const rank = square >> 3;
+                  const light = (file + rank) % 2 === 0;
+                  const isLast = last !== null && (last.from === square || last.to === square);
+                  const target = targets.includes(square);
+                  return (
+                    <button
+                      key={square}
+                      ref={(node) => {
+                        squares.current[square] = node;
+                      }}
+                      type="button"
+                      tabIndex={focus === square ? 0 : -1}
+                      data-square={squareName(square)}
+                      aria-pressed={selected === square}
+                      aria-label={fillText(labels.chessSquare, { square: squareName(square), piece: piece ? pieceName(piece) : labels.chessEmpty })}
+                      onClick={() => tap(square)}
+                      onKeyDown={(event) => onKeyDown(event, square)}
+                      className={cn(
+                        'relative grid aspect-square min-w-0 place-items-center bg-linear-to-br from-piece-white/10 to-piece-black/5 outline-none focus-visible:z-raised-focus focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring',
+                        light ? 'bg-board-light' : 'bg-board-dark',
+                        isLast && (light ? 'bg-board-last-light' : 'bg-board-last-dark'),
+                        selected === square && 'bg-nav-active/60 [&>svg]:motion-safe:-translate-y-0.5',
+                        hint === square && 'ring-3 ring-inset ring-nav-active',
+                        hintTarget === square && 'bg-board-last-dark ring-3 ring-inset ring-board-hint',
+                        king === square && 'before:absolute before:inset-1 before:rounded-chip before:bg-warning/70',
+                        // Возможный ход: тёмная точка, взятие: кольцо. Цвет board-hint с контрастом 3:1 к обеим клеткам (решение 0462).
+                        target && !piece && 'after:absolute after:size-1/4 after:rounded-chip after:bg-board-hint',
+                        target && piece && 'after:absolute after:inset-0.5 after:rounded-chip after:border-3 after:border-board-hint',
+                      )}
+                    >
+                      {piece && <Piece piece={piece} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div aria-hidden className="ms-4 grid h-4 grid-cols-8 place-items-center text-label font-medium">
+              {Array.from('abcdefgh', (file) => <span key={file}>{file}</span>)}
+            </div>
+          </div>
+          {isPuzzle ? (
+            current.done ? (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="small" className="grow text-xs" onClick={() => openPuzzle(saved.puzzle.index + 1)}>
+                  {labels.chessNext}<ArrowRight aria-hidden className="size-4" />
+                </Button>
+                <Button type="button" size="small" variant="secondary" className="grow text-xs" onClick={() => openPuzzle(saved.puzzle.index)}>{labels.chessRetry}</Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Button type="button" size="small" variant="secondary" className="w-control-small px-0" aria-label={labels.chessAgain} title={labels.chessAgain} onClick={() => openPuzzle(saved.puzzle.index)}>
+                  <RotateCcw aria-hidden className="size-5" />
+                </Button>
+                <Button type="button" size="small" className="grow gap-1 px-2 text-xs" disabled={busy} onClick={showHint}>
+                  <Lightbulb aria-hidden className="size-4" />{hint === null ? labels.chessHint : labels.chessTarget}
+                </Button>
+                <Button type="button" size="small" variant="secondary" className="w-control-small px-0" aria-label={labels.chessSkip} title={labels.chessSkip} onClick={() => openPuzzle(saved.puzzle.index + 1)}>
+                  <SkipForward aria-hidden className="size-5" />
+                </Button>
+              </div>
+            )
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="small" variant="secondary" className="grow gap-1.5 px-2 text-xs" disabled={busy || saved.game.history.length === 0} onClick={undo}>
+                <Undo2 aria-hidden className="size-4" />{labels.undo}
+              </Button>
+              <Button type="button" size="small" className="grow gap-1.5 px-2 text-xs" onClick={() => reset({ ...saved, game: freshGame() }, labels.chessGameRules)}>
+                {labels.chessNew}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

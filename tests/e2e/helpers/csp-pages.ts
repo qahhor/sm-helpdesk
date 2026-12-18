@@ -176,6 +176,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(auth)/staff/login', path: '/ru/staff/login', who: 'guest', walk: true },
   { route: '[locale]/(auth)/staff/setup', path: '/ru/staff/setup', who: 'guest' },
   // Витрина и пробный редактор (только при HUB_SHOWCASE=1).
+  { route: '[locale]/(dev)/games', path: '/ru/games', who: 'admin', walk: true },
   { route: '[locale]/(dev)/dev/editor', path: '/ru/dev/editor', who: 'admin', walk: true },
   { route: '[locale]/(dev)/dev/ui', path: '/en/dev/ui', who: 'admin', walk: true },
   // Проверочная страница экрана ошибки (проверка интерфейса, U6): без параметра fail отвечает 200.

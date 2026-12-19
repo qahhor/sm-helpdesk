@@ -13,11 +13,14 @@ import { parseInput } from '../input';
 import { REPORT_REVIEW_ROLES } from '../pref';
 import { careCases, careEvents, careSignals, npsResponses, tickets, ticketEvents } from '../schema';
 import { inPeriod } from '../core/metrics';
-import { careHealthTx, competitorWords } from './client-health';
+import { careHealthTx, competitorWords, orgHealth } from './client-health';
+import { calendarTx, observeTx, preventionConfig } from '../core/care-observation';
+import { activityKinds } from '../care-prevention';
 import { pilotOrgIds } from './metrics/pilot';
 
 export { CARE_STATUSES, CARE_CHANNELS, CARE_EXCEPTIONS, CARE_MANUAL, CARE_REASONS } from '../client-care';
 export { CLIENT_FLAGS } from '../client-health';
+export { activityKinds, riskAdvice } from '../care-prevention';
 export { isHdtError } from '../error';
 
 const SETTING = 'care.pilot';
@@ -106,7 +109,7 @@ const queryInput = z.strictObject({
   before: z.uuid().optional(),
   category: z.enum(['A', 'B', 'C', 'D']).optional(),
   ownerId: z.uuid().optional(),
-  signal: z.enum([...CLIENT_FLAGS, 'leaving', 'problem', 'other']).optional(),
+  signal: z.enum([...CLIENT_FLAGS, ...activityKinds, 'leaving', 'problem', 'other']).optional(),
 });
 
 /** В пилоте до 20 организаций и по одному открытому делу на каждую. Курсор нужен только для архива. */
@@ -221,6 +224,7 @@ export async function careDetail(ctx: StaffContext, input: unknown) {
         channel: careEvents.channel,
         note: careEvents.note,
         ticketNumber: tickets.number,
+        linkedTicket: tickets.ticketId,
         details: careEvents.details,
       })
       .from(careEvents)
@@ -241,12 +245,32 @@ export async function careDetail(ctx: StaffContext, input: unknown) {
   });
 }
 
+/** Диагностика перед включением. Только чтение под учётной записью администратора. */
+export async function previewCare(ctx: StaffContext, now = new Date()) {
+  if (!canUseCare(ctx) || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
+  const { ids, people } = await access(ctx);
+  const orgs = await withActor(ctx.actor, (tx) => careOrgsTx(tx, ids));
+  const rules = await preventionConfig();
+  const observation = await withActor(ctx.actor, (tx) => observeTx(tx, now, rules));
+  const rows = [];
+  for (const org of orgs) {
+    const health = await orgHealth(ctx, org.orgId, now);
+    if (!health) throw new HdtError('forbidden');
+    const flags = [...health.flags, ...observation.forOrg(org.orgId).flags];
+    rows.push({ orgId: org.orgId, name: org.name, flags, risk: careRisk(flags) });
+  }
+  return { rows, duty: people.duty, inactive: ids.length - orgs.length };
+}
+
 export async function runCare(actor: SystemActor, now: Date) {
   if (actor?.type !== 'system' || !['care.evaluate', 'care.due'].includes(actor.job)) throw new HdtError('forbidden');
   const settings = await config();
   if (!settings.enabled) return;
   const [ids, people] = await Promise.all([pilotOrgIds(), team(settings.ownerId)]);
   const words = actor.job === 'care.evaluate' ? await competitorWords() : [];
+  const rules = await preventionConfig();
+  const observation = actor.job === 'care.evaluate' && ids.length && Object.values(rules).some(Boolean)
+    ? await withActor(actor, (tx) => observeTx(tx, now, rules)) : null;
   const window = (days: number) => ({ from: new Date(now.getTime() - days * 86400000), to: now });
   for (const id of ids) {
     if (!(await config()).enabled) return;
@@ -327,7 +351,15 @@ export async function runCare(actor: SystemActor, now: Date) {
             return { kind, key: key ?? kind, stats: { ...health.stats, version: 1 } };
           }),
         );
-        await evaluateTx(tx, id, org.category, people, now, evidence, CLIENT_FLAGS);
+        const activity = observation?.forOrg(id);
+        // Пропуск в источнике не доказывает исчезновение уже замеченного риска.
+        const observedKinds = activityKinds.filter((kind) => kind === 'licences_drop'
+          ? !rules.seats || activity?.drop !== 'unknown'
+          : !rules.logins || activity?.quiet !== 'unknown');
+        await evaluateTx(tx, id, org.category, people, now,
+          [...evidence, ...(activity?.evidence ?? [])], [...CLIENT_FLAGS, ...observedKinds]);
+        if (rules.calendar && activity?.due && activity.step)
+          await calendarTx(tx, id, people, activity.due, activity.step);
       }
       await dueCareTx(tx, id, org.category, people, now);
     });

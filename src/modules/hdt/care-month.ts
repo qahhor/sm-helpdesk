@@ -31,7 +31,7 @@ const renewalDate = z.iso.date();
 
 // Ни одно поле схемы не допускает перевода строки. Отвергаем незакрытые кавычки,
 // мусор после кавычки и лишние столбцы, не выводя значения из файла.
-function split(line: string, count: number) {
+export function splitCareCsv(line: string, count: number) {
   const fields: string[] = [];
   const token = /(?:"((?:[^"]|"")*)"|([^",]*))(?:,|$)/y;
   for (let i = 0; i < count; i++) {
@@ -55,7 +55,7 @@ function csv(file: keyof typeof headers, bytes: Uint8Array) {
   if (lines.length > MAX_ROWS + 1) return invalid(file, 0, 'size');
   const rows: string[][] = [];
   for (const [index, line] of lines.entries()) {
-    const fields = split(line, header.length);
+    const fields = splitCareCsv(line, header.length);
     if (!fields) return invalid(file, index + 1, 'csv');
     if (index === 0) {
       if (header.some((key, i) => key !== fields[i])) return invalid(file, 1, 'header');

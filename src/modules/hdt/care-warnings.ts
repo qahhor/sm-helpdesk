@@ -68,6 +68,7 @@ export function measureWarnings(cases: WarnedCase[], payments: ReadonlyMap<strin
   }
   const total = group(), withContact = group(), withoutContact = group(), onTime = group(), late = group();
   const planned = renewals(), beforeDue = renewals();
+  const byDue = new Map<number, { from: number; to: number; early: ReturnType<typeof renewals>; other: ReturnType<typeof renewals> }>();
   for (const { payment, first } of payers.values()) {
     countPayment(total, payment);
     countPayment(first ? withContact : withoutContact, payment);
@@ -75,13 +76,20 @@ export function measureWarnings(cases: WarnedCase[], payments: ReadonlyMap<strin
     if (!payment.dueOn) continue;
     countRenewal(planned, payment);
     // Реестр даёт плановый день, а не точное время решения.
-    if (first && first.on < new Date(payment.dueOn + 'T00:00:00+05:00')) countRenewal(beforeDue, payment);
+    const early = first && first.on < new Date(payment.dueOn + 'T00:00:00+05:00');
+    if (early) countRenewal(beforeDue, payment);
+    const day = Number(payment.dueOn.slice(-2));
+    const from = Math.floor((day - 1) / 7) * 7 + 1;
+    const last = new Date(+end - 1 + 5 * 3600_000).getUTCDate();
+    const bucket = byDue.get(from) ?? { from, to: Math.min(from + 6, last), early: renewals(), other: renewals() };
+    countRenewal(early ? bucket.early : bucket.other, payment);
+    byDue.set(from, bucket);
   }
   return {
     cases: cases.length,
     missing: missing.size,
     notInBase: notInBase.size,
     total, withContact, withoutContact, onTime, late,
-    renewals: planned, beforeDue, people,
+    renewals: planned, beforeDue, people, byDue: [...byDue.values()].sort((a,b) => a.from - b.from),
   };
 }

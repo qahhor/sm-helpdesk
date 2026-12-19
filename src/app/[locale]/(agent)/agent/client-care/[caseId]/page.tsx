@@ -1,4 +1,6 @@
 import { Activity, History, ListChecks } from 'lucide-react';
+import { SummaryBlock } from '../../tickets/[number]/SummaryBlock';
+import { riskAdvice } from '@/modules/hdt/api/client-care';
 import { notFound } from 'next/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { CARE_CHANNELS, CARE_EXCEPTIONS, CARE_REASONS, careDetail, isHdtError } from '@/modules/hdt/api/client-care';
@@ -56,6 +58,8 @@ export default async function DetailPage({ params, searchParams }: PageProps<'/[
   if (item.status === 'working') actions.push('done');
   if (due) actions.push('confirm');
   if (review) actions.push('repeat');
+  const linked = events.find((e) => e.linkedTicket && e.ticketNumber);
+  const advice = riskAdvice(signals.filter((s) => !s.clearedOn).map((s) => s.signalKind), false);
   const needsReport = item.escalationOn && !item.reportedOn && !item.closedOn;
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -77,6 +81,14 @@ export default async function DetailPage({ params, searchParams }: PageProps<'/[
       {(await searchParams).saved === '1' && <Alert tone="success">{t('saved')}</Alert>}
       {!enabled && <Alert>{t('disabled')}</Alert>}
       {needsReport && <Alert tone="danger">{t('escalate')}</Alert>}
+      {!item.closedOn && <Card className="grid min-w-0 gap-2 p-4">
+        <h2 className="font-semibold">{t('assistant')}</h2>
+        <p className="text-sm">{t(advice.action)}</p>
+        <TextLink href={root + '/prevention#org-' + org.orgId}>{t('prevention')}</TextLink>
+        {linked?.linkedTicket && linked.ticketNumber && (
+          <SummaryBlock staff={ctx} ticketId={linked.linkedTicket} number={linked.ticketNumber} />
+        )}
+      </Card>}
       {risk && (
         <Alert live={false}>
           <strong>{t('risk')}</strong>

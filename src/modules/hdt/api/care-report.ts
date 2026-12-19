@@ -221,6 +221,7 @@ export async function monthReport(
         onTime: risk.onTime, late: risk.late,
         renewals: selected?.totals.renewal ? risk.renewals : null,
         beforeDue: selected?.totals.renewal ? risk.beforeDue : null,
+        byDue: selected?.totals.renewal ? risk.byDue : null,
         staff: staffRows(risk.people),
       },
     };

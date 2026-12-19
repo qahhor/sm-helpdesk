@@ -391,9 +391,9 @@ export const careFeeds = pgTable('hdt_care_feeds', {
 export const careCalendar = pgTable('hdt_care_calendar', {
   calendarId: uuid('calendar_id').primaryKey().default(sql`uuidv7()`),
   orgId: uuid('org_id').notNull(),
-  recipientId: uuid('recipient_id').notNull(),
   dueOn: date('due_on').notNull(),
   daysBefore: integer('days_before').notNull(),
+  recipientId: uuid('recipient_id').notNull(),
   ...stampColumns,
 });
 

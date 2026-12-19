@@ -18,6 +18,7 @@ export type AgentNavItem = {
   kbManager?: boolean;
   /** Пункт только для сотрудника с правом на очередь кандидатов: уровень во "Внутреннем", а не роль (решения 0221, 0224). */
   kbCandidates?: boolean;
+  clientCare?: boolean;
   /** Ключ подписи вместо agent.nav.items.<key>. */
   labelKey?: string;
   /** Колонка мегаменю (agent.nav.columns.<column>). Не задано: одна колонка без заголовка. */
@@ -31,7 +32,7 @@ export type AgentNavItem = {
 };
 export type AgentNavGroupKey = 'work' | 'knowledge' | 'clients' | 'analytics';
 export type AgentNavGroup = { key: AgentNavGroupKey; items: readonly AgentNavItem[] };
-export type NavRights = { kbManager?: boolean; kbCandidates?: boolean };
+export type NavRights = { kbManager?: boolean; kbCandidates?: boolean; clientCare?: boolean };
 
 // sales: линия продаж (EXT1-5, решение 0348): своя очередь, чат, звонки и обращение за клиента.
 const LINE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as const;
@@ -84,6 +85,7 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
     key: 'clients',
     items: [
       { key: 'organizations', href: '/agent/organizations', availableFrom: 'M1' },
+      { key: 'clientCare', href: '/agent/client-care', availableFrom: 'RET1', roles: ['care', 'admin'], clientCare: true, labelKey: 'agent.clientCare.title' },
       { key: 'ideas', href: '/agent/ideas', availableFrom: 'M7' },
       { key: 'announcements', href: '/agent/announcements', availableFrom: 'M5c' },
     ],
@@ -110,7 +112,7 @@ export const AGENT_SETTINGS = {
 } as const;
 
 /** Включённые вехи. Каждая веха, которая приносит раздел рабочего места, добавляет сюда свой код. */
-export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3', 'C6']);
+export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3', 'C6', 'RET1']);
 
 /**
  * Пункт доступен: веха включена и страница открыта сотруднику. Без роли (витрина): только общие пункты.
@@ -120,6 +122,7 @@ function allowed(item: AgentNavItem, enabled: ReadonlySet<string>, role: StaffRo
   return (
     enabled.has(item.availableFrom) &&
     (!item.roles || (role !== null && item.roles.includes(role))) &&
+    (!item.clientCare || rights.clientCare === true) &&
     (!item.kbManager || (role !== null && rights.kbManager === true)) &&
     (!item.kbCandidates || (role !== null && rights.kbCandidates === true))
   );

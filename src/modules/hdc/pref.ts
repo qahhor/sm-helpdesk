@@ -39,6 +39,8 @@ export const AUDIT_ACTIONS = [
   // Чат с поддержкой включён или выключен организации (решение 0304): было и стало.
   'org.chat_changed',
   // Привязка организации к установке биллинга Smartup поставлена или снята (план INT1, решение 0433). Денег нет.
+  'org.care_changed',
+  'org.care_imported',
   'org.billing_linked',
   'org.billing_unlinked',
   // Сотрудник привязан к HRM Verifix или отвязан; показатели месяца отправлены в Verifix (план INT1, решение 0436).

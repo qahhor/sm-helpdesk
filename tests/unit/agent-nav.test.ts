@@ -32,13 +32,13 @@ test('состав групп (решение 2 плана U1) и вехи, в �
   expect(items).toEqual({
     work: ['queues:M3', 'newTicket:M3', 'playbooks:M3', 'chats:C3', 'calls:C6'],
     knowledge: ['kb:K1', 'kbTasks:K2', 'candidates:M5c', 'problems:M5c', 'devTasks:M8', 'codeKnowledge:M8c', 'releases:K6'],
-    clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c'],
+    clients: ['organizations:M1', 'clientCare:RET1', 'ideas:M7', 'announcements:M5c'],
     analytics: ['metrics:M8', 'digests:M8b', 'aiReview:M5b'],
   });
 });
 
 test('включённые вехи не менялись', () => {
-  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3', 'C6']);
+  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3', 'C6', 'RET1']);
 });
 
 test('состав меню по ролям: пункт виден тем, кому открыта страница', () => {
@@ -225,5 +225,14 @@ test('у каждого действия журнала аудита есть п
       const [group, name] = action.split('.') as [string, string];
       expect(actions[group]?.[name], `${locale} ${action}`).toBeTruthy();
     }
+  }
+});
+
+test('RET1. Удержание только у care и admin с доступом к пилоту, в меню и поиске',()=>{
+  for(const role of ROLES){
+    const allowed=role==='care'||role==='admin';
+    expect(paletteEntries(role,{clientCare:true}).some(i=>i.key==='clientCare')).toBe(allowed);
+    expect(menuGroups(role,{clientCare:true}).some(g=>g.items.some(i=>i.key==='clientCare'))).toBe(allowed);
+    expect(paletteEntries(role).some(i=>i.key==='clientCare')).toBe(false);
   }
 });

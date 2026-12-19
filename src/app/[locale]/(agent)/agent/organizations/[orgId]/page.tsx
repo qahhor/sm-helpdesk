@@ -2,6 +2,7 @@ import { localizedTitle } from "@/i18n/page-metadata";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDates } from "@/i18n/dates";
+import { canSeeCare } from "@/modules/hdt/api/client-care";
 import { Link } from "@/i18n/navigation";
 import { firstParam } from "@/lib/search-params";
 import { orgChannels } from "@/modules/hdh/api/history";
@@ -122,6 +123,9 @@ export default async function OrganizationPage({
   const locale = await getLocale();
   // Отметка пилота (план M9, решение 11): видят care и администратор, меняет администратор.
   const pilot = canSeePilot(staff) ? await isPilotOrg(staff, org.orgId) : null;
+  const careTab = pilot && org.kind === "client" && org.state === "active" && await canSeeCare(staff)
+    ? [{key:"clientCare",href:`/agent/client-care?orgId=${org.orgId}`,label:t("clientCare.title")}]
+    : [];
   // Вкладка "Каналы": сервис отдаёт null служебной организации, у неё вкладки нет.
   const channels =
     tab === "channels" ? await orgChannels(staff, org.orgId) : null;
@@ -195,13 +199,13 @@ export default async function OrganizationPage({
         <Tabs
           label={t("clientCard.tabs.label")}
           current={tab}
-          items={orgTabItems(org.orgId, tabs, {
+          items={[...orgTabItems(org.orgId, tabs, {
             tickets: t("clientCard.tabs.tickets"),
             people: t("clientCard.tabs.people"),
             channels: t("clientCard.tabs.channels"),
             smartup: t("clientCard.tabs.smartup"),
             settings: t("clientCard.tabs.settings"),
-          })}
+          }), ...careTab]}
         />
       }
       notices={

@@ -58,7 +58,7 @@ export function canSeePilot(ctx: StaffContext): boolean {
 const pilotIdsSchema = z.array(z.uuid()).max(PILOT_ORGS_MAX);
 
 /** Пилотные организации из настройки pilot.org_ids. Нет строки или значение неверно: пусто. */
-async function pilotOrgIds(): Promise<string[]> {
+export async function pilotOrgIds(): Promise<string[]> {
   const parsed = pilotIdsSchema.safeParse(
     await readSetting(PILOT_ORGS_SETTING),
   );

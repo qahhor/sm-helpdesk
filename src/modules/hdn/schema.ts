@@ -103,6 +103,7 @@ export const NOTIFICATION_KINDS = [
   'webhook_failing',
   // Новый признак клиента, которому нужно внимание (план ST1, Б3; решение 0570): Customer Care, по категории A и администраторам.
   'client_attention',
+  'care_reminder',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

@@ -1,0 +1,6 @@
+payer_key,paid_open,paid_close,reason_code,hub_scope
+C001,1,1,,linked
+C002,1,0,service,linked
+C003,1,1,,linked
+C004,0,1,,linked
+C005,1,1,,outside

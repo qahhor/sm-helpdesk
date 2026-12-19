@@ -67,6 +67,8 @@ export const QUEUES = {
   'devtasks.sync': { policy: 'short', retryLimit: 0, expireInSeconds: 600, deleteAfterSeconds: 86_400 },
   // Лицензия из биллинга Smartup (план INT1, решение 0433): ночью, без повторов, следующая ночь догонит.
   'billing.sync': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
+  'care.due': { policy: 'short', retryLimit: 1, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'care.evaluate': { policy: 'short', retryLimit: 1, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // HRM Verifix (план INT1, решение 0436): сверка ночью и выгрузка KPI раз в месяц, без повторов: следующий запуск догонит.
   // Признаки клиентов (план ST1, Б3; решение 0570): раз в день, без повторов: следующий запуск догонит.
   'clients.attention': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },

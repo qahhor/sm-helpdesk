@@ -578,11 +578,11 @@ const likeText = (word: string) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}
 export async function competitorTicketsTx(
   tx: Tx,
   opts: { words: readonly string[]; since: Date; orgId?: string },
-): Promise<{ orgId: string; tickets: number }[]> {
+): Promise<{ orgId: string; tickets: number; lastMention: string }[]> {
   if (opts.words.length === 0) return [];
   const patterns = opts.words.map(likeText);
   return tx
-    .select({ orgId: tickets.orgId, tickets: sql<number>`count(distinct ${tickets.ticketId})::int` })
+    .select({ orgId: tickets.orgId, tickets: sql<number>`count(distinct ${tickets.ticketId})::int`, lastMention: sql<string>`max(${ticketMessages.messageId}::text)` })
     .from(tickets)
     .innerJoin(ticketMessages, eq(ticketMessages.ticketId, tickets.ticketId))
     .where(

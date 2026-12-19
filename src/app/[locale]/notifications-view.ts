@@ -27,6 +27,9 @@ export async function notificationItems(rows: NotificationRow[], d: Dates, base:
     text: t(row.kind, {
       number: row.ticketNumber ?? 0,
       year: Number(row.payload.year ?? 0),
+      reason: String(row.payload.reason ?? ''),
+      name: String(row.payload.name ?? ''),
+      flag: String(row.payload.flag ?? ''),
       rule: String(row.payload.rule ?? ''),
       score: Number(row.payload.score ?? 0),
       idea: Number(row.payload.idea ?? 0),

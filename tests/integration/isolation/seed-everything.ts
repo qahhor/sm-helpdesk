@@ -426,6 +426,40 @@ export async function seedEverything() {
   );
   await pools.root.query(`insert into hdp_announcement_dismissals (user_id, announcement_id) values ($1, $2)`, [f.aUser.userId, forAll]);
   // Опрос NPS (план SQ1, решение 0421): ответ клиента А и отложенный опрос клиента Б.
+  await pools.root.query(
+    `insert into hdt_care_feeds(feed_kind,snapshot_on,revision,source,digest,records,approved_by)
+     values ('usage','2026-11-30',1,'test',repeat('a',64),jsonb_build_array(jsonb_build_object('key',$1::text)),$2)`,
+    [f.orgA.orgId, f.adminStaff.userId],
+  );
+  await pools.root.query(
+    `insert into hdt_care_calendar(org_id,due_on,days_before,recipient_id) values ($1,'2026-12-07',7,$2)`,
+    [f.orgA.orgId, f.care.userId],
+  );
+  // RET1. В деле есть основание, внутренняя запись и адресное напоминание.
+  await pools.root.query(
+    `with i as (
+       insert into hdt_care_imports (period, revision, source, as_of, digest, controls, totals, approved_by)
+       values ('2026-11-01',1,'test','2026-12-01',repeat('a',64),'{}','{}',$2) returning import_id
+     ), lost as (
+       insert into hdt_care_losses(import_id,payer_ref,payer_key,hub_scope,reason_code)
+       select import_id, repeat('c',64), 'Lost', 'outside', 'unknown' from i
+     ) insert into hdt_care_outcomes(org_id,import_id,payer_ref,paid_open,paid_close)
+       select $1, import_id, repeat('b',64),'1','1' from i`, [f.orgA.orgId,f.adminStaff.userId],
+  );
+  await pools.root.query(
+    `with c as (
+       insert into hdt_care_cases (org_id, status, detected_on, contact_due_on, version)
+       values ($1, 'new', now(), now() + interval '24 hours', 1) returning org_id, case_id
+     ), s as (
+       insert into hdt_care_signals (org_id, case_id, signal_kind, evidence_key, detected_on, stats)
+       select org_id, case_id, 'problem', 'test', now(), '{}' from c
+     ), e as (
+       insert into hdt_care_events (org_id, case_id, event_kind, event_on, command_id, payload_hash, details)
+       select org_id, case_id, 'open', now(), uuidv7(), 'test', '{}' from c
+     ) insert into hdt_care_reminders (org_id, case_id, recipient_id, reminder_kind, due_on, sent_on)
+       select org_id, case_id, $2, 'unassigned', now(), now() from c`,
+    [f.orgA.orgId, f.adminStaff.userId],
+  );
   await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, score, channel, answered_on) values ($1, $2, 'answered', 9, 'portal', now())`, [f.orgA.orgId, f.aUser.userId]);
   await pools.root.query(`insert into hdt_nps_responses (org_id, user_id, state, postpone_count, postponed_until) values ($1, $2, 'postponed', 1, now() + interval '14 days')`, [f.orgB.orgId, f.bUser.userId]);
   // Проверка ответов по чек-листу (план SQ1, решение 0425): администратор проверил ответы первой линии.

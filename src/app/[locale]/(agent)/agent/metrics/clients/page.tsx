@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import type { StaffContext } from '@/modules/hdc/api';
 import { breachPercent, canSeeBreakdown, CLIENT_ATTENTION_LIMIT, COMPETITOR_WORD_MAX, COMPETITOR_WORDS_MAX, competitorWords, CLIENT_HEALTH_DAYS, CLIENT_HEALTH_NPS_DAYS, CLIENT_SPIKE_DAYS, CLIENT_THRESHOLDS, clientsAttention } from '@/modules/hdt/api';
+import { canSeeCare } from '@/modules/hdt/api/client-care';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
@@ -47,6 +48,7 @@ async function ClientsContent({ staff, error, saved }: { staff: StaffContext; er
         <h2 id="metrics-clients" className="text-base font-semibold">
           {t('metrics.clients.title')}
         </h2>
+        {await canSeeCare(staff) && <TextLink href="/agent/client-care">{t('clientCare.title')}</TextLink>}
         <Explain label={t('metrics.explain')}>
           {t('metrics.clients.hint', { days: CLIENT_HEALTH_DAYS, npsDays: CLIENT_HEALTH_NPS_DAYS, low: CLIENT_THRESHOLDS.lowRatings, reopened: CLIENT_THRESHOLDS.reopened, percent: CLIENT_THRESHOLDS.breachPercent, min: CLIENT_THRESHOLDS.breachMinDecided, spikeDays: CLIENT_SPIKE_DAYS, spikeMin: CLIENT_THRESHOLDS.spikeMin })}
         </Explain>

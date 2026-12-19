@@ -30,8 +30,22 @@ export const timeZoneCookieName = (https: boolean): string => (https ? `__Host-$
 export const timeZoneCookieLine = (zone: string, https: boolean): string =>
   `${timeZoneCookieName(https)}=${zone}; path=/; max-age=${YEAR_SEC}; samesite=lax${https ? '; secure' : ''}`;
 
+let deviceZones: Set<string> | undefined;
+
 /** Пояс устройства или null, если браузер его не назвал или назвал неизвестным именем. Только в браузере. */
 export function deviceTimeZone(): string | null {
+  // Первый DateTimeFormat при холодной загрузке блокирует ввод на телефоне.
+  // Берём системное имя без форматирования. Полученную с клиента куку сервер
+  // независимо проверяет через clientTimeZone, как и прежде.
+  if (typeof Temporal !== 'undefined' && typeof Temporal.Now?.timeZoneId === 'function') {
+    const id = Temporal.Now.timeZoneId();
+    if (id === 'UTC' || (typeof Intl.supportedValuesOf === 'function' && (deviceZones ??= new Set(Intl.supportedValuesOf('timeZone'))).has(id))) {
+      return id;
+    }
+    // В список основных имён не входят некоторые псевдонимы и Etc/GMT.
+    const zone = clientTimeZone(id);
+    return zone === TIME_ZONE && id !== TIME_ZONE ? null : zone;
+  }
   const raw = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zone = clientTimeZone(raw);
   return zone === TIME_ZONE && raw !== TIME_ZONE ? null : zone;

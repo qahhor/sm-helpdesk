@@ -1,7 +1,7 @@
 'use client';
 
 import { useLinkStatus } from 'next/link';
-import { cn } from '@/ui/cn';
+import { clsx as cn } from 'clsx';
 
 // Отклик ссылки, пока страница по ней открывается (решение 0470). У страницы обращения клиента нет скелетона загрузки:
 // он уходил в оболочке первой загрузки и задерживал главное содержимое до конца скриптов. Вместо него нажатая строка
@@ -13,7 +13,7 @@ export function LinkPendingView({ pending }: { pending: boolean }) {
     <span
       aria-hidden="true"
       data-link-pending={pending ? 'pending' : 'idle'}
-      className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary transition-opacity motion-safe:animate-pulse', pending ? 'opacity-100' : 'opacity-0')}
+      className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary transition-opacity', pending ? 'opacity-100 motion-safe:animate-pulse' : 'opacity-0')}
     />
   );
 }

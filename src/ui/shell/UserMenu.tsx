@@ -1,8 +1,10 @@
 'use client';
 
 import { CircleUserRound } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
-import { cn } from '@/ui/cn';
+import { lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react';
+import { useLocale } from '@/i18n/navigation';
+import { localizedHref } from '@/i18n/paths';
+import { clsx as cn } from 'clsx';
 import { LABELLED_TRIGGER } from '@/ui/menu-trigger';
 
 export type UserMenuLink = { href: string; label: string };
@@ -11,6 +13,7 @@ export type UserMenuLink = { href: string; label: string };
 // когда человек навёл указатель, перешёл на кнопку с клавиатуры или нажал её.
 const loadMenu = () => import('./UserMenuContent');
 const UserMenuContent = lazy(loadMenu);
+const noSubscribe = () => () => {};
 
 /**
  * Меню пользователя в шапке: имя, ссылки на свои разделы и выход.
@@ -39,6 +42,9 @@ export function UserMenu({
   nameFrom?: 'tablet' | 'desktop';
 }) {
   const [opened, setOpened] = useState(false);
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const locale = useLocale();
+  const restoreFocus = useRef(false);
   const content = (
     <>
       <CircleUserRound className="size-5" aria-hidden />
@@ -46,8 +52,40 @@ export function UserMenu({
       <span className={cn('max-w-40 truncate', nameFrom === 'desktop' ? 'max-desktop:sr-only' : 'max-tablet:sr-only')}>{name}</span>
     </>
   );
+  // Пока клиентские скрипты в пути, профиль и разделы по правам уже доступны
+  // через обычное раскрытие HTML. При подключении меню сохраняем раннее открытие
+  // и фокус. Выход с очисткой данных устройства остаётся в UserMenuContent.
+  if (!ready && links.length) {
+    return (
+      <details
+        className="relative"
+        ref={(node) => {
+          if (!node) return;
+          if (node.open) setOpened(true);
+          restoreFocus.current = node.contains(document.activeElement);
+        }}
+      >
+        <summary title={label} className={cn(LABELLED_TRIGGER, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>
+          {content}
+        </summary>
+        <div className="absolute end-0 top-full z-popover min-w-48 rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-card">
+          {links.map((link) => (
+            <a key={link.href} href={localizedHref(locale, link.href)} className="flex min-h-control items-center rounded-control px-3 text-base hover:bg-accent">
+              {link.label}
+            </a>
+          ))}
+        </div>
+      </details>
+    );
+  }
   const button = (
     <button
+      ref={(node) => {
+        if (node && restoreFocus.current) {
+          restoreFocus.current = false;
+          node.focus({ preventScroll: true });
+        }
+      }}
       type="button"
       title={label}
       aria-haspopup="menu"

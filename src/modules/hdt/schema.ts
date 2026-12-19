@@ -464,3 +464,98 @@ export const careReminders = pgTable('hdt_care_reminders', {
   sentOn: moment('sent_on').notNull(),
   ...stampColumns,
 });
+
+/** Кампании обзвона (CC1). */
+export const campaigns = pgTable('hdt_campaigns', {
+  campaignId: uuid('campaign_id').primaryKey().default(sql`uuidv7()`),
+  name: text('name').notNull(),
+  goal: text('goal').notNull(),
+  status: text('status').notNull(),
+  version: integer('version').notNull(),
+  dueOn: moment('due_on').notNull(),
+  rules: jsonb('rules').notNull(),
+  ...stampColumns,
+});
+
+/** Контакты операторов с клиентами (CC1). */
+export const contacts = pgTable('hdt_contacts', {
+  orgId: uuid('org_id').notNull(),
+  contactId: uuid('contact_id').primaryKey().default(sql`uuidv7()`),
+  ticketId: uuid('ticket_id'),
+  callId: uuid('call_id'),
+  ownerId: uuid('owner_id').notNull(),
+  channel: text('channel').notNull(),
+  goal: text('goal').notNull(),
+  status: text('status').notNull(),
+  version: integer('version').notNull(),
+  script: jsonb('script').notNull(),
+  answers: jsonb('answers').notNull(),
+  summary: text('summary'),
+  outcome: text('outcome'),
+  startedOn: moment('started_on').notNull(),
+  endedOn: moment('ended_on'),
+  ...stampColumns,
+});
+
+/** Задания и обещания клиентам (CC1). */
+export const contactTasks = pgTable('hdt_contact_tasks', {
+  orgId: uuid('org_id').notNull(),
+  taskId: uuid('task_id').primaryKey().default(sql`uuidv7()`),
+  contactId: uuid('contact_id'),
+  ownerId: uuid('owner_id'),
+  campaignId: uuid('campaign_id'),
+  goal: text('goal').notNull(),
+  note: text('note').notNull(),
+  status: text('status').notNull(),
+  version: integer('version').notNull(),
+  initialDueOn: moment('initial_due_on').notNull(),
+  dueOn: moment('due_on').notNull(),
+  attempts: integer('attempts').notNull(),
+  result: text('result'),
+  finishedOn: moment('finished_on'),
+  ...stampColumns,
+  remindedOn: moment('reminded_on'),
+  dialId: uuid('dial_id'),
+  personId: uuid('person_id'),
+});
+
+/** Команды и история контактов (CC1). */
+export const contactEvents = pgTable('hdt_contact_events', {
+  orgId: uuid('org_id').notNull(),
+  eventId: uuid('event_id').primaryKey().default(sql`uuidv7()`),
+  actorId: uuid('actor_id').notNull(),
+  commandId: uuid('command_id').notNull(),
+  objectId: uuid('object_id').notNull(),
+  eventKind: text('event_kind').notNull(),
+  digest: text('digest').notNull(),
+  version: integer('version').notNull(),
+  details: jsonb('details').notNull(),
+  ...stampColumns,
+});
+
+/** Редакции оценок контакта (CC1). */
+export const contactReviews = pgTable('hdt_contact_reviews', {
+  orgId: uuid('org_id').notNull(),
+  reviewId: uuid('review_id').primaryKey().default(sql`uuidv7()`),
+  contactId: uuid('contact_id').notNull(),
+  agentId: uuid('agent_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  version: integer('version').notNull(),
+  status: text('status').notNull(),
+  points: jsonb('points').notNull(),
+  score: integer('score'),
+  isCritical: boolean('is_critical').notNull(),
+  evidence: text('evidence').notNull(),
+  advice: text('advice').notNull(),
+  ...stampColumns,
+});
+
+/** Признак отказа по цели без доступа к чужой беседе (CC1). */
+export const contactRefusals = pgTable('hdt_contact_refusals', {
+  orgId: uuid('org_id').notNull(),
+  refusalId: uuid('refusal_id').primaryKey().default(sql`uuidv7()`),
+  goal: text('goal').notNull(),
+  ...stampColumns,
+  releasedOn: moment('released_on'),
+});
+export { contactReviewDrafts } from './contact-quality-schema';

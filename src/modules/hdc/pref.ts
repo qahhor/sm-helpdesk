@@ -40,6 +40,9 @@ export const AUDIT_ACTIONS = [
   'org.chat_changed',
   // Привязка организации к установке биллинга Smartup поставлена или снята (план INT1, решение 0433). Денег нет.
   'org.care_changed',
+  'org.contact_changed',
+  'org.campaign_changed',
+  'org.script_changed',
   'org.care_imported',
   'org.billing_linked',
   'org.billing_unlinked',

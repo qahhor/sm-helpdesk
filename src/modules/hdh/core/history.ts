@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { calls, channelThreads } from '../schema';
 
@@ -11,6 +11,7 @@ const callColumns = {
   callId: calls.callId,
   direction: calls.direction,
   clientNumber: calls.clientNumber,
+  identityCheckedOn: calls.identityCheckedOn,
   status: calls.status,
   outcome: calls.outcome,
   startedOn: calls.startedOn,
@@ -25,20 +26,29 @@ export type HistoryCallRow = { [K in keyof typeof callColumns]: (typeof calls.$i
 const ofNumbers = (numbers: string[]) => (numbers.length > 0 ? and(isNull(calls.userId), inArray(calls.clientNumber, numbers)) : undefined);
 
 /** Последние звонки человека: по подсказке номера (user_id) и с его номеров гостя. Свежие первыми. */
-export async function callsOfUserTx(actor: StaffActor, input: { userId: string; numbers: string[]; limit: number }): Promise<HistoryCallRow[]> {
+export async function callsOfUserTx(actor: StaffActor, input: { orgId: string | null; userId: string; numbers: string[]; limit: number }): Promise<HistoryCallRow[]> {
   return withActor(actor, (tx) =>
     tx
       .select(callColumns)
       .from(calls)
-      .where(or(eq(calls.userId, input.userId), ofNumbers(input.numbers)))
-      .orderBy(desc(calls.startedOn))
+      .where(and(
+        input.orgId ? eq(calls.orgId, input.orgId) : isNull(calls.orgId),
+        or(eq(calls.userId, input.userId), ofNumbers(input.numbers)),
+      ))
+      .orderBy(desc(calls.startedOn), desc(calls.callId))
       .limit(input.limit),
   );
 }
 
 /** Последние звонки участников организации (org_id звонка: организация человека, чей номер совпал). */
-export async function callsOfOrgTx(actor: StaffActor, input: { orgId: string; limit: number }): Promise<HistoryCallRow[]> {
-  return withActor(actor, (tx) => tx.select(callColumns).from(calls).where(eq(calls.orgId, input.orgId)).orderBy(desc(calls.startedOn)).limit(input.limit));
+export async function callsOfOrgTx(actor: StaffActor, input: { orgId: string; limit: number; before?: { at:Date;callId:string|null } }): Promise<HistoryCallRow[]> {
+  const at=sql`date_trunc('milliseconds', ${calls.startedOn})`;
+  const before=input.before;
+  const older=before && (before.callId
+    ? sql`(${at}, ${calls.callId}) < (${before.at.toISOString()}::timestamptz, ${before.callId}::uuid)`
+    : sql`${at} <= ${before.at.toISOString()}::timestamptz`);
+  return withActor(actor, (tx) => tx.select(callColumns).from(calls).where(and(eq(calls.orgId, input.orgId),older))
+    .orderBy(desc(at),desc(calls.callId)).limit(input.limit));
 }
 
 export type OrgGroupRow = { threadId: string; title: string | null; status: string; lastInboundOn: Date | null };

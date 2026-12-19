@@ -3,7 +3,7 @@ import * as z from 'zod';
 import type { StaffActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import { ticketNumbers } from '@/modules/hdt/api/calls';
-import { type HistoryTicket, ticketSourcesOfOrg, ticketsOfOrg, ticketsOfPerson } from '@/modules/hdt/api/history';
+import { type HistoryTicket, historyTicketNumbers, ticketSourcesOfOrg, ticketsOfOrg, ticketsOfPerson } from '@/modules/hdt/api/history';
 import type { TicketSource } from '@/modules/hdt/pref';
 import { getOrganization, namesOf } from '@/modules/hdu/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
@@ -35,6 +35,7 @@ export type HistoryCall = {
   outcome: CallOutcome | null;
   /** Номер частично (решение 0271, отступление 5). Скрытый номер: null. */
   number: string | null;
+  confirmed: boolean;
   startedOn: Date;
   durationS: number | null;
   ticketNumber: number | null;
@@ -59,6 +60,8 @@ export type OrgChannelsView = {
   sources: { source: TicketSource; count: number }[];
   /** Последние обращения и звонки участников одной лентой, свежие первыми. */
   feed: FeedEntry[];
+  next?: string;
+  previous?: boolean;
   ticketsMore: boolean;
   /** Звонки входят в ленту (роль линии). */
   callsShown: boolean;
@@ -73,14 +76,16 @@ function requireHuman(ctx: StaffContext): StaffActor {
 
 const seesCalls = (actor: StaffActor) => LINE_ROLES.includes(actor.staffRole);
 
-async function callViews(actor: StaffActor, rows: HistoryCallRow[]): Promise<HistoryCall[]> {
-  const numbers = await ticketNumbers(actor, [...new Set(rows.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))]);
+async function callViews(ctx: StaffContext, rows: HistoryCallRow[], orgId: string): Promise<HistoryCall[]> {
+  const ids = [...new Set(rows.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))];
+  const numbers = orgId === SERVICE_ORG_ID ? await ticketNumbers(ctx.actor, ids) : await historyTicketNumbers(ctx, { orgId, ids });
   return rows.map((r) => ({
     callId: r.callId,
     direction: r.direction,
     status: r.status,
     outcome: r.outcome,
     number: maskedNumber(r.clientNumber),
+    confirmed: !!r.identityCheckedOn,
     startedOn: r.startedOn,
     durationS: r.durationS,
     ticketNumber: r.ticketId ? (numbers.get(r.ticketId) ?? null) : null,
@@ -107,14 +112,19 @@ export async function personCard(ctx: StaffContext, input: unknown): Promise<Per
   const [tickets, callRows] = await Promise.all([
     ticketsOfPerson(ctx, { userId: person.userId, orgIds: isService ? null : [org.orgId, SERVICE_ORG_ID] }),
     // На один звонок больше предела: признак "есть ещё" (проверка C7, И12).
-    seesCalls(actor) ? personCallNumbers(ctx, person.userId).then((numbers) => callsOfUserTx(actor, { userId: person.userId, numbers, limit: HISTORY_CALLS + 1 })) : Promise.resolve(null),
+    seesCalls(actor) ? callsOfUserTx(actor, {
+      orgId: isService ? null : org.orgId,
+      userId: person.userId,
+      numbers: isService ? await personCallNumbers(ctx, person.userId) : [],
+      limit: HISTORY_CALLS + 1,
+    }) : Promise.resolve(null),
   ]);
   return {
     org,
     person,
     tickets: tickets.rows,
     ticketsMore: tickets.hasMore,
-    calls: callRows ? await callViews(actor, callRows.slice(0, HISTORY_CALLS)) : null,
+    calls: callRows ? await callViews(ctx, callRows.slice(0, HISTORY_CALLS), org.orgId) : null,
     callsMore: (callRows?.length ?? 0) > HISTORY_CALLS,
   };
 }
@@ -124,8 +134,16 @@ export async function personCard(ctx: StaffContext, input: unknown): Promise<Per
  * источникам за 90 дней, последние обращения и звонки всех участников одной лентой. Организации нет: null. У
  * служебной организации "Неопознанные" вкладки нет: она свела бы в одну ленту посторонних людей (решение 12).
  */
-export async function orgChannels(ctx: StaffContext, orgIdRaw: unknown): Promise<OrgChannelsView | null> {
+export async function orgChannels(ctx: StaffContext, orgIdRaw: unknown, cursor?: string): Promise<OrgChannelsView | null> {
   const actor = requireHuman(ctx);
+  const fields = cursor?.split('~');
+  const boundary = z.tuple([z.iso.datetime(), z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,14}$/)])]);
+  if (fields && !boundary.safeParse(fields).success) return null;
+  const before = fields ? {
+    at: new Date(fields[0]!),
+    number: fields[1]!.includes('-') ? null : Number(fields[1]),
+    callId: fields[1]!.includes('-') ? fields[1]! : null,
+  } : undefined;
   const parsed = z.uuid().safeParse(orgIdRaw);
   if (!parsed.success || parsed.data === SERVICE_ORG_ID) return null;
   const org = await getOrganization(ctx, parsed.data);
@@ -135,10 +153,10 @@ export async function orgChannels(ctx: StaffContext, orgIdRaw: unknown): Promise
     groupsOfOrgTx(actor, org.orgId),
     orgIdentityCounts(ctx, org.orgId),
     ticketSourcesOfOrg(ctx, org.orgId),
-    ticketsOfOrg(ctx, org.orgId),
-    callsShown ? callsOfOrgTx(actor, { orgId: org.orgId, limit: HISTORY_CALLS }) : Promise.resolve([]),
+    ticketsOfOrg(ctx, org.orgId, before),
+    callsShown ? callsOfOrgTx(actor, { orgId: org.orgId, limit: HISTORY_CALLS + 1, before }) : Promise.resolve([]),
   ]);
-  const callList = await callViews(actor, callRows);
+  const callList = await callViews(ctx, callRows, org.orgId);
   const callOwner = new Map(callRows.map((r) => [r.callId, r.userId]));
   const names = await namesOf(actor, [...tickets.rows.map((t) => t.authorId), ...callRows.flatMap((r) => (r.userId ? [r.userId] : []))]);
   const entry = (personId: string | null) => ({ personId, personName: personId ? (names.get(personId) ?? null) : null });
@@ -146,5 +164,11 @@ export async function orgChannels(ctx: StaffContext, orgIdRaw: unknown): Promise
     ...tickets.rows.map((ticket) => ({ kind: 'ticket' as const, at: ticket.createdOn, ticket, ...entry(ticket.authorId) })),
     ...callList.map((call) => ({ kind: 'call' as const, at: call.startedOn, call, ...entry(callOwner.get(call.callId) ?? null) })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
-  return { groups, identityCounts, sources, feed, ticketsMore: tickets.hasMore, callsShown };
+  // При равном времени сначала идут обращения, затем звонки. Внутри источника порядок задаёт запрос.
+  const page = feed.slice(0, HISTORY_CALLS);
+  const last = page.at(-1);
+  const next = last && (feed.length > page.length || tickets.hasMore)
+    ? last.at.toISOString() + '~' + (last.kind === 'call' ? last.call.callId : last.ticket.number)
+    : undefined;
+  return { groups, identityCounts, sources, feed: page, next, previous: Boolean(cursor), ticketsMore: tickets.hasMore, callsShown };
 }

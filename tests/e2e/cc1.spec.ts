@@ -1,0 +1,108 @@
+import { expect, test } from '@playwright/test';
+import { dbRows } from './helpers/db';
+import { acceptAndEnroll, createStaffInvitation } from './helpers/staff';
+
+test('CC1. Сохранение сценария, чек-листа и обещания с карточкой организации', async ({ page }, info) => {
+  test.skip(!['desktop', 'narrow'].includes(info.project.name));
+  const email = 'cc1-' + Date.now() + '@smartup.example';
+  const manager = info.project.name === 'narrow';
+  const token = createStaffInvitation({ email, name: 'CC1 Test', role: manager ? 'admin' : 'care' });
+  await acceptAndEnroll(page, { token, email, password: 'cc1-test-' + Date.now() });
+  const campaignName = 'CC1-' + Date.now();
+  const previous = await dbRows<{ code: string; value: unknown }>(
+    "select code,value from hdc_settings where code in ('pilot.org_ids','cc1.enabled')",
+  );
+  const [org] = await dbRows<{ org_id: string }>(
+    `insert into hdu_organizations(name,server_id,external_company_id)
+    values($1,(select server_id from hdu_servers where code='mock'),$2) returning org_id`,
+    ['CC1 Test', String(Date.now())],
+  );
+  if (!org) throw new Error('CC1. Нет тестовой организации');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const main = page.getByRole('main');
+  try {
+    await dbRows(
+      `insert into hdc_settings(code,value) values ('pilot.org_ids',$1::jsonb),('cc1.enabled','true'::jsonb)
+      on conflict (code) do update set value=excluded.value`,
+      [JSON.stringify([org.org_id])],
+    );
+    const path = '/agent/contacts?orgId=' + org.org_id;
+    for (const locale of ['en', 'uz', 'ru']) {
+      await page.goto('/' + locale + path);
+      await expect(main.locator('input[name=channel][value=phone]')).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    }
+    await main.getByRole('button', { name: 'Оформить звонок вручную' }).click();
+    const checks = main.locator('input[name=checked]');
+    await expect(checks).toHaveCount(9);
+    await checks.first().check();
+    await main.locator('textarea[name=summary]').fill('Черновик итога');
+    await main.locator('select[name=choice]').selectOption('yes');
+    await main.getByRole('button', { name: 'Сохранить шаг' }).click();
+    await expect(main.locator('select[name=choice] option[value=done]')).toHaveCount(1);
+    await expect(main.locator('textarea[name=summary]')).toHaveValue('Черновик итога');
+    await page.reload();
+    await expect(checks.first()).toBeChecked();
+    await checks.nth(2).check();
+    await expect(main.locator('fieldset legend').first()).toContainText('2/4', { timeout: 15000 });
+    await page.reload();
+    await expect(checks.nth(2)).toBeChecked();
+    await main.getByRole('button', { name: 'Разговор окончен', exact: true }).click();
+    await expect(main.getByText('Разговор окончен, оформление не завершено', { exact: false })).toBeVisible();
+    await main.locator('textarea[name=summary]').fill('Согласовать дату');
+    await main.getByRole('button', { name: 'Завершить разговор' }).click();
+    await expect(main.getByText('Проверьте поля, обязательные шаги и срок.')).toBeVisible();
+    await expect(main.locator('textarea[name=summary]')).toHaveValue('Согласовать дату');
+    await main.locator('select[name=outcome]').selectOption('callback');
+    await checks.nth(1).check();
+    await main
+      .locator('form')
+      .filter({ has: page.locator('textarea[name=summary]') })
+      .locator('textarea[name=reason]')
+      .fill('Просьба клиента');
+    await main.locator('textarea[name=promise]').fill('Учебный перезвон');
+    await main.locator('input[name=due]').fill('2099-05-10T10:00');
+    await main.getByRole('button', { name: 'Завершить разговор' }).click();
+    await expect(main.getByRole('heading', { name: 'Оценка общения' })).toBeVisible();
+    await expect(main.getByText(/Подтвердил личность и полномочия/)).toBeVisible();
+    await page.goto('/ru' + path);
+    await expect(main.getByText('Учебный перезвон', { exact: true })).toHaveCount(1);
+    await page.goto('/ru/agent/organizations/' + org.org_id + '?tab=tickets');
+    await expect(main.locator('a[href*="contacts?taskId="]')).toHaveCount(1);
+    await page.goto('/ru/agent/contacts?view=library');
+    await expect(main.locator('textarea[name="start.ru"]')).toBeVisible();
+    await page.goto('/ru/agent/contacts?view=review');
+    await expect(main.locator('input[name=from]')).toBeVisible();
+    if (manager) {
+      await page.goto('/ru/agent/contacts?view=campaigns');
+      await main.locator('input[name=name]').fill(campaignName);
+      await main.locator('input[name=due]').fill('2099-05-12T09:00');
+      await main.locator('input[name=ids]').first().check();
+      await main.getByRole('button', { name: 'Проверить список' }).click();
+      await expect(main.getByRole('listitem').filter({ hasText: /Уже есть обязательство/ })).toBeVisible();
+      await expect(main.getByRole('button', { name: 'Запустить' })).toHaveCount(0);
+      await page.goto('/ru/agent/contacts?view=report');
+      await expect(main.getByRole('heading', { name: 'Дозвон по началу попытки' })).toBeVisible();
+    } else {
+      await expect(main.getByRole('link', { name: 'Кампании' })).toHaveCount(0);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/ru' + path);
+    await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    await dbRows("delete from hdc_settings where code in ('pilot.org_ids','cc1.enabled')");
+    for (const row of previous)
+      await dbRows('insert into hdc_settings(code,value) values($1,$2::jsonb)', [row.code, JSON.stringify(row.value)]);
+    await dbRows(
+      "delete from hdn_notifications where payload->>'taskId' in (select task_id::text from hdt_contact_tasks where org_id=$1)",
+      [org.org_id],
+    );
+    await dbRows('delete from hdt_contact_events where org_id=$1', [org.org_id]);
+    await dbRows('delete from hdt_contact_tasks where org_id=$1', [org.org_id]);
+    await dbRows('delete from hdt_contacts where org_id=$1', [org.org_id]);
+    await dbRows("delete from hdt_campaigns where name=$1 and status='draft'", [campaignName]);
+  }
+});

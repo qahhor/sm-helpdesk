@@ -54,6 +54,10 @@ import { dispatchOutbox, outboxState, wakeOutbox } from '@/modules/hdn/api/outbo
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
 import { runCare } from '@/modules/hdt/api/client-care';
+import { runContactDue } from '@/modules/hdt/api/contact-due';
+import { callEndedTx, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
+import { runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
+import { purgeExpiredReviewDrafts } from '@/modules/hdt/api/contact-quality';
 import { noticeClientAttention } from '@/modules/hdt/api/client-health';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
 import { chatMinute } from '@/modules/hdt/api/chat';
@@ -610,7 +614,16 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (synced + failed > 0) console.info(`Биллинг Smartup: сверено ${synced}, не прочитано ${failed}`);
   }));
   for (const job of ['care.due', 'care.evaluate'] as const) {
-    await boss.work(job, polling, () => timedJob(job, () => runCare(actor(job), new Date())));
+    await boss.work(job, polling, () => timedJob(job, async () => {
+      const now = new Date();
+      await runCare(actor(job), now);
+      if (job === 'care.due') {
+        await runContactDue(actor(job), now, callEndedTx);
+        await purgeExpiredReviewDrafts(actor(job), now);
+      } else if ((now.getUTCHours() + 5) % 24 === 7) {
+        await runDailyCampaigns(actor(job), now, incomingContactsTx);
+      }
+    }));
   }
   await boss.work('clients.attention', polling, () => timedJob('clients.attention', async () => {
     // Новый признак клиента: Customer Care, по категории A и администраторам (план ST1, Б3), один раз на признак.

@@ -198,6 +198,7 @@ export const calls = pgTable('hdh_calls', {
   boundBy: uuid('bound_by'),
   boundOn: moment('bound_on'),
   ...stampColumns,
+  identityCheckedOn: moment('identity_checked_on'),
 });
 
 /** Внутренние номера сотрудников на АТС (C6, ТЗ 19.13 "staff_extensions"): читают сотрудники, пишет admin. */

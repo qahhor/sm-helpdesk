@@ -1,4 +1,5 @@
 import { ChevronDown, CirclePlus, Clock3, Settings2, SlidersHorizontal } from 'lucide-react';
+import { contactsEnabled } from '@/modules/hdt/api/contacts';
 import { getTranslations } from 'next-intl/server';
 import { cn } from '@/ui/cn';
 import { EmptyState } from '@/ui/components/EmptyState';
@@ -83,6 +84,7 @@ export default async function CarePage({ searchParams }: PageProps<'/[locale]/ag
         breadcrumbsLabel={agent('breadcrumbs')}
         breadcrumbs={[{ href: '/agent/metrics/clients', label: agent('metrics.nav.clients') }, { label: t('title') }]}
       />
+      {await contactsEnabled() && <TextLink href="/agent/contacts">{agent('ccw.title')}</TextLink>}
       {q.saved === '1' && <Alert tone="success">{t('saved')}</Alert>}
       {!settings.enabled && <Alert>{t('disabled')}</Alert>}
       {settings.enabled && !board.duty && ctx.actor.staffRole === 'admin' && <Alert>{t('noDuty')}</Alert>}

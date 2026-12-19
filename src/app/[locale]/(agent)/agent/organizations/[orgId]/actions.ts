@@ -3,6 +3,8 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { z } from 'zod';
+import { confirmCallPerson } from '@/modules/hdh/api/timeline-identity';
+import { isHdhError } from '@/modules/hdh/api/calls';
 import { forgetPersonCallTraces } from '@/modules/hdh/api/recordings';
 import { anonymizeIdeaAuthor } from '@/modules/hdi/api/anonymize';
 import { anonymizeCommentAuthor } from '@/modules/hdk/api/comments';
@@ -46,10 +48,21 @@ async function run(formData: FormData, action: (staff: StaffContext, orgId: stri
   try {
     await action(staff, orgId.data);
   } catch (error) {
-    if (!isHduError(error) && !isHdtError(error)) throw error;
+    if (!isHduError(error) && !isHdtError(error) && !isHdhError(error)) throw error;
     redirect(`${page}?error=${error.code}${extra}`);
   }
   redirect(`${page}?done=${done}${extra}`);
+}
+
+export async function confirmCallPersonAction(form: FormData): Promise<void> {
+  const filters = new URLSearchParams({ tab: 'channels' });
+  for (const key of ['person', 'before', 'owner', 'kind', 'channel', 'outcome', 'from', 'to', 'memberQuery']) {
+    const value = z.string().max(100).safeParse(form.get('filter.' + key));
+    if (value.success && value.data) filters.set(key, value.data);
+  }
+  await run(form, (staff, orgId) => confirmCallPerson(staff, {
+    orgId, callId: form.get('callId'), revision: form.get('revision'), person: form.get('person'), basis: form.get('basis'),
+  }), 'personChecked', '&' + filters.toString());
 }
 
 /** Смена роли участника (FR-ID-13): только care и admin, вход не старше 15 минут. */

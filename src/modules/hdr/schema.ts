@@ -112,3 +112,13 @@ export const slaCategoryPolicies = pgTable('hdr_sla_category_policies', {
   resolutionDays: integer('resolution_days'),
   ...stampColumns,
 });
+
+/** Версии сценариев (CC1). */
+export const contactScripts = pgTable('hdr_contact_scripts', {
+  scriptId: uuid('script_id').primaryKey().default(sql`uuidv7()`),
+  goal: text('goal').notNull(),
+  revision: integer('revision').notNull(),
+  status: text('status').notNull(),
+  steps: jsonb('steps').notNull(),
+  ...stampColumns,
+});

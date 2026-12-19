@@ -1,0 +1,85 @@
+import 'server-only';
+import { and, eq, gt, gte, isNotNull, lt, inArray, max } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import type { StaffContext } from '@/modules/hdc/api';
+import { calls, callRecordings } from '../schema';
+import { recordingConfig } from '../core/recordings';
+
+/** Входящие с подтверждённой организацией, в том числе без созданного обращения. */
+export async function incomingContactsTx(tx: Tx, ids: string[], now: Date) {
+  if (!ids.length) return new Set<string>();
+  const rows = await tx
+    .select({ orgId: calls.orgId, last: max(calls.startedOn) })
+    .from(calls)
+    .where(
+      and(
+        inArray(calls.orgId, ids),
+        eq(calls.direction, 'in'),
+        gte(calls.startedOn, new Date(+now - 30 * 86400000)),
+        lt(calls.startedOn, now),
+      ),
+    )
+    .groupBy(calls.orgId);
+  return new Set(rows.flatMap((r) => (r.orgId ? [r.orgId] : [])));
+}
+
+/** Метка завершения привязанного звонка для фонового контроля оформления. */
+export async function callEndedTx(tx: Tx, orgId: string, callId: string) {
+  const [call] = await tx
+    .select({ end: calls.endedOn })
+    .from(calls)
+    .where(and(eq(calls.orgId, orgId), eq(calls.callId, callId)));
+  return call?.end ?? null;
+}
+
+/** Проверяем в той же транзакции фактическую привязку, а не совпадение номера. */
+export async function contactCallChecks(ctx: StaffContext) {
+  const enabled = ctx.actor.staffRole === 'admin' && (await recordingConfig()).recording;
+  return {
+    async answered(
+      tx: Tx,
+      callId: string,
+      orgId: string,
+      ticketId?: string,
+      expected?: { personId?: string | null; since?: Date },
+    ) {
+      const [row] = await tx
+        .select({ id: calls.callId, direction: calls.direction })
+        .from(calls)
+        .where(
+          and(
+            eq(calls.callId, callId),
+            eq(calls.orgId, orgId),
+            isNotNull(calls.answeredOn),
+            eq(calls.staffUserId, ctx.actor.userId),
+            ticketId ? eq(calls.ticketId, ticketId) : undefined,
+            expected?.personId ? eq(calls.userId, expected.personId) : undefined,
+            expected?.personId ? isNotNull(calls.identityCheckedOn) : undefined,
+            expected?.since ? gte(calls.startedOn, expected.since) : undefined,
+          ),
+        )
+        .for('share');
+      return row?.direction ?? null;
+    },
+    async recording(tx: Tx, callId: string, orgId: string, agentId: string, to: number) {
+      if (!enabled) return false;
+      const [row] = await tx
+        .select({ id: calls.callId })
+        .from(calls)
+        .innerJoin(callRecordings, eq(callRecordings.callId, calls.callId))
+        .where(
+          and(
+            eq(calls.callId, callId),
+            eq(calls.orgId, orgId),
+            eq(calls.staffUserId, agentId),
+            isNotNull(calls.answeredOn),
+            isNotNull(calls.endedOn),
+            gte(calls.durationS, to),
+            gt(callRecordings.deleteAfter, new Date()),
+          ),
+        )
+        .for('share', { of: calls });
+      return Boolean(row);
+    },
+  };
+}

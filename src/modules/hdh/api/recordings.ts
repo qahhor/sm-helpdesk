@@ -281,6 +281,7 @@ export async function ticketCallMedia(ctx: StaffContext, ticketId: unknown): Pro
 }
 
 export type CallMediaCard = {
+  contactOrgId: string | null;
   callId: string;
   direction: 'in' | 'out';
   status: 'ringing' | 'answered' | 'missed' | 'ended';
@@ -302,6 +303,7 @@ export async function callForMedia(ctx: StaffContext, callId: unknown): Promise<
   const numbers = call.ticketId ? await ticketNumbers(actor, [call.ticketId]) : new Map<string, number>();
   return {
     callId: call.callId,
+    contactOrgId: call.staffUserId === actor.userId && call.answeredOn ? call.orgId : null,
     direction: call.direction,
     status: call.status,
     startedOn: call.startedOn,

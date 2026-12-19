@@ -1,4 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { contactsEnabled } from '@/modules/hdt/api/contacts';
 import { Suspense } from 'react';
 import { firstParam } from '@/lib/search-params';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -40,6 +41,7 @@ async function QualityContent({ staff, query }: { staff: StaffContext; query: Me
   return (
     <>
       <PeriodBlock view={view} invalid={invalid} query={query} problems={false} />
+      {['admin','care'].includes(staff.actor.staffRole) && await contactsEnabled() && <TextLink href="/agent/contacts?view=review">{t('ccw.review')}</TextLink>}
       {firstParam(query.qaDone) === 'saved' && <Alert tone="success">{t('metrics.qa.saved')}</Alert>}
       <section aria-labelledby="metrics-qa" className="flex flex-col gap-3" data-block="qa">
         <h2 id="metrics-qa" className="text-base font-semibold">

@@ -1,0 +1,80 @@
+import { randomUUID } from 'node:crypto';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
+import { goals, type contactBoard } from '@/modules/hdt/api/contacts';
+import { Label } from '@/ui/components/label';
+import { Input } from '@/ui/components/input';
+import { Textarea } from '@/ui/components/textarea';
+import { Choice } from '../client-care/view';
+export { Choice };
+
+export const root = '/agent/contacts';
+export type Board = Awaited<ReturnType<typeof contactBoard>>;
+export type Item = Board['contacts'][number];
+export type View = Awaited<ReturnType<typeof view>>;
+export async function view(board: Board) {
+  const [t, d, extra] = await Promise.all([getTranslations('agent.ccw'), getDates(), getTranslations('agent.ccExtra')]);
+  const options = (keys: readonly string[]) => keys.map((k) => [k, t(k)] as const);
+  const owners = board.staff.filter((p) => !p.awayUntil).map((p) => [p.userId, p.name] as const);
+  const orgs = board.orgs.map((o) => [o.orgId, o.name] as const);
+  const owner = (id: string | null) =>
+    board.names.find((p) => p.userId === id)?.name ?? (id ? extra('inactive') : t('unassigned'));
+  const org = (id: string) => board.orgs.find((o) => o.orgId === id)?.name;
+  const errors = Object.fromEntries(['changed', 'invalid', 'denied'].map((key) => [key, t(key)]));
+  errors.refresh = (await getTranslations('agent.ccNext'))('refresh');
+  const work = await getTranslations('agent.ccWork');
+  for (const key of ['failed', 'reserved', 'uncertain', 'unavailable']) errors[key] = work(key);
+  return { t, d, extra, options, owners, orgs, owner, org, errors, board };
+}
+
+export function Fields({ orgId, id, version }: { orgId?: string; id?: string; version?: number }) {
+  return (
+    <>
+      <input type="hidden" name="commandId" value={randomUUID()} />
+      {orgId && <input type="hidden" name="orgId" value={orgId} />}
+      {id && <input type="hidden" name="id" value={id} />}
+      {version !== undefined && <input type="hidden" name="version" value={version} />}
+    </>
+  );
+}
+
+export function Goal({ v, value }: { v: View; value?: string }) {
+  return <Choice name="goal" choices={v.options(goals)} label={v.t('goal')} value={value} />;
+}
+
+export function Text({
+  name,
+  label,
+  optional = false,
+  value,
+}: {
+  name: string;
+  label: string;
+  optional?: boolean;
+  value?: string;
+}) {
+  return (
+    <Label className="grid min-w-0 gap-1">
+      {label}
+      <Textarea name={name} required={!optional} defaultValue={value} rows={2} maxLength={1000} />
+    </Label>
+  );
+}
+
+export function Due({ v, optional = false, value }: { v: View; optional?: boolean; value?: string }) {
+  return (
+    <Label className="grid min-w-0 gap-1">
+      {v.t('due')}
+      <Input name="due" required={!optional} type="datetime-local" defaultValue={value} />
+    </Label>
+  );
+}
+
+export function Check({ name, label, value, checked }: { name: string; label: string; value: string; checked?: boolean }) {
+  return (
+    <Label className="flex min-h-control items-center gap-2">
+      <input type="checkbox" name={name} value={value} defaultChecked={checked} />
+      {label}
+    </Label>
+  );
+}

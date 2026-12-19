@@ -28,6 +28,7 @@ async function runSearch(staff: StaffContext, query: string): Promise<SearchResu
 
 export async function OrgBilling({ staff, orgId, view, query }: { staff: StaffContext; orgId: string; view: OrgBillingView; query: string }) {
   const t = await getTranslations('agent.orgs.billing');
+  const card = await getTranslations('agent.ccCard');
   const d = await getDates();
   const day = (value: string) => d.date(new Date(`${value}T00:00:00Z`), 'UTC');
   const hidden = <input type="hidden" name="orgId" value={orgId} />;
@@ -59,7 +60,7 @@ export async function OrgBilling({ staff, orgId, view, query }: { staff: StaffCo
               { label: t('salesManager'), value: link.salesManager },
               { label: t('onboardingManager'), value: link.onboardingManager },
               { label: t('responsibleManager'), value: link.responsibleManager },
-              { label: t('synced'), value: link.syncedOn ? d.dateTime(link.syncedOn) : t('never') },
+              { label: link.syncError ? card('syncAttempt') : t('synced'), value: link.syncedOn ? d.dateTime(link.syncedOn) : t('never') },
             ]}
           />
           {link.syncError && (

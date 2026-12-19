@@ -426,6 +426,31 @@ export async function seedEverything() {
   );
   await pools.root.query(`insert into hdp_announcement_dismissals (user_id, announcement_id) values ($1, $2)`, [f.aUser.userId, forAll]);
   // Опрос NPS (план SQ1, решение 0421): ответ клиента А и отложенный опрос клиента Б.
+  // CC1. Для проверки прав нужны реальные строки в каждом разделе.
+  await pools.root.query(
+    `with sc as (
+       insert into hdr_contact_scripts(goal,revision,status,steps) values ('help',1,'draft','[]')
+     ), refusal as (
+       insert into hdt_contact_refusals(org_id,goal) values ($1,'help')
+     ), campaign as (
+       insert into hdt_campaigns(name,goal,status,version,due_on,rules)
+       values ('Тест','help','draft',1,now(),'{}') returning campaign_id
+     ), c as (
+       insert into hdt_contacts(org_id,owner_id,channel,goal,status,version,script,answers,started_on)
+       values ($1,$2,'phone','help','open',1,'{}','{}',now()) returning contact_id
+     ), t as (
+       insert into hdt_contact_tasks(org_id,contact_id,owner_id,campaign_id,goal,note,status,version,initial_due_on,due_on,attempts)
+       select $1,contact_id,$2,campaign_id,'help','Проверить','ready',1,now(),now(),0 from c,campaign
+     ), e as (
+       insert into hdt_contact_events(org_id,actor_id,command_id,object_id,event_kind,digest,version,details)
+       select $1,$2,uuidv7(),contact_id,'start','test',1,'{}' from c
+     ), review_draft as (
+       insert into hdt_contact_review_drafts(org_id,contact_id,agent_id,reviewer_id,version,revision,fields)
+       select $1,contact_id,$2,$3,0,1,'{}' from c
+     ) insert into hdt_contact_reviews(org_id,contact_id,agent_id,reviewer_id,version,status,points,is_critical,evidence,advice)
+       select $1,contact_id,$2,$3,1,'insufficient','[]',false,'','' from c`,
+    [f.orgA.orgId, f.care.userId, f.adminStaff.userId],
+  );
   // RET1. В деле есть основание, внутренняя запись и адресное напоминание.
   await pools.root.query(
     `with i as (

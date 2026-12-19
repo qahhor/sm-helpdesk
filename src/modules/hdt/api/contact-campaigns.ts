@@ -1,0 +1,423 @@
+import 'server-only';
+import * as z from 'zod';
+import { and, desc, eq, inArray, isNull, lt, max, ne, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import { withActor, type SystemActor } from '@/db/with-actor';
+import { callMembersTx, staffRoster } from '@/modules/hdu/api/automation';
+import { readContactsCsv, type ImportedContact } from '../contact-import';
+import { contactOrgIds } from '../core/contact-scope';
+import { compatibleCampaignScriptTx } from '@/modules/hdr/api/contact-scripts';
+import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { windowSchema } from '../contact-window';
+import { listScripts } from '@/modules/hdr/api/contact-scripts';
+import { assignBatch, eligibility, goal, invalid, note } from '../contacts';
+import { lockContacts, newTask } from '../core/contacts';
+import { campaigns, careCases, contactRefusals, contacts, contactTasks, ticketMessages, tickets } from '../schema';
+import { HdtError } from '../error';
+import { allowedOrgs, contactAccess } from './contacts';
+
+const mode = z.enum(['manual', 'silent']);
+const team = z
+  .array(z.uuid())
+  .max(100)
+  .refine((ids) => new Set(ids).size === ids.length);
+const limit = z.number().int().min(1).max(100);
+const inputSchema = z.strictObject({
+  mode,
+  window: windowSchema.optional(),
+  scriptId: z.uuid().optional(),
+  distribution: z.enum(['capacity', 'equal', 'manual']).default('capacity'),
+  team,
+  limit,
+  name: note,
+  goal,
+  csv: z.string().max(262144).optional(),
+  daily: z.boolean().default(false),
+  ids: z.array(z.string().trim().max(64)).max(500),
+  due: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+});
+const rulesSchema = z.strictObject({
+  mode,
+  window: windowSchema.optional(),
+  scriptId: z.uuid().optional(),
+  distribution: z.enum(['capacity', 'equal', 'manual']).default('capacity'),
+  team,
+  limit,
+  daily: z.boolean().default(false),
+  scope: z.array(z.uuid()).optional(),
+  ids: z.array(z.uuid()),
+  rows: z.array(
+    z.object({
+      orgId: z.uuid().nullable(),
+      reason: z.string(),
+      line: z.number(),
+      personId: z.uuid().optional(),
+      due: z.iso.datetime().optional(),
+    }),
+  ),
+});
+const change = z.strictObject({
+  id: z.uuid(),
+  version: z.number().int().positive(),
+  kind: z.enum(['launch', 'pause', 'resume', 'cancel', 'complete']),
+});
+
+type Incoming = (tx: Tx, ids: string[], now: Date) => Promise<Set<string>>;
+type Row = z.infer<typeof rulesSchema>['rows'][number];
+type Org = Awaited<ReturnType<typeof allowedOrgs>>[number];
+async function selection(
+  tx: Tx,
+  orgs: Org[],
+  ids: string[],
+  purpose: string,
+  silent: boolean,
+  now: Date,
+  incoming?: Incoming,
+  imported?: ImportedContact[],
+): Promise<Row[]> {
+  const scope = orgs.map((org) => org.orgId);
+  const calls = silent && incoming ? await incoming(tx, scope, now) : new Set<string>();
+  const people = await callMembersTx(tx, scope, imported?.flatMap((i) => (i.personId ? [i.personId] : [])) ?? []);
+  const history = await tx
+    .select({ orgId: tickets.orgId, last: max(tickets.createdOn) })
+    .from(tickets)
+    .where(
+      and(
+        inArray(tickets.orgId, scope),
+        ne(tickets.source, 'staff'),
+        ne(tickets.source, 'test'),
+        isNull(tickets.mergedIntoId),
+        lt(tickets.createdOn, now),
+      ),
+    )
+    .groupBy(tickets.orgId);
+  const replies = await tx
+    .select({ orgId: ticketMessages.orgId, last: max(ticketMessages.createdOn) })
+    .from(ticketMessages)
+    .innerJoin(tickets, eq(ticketMessages.ticketId, tickets.ticketId))
+    .where(
+      and(
+        inArray(ticketMessages.orgId, scope),
+        eq(ticketMessages.authorType, 'client'),
+        eq(ticketMessages.isInternal, false),
+        ne(tickets.source, 'test'),
+        lt(ticketMessages.createdOn, now),
+      ),
+    )
+    .groupBy(ticketMessages.orgId);
+  const tasks = await tx
+    .select({
+      orgId: contactTasks.orgId,
+      goal: contactTasks.goal,
+      result: contactTasks.result,
+      finished: contactTasks.finishedOn,
+    })
+    .from(contactTasks)
+    .where(
+      and(
+        inArray(contactTasks.orgId, scope),
+        sql`(${contactTasks.finishedOn} is null or ${contactTasks.result}='refused' or
+        (${contactTasks.status}='done' and ${contactTasks.finishedOn} >= ${new Date(+now - 30 * 86400000).toISOString()}::timestamptz))`,
+      ),
+    );
+  const risk = await tx
+    .select({ orgId: careCases.orgId })
+    .from(careCases)
+    .where(and(inArray(careCases.orgId, scope), isNull(careCases.closedOn)));
+  const seen = new Set<string>();
+  const flags = await tx
+    .select({ orgId: contactRefusals.orgId })
+    .from(contactRefusals)
+    .where(and(inArray(contactRefusals.orgId, scope), eq(contactRefusals.goal, purpose), isNull(contactRefusals.releasedOn)));
+  return ids.map((id, index) => {
+    const exact = orgs.find((item) => item.orgId === id);
+    const candidates = exact
+      ? [exact]
+      : z.uuid().safeParse(id).success
+        ? []
+        : orgs.filter((item) => item.externalCompanyId === id && id.length > 0);
+    const org = candidates.length === 1 ? candidates[0] : undefined;
+    const item = imported?.[index];
+    const line = item?.line ?? index + 1;
+    if (item?.error) return { orgId: null, line, reason: item.error };
+    if (!org) return { orgId: null, line, reason: 'unknown' };
+    const orgId = org.orgId;
+    if (item?.personId && !people.has(orgId + '/' + item.personId)) return { orgId, line, reason: 'person' };
+    if (seen.has(orgId)) return { orgId, line, reason: 'duplicate' };
+    seen.add(orgId);
+    const blocked = flags.some((f) => f.orgId === orgId);
+    const scheduled =
+      tasks.some((t) => t.orgId === orgId && (!t.finished || (silent && t.goal === purpose))) ||
+      risk.some((t) => t.orgId === orgId);
+    const opened = history.find((row) => row.orgId === orgId)?.last;
+    const reply = replies.find((row) => row.orgId === orgId)?.last;
+    const last = reply && (!opened || reply > opened) ? reply : (opened ?? null);
+    const reason =
+      silent && calls.has(orgId) && !blocked && !scheduled
+        ? 'recent'
+        : silent
+          ? eligibility({ ...org, last, blocked, scheduled }, now)
+          : blocked
+            ? 'blocked'
+            : scheduled
+              ? 'scheduled'
+              : 'ready';
+    return { orgId, line, reason, ...(item && reason === 'ready' ? { personId: item.personId, due: item.due } : {}) };
+  });
+}
+
+export async function previewCampaign(ctx: StaffContext, input: unknown, incoming?: Incoming) {
+  const access = await contactAccess(ctx);
+  if (!access.manager) throw new HdtError('forbidden');
+  const parsed = inputSchema.safeParse(input);
+  if (!parsed.success) invalid();
+  const data = parsed.data;
+  if ((await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
+  if (data.daily && (data.mode !== 'silent' || data.scriptId)) invalid();
+  if (data.csv && (data.ids.length || data.mode !== 'manual')) invalid();
+  if (
+    data.scriptId &&
+    !(await listScripts(ctx, data.goal)).some(
+      (s) => s.status === 'published' && s.scriptId === data.scriptId && s.scope.channel !== 'chat' && s.scope.direction !== 'in',
+    )
+  )
+    invalid();
+  const now = new Date();
+  if (data.due <= now || data.team.some((id) => !access.staff.some((p) => p.userId === id && !p.awayUntil))) invalid();
+  return withActor(ctx.actor, async (tx) => {
+    const orgs = await allowedOrgs(tx, access.pilot);
+    const imported = data.csv ? readContactsCsv(data.csv, data.goal, now) : undefined;
+    const ids = imported?.map((i) => i.code) ?? (data.mode === 'silent' ? orgs.map((o) => o.orgId) : data.ids);
+    if (!ids.length) invalid();
+    const rows = await selection(tx, orgs, ids, data.goal, data.mode === 'silent', now, incoming, imported);
+    const rules = {
+      mode: data.mode,
+      daily: data.daily,
+      scope: data.daily ? ids : undefined,
+      window: data.window,
+      scriptId: data.scriptId,
+      distribution: data.distribution,
+      team: data.team,
+      limit: data.limit,
+      rows,
+      ids: rows.flatMap((r) => (r.reason === 'ready' && r.orgId ? [r.orgId] : [])),
+    };
+    const [draft] = await tx
+      .insert(campaigns)
+      .values({ name: data.name, goal: data.goal, version: 1, dueOn: data.due, status: 'draft', rules })
+      .returning();
+    const id = draft!.campaignId;
+    await writeAudit(tx, { action: 'org.campaign_changed', objectType: 'organization', objectId: id, diff: { kind: 'draft' } });
+    return { id, rows };
+  });
+}
+
+async function launch(
+  tx: Tx,
+  row: typeof campaigns.$inferSelect,
+  access: Awaited<ReturnType<typeof contactAccess>>,
+  now: Date,
+  incoming?: Incoming,
+) {
+  const rules = rulesSchema.parse(row.rules);
+  const orgs = await allowedOrgs(tx, access.pilot);
+  const ids = rules.ids;
+  if ((!ids.length && !rules.daily) || row.dueOn <= now) invalid();
+  const accepted = rules.rows.filter((r) => r.reason === 'ready');
+  const membersOf = await callMembersTx(
+    tx,
+    ids,
+    accepted.flatMap((r) => (r.personId ? [r.personId] : [])),
+  );
+  const contexts: Array<{ line: string; category: string | null; due: Date }> = [];
+  const roles = new Set(access.staff.filter((p) => !rules.team.length || rules.team.includes(p.userId)).map((p) => p.role));
+  const categories = new Map(orgs.map((o) => [o.orgId, o.category]));
+  for (const r of accepted) {
+    if ((r.due && new Date(r.due) <= now) || (r.personId && !membersOf.has(r.orgId + '/' + r.personId)))
+      throw new HdtError('changed');
+    if (rules.scriptId)
+      for (const line of roles)
+        contexts.push({ line, category: categories.get(r.orgId!) ?? null, due: r.due ? new Date(r.due) : row.dueOn });
+  }
+  if (rules.scriptId && !(await compatibleCampaignScriptTx(tx, rules.scriptId, row.goal, contexts))) invalid();
+  const fresh = await selection(tx, orgs, ids, row.goal, rules.mode === 'silent', now, incoming);
+  if (fresh.some((r) => r.reason !== 'ready')) throw new HdtError('changed');
+  const load = await tx
+    .select({ id: contactTasks.ownerId, count: sql<number>`count(*)::int` })
+    .from(contactTasks)
+    .where(and(isNull(contactTasks.finishedOn), inArray(contactTasks.ownerId, rules.team)))
+    .groupBy(contactTasks.ownerId);
+  const members = rules.team.map((id) => {
+    if (!access.staff.some((p) => p.userId === id && !p.awayUntil)) throw new HdtError('changed');
+    return { id, limit: rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
+  });
+  const owners =
+    rules.distribution === 'manual'
+      ? []
+      : assignBatch(
+          ids.length,
+          members.map((m) => (rules.distribution === 'equal' ? { ...m, limit: Math.max(0, m.limit - m.load), load: 0 } : m)),
+        );
+  for (const [i, orgId] of ids.entries()) {
+    const match = accepted.find((r) => r.orgId === orgId);
+    await newTask(tx, orgId, row.goal, row.name, match?.due ? new Date(match.due) : row.dueOn, owners[i] ?? null, {
+      campaignId: row.campaignId,
+      personId: match?.personId,
+    });
+  }
+}
+
+export async function changeCampaign(ctx: StaffContext, input: unknown, incoming?: Incoming) {
+  const access = await contactAccess(ctx);
+  if (!access.manager) throw new HdtError('forbidden');
+  const parsed = change.safeParse(input);
+  if (!parsed.success) invalid();
+  const { id, version, kind } = parsed.data;
+  if (['launch', 'resume'].includes(kind) && (await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
+  return withActor(ctx.actor, async (tx) => {
+    // Команды сотрудника сначала блокируют организацию, затем кампанию.
+    for (const orgId of [...access.pilot].sort()) await lockContacts(tx, orgId);
+    const [row] = await tx.select().from(campaigns).where(eq(campaigns.campaignId, id)).for('update');
+    if (!row) throw new HdtError('not_found');
+    if (row.version !== version) throw new HdtError('changed');
+    const next = { launch: 'active', pause: 'paused', resume: 'active', cancel: 'cancelled', complete: 'completed' }[kind];
+    const from = {
+      launch: ['draft'],
+      pause: ['active'],
+      resume: ['paused'],
+      cancel: ['draft', 'paused', 'active'],
+      complete: ['active', 'paused'],
+    }[kind];
+    if (!from.includes(row.status)) invalid();
+    if (rulesSchema.parse(row.rules).rows.some((r) => r.orgId && !access.pilot.includes(r.orgId)))
+      throw new HdtError('forbidden');
+    const now = new Date();
+    if (kind === 'launch') await launch(tx, row, access, now, incoming);
+    if (kind === 'cancel' || kind === 'complete') {
+      const open = and(eq(contactTasks.campaignId, id), isNull(contactTasks.finishedOn));
+      const active = await tx
+        .select({ taskId: contactTasks.taskId, contactId: contactTasks.contactId })
+        .from(contactTasks)
+        .where(open);
+      if (kind === 'complete' && active.length) invalid();
+      if (kind === 'cancel' && active.length) {
+        // Обещания и уже начатые разговоры остаются у исполнителей.
+        const keep = await tx
+          .select({ id: sql<string>`${contacts.answers}->>'taskId'` })
+          .from(contacts)
+          .where(and(eq(contacts.status, 'open'), inArray(contacts.orgId, access.pilot)));
+        for (const task of active) {
+          if (task.contactId || keep.some((c) => c.id === task.taskId)) continue;
+          await tx
+            .update(contactTasks)
+            .set({
+              version: sql`${contactTasks.version}+1`,
+              status: 'cancelled',
+              finishedOn: now,
+            })
+            .where(and(eq(contactTasks.taskId, task.taskId), isNull(contactTasks.dialId)));
+        }
+      }
+    }
+    await tx
+      .update(campaigns)
+      .set({ status: next, version: version + 1 })
+      .where(eq(campaigns.campaignId, id));
+    await writeAudit(tx, {
+      action: 'org.campaign_changed',
+      objectType: 'organization',
+      objectId: id,
+      diff: { kind, version: version + 1 },
+    });
+    return id;
+  });
+}
+
+export async function listCampaigns(ctx: StaffContext) {
+  const access = await contactAccess(ctx);
+  if (!access.manager) throw new HdtError('forbidden');
+  return withActor(ctx.actor, async (tx) => {
+    const ids = (await allowedOrgs(tx, access.pilot)).map((org) => org.orgId);
+    const rows = await tx.select().from(campaigns).orderBy(desc(campaigns.createdOn)).limit(100);
+    return rows.flatMap((row) => {
+      const rules = rulesSchema.parse(row.rules);
+      return rules.rows.every((r) => !r.orgId || ids.includes(r.orgId)) ? [{ ...row, rules }] : [];
+    });
+  });
+}
+
+/** Повторный отбор не расширяет подтверждённый список. Уникальность пары кампания и организация защищает от повторов. */
+export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming: Incoming) {
+  if (actor.type !== 'system' || actor.job !== 'care.evaluate') throw new HdtError('forbidden');
+  if ((await readSetting('cc1.enabled')) !== true || (await readSetting('cc1.campaigns')) === false) return;
+  const ids = await contactOrgIds();
+  const people = await staffRoster();
+  const schedule = async (tx: Tx) => {
+    await tx.execute(sql`select set_config('app.cc1_schedule','1',true)`);
+  };
+  const active = await withActor(actor, async (tx) => {
+    await schedule(tx);
+    return tx
+      .select()
+      .from(campaigns)
+      .where(and(eq(campaigns.status, 'active'), sql`${campaigns.dueOn}>${now.toISOString()}::timestamptz`));
+  });
+  for (const row of active) {
+    const rules = rulesSchema.parse(row.rules);
+    if (!rules.daily || rules.mode !== 'silent' || !rules.scope) continue;
+    const load = new Map<string, number>();
+    const staff = rules.team.filter((id) =>
+      people.some((p) => p.userId === id && !p.awayUntil && ['care', 'admin'].includes(p.role)),
+    );
+    if (staff.length && rules.distribution !== 'manual') {
+      await withActor(actor, async (tx) => {
+        await tx.execute(sql`select set_config('app.cc1_due','1',true)`);
+        const counts = await tx
+          .select({ owner: contactTasks.ownerId, n: sql<number>`count(*)::int` })
+          .from(contactTasks)
+          .where(and(isNull(contactTasks.finishedOn), inArray(contactTasks.ownerId, staff)))
+          .groupBy(contactTasks.ownerId);
+        for (const c of counts) if (c.owner) load.set(c.owner, c.n);
+      });
+    }
+    for (const orgId of rules.scope.filter((id) => ids.includes(id)).sort()) {
+      await withActor(actor, async (tx) => {
+        await schedule(tx);
+        await tx.execute(sql`select set_config('app.cc1_org',${orgId},true)`);
+        await lockContacts(tx, orgId);
+        const [live] = await tx
+          .select({ id: campaigns.campaignId })
+          .from(campaigns)
+          .where(
+            and(eq(campaigns.campaignId, row.campaignId), eq(campaigns.version, row.version), eq(campaigns.status, 'active')),
+          );
+        if (!live) return;
+        const [prior] = await tx
+          .select({ id: contactTasks.taskId })
+          .from(contactTasks)
+          .where(and(eq(contactTasks.campaignId, row.campaignId), eq(contactTasks.orgId, orgId)));
+        if (prior) return;
+        const orgs = await allowedOrgs(tx, [orgId]);
+        if (!orgs.length) return;
+        const [check] = await selection(tx, orgs, [orgId], row.goal, true, now, incoming);
+        if (check?.reason !== 'ready') return;
+        const owner =
+          rules.distribution === 'manual'
+            ? null
+            : (assignBatch(
+                1,
+                staff.map((id) => ({ id, limit: rules.limit, load: load.get(id) ?? 0 })),
+              )[0] ?? null);
+        const task = await newTask(tx, orgId, row.goal, row.name, row.dueOn, owner, { campaignId: row.campaignId });
+        if (owner) load.set(owner, (load.get(owner) ?? 0) + 1);
+        await writeAudit(tx, {
+          action: 'org.contact_changed',
+          objectType: 'organization',
+          objectId: orgId,
+          orgId,
+          diff: { kind: 'daily', taskId: task.taskId, campaignId: row.campaignId },
+        });
+      });
+    }
+  }
+}

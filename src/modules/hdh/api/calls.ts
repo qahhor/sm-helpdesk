@@ -384,3 +384,25 @@ export async function callbackNumberOf(ctx: StaffContext, ticketNumber: number):
   const ticket = await ticketForOutgoingCall(ctx.actor, ticketNumber);
   return ticket ? lastCallNumberOf(ctx.actor, ticket.ticketId) : null;
 }
+
+/** Сохраняем номер и внутреннюю линию только внутри сервера. Повторная проверка перед обращением к АТС. */
+export function taskCallAdapter(ctx: StaffContext) {
+  return {
+    async prepare(order: { userId: string; personId?: string; orgId: string; commandId: string }) {
+      const { personId, orgId, userId } = order;
+      if (userId !== ctx.actor.userId || !personId || !LINE_ROLES.includes(ctx.actor.staffRole)) return null;
+      const person = await memberForStaff(ctx, orgId, personId);
+      if (person?.state !== 'active') return null;
+      const target = await originateTarget(ctx.actor);
+      if (!target?.api.canOriginate || !target.api.enabled) return null;
+      const number = await memberPhoneForCall(ctx, personId);
+      if (!number) return null;
+      return async () => {
+        const member = await memberForStaff(ctx, orgId, personId);
+        if (member?.state !== 'active' || (await memberPhoneForCall(ctx, personId)) !== number) return { ok: false };
+        const { api, account, extension } = target;
+        return api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number });
+      };
+    },
+  };
+}

@@ -1,0 +1,76 @@
+import 'server-only';
+import { and, eq, gt, gte, isNotNull, sql } from 'drizzle-orm';
+import * as z from 'zod';
+import type { Tx } from '@/db/client';
+import { withActor } from '@/db/with-actor';
+import { readSetting, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { calls, callRecordings, callTranscripts } from '../schema';
+import { recordingConfig } from '../core/recordings';
+import { requireLine } from './guards';
+
+function recorded(tx: Tx, callId: string, orgId: string, to: number, agentId?: string) {
+  return tx
+    .select({ duration: calls.durationS })
+    .from(calls)
+    .innerJoin(callRecordings, eq(callRecordings.callId, calls.callId))
+    .where(
+      and(
+        eq(calls.callId, callId),
+        eq(calls.orgId, orgId),
+        isNotNull(calls.answeredOn),
+        isNotNull(calls.endedOn),
+        agentId ? eq(calls.staffUserId, agentId) : undefined,
+        gte(calls.durationS, to),
+        gt(callRecordings.deleteAfter, sql`now()`),
+      ),
+    )
+    .limit(1);
+}
+
+/** Участник передачи уже проверен по контакту. Только при явной ручной разметке можно учитывать второго оператора. */
+export async function reviewRecordingCheck(ctx: StaffContext) {
+  const enabled = requireLine(ctx).staffRole === 'admin' && (await recordingConfig()).recording;
+  return async (
+    tx: Tx,
+    callId: string,
+    orgId: string,
+    agentId: string,
+    to: number,
+    confirmedTransfer: boolean,
+    attributed: boolean,
+  ) => {
+    if (!enabled || !attributed) return false;
+    const [row] = await recorded(tx, callId, orgId, to, confirmedTransfer ? undefined : agentId).for('share', { of: calls });
+    return !!row;
+  };
+}
+
+/** Не отдаём адрес провайдера. Само прослушивание повторно проверяет права и регистрирует маршрут записи. */
+export async function reviewMedia(ctx: StaffContext, input: unknown) {
+  const actor = requireLine(ctx);
+  const parsed = z.strictObject({ callId: z.uuid(), orgId: z.uuid() }).safeParse(input);
+  if (actor.staffRole !== 'admin' || !parsed.success) return null;
+  const { callId, orgId } = parsed.data;
+  const cfg = await recordingConfig();
+  if (!cfg.recording) return null;
+  const showText = cfg.transcription && (await readSetting('cc1.transcription')) === true;
+  return withActor(actor, async (tx) => {
+    const [call] = await recorded(tx, callId, orgId, 1);
+    if (!call) return null;
+    const [transcript] = showText
+      ? await tx
+          .select({ text: callTranscripts.body, language: callTranscripts.language })
+          .from(callTranscripts)
+          .where(
+            and(
+              eq(callTranscripts.callId, callId),
+              eq(callTranscripts.state, 'done'),
+              gt(callTranscripts.deleteAfter, sql`now()`),
+            ),
+          )
+          .limit(1)
+      : [];
+    if (transcript?.text) await writeAudit(tx, { action: 'call.transcript_read', objectType: 'call', objectId: callId, orgId });
+    return { duration: call.duration, transcript };
+  });
+}

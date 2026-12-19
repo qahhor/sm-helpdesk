@@ -11,6 +11,7 @@ import { staffRepliedPatch, staffRepliedTx } from './ai';
 import { assertUnchangedTx } from './changes';
 import { refreshSla, type TicketPatch } from './sla';
 import { notifyTicketTx } from './notify';
+import { chatPilot, guardContactTx, takeChatTx } from './contacts';
 import { withActorForTicket } from './notice-identity';
 
 // Модуль hdt, слой core: действия сотрудника с обращением (FR-AG-02, 04, 09, 13, FR-SLA-03, раздел 7.2;
@@ -192,6 +193,7 @@ export async function markPickedUpTx(tx: Tx, actor: StaffActor, ticket: LockedTi
 /** "Взять себе" (FR-AG-02): исполнитель я, новое становится "В работе". Уже взял другой: already_taken. */
 export async function takeTx(actor: StaffActor, number: number, myName: string): Promise<{ ticketId: string }> {
   assertCanWrite(actor);
+  const pilot = await chatPilot(actor);
   return withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
     // Обращение на второй линии берёт вторая линия (решение 0031, пункт 15): иначе она не смогла бы его взять.
@@ -201,6 +203,7 @@ export async function takeTx(actor: StaffActor, number: number, myName: string):
     await changeAssigneeTx(tx, actor, ticket, actor.userId, myName);
     if (ticket.status === 'new') await changeStatusTx(tx, actor, ticket, 'in_progress');
     await flushTicketTx(tx, ticket);
+    if (!ticket.mergedIntoId && !['resolved', 'closed'].includes(ticket.status)) await takeChatTx(tx, actor, ticket, pilot);
     await markPickedUpTx(tx, actor, ticket);
     return { ticketId: ticket.ticketId };
   });
@@ -245,9 +248,11 @@ export async function setStatusTx(
   opts: { resolution?: ResolutionType; version?: string; seen?: Date; byRule?: boolean },
 ): Promise<void> {
   assertCanWrite(actor);
+  const pilot = await chatPilot(actor);
   await withActorForTicket(actor, { number }, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, opts.seen, actor.userId);
+    if (to === 'resolved' || to === 'closed') await guardContactTx(tx, ticket, pilot);
     await changeStatusTx(tx, actor, ticket, to, opts);
     await flushTicketTx(tx, ticket);
     // Линия сменила статус переданного ей обращения: передача взята (HDT2, Б15).
@@ -263,10 +268,12 @@ export async function setStatusTx(
  */
 export async function closeOnRequestTx(actor: StaffActor, number: number, seen?: Date): Promise<void> {
   assertCanWrite(actor);
+  const pilot = await chatPilot(actor);
   await withActorForTicket(actor, { number }, async (tx) => {
     const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.mergedIntoId) throw new HdtError('merged');
+    await guardContactTx(tx, ticket, pilot);
     const [request] = await tx.select({ on: tickets.closeRequestedOn }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId));
     if (!request?.on) throw new HdtError('transition_refused');
     const before: Partial<Record<TicketStatus, TicketStatus[]>> = { new: ['in_progress'], waiting_customer: ['in_progress'], in_progress: [], in_development: [] };

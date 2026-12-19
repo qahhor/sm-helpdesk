@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ContactPanel } from '../../contacts/ContactPanel';
 import { Suspense } from 'react';
 import { ArrowDownToLine, ArrowLeft } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
@@ -228,6 +229,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             }}
           />
           <SeenMark ticketId={ticket.ticketId} />
+          {ticket.org && <ContactPanel staff={staff} orgId={ticket.org.orgId} ticketId={ticket.ticketId}/>}
           {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. Ключ свой, не
               тот же, что у поля ответа: при двух одинаковых ключах в одной колонке React после каждого перечитывания
               создавал обновление заново, оно снова спрашивало "изменилось ли" и снова перечитывало страницу (U1-3). */}

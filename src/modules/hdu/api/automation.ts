@@ -1,9 +1,17 @@
 import 'server-only';
-import { eq, inArray } from 'drizzle-orm';
+import { and,eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffMember, staffDirectoryTx } from '../core/staff-lookup';
 import { SERVICE_ORG_ID } from '../pref';
-import { organizations } from '../schema';
+import { organizations, memberships } from '../schema';
+
+/** Проверка пар из CSV одной выборкой в пределах доступных организаций. */
+export async function callMembersTx(tx:Tx,orgIds:string[],people:string[]){
+  if(!orgIds.length||!people.length)return new Set<string>();
+  const rows=await tx.select({orgId:memberships.orgId,userId:memberships.userId}).from(memberships)
+    .where(and(inArray(memberships.orgId,orgIds),inArray(memberships.userId,people),eq(memberships.state,'active')));
+  return new Set(rows.map(r=>r.orgId+'/'+r.userId));
+}
 
 // Модуль hdu, слой api: то, что берёт у идентичности модуль правил автоматизации (hdw; план M8, задача 3).
 // Узкий файл: его тянет фоновый процесс. Сотрудников читает система под ролью hub_auth (таблица сотрудников
@@ -41,7 +49,7 @@ export async function careDirectoryTx(tx: Tx) {
 export async function careOrgsTx(tx: Tx, ids: readonly string[]) {
   if (!ids.length) return [];
   const rows = await tx
-    .select({ orgId: organizations.orgId, name: organizations.name, category: organizations.category, kind: organizations.kind, state: organizations.state })
+    .select({ orgId: organizations.orgId, name: organizations.name, category: organizations.category, kind: organizations.kind, state: organizations.state, since: organizations.createdOn, externalCompanyId: organizations.externalCompanyId })
     .from(organizations)
     .where(inArray(organizations.orgId, [...ids]));
   return rows.filter((row) => row.kind === 'client' && row.state === 'active');

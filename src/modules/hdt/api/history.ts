@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as z from 'zod';
 import { type StaffActor, withActor } from '@/db/with-actor';
@@ -157,8 +157,18 @@ export async function ticketsOfPerson(ctx: StaffContext, input: unknown): Promis
   return { rows: rows.slice(0, HISTORY_TICKETS), hasMore: rows.length > HISTORY_TICKETS };
 }
 
+/** Карточка организации не выводит номера обращений, перепривязанных к другому клиенту. */
+export async function historyTicketNumbers(ctx: StaffContext, raw: unknown) {
+  const actor = requireHuman(ctx);
+  const { orgId, ids } = z.strictObject({ orgId: z.uuid(), ids: z.array(z.uuid()).max(21) }).parse(raw);
+  if (!ids.length) return new Map<string, number>();
+  const rows = await withActor(actor, (tx) => tx.select({ id: tickets.ticketId, number: tickets.number })
+    .from(tickets).where(and(eq(tickets.orgId, orgId), inArray(tickets.ticketId, ids))));
+  return new Map(rows.map((row) => [row.id, row.number]));
+}
+
 /** Последние обращения организации, всех её участников. */
-export async function ticketsOfOrg(ctx: StaffContext, orgId: unknown): Promise<{ rows: HistoryTicket[]; hasMore: boolean }> {
+export async function ticketsOfOrg(ctx: StaffContext, orgId: unknown, before?: { at: Date; number: number | null }): Promise<{ rows: HistoryTicket[]; hasMore: boolean }> {
   const actor = requireHuman(ctx);
   const org = z.uuid().safeParse(orgId);
   if (!org.success) throw new HdtError('invalid_input');
@@ -166,8 +176,10 @@ export async function ticketsOfOrg(ctx: StaffContext, orgId: unknown): Promise<{
     tx
       .select(columns)
       .from(tickets)
-      .where(eq(tickets.orgId, org.data))
-      .orderBy(desc(tickets.createdOn), desc(tickets.ticketId))
+      .where(and(eq(tickets.orgId, org.data), before && sql`
+        (date_trunc('milliseconds', ${tickets.createdOn}), ${tickets.number}) <
+        (${before.at.toISOString()}::timestamptz, ${before.number ?? 0}::bigint)`))
+      .orderBy(desc(sql`date_trunc('milliseconds', ${tickets.createdOn})`), desc(tickets.number))
       .limit(HISTORY_TICKETS + 1),
   );
   return { rows: rows.slice(0, HISTORY_TICKETS), hasMore: rows.length > HISTORY_TICKETS };
@@ -183,7 +195,7 @@ export async function ticketSourcesOfOrg(ctx: StaffContext, orgId: unknown, now:
     tx
       .select({ source: tickets.source, count: sql<number>`count(*)::int` })
       .from(tickets)
-      .where(and(eq(tickets.orgId, org.data), gte(tickets.createdOn, since)))
+      .where(and(eq(tickets.orgId, org.data), gte(tickets.createdOn, since), lt(tickets.createdOn, now)))
       .groupBy(tickets.source),
   );
   return rows.sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));

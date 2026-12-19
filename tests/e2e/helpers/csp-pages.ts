@@ -53,6 +53,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Проверка ответов по чек-листу (план SQ1, решение 0425): форма без обращения даёт "не найдено".
   { route: `${A}/metrics/quality`, path: '/ru/agent/metrics/quality', who: 'admin' },
   { route: `${A}/metrics/quality/review`, path: '/ru/agent/metrics/quality/review', who: 'admin', status: 404 },
+  { route: `${A}/contacts`, path: '/ru/agent/contacts', who: 'admin', status: 404 },
   { route: `${A}/client-care`, path: '/ru/agent/client-care', who: 'admin' },
   { route: `${A}/client-care/preview`, path: '/ru/agent/client-care/preview', who: 'admin' },
   { route: `${A}/client-care/prevention`, path: '/ru/agent/client-care/prevention', who: 'admin' },

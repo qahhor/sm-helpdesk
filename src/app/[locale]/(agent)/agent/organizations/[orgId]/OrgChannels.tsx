@@ -1,99 +1,176 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
-import { HISTORY_CALLS, type IdentityKind, type OrgChannelsView } from '@/modules/hdh/api/history';
-import { HISTORY_SOURCE_DAYS, HISTORY_TICKETS } from '@/modules/hdt/api/history';
+import type { IdentityKind } from '@/modules/hdh/api/history';
+import type { OrgTimeline } from '@/modules/hdh/api/timeline';
+import { HISTORY_SOURCE_DAYS } from '@/modules/hdt/api/history';
 import { ChannelIcon } from '@/ui/agent/ChannelIcon';
 import { codeLabel } from '@/ui/agent/code-label';
-import { HistoryFeed, type HistoryFeedItem } from '@/ui/agent/HistoryFeed';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { Link } from '@/i18n/navigation';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TicketRef } from '@/ui/components/TicketRef';
+import { Choice } from '../../client-care/view';
+import { confirmCallPersonAction } from './actions';
 
-// Вкладка "Все каналы" карточки организации (веха C7; CH-07, CH-52; план C7, решение 11; решение 0274): группы
-// Telegram организации, сколько участников привязали каждый канал, обращения по источникам за 90 дней и последние
-// обращения и звонки всех участников одной лентой. Данные собирает сервис orgChannels: звонки в ленту попадают
-// только ролям линии, номер телефона частично. У служебной организации "Неопознанные" вкладки нет.
-
-const link = 'font-medium text-link underline-offset-2 hover:underline';
-/** Порядок счётчиков привязок: как каналы идут в настройках. */
 const KINDS: readonly IdentityKind[] = ['telegram', 'whatsapp', 'phone', 'webchat', 'call', 'test'];
 
-const duration = (s: number | null) => (s === null ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+const link = 'font-medium text-link underline-offset-2 hover:underline';
 
-export async function OrgChannels({ orgId, orgName, view }: { orgId: string; orgName: string; view: OrgChannelsView }) {
+type Props = { orgId: string; view: OrgTimeline; checking?: string };
+
+async function Timeline({ orgId, view, checking }: Props) {
+  const [t, a, w, d] = await Promise.all([
+    getTranslations('agent.ccTimeline'), getTranslations('agent'), getTranslations('agent.ccw'), getDates(),
+  ]);
+  const q = view.filters;
+  const card = await getTranslations('agent.ccCard');
+  const eventName = (kind: string) => t.has(kind) ? t(kind) : card(kind);
+  const params = new URLSearchParams({ tab: 'channels' });
+  for (const [key, value] of Object.entries(q)) if (key !== 'before' && value) params.set(key, value);
+  const root = '/agent/organizations/' + orgId;
+  const here = root + '?' + params.toString() + (q.before ? '&before=' + encodeURIComponent(q.before) : '');
+  const outcome = (key: string) => key === 'ticket' ? t('ticketLinked') : key === 'not_client' ? a('calls.notClient') : w(key);
+  const taskLink = (id: string) => '/agent/contacts?taskId=' + id;
+  const contactLink = (id: string) => '/agent/contacts?id=' + id;
+  return (
+    <Card id="history" data-testid="org-channel-feed">
+      <CardHeader>
+        <h2 className="text-base font-semibold">{t('events')}</h2>
+      </CardHeader>
+      <CardContent className="grid min-w-0 gap-3">
+        <form action="#history" className="grid min-w-0 items-end gap-3 tablet:grid-cols-2 desktop:grid-cols-3">
+          <input type="hidden" name="tab" value="channels" />
+          <Label className="grid min-w-0 gap-1">
+            {t('from')}
+            <Input type="date" name="from" defaultValue={q.from} />
+          </Label>
+          <Label className="grid min-w-0 gap-1">
+            {t('to')}
+            <Input type="date" name="to" defaultValue={q.to} />
+          </Label>
+          <Choice name="person" label={t('person')} choices={view.people} value={q.person} empty={w('all')} />
+          {(view.morePeople || q.memberQuery) && (
+            <Label className="grid min-w-0 gap-1">
+              {card('memberQuery')}
+              <Input name="memberQuery" type="search" maxLength={100} defaultValue={q.memberQuery} />
+            </Label>
+          )}
+          <Choice name="owner" label={w('owner')} choices={view.owners} value={q.owner} empty={w('all')} />
+          <Choice name="channel" label={t('channel')} value={q.channel} empty={w('all')}
+            choices={view.channels.map((key) => [key, a(`ticket.sources.${key}`)] as const)} />
+          {view.kinds.length > 1 && (
+            <Choice name="kind" label={t('kind')} value={q.kind} empty={w('all')}
+              choices={view.kinds.map((key) => [key, eventName(key)] as const)} />
+          )}
+          {view.outcomes.length > 0 && (
+            <Choice name="outcome" label={w('outcome')} value={q.outcome} empty={w('all')}
+              choices={view.outcomes.map((key) => [key, outcome(key)] as const)} />
+          )}
+          <SubmitButton>{w('filter')}</SubmitButton>
+          <Link className={link} href={root + '?tab=channels#history'}>{w('reset')}</Link>
+        </form>
+        {view.rows.length === 0 && <p className="text-sm text-secondary-foreground">{w('empty')}</p>}
+        <ol aria-label={t('events')} data-history-feed="" className="flex min-w-0 flex-col">
+          {view.rows.map((r) => {
+            const url = r.kind === 'care' ? '/agent/client-care/' + r.id
+              : r.taskId && !['transfer', 'contact', 'call'].includes(r.kind) ? taskLink(r.taskId)
+              : r.contactId ? contactLink(r.contactId) : null;
+            const status = r.status && (r.kind === 'call' ? a(`calls.status.${r.status}`)
+              : r.kind === 'ticket' ? a(`queues.statuses.${r.status}`)
+              : r.kind === 'care' ? a(`clientCare.${r.status}`) : w(r.status));
+            return (
+              <li key={r.kind + r.id} data-feed-kind={r.kind} className="flex min-w-0 gap-3 border-b border-border py-3 last:border-b-0">
+                <ChannelIcon kind={r.status === 'missed' ? 'missed' : r.channel ?? 'staff'} />
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <p className="min-w-0 text-sm font-medium wrap-anywhere">
+                      {r.kind === 'call' ? (
+                        <>{a(`calls.direction.${r.direction}`)} · {r.phone ?? a('calls.hidden')}</>
+                      ) : url ? (
+                        <Link className={link} href={url}>{eventName(r.kind)}{r.goal && <> · {w(r.goal)}</>}</Link>
+                      ) : (
+                        <>{r.number && <TicketRef number={r.number} variant="inline" />} {r.title}</>
+                      )}
+                    </p>
+                    <time className="text-xs text-muted-foreground" dateTime={r.stamp}>{d.dateTime(r.stamp)}</time>
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-secondary-foreground wrap-anywhere">
+                    {r.channel && <span>{a(`ticket.sources.${r.channel}`)}</span>}
+                    {status && <span>{status}</span>}
+                    {r.duration !== null && r.duration > 0 && <span>{Math.floor(r.duration / 60)}:{String(r.duration % 60).padStart(2, '0')}</span>}
+                    {r.outcome && r.outcome !== r.status && <span>{outcome(r.outcome)}</span>}
+                    {r.kind !== 'ticket' && r.number && <TicketRef number={r.number} variant="inline" />}
+                    {r.contactId && (r.kind === 'call' || url !== contactLink(r.contactId)) && <Link className={link} href={contactLink(r.contactId)}>{t('contact')}</Link>}
+                    {r.taskId && url !== taskLink(r.taskId) && <Link className={link} href={taskLink(r.taskId)}>{t('task')}</Link>}
+                    {r.person && r.personName && (
+                      <Link className={link} href={root + '/members/' + r.person}>
+                        {r.personName}{r.kind === 'call' && <> ({r.confirmed ? card('confirmed') : a('clientCard.org.callUnconfirmed')})</>}
+                      </Link>
+                    )}
+                    {r.kind === 'call' && !r.person && <span>{card('unknown')}</span>}
+                    {r.ownerName && <span>{['task', 'promise', 'ticket', 'contact', 'care', 'call'].includes(r.kind) ? w('owner') : card('actor')} · {r.ownerName}</span>}
+                    {r.assigneeName && <span>{w('owner')} · {r.assigneeName}</span>}
+                    {r.initialDue && +r.initialDue !== Number(r.due) && <span>{card('initial')} · {d.dateTime(r.initialDue)}</span>}
+                    {r.due && <span>{w('due')} · {d.dateTime(r.due)}</span>}
+                    {r.reason && <span>{card('reason')} · {r.reason}</span>}
+                  </div>
+                  {r.revision && (checking !== r.id ? (
+                    <Link className={link + ' self-start text-sm'} prefetch={false} href={here + '&checking=' + r.id + '#confirm-person'}>
+                      {card('verify')}
+                    </Link>
+                  ) : (
+                      <form id="confirm-person" action={confirmCallPersonAction} className="grid min-w-0 gap-2 py-2 text-sm">
+                        <input type="hidden" name="orgId" value={orgId} />
+                        <input type="hidden" name="callId" value={r.id} />
+                        <input type="hidden" name="revision" value={r.revision} />
+                        {Object.entries(q).map(([key, value]) => <input key={key} type="hidden" name={'filter.' + key} value={value} />)}
+                        <p className="text-secondary-foreground">{card('scope')}</p>
+                        <Label className="grid min-w-0 gap-1">
+                          {t('person')}
+                          <Select name="person" required defaultValue="">
+                            <option disabled value="">{card('choose')}</option>
+                            {view.candidates.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                          </Select>
+                        </Label>
+                        <Label className="grid min-w-0 gap-1">
+                          {card('basis')}
+                          <Select name="basis" required defaultValue="">
+                            <option disabled value="">{card('choose')}</option>
+                            {r.number && <option value="ticket">{card('byTicket')}</option>}
+                            <option value="conversation">{card('byTalk')}</option>
+                          </Select>
+                        </Label>
+                        <SubmitButton>{card('save')}</SubmitButton>
+                        <Link className={link} href={here + '#history'}>{card('back')}</Link>
+                      </form>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="flex flex-wrap gap-3">
+          {q.before && <Link className={link} href={root + '?' + params.toString() + '#history'}>{t('first')}</Link>}
+          {view.next && (
+            <Link className={link} href={root + '?' + params.toString() + '&before=' + encodeURIComponent(view.next) + '#history'}>{w('next')}</Link>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export async function OrgChannels({ orgId, view, checking }: Props) {
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.clientCard');
   const d = await getDates();
   const kinds = KINDS.filter((kind) => (view.identityCounts[kind] ?? 0) > 0);
-  const person = (id: string | null, name: string | null) =>
-    id && name ? (
-      <Link href={`/agent/organizations/${orgId}/members/${id}`} className={link}>
-        {name}
-      </Link>
-    ) : null;
-
-  const items: HistoryFeedItem[] = view.feed.map((entry) => {
-    const who = person(entry.personId, entry.personName);
-    if (entry.kind === 'ticket') {
-      const { ticket } = entry;
-      return {
-        key: `t-${ticket.number}`,
-        kind: 'ticket',
-        icon: ticket.source,
-        when: d.dateTime(entry.at),
-        title: (
-          <>
-            <TicketRef number={ticket.number} variant="inline" />{' '}
-            {ticket.title}
-          </>
-        ),
-        meta: (
-          <>
-            {t(`ticket.sources.${ticket.source}`)} · {t(`queues.statuses.${ticket.status}`)}
-            {who && <> · {who}</>}
-          </>
-        ),
-      };
-    }
-    const { call } = entry;
-    const length = duration(call.durationS);
-    return {
-      key: `c-${call.callId}`,
-      kind: 'call',
-      icon: call.status === 'missed' ? 'missed' : 'call',
-      when: d.dateTime(entry.at),
-      // Фраза целиком в messages: порядок слов и регистр задаёт перевод (проверка C7, И12).
-      title: c.rich('org.callTitle', {
-        direction: call.direction,
-        number: call.number ?? t('calls.hidden'),
-        num: (chunks) => <span className="tabular-nums">{chunks}</span>,
-      }),
-      meta: (
-        <>
-          {t(`calls.status.${call.status}`)}
-          {call.status === 'ended' && length && <> · {length}</>}
-          {call.outcome === 'not_client' && <> · {t('calls.notClient')}</>}
-          {call.ticketNumber && (
-            <>
-              {' · '}
-              <TicketRef number={call.ticketNumber} variant="inline" />
-            </>
-          )}
-          {who && (
-            <>
-              {' · '}
-              {who} ({c('org.callUnconfirmed')})
-            </>
-          )}
-        </>
-      ),
-    };
-  });
-  // Полный список: очередь "Все" с поиском по названию организации (поиск очереди находит обращения по организации).
-  const allTickets = orgName.trim().length >= 3 ? `/agent/queues?${new URLSearchParams({ queue: 'all', q: orgName.trim().slice(0, 200) }).toString()}` : null;
-
   return (
     <>
+      <Timeline orgId={orgId} view={view} checking={checking} />
       <div className="grid gap-4 tablet:grid-cols-2">
         <Card data-testid="org-channel-identities">
           <CardHeader className="flex flex-col gap-1">
@@ -166,28 +243,6 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
                 </li>
               ))}
             </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card data-testid="org-channel-feed">
-        <CardHeader className="flex flex-col gap-1">
-          <h2 className="text-base font-semibold">{c('org.feedTitle')}</h2>
-          <p className="text-sm text-secondary-foreground">
-            {view.callsShown ? c('org.feedHint', { tickets: HISTORY_TICKETS, calls: HISTORY_CALLS }) : c('org.feedHintNoCalls', { tickets: HISTORY_TICKETS })}
-          </p>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {items.length === 0 ? <p className="text-sm text-secondary-foreground">{c('org.feedEmpty')}</p> : <HistoryFeed items={items} label={c('org.feedTitle')} />}
-          {items.length > 0 && (view.ticketsMore || allTickets) && (
-            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              {view.ticketsMore && <span className="text-secondary-foreground">{c('org.feedMore')}</span>}
-              {allTickets && (
-                <Link href={allTickets} className={link}>
-                  {c('org.feedAll')}
-                </Link>
-              )}
-            </p>
           )}
         </CardContent>
       </Card>

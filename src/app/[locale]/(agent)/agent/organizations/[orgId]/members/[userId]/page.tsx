@@ -33,6 +33,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
   const card = await personCard(staff, { orgId, userId });
   if (!card) notFound();
   const { org, person } = card;
+  const hasConfirmed = card.calls?.some((call) => call.confirmed);
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.clientCard');
   const d = await getDates();
@@ -76,6 +77,11 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
         <dt className="text-secondary-foreground">{c('person.email')}</dt>
         <dd className="break-all">{person.email ?? <span className="text-secondary-foreground">{c('person.emailNone')}</span>}</dd>
       </dl>
+      {!org.isService && (
+        <Link className={link} href={`/agent/organizations/${org.orgId}?tab=channels&person=${person.userId}#history`}>
+          {t('ccTimeline.history')}
+        </Link>
+      )}
       {org.isService && <p className="text-sm text-secondary-foreground">{c('person.guest')}</p>}
       {person.pendingMerge && (
         <Alert tone="info" data-testid="person-pending-merge">
@@ -184,7 +190,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
         <Card className="relative min-w-0 overflow-x-auto" data-testid="person-calls">
           <CardHeader className="flex flex-col gap-1">
             <h2 className="text-base font-semibold">{c('calls.title')}</h2>
-            <p className="text-sm text-secondary-foreground">{c('calls.unconfirmed')}</p>
+            {!hasConfirmed && <p className="text-sm text-secondary-foreground">{c('calls.unconfirmed')}</p>}
           </CardHeader>
           {card.calls.length === 0 ? (
             <CardContent>
@@ -216,6 +222,8 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
                     <td className={`${cell} whitespace-nowrap tabular-nums`}>{call.number ?? t('calls.hidden')}</td>
                     <td className={cell}>
                       {t(`calls.status.${call.status}`)}
+                      {call.confirmed && <span className="text-muted-foreground"> · {t('ccCard.confirmed')}</span>}
+                      {!call.confirmed && hasConfirmed && <span className="text-muted-foreground"> · {c('org.callUnconfirmed')}</span>}
                       {call.outcome === 'not_client' && <span className="text-muted-foreground"> · {t('calls.notClient')}</span>}
                     </td>
                     <td className={`${cell} tabular-nums`}>{duration(call.durationS)}</td>

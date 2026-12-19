@@ -1,0 +1,223 @@
+import 'server-only';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
+import type { Tx } from '@/db/client';
+import { readSetting, type StaffContext } from '@/modules/hdc/api';
+import { contactsEnabled } from '@/modules/hdr/api/contact-scripts';
+export { contactsEnabled };
+import { staffRoster, careOrgsTx } from '@/modules/hdu/api/automation';
+import { commandSchema, stateSchema, type Answers } from '../contacts';
+import { executeContactTx, type CallResolver } from '../core/contacts';
+import { HdtError } from '../error';
+import { contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
+import { canSeePilot, pilotOrgIds } from './metrics/pilot';
+import { contactOrgIds } from '../core/contact-scope';
+import { canSeeCare } from './client-care';
+
+export { checks, opening, closing, goals, outcomes, attempts, nextStep } from '../contacts';
+export { isHdtError } from '../error';
+export type { Answers };
+
+async function canWorkContacts(ctx: StaffContext) {
+  if (ctx?.actor?.type !== 'staff' || !['care', 'admin', 'agent_l1', 'agent_l2', 'sales'].includes(ctx.actor.staffRole))
+    return false;
+  if (!(await contactsEnabled())) return false;
+  return canSeePilot(ctx) || (await readSetting('cc1.operators')) === true;
+}
+
+export async function inContactScope(ctx: StaffContext, orgId: string) {
+  return (await canWorkContacts(ctx)) && (await contactOrgIds()).includes(orgId);
+}
+
+export async function contactAccess(ctx: StaffContext) {
+  if (!(await canWorkContacts(ctx))) throw new HdtError('forbidden');
+  const team = canSeePilot(ctx);
+  const roster = await staffRoster();
+  const staff = roster.filter((p) => (team ? p.role === 'care' || p.role === 'admin' : p.userId === ctx.actor.userId));
+  const current = staff.find((p) => p.userId === ctx.actor.userId && p.role === ctx.actor.staffRole);
+  if (!current) throw new HdtError('forbidden');
+  const names = (team ? roster : staff).map(({ userId, name }) => ({ userId, name }));
+  return {
+    staff,
+    names,
+    team,
+    manager: team && (current.role === 'admin' || current.isLead),
+    current,
+    pilot: await contactOrgIds(),
+  };
+}
+
+export async function allowedOrgs(tx: Tx, ids: string[], orgId?: string) {
+  const orgs = await careOrgsTx(tx, orgId ? ids.filter((id) => id === orgId) : ids);
+  if (orgId && !orgs.length) throw new HdtError('not_found');
+  return orgs;
+}
+
+export async function contactCommand(ctx: StaffContext, input: unknown, resolve?: CallResolver) {
+  const access = await contactAccess(ctx);
+  const parsed = commandSchema.safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  const data = parsed.data;
+  if (
+    !access.team &&
+    (['assign', 'transfer', 'create', 'claim', 'setPerson'].includes(data.kind) ||
+      (data.kind === 'start' && !data.ticketId && !data.callId && !data.taskId))
+  )
+    throw new HdtError('forbidden');
+  if ('ownerId' in data && data.ownerId && !access.staff.some((p) => p.userId === data.ownerId && !p.awayUntil)) {
+    throw new HdtError('invalid_input');
+  }
+  return withActor(ctx.actor, async (tx) => {
+    await allowedOrgs(tx, access.pilot, data.orgId);
+    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve);
+  }).catch((error) => {
+    // У другой линии может быть невидимый для оператора открытый контакт.
+    if (error?.cause?.code === '23505' || error?.code === '23505') throw new HdtError('already_taken');
+    throw error;
+  });
+}
+
+const filter = z.strictObject({
+  orgId: z.uuid().optional(),
+  id: z.uuid().optional(),
+  mine: z.boolean().optional(),
+  wrap: z.boolean().optional(),
+  ticketId: z.uuid().optional(),
+  status: z.enum(['ready', 'scheduled', 'verify', 'done', 'cancelled', 'overdue']).optional(),
+  campaignId: z.uuid().optional(),
+  ownerId: z.uuid().optional(),
+  taskId: z.uuid().optional(),
+  channel: z.enum(['phone', 'chat']).optional(),
+  goal: z.enum(['help', 'callback', 'risk', 'renew', 'complaint', 'check']).optional(),
+  offset: z.number().int().min(0).max(1000000).default(0),
+});
+
+export async function contactBoard(ctx: StaffContext, input: unknown) {
+  const access = await contactAccess(ctx);
+  const parsed = filter.safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  const q = parsed.data;
+  const showCare = await canSeeCare(ctx);
+  const careIds = showCare ? await pilotOrgIds() : [];
+  const allowDial = (await readSetting('cc1.dial')) === true;
+  return withActor(ctx.actor, async (tx) => {
+    const visible = await allowedOrgs(tx, access.pilot, q.orgId);
+    let orgs = visible;
+    if (!access.team && !q.orgId) {
+      const owned = await tx
+        .selectDistinct({ orgId: contacts.orgId })
+        .from(contacts)
+        .where(eq(contacts.ownerId, ctx.actor.userId));
+      const assigned = await tx
+        .selectDistinct({ orgId: contactTasks.orgId })
+        .from(contactTasks)
+        .where(eq(contactTasks.ownerId, ctx.actor.userId));
+      const ids = new Set([...owned, ...assigned].map((o) => o.orgId));
+      orgs = visible.filter((o) => ids.has(o.orgId));
+    }
+    const ids = orgs.map((o) => o.orgId);
+    const owner = q.mine ? ctx.actor.userId : q.ownerId;
+    const taskRows = await tx
+      .select()
+      .from(contactTasks)
+      .where(
+        and(
+          inArray(contactTasks.orgId, ids),
+          q.taskId ? eq(contactTasks.taskId, q.taskId) : undefined,
+          q.goal ? eq(contactTasks.goal, q.goal) : undefined,
+          owner ? eq(contactTasks.ownerId, owner) : undefined,
+          q.campaignId ? eq(contactTasks.campaignId, q.campaignId) : undefined,
+          !q.status
+            ? q.taskId
+              ? undefined
+              : isNull(contactTasks.finishedOn)
+            : q.status === 'overdue'
+              ? and(isNull(contactTasks.finishedOn), sql`${contactTasks.dueOn} < now()`)
+              : eq(contactTasks.status, q.status),
+        ),
+      )
+      .orderBy(
+        sql`case when ${contactTasks.dueOn}<now() then 0 when ${contactTasks.contactId} is not null then 1 else 2 end`,
+        asc(contactTasks.dueOn),
+        asc(contactTasks.createdOn),
+        asc(contactTasks.taskId),
+      )
+      .offset(q.offset)
+      .limit(51);
+    const conversations = await tx
+      .select({ contact: contacts, number: tickets.number })
+      .from(contacts)
+      .leftJoin(tickets, and(eq(tickets.ticketId, contacts.ticketId), eq(tickets.orgId, contacts.orgId)))
+      .where(
+        and(
+          inArray(contacts.orgId, ids),
+          q.wrap ? and(eq(contacts.status, 'open'), sql`${contacts.answers}->>'wrapOn' is not null`) : undefined,
+          q.id ? eq(contacts.contactId, q.id) : undefined,
+          q.channel ? eq(contacts.channel, q.channel) : undefined,
+          q.goal ? eq(contacts.goal, q.goal) : undefined,
+          q.ticketId ? eq(contacts.ticketId, q.ticketId) : undefined,
+          owner ? eq(contacts.ownerId, owner) : undefined,
+        ),
+      )
+      .orderBy(desc(contacts.startedOn), desc(contacts.contactId))
+      .offset(q.offset)
+      .limit(51);
+    if (q.id && !conversations.length) throw new HdtError('not_found');
+    const cases = showCare
+      ? await tx
+          .select()
+          .from(careCases)
+          .where(
+            and(
+              inArray(
+                careCases.orgId,
+                ids.filter((id) => careIds.includes(id)),
+              ),
+              isNull(careCases.closedOn),
+            ),
+          )
+          .orderBy(asc(careCases.contactDueOn))
+      : [];
+    const blocks =
+      access.team && q.orgId
+        ? await tx
+            .select({ id: contactRefusals.refusalId, goal: contactRefusals.goal })
+            .from(contactRefusals)
+            .where(and(eq(contactRefusals.orgId, q.orgId), isNull(contactRefusals.releasedOn)))
+        : [];
+    const events = q.id
+      ? await tx
+          .select()
+          .from(contactEvents)
+          .where(and(eq(contactEvents.objectId, q.id), inArray(contactEvents.orgId, ids)))
+          .orderBy(desc(contactEvents.createdOn), desc(contactEvents.eventId))
+          .limit(100)
+      : [];
+    const reviews = q.id
+      ? await tx
+          .select()
+          .from(contactReviews)
+          .where(and(eq(contactReviews.contactId, q.id), inArray(contactReviews.orgId, ids)))
+          .orderBy(desc(contactReviews.version))
+      : [];
+    return {
+      orgs: orgs.map(({ orgId, name, category }) => ({ orgId, name, category })),
+      staff: access.staff,
+      names: access.names,
+      team: access.team,
+      current: access.current,
+      manager: access.manager,
+      cases,
+      allowDial,
+      blocks,
+      events,
+      reviews,
+      tasks: taskRows.slice(0, 50),
+      contacts: conversations
+        .slice(0, 50)
+        .map(({ contact, number }) => ({ ...contact, number, answers: stateSchema.parse(contact.answers) })),
+      more: (!q.wrap && taskRows.length > 50) || conversations.length > 50,
+    };
+  });
+}

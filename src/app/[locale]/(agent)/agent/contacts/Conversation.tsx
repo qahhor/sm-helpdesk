@@ -1,0 +1,249 @@
+import { getTranslations } from 'next-intl/server';
+import { checkFlow, defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
+import { opening, closing, nextStep, outcomes } from '@/modules/hdt/api/contacts';
+import { Alert } from '@/ui/components/alert';
+import { Card } from '@/ui/components/card';
+import { TextLink } from '@/ui/components/TextLink';
+import { Form, ConversationForms } from './Form';
+import { Check, Choice, Due, Fields, Goal, Text, type View, type Item } from './view';
+
+export async function Conversation({ item, v }: { item: Item; v: View }) {
+  const { t, d, board, org, owner, errors, owners, options } = v;
+  const { orgId, contactId, answers, version } = item;
+  const fields = <Fields orgId={orgId} id={contactId} version={version} />;
+  const sc = await getTranslations('agent.ccScripts');
+  const cc = await getTranslations('agent.ccNext');
+  const phone = await getTranslations('agent.ccPhone');
+  const flow = await getTranslations('agent.ccFlow');
+  const work = await getTranslations('agent.ccWork');
+  const script = item.script as {
+    reason?: string;
+    steps: unknown;
+    revision: number;
+    checklist?: Checklist;
+    options?: Array<{ scriptId: string; revision: number }>;
+  };
+  const requirements = script.checklist ?? defaultChecklist;
+  if (!checkFlow(script.steps)) return <Alert tone="danger">{t('invalid')}</Alert>;
+  const step = nextStep(script.steps, answers.path);
+  const editable = item.status === 'open' && item.ownerId === board.current.userId;
+  const offered = 'step' in step ? Object.keys(step.step.routes) : [];
+  return (
+    <ConversationForms>
+      <div className="grid min-w-0 items-start gap-4 desktop:grid-cols-2">
+        <Card className="grid min-w-0 gap-3 p-4">
+          <h2 className="text-base font-semibold">
+            {org(orgId)} · {t(item.channel)}
+          </h2>
+          <p>
+            {owner(item.ownerId)} · {d.dateTime(item.startedOn)} · {t(item.status)}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <TextLink href={'/agent/organizations/' + orgId}>{t('details')}</TextLink>
+            {item.number && (
+              <TextLink href={'/agent/tickets/' + item.number}>
+                {t('ticket')} {item.number}
+              </TextLink>
+            )}
+          </div>
+          <strong>
+            {t(item.goal)} · {t('version')} {script.revision}
+          </strong>
+          {script.reason && <p>{['manual', 'untranslated'].includes(script.reason) ? flow(script.reason) : sc(script.reason)}</p>}
+          {answers.previous?.map((old) => (
+            <p key={old.at}>
+              {work('history')} · {t('version')} {old.revision} · {old.path.map((k) => t(k)).join(' / ')}
+            </p>
+          ))}
+          <p>{answers.path.map((k) => t(k)).join(' / ')}</p>
+          {item.status === 'open' && answers.wrapOn && (
+            <Alert>
+              {cc('wrapHint')} · {d.dateTime(new Date(answers.wrapOn))}
+            </Alert>
+          )}
+          {editable ? (
+            <Form key={version} kind="save" contactId={contactId} label={t('save')} errors={errors}>
+              {fields}
+              {!answers.checked.includes('identity') && <Alert>{t('privacy')}</Alert>}
+              {answers.path.map((key, index) => (
+                <input key={index} type="hidden" name="path" value={key} />
+              ))}
+              <p className="whitespace-pre-wrap break-words font-semibold">
+                {'step' in step ? step.step.prompt[d.locale] : t(step.outcome)}
+              </p>
+              {'step' in step && (
+                <>
+                  {step.step.purpose && (
+                    <p>
+                      {sc('title')} · {step.step.purpose[d.locale]}
+                    </p>
+                  )}
+                  {step.step.hint && (
+                    <p>
+                      {sc('hint')} · {step.step.hint[d.locale]}
+                    </p>
+                  )}
+                  {step.step.regulation && (
+                    <TextLink href={'/agent/solutions/' + step.step.regulation}>
+                      {sc('regulation')} {step.step.regulation}
+                    </TextLink>
+                  )}
+                </>
+              )}
+              <Choice
+                name="choice"
+                label={t('step')}
+                empty={t('stay')}
+                choices={options([...offered, ...(answers.path.length ? ['back'] : [])])}
+              />
+              {(
+                [
+                  ['opening', opening],
+                  ['closing', closing],
+                ] as const
+              ).map(([title, list]) => (
+                <fieldset key={title}>
+                  <legend className="font-semibold">
+                    {t(title)} · {list.filter((k) => answers.checked.includes(k)).length}/{list.length}
+                  </legend>
+                  {list.map((k) => (
+                    <div key={k}>
+                      <Check
+                        name="checked"
+                        value={k}
+                        label={t(k === 'history' ? 'historyCheck' : k) + ' · ' + flow(requirements[k])}
+                        checked={answers.checked.includes(k)}
+                      />
+                      {requirements[k] === 'conditional' && k !== 'survey' && (
+                        <details open={!!answers.skips?.[k]}>
+                          <summary>{work('skip')}</summary>
+                          <Text
+                            name={'skip.' + k}
+                            label={t(k === 'history' ? 'historyCheck' : k)}
+                            optional
+                            value={answers.skips?.[k]}
+                          />
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                </fieldset>
+              ))}
+              {requirements.survey === 'conditional' && (
+                <details open={!!answers.surveySkip}>
+                  <summary className="cursor-pointer">{cc('skip')}</summary>
+                  <Text name="surveySkip" label={cc('why')} optional value={answers.surveySkip} />
+                </details>
+              )}
+            </Form>
+          ) : (
+            <>
+              <p>{item.outcome && t(item.outcome)}</p>
+              <p className="whitespace-pre-wrap break-words">{item.summary}</p>
+              <p className="whitespace-pre-wrap break-words">{answers.reason}</p>
+              {Object.entries(answers.marks).map(([key, mark]) => (
+                <p key={key}>
+                  {key.startsWith('skip.')
+                    ? t(key === 'skip.history' ? 'historyCheck' : key.slice(5)) +
+                      ' · ' +
+                      answers.skips?.[key.slice(5) as keyof Checklist]
+                    : key === 'surveySkip'
+                      ? cc('skip') + ' · ' + answers.surveySkip
+                      : t(key === 'history' ? 'historyCheck' : key)}{' '}
+                  · {owner(mark.author)} · {d.dateTime(new Date(mark.at))}
+                </p>
+              ))}
+            </>
+          )}
+        </Card>
+        <Card className="grid min-w-0 gap-4 p-4">
+          {editable && (
+            <>
+              {!answers.wrapOn && (
+                <Form kind="ended" contactId={contactId} label={cc('ended')} errors={errors}>
+                  {fields}
+                </Form>
+              )}
+              <details>
+                <summary className="cursor-pointer font-semibold">{t('changeScript')}</summary>
+                <Form kind="changeScript" label={t('changeScript')} errors={errors}>
+                  {fields}
+                  <Goal v={v} value={item.goal} />
+                  {!!script.options?.length && (
+                    <Choice
+                      name="manualScriptId"
+                      label={cc('script')}
+                      empty={cc('auto')}
+                      choices={script.options.map((option) => [option.scriptId, t('version') + ' ' + option.revision])}
+                    />
+                  )}
+
+                  <Text name="reason" label={t('reason')} />
+                </Form>
+              </details>
+              {item.channel === 'chat' && !answers.wrapOn && answers.checked.includes('identity') && 'step' in step && (
+                <Form kind="insert" label={work('manual')} errors={errors}>
+                  {fields}
+                  <p className="whitespace-pre-wrap break-words">{step.step.prompt[d.locale]}</p>
+                </Form>
+              )}
+              <h2 className="font-semibold">{t('closing')}</h2>
+              <p>{t('exception')}</p>
+              <Form kind="finish" contactId={contactId} label={t('finish')} errors={errors}>
+                {fields}
+                <Choice
+                  name="outcome"
+                  label={t('outcome')}
+                  choices={options(outcomes)}
+                  value={answers.draft?.outcome ?? ('outcome' in step ? step.outcome : undefined)}
+                />
+                <Text name="summary" label={t('summary')} value={answers.draft?.summary} />
+                <Text name="reason" label={t('reason')} optional value={answers.draft?.reason} />
+                <Text name="promise" label={t('promise')} optional value={answers.draft?.promise} />
+                <Due v={v} optional value={answers.draft?.due} />
+                <Choice name="ownerId" label={t('owner')} choices={owners} value={answers.draft?.ownerId ?? item.ownerId} />
+              </Form>
+            </>
+          )}
+          {item.channel === 'phone' && !item.callId && item.ownerId === board.current.userId && (
+            <details>
+              <summary className="cursor-pointer font-semibold">{phone('reconcile')}</summary>
+              <Form kind="reconcile" label={phone('reconcile')} errors={errors}>
+                {fields}
+                <Text name="callId" label={phone('callId')} />
+                <Text name="reason" label={t('reason')} />
+              </Form>
+            </details>
+          )}
+          {item.status === 'open' && board.team && (editable || board.current.role === 'admin') && (
+            <details>
+              <summary className="cursor-pointer font-semibold">{t('transfer')}</summary>
+              <Form kind="transfer" label={t('transfer')} errors={errors}>
+                {fields}
+                <Choice name="ownerId" label={t('owner')} choices={owners.filter(([id]) => id !== item.ownerId)} />
+              </Form>
+            </details>
+          )}
+          <details>
+            <summary className="cursor-pointer font-semibold">{t('events')}</summary>
+            {board.events.map((event) => (
+              <p className="break-words" key={event.eventId}>
+                {d.dateTime(event.createdOn)} · {owner(event.actorId)} ·{' '}
+                {event.eventKind === 'ended'
+                  ? cc('ended')
+                  : event.eventKind === 'reconcile'
+                    ? phone('reconcile')
+                    : event.eventKind === 'reviewRead'
+                      ? work('reviewRead')
+                      : event.eventKind === 'insert'
+                        ? work('manual')
+                        : t(event.eventKind)}{' '}
+                · {event.version}
+              </p>
+            ))}
+          </details>
+        </Card>
+      </div>
+    </ConversationForms>
+  );
+}

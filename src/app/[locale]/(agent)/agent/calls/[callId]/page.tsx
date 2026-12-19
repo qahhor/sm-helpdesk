@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { ContactPanel } from '../../contacts/ContactPanel';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { localizedTitle } from '@/i18n/page-metadata';
@@ -71,6 +72,7 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
       }
     >
       <div className="flex flex-col gap-4" data-call-media={call.callId}>
+        {call.contactOrgId&&<ContactPanel staff={staff} orgId={call.contactOrgId} callId={call.callId}/>}
         {(access.recording || access.transcription) && (
           <SectionCard title={t('media.recording')}>
             {!access.recording ? (

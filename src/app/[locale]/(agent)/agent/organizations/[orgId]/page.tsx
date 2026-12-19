@@ -1,11 +1,13 @@
 import { localizedTitle } from "@/i18n/page-metadata";
+import { Suspense } from "react";
+import { ContactPanel } from "../../contacts/ContactPanel";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getDates } from "@/i18n/dates";
 import { canSeeCare } from "@/modules/hdt/api/client-care";
 import { Link } from "@/i18n/navigation";
 import { firstParam } from "@/lib/search-params";
-import { orgChannels } from "@/modules/hdh/api/history";
+import { orgTimeline } from "@/modules/hdh/api/timeline";
 import {
   canSeePilot,
   CLIENT_HEALTH_DAYS,
@@ -127,8 +129,14 @@ export default async function OrganizationPage({
     ? [{key:"clientCare",href:`/agent/client-care?orgId=${org.orgId}`,label:t("clientCare.title")}]
     : [];
   // Вкладка "Каналы": сервис отдаёт null служебной организации, у неё вкладки нет.
+  const filters = Object.fromEntries(
+    ["before", "kind", "person", "owner", "channel", "outcome", "from", "to", "memberQuery"].flatMap((key) => {
+      const value = firstParam(query[key]);
+      return value ? [[key, value]] : [];
+    }),
+  );
   const channels =
-    tab === "channels" ? await orgChannels(staff, org.orgId) : null;
+    tab === "channels" ? await orgTimeline(staff, org.orgId, filters, d.timeZone) : null;
   // Лицензия из биллинга Smartup (план INT1-2): снимок из базы портала, без запроса в Smartup; у служебной организации нет.
   const billing =
     org.kind === "client" && tab !== "people"
@@ -212,6 +220,8 @@ export default async function OrganizationPage({
         // Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода.
         (done || error) && (
         <FocusNotice className="flex flex-col gap-2 empty:hidden">
+          {tab === "channels" && done === "personChecked" && <Alert tone="success">{t("ccCard.saved")}</Alert>}
+          {tab === "channels" && error === "already_bound" && <Alert tone="danger">{t("ccCard.conflict")}</Alert>}
           {error && DOMAIN_ERRORS.has(error) && query.domain !== undefined && (
             <Alert tone="danger">{t(`orgs.domains.errors.${error}`)}</Alert>
           )}
@@ -349,6 +359,17 @@ export default async function OrganizationPage({
                 },
               ]}
             />
+            {billing && (
+              <p className="text-sm text-secondary-foreground" data-testid="org-snapshot" role="status">
+                {!billing.enabled && <span>{t("orgs.billing.disabled")} </span>}
+                {billing.link?.syncError
+                  ? <span className="text-danger-foreground">{t("orgs.billing.syncError")} </span>
+                  : null}
+                {billing.link?.syncedOn
+                  ? t(billing.link.syncError ? "ccCard.attempted" : "ccCard.updated", { date: d.dateTime(billing.link.syncedOn) })
+                  : billing.enabled && t("ccCard.noSnapshot")}
+              </p>
+            )}
             {health && (
               <div
                 className="flex flex-col gap-1 text-sm"
@@ -415,6 +436,9 @@ export default async function OrganizationPage({
         )
       }
     >
+      {org.kind === "client" && org.state === "active" && (tab === "tickets" || tab === "channels") && (
+        <ContactPanel staff={staff} orgId={org.orgId} />
+      )}
       {tab === "tickets" && (
         <OrgTickets staff={staff} orgId={org.orgId} />
       )}
@@ -429,9 +453,19 @@ export default async function OrganizationPage({
         />
       )}
       {tab === "channels" && channels && (
-        <OrgChannels orgId={org.orgId} orgName={org.name} view={channels} />
+        <OrgChannels orgId={org.orgId} view={channels} checking={firstParam(query.checking)} />
       )}
-      {tab === "smartup" && <OrgSmartupTasks staff={staff} orgId={org.orgId} />}
+      {tab === "channels" && !channels && (
+        <Alert tone="danger">
+          {t("ccTimeline.invalid")}{" "}
+          <Link className="underline" href={orgTabHref(org.orgId, "channels")}>{t("ccw.reset")}</Link>
+        </Alert>
+      )}
+      {tab === "smartup" && (
+        <Suspense fallback={<p role="status">{t("ccCard.loading")}</p>}>
+          <OrgSmartupTasks staff={staff} orgId={org.orgId} />
+        </Suspense>
+      )}
       {tab === "settings" && (
         <OrgSettings
           staff={staff}

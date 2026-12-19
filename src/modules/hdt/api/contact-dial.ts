@@ -1,0 +1,126 @@
+import 'server-only';
+import { createHash } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
+import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import type { Tx } from '@/db/client';
+import { campaigns } from '../schema';
+import { canDial, getTask, lockContacts } from '../core/contacts';
+import { contactTasks, contactEvents, contacts } from '../schema';
+import { HdtError } from '../error';
+import { contactAccess, allowedOrgs } from './contacts';
+
+const request = z.strictObject({ orgId: z.uuid(), taskId: z.uuid(), version: z.number().int().positive(), commandId: z.uuid() });
+type Order = z.infer<typeof request> & { userId: string; personId?: string };
+type Adapter = { prepare: (order: Order) => Promise<null | (() => Promise<{ ok: boolean }>)> };
+
+/** Точка подключения проверенного адаптера. Резерв фиксируем до обращения к АТС.
+ * При обрыве связи повтор читает резерв. Неопределённый результат требует сверки. */
+export async function dialForTask(
+  ctx: StaffContext,
+  input: unknown,
+  adapter: Adapter,
+  incoming?: (tx: Tx, ids: string[], now: Date) => Promise<Set<string>>,
+) {
+  const access = await contactAccess(ctx);
+  const parsed = request.safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  const { orgId, taskId, commandId, version } = parsed.data;
+  if (!access.pilot.includes(orgId) || access.current.awayUntil || !((await readSetting('cc1.dial')) === true))
+    throw new HdtError('forbidden');
+  const userId = ctx.actor.userId;
+  const target = await withActor(ctx.actor, async (tx) => {
+    await allowedOrgs(tx, access.pilot, orgId);
+    const [row] = await tx
+      .select({ owner: contactTasks.ownerId, person: contactTasks.personId, campaignId: contactTasks.campaignId })
+      .from(contactTasks)
+      .where(and(eq(contactTasks.orgId, orgId), eq(contactTasks.taskId, taskId)));
+    if (row?.owner !== userId) throw new HdtError('forbidden');
+    return row;
+  });
+  if (target.campaignId && (await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
+  const send = await adapter.prepare({ ...parsed.data, userId, personId: target.person ?? undefined });
+  if (!send) throw new HdtError('not_found');
+  const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
+  const fresh = await withActor(ctx.actor, async (tx) => {
+    await allowedOrgs(tx, access.pilot, orgId);
+    await lockContacts(tx, orgId);
+    const [event] = await tx
+      .select()
+      .from(contactEvents)
+      .where(and(eq(contactEvents.orgId, orgId), eq(contactEvents.commandId, commandId)));
+    if (event) {
+      if (event.digest !== digest || event.actorId !== userId || event.eventKind !== 'dial') throw new HdtError('changed');
+      return false;
+    }
+    const task = await getTask(tx, orgId, taskId);
+    if (task.ownerId !== userId) throw new HdtError('forbidden');
+    if (task.version !== version || task.dialId) throw new HdtError('changed');
+    const [active] = await tx
+      .select({ id: contacts.contactId })
+      .from(contacts)
+      .where(and(eq(contacts.orgId, orgId), eq(contacts.status, 'open'), sql`${contacts.answers}->>'taskId' = ${taskId}`));
+    if (active) throw new HdtError('changed');
+    if (task.personId !== target.person) throw new HdtError('changed');
+    const now = new Date();
+    if (task.campaignId && !task.contactId) {
+      const [row] = await tx.select({ rules: campaigns.rules }).from(campaigns).where(eq(campaigns.campaignId, task.campaignId));
+      if ((row?.rules as { mode: string })?.mode === 'silent' && (!incoming || (await incoming(tx, [orgId], now)).has(orgId)))
+        throw new HdtError('changed');
+    }
+    await canDial(tx, task, now);
+    await tx
+      .update(contactTasks)
+      .set({ dialId: commandId, version: version + 1, status: 'verify', result: 'uncertain' })
+      .where(eq(contactTasks.taskId, taskId));
+    await tx.insert(contactEvents).values({
+      orgId,
+      commandId,
+      actorId: userId,
+      objectId: taskId,
+      version: version + 1,
+      digest,
+      eventKind: 'dial',
+      details: { kind: 'dial', taskId },
+    });
+    await writeAudit(tx, {
+      action: 'org.contact_changed',
+      objectType: 'organization',
+      objectId: orgId,
+      orgId,
+      diff: { taskId, commandId, kind: 'dial' },
+    });
+    return true;
+  });
+  if (!fresh) return 'reserved';
+  let outcome: 'accepted' | 'failed' | 'uncertain';
+  try {
+    outcome = (await readSetting('cc1.dial')) === true && (await send()).ok ? 'accepted' : 'failed';
+  } catch {
+    outcome = 'uncertain';
+  }
+  await withActor(ctx.actor, async (tx) => {
+    await lockContacts(tx, orgId);
+    if (outcome === 'failed')
+      await tx
+        .update(contactTasks)
+        .set({ result: 'failed', dialId: null, version: version + 2 })
+        .where(
+          and(
+            eq(contactTasks.taskId, taskId),
+            eq(contactTasks.orgId, orgId),
+            eq(contactTasks.version, version + 1),
+            eq(contactTasks.dialId, commandId),
+          ),
+        );
+    await writeAudit(tx, {
+      action: 'org.contact_changed',
+      objectType: 'organization',
+      objectId: orgId,
+      orgId,
+      diff: { taskId, commandId, kind: 'dial', outcome },
+    });
+  });
+  return outcome;
+}

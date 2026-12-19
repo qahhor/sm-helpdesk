@@ -137,3 +137,29 @@ test('гость из "Неопознанных": в карточке тольк
   await moveGuestCalls(SYSTEM, guest, f.aUser.userId);
   expect((await personCard(l1, { orgId: f.orgA.orgId, userId: f.aUser.userId }))!.calls).toHaveLength(1);
 });
+
+test('CC1 П09. Общая лента не теряет звонки и обращения при равном времени',async()=>{
+  const {f,pbx}=await seed();
+  const orgId=f.orgA.orgId;
+  for(let i=0;i<25;i++) {
+    await seedChannelTicket({orgId,authorId:f.aUser.userId,source:'chat',title:'Тест '+i});
+    await seedCall({accountId:pbx,number:'+998901110301',orgId,userId:f.aUser.userId});
+  }
+  await pools.root.query("update hdh_calls set started_on=now()-interval '2 days' where org_id=$1",[orgId]);
+  const ctx=staffCtx(f.l1);
+  let page=await orgChannels(ctx,orgId);
+  const seen=new Set<string>();
+  let pages=0;
+  while(page) {
+    expect(++pages).toBeLessThan(6);
+    for(const row of page.feed) {
+      const key=row.kind==='call'?row.call.callId:String(row.ticket.number);
+      expect(seen.has(key)).toBe(false);
+      seen.add(key);
+    }
+    if(!page.next) break;
+    page=await orgChannels(ctx,orgId,page.next);
+  }
+  expect(seen.size).toBe(56);
+  expect(pages).toBe(3);
+});

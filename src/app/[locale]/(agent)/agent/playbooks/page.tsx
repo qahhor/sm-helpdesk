@@ -1,4 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { contactsEnabled } from '@/modules/hdt/api/contacts';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -54,6 +55,7 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader
+        action={['admin','care'].includes(staff.actor.staffRole) && await contactsEnabled() && <Link href="/agent/contacts?view=library" className="text-link">{t('ccw.library')}</Link>}
         title={t('playbooks.title')}
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('playbooks.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}

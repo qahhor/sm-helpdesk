@@ -1,0 +1,192 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { getLocale } from 'next-intl/server';
+import { requireStaffActor } from '@/modules/hdu/api';
+import { exportContacts } from '@/modules/hdt/api/contact-report';
+import { taskCallAdapter } from '@/modules/hdh/api/calls';
+import { dialForTask } from '@/modules/hdt/api/contact-dial';
+import { changeConsent } from '@/modules/hdt/api/contact-consent';
+import { reviewRecordingCheck } from '@/modules/hdh/api/contact-qa';
+import { saveReviewDraft, acknowledgeReview } from '@/modules/hdt/api/contact-quality';
+import { contactCallChecks, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
+import { contactCommand, isHdtError, checks } from '@/modules/hdt/api/contacts';
+import { previewCampaign, changeCampaign } from '@/modules/hdt/api/contact-campaigns';
+import { reviewContact, QA_CRITERIA } from '@/modules/hdt/api/contact-quality';
+import { isHdrError } from '@/modules/hdr/api/contact-scripts';
+
+export async function exportReport(filters: unknown) {
+  return exportContacts(await requireStaffActor(), filters);
+}
+
+export async function submitContact(data: FormData) {
+  const ctx = await requireStaffActor();
+  const base = `/${await getLocale()}/agent/contacts`;
+  const kind = String(data.get('kind'));
+  const read = (field: string) => String(data.get(field) ?? '').trim();
+  const id = read('id');
+  const version = Number(read('version'));
+  const orgId = read('orgId');
+  const target = new URLSearchParams({ saved: '1' });
+  try {
+    const due = read('due') ? read('due') + ':00+05:00' : undefined;
+    if (kind === 'dial') {
+      const result = await dialForTask(
+        ctx,
+        { taskId: id, orgId, commandId: read('commandId'), version },
+        taskCallAdapter(ctx),
+        incomingContactsTx,
+      );
+      if (result !== 'accepted') return result;
+      target.set('taskId', id);
+    } else if (kind === 'block' || kind === 'release') {
+      await changeConsent(ctx, {
+        kind,
+        orgId,
+        goal: read('goal'),
+        commandId: read('commandId'),
+        refusalId: read('refusalId') || undefined,
+        reason: read('reason'),
+      });
+      target.set('orgId', orgId);
+    } else if (kind === 'preview') {
+      const file = data.get('csv');
+      let csv: string | undefined;
+      if (file instanceof File && file.size) {
+        if (file.size > 262144) return 'invalid';
+        try {
+          csv = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+        } catch {
+          return 'invalid';
+        }
+      }
+      const result = await previewCampaign(
+        ctx,
+        {
+          mode: read('mode'),
+          csv,
+          daily: data.has('daily'),
+          distribution: read('distribution'),
+          scriptId: read('scriptId') || undefined,
+          window: { zone: read('zone'), from: read('from'), until: read('until'), days: data.getAll('days').map(Number) },
+          goal: read('goal'),
+          name: read('name'),
+          due,
+          team: data.getAll('team'),
+          limit: Number(read('limit')),
+          ids: [
+            ...data.getAll('ids'),
+            ...read('import')
+              .split(/[\s,;]+/)
+              .filter(Boolean),
+          ],
+        },
+        incomingContactsTx,
+      );
+      target.set('view', 'campaigns');
+      target.set('focus', result.id);
+    } else if (kind.startsWith('campaign.')) {
+      await changeCampaign(ctx, { kind: kind.slice(9), id, version }, incomingContactsTx);
+      target.set('view', 'campaigns');
+      target.set('focus', id);
+    } else if (kind === 'reviewDraft' || kind === 'ackReview') {
+      const ref = { orgId, id, version, agentId: read('agentId') };
+      if (kind === 'ackReview') await acknowledgeReview(ctx, ref);
+      else
+        await saveReviewDraft(ctx, {
+          ...ref,
+          revision: Number(read('revision')),
+          fields: Object.fromEntries(
+            [...QA_CRITERIA, 'critical', 'from', 'to', 'speaker', 'language', 'messageId', 'strength', 'evidence', 'advice'].map(
+              (k) => [k, read(k)],
+            ),
+          ),
+        });
+      target.set('id', id);
+      target.set('agentId', ref.agentId);
+      target.set('page', read('page') || '0');
+    } else if (kind === 'review' || kind === 'dispute') {
+      target.set('agentId', read('agentId'));
+      const ref = { orgId, id, version, agentId: read('agentId'), evidence: read('evidence') };
+      await reviewContact(
+        ctx,
+        kind === 'dispute'
+          ? { ...ref, dispute: true, messageId: read('messageId') || undefined }
+          : {
+              ...ref,
+              advice: read('advice'),
+              speaker: read('speaker') || undefined,
+              language: read('language') || undefined,
+              revision: Number(read('revision')),
+              strength: read('strength') || undefined,
+              critical: data.has('critical'),
+              values: QA_CRITERIA.map((k) => read(k))
+                .filter(Boolean)
+                .map(Number),
+              messageId: read('messageId') || undefined,
+              from: read('from') ? Number(read('from')) : undefined,
+              to: read('to') ? Number(read('to')) : undefined,
+            },
+        await reviewRecordingCheck(ctx),
+      );
+      target.set('id', id);
+    } else {
+      const cmd: Record<string, unknown> = { kind, orgId, commandId: read('commandId') };
+      if (kind === 'insert') cmd.locale = await getLocale();
+      if (id) Object.assign(cmd, { id, version });
+      for (const k of [
+        'ownerId',
+        'manualScriptId',
+        'personId',
+        'goal',
+        'summary',
+        'ticketId',
+        'note',
+        'taskId',
+        'callId',
+        'dialId',
+        'outcome',
+        'reason',
+        'channel',
+        'promise',
+      ]) {
+        if (read(k)) cmd[k] = read(k);
+      }
+      if (due) cmd.due = due;
+      if (kind === 'save' || ((kind === 'finish' || kind === 'ended') && data.has('includeProgress'))) {
+        const path = data.getAll('path');
+        const choice = read('choice');
+        if (choice === 'back') path.pop();
+        else if (choice) path.push(choice);
+        const progress = {
+          draft: data.has('draft.summary')
+            ? {
+                summary: read('draft.summary'),
+                reason: read('draft.reason'),
+                promise: read('draft.promise'),
+                due: read('draft.due') || undefined,
+                outcome: read('draft.outcome') || undefined,
+                ownerId: read('draft.ownerId') || undefined,
+              }
+            : undefined,
+          skips: Object.fromEntries(checks.filter((k) => read('skip.' + k)).map((k) => [k, read('skip.' + k)])),
+          checked: data.getAll('checked'),
+          path,
+          surveySkip: read('surveySkip') || undefined,
+        };
+        if (kind === 'finish' || kind === 'ended') cmd.progress = progress;
+        else Object.assign(cmd, progress);
+      }
+      const result = await contactCommand(ctx, cmd, cmd.callId ? (await contactCallChecks(ctx)).answered : undefined);
+      if (['start', 'insert', 'save', 'finish', 'transfer', 'changeScript', 'ended', 'reconcile'].includes(kind))
+        target.set('id', result.id);
+      else target.set('orgId', orgId);
+    }
+  } catch (error) {
+    if (!isHdtError(error) && !isHdrError(error)) throw error;
+    if (kind === 'dial' && error.code === 'not_found') return 'unavailable';
+    if (error.code === 'invalid_input') return 'invalid';
+    return error.code === 'changed' || error.code === 'already_taken' ? 'changed' : 'denied';
+  }
+  redirect(base + '?' + target.toString());
+}

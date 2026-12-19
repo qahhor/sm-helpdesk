@@ -10,6 +10,7 @@ export const HDT_ERROR_CODES = [
   'rate_limited',
   // Переход статуса запрещён таблицей раздела 7.2 или обращение уже изменилось (второе нажатие).
   'transition_refused',
+  'contact_incomplete',
   // Закрытое обращение нельзя открыть заново: срок вышел (FR-TK-12).
   'reopen_expired',
   'already_rated',

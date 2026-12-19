@@ -12,6 +12,7 @@ import { assertCanWrite, changeAssigneeTx, changeStatusTx, flushTicketTx, lockAg
 import { staffRepliedPatch, staffRepliedTx } from './ai';
 import { type ChangeSummary, changesSinceTx, hasChanges, latestEntryTx } from './changes';
 import { notifyTicketTx } from './notify';
+import { chatPilot, takeChatTx } from './contacts';
 import { withActorForTicket } from './notice-identity';
 
 // Модуль hdt, слой core: ответ клиенту и внутренняя заметка сотрудника, черновик, присутствие
@@ -49,6 +50,7 @@ export async function postStaffMessageTx(
 ): Promise<PostResult> {
   assertCanWrite(actor);
   // Получатели письма об ответе читаются до транзакции (проверка качества, Q2).
+  const pilot = input.internal ? [] : await chatPilot(actor);
   return withActorForTicket(actor, { number: input.number }, async (tx) => {
     const ticket = await lockAgentTicket(tx, input.number, actor);
     // В объединённом клиенту не отвечают: он продолжает в основном (решение 4). Заметка остаётся можно.
@@ -64,6 +66,7 @@ export async function postStaffMessageTx(
     }
     const body = translation ? `${input.body}\n\n${translation.mark}` : input.body;
     if (body.length > 20_000) throw new HdtError('invalid_input');
+    if (!input.internal) await takeChatTx(tx, actor, ticket, pilot);
     const [message] = await tx
       .insert(ticketMessages)
       .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'staff', body, isInternal: input.internal })

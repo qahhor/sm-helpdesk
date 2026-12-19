@@ -28,6 +28,8 @@ export function notificationHref(row: NoticeTarget, audience: NoticeAudience): s
   if (kind === 'ai_budget') return '/agent/settings/ai';
   // Сбой вебхука (HDW1, Б3): на страницу адреса, где журнал доставок и повтор неуспешных.
   if (kind === 'webhook_failing') return typeof payload.endpoint === 'string' && UUID.test(payload.endpoint) ? `/agent/settings/webhooks/${payload.endpoint}` : '/agent/settings/webhooks';
+  if (kind === 'care_reminder' && payload.reason === 'renewal_due')
+    return typeof payload.org === 'string' && UUID.test(payload.org) ? `/agent/client-care/prevention#org-${payload.org}` : '/agent/client-care/prevention';
   if (kind === 'care_reminder') return typeof payload.caseId === 'string' && UUID.test(payload.caseId) ? `/agent/client-care/${payload.caseId}` : '/agent/client-care';
   if (kind === 'client_attention') return typeof payload.org === 'string' && UUID.test(payload.org) ? `/agent/organizations/${payload.org}` : '/agent/metrics/clients';
   if (kind === 'idea_moderation_due') return '/agent/ideas?tab=moderation';

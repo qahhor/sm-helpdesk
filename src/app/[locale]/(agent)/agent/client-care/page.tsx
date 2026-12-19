@@ -5,7 +5,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { notFound } from 'next/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { firstParam } from '@/lib/search-params';
-import { careBoard, CARE_MANUAL, CARE_STATUSES, CLIENT_FLAGS, isHdtError } from '@/modules/hdt/api/client-care';
+import { activityKinds, careBoard, CARE_MANUAL, CARE_STATUSES, CLIENT_FLAGS, isHdtError } from '@/modules/hdt/api/client-care';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
@@ -76,9 +76,11 @@ export default async function CarePage({ searchParams }: PageProps<'/[locale]/ag
       <PageHeader
         title={t('title')}
         action={
-          <TextLink href={root + '/report'} variant="standalone">
-            {month('report')}
-          </TextLink>
+          <div className="flex flex-wrap items-center gap-3">
+            <TextLink href={root + '/prevention'} variant="standalone">{t('prevention')}</TextLink>
+            {ctx.actor.staffRole === 'admin' && <TextLink href={root + '/preview'} variant="standalone">{t('trial')}</TextLink>}
+            <TextLink href={root + '/report'} variant="standalone">{month('report')}</TextLink>
+          </div>
         }
         breadcrumbsLabel={agent('breadcrumbs')}
         breadcrumbs={[{ href: '/agent/metrics/clients', label: agent('metrics.nav.clients') }, { label: t('title') }]}
@@ -93,7 +95,7 @@ export default async function CarePage({ searchParams }: PageProps<'/[locale]/ag
       <div className="flex flex-col items-stretch gap-3 empty:hidden tablet:flex-row tablet:items-start">
         {settings.enabled && orgs.length > 0 && (
           <Card className="min-w-0 px-4 py-1 tablet:flex-1">
-            <details className="group open:pb-3">
+            <details id="new-case" open={q.contact === '1' && !!filters.orgId} className="group scroll-mt-header open:pb-3">
               <summary className={cn(summary, 'text-link')}>
                 <CirclePlus aria-hidden className="size-5" />
                 {t('open')}
@@ -107,7 +109,7 @@ export default async function CarePage({ searchParams }: PageProps<'/[locale]/ag
                   choices={[['', t('org')], ...orgOptions]}
                   value={filters.orgId ?? ''}
                 />
-                <Choice name="reason" label={t('signalType')} choices={CARE_MANUAL.map((k) => [k, t(k)])} />
+                <Choice name="reason" value={q.contact === '1' ? 'other' : undefined} label={t('signalType')} choices={CARE_MANUAL.map((k) => [k, t(k)])} />
                 <Note label={t('note')} />
               </CareForm>
             </details>
@@ -162,7 +164,7 @@ export default async function CarePage({ searchParams }: PageProps<'/[locale]/ag
               <Choice
                 name="signal"
                 label={t('signalType')}
-                choices={[...CLIENT_FLAGS, ...CARE_MANUAL].map((k) => [k, signal(k)])}
+                choices={[...CLIENT_FLAGS, ...activityKinds, ...CARE_MANUAL].map((k) => [k, signal(k)])}
                 empty={t('any')}
                 value={filters.signal}
               />

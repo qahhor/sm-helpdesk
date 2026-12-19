@@ -54,6 +54,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/metrics/quality`, path: '/ru/agent/metrics/quality', who: 'admin' },
   { route: `${A}/metrics/quality/review`, path: '/ru/agent/metrics/quality/review', who: 'admin', status: 404 },
   { route: `${A}/client-care`, path: '/ru/agent/client-care', who: 'admin' },
+  { route: `${A}/client-care/preview`, path: '/ru/agent/client-care/preview', who: 'admin' },
+  { route: `${A}/client-care/prevention`, path: '/ru/agent/client-care/prevention', who: 'admin' },
   { route: `${A}/client-care/report`, path: '/ru/agent/client-care/report', who: 'admin' },
   { route: `${A}/client-care/[caseId]`, path: '/ru/agent/client-care/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   { route: `${A}/metrics/clients`, path: '/ru/agent/metrics/clients', who: 'admin' },
@@ -277,6 +279,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   // Служебные запросы рабочего места (план IMP2, решение 3): без сессии сотрудника 401, POST только JSON со своей страницы.
   { route: 'api/agent/presence', path: '/api/agent/presence?number=1', who: 'admin' },
   { route: 'api/agent/seen', path: '/api/agent/seen', who: 'admin' },
+  { route: 'api/agent/care-feed', path: '/api/agent/care-feed', who: 'admin' },
+  { route: 'api/agent/care-trend', path: '/api/agent/care-trend', who: 'admin' },
   { route: 'api/agent/care-month', path: '/api/agent/care-month', who: 'admin' },
   { route: 'api/agent/activity', path: '/api/agent/activity', who: 'admin' },
   { route: 'api/agent/unread', path: '/api/agent/unread', who: 'admin' },

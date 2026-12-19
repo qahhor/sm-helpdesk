@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowUpRight, CheckCircle2, ChevronRight, History, ListChecks, TriangleAlert } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
+import { MetricBar } from './MetricBar';
 import { firstParam } from '@/lib/search-params';
 import type { StaffContext } from '@/modules/hdc/api';
 import { namesOf } from '@/modules/hdu/api';
@@ -140,11 +141,8 @@ export async function SupportingMaterials({staff,query}:{staff:StaffContext;quer
               <strong className={r.total?'text-figure':'font-medium'}>{rate(n,r.total)}</strong>
               {!!r.total&&<span className={caption}>{n} / {r.total}</span>}
             </dd>
-            {!!r.total&&<svg aria-hidden="true" viewBox="0 0 100 2" preserveAspectRatio="none" className="h-1.5 w-full rounded-control">
-              <rect width="100" height="2" className="fill-border"/>
-              <rect width={100*n/r.total} height="2"
-                className={key==='invReady'?'fill-success':key==='invChecked'?'fill-link':'fill-muted-foreground'}/>
-            </svg>}
+            {!!r.total && <MetricBar percent={100 * n / r.total}
+              tone={key === 'invReady' ? 'success' : key === 'invChecked' ? 'link' : 'muted'} />}
 
           </div>)}
       </dl>

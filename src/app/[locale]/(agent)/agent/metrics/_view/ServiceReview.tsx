@@ -1,5 +1,6 @@
 import { ArrowDownRight, Clock3, Hourglass, MessageCircle, UserRoundMinus } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
+import { MetricBar } from './MetricBar';
 import { firstParam } from '@/lib/search-params';
 import type { StaffContext } from '@/modules/hdc/api';
 import { isHdtError, METRICS_ROW_CAP } from '@/modules/hdt/api';
@@ -95,10 +96,7 @@ export async function ServiceReview({ staff, loaded, query }: {
                   {t('metrics.review.previousCount', { count: t('metrics.overview.slaOf', data.prior[key]) })}
                 </dd>}
                 <dd aria-hidden="true" className="mt-auto pt-2">
-                  <svg viewBox="0 0 100 2" preserveAspectRatio="none" className="h-1.5 w-full rounded-control">
-                    <rect width="100" height="2" className="fill-border" />
-                    <rect width={value.percent ?? 0} height="2" className={chosen ? 'fill-primary' : 'fill-secondary-foreground'} />
-                  </svg>
+                  <MetricBar percent={value.percent ?? 0} tone={chosen ? 'primary' : 'secondary'} />
                 </dd>
               </div>;
             })}
@@ -155,10 +153,7 @@ export async function ServiceReview({ staff, loaded, query }: {
                   <strong className="wrap-anywhere">{name(r)}</strong>
                   <span className="tabular-nums">{t('metrics.review.outOf', { bad, total: r.total })} · {share(rate)}</span>
                 </span>
-                <svg aria-hidden="true" className="h-2 w-full rounded-control" viewBox="0 0 100 2" preserveAspectRatio="none">
-                  <rect width="100" height="2" className="fill-border" />
-                  <rect width={rate ?? 0} height="2" className="fill-warning" />
-                </svg>
+                <MetricBar percent={rate ?? 0} tone="warning" />
               </Link>;
             })}
             {!data.groups.length && <p className="text-sm text-muted-foreground">{none}</p>}

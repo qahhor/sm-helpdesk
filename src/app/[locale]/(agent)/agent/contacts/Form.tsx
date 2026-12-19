@@ -64,6 +64,10 @@ export function Form({
         event.preventDefault();
         if (pending || session?.busy) return;
         session?.schedule();
+        if (!navigator.onLine) {
+          setError('network');
+          return;
+        }
         const form = new FormData(event.currentTarget);
         if ((kind === 'save' || kind === 'ended') && contactId) {
           const end = document.getElementById('finish-' + contactId);
@@ -89,6 +93,10 @@ export function Form({
         start(async () => {
           try {
             setError(await submitContact(form));
+          } catch (failure) {
+            // Ошибки перехода Next.js должны дойти до маршрутизатора.
+            if (!(failure instanceof TypeError)) throw failure;
+            setError('network');
           } finally {
             session?.setBusy(false);
           }

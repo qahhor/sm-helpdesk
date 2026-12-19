@@ -19,6 +19,7 @@ import { createEmailTicketTx } from './tickets';
 
 /** Данные звонка в событии истории: направление, длительность разговора, внутренний номер. Без номера клиента. */
 export type CallEventPayload = { direction: 'in' | 'out'; durationS: number | null; extension: string | null };
+type CallTiming = { startedOn: Date; answeredOn: Date | null; requestedOn?: Date | null };
 
 const CLOSED: TicketStatus[] = [...SETTLED_STATUSES];
 
@@ -34,12 +35,18 @@ export type MissedCallLink = { claim: (tx: Tx) => Promise<boolean>; attach: (tx:
  * ответом. Срок перезвона устроен как срок первого ответа, поэтому отметка ставится тем же пересчётом сроков, что и
  * у ответа сотрудника. Звонок без разговора (0 секунд) срок не закрывает.
  */
-async function callbackDoneTx(tx: Tx, ticketId: string, payload: CallEventPayload): Promise<void> {
+export async function callbackDoneTx(
+  tx: Tx, ticketId: string, payload: Pick<CallEventPayload, 'direction' | 'durationS'>, evidence: CallTiming,
+): Promise<void> {
   if (payload.direction !== 'out' || !payload.durationS || payload.durationS <= 0) return;
   const [t] = await tx.select({ callbackSlaOn: tickets.callbackSlaOn, firstRespondedOn: tickets.firstRespondedOn }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1).for('update');
   if (!t || !t.callbackSlaOn || t.firstRespondedOn) return;
-  const now = new Date();
-  await refreshSla(tx, ticketId, now, { firstRespondedOn: now });
+  const { startedOn, answeredOn } = evidence;
+  // Для набора из обращения известен момент заказа. АТС может пересчитать начало
+  // по длительности. Для ручной привязки время привязки использовать нельзя.
+  if (!answeredOn || (evidence.requestedOn ?? startedOn) < t.callbackSlaOn ||
+      answeredOn < t.callbackSlaOn || answeredOn < startedOn || answeredOn > new Date()) return;
+  await refreshSla(tx, ticketId, new Date(), { firstRespondedOn: answeredOn });
 }
 
 /** Обращение по номеру для привязки звонка, под актором сотрудника. Не видно или объединено: null. */
@@ -52,22 +59,22 @@ export async function ticketForCallTx(tx: Tx, number: number): Promise<{ ticketI
  * Звонок привязан к обращению (CH-47): событие "звонок" и итог сотрудника внутренней заметкой, запись в журнале
  * аудита. В транзакции сотрудника вместе с разбором звонка в модуле каналов.
  */
-export async function addCallTx(tx: Tx, actor: StaffActor, input: { ticketId: string; orgId: string; payload: CallEventPayload; summary: string | null }): Promise<void> {
+export async function addCallTx(tx: Tx, actor: StaffActor, input: CallTiming & { ticketId: string; orgId: string; payload: CallEventPayload; summary: string | null }): Promise<void> {
   await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: input.ticketId, kind: 'call', actorType: 'staff', actorId: actor.userId, payload: input.payload, isInternal: true });
   if (input.summary) await tx.insert(ticketMessages).values({ orgId: input.orgId, ticketId: input.ticketId, authorId: actor.userId, authorType: 'staff', body: input.summary, isInternal: true, source: 'phone' });
   await writeAudit(tx, { action: 'ticket.call_added', objectType: 'ticket', objectId: input.ticketId, orgId: input.orgId, diff: { direction: input.payload.direction, durationS: input.payload.durationS } });
-  await callbackDoneTx(tx, input.ticketId, input.payload);
+  await callbackDoneTx(tx, input.ticketId, input.payload, input);
 }
 
 /** Звонок из обращения завершился (CH-51): событие "звонок" от имени сотрудника, который звонил; привязка уже есть. */
-export async function addOutgoingCall(actor: SystemActor, input: { ticketId: string; actorId: string | null; payload: CallEventPayload }): Promise<void> {
+export async function addOutgoingCall(actor: SystemActor, input: CallTiming & { ticketId: string; actorId: string | null; payload: CallEventPayload }): Promise<void> {
   await withActor(actor, async (tx) => {
     const [t] = await tx.select({ orgId: tickets.orgId }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1);
     if (!t) return;
     await tx
       .insert(ticketEvents)
       .values({ orgId: t.orgId, ticketId: input.ticketId, kind: 'call', actorType: input.actorId ? 'staff' : 'system', actorId: input.actorId, payload: input.payload, isInternal: true });
-    await callbackDoneTx(tx, input.ticketId, input.payload);
+    await callbackDoneTx(tx, input.ticketId, input.payload, input);
   });
 }
 

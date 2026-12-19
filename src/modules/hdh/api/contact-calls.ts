@@ -44,7 +44,12 @@ export async function contactCallChecks(ctx: StaffContext) {
       expected?: { personId?: string | null; since?: Date },
     ) {
       const [row] = await tx
-        .select({ id: calls.callId, direction: calls.direction })
+        .select({
+          direction: calls.direction,
+          startedOn: calls.startedOn,
+          answeredOn: calls.answeredOn,
+          durationS: calls.durationS,
+        })
         .from(calls)
         .where(
           and(
@@ -59,7 +64,7 @@ export async function contactCallChecks(ctx: StaffContext) {
           ),
         )
         .for('share');
-      return row?.direction ?? null;
+      return row ?? null;
     },
     async recording(tx: Tx, callId: string, orgId: string, agentId: string, to: number) {
       if (!enabled) return false;

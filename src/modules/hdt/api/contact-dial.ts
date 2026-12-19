@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { readSetting, readSettings, writeAudit, type StaffContext } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
 import { campaigns } from '../schema';
 import { canDial, getTask, lockContacts } from '../core/contacts';
@@ -42,6 +42,15 @@ export async function dialForTask(
   if (target.campaignId && (await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
   const send = await adapter.prepare({ ...parsed.data, userId, personId: target.person ?? undefined });
   if (!send) throw new HdtError('not_found');
+  async function enabled() {
+    const flags = await readSettings(['cc1.enabled', 'cc1.dial', 'cc1.campaigns']);
+    return (
+      flags.get('cc1.enabled') === true &&
+      flags.get('cc1.dial') === true &&
+      (!target.campaignId || flags.get('cc1.campaigns') !== false)
+    );
+  }
+  if (!(await enabled())) throw new HdtError('forbidden');
   const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
   const fresh = await withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, orgId);
@@ -69,7 +78,7 @@ export async function dialForTask(
       if ((row?.rules as { mode: string })?.mode === 'silent' && (!incoming || (await incoming(tx, [orgId], now)).has(orgId)))
         throw new HdtError('changed');
     }
-    await canDial(tx, task, now);
+    await canDial(tx, task, now, true, ctx.actor.staffRole);
     await tx
       .update(contactTasks)
       .set({ dialId: commandId, version: version + 1, status: 'verify', result: 'uncertain' })
@@ -96,7 +105,7 @@ export async function dialForTask(
   if (!fresh) return 'reserved';
   let outcome: 'accepted' | 'failed' | 'uncertain';
   try {
-    outcome = (await readSetting('cc1.dial')) === true && (await send()).ok ? 'accepted' : 'failed';
+    outcome = (await enabled()) && (await send()).ok ? 'accepted' : 'failed';
   } catch {
     outcome = 'uncertain';
   }

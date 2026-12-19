@@ -48,6 +48,14 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
     await expect(main.locator('fieldset legend').first()).toContainText('2/4', { timeout: 15000 });
     await page.reload();
     await expect(checks.nth(2)).toBeChecked();
+    await page.context().setOffline(true);
+    try {
+      await main.locator('textarea[name=summary]').fill('Вкладка без сети');
+      await expect(main.getByRole('alert').filter({ hasText: 'Нет связи' })).toBeVisible({ timeout: 8000 });
+      await expect(main.locator('textarea[name=summary]')).toHaveValue('Вкладка без сети');
+    } finally {
+      await page.context().setOffline(false);
+    }
     await main.getByRole('button', { name: 'Разговор окончен', exact: true }).click();
     await expect(main.getByText('Разговор окончен, оформление не завершено', { exact: false })).toBeVisible();
     await main.locator('textarea[name=summary]').fill('Согласовать дату');
@@ -87,7 +95,7 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
     } else {
       await expect(main.getByRole('link', { name: 'Кампании' })).toHaveCount(0);
     }
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 360, height: 844 });
     await page.goto('/ru' + path);
     await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);

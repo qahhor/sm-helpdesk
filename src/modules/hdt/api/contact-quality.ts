@@ -1,6 +1,6 @@
 import 'server-only';
 import * as z from 'zod';
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { writeAudit, type StaffContext } from '@/modules/hdc/api';
@@ -8,7 +8,15 @@ import { gradeReview, invalid, note, stateSchema } from '../contacts';
 import { HdtError } from '../error';
 import { contactReviews, contacts, ticketMessages } from '../schema';
 import { allowedOrgs, contactAccess } from './contacts';
-import { canEditReview, finishDraftTx, language, reviewRef, reviewState, speaker } from './contact-quality-drafts';
+import {
+  checkReviewMessage,
+  canEditReview,
+  finishDraftTx,
+  language,
+  reviewRef,
+  reviewState,
+  speaker,
+} from './contact-quality-drafts';
 export { acknowledgeReview, purgeExpiredReviewDrafts, reviewDraft, saveReviewDraft } from './contact-quality-drafts';
 
 export { QA_CRITERIA } from '../pref';
@@ -51,26 +59,7 @@ export async function reviewContact(ctx: StaffContext, input: unknown, verify?: 
     if (!row.endedOn) invalid();
     const version = cmd.version + 1;
     const base = { orgId, contactId: id, agentId, evidence, version };
-    if (cmd.messageId) {
-      if (row.channel !== 'chat' || !row.ticketId) invalid();
-      const [msg] = await tx
-        .select({ id: ticketMessages.messageId })
-        .from(ticketMessages)
-        .where(
-          and(
-            eq(ticketMessages.ticketId, row.ticketId),
-            eq(ticketMessages.orgId, orgId),
-            eq(ticketMessages.authorId, agentId),
-            eq(ticketMessages.authorType, 'staff'),
-            eq(ticketMessages.isInternal, false),
-            eq(ticketMessages.isAuto, false),
-            eq(ticketMessages.messageId, cmd.messageId),
-            gte(ticketMessages.createdOn, row.startedOn),
-            lte(ticketMessages.createdOn, row.endedOn),
-          ),
-        );
-      if (!msg) invalid();
-    }
+    if (cmd.messageId) await checkReviewMessage(tx, row, agentId, cmd.messageId);
     if (dispute) {
       if (last?.status !== 'published') invalid();
       await tx.insert(contactReviews).values({
@@ -171,8 +160,11 @@ export async function contactMessages(ctx: StaffContext, id: string, offset = 0)
       .from(contacts)
       .where(and(eq(contacts.contactId, id), inArray(contacts.orgId, ids)));
     if (!row?.ticketId || row.channel !== 'chat') throw new HdtError('not_found');
+    const { questionId } = stateSchema.parse(row.answers);
     const visible = and(
       eq(ticketMessages.ticketId, row.ticketId),
+      or(gte(ticketMessages.createdOn, row.startedOn), questionId ? eq(ticketMessages.messageId, questionId) : undefined),
+      row.endedOn ? lte(ticketMessages.createdOn, row.endedOn) : undefined,
       eq(ticketMessages.orgId, row.orgId),
       eq(ticketMessages.isInternal, false),
     );

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { withActor } from '@/db/with-actor';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
-import { careBoard, careDetail, changeCare, configureCare, openCare, runCare } from '@/modules/hdt/api/client-care';
+import { careBoard, careDetail, changeCare, configureCare, openCare, previewCare, runCare } from '@/modules/hdt/api/client-care';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -426,4 +426,43 @@ test('RET1 К10. Архив больше 200 дел, постраничный п
   expect((await pools.root.query(`select * from hdt_care_reminders where reminder_kind='contact'`)).rowCount).toBe(0);
   await expect(careDetail(care, active.caseId)).rejects.toMatchObject({ code: 'forbidden' });
   expect((await careDetail(admin, active.caseId)).enabled).toBe(false);
+});
+
+test('RET1. Администратор видит риски до запуска без записи дел, напоминаний и смены настроек', async () => {
+  const { f, admin, care, orgId, now } = await setup();
+  await configureCare(admin, { enabled: false, ownerId: f.care.userId });
+  await pools.root.query('update hdt_tickets set csat_score=2');
+  await expect(previewCare(care)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(previewCare(staffCtx(f.l1))).rejects.toMatchObject({ code: 'forbidden' });
+  const result = await previewCare(admin, at(now, 1));
+  expect(result.rows).toHaveLength(1);
+  expect(result.rows[0]).toMatchObject({ orgId, flags: ['low_ratings'] });
+  expect(result.duty).toBe(f.care.userId);
+  expect((await careBoard(admin, {})).settings.enabled).toBe(false);
+  for (const table of ['hdt_care_cases', 'hdt_care_signals', 'hdt_care_reminders']) {
+    expect((await pools.root.query('select 1 from ' + table)).rows).toHaveLength(0);
+  }
+});
+
+test('RET1 К09. После сбоя второй организации повтор не удваивает первое дело и его уведомление', async () => {
+  const { f, admin, now } = await setup();
+  await setPilotOrg(admin, { orgId: f.orgB.orgId, pilot: true });
+  await configureCare(admin, { enabled: true, ownerId: f.care.userId });
+  await pools.root.query('update hdt_tickets set csat_score=2');
+  // Только одноразовая БД воркера. Имитируем отказ записи второй организации.
+  const ids = (await pools.root.query("select value from hdc_settings where code='pilot.org_ids'")).rows[0].value;
+  expect(ids).toHaveLength(2);
+  const blocked = ids[1];
+  expect([f.orgA.orgId, f.orgB.orgId]).toContain(blocked);
+  await pools.root.query(`alter table hdt_care_signals add constraint ret1_test_stop check (org_id <> '${blocked}'::uuid) not valid`);
+  try {
+    await expect(runCare(scan, at(now, 1))).rejects.toThrow();
+    expect((await careBoard(admin, {})).total).toBe(1);
+  } finally {
+    await pools.root.query('alter table hdt_care_signals drop constraint ret1_test_stop');
+  }
+  await runCare(scan, at(now, 2));
+  const board = await careBoard(admin, {});
+  expect(board.total).toBe(2);
+  for (const row of board.rows) expect(await recipients(row.caseId, 'assigned')).toEqual([f.care.userId]);
 });

@@ -97,6 +97,28 @@ test('RET1. Администратор сверяет оплату и продл
     await expect(page.locator('main table')).toContainText(staffAccount('care').name);
     await expect(page.locator('main table')).toContainText(staffAccount('admin').name);
     const main = page.locator('main');
+    await page.goto('/ru/agent/client-care/prevention?period=' + period);
+    const feed = page.locator('[data-feed]');
+    await feed.locator('summary').click();
+    await feed.locator('[name=kind]').selectOption('amounts');
+    await feed.locator('[name=date]').fill('2026-11-30');
+    await feed.locator('[name=source]').fill(code);
+    await feed.locator('[name=count]').fill('2');
+    await feed.locator('[name=file]').setInputFiles('tests/fixtures/ret1/P1/2026-11-30/amounts.csv');
+    await feed.getByRole('button', { name: 'Проверить файл' }).click();
+    await feed.getByRole('button', { name: 'Опубликовать срез' }).click();
+    await expect(feed).toContainText('Срез опубликован');
+    const trends = page.locator('#trends');
+    await expect(trends).toContainText('120,25 USD');
+    await expect(trends).toContainText('1 500 000,00 UZS');
+    await expect(trends).toContainText('Не подтверждена полнота наблюдения');
+    await trends.getByText('Проверка прогноза на истории').click();
+    await expect(trends).toContainText('Недостаточно полных наблюдений');
+    if (process.env.RET1_SCREEN_DIR) await trends.screenshot({ path: process.env.RET1_SCREEN_DIR + '/trends.png' });
+    const download = page.waitForEvent('download');
+    await trends.getByRole('button', { name: 'Скачать итоги CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('retention.csv');
+    await page.goto('/ru' + route);
     const risk = main.locator('#risk');
     await expect(risk).toContainText('50,0% · 1 / 2');
     await expect(risk).toContainText('Клиенты с высоким риском');
@@ -203,6 +225,9 @@ test('RET1. Администратор сверяет оплату и продл
     await page.goto(detail.href);
     await expect(main.getByRole('heading', { name: 'C002', exact: true })).toBeVisible();
     await expect(main).toContainText('Заменена');
+    await page.goto('/ru/agent/client-care/prevention?period=' + period);
+    await expect(trends).toContainText(period);
+    await expect(trends).not.toContainText('120,25 USD');
   } finally {
     await dbRows(
       `update hdc_settings set value=value - (select org_id::text from hdu_organizations
@@ -218,6 +243,7 @@ test('RET1. Администратор сверяет оплату и продл
       'delete from hdt_care_outcomes where import_id in (select import_id from hdt_care_imports where source=$1)',
       [code],
     );
+    await dbRows('delete from hdt_care_feeds where source=$1', [code]);
     await dbRows('delete from hdt_care_imports where source=$1', [code]);
     for (const table of ['hdt_care_reminders', 'hdt_care_events', 'hdt_care_cases']) {
       await dbRows(

@@ -1,5 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
+import { FeedIssue, feedKinds } from '../care-prevention';
+import { checkFeed, publishFeed } from './care-feed';
 import { env } from '@/env';
 import { readLimitedBytes, type StaffContext } from '@/modules/hdc/api';
 import { MAX_MONTH_BYTES } from '../care-month';
@@ -33,7 +35,12 @@ const response = (body: unknown, status = 200) =>
 const bad = () => response({ code: 'invalid_input' }, 400);
 const read = async (file: File) => new Uint8Array(await file.arrayBuffer());
 
-export async function careMonthResponse(ctx: StaffContext | null, request: Request) {
+const feedForm = z.strictObject({
+  mode: z.enum(['preview','publish']), kind: z.enum(feedKinds), date: z.string(), count: number, source: z.string(),
+  file: z.instanceof(File), digest: z.string().optional(), revision: number.optional(), reason: z.string().optional(),
+});
+
+export async function careMonthResponse(ctx: StaffContext | null, request: Request, feed = false) {
   const type = request.headers.get('content-type') ?? '';
   const site = request.headers.get('sec-fetch-site');
   if (
@@ -55,6 +62,15 @@ export async function careMonthResponse(ctx: StaffContext | null, request: Reque
     if (!form) return bad();
     const record = Object.fromEntries(form);
     if ([...form.keys()].length !== Object.keys(record).length) return bad();
+    if (feed) {
+      const result = feedForm.safeParse(record);
+      if (!result.success) return bad();
+      const { file, count, date, source, kind, mode, digest, revision, reason } = result.data;
+      if (file.size > MAX_MONTH_BYTES) return response({ code: 'size' }, 413);
+      const packet = { file: await read(file), count, date, source, kind };
+      if (mode === 'preview') return response(await checkFeed(ctx, packet));
+      return response(await publishFeed(ctx, packet, { digest, revision, reason: reason ?? '' }));
+    }
     const parsed = fields.safeParse(record);
     if (!parsed.success) return bad();
     const f = parsed.data;
@@ -85,6 +101,7 @@ export async function careMonthResponse(ctx: StaffContext | null, request: Reque
       }),
     );
   } catch (e) {
+    if (e instanceof FeedIssue) return response({ code: 'bad_file', line: e.line, field: e.field }, 400);
     if (isHdtError(e)) {
       if (e.code === 'changed') return response({ code: e.code }, 409);
       if (e.code === 'stale_session' || e.code === 'forbidden') return response({ code: e.code }, 403);

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { FeedKind, FeedRow } from './care-prevention';
 import type { CareTotals } from './care-month';
 import { stampColumns } from '@/db/columns';
 import type {
@@ -359,6 +360,29 @@ export const qaReviews = pgTable('hdt_qa_reviews', {
   critical: boolean('critical').notNull().default(false),
   score: smallint('score').notNull(),
   comment: text('comment'),
+  ...stampColumns,
+});
+
+export const careFeeds = pgTable('hdt_care_feeds', {
+  feedId: uuid('feed_id').primaryKey().default(sql`uuidv7()`),
+  feedKind: text('feed_kind').$type<FeedKind>().notNull(),
+  snapshotOn: date('snapshot_on').notNull(),
+  revision: integer('revision').notNull(),
+  source: text('source').notNull(),
+  digest: text('digest').notNull(),
+  records: jsonb('records').$type<FeedRow[]>().notNull(),
+  importId: uuid('import_id'),
+  approvedBy: uuid('approved_by').notNull(),
+  reason: text('reason'),
+  ...stampColumns,
+});
+
+export const careCalendar = pgTable('hdt_care_calendar', {
+  calendarId: uuid('calendar_id').primaryKey().default(sql`uuidv7()`),
+  orgId: uuid('org_id').notNull(),
+  dueOn: date('due_on').notNull(),
+  daysBefore: integer('days_before').notNull(),
+  recipientId: uuid('recipient_id').notNull(),
   ...stampColumns,
 });
 

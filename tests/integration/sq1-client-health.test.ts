@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import { clientsAttention, orgHealth } from '@/modules/hdt/api/client-health';
 import { staffCtx } from './helpers/auth';
+import { afterLastTicket } from './helpers/client-health';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
-// Качество работы с клиентом (план SQ1, шаг SQ1-6; решение 0426): счёт за 180 дней и признаки "нужно внимание".
+// Качество работы с клиентом (план SQ1, шаг SQ1-6; решение 0426; окно ST1): счёт за 90 дней и признаки "нужно внимание".
 
 async function ticket(orgId: string, authorId: string, opts: { csat?: number; priority?: string; reopened?: boolean; daysAgo?: number } = {}) {
   const row = (
@@ -32,16 +33,17 @@ async function ticket(orgId: string, authorId: string, opts: { csat?: number; pr
   return row.ticket_id as string;
 }
 
-test('карточка организации: счёт за 180 дней, старые обращения не входят; признаки по порогам', async () => {
+test('карточка организации: счёт за 90 дней, старые обращения не входят; признаки по порогам', async () => {
   const f = await seedTwoOrgs();
   const care = staffCtx(f.care);
   await ticket(f.orgA.orgId, f.aUser.userId, { csat: 2, priority: 'p1' });
   await ticket(f.orgA.orgId, f.aUser.userId, { csat: 1 });
   await ticket(f.orgA.orgId, f.aUser.userId, { csat: 5 });
-  await ticket(f.orgA.orgId, f.aUser.userId, { csat: 1, daysAgo: 200 });
+  await ticket(f.orgA.orgId, f.aUser.userId, { csat: 1, daysAgo: 91 });
   for (let i = 0; i < 3; i += 1) await ticket(f.orgA.orgId, f.aUser.userId, { reopened: true });
-  const health = await orgHealth(care, f.orgA.orgId);
-  expect(health).toMatchObject({ low: 2, reopened: 3, urgent: 1 });
+  const health = await orgHealth(care, f.orgA.orgId, await afterLastTicket(f.orgA.orgId));
+  // Три исходных обращения организации, три оценки и три возврата в работу.
+  expect(health).toMatchObject({ created: 9, low: 2, reopened: 3, urgent: 1 });
   expect(health?.flags).toEqual(expect.arrayContaining(['low_ratings', 'reopened']));
   // Первая линия среза по организациям не видит.
   expect(await orgHealth(staffCtx(f.l1), f.orgA.orgId)).toBeNull();

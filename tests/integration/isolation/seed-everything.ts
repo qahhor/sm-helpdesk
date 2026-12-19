@@ -426,6 +426,15 @@ export async function seedEverything() {
   );
   await pools.root.query(`insert into hdp_announcement_dismissals (user_id, announcement_id) values ($1, $2)`, [f.aUser.userId, forAll]);
   // Опрос NPS (план SQ1, решение 0421): ответ клиента А и отложенный опрос клиента Б.
+  await pools.root.query(
+    `insert into hdt_care_feeds(feed_kind,snapshot_on,revision,source,digest,records,approved_by)
+     values ('usage','2026-11-30',1,'test',repeat('a',64),jsonb_build_array(jsonb_build_object('key',$1::text)),$2)`,
+    [f.orgA.orgId, f.adminStaff.userId],
+  );
+  await pools.root.query(
+    `insert into hdt_care_calendar(org_id,due_on,days_before,recipient_id) values ($1,'2026-12-07',7,$2)`,
+    [f.orgA.orgId, f.care.userId],
+  );
   // RET1. В деле есть основание, внутренняя запись и адресное напоминание.
   await pools.root.query(
     `with i as (

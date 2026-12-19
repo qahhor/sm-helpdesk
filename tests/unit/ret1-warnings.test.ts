@@ -68,3 +68,11 @@ test('Учитываем проверки после предупреждени�
   expect(result.people.get('Санжар')).toMatchObject({ checked: 1, lateReviews: 1, confirmed: 0 });
   expect(result.withoutContact.base).toBe(1);
 });
+
+test('RET1. По сроку продления объединяем филиалы. В день продления разговор уже не считается ранним', () => {
+  const result = measureWarnings([
+    item('a', [entry('contact', 10)]), item('b'), item('c', [entry('contact', 48)]), item('d'),
+  ],new Map([['a', payment('A')],['b', payment('A')],['c', payment('C','0','not_renewed')],['d', payment('D','1','pending')]]), end);
+  expect(result.byDue).toEqual([{ from: 1, to: 7, early: { due: 1, renewed: 1, notRenewed: 0, pending: 0 },
+    other: { due: 2, renewed: 0, notRenewed: 1, pending: 1 } }]);
+});

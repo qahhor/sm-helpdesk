@@ -430,6 +430,9 @@ export async function seedEverything() {
   await pools.root.query(
     `with sc as (
        insert into hdr_contact_scripts(goal,revision,status,steps) values ('help',1,'draft','[]')
+     ), contact_job as (
+       insert into hdt_contact_jobs(job_id,part,owner_id,kind,status,total,amount,digest,payload)
+       values(uuidv7(),0,$3,'training','queued',1,1,'test','{"channel":"chat","language":"ru"}')
      ), refusal as (
        insert into hdt_contact_refusals(org_id,goal) values ($1,'help')
      ), campaign as (

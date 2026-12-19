@@ -19,8 +19,12 @@ export async function view(board: Board) {
   const orgs = board.orgs.map((o) => [o.orgId, o.name] as const);
   const owner = (id: string | null) =>
     board.names.find((p) => p.userId === id)?.name ?? (id ? extra('inactive') : t('unassigned'));
-  const org = (id: string) => board.orgs.find((o) => o.orgId === id)?.name;
+  const byId = new Map(orgs);
+  const org = (id: string) => byId.get(id);
   const errors = Object.fromEntries(['changed', 'invalid', 'denied'].map((key) => [key, t(key)]));
+  const queue = await getTranslations('agent.ccQueue');
+  errors.upload = queue('upload');
+  errors.stop = queue('stop');
   errors.refresh = (await getTranslations('agent.ccNext'))('refresh');
   errors.network = (await getTranslations('agent.ccLinks'))('network');
   const work = await getTranslations('agent.ccWork');

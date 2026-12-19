@@ -73,7 +73,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
       ) : mode === 'report' ? (
         <Report ctx={ctx} v={v} q={q} />
       ) : mode === 'campaigns' ? (
-        <Campaigns v={v} ctx={ctx} focus={q('focus')} />
+        <Campaigns v={v} ctx={ctx} focus={q('focus')} offset={offset} />
       ) : (
         <>
           <Card className="p-4">

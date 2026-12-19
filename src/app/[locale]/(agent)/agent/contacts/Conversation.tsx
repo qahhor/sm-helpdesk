@@ -19,6 +19,7 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
   const phone = await getTranslations('agent.ccPhone');
   const flow = await getTranslations('agent.ccFlow');
   const work = await getTranslations('agent.ccWork');
+  const summary = await getTranslations('agent.ccSummary');
   const links = await getTranslations('agent.ccLinks');
   const care = await getTranslations('agent.clientCare');
   const retention =
@@ -53,13 +54,36 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
             {owner(item.ownerId)} · {d.dateTime(item.startedOn)} · {t(item.status)}
           </p>
           <div className="flex flex-wrap gap-3">
-            <TextLink href={'/agent/organizations/' + orgId}>{t('details')}</TextLink>
+            <TextLink href={'/agent/organizations/' + orgId} target="_blank" rel="noopener noreferrer">
+              {t('details')} · {links('newTab')}
+            </TextLink>
             {item.number && (
               <TextLink href={'/agent/tickets/' + item.number}>
                 {t('ticket')} {item.number}
               </TextLink>
             )}
           </div>
+          <section className="grid gap-2">
+            <h3 className="font-semibold">{summary('title')}</h3>
+            <p>{summary(answers.checked.includes('identity') ? 'identity' : 'unknown')}</p>
+            {board.blocks.map((block) => (
+              <Alert key={block.id}>
+                {summary('stop')} · {t(block.goal)}
+              </Alert>
+            ))}
+            {!!board.upcoming.length && <strong>{summary('soon')}</strong>}
+            {board.upcoming.map((task) => (
+              <TextLink
+                key={task.taskId}
+                target="_blank"
+                rel="noopener noreferrer"
+                href={'/agent/contacts?taskId=' + task.taskId + '&orgId=' + orgId}
+              >
+                {task.contactId ? t('promise') : t('note')} · {t(task.goal)} · {owner(task.ownerId)} · {d.dateTime(task.dueOn)} ·{' '}
+                {links('newTab')}
+              </TextLink>
+            ))}
+          </section>
           <strong>
             {t(item.goal)} · {t('version')} {script.revision}
           </strong>
@@ -180,7 +204,7 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
               )}
               <details>
                 <summary className="cursor-pointer font-semibold">{t('changeScript')}</summary>
-                <Form kind="changeScript" label={t('changeScript')} errors={errors}>
+                <Form kind="changeScript" contactId={contactId} label={t('changeScript')} errors={errors}>
                   {fields}
                   <Goal v={v} value={item.goal} />
                   {!!script.options?.length && (
@@ -196,7 +220,7 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
                 </Form>
               </details>
               {item.channel === 'chat' && !answers.wrapOn && answers.checked.includes('identity') && 'step' in step && (
-                <Form kind="insert" label={work('manual')} errors={errors}>
+                <Form kind="insert" contactId={contactId} label={work('manual')} errors={errors}>
                   {fields}
                   <p className="whitespace-pre-wrap break-words">{step.step.prompt[d.locale]}</p>
                 </Form>
@@ -249,7 +273,7 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
           {item.status === 'open' && board.team && (editable || board.current.role === 'admin') && (
             <details>
               <summary className="cursor-pointer font-semibold">{t('transfer')}</summary>
-              <Form kind="transfer" label={t('transfer')} errors={errors}>
+              <Form kind="transfer" contactId={contactId} label={t('transfer')} errors={errors}>
                 {fields}
                 <Choice name="ownerId" label={t('owner')} choices={owners.filter(([id]) => id !== item.ownerId)} />
               </Form>

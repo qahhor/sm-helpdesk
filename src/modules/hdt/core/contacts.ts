@@ -51,6 +51,13 @@ export async function lockContacts(tx: Tx, orgId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${orgId}, 7759))`);
 }
 
+/** Тот же ключ, что у одиночной команды. Один запрос с общим порядком захвата для пересекающихся списков. */
+export async function lockCampaignContacts(tx: Tx, ids: string[]) {
+  if (!ids.length) return;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(org_id,7759))
+    from (select value as org_id from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) order by value collate "C") ordered`);
+}
+
 async function notifyOwner(tx: Tx, task: Task) {
   if (!task.ownerId || task.finishedOn) return;
   await notifyTx(tx, { userId: task.ownerId, kind: 'care_reminder', payload: { taskId: task.taskId, reason: 'assigned' } });
@@ -65,24 +72,32 @@ export async function newTask(
   ownerId: string | null,
   source: { contactId?: string; campaignId?: string; personId?: string } = {},
 ) {
-  const [row] = await tx
-    .insert(contactTasks)
-    .values({
-      orgId,
-      goal,
-      note,
-      dueOn,
-      ownerId,
-      ...source,
-      initialDueOn: dueOn,
-      attempts: 0,
-      version: 1,
-      status: source.contactId ? 'scheduled' : 'ready',
-    })
-    .returning();
+  const [row] = await insertTasks(tx, [{ orgId, goal, note, dueOn, ownerId, ...source }]);
   if (!row) throw new HdtError('changed');
-  await notifyOwner(tx, row);
   return row;
+}
+
+type TaskInput = Pick<Task, 'orgId' | 'goal' | 'note' | 'dueOn' | 'ownerId'> & {
+  contactId?: string;
+  campaignId?: string;
+  personId?: string;
+};
+export async function insertTasks(tx: Tx, inputs: TaskInput[]) {
+  const rows = await tx
+    .insert(contactTasks)
+    .values(
+      inputs.map((input) => ({
+        ...input,
+        initialDueOn: input.dueOn,
+        attempts: 0,
+        version: 1,
+        status: input.contactId ? 'scheduled' : 'ready',
+      })),
+    )
+    .returning();
+  if (rows.length !== inputs.length) throw new HdtError('changed');
+  for (const row of rows) await notifyOwner(tx, row);
+  return rows;
 }
 
 export async function getTask(tx: Tx, orgId: string, id: string) {
@@ -422,6 +437,12 @@ async function editContact(
   const patch: Partial<typeof row> = { version };
   const progress = cmd.kind === 'save' ? cmd : 'progress' in cmd ? cmd.progress : undefined;
   if (progress) {
+    if (row.ownerId !== actor.userId) throw new HdtError('forbidden');
+    if (cmd.kind === 'insert') {
+      // Разрешён только показанный текст. Новая ветка требует повторного предпросмотра.
+      if (!current.checked.includes('identity')) throw new HdtError('forbidden');
+      if (JSON.stringify(progress.path) !== JSON.stringify(current.path)) throw new HdtError('changed');
+    }
     try {
       nextStep(script.steps, progress.path);
     } catch {
@@ -474,6 +495,7 @@ async function editContact(
       })
       .returning({ ticketId: replyDrafts.ticketId });
     if (!saved) throw new HdtError('changed');
+    if (progress) patch.answers = current;
   } else if (cmd.kind === 'ended') {
     if (current.wrapOn) throw new HdtError('changed');
     patch.answers = { ...current, wrapOn: now.toISOString() };

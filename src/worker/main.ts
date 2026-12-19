@@ -57,6 +57,7 @@ import { runCare } from '@/modules/hdt/api/client-care';
 import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { callEndedTx, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
 import { runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
+import { runContactJobs } from '@/modules/hdt/api/contact-jobs';
 import { purgeExpiredReviewDrafts } from '@/modules/hdt/api/contact-quality';
 import { noticeClientAttention } from '@/modules/hdt/api/client-health';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
@@ -140,6 +141,7 @@ export const SCHEDULES = [
   { name: 'care.evaluate', cron: '50 * * * *', tz: 'Asia/Tashkent' },
   // Признаки клиентов, которым нужно внимание (план ST1, Б3; решение 0570): 08:40 по Ташкенту, до начала смены.
   { name: 'clients.attention', cron: '40 8 * * *', tz: 'Asia/Tashkent' },
+  { name: 'contact.process', cron: '* * * * *', tz: 'UTC' },
   // HRM Verifix (план INT1, шаг INT1-6, решение 0436): дни сотрудников в 05:10, KPI за прошлый месяц 1-го числа в 06:00.
   { name: 'hrm.sync', cron: '10 5 * * *', tz: 'Asia/Tashkent' },
   { name: 'hrm.kpi_export', cron: '0 6 1 * *', tz: 'Asia/Tashkent' },
@@ -612,6 +614,9 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Снимки установок из биллинга Smartup (план INT1-2): без адреса и токена Smartup ничего не делает.
     const { synced, failed } = await syncOrgBilling();
     if (synced + failed > 0) console.info(`Биллинг Smartup: сверено ${synced}, не прочитано ${failed}`);
+  }));
+  await boss.work('contact.process', polling, () => timedJob('contact.process', async () => {
+    await runContactJobs(actor('contact.process'));
   }));
   for (const job of ['care.due', 'care.evaluate'] as const) {
     await boss.work(job, polling, () => timedJob(job, async () => {

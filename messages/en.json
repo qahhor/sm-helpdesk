@@ -1892,6 +1892,7 @@
       "failed": "Report download failed"
     },
     "ccLinks": {
+      "newTab": "In a new tab",
       "network": "No connection to the server. Your entries are still in this tab. Check your connection and try again.",
       "wait": "Waiting for a callback",
       "link": "Record in the retention case",
@@ -1899,6 +1900,24 @@
       "risk": "Discuss churn risk",
       "open": "Open ticket",
       "next": "Next case action in Tashkent time"
+    },
+    "ccQueue": {
+      "upload": "Rows uploaded",
+      "processed": "Rows checked",
+      "stop": "Cancel upload",
+      "finish": "Open draft",
+      "update": "Refresh progress",
+      "hint": "Up to 10,000 rows and 4 MB. For more than 500 rows, select a manual list without other organizations or daily additions. Results are available for 24 hours.",
+      "partial": "If interrupted, retry in the original form or cancel and upload the file again."
+    },
+    "ccSummary": {
+      "title": "Customer 360°",
+      "identity": "Identity and authority verified",
+      "unknown": "Identity unverified",
+      "stop": "Calls blocked",
+      "soon": "Upcoming tasks and promises",
+      "search": "Search by organization name",
+      "limit": "Showing the first 50 matches. Selected organizations stay in the list."
     },
     "clientCare": {
       "filters": "Filters",

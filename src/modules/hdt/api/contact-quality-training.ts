@@ -7,7 +7,7 @@ import { HdtError } from '../error';
 import { QA_CRITERIA } from '../pref';
 import { contactAccess } from './contacts';
 
-const selector = z.strictObject({ language: z.enum(['ru', 'uz', 'en']), channel: z.enum(['chat', 'phone']) });
+export const selector = z.strictObject({ language: z.enum(['ru', 'uz', 'en']), channel: z.enum(['chat', 'phone']) });
 const examples = {
   ru: ['Как продлить подписку?', 'Откройте настройки подписки.', 'Проверьте срок.'],
   uz: ['Obunani qanday uzaytiraman?', 'Obuna sozlamalarini oçing.', 'Muddatni tekşiring.'],
@@ -22,6 +22,11 @@ async function enabled(phone: boolean) {
 /** Стенд Р7 принимает только ключ встроенного примера. Ответы создаёт локальная заглушка. */
 export async function trainingExample(ctx: StaffContext, input: unknown) {
   if (process.env.NODE_ENV !== 'test' || !(await contactAccess(ctx)).manager) throw new HdtError('forbidden');
+  return runTrainingExample(input);
+}
+
+export async function runTrainingExample(input: unknown) {
+  if (process.env.NODE_ENV !== 'test') throw new HdtError('forbidden');
   const parsed = selector.safeParse(input);
   if (!parsed.success) invalid();
   const { language, channel } = parsed.data;

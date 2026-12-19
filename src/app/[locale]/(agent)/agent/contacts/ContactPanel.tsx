@@ -2,6 +2,8 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import type { StaffContext } from '@/modules/hdc/api';
 import { contactBoard, inContactScope, isHdtError } from '@/modules/hdt/api/contacts';
+import { Conversation } from './Conversation';
+import { view } from './view';
 import { Card } from '@/ui/components/card';
 import { TextLink } from '@/ui/components/TextLink';
 
@@ -17,7 +19,7 @@ export async function ContactPanel({
   callId?: string;
 }) {
   if (!(await inContactScope(staff, orgId))) return null;
-  const board = await contactBoard(staff, { orgId, ticketId }).catch((error) => {
+  const board = await contactBoard(staff, { orgId, ticketId, callId }).catch((error) => {
     if (isHdtError(error)) return null;
     throw error;
   });
@@ -27,6 +29,15 @@ export async function ContactPanel({
     callId ? c.callId === callId : c.status === 'open' && (!ticketId || c.channel === 'chat'),
   );
   const query = new URLSearchParams({ orgId, ...(ticketId ? { ticketId } : {}), ...(callId ? { callId } : {}) });
+  const embedded =
+    live?.status === 'open' && live.ownerId === staff.actor.userId && (ticketId || callId)
+      ? await contactBoard(staff, { orgId, id: live.contactId, ticketId, callId }).catch((error) => {
+          if (isHdtError(error)) return null;
+          throw error;
+        })
+      : null;
+  const item = embedded?.contacts[0];
+  const detail = await getTranslations('agent.ccDetail');
   const task = board.tasks[0];
   const last = board.contacts.find((c) => c.status === 'closed');
   return (
@@ -39,6 +50,12 @@ export async function ContactPanel({
           </TextLink>
         )}
       </div>
+      {embedded && item && item.status === 'open' && item.ownerId === staff.actor.userId && (
+        <details key={item.contactId} data-contact-panel open>
+          <summary className="cursor-pointer font-semibold">{detail('inline')}</summary>
+          <Conversation ctx={staff} item={item} v={await view(embedded)} />
+        </details>
+      )}
       {task && (
         <TextLink href={'/agent/contacts?taskId=' + task.taskId}>
           {t(task.goal)} · {d.dateTime(task.dueOn)} ·{' '}

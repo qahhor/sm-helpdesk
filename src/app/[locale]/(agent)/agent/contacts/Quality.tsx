@@ -23,6 +23,7 @@ export async function Quality({
   offset: number;
   agentId?: string;
 }) {
+  const detail = await getTranslations('agent.ccDetail');
   const labels = await getTranslations('agent.ccQuality');
   const qa = await getTranslations('agent.ccReview');
   const { board, d, t, extra, owner, errors } = v;
@@ -131,6 +132,10 @@ export async function Quality({
                 ? [[m.id, String(offset + i + 1)] as const]
                 : [],
             ) ?? [];
+          for (const proof of Object.values(fields?.proofs ?? {})) {
+            if (proof?.messageId && !messages.some(([id]) => id === proof.messageId))
+              messages.push([proof.messageId, qa('savedMessage')]);
+          }
           if (fields?.messageId && !messages.some(([id]) => id === fields.messageId))
             messages.push([fields.messageId, qa('savedMessage')]);
           return (
@@ -138,6 +143,7 @@ export async function Quality({
               <strong>{owner(agentId)}</strong>
               {reviews.map((r) => {
                 const points = r.points as {
+                  sources?: Record<string, { messageId?: string; from?: number; to?: number; reason: string }>;
                   values: number[];
                   messageId?: string;
                   from?: number;
@@ -155,15 +161,20 @@ export async function Quality({
                     </strong>
                     <div className="flex flex-wrap gap-2">
                       {points.values.map((n, i) => {
-                        const title = extra(QA_CRITERIA[i]!) + ' ' + n;
-                        return link ? (
-                          <TextLink key={i} href={href + link.offset + '#message-' + points.messageId}>
+                        const criterion = QA_CRITERIA[i]!;
+                        const proof = points.sources?.[criterion];
+                        const source = proof ?? points;
+                        const position = source.messageId ? thread?.positions.get(source.messageId) : undefined;
+                        const title =
+                          extra(criterion) + ' ' + n + (proof?.reason && proof.reason !== r.evidence ? ' · ' + proof.reason : '');
+                        return position ? (
+                          <TextLink key={i} href={href + position.offset + '#message-' + source.messageId}>
                             {title}
                           </TextLink>
-                        ) : recording && points.to ? (
+                        ) : recording && source.to ? (
                           <a
                             key={i}
-                            href={audio + '#t=' + points.from + ',' + points.to}
+                            href={audio + '#t=' + source.from + ',' + source.to}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-link underline"
@@ -261,14 +272,42 @@ export async function Quality({
                       <p>{extra('hint')}</p>
                       <div className="grid min-w-0 gap-2 tablet:grid-cols-2">
                         {QA_CRITERIA.map((k) => (
-                          <Choice
-                            key={k}
-                            name={k}
-                            value={fields?.[k]}
-                            label={extra(k)}
-                            empty={extra('insufficient')}
-                            choices={['0', '1', '2'].map((n) => [n, n])}
-                          />
+                          <div key={k} className="grid min-w-0 content-start gap-2">
+                            <Choice
+                              name={k}
+                              value={fields?.[k]}
+                              label={extra(k)}
+                              empty={extra('insufficient')}
+                              choices={['0', '1', '2'].map((n) => [n, n])}
+                            />
+                            <details open={!!fields?.proofs?.[k]}>
+                              <summary className="cursor-pointer">
+                                {detail('proof')} · {extra(k)}
+                              </summary>
+                              <Text optional name={k + '.reason'} label={extra('evidence')} value={fields?.proofs?.[k]?.reason} />
+                              {chat ? (
+                                <Choice
+                                  name={k + '.messageId'}
+                                  value={fields?.proofs?.[k]?.messageId}
+                                  label={extra('message')}
+                                  choices={messages}
+                                  empty={detail('common')}
+                                />
+                              ) : (
+                                (['from', 'to'] as const).map((bound) => (
+                                  <Label key={bound} className="grid gap-1">
+                                    {extra(bound)}
+                                    <Input
+                                      name={k + '.' + bound}
+                                      type="number"
+                                      min={0}
+                                      defaultValue={fields?.proofs?.[k]?.[bound]}
+                                    />
+                                  </Label>
+                                ))
+                              )}
+                            </details>
+                          </div>
                         ))}
                       </div>
                       <Check name="critical" label={extra('critical')} value="1" checked={fields?.critical === '1'} />

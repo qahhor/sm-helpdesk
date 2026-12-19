@@ -3,7 +3,8 @@ import { expect, test } from 'vitest';
 import { takeTicket, setStatus } from '@/modules/hdt/api/agent';
 import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { callEndedTx } from '@/modules/hdh/api/contact-calls';
-import { dialForTask } from '@/modules/hdt/api/contact-dial';
+import { taskCallAdapter } from '@/modules/hdh/api/calls';
+import { dialForTask, recoverDial } from '@/modules/hdt/api/contact-dial';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
 import { changeCampaign, previewCampaign } from '@/modules/hdt/api/contact-campaigns';
@@ -36,12 +37,10 @@ test('CC1 П18. При потерянном ответе повтор набор
   });
   const order = { taskId: task.id, orgId, version: 1, commandId: randomUUID() };
   const pbx = new MemoryPbx();
-  const adapter = {
-    prepare: async () => async () => {
-      await pbx.originate('training.invalid', { number: '+998901110301', extension: '311' });
-      throw new Error('Тестовый обрыв');
-    },
-  };
+  const domain = 'training.invalid';
+  pbx.loseNextResponse = true;
+  const input = { number: '+998901110301', extension: '311', requestId: order.commandId };
+  const adapter = { prepare: async () => async () => pbx.originate(domain, input) };
   await expect(dialForTask(care, order, adapter)).rejects.toMatchObject({ code: 'forbidden' });
   await setSetting('cc1.dial', true);
   expect((await Promise.all([dialForTask(care, order, adapter), dialForTask(care, order, adapter)])).sort()).toEqual([
@@ -50,8 +49,13 @@ test('CC1 П18. При потерянном ответе повтор набор
   ]);
   await expect(dialForTask(care, { ...order, commandId: randomUUID() }, adapter)).rejects.toMatchObject({ code: 'changed' });
   expect(pbx.originated).toHaveLength(1);
+  const { accountId } = await pbxAccount({ domain, allowedIps: [], originate: true });
+  await pools.root.query("insert into hdh_staff_extensions(user_id,extension,account_id) values($1,'311',$2)", [
+    care.actor.userId,
+    accountId,
+  ]);
   const callId = await seedCall({
-    accountId: await channelAccount('pbx'),
+    accountId,
     number: '+998901110301',
     orgId,
     userId: f.aUser.userId,
@@ -72,7 +76,24 @@ test('CC1 П18. При потерянном ответе повтор набор
   await pools.root.query('update hdh_calls set user_id=$2 where call_id=$1', [callId, f.aUser.userId]);
   await expect(connect()).rejects.toMatchObject({ code: 'not_found' });
   await pools.root.query('update hdh_calls set identity_checked_on=now() where call_id=$1', [callId]);
-  await connect();
+  const external = (await pools.root.query('select external_call_id from hdh_calls where call_id=$1', [callId])).rows[0]
+    .external_call_id;
+  const recovery = { orgId, taskId: task.id, commandId: randomUUID(), version: 2, dialId: order.commandId };
+  setPbxForTests(pbx);
+  try {
+    const { lookup } = taskCallAdapter(care);
+    await expect(recoverDial(care, recovery, lookup, answered)).rejects.toMatchObject({ code: 'not_found' });
+    pbx.recordOrderEvent(order.commandId, external);
+    pbx.recordOrderEvent(order.commandId, external);
+    expect(await pbx.callForOrder(domain, order.commandId, '312')).toBeNull();
+    const recovered = await recoverDial(care, recovery, lookup, answered);
+    expect(await recoverDial(care, recovery, lookup, answered)).toEqual(recovered);
+    pbx.recordOrderEvent(order.commandId, 'second');
+    expect(await lookup(order.commandId, orgId)).toBeNull();
+    expect(pbx.originated).toHaveLength(1);
+  } finally {
+    setPbxForTests(null);
+  }
   expect((await contactBoard(care, {})).contacts).toHaveLength(1);
 });
 
@@ -336,6 +357,10 @@ test('CC1 П04, П05. Проверка, отзыв и явная смена сц
   await contactCommand(care, { ...ref, kind: 'changeScript', goal: 'help', reason: 'Новая редакция' });
   await contactCommand(care, { ...ref, version: 2, commandId: randomUUID(), kind: 'save', path: ['yes'], checked: ['hello'] });
   expect((await contactBoard(admin, { id: contact.id })).contacts[0]!.answers.marks.hello!.author).toEqual(care.actor.userId);
+  await contactCommand(care, { ...ref, version: 3, commandId: randomUUID(), kind: 'save', path: [], checked: ['hello'] });
+  const { answers } = (await contactBoard(admin, { id: contact.id })).contacts[0]!;
+  expect(answers.path).toEqual([]);
+  expect(answers.previous?.at(-1)).toMatchObject({ path: ['yes'], staleFrom: 0 });
 });
 
 test('CC1 П20-П23. Нет записи, нет балла. Самопроверка запрещена', async () => {
@@ -525,6 +550,7 @@ test('CC1 П28. Исполнитель видит свои диалоги и о�
   const board = await contactBoard(line, { id: item.id });
   expect(board.reviews).toHaveLength(1);
   expect(board.tasks).toHaveLength(1);
+  expect(board.tasks[0]?.contactId).toBe(item.id);
 });
 
 test('CC1 П16, П27. Обязательство остаётся у кампании, закрытие без результата не засчитывается', async () => {
@@ -573,6 +599,7 @@ test('CC1 П16, П27. Обязательство остаётся у кампа�
   await expect(changeCampaign(admin, { ...ref, kind: 'complete', version: 2 })).rejects.toMatchObject({ code: 'invalid_input' });
   await changeCampaign(admin, { ...ref, kind: 'cancel', version: 2 });
   expect((await contactBoard(care, filter)).tasks[0]).toMatchObject({ status: 'scheduled', contactId: start.id });
+  expect((await contactBoard(care, { ...filter, result: 'callback' })).tasks[0]?.taskId).toBe(task.taskId);
 });
 
 test('CC1 П13, П30. Отказ другой линии и остановка сервиса не раскрывают чужой текст', async () => {

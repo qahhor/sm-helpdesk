@@ -108,7 +108,7 @@ test('П24-П26. Восстановление учебного задания, �
   expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'processing' });
   await pools.root.query("update hdt_contact_jobs set lease_until=now()-interval '1 minute' where job_id=$1", [sample.id]);
   await Promise.all([runContactJobs(worker), runContactJobs(worker)]);
-  expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'draft', model: 'local-v1' });
+  expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'draft', model: 'local-v2' });
   await setSetting('cc1.transcription', false);
   expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'disabled' });
   await runContactJobs(worker);
@@ -165,8 +165,17 @@ test('П25-П26. Встроенные примеры всех шести гру�
   );
   for (const input of inputs) await queueTraining(admin, input);
   await runContactJobs(worker);
-  for (const input of inputs) expect(await trainingResult(admin, input.id)).toMatchObject({ status: 'draft', model: 'local-v1' });
-  for (let i = 6; i < 30; i++) await queueTraining(admin, { ...inputs[0], id: randomUUID() });
+  for (const input of inputs) expect(await trainingResult(admin, input.id)).toMatchObject({ status: 'draft', model: 'local-v2' });
+  for (const [example, reason] of [
+    [30, 'critical'],
+    [40, 'insufficient'],
+  ] as const) {
+    const sample = { ...inputs[0], id: randomUUID(), example };
+    await queueTraining(admin, sample);
+    await runContactJobs(worker);
+    expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'manual', reason });
+  }
+  for (let i = 8; i < 30; i++) await queueTraining(admin, { ...inputs[0], id: randomUUID() });
   await expect(queueTraining(admin, { ...inputs[0], id: randomUUID() })).rejects.toMatchObject({ code: 'forbidden' });
   await queueTraining(admin, inputs[0]);
 }, 30000);

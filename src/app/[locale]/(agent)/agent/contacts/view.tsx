@@ -23,6 +23,7 @@ export async function view(board: Board) {
   const org = (id: string) => byId.get(id);
   const errors = Object.fromEntries(['changed', 'invalid', 'denied'].map((key) => [key, t(key)]));
   const queue = await getTranslations('agent.ccQueue');
+  errors.noMatch = (await getTranslations('agent.ccDetail'))('noMatch');
   errors.upload = queue('upload');
   errors.stop = queue('stop');
   errors.refresh = (await getTranslations('agent.ccNext'))('refresh');
@@ -39,6 +40,24 @@ export function Fields({ orgId, id, version }: { orgId?: string; id?: string; ve
       {orgId && <input type="hidden" name="orgId" value={orgId} />}
       {id && <input type="hidden" name="id" value={id} />}
       {version !== undefined && <input type="hidden" name="version" value={version} />}
+    </>
+  );
+}
+
+export async function TaskSettings({ v }: { v: View }) {
+  const t = await getTranslations('agent.ccDetail');
+  return (
+    <>
+      <Choice
+        name="contactLanguage"
+        label={t('language')}
+        empty={v.t('all')}
+        choices={['ru', 'uz', 'en'].map((l) => [l, l.toUpperCase()])}
+      />
+      <Label className="grid gap-1">
+        {t('alert')}
+        <Input type="number" name="warningMinutes" min={0} max={10080} defaultValue={0} />
+      </Label>
     </>
   );
 }

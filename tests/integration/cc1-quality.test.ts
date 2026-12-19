@@ -106,7 +106,14 @@ test('П21. При передаче разговор оценивается то
   expect(
     (await pools.root.query('select draft_id from hdt_contact_review_drafts where contact_id=$1', [contact.id])).rowCount,
   ).toBe(0);
-  await reviewContact(admin, { ...grade, speaker: 'staff' }, check);
+  await expect(
+    reviewContact(admin, { ...grade, speaker: 'staff', proofs: { tone: { from: '11', to: '13' } } }, check),
+  ).rejects.toMatchObject({ code: 'invalid_input' });
+  await reviewContact(
+    admin,
+    { ...grade, speaker: 'staff', proofs: { tone: { from: '13', to: '15', reason: 'Перебил' } } },
+    check,
+  );
   const previous = { ...grade, agentId: care.actor.userId, speaker: 'staff' };
   await expect(reviewContact(admin, previous, check)).rejects.toMatchObject({ code: 'invalid_input' });
   await reviewContact(admin, { ...previous, from: 0, to: 12 }, check);
@@ -172,7 +179,8 @@ test('CC1 П21-П23. После передачи выборка содержит
     strength: 'Уточнил вопрос',
   };
   const ref = { orgId, id, agentId, version: 0 };
-  const draft = { ...ref, revision: 0, fields: { messageId, process: '1', evidence: grade.evidence } };
+  const proofs = { clarity: { messageId: rows[0].message_id, reason: 'Не уточнил вопрос' } };
+  const draft = { ...ref, revision: 0, fields: { messageId, proofs, process: '1', evidence: grade.evidence } };
   const late = (
     await pools.root.query(
       "insert into hdt_ticket_messages (org_id,ticket_id,author_id,author_type,body,is_internal,source) values ($1,$2,$3,'staff','Другой разговор',false,'staff') returning message_id",
@@ -191,7 +199,11 @@ test('CC1 П21-П23. После передачи выборка содержит
   await expect(saveReviewDraft(admin, draft)).rejects.toMatchObject({ code: 'changed' });
   await expect(reviewContact(admin, grade)).rejects.toMatchObject({ code: 'changed' });
   expect((await qualityQueue(admin, { ...period, agentId })).risk.reviewed).toBe(0);
-  await reviewContact(admin, { ...grade, revision: 1 });
+  await expect(reviewContact(admin, { ...grade, revision: 1, proofs: { clarity: { messageId: late } } })).rejects.toMatchObject({
+    code: 'invalid_input',
+  });
+  await reviewContact(admin, { ...grade, proofs, revision: 1 });
+  expect((await contactMessages(admin, id, 50)).positions.get(rows[0].message_id)?.offset).toBe(0);
   expect(await reviewDraft(admin, { ...ref, version: 1 })).toBeNull();
   await expect(acknowledgeReview(admin, { ...ref, version: 1 })).rejects.toMatchObject({ code: 'forbidden' });
   await acknowledgeReview(care, { ...ref, version: 1 });

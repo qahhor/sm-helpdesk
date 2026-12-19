@@ -1,11 +1,12 @@
 'use server';
 
+import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { exportContacts } from '@/modules/hdt/api/contact-report';
 import { taskCallAdapter } from '@/modules/hdh/api/calls';
-import { dialForTask } from '@/modules/hdt/api/contact-dial';
+import { dialForTask, recoverDial } from '@/modules/hdt/api/contact-dial';
 import { changeConsent } from '@/modules/hdt/api/contact-consent';
 import { reviewRecordingCheck } from '@/modules/hdh/api/contact-qa';
 import { saveReviewDraft, acknowledgeReview } from '@/modules/hdt/api/contact-quality';
@@ -30,8 +31,23 @@ export async function submitContact(data: FormData) {
   const orgId = read('orgId');
   const target = new URLSearchParams({ saved: '1' });
   try {
+    const proofs = Object.fromEntries(
+      QA_CRITERIA.flatMap((key) => {
+        const fields = Object.fromEntries(['messageId', 'from', 'to', 'reason'].map((k) => [k, read(key + '.' + k)]));
+        return Object.values(fields).some(Boolean) ? [[key, fields]] : [];
+      }),
+    );
+    const settings = { contactLanguage: read('contactLanguage') || undefined, warningMinutes: Number(read('warningMinutes')) };
     const due = read('due') ? read('due') + ':00+05:00' : undefined;
-    if (kind === 'dial') {
+    if (kind === 'recoverDial') {
+      const result = await recoverDial(
+        ctx,
+        { taskId: id, version, orgId, dialId: read('dialId'), commandId: read('commandId') },
+        taskCallAdapter(ctx).lookup,
+        (await contactCallChecks(ctx)).answered,
+      );
+      target.set('id', result.id);
+    } else if (kind === 'dial') {
       const result = await dialForTask(
         ctx,
         { taskId: id, orgId, commandId: read('commandId'), version },
@@ -66,6 +82,7 @@ export async function submitContact(data: FormData) {
         }
       }
       const plan = {
+        ...settings,
         mode: read('mode'),
         daily: data.has('daily'),
         distribution: read('distribution'),
@@ -104,11 +121,23 @@ export async function submitContact(data: FormData) {
         await saveReviewDraft(ctx, {
           ...ref,
           revision: Number(read('revision')),
-          fields: Object.fromEntries(
-            [...QA_CRITERIA, 'critical', 'from', 'to', 'speaker', 'language', 'messageId', 'strength', 'evidence', 'advice'].map(
-              (k) => [k, read(k)],
+          fields: {
+            proofs,
+            ...Object.fromEntries(
+              [
+                ...QA_CRITERIA,
+                'critical',
+                'from',
+                'to',
+                'speaker',
+                'language',
+                'messageId',
+                'strength',
+                'evidence',
+                'advice',
+              ].map((k) => [k, read(k)]),
             ),
-          ),
+          },
         });
       target.set('id', id);
       target.set('agentId', ref.agentId);
@@ -122,6 +151,7 @@ export async function submitContact(data: FormData) {
           ? { ...ref, dispute: true, messageId: read('messageId') || undefined }
           : {
               ...ref,
+              proofs,
               advice: read('advice'),
               speaker: read('speaker') || undefined,
               language: read('language') || undefined,
@@ -148,6 +178,7 @@ export async function submitContact(data: FormData) {
           nextOn: read('careNext') + ':00+05:00',
         };
       }
+      if (kind === 'create') Object.assign(cmd, settings);
       if (kind === 'insert') cmd.locale = await getLocale();
       if (id) Object.assign(cmd, { id, version });
       for (const k of [
@@ -190,6 +221,7 @@ export async function submitContact(data: FormData) {
             : undefined,
           skips: Object.fromEntries(checks.filter((k) => read('skip.' + k)).map((k) => [k, read('skip.' + k)])),
           checked: data.getAll('checked'),
+          identityMethod: read('identityMethod') || undefined,
           path,
           surveySkip: read('surveySkip') || undefined,
         };
@@ -203,9 +235,14 @@ export async function submitContact(data: FormData) {
     }
   } catch (error) {
     if (!isHdtError(error) && !isHdrError(error)) throw error;
+    if (kind === 'recoverDial' && error.code === 'not_found') return 'noMatch';
     if (kind === 'dial' && error.code === 'not_found') return 'unavailable';
     if (error.code === 'invalid_input') return 'invalid';
     return error.code === 'changed' || error.code === 'already_taken' ? 'changed' : 'denied';
+  }
+  if (data.has('inline') && ['save', 'ended', 'transfer', 'finish', 'changeScript', 'insert'].includes(kind)) {
+    refresh();
+    return;
   }
   redirect(base + '?' + target.toString());
 }

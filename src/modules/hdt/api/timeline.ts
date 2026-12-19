@@ -24,7 +24,9 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
       })
     : null;
   const cc = !!access?.pilot.includes(orgId);
-  const care = active && (await canSeeCare(ctx)) && (await pilotOrgIds()).includes(orgId);
+  const care = access
+    ? access.careIds.includes(orgId)
+    : active && (await canSeeCare(ctx)) && (await pilotOrgIds()).includes(orgId);
   // На первом экране достаточно N последних строк каждого источника. Для отборов и
   // курсора граница применяется только после WHERE. Справочные связи не ограничиваем.
   const limit = z.int().min(1).max(100).optional().parse(firstPage);
@@ -121,7 +123,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
         where k.org_id = ${orgId}::uuid and ${care}::boolean
     )
   `;
-  return { sources, cc, care, verify: cc && !!access?.team };
+  return { sources, cc, care, verify: cc && !!access?.team, directory: access?.team ? access.names : undefined };
 }
 
 /** Неопознанный звонок можно проверять только из уже связанного обращения этой организации. */

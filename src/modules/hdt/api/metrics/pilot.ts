@@ -59,9 +59,11 @@ const pilotIdsSchema = z.array(z.uuid()).max(PILOT_ORGS_MAX);
 
 /** Пилотные организации из настройки pilot.org_ids. Нет строки или значение неверно: пусто. */
 export async function pilotOrgIds(): Promise<string[]> {
-  const parsed = pilotIdsSchema.safeParse(
-    await readSetting(PILOT_ORGS_SETTING),
-  );
+  return pilotIdsFrom(await readSetting(PILOT_ORGS_SETTING));
+}
+
+export function pilotIdsFrom(value: unknown): string[] {
+  const parsed = pilotIdsSchema.safeParse(value);
   return parsed.success ? [...new Set(parsed.data)] : [];
 }
 

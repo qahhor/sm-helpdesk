@@ -5,6 +5,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
 import { writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { QA_CRITERIA } from '../pref';
 import { invalid, note, stateSchema } from '../contacts';
 import { HdtError } from '../error';
 import { contactReviewDrafts as drafts } from '../contact-quality-schema';
@@ -26,7 +27,17 @@ const second = z
   .regex(/^\d{0,7}$/)
   .optional();
 const text = note.or(z.literal('')).optional();
+export const proofs = z.partialRecord(
+  z.enum(QA_CRITERIA),
+  z.strictObject({
+    reason: text,
+    messageId: z.uuid().or(z.literal('')).optional(),
+    from: second,
+    to: second,
+  }),
+);
 const fields = z.strictObject({
+  proofs: proofs.optional(),
   understood: mark,
   correct: mark,
   clarity: mark,
@@ -140,6 +151,11 @@ export async function saveReviewDraft(ctx: StaffContext, input: unknown) {
     canEditReview(last, reviewerId);
     const { orgId, id: contactId, agentId, version, fields } = cmd;
     if (row.channel === 'phone' ? fields.messageId : fields.from || fields.to || fields.speaker || fields.language) invalid();
+    for (const proof of Object.values(fields.proofs ?? {})) {
+      if (!proof) continue;
+      if (row.channel === 'phone' ? proof.messageId : proof.from || proof.to) invalid();
+      if (proof.messageId) await checkReviewMessage(tx, row, agentId, proof.messageId);
+    }
     if (fields.messageId) await checkReviewMessage(tx, row, agentId, fields.messageId);
     const old = await draftTx(tx, cmd, reviewerId);
     if (cmd.revision !== (old?.revision ?? 0)) throw new HdtError('changed');

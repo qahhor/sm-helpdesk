@@ -85,7 +85,7 @@ export type StaffMember = {
  * Действующие сотрудники с именами. Таблицу сотрудников читает только hub_auth, поэтому список берёт система,
  * а показывается он любому сотруднику. writersOnly: без роли product (ТЗ 5.2), на неё нельзя назначить.
  */
-export async function staffDirectoryTx(opts: { writersOnly: boolean }): Promise<StaffMember[]> {
+export async function staffDirectoryTx(opts: { writersOnly: boolean; userId?: string }): Promise<StaffMember[]> {
   // Продажи ведут обращения линии продаж (EXT1-5, решение 0348): их можно назначить, но только на эту линию.
   const roles: StaffMember['role'][] = opts.writersOnly ? ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] : ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'sales'];
   const rows = await withIdentity({ type: 'system', job: 'identity.staff-directory' }, (tx) =>
@@ -101,7 +101,7 @@ export async function staffDirectoryTx(opts: { writersOnly: boolean }): Promise<
       .from(staff)
       .innerJoin(authUser, eq(authUser.id, staff.userId))
       .leftJoin(staffAway, eq(staffAway.userId, staff.userId))
-      .where(and(eq(staff.state, 'active'), inArray(staff.role, roles)))
+      .where(and(eq(staff.state, 'active'), inArray(staff.role, roles), opts.userId ? eq(staff.userId, opts.userId) : undefined))
       .orderBy(asc(authUser.name)),
   );
   // Условие на роли выше отсекает служебные учётные записи AI-сотрудников.

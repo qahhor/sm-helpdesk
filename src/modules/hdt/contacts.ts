@@ -38,17 +38,26 @@ const record = z.strictObject({
   draft: draft.optional(),
   path: z.array(z.enum(decisions)).max(30),
   checked: checklist,
+  identityMethod: z.enum(['manual', 'account', 'procedure']).optional(),
   surveySkip: note.optional(),
   skips: z.partialRecord(z.enum(checks), note).optional(),
   reason: note.optional(),
 });
 export const stateSchema = record.extend({
+  handoff: z.strictObject({ author: z.uuid(), recipient: z.uuid(), at: z.iso.datetime(), note }).optional(),
   participants: z.array(z.uuid()).min(1),
   marks: noProtoKeys(z.record(z.string(), z.strictObject({ author: z.uuid(), at: z.string() }))),
   taskId: z.uuid().optional(),
   questionId: z.uuid().optional(),
   previous: z
-    .array(z.strictObject({ path: z.array(z.enum(decisions)).max(30), revision: z.number(), at: z.iso.datetime() }))
+    .array(
+      z.strictObject({
+        path: z.array(z.enum(decisions)).max(30),
+        revision: z.number(),
+        at: z.iso.datetime(),
+        staleFrom: z.int().min(0).max(29).optional(),
+      }),
+    )
     .max(20)
     .optional(),
   wrapOn: z.iso.datetime().optional(),
@@ -80,7 +89,7 @@ export const commandSchema = z.discriminatedUnion('kind', [
     reason: note,
     manualScriptId: z.uuid().optional(),
   }),
-  z.strictObject({ ...existing, kind: z.literal('transfer'), progress, ownerId: owner }),
+  z.strictObject({ ...existing, kind: z.literal('transfer'), progress, ownerId: owner, note: note.optional() }),
   z.strictObject({
     ...existing,
     kind: z.literal('finish'),
@@ -98,6 +107,8 @@ export const commandSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...base,
     kind: z.literal('create'),
+    contactLanguage: z.enum(['ru', 'uz', 'en']).optional(),
+    warningMinutes: z.int().min(0).max(10080).optional(),
     personId: z.uuid().optional(),
     goal,
     note,

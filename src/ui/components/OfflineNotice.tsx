@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { cn } from '@/ui/cn';
+import { clsx as cn } from 'clsx';
 import { holdSubmitWhileOffline, offlineView, subscribeConnection } from '@/ui/offline';
 
 // Баннер "нет сети" кабинета клиента (ТЗ 8.5; план U1, решение 10; решение 0306). Появляется при потере связи под

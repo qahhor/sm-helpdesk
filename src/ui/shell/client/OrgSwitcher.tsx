@@ -2,8 +2,7 @@
 
 import { Building2, ChevronDown } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
-import { cn } from '@/ui/cn';
-import { LABELLED_TRIGGER } from '@/ui/menu-trigger';
+import { ORG_TRIGGER } from '@/ui/menu-trigger';
 
 export type OrgOption = { id: string; name: string };
 
@@ -49,7 +48,7 @@ export function OrgSwitcher({
       aria-haspopup="menu"
       aria-expanded={false}
       aria-busy={opened}
-      className={cn(LABELLED_TRIGGER, 'min-w-0 max-w-full')}
+      className={ORG_TRIGGER}
       onPointerEnter={loadMenu}
       onFocus={loadMenu}
       onClick={() => setOpened(true)}

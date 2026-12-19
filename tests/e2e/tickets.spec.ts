@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { EICAR } from '../helpers/fake-clamd';
 import { CLIENT_STATE, signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { chooseImpact } from './helpers/tickets';
@@ -204,7 +203,10 @@ test('EICAR: файл помечен "не прошёл проверку", сс�
   await formReady(page);
   await page.getByLabel('Что случилось?').fill(description);
   await chooseImpact(page);
-  await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(EICAR) });
+  // Проверяем реакцию портала на вердикт заглушки. Полную пробу EICAR проверяет clamav.test.ts
+  // в памяти, на диске её может удалить системный антивирус ещё до запуска фоновой задачи.
+  const marker = ['EICAR', 'STANDARD', 'ANTIVIRUS', 'TEST', 'FILE'].join('-');
+  await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(marker) });
   await expect(page.getByText('Загружен', { exact: true })).toBeVisible();
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();

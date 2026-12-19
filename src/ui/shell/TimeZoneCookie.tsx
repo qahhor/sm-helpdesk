@@ -19,15 +19,20 @@ let refreshed = false;
 export function TimeZoneCookie({ stored }: { stored: string | null }) {
   const router = useRouter();
   useEffect(() => {
-    const device = deviceTimeZone();
-    if (!device || device === stored) return;
-    const https = window.location.protocol === 'https:';
-    document.cookie = timeZoneCookieLine(device, https);
-    const saved = document.cookie.split('; ').includes(`${timeZoneCookieName(https)}=${device}`);
-    if (saved && device !== (stored ?? TIME_ZONE) && !refreshed) {
-      refreshed = true;
-      router.refresh();
-    }
+    // Первое обращение к Intl может загрузить данные часовых поясов. Выполняем его
+    // отдельной задачей, чтобы не задержать обработку первого нажатия на странице.
+    const timer = window.setTimeout(() => {
+      const device = deviceTimeZone();
+      if (!device || device === stored) return;
+      const https = window.location.protocol === 'https:';
+      document.cookie = timeZoneCookieLine(device, https);
+      const saved = document.cookie.split('; ').includes(`${timeZoneCookieName(https)}=${device}`);
+      if (saved && device !== (stored ?? TIME_ZONE) && !refreshed) {
+        refreshed = true;
+        router.refresh();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [stored, router]);
   return null;
 }

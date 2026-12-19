@@ -277,3 +277,26 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
     });
   });
 });
+
+test('меню профиля открывается до скриптов и сохраняет раннее нажатие', async ({ page }) => {
+  let resume!: () => void;
+  const loading = new Promise<void>((resolve) => { resume = resolve; });
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await loading;
+    await route.continue();
+  });
+  try {
+    await page.goto('/ru', { waitUntil: 'commit' });
+    const summary = page.locator('summary[title="Меню пользователя"]');
+    await summary.click();
+    const profile = page.getByRole('link', { name: 'Профиль', exact: true });
+    await expect(profile).toBeVisible();
+    await expect(profile).toHaveAttribute('href', '/ru/settings');
+  } finally {
+    resume();
+  }
+  await expect(page.getByRole('menuitem', { name: 'Профиль', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Выйти' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('button[title="Меню пользователя"]')).toBeFocused();
+});

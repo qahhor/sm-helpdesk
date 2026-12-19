@@ -1,12 +1,11 @@
 'use client';
 
-import { Circle, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { SectionLabel } from '@/ui/components/typography';
 import { cn } from '@/ui/cn';
 import { GROUP_TAB } from '@/ui/menu-trigger';
-import { STAFF_NAV_ICONS } from './nav-icons';
 import { isUnder, matchNav } from './nav-match';
 
 // Оболочка рабочего места по прототипу Smartup Web (план U2, шаг U2-3; решение 0382). Сверху четыре группы ссылками,
@@ -63,7 +62,7 @@ const readExpanded = () => window.localStorage.getItem(EXPANDED_KEY) === '1';
  * Меню группы слева. Группа по адресу страницы; страница вне групп (главная, профиль, уведомления) показывает первую
  * группу без отмеченного пункта. Фон колонки на всю высоту, сам список прилипает под шапкой и прокручивается в окне.
  */
-export function AgentSideNav({ groups, label, toggle }: { groups: StaffNavGroup[]; label: string; toggle?: { expand: string; collapse: string } }) {
+export function AgentSideNav({ groups, icons, label, toggle }: { groups: StaffNavGroup[]; icons: Record<string, ReactNode>; label: string; toggle?: { expand: string; collapse: string } }) {
   const { pathname, found } = useCurrent(groups);
   // Развёрнуто на 1024-1279 px (лист UX холста, решение владельца 12.12.2026: кнопка внизу разворачивает меню).
   const expanded = useSyncExternalStore(subscribeExpanded, readExpanded, () => false);
@@ -80,17 +79,14 @@ export function AgentSideNav({ groups, label, toggle }: { groups: StaffNavGroup[
       <nav aria-label={label} className={cn('sticky top-header flex max-h-below-header flex-col overflow-y-auto px-2.5 pt-2 pb-5 desktop:w-side-nav', expanded && 'w-side-nav')}>
         <SectionLabel className={cn('px-2.5 pt-3 pb-2', rail && 'max-desktop:sr-only')}>{group.label}</SectionLabel>
         <ul className={cn('flex flex-col gap-1', rail && 'max-desktop:items-center')}>
-          {group.items.map((item) => {
-            const Icon = STAFF_NAV_ICONS[item.key] ?? Circle;
-            return (
-              <li key={item.key}>
-                <Link href={item.href} aria-current={found?.item === item.key ? 'page' : undefined} title={item.label} className={cn(ITEM, rail && RAIL_ITEM)}>
-                  <Icon className="size-4.5 shrink-0" aria-hidden />
-                  <span className={cn(rail && 'max-desktop:sr-only')}>{item.label}</span>
-                </Link>
-              </li>
-            );
-          })}
+          {group.items.map((item) => (
+            <li key={item.key}>
+              <Link href={item.href} aria-current={found?.item === item.key ? 'page' : undefined} title={item.label} className={cn(ITEM, rail && RAIL_ITEM)}>
+                {icons[item.key]}
+                <span className={cn(rail && 'max-desktop:sr-only')}>{item.label}</span>
+              </Link>
+            </li>
+          ))}
         </ul>
         {toggle && (
           <button

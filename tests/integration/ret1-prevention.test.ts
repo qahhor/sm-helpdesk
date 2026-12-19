@@ -66,6 +66,16 @@ test('RET1. Падение мест и тишина дают одно дело. 
   expect((await pools.root.query("select 1 from hdt_care_reminders where reminder_kind='risk_task'")).rowCount).toBe(1);
 });
 
+test('RET1. При отсутствии источника подтверждённых повторов число неизвестно, список клиентов доступен', async () => {
+  const { f, care } = await prepare();
+  const { rows: [source] } = await pools.root.query<{ available: boolean }>(
+    "select to_regclass('public.hdt_repeat_reviews') is not null as available",
+  );
+  const desk = await preventionDesk(care, now);
+  expect(desk.repeatsAvailable).toBe(source!.available);
+  expect(desk.rows.find((r) => r.orgId === f.orgA.orgId)?.repeats).toBe(source!.available ? 0 : null);
+});
+
 test('RET1. План продления даёт напоминание, без ложного дела. При отмене запись исчезает', async () => {
   const { f, admin, care, load, publish } = await prepare();
   await setPrevention(admin, { seats: false, logins: false, calendar: true });

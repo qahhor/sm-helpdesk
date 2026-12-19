@@ -44,6 +44,7 @@ export default async function Prevention({ searchParams }: PageProps<'/[locale]/
     { key: 'repeat', title: t('repeats'), Icon: ListChecks, items: data.rows.filter((r) => r.repeats) },
   ];
   const group = groups.find((g) => g.key === params.view) ?? groups[0]!;
+  const count = (key: string, size: number) => key === 'repeat' && !data.repeatsAvailable ? t('missing') : size;
   const result = firstParam(params.result);
   return <div className="grid min-w-0 gap-4">
     <PageHeader title={t('prevention')} breadcrumbsLabel={agent('breadcrumbs')}
@@ -62,7 +63,7 @@ export default async function Prevention({ searchParams }: PageProps<'/[locale]/
         className={'flex min-w-0 flex-col items-start gap-1 rounded-control border p-3 no-underline ' +
         (key === group.key ? 'border-primary bg-selected text-selected-foreground' : 'border-border bg-card text-foreground')}>
         <span className="flex w-full items-center justify-between gap-2"><Icon aria-hidden className="size-5" />
-          <span className="text-base font-semibold tabular-nums">{items.length}</span></span>
+          <span className="text-base font-semibold tabular-nums">{count(key, items.length)}</span></span>
         <span className="wrap-anywhere text-sm">{title}</span>
       </TextLink>)}
     </nav>
@@ -96,13 +97,14 @@ export default async function Prevention({ searchParams }: PageProps<'/[locale]/
       </details>}
     </div>}
     <section id="clients" className="grid min-w-0 scroll-mt-header gap-3">
-      <h2 className="text-base font-semibold">{group.title} · {group.items.length}</h2>
+      <h2 className="text-base font-semibold">{group.title} · {count(group.key, group.items.length)}</h2>
       <div className="flex flex-wrap gap-2 text-sm text-secondary-foreground">
         {group.key === 'calls' ? t('queueHint') : t('onlyOrg')}
-        <TextLink href="/agent/metrics?repeats=on#repeats">{t('reviewRepeats')}</TextLink>
       </div>
       {group.key === 'repeat' && <p className="text-sm">{t('repeatHint')}</p>}
-      {!group.items.length && <Alert>{t('noMatches')}</Alert>}
+      {group.key === 'repeat' && !data.repeatsAvailable
+        ? <Alert>{t('repeatsUnavailable')}</Alert>
+        : !group.items.length && <Alert>{t('noMatches')}</Alert>}
       {group.items.map((r) => <Card key={r.orgId} id={'org-' + r.orgId} className="grid min-w-0 scroll-mt-header gap-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="min-w-0 wrap-anywhere font-semibold">
@@ -133,7 +135,7 @@ export default async function Prevention({ searchParams }: PageProps<'/[locale]/
             {r.quiet === 'unknown' && <p>{t('lastLogin')} · {t('noObservation')}</p>}
             <p className="text-secondary-foreground">{t('scoreHint')}</p>
             {r.advice.score != null && !!r.advice.deductions.length && <p>{r.advice.deductions.map((d) => signal(d.kind) + ' (-' + d.points + ')').join(' · ')}</p>}
-            <p>{t('repeats')} · {r.repeats}</p>
+            <p>{t('repeats')} · {r.repeats ?? t('missing')}</p>
             {!!r.follow.length && <><h4 className="font-semibold">{t('follow')}</h4>
               <div className="grid gap-2 tablet:grid-cols-3">{r.follow.map((p) =>
                 <span key={p.n}>+{p.n} · {date(p.date)} · {t(p.state)}</span>)}</div>

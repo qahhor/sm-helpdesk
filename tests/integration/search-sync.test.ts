@@ -193,7 +193,13 @@ test('сбой записи оставляет строку с кодом и п�
   const broken: SearchIndexWriter = { ...stub, upsert: async () => { throw new SearchWriteError('http_503'); } };
   const events: string[] = [];
   setLogSinkForTests((_level, event, fields) => events.push(`${event} ${JSON.stringify(fields)}`));
-  const now = new Date();
+  // Момент постановки хранится в микросекундах PostgreSQL. Берём первый
+  // целый миллисекундный отсчёт после него, затем двигаем только часы теста.
+  const { rows: [entry] } = await pools.root.query<{ start_at: Date }>(
+    "select date_trunc('milliseconds', next_attempt_on) + interval '1 millisecond' as start_at from hdc_search_outbox where entity_id = $1",
+    [f.tickets.aOrg.ticketId],
+  );
+  const now = entry!.start_at;
   expect(await runSearchSync(system, broken, { now })).toMatchObject({ failed: 1, dropped: 0 });
   expect(await queue()).toEqual([{ entity_kind: 'ticket', entity_id: f.tickets.aOrg.ticketId, op: 'upsert', attempts: 1, last_error_code: 'http_503' }]);
   // Пауза 10 секунд: сразу строка не берётся.

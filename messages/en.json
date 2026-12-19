@@ -1544,7 +1544,7 @@
       "priorityCall": "Category A outreach",
       "repeats": "Repeats in 30 days",
       "repeatHint": "An issue confirmed by staff to have recurred within 7 days of resolution.",
-      "reviewRepeats": "Review repeats and articles",
+      "repeatsUnavailable": "The source for confirmed repeat issues is not connected yet.",
       "planDate": "Renewal date",
       "lastLogin": "Last sign-in",
       "lastContact": "Last conversation",

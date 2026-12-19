@@ -35,6 +35,14 @@ test('RET1. Предпросмотр, контроль числа строк, д
     await form.getByRole('button', {name:'Проверить файл'}).click();
     await form.getByRole('button', {name:'Опубликовать срез'}).click();
     await expect(form).toContainText('Срез опубликован');
+    const [source] = await dbRows<{ available: boolean }>("select to_regclass('public.hdt_repeat_reviews') is not null as available");
+    await page.goto('/ru' + root + '/prevention?view=repeat');
+    const repeats = page.locator('a[href*="view=repeat"]').first();
+    await expect(repeats).toContainText('Повторы за 30 дней');
+    if (!source!.available) {
+      await expect(repeats).toContainText('Нет данных');
+      await expect(page.getByText('Источник подтверждённых повторов пока не подключён.')).toBeVisible();
+    }
     for (const locale of ['ru','uz','en']) {
       await page.goto('/' + locale + root + '/prevention');
       await page.setViewportSize({ width: 390, height: 844 });

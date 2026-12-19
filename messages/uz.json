@@ -1544,7 +1544,7 @@
       "priorityCall": "A toifadagi mijozlarga qõnğiroq",
       "repeats": "30 kun içidagi takrorlar",
       "repeatHint": "Yeçimdan sõng 7 kun içida takrorlangan va xodim tasdiqlagan muammo.",
-      "reviewRepeats": "Takrorlar va maqolalarni tekşiriş",
+      "repeatsUnavailable": "Tasdiqlangan takrorlar manbasi hali ulanmagan.",
       "planDate": "Uzaytiriş sanasi",
       "lastLogin": "Oxirgi kiriş",
       "lastContact": "Oxirgi suhbat",

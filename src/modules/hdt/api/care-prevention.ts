@@ -63,9 +63,13 @@ export async function preventionDesk(ctx: StaffContext, now = new Date()) {
       select snapshot_on::text as day, p.key, p.paid, p."full"
       from latest cross join lateral jsonb_to_recordset(records) as p(key text, paid boolean, "full" boolean)
       where p.key in (${sql.join(ids.map((id) => sql`${id}`), sql`,`)})`)).rows;
-    const repeats = !ids.length ? [] : (await tx.execute<{ id: string; n: number }>(sql`
+    // Источник подтверждений MET1 подключается отдельной миграцией. Отсутствие
+    // источника не означает отсутствие повторов. Ошибки доступа не скрываем.
+    const repeatsAvailable = (await tx.execute<{ available: boolean }>(sql`
+      select to_regclass('public.hdt_repeat_reviews') is not null as available`)).rows[0]!.available;
+    const repeats = !repeatsAvailable || !ids.length ? [] : (await tx.execute<{ id: string; n: number }>(sql`
       select a.org_id as id, count(distinct b.ticket_id)::int as n
-      from hdt_repeat_reviews r join hdt_tickets a on a.ticket_id=r.ticket_id
+      from public.hdt_repeat_reviews r join hdt_tickets a on a.ticket_id=r.ticket_id
       join hdt_tickets b on b.ticket_id=r.next_id and b.org_id=a.org_id
       where r.verdict='same' and r.expires_on>${now.toISOString()}::timestamptz
         and a.merged_into_id is null and b.merged_into_id is null
@@ -90,11 +94,11 @@ export async function preventionDesk(ctx: StaffContext, now = new Date()) {
       const signals = [...new Set([...(open?.signals ?? []), ...obs.signals])];
       const advice = riskAdvice(signals, !!obs.paid && obs.quiet !== 'unknown' && obs.drop !== 'unknown');
       return { ...org, ...obs, open, call, lastContact, follow, signals, advice,
-        repeats: repeats.find((r) => r.id === org.orgId)?.n ?? 0 };
+        repeats: repeatsAvailable ? (repeats.find((r) => r.id === org.orgId)?.n ?? 0) : null };
     }).sort((a,b) => Number(!!b.open?.overdue)-Number(!!a.open?.overdue) || Number(!!b.open?.risk)-Number(!!a.open?.risk)
       || (a.step ?? 100) - (b.step ?? 100) || Number(b.call)-Number(a.call) || a.name.localeCompare(b.name));
     const { day, previous, planned, stale, oldPlan, corrected } = feed;
-    return { day, previous, planned, stale, oldPlan, corrected, history, rows };
+    return { day, previous, planned, stale, oldPlan, corrected, history, rows, repeatsAvailable };
   });
   return { ...data, months, config, enabled: board.settings.enabled,
     canExport: isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC) };

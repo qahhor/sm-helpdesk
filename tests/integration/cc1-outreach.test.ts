@@ -7,6 +7,8 @@ import { changeConsent } from '@/modules/hdt/api/contact-consent';
 import { exportContacts } from '@/modules/hdt/api/contact-report';
 import { loadDraft } from '@/modules/hdt/api/agent-messages';
 import { incomingContactsTx } from '@/modules/hdh/api/contact-calls';
+import { editScript, flowFor } from '@/modules/hdr/api/contact-scripts';
+import { dialForTask } from '@/modules/hdt/api/contact-dial';
 import { staffCtx } from './helpers/auth';
 import { channelsPerTest } from './helpers/channels';
 import { setSetting } from './helpers/recordings';
@@ -150,4 +152,73 @@ test('П12, П30. Дополнительный список организаци
     code: 'changed',
   });
   expect((await contactBoard(admin, { orgId: other })).tasks[0]?.personId).toBe(f.bUser.userId);
+});
+
+test('П05, П12. Ежедневный отбор с пустым первым списком сохраняет версию сценария', async () => {
+  const { admin, care, orgId, plan } = await setup();
+  const goal = 'check';
+  const scriptId = await editScript(care, {
+    kind: 'draft',
+    goal,
+    steps: flowFor(goal),
+    scope: { channel: 'phone', direction: 'out', category: 'A', line: 'care' },
+  });
+  const publish = { kind: 'publish', goal, scriptId };
+  await editScript(care, {
+    ...publish,
+    kind: 'submit',
+    paths: [
+      ['yes', 'done'],
+      ['yes', 'problem', 'later'],
+      ['yes', 'problem', 'assign'],
+      ['yes', 'problem', 'stop'],
+      ['yes', 'assign'],
+      ['later'],
+      ['stop'],
+    ],
+  });
+  await editScript(admin, publish);
+  await pools.root.query("update hdu_organizations set category='A' where org_id=$1", [orgId]);
+  const preview = await previewCampaign(admin, { ...plan, scriptId, daily: true, mode: 'silent' }, incomingContactsTx);
+  const id = preview.id;
+  await changeCampaign(admin, { id, version: 1, kind: 'launch' }, incomingContactsTx);
+  await runDailyCampaigns({ type: 'system', job: 'care.evaluate' }, new Date(Date.now() + 32 * 86400000), incomingContactsTx);
+  const [task] = (await contactBoard(care, { orgId })).tasks;
+  expect(task?.campaignId).toBe(id);
+  await editScript(admin, { ...publish, kind: 'revoke' });
+  await setSetting('cc1.dial', true);
+  let sent = false;
+  const adapter = {
+    prepare: async () => async () => {
+      sent = true;
+      return { ok: true };
+    },
+  };
+  await expect(
+    dialForTask(care, { orgId, taskId: task!.taskId, version: 1, commandId: randomUUID() }, adapter, async () => new Set()),
+  ).rejects.toMatchObject({ code: 'changed' });
+  expect(sent).toBe(false);
+});
+
+test('П30. Выключение кампаний во время подготовки останавливает набор до резерва', async () => {
+  const { admin, care, orgId, plan } = await setup();
+  const { id } = await previewCampaign(admin, { ...plan, ids: [orgId] });
+  await changeCampaign(admin, { id, version: 1, kind: 'launch' });
+  const [task] = (await contactBoard(care, { orgId })).tasks;
+  await setSetting('cc1.dial', true);
+  let sent = false;
+  const adapter = {
+    prepare: async () => {
+      await setSetting('cc1.campaigns', false);
+      return async () => {
+        sent = true;
+        return { ok: true };
+      };
+    },
+  };
+  await expect(
+    dialForTask(care, { orgId, taskId: task!.taskId, version: 1, commandId: randomUUID() }, adapter),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  expect(sent).toBe(false);
+  expect((await contactBoard(care, { orgId })).tasks[0]).toMatchObject({ dialId: null, version: 1 });
 });

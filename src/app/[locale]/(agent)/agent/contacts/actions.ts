@@ -132,6 +132,14 @@ export async function submitContact(data: FormData) {
       target.set('id', id);
     } else {
       const cmd: Record<string, unknown> = { kind, orgId, commandId: read('commandId') };
+      if (kind === 'finish' && read('careId')) {
+        cmd.care = {
+          caseId: read('careId'),
+          version: Number(read('careVersion')),
+          reason: read('careReason'),
+          nextOn: read('careNext') + ':00+05:00',
+        };
+      }
       if (kind === 'insert') cmd.locale = await getLocale();
       if (id) Object.assign(cmd, { id, version });
       for (const k of [

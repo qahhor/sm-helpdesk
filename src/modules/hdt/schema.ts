@@ -497,6 +497,14 @@ export const contacts = pgTable('hdt_contacts', {
   ...stampColumns,
 });
 
+/** Признак открытого контакта в доступном сотруднику обращении (CC1). */
+export const contactGates = pgTable('hdt_contact_gates', {
+  orgId: uuid('org_id').notNull(),
+  contactId: uuid('contact_id').primaryKey(),
+  ticketId: uuid('ticket_id').notNull(),
+  ...stampColumns,
+});
+
 /** Задания и обещания клиентам (CC1). */
 export const contactTasks = pgTable('hdt_contact_tasks', {
   orgId: uuid('org_id').notNull(),

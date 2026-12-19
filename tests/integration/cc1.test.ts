@@ -153,6 +153,26 @@ test('CC1 П12, П16. Начало разговора вне окна блоки
   ).rejects.toMatchObject({ code: 'invalid_input' });
 });
 
+test('П02, П06. Другая линия не видит содержимое контакта и не обходит его через макрос', async () => {
+  const { f, admin, orgId, start } = await setup();
+  const line = staffCtx(f.l1);
+  const number = f.tickets.aOrg.number;
+  const item = await contactCommand(admin, start);
+  expect((await contactBoard(line, { orgId })).contacts).toHaveLength(0);
+  const close = () => setStatus(line, { number, to: 'resolved', resolution: 'solved' }, { byMacro: true });
+  await expect(close()).rejects.toMatchObject({ code: 'contact_incomplete' });
+  await contactCommand(admin, {
+    ...item,
+    orgId,
+    kind: 'finish',
+    outcome: 'refused',
+    summary: 'Учебный отказ',
+    reason: 'Отказ',
+    commandId: randomUUID(),
+  });
+  expect((await pools.root.query('select * from hdt_contact_gates where ticket_id=$1', [start.ticketId])).rowCount).toBe(0);
+});
+
 test('CC1 П02, П06. Принятие чата и повтор команды, закрытие через макрос', async () => {
   const { f, admin, orgId } = await setup();
   const { number, ticketId } = f.tickets.aOrg;

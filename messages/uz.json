@@ -1858,6 +1858,7 @@
       "reserved": "Qõnğiroq qayd etilgan. Jurnalni tekşiring."
     },
     "ccCard": {
+      "setPerson": "Qõnğiroq uçun iştirokçi tanlandi",
       "claim": "Topşiriq qabul qilindi",
       "assign": "Ijroçi tayinlandi",
       "reschedule": "Muddat õzgartirildi",
@@ -1889,6 +1890,15 @@
     "ccExport": {
       "download": "CSV yuklaş",
       "failed": "Hisobotni yuklab bõlmadi"
+    },
+    "ccLinks": {
+      "network": "Server bilan aloqa yõq. Maydonlar şu varaqda saqlanadi. Ulanişni tekşiring va qayta urining.",
+      "wait": "Qayta qõnğiroqni kutmoqda",
+      "link": "Mijozni saqlab qoliş işiga kiritiş",
+      "rule": "Hal qilindi yoki javob yõq natijalari uçun. Keyingi muddat mijozni saqlaş işiga tegişli. Xulosa 500 belgigaça.",
+      "risk": "Mijoz ketişi xavfini muhokama qiliş",
+      "open": "Murojaatni oçiş",
+      "next": "Işdagi keyingi amal Toşkent vaqti bilan"
     },
     "clientCare": {
       "filters": "Filtrlar",

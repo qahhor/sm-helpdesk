@@ -25,9 +25,28 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
   const { board, t, errors, owners, orgs, owner, org, options, d } = v;
   const me = board.current.userId;
   const w = await getTranslations('agent.ccWork');
+  const links = await getTranslations('agent.ccLinks');
   return (
     <section className="grid min-w-0 content-start gap-3">
       <h2 className="text-base font-semibold">{t('tasks')}</h2>
+      {board.callbacks.length > 0 && <h3 className="font-semibold">{links('wait')}</h3>}
+      {board.callbacks.map((c) => (
+        <Card key={c.ticketId} className="grid min-w-0 gap-2 p-4">
+          <TextLink href={'/agent/tickets/' + c.number}>
+            {links('open')} #{c.number} · {org(c.orgId)}
+          </TextLink>
+          <p>
+            {owner(c.ownerId)} {c.dueOn && d.dateTime(c.dueOn)} {c.dueOn && c.dueOn < d.now && t('overdue')}
+          </p>
+          <Form kind="start" label={t('startPhone')} errors={errors}>
+            <Fields orgId={c.orgId} />
+            <input type="hidden" name="channel" value="phone" />
+            <input type="hidden" name="ticketId" value={c.ticketId} />
+            <input type="hidden" name="goal" value="callback" />
+            <p>{t('manualHint')}</p>
+          </Form>
+        </Card>
+      ))}
       {board.team && orgs.length > 0 && (
         <Card className="p-4">
           <details>
@@ -125,9 +144,7 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
                   )}
                   {mine && task.dialId && (
                     <Form kind="start" label={phone('confirm')} errors={errors}>
-                      {task.personId && (
-                        <TextLink href={'/agent/organizations/' + task.orgId}>{w('verifyPerson')}</TextLink>
-                      )}
+                      {task.personId && <TextLink href={'/agent/organizations/' + task.orgId}>{w('verifyPerson')}</TextLink>}
                       <Fields orgId={task.orgId} />
                       <input type="hidden" name="dialId" value={task.dialId} />
                       <input type="hidden" name="taskId" value={task.taskId} />

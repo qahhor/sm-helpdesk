@@ -129,14 +129,19 @@ async function selection(
     .select({ orgId: contactRefusals.orgId })
     .from(contactRefusals)
     .where(and(inArray(contactRefusals.orgId, scope), eq(contactRefusals.goal, purpose), isNull(contactRefusals.releasedOn)));
+  const byId = new Map(orgs.map((org) => [org.orgId, org]));
+  const byCode = new Map<string, (typeof orgs)[number] | null>();
+  for (const org of orgs) {
+    const code = org.externalCompanyId;
+    if (code) byCode.set(code, byCode.has(code) ? null : org);
+  }
+  const blockedOrgs = new Set(flags.map((f) => f.orgId));
+  const scheduledOrgs = new Set(risk.map((r) => r.orgId));
+  for (const task of tasks) if (!task.finished || (silent && task.goal === purpose)) scheduledOrgs.add(task.orgId);
+  const openedOn = new Map(history.map((r) => [r.orgId, r.last]));
+  const repliedOn = new Map(replies.map((r) => [r.orgId, r.last]));
   return ids.map((id, index) => {
-    const exact = orgs.find((item) => item.orgId === id);
-    const candidates = exact
-      ? [exact]
-      : z.uuid().safeParse(id).success
-        ? []
-        : orgs.filter((item) => item.externalCompanyId === id && id.length > 0);
-    const org = candidates.length === 1 ? candidates[0] : undefined;
+    const org = byId.get(id) ?? (z.uuid().safeParse(id).success ? undefined : byCode.get(id));
     const item = imported?.[index];
     const line = item?.line ?? index + 1;
     if (item?.error) return { orgId: null, line, reason: item.error };
@@ -145,12 +150,10 @@ async function selection(
     if (item?.personId && !people.has(orgId + '/' + item.personId)) return { orgId, line, reason: 'person' };
     if (seen.has(orgId)) return { orgId, line, reason: 'duplicate' };
     seen.add(orgId);
-    const blocked = flags.some((f) => f.orgId === orgId);
-    const scheduled =
-      tasks.some((t) => t.orgId === orgId && (!t.finished || (silent && t.goal === purpose))) ||
-      risk.some((t) => t.orgId === orgId);
-    const opened = history.find((row) => row.orgId === orgId)?.last;
-    const reply = replies.find((row) => row.orgId === orgId)?.last;
+    const blocked = blockedOrgs.has(orgId);
+    const scheduled = scheduledOrgs.has(orgId);
+    const opened = openedOn.get(orgId);
+    const reply = repliedOn.get(orgId);
     const last = reply && (!opened || reply > opened) ? reply : (opened ?? null);
     const reason =
       silent && calls.has(orgId) && !blocked && !scheduled
@@ -173,7 +176,7 @@ export async function previewCampaign(ctx: StaffContext, input: unknown, incomin
   if (!parsed.success) invalid();
   const data = parsed.data;
   if ((await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
-  if (data.daily && (data.mode !== 'silent' || data.scriptId)) invalid();
+  if (data.daily && data.mode !== 'silent') invalid();
   if (data.csv && (data.ids.length || data.mode !== 'manual')) invalid();
   if (
     data.scriptId &&
@@ -232,6 +235,10 @@ async function launch(
   const contexts: Array<{ line: string; category: string | null; due: Date }> = [];
   const roles = new Set(access.staff.filter((p) => !rules.team.length || rules.team.includes(p.userId)).map((p) => p.role));
   const categories = new Map(orgs.map((o) => [o.orgId, o.category]));
+  // Первое окно может быть пустым. Все будущие задания относятся к категории A.
+  if (rules.daily && rules.scriptId) {
+    for (const line of roles) contexts.push({ line, category: 'A', due: row.dueOn });
+  }
   for (const r of accepted) {
     if ((r.due && new Date(r.due) <= now) || (r.personId && !membersOf.has(r.orgId + '/' + r.personId)))
       throw new HdtError('changed');
@@ -258,8 +265,9 @@ async function launch(
           ids.length,
           members.map((m) => (rules.distribution === 'equal' ? { ...m, limit: Math.max(0, m.limit - m.load), load: 0 } : m)),
         );
+  const matches = new Map(accepted.map((row) => [row.orgId, row]));
   for (const [i, orgId] of ids.entries()) {
-    const match = accepted.find((r) => r.orgId === orgId);
+    const match = matches.get(orgId);
     await newTask(tx, orgId, row.goal, row.name, match?.due ? new Date(match.due) : row.dueOn, owners[i] ?? null, {
       campaignId: row.campaignId,
       personId: match?.personId,
@@ -276,7 +284,13 @@ export async function changeCampaign(ctx: StaffContext, input: unknown, incoming
   if (['launch', 'resume'].includes(kind) && (await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
   return withActor(ctx.actor, async (tx) => {
     // Команды сотрудника сначала блокируют организацию, затем кампанию.
-    for (const orgId of [...access.pilot].sort()) await lockContacts(tx, orgId);
+    const [draft] = await tx.select({ rules: campaigns.rules }).from(campaigns).where(eq(campaigns.campaignId, id));
+    if (!draft) throw new HdtError('not_found');
+    const affected = rulesSchema.parse(draft.rules);
+    const visible = new Set(access.pilot);
+    const scope = [...new Set(affected.scope ?? affected.ids)].sort();
+    if (scope.some((orgId) => !visible.has(orgId))) throw new HdtError('forbidden');
+    for (const orgId of scope) await lockContacts(tx, orgId);
     const [row] = await tx.select().from(campaigns).where(eq(campaigns.campaignId, id)).for('update');
     if (!row) throw new HdtError('not_found');
     if (row.version !== version) throw new HdtError('changed');

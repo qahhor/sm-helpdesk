@@ -93,6 +93,16 @@ test('перезвон с разговором закрывает срок пе�
   const l1 = staffCtx(f.l1);
   const responded = async () => (await pools.root.query(`select first_responded_on, callback_sla_on, first_response_soon_on from hdt_tickets where ticket_id = $1`, [ticket.ticketId])).rows[0];
   expect((await responded()).callback_sla_on).not.toBeNull();
+  // Старый разговор привязали вручную уже после пропущенного. Его нельзя считать перезвоном.
+  const before = nowS() - 3600;
+  pbx.known.add('call-old');
+  await deliver(account, outbound('call-start', 'call-old', '111', '998901110342', { date: before }));
+  await deliver(account, outbound('call-answered', 'call-old', '111', '998901110342', { date: before + 5 }));
+  await deliver(account, outbound('call-end', 'call-old', '111', '998901110342', {
+    date: before + 65, call_duration: '65', dialog_duration: '60',
+  }));
+  await bindCall(l1, { callId: (await call('call-old')).call_id, ticketNumber: ticket.number });
+  expect((await responded()).first_responded_on).toBeNull();
   // Клиент не ответил на перезвон: срок остаётся.
   await callFromTicket(l1, ticket.number);
   await deliver(account, outbound('call-start', 'call-l2', '111', '998901110342'));

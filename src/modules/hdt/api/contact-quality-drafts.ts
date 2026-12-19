@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
@@ -8,7 +8,7 @@ import { writeAudit, type StaffContext } from '@/modules/hdc/api';
 import { invalid, note, stateSchema } from '../contacts';
 import { HdtError } from '../error';
 import { contactReviewDrafts as drafts } from '../contact-quality-schema';
-import { contactReviews, contactEvents, contacts } from '../schema';
+import { contactReviews, contactEvents, contacts, ticketMessages } from '../schema';
 import { allowedOrgs, contactAccess } from './contacts';
 
 export const reviewRef = z.strictObject({
@@ -107,6 +107,27 @@ export async function reviewDraft(ctx: StaffContext, input: unknown) {
   });
 }
 
+export async function checkReviewMessage(tx: Tx, row: typeof contacts.$inferSelect, agentId: string, messageId: string) {
+  if (row.channel !== 'chat' || !row.ticketId || !row.endedOn) invalid();
+  const [msg] = await tx
+    .select({ id: ticketMessages.messageId })
+    .from(ticketMessages)
+    .where(
+      and(
+        eq(ticketMessages.ticketId, row.ticketId),
+        eq(ticketMessages.orgId, row.orgId),
+        eq(ticketMessages.authorId, agentId),
+        eq(ticketMessages.authorType, 'staff'),
+        eq(ticketMessages.isInternal, false),
+        eq(ticketMessages.isAuto, false),
+        eq(ticketMessages.messageId, messageId),
+        gte(ticketMessages.createdOn, row.startedOn),
+        lte(ticketMessages.createdOn, row.endedOn),
+      ),
+    );
+  if (!msg) invalid();
+}
+
 export async function saveReviewDraft(ctx: StaffContext, input: unknown) {
   const parsed = draftSchema.safeParse(input);
   if (!parsed.success) invalid();
@@ -119,6 +140,7 @@ export async function saveReviewDraft(ctx: StaffContext, input: unknown) {
     canEditReview(last, reviewerId);
     const { orgId, id: contactId, agentId, version, fields } = cmd;
     if (row.channel === 'phone' ? fields.messageId : fields.from || fields.to || fields.speaker || fields.language) invalid();
+    if (fields.messageId) await checkReviewMessage(tx, row, agentId, fields.messageId);
     const old = await draftTx(tx, cmd, reviewerId);
     if (cmd.revision !== (old?.revision ?? 0)) throw new HdtError('changed');
     const revision = cmd.revision + 1;

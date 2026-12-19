@@ -1,12 +1,12 @@
 import 'server-only';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
 import { readSetting, writeAudit } from '@/modules/hdc/api';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { careOrgsTx, staffRoster } from '@/modules/hdu/api/automation';
 import { readSlaConfig } from '@/modules/hdr/api';
-import { contacts, contactTasks, tickets } from '../schema';
+import { contacts, contactGates, contactTasks, tickets } from '../schema';
 import { stateSchema } from '../contacts';
 import { lockContacts } from '../core/contacts';
 import { addWorkingMinutes } from '../sla';
@@ -23,21 +23,39 @@ export async function runContactDue(actor: SystemActor, now: Date, callEnded: Ca
   const active = new Map(people.map((p) => [p.userId, p]));
   const leaders = people.filter((p) => p.role === 'admin' || (p.role === 'care' && p.isLead)).map((p) => p.userId);
   const allowed = (id: string) => operators === true || ['admin', 'care'].includes(active.get(id)?.role ?? '');
-  for (const orgId of ids)
+  if (!ids.length) return;
+  // Не создаём отдельную транзакцию для каждой пустой организации в области CC1.
+  const pending = await withActor(actor, async (tx) => {
+    await tx.execute(sql`select set_config('app.cc1_due','1',true)`);
+    const open = await tx
+      .selectDistinct({ orgId: contacts.orgId })
+      .from(contacts)
+      .where(and(inArray(contacts.orgId, ids), eq(contacts.status, 'open')));
+    const tasks = await tx
+      .selectDistinct({ orgId: contactTasks.orgId })
+      .from(contactTasks)
+      .where(and(inArray(contactTasks.orgId, ids), isNull(contactTasks.finishedOn)));
+    return new Set([...open, ...tasks].map((row) => row.orgId));
+  });
+  for (const orgId of pending)
     await withActor(actor, async (tx) => {
       if (!(await careOrgsTx(tx, [orgId])).length) return;
       await tx.execute(sql`select set_config('app.cc1_due','1',true)`);
       await lockContacts(tx, orgId);
       const open = await tx
-        .select({ contact: contacts, closed: tickets.closedOn, resolved: tickets.resolvedOn })
+        .select({ contact: contacts, closed: tickets.closedOn, resolved: tickets.resolvedOn, gate: contactGates.contactId })
         .from(contacts)
+        .leftJoin(contactGates, eq(contactGates.contactId, contacts.contactId))
         .leftJoin(tickets, and(eq(contacts.ticketId, tickets.ticketId), eq(tickets.orgId, orgId)))
         .where(and(eq(contacts.orgId, orgId), eq(contacts.status, 'open')));
       const calendar = open.length ? (await readSlaConfig(tx)).calendar : '24x7';
       const busy = new Set<string>();
       const audit = (diff: Record<string, unknown>) =>
         writeAudit(tx, { action: 'org.contact_changed', objectType: 'organization', objectId: orgId, orgId, diff });
-      for (const { contact: c, closed, resolved } of open) {
+      for (const { contact: c, closed, resolved, gate } of open) {
+        // Восстановление контактов, начатых до миграции 0586, под блокировкой организации.
+        if (c.ticketId && !gate)
+          await tx.insert(contactGates).values({ orgId, contactId: c.contactId, ticketId: c.ticketId }).onConflictDoNothing();
         const answers = stateSchema.parse(c.answers);
         if (answers.taskId) busy.add(answers.taskId);
         const end = answers.wrapOn

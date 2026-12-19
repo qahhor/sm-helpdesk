@@ -67,3 +67,64 @@ test('П26. Два независимых голоса, третий при ра
   });
   expect(() => review.vote('d', first)).toThrow();
 });
+
+test('П24, П25. Исправление реплик прерывает предыдущую обработку и требует нового подтверждения', async () => {
+  let aborted = false;
+  const lab = trainingLab(
+    () => true,
+    'учебная',
+    async (input, signal) => {
+      if (input.version === 1)
+        return new Promise((resolve) =>
+          signal.addEventListener('abort', () => {
+            aborted = true;
+            resolve(null);
+          }),
+        );
+      return analysis;
+    },
+    { parallel: 1, timeoutMs: 200 },
+  );
+  const old = lab(sample);
+  const corrected = { ...sample, version: 2 };
+  const latest = await lab(corrected);
+  expect((await old).status).toBe('stale');
+  expect(aborted).toBe(true);
+  if (latest.status !== 'draft') throw new Error('Нужен учебный черновик');
+  const decisions = QA_CRITERIA.map((criterion) => ({ criterion, value: 2, evidence: 'a' }));
+  const sign = { reviewer: 'control', confirmedSolution: true, decisions };
+  expect(lab.sign(latest, sign)).toMatchObject({ score: 100, reviewer: 'control' });
+  expect(() => lab.sign(latest, { ...sign, confirmedSolution: false })).toThrow();
+  expect(() => lab.sign(latest, { ...sign, decisions: decisions.slice(1) })).toThrow();
+  decisions[0]!.value = 1;
+  expect(() => lab.sign(latest, sign)).toThrow();
+  const revised = { ...sign, decisions: decisions.map((d) => ({ ...d, reason: 'Исправлено по записи' })) };
+  expect(lab.sign(latest, revised)).toMatchObject({ score: 90 });
+  expect(latest.score).toBe(100);
+  await lab({ ...corrected, version: 3 });
+  expect(() => lab.sign(latest, revised)).toThrow();
+  lab.clear();
+});
+
+test('П24. Просроченное задание снимается с обработки без сохранения результата', async () => {
+  let now = 1;
+  let aborted = false;
+  const lab = trainingLab(
+    () => true,
+    'учебная',
+    async (_, signal) =>
+      new Promise((resolve) =>
+        signal.addEventListener('abort', () => {
+          aborted = true;
+          resolve(null);
+        }),
+      ),
+    { clock: () => now, timeoutMs: 500 },
+  );
+  const pending = lab({ ...sample, expires: 3 });
+  now = 4;
+  lab.purge();
+  expect(aborted).toBe(true);
+  expect((await pending).status).toBe('manual');
+  expect(lab.stats().stored).toBe(0);
+});

@@ -5,6 +5,7 @@ import { cleanUserText } from '@/modules/hdc/pref';
 import { HdtError } from './error';
 import { QA_CRITERIA } from './pref';
 import { qaScore } from './qa';
+import { CARE_REASONS } from './client-care';
 
 export { goals, checkFlow, flowFor, nextStep } from '@/modules/hdr/api/contact-scripts';
 
@@ -75,6 +76,9 @@ export const commandSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...existing,
     kind: z.literal('finish'),
+    care: z
+      .strictObject({ caseId: z.uuid(), version: z.number().int().positive(), reason: z.enum(CARE_REASONS), nextOn: time })
+      .optional(),
     progress: record.omit({ reason: true }).optional(),
     outcome: z.enum(outcomes),
     summary: note,

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { Tx } from '@/db/client';
@@ -13,7 +13,7 @@ import { HdtError } from '../error';
 import { contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
 import { canSeePilot, pilotOrgIds } from './metrics/pilot';
 import { contactOrgIds } from '../core/contact-scope';
-import { canSeeCare } from './client-care';
+import { canSeeCare, careTeamForContact } from './client-care';
 
 export { checks, opening, closing, goals, outcomes, attempts, nextStep } from '../contacts';
 export { isHdtError } from '../error';
@@ -68,9 +68,10 @@ export async function contactCommand(ctx: StaffContext, input: unknown, resolve?
   if ('ownerId' in data && data.ownerId && !access.staff.some((p) => p.userId === data.ownerId && !p.awayUntil)) {
     throw new HdtError('invalid_input');
   }
+  const careTeam = data.kind === 'finish' && data.care ? await careTeamForContact(ctx, data.orgId) : undefined;
   return withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, data.orgId);
-    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve);
+    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve, careTeam);
   }).catch((error) => {
     // У другой линии может быть невидимый для оператора открытый контакт.
     if (error?.cause?.code === '23505' || error?.code === '23505') throw new HdtError('already_taken');
@@ -118,6 +119,41 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
     }
     const ids = orgs.map((o) => o.orgId);
     const owner = q.mine ? ctx.actor.userId : q.ownerId;
+    // Источником срока и уведомлений остаётся само обращение.
+    const callbacks =
+      !q.id &&
+      !q.wrap &&
+      !q.campaignId &&
+      !q.taskId &&
+      !q.status &&
+      (!q.channel || q.channel === 'phone') &&
+      (!q.goal || q.goal === 'callback')
+        ? await tx
+            .select({
+              ticketId: tickets.ticketId,
+              number: tickets.number,
+              orgId: tickets.orgId,
+              ownerId: tickets.assigneeId,
+              dueOn: tickets.firstResponseDueOn,
+              missedOn: tickets.callbackSlaOn,
+            })
+            .from(tickets)
+            .where(
+              and(
+                inArray(tickets.orgId, ids),
+                isNotNull(tickets.callbackSlaOn),
+                isNull(tickets.firstRespondedOn),
+                isNull(tickets.mergedIntoId),
+                isNull(tickets.closedOn),
+                isNull(tickets.resolvedOn),
+                q.ticketId ? eq(tickets.ticketId, q.ticketId) : undefined,
+                !access.team ? eq(tickets.assigneeId, ctx.actor.userId) : owner ? eq(tickets.assigneeId, owner) : undefined,
+              ),
+            )
+            .orderBy(asc(tickets.firstResponseDueOn), asc(tickets.ticketId))
+            .limit(51)
+            .offset(q.offset)
+        : [];
     const taskRows = await tx
       .select()
       .from(contactTasks)
@@ -209,6 +245,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       current: access.current,
       manager: access.manager,
       cases,
+      callbacks: callbacks.slice(0, 50),
       allowDial,
       blocks,
       events,
@@ -217,7 +254,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       contacts: conversations
         .slice(0, 50)
         .map(({ contact, number }) => ({ ...contact, number, answers: stateSchema.parse(contact.answers) })),
-      more: (!q.wrap && taskRows.length > 50) || conversations.length > 50,
+      more: callbacks.length > 50 || (!q.wrap && taskRows.length > 50) || conversations.length > 50,
     };
   });
 }

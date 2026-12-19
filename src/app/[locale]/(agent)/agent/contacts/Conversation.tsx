@@ -1,6 +1,9 @@
 import { getTranslations } from 'next-intl/server';
 import { checkFlow, defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
 import { opening, closing, nextStep, outcomes } from '@/modules/hdt/api/contacts';
+import { CARE_REASONS } from '@/modules/hdt/api/client-care';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
 import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
 import { TextLink } from '@/ui/components/TextLink';
@@ -16,6 +19,17 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
   const phone = await getTranslations('agent.ccPhone');
   const flow = await getTranslations('agent.ccFlow');
   const work = await getTranslations('agent.ccWork');
+  const links = await getTranslations('agent.ccLinks');
+  const care = await getTranslations('agent.clientCare');
+  const retention =
+    item.goal === 'risk' &&
+    board.cases.find(
+      (c) =>
+        c.orgId === orgId &&
+        c.status === 'contact' &&
+        c.ownerId &&
+        (c.ownerId === board.current.userId || board.current.role === 'admin'),
+    );
   const script = item.script as {
     reason?: string;
     steps: unknown;
@@ -198,6 +212,23 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
                   value={answers.draft?.outcome ?? ('outcome' in step ? step.outcome : undefined)}
                 />
                 <Text name="summary" label={t('summary')} value={answers.draft?.summary} />
+                {retention && (
+                  <fieldset className="grid min-w-0 gap-2">
+                    <Check name="careId" value={retention.caseId} label={links('link')} />
+                    <input type="hidden" name="careVersion" value={retention.version} />
+                    <TextLink href={'/agent/client-care/' + retention.caseId}>{links('rule')}</TextLink>
+                    <Choice
+                      name="careReason"
+                      label={care('reason')}
+                      choices={CARE_REASONS.map((key) => [key, care(key)] as const)}
+                      value="unknown"
+                    />
+                    <Label className="grid gap-1">
+                      {links('next')}
+                      <Input type="datetime-local" name="careNext" />
+                    </Label>
+                  </fieldset>
+                )}
                 <Text name="reason" label={t('reason')} optional value={answers.draft?.reason} />
                 <Text name="promise" label={t('promise')} optional value={answers.draft?.promise} />
                 <Due v={v} optional value={answers.draft?.due} />

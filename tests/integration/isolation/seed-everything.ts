@@ -436,8 +436,8 @@ export async function seedEverything() {
        insert into hdt_campaigns(name,goal,status,version,due_on,rules)
        values ('Тест','help','draft',1,now(),'{}') returning campaign_id
      ), c as (
-       insert into hdt_contacts(org_id,owner_id,channel,goal,status,version,script,answers,started_on)
-       values ($1,$2,'phone','help','open',1,'{}','{}',now()) returning contact_id
+       insert into hdt_contacts(org_id,owner_id,channel,goal,status,version,script,answers,started_on,ticket_id)
+       values ($1,$2,'phone','help','open',1,'{}','{}',now(),$4) returning contact_id
      ), t as (
        insert into hdt_contact_tasks(org_id,contact_id,owner_id,campaign_id,goal,note,status,version,initial_due_on,due_on,attempts)
        select $1,contact_id,$2,campaign_id,'help','Проверить','ready',1,now(),now(),0 from c,campaign
@@ -449,7 +449,7 @@ export async function seedEverything() {
        select $1,contact_id,$2,$3,0,1,'{}' from c
      ) insert into hdt_contact_reviews(org_id,contact_id,agent_id,reviewer_id,version,status,points,is_critical,evidence,advice)
        select $1,contact_id,$2,$3,1,'insufficient','[]',false,'','' from c`,
-    [f.orgA.orgId, f.care.userId, f.adminStaff.userId],
+    [f.orgA.orgId, f.care.userId, f.adminStaff.userId, f.tickets.aOrg.ticketId],
   );
   // RET1. В деле есть основание, внутренняя запись и адресное напоминание.
   await pools.root.query(

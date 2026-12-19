@@ -44,6 +44,20 @@ export type TrainingDialogue = z.infer<typeof dialogue>;
 type Pending = { status: 'manual' | 'disabled' | 'stale' };
 type Suggestion = { status: 'draft'; model: string; analysis: z.infer<typeof draft>; score: number | null };
 type Result = Pending | Suggestion;
+const approval = z.strictObject({
+  reviewer: z.string().trim().min(1).max(80),
+  confirmedSolution: z.literal(true),
+  decisions: z
+    .array(
+      z.strictObject({
+        criterion: z.enum(QA_CRITERIA),
+        value: z.number().int().min(0).max(2),
+        evidence: z.string(),
+        reason: z.string().trim().min(1).max(300).optional(),
+      }),
+    )
+    .length(QA_CRITERIA.length),
+});
 
 /** Только учебный стенд. Нет доступа к базе, инструментам, сети или публикации оценок. */
 export function trainingLab(
@@ -63,7 +77,8 @@ export function trainingLab(
   const sources = new Map<string, { version: number; key: string; expires: number }>();
   const clock = options.clock ?? Date.now;
   const waiting: Array<() => void> = [];
-  const controllers = new Set<AbortController>();
+  const controllers = new Map<string, AbortController>();
+  const issued = new WeakMap<Suggestion, { key: string; revision: Promise<Result>; original: Suggestion }>();
   let runs = 0,
     active = 0,
     generation = 0;
@@ -71,18 +86,22 @@ export function trainingLab(
     generation++;
     jobs.clear();
     sources.clear();
-    for (const c of controllers) c.abort();
+    for (const c of controllers.values()) c.abort();
     for (const release of waiting.splice(0)) release();
   }
-  function purge() {
-    for (const [key, value] of jobs) if (value.expires <= clock()) jobs.delete(key);
+  function discard(key: string) {
+    controllers.get(key)?.abort();
+    jobs.delete(key);
   }
-  async function analyse(sample: TrainingDialogue): Promise<Result> {
+  function purge() {
+    for (const [key, value] of jobs) if (value.expires <= clock()) discard(key);
+  }
+  async function analyse(sample: TrainingDialogue, key: string): Promise<Result> {
     const ids = new Map(sample.lines.map((l) => [l.id, l.speaker]));
     if (!allowed()) return { status: 'disabled' };
     try {
       const controller = new AbortController();
-      controllers.add(controller);
+      controllers.set(key, controller);
       const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10000);
       let output: unknown;
       try {
@@ -92,7 +111,7 @@ export function trainingLab(
         ]);
       } finally {
         clearTimeout(timer);
-        controllers.delete(controller);
+        if (controllers.get(key) === controller) controllers.delete(key);
       }
       const parsed = draft.safeParse(output);
       if (!allowed()) return { status: 'disabled' };
@@ -112,7 +131,7 @@ export function trainingLab(
       return { status: 'manual' };
     }
   }
-  async function enqueue(sample: TrainingDialogue, epoch: number): Promise<Result> {
+  async function enqueue(sample: TrainingDialogue, epoch: number, key: string): Promise<Result> {
     if (active >= (options.parallel ?? 2)) await new Promise<void>((release) => waiting.push(release));
     if (epoch !== generation || !allowed()) {
       waiting.shift()?.();
@@ -126,7 +145,7 @@ export function trainingLab(
         if ((sample.expires ?? Infinity) <= clock()) return { status: 'manual' };
         return null;
       };
-      const result = check() ?? (await analyse(sample));
+      const result = check() ?? (await analyse(sample, key));
       return check() ?? result;
     } finally {
       active--;
@@ -163,7 +182,7 @@ export function trainingLab(
       if (previous && (previous.version > sample.version || (previous.version === sample.version && previous.key !== key)))
         return { status: 'stale' };
       if (previous && previous.expires < (sample.expires ?? Infinity)) return { status: 'manual' };
-      if (previous && previous.version < sample.version) jobs.delete(previous.key);
+      if (previous && previous.version < sample.version) discard(previous.key);
       if (!previous && sources.size >= (options.maxRuns ?? 500)) return { status: 'manual' };
       sources.set(sample.source, { version: sample.version, key, expires: sample.expires ?? Infinity });
     }
@@ -172,16 +191,40 @@ export function trainingLab(
     if (runs >= (options.maxRuns ?? 500) || waiting.length >= (options.maxQueue ?? 100) || (options.parallel ?? 2) < 1)
       return { status: 'manual' };
     runs++;
-    const entry = { result: enqueue(parsed.data, generation), expires: sample.expires ?? Infinity };
+    const entry = { result: enqueue(parsed.data, generation, key), expires: sample.expires ?? Infinity };
     jobs.set(key, entry);
     const result = await entry.result;
     if (jobs.get(key) === entry) {
       if (result.status !== 'draft') jobs.delete(key);
-      else entry.expires = Math.min(entry.expires, clock() + (options.ttlMs ?? 300000));
+      else {
+        entry.expires = Math.min(entry.expires, clock() + (options.ttlMs ?? 300000));
+        issued.set(result, { key, revision: entry.result, original: structuredClone(result) });
+      }
     }
     return result;
   };
   return Object.assign(submit, {
+    /** Подпись учебной проверки отделена от предложения и от боевых оценок. */
+    sign(proposal: Suggestion, input: unknown) {
+      purge();
+      const ref = issued.get(proposal);
+      if (
+        !allowed() ||
+        !ref ||
+        jobs.get(ref.key)?.result !== ref.revision ||
+        JSON.stringify(ref.original) !== JSON.stringify(proposal)
+      )
+        throw new Error('Черновик недоступен');
+      const { reviewer, decisions } = approval.parse(input);
+      const values = QA_CRITERIA.map((criterion) => {
+        const decision = decisions.find((d) => d.criterion === criterion);
+        const predicted = ref.original.analysis.findings.find((f) => f.criterion === criterion)!;
+        if (!decision || decision.evidence !== predicted.evidence || (decision.value !== predicted.value && !decision.reason))
+          throw new Error('Нужно подтверждение каждого критерия');
+        return decision.value;
+      });
+      return { reviewer, model, decisions, signedOn: clock(), score: gradeReview(values, false) };
+    },
     clear,
     purge,
     stats: () => {

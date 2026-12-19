@@ -70,7 +70,7 @@ export async function newTask(
   note: string,
   dueOn: Date,
   ownerId: string | null,
-  source: { contactId?: string; campaignId?: string; personId?: string } = {},
+  source: Omit<TaskInput, 'orgId' | 'goal' | 'note' | 'dueOn' | 'ownerId'> = {},
 ) {
   const [row] = await insertTasks(tx, [{ orgId, goal, note, dueOn, ownerId, ...source }]);
   if (!row) throw new HdtError('changed');
@@ -81,6 +81,8 @@ type TaskInput = Pick<Task, 'orgId' | 'goal' | 'note' | 'dueOn' | 'ownerId'> & {
   contactId?: string;
   campaignId?: string;
   personId?: string;
+  contactLanguage?: string;
+  warningMinutes?: number;
 };
 export async function insertTasks(tx: Tx, inputs: TaskInput[]) {
   const rows = await tx
@@ -453,6 +455,11 @@ async function editContact(
     const marks = Object.fromEntries(
       progress.checked.map((key) => [key, current.marks[key] ?? { author: actor.userId, at: now.toISOString() }]),
     );
+    const identityMethod = progress.checked.includes('identity')
+      ? (progress.identityMethod ?? current.identityMethod)
+      : undefined;
+    if (identityMethod && current.identityMethod !== identityMethod)
+      marks.identity = { author: actor.userId, at: now.toISOString() };
     if (progress.surveySkip && progress.checked.includes('survey')) invalid();
     if (progress.surveySkip)
       marks.surveySkip =
@@ -468,10 +475,18 @@ async function editContact(
             ? current.marks[mark]
             : { author: actor.userId, at: now.toISOString() };
       }
+    const staleFrom = current.path.findIndex((answer, index) => answer !== progress.path[index]);
+    if (staleFrom >= 0) {
+      current.previous = [
+        ...(current.previous ?? []),
+        { path: current.path, revision: script.revision, at: now.toISOString(), staleFrom },
+      ].slice(-20);
+    }
     Object.assign(current, {
       draft: progress.draft ?? current.draft,
       path: progress.path,
       checked: progress.checked,
+      identityMethod,
       marks,
       surveySkip: progress.surveySkip,
       skips: progress.skips,
@@ -519,7 +534,11 @@ async function editContact(
   } else if (cmd.kind === 'transfer') {
     if (cmd.ownerId === row.ownerId) invalid();
     patch.ownerId = cmd.ownerId;
-    patch.answers = { ...current, participants: [...new Set([...current.participants, cmd.ownerId])] };
+    patch.answers = {
+      ...current,
+      participants: [...new Set([...current.participants, cmd.ownerId])],
+      handoff: cmd.note ? { author: actor.userId, recipient: cmd.ownerId, at: now.toISOString(), note: cmd.note } : undefined,
+    };
     if (current.taskId) {
       const task = await getTask(tx, row.orgId, current.taskId);
       await checkCapacity(tx, task, cmd.ownerId);
@@ -707,10 +726,20 @@ export async function executeContactTx(
       .from(tickets)
       .where(and(eq(tickets.ticketId, ticketId), eq(tickets.orgId, orgId)))
       .for('update');
-  await lockContacts(tx, orgId);
+  if (cmd.kind === 'save') {
+    // Отметки разных разговоров независимы. Передача и завершение берут исключительную блокировку организации.
+    // Повтор команды ждёт её записи, разные версии одного разговора сериализует FOR UPDATE в editContact.
+    await tx.execute(sql`with scope as materialized (select pg_advisory_xact_lock_shared(hashtextextended(${orgId},7759)))
+      select pg_advisory_xact_lock(hashtextextended(${commandId},7761)) from scope`);
+  } else await lockContacts(tx, orgId);
   const digest = createHash('sha256').update(JSON.stringify(cmd)).digest('hex');
   const [event] = await tx
-    .select()
+    .select({
+      actorId: contactEvents.actorId,
+      digest: contactEvents.digest,
+      objectId: contactEvents.objectId,
+      version: contactEvents.version,
+    })
     .from(contactEvents)
     .where(and(eq(contactEvents.orgId, orgId), eq(contactEvents.commandId, commandId)));
   if (event) {
@@ -753,7 +782,11 @@ export async function executeContactTx(
       if (cmd.due <= now || (!manager && cmd.ownerId && cmd.ownerId !== actor.userId)) invalid();
       await checkRefusal(tx, orgId, cmd.goal);
       if (cmd.personId && !(await callMembersTx(tx, [orgId], [cmd.personId])).has(orgId + '/' + cmd.personId)) invalid();
-      const task = await newTask(tx, orgId, cmd.goal, cmd.note, cmd.due, cmd.ownerId ?? null, { personId: cmd.personId });
+      const task = await newTask(tx, orgId, cmd.goal, cmd.note, cmd.due, cmd.ownerId ?? null, {
+        personId: cmd.personId,
+        contactLanguage: cmd.contactLanguage,
+        warningMinutes: cmd.warningMinutes,
+      });
       result = { id: task.taskId, version: 1 };
       break;
     }
@@ -821,6 +854,8 @@ export async function executeContactTx(
     outcome: 'outcome' in cmd ? cmd.outcome : undefined,
     taskId: linked?.id ?? ('taskId' in cmd ? cmd.taskId : undefined),
     skips: cmd.kind === 'save' ? cmd.skips : 'progress' in cmd ? cmd.progress?.skips : undefined,
+    handoff: cmd.kind === 'transfer' ? cmd.note : undefined,
+    identityMethod: cmd.kind === 'save' ? cmd.identityMethod : 'progress' in cmd ? cmd.progress?.identityMethod : undefined,
     checked: cmd.kind === 'save' ? cmd.checked : 'progress' in cmd ? cmd.progress?.checked : undefined,
     surveySkip: cmd.kind === 'save' ? cmd.surveySkip : 'progress' in cmd ? cmd.progress?.surveySkip : undefined,
     path: cmd.kind === 'save' ? cmd.path : 'progress' in cmd ? cmd.progress?.path : undefined,

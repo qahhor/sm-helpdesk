@@ -1,3 +1,4 @@
+import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from 'vitest';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
@@ -41,7 +42,12 @@ test('П06, П08. Заготовка доступна после проверк�
     draft,
   });
   expect((await contactBoard(care, { id: ref.id })).contacts[0]?.answers.draft).toEqual(draft);
-  const progress = { path: [], checked: ['identity'], draft: { ...draft, summary: 'Уточнение перед вставкой' } };
+  const progress = {
+    path: [],
+    checked: ['identity'],
+    identityMethod: 'account',
+    draft: { ...draft, summary: 'Уточнение перед вставкой' },
+  };
   await expect(
     contactCommand(care, { ...insert, version: saved.version, progress: { ...progress, checked: [] } }),
   ).rejects.toMatchObject({ code: 'forbidden' });
@@ -60,10 +66,17 @@ test('П06, П08. Заготовка доступна после проверк�
     commandId: randomUUID(),
     kind: 'transfer',
     ownerId: f.adminStaff.userId,
+    note: 'Проверить ответ коллеги',
     progress: { ...progress, draft: last },
   });
   const next = (await contactBoard(staffCtx(f.adminStaff), { id: ref.id })).contacts[0]!;
   expect(next.answers.draft).toEqual(last);
+  expect(next.answers.handoff).toMatchObject({
+    author: f.care.userId,
+    recipient: f.adminStaff.userId,
+    note: 'Проверить ответ коллеги',
+  });
+  expect(next.answers.identityMethod).toBe('account');
   expect(next.answers.marks.identity?.author).toBe(f.care.userId);
 });
 
@@ -238,4 +251,49 @@ test('П30. Выключение кампаний во время подгото
   ).rejects.toMatchObject({ code: 'forbidden' });
   expect(sent).toBe(false);
   expect((await contactBoard(care, { orgId })).tasks[0]).toMatchObject({ dialId: null, version: 1 });
+});
+
+test('П14. Фильтры очереди и независимые предупреждения до срока и после него', async () => {
+  const { admin, f, orgId, plan } = await setup();
+  const day = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const due = day + 'T15:00:00+05:00';
+  await pools.root.query("update hdu_organizations set category='B' where org_id=$1", [orgId]);
+  const draft = await previewCampaign(admin, { ...plan, ids: [orgId], due, warningMinutes: 30, contactLanguage: 'uz' });
+  await changeCampaign(admin, { kind: 'launch', id: draft.id, version: 1 });
+  const query = { day, category: 'B', contactLanguage: 'uz', campaignId: draft.id };
+  const [task] = (await contactBoard(admin, query)).tasks;
+  expect(task).toMatchObject({ ownerId: f.care.userId, warningMinutes: 30 });
+  for (const change of [{ day: '2001-01-01' }, { contactLanguage: 'ru' }, { category: 'A' }, { result: 'missed' }])
+    expect((await contactBoard(admin, { ...query, ...change })).tasks).toHaveLength(0);
+  const tick = (minutes: number) =>
+    runContactDue({ type: 'system', job: 'care.due' }, new Date(Date.parse(due) + minutes * 60000), async () => null);
+  const notices = async (reason: string) =>
+    (
+      await pools.root.query(
+        "select user_id from hdn_notifications where kind='care_reminder' and payload->>'taskId'=$1 and payload->>'reason'=$2",
+        [task!.taskId, reason],
+      )
+    ).rows.map((r) => r.user_id);
+  await tick(-31);
+  expect(await notices('upcoming')).toEqual([]);
+  await Promise.all([tick(-30), tick(-30)]);
+  expect(await notices('upcoming')).toEqual([f.care.userId]);
+  await tick(1);
+  await tick(2);
+  expect(await notices('contact')).toEqual(expect.arrayContaining([f.care.userId, f.adminStaff.userId]));
+  expect((await notices('contact')).filter((id) => id === f.care.userId)).toHaveLength(1);
+});
+
+test('П03, П08. Повтор автосохранения возвращает одну версию, одновременная правка другой вкладки отклонена', async () => {
+  const { care, orgId } = await setup();
+  const contact = await contactCommand(care, { kind: 'start', channel: 'phone', orgId, goal: 'help', commandId: randomUUID() });
+  const save = { ...contact, kind: 'save', commandId: randomUUID(), orgId, path: [], checked: ['hello'] };
+  const repeat = await Promise.all([contactCommand(care, save), contactCommand(care, save)]);
+  expect(repeat[0]).toEqual(repeat[1]);
+  const edits = await Promise.allSettled(
+    [[], ['hello', 'identity']].map((checked) => contactCommand(care, { ...save, version: 2, checked, commandId: randomUUID() })),
+  );
+  expect(edits.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(edits.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'changed' } });
+  expect((await contactBoard(care, { id: contact.id })).contacts[0]?.version).toBe(3);
 });

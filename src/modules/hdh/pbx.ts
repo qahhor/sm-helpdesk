@@ -16,9 +16,11 @@ export interface PbxApi {
   /** Обратная проверка звонка по идентификатору АТС. null: АТС такой проверки не даёт (решение 0271, ответ 3). */
   confirmCall(domain: string, callId: string): Promise<boolean | null>;
   /** Звонок из обращения: АТС звонит на внутренний номер сотрудника, затем клиенту (CH-51). */
-  originate(domain: string, input: { extension: string; number: string }): Promise<OriginateResult>;
+  originate(domain: string, input: { extension: string; number: string; requestId?: string }): Promise<OriginateResult>;
   /** Поддерживает ли реализация звонок из портала (кнопка "Позвонить"). */
   readonly canOriginate: boolean;
+  /** Только подтверждённая связь идентификаторов. По номеру искать нельзя. */
+  callForOrder?(domain: string, requestId: string, extension: string): Promise<string | null>;
   /**
    * Свежая ссылка на запись звонка по идентификатору АТС (веха C7, план C7, решение 4). unsupported: метода нет
    * (вопрос 31 к OnlinePBX без ответа), тогда портал выдаёт ссылку, сохранённую из события call-end.
@@ -79,15 +81,40 @@ export class MemoryPbx implements PbxApi {
   readonly known = new Set<string>();
   readonly originated: { domain: string; extension: string; number: string }[] = [];
   failOriginate = false;
+  loseNextResponse = false;
+  private orders = new Map<string, { domain: string; extension: string; number: string; calls: Set<string> }>();
+  recordOrderEvent(requestId: string, externalCallId: string) {
+    const order = this.orders.get(requestId);
+    if (!order || !externalCallId) throw new Error('Неизвестный учебный заказ звонка');
+    order.calls.add(externalCallId);
+  }
+  async callForOrder(domain: string, requestId: string, extension: string) {
+    const order = this.orders.get(requestId);
+    return order && order.domain === domain && order.extension === extension && order.calls.size === 1
+      ? [...order.calls][0]!
+      : null;
+  }
 
   async confirmCall(_domain: string, callId: string): Promise<boolean | null> {
     // Звонок из журнала АТС она тоже знает.
     return this.confirms ? this.known.has(callId) || this.history.some((c) => c.uuid === callId) : null;
   }
-  async originate(domain: string, input: { extension: string; number: string }): Promise<OriginateResult> {
+  async originate(domain: string, input: { extension: string; number: string; requestId?: string }): Promise<OriginateResult> {
     if (!this.canOriginate) return { ok: false, reason: 'unsupported' };
     if (this.failOriginate) return { ok: false, reason: 'failed' };
+    if (input.requestId) {
+      const prior = this.orders.get(input.requestId);
+      if (prior)
+        return prior.domain === domain && prior.extension === input.extension && prior.number === input.number
+          ? { ok: true }
+          : { ok: false, reason: 'failed' };
+      this.orders.set(input.requestId, { domain, ...input, calls: new Set() });
+    }
     this.originated.push({ domain, ...input });
+    if (this.loseNextResponse) {
+      this.loseNextResponse = false;
+      throw new Error('Учебная потеря ответа АТС');
+    }
     return { ok: true };
   }
 

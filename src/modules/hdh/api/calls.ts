@@ -15,7 +15,7 @@ import { receivePbxWebhook as receive } from '../core/pbx-webhook';
 import { LINE_ROLES, parse, requireFreshAdmin, requireLine } from './guards';
 import { HdhError } from '../error';
 import { CALL_SUMMARY_MAX, CALLS_LIST_DAYS, PBX_PROVIDERS, type CallDirection, type CallOutcome, type CallStatus } from '../pref';
-import { staffExtensions } from '../schema';
+import { calls, staffExtensions } from '../schema';
 
 // Модуль hdh, слой api: телефония для сотрудника (веха C6; ТЗ 19.11, 19.14, CH-46, CH-47, CH-48, CH-51; план C6,
 // решения 4-9; решение 0271). Карточка звонка на внутреннем номере сотрудника, разбор после разговора, раздел
@@ -388,6 +388,39 @@ export async function callbackNumberOf(ctx: StaffContext, ticketNumber: number):
 /** Сохраняем номер и внутреннюю линию только внутри сервера. Повторная проверка перед обращением к АТС. */
 export function taskCallAdapter(ctx: StaffContext) {
   return {
+    async lookup(requestId: string, orgId: string) {
+      if (
+        !z.uuid().safeParse(requestId).success ||
+        !z.uuid().safeParse(orgId).success ||
+        !LINE_ROLES.includes(ctx.actor.staffRole)
+      )
+        return null;
+      const target = await originateTarget(ctx.actor);
+      if (!target?.api.enabled || !target.api.callForOrder) return null;
+      const { account, extension, api } = target;
+      const external = await api.callForOrder!(
+        typeof account.config.domain === 'string' ? account.config.domain : '',
+        requestId,
+        extension,
+      );
+      if (!external) return null;
+      const matches = await withActor(ctx.actor, (tx) =>
+        tx
+          .select({ id: calls.callId })
+          .from(calls)
+          .where(
+            and(
+              eq(calls.accountId, account.accountId),
+              eq(calls.externalCallId, external),
+              eq(calls.orgId, orgId),
+              eq(calls.staffUserId, ctx.actor.userId),
+              eq(calls.direction, 'out'),
+            ),
+          )
+          .limit(2),
+      );
+      return matches.length === 1 ? matches[0]!.id : null;
+    },
     async prepare(order: { userId: string; personId?: string; orgId: string; commandId: string }) {
       const { personId, orgId, userId } = order;
       if (userId !== ctx.actor.userId || !personId || !LINE_ROLES.includes(ctx.actor.staffRole)) return null;
@@ -401,7 +434,11 @@ export function taskCallAdapter(ctx: StaffContext) {
         const member = await memberForStaff(ctx, orgId, personId);
         if (member?.state !== 'active' || (await memberPhoneForCall(ctx, personId)) !== number) return { ok: false };
         const { api, account, extension } = target;
-        return api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number });
+        return api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', {
+          extension,
+          number,
+          requestId: order.commandId,
+        });
       };
     },
   };

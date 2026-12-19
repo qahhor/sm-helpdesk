@@ -34,7 +34,17 @@ export async function runContactDue(actor: SystemActor, now: Date, callEnded: Ca
     const tasks = await tx
       .selectDistinct({ orgId: contactTasks.orgId })
       .from(contactTasks)
-      .where(and(inArray(contactTasks.orgId, ids), isNull(contactTasks.finishedOn)));
+      .where(
+        and(
+          inArray(contactTasks.orgId, ids),
+          isNull(contactTasks.finishedOn),
+          sql`${contactTasks.ownerId} is not null and (
+          not (${contactTasks.ownerId}::text in (select jsonb_array_elements_text(${JSON.stringify([...active.keys()])}::jsonb))) or
+          (${contactTasks.remindedOn} is null and ${contactTasks.dueOn}<=${now.toISOString()}::timestamptz) or
+          (${contactTasks.warnedOn} is null and ${contactTasks.warningMinutes}>0 and ${contactTasks.dueOn}>${now.toISOString()}::timestamptz and
+           ${contactTasks.dueOn}<=${now.toISOString()}::timestamptz + ${contactTasks.warningMinutes} * interval '1 minute'))`,
+        ),
+      );
     return new Set([...open, ...tasks].map((row) => row.orgId));
   });
   for (const orgId of pending)
@@ -90,6 +100,19 @@ export async function runContactDue(actor: SystemActor, now: Date, callEnded: Ca
         const id = task.ownerId;
         if (!id) continue;
         const inactive = !active.has(id);
+        if (
+          !inactive &&
+          allowed(id) &&
+          !busy.has(task.taskId) &&
+          task.warningMinutes > 0 &&
+          !task.warnedOn &&
+          task.dueOn > now &&
+          +task.dueOn - +now <= task.warningMinutes * 60000
+        ) {
+          await tx.update(contactTasks).set({ warnedOn: now }).where(eq(contactTasks.taskId, task.taskId));
+          await notifyTx(tx, { userId: id, kind: 'care_reminder', payload: { taskId: task.taskId, reason: 'upcoming' } });
+          await audit({ kind: 'upcoming', taskId: task.taskId });
+        }
         if (!inactive && (task.remindedOn || task.dueOn > now || busy.has(task.taskId) || !allowed(id))) continue;
         if (inactive && !busy.has(task.taskId)) {
           await tx
@@ -100,7 +123,7 @@ export async function runContactDue(actor: SystemActor, now: Date, callEnded: Ca
           if (task.remindedOn) continue;
           await tx.update(contactTasks).set({ remindedOn: now }).where(eq(contactTasks.taskId, task.taskId));
         }
-        for (const userId of inactive ? leaders : [id])
+        for (const userId of new Set(inactive ? leaders : [id, ...leaders]))
           await notifyTx(tx, {
             userId,
             kind: 'care_reminder',

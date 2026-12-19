@@ -4,6 +4,8 @@ import { firstParam } from '@/lib/search-params';
 import { contactBoard, goals, isHdtError } from '@/modules/hdt/api/contacts';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
 import { Card } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -25,10 +27,25 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
   const query = await searchParams;
   const q = (key: string) => firstParam(query[key]) || undefined;
   const mode = q('view');
-  const keys = ['id', 'orgId', 'ticketId', 'ownerId', 'taskId', 'campaignId', 'status', 'goal', 'channel'];
+  const keys = [
+    'id',
+    'orgId',
+    'ticketId',
+    'ownerId',
+    'taskId',
+    'campaignId',
+    'status',
+    'goal',
+    'channel',
+    'category',
+    'day',
+    'contactLanguage',
+    'result',
+  ];
   const filters = Object.fromEntries(keys.flatMap((k) => (q(k) ? [[k, q(k)!]] : [])));
   const offset = Number(q('page') ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000 || offset % 50 !== 0) notFound();
+  const detail = await getTranslations('agent.ccDetail');
   const cc = await getTranslations('agent.ccNext');
   const board = await contactBoard(ctx, {
     ...filters,
@@ -63,7 +80,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
       {q('saved') === '1' && <Alert tone="success">{t('saved')}</Alert>}
       {item ? (
         <div key={item.contactId} className="grid min-w-0 gap-4">
-          <Conversation v={v} item={item} />
+          <Conversation ctx={ctx} v={v} item={item} />
           {item.status === 'closed' && <Quality ctx={ctx} item={item} v={v} agentId={q('agentId')} offset={offset} />}
         </div>
       ) : review ? (
@@ -90,6 +107,43 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
                 value={q('status')}
                 empty={t('open')}
               />
+              <Choice
+                name="category"
+                label={detail('category')}
+                choices={['A', 'B', 'C', 'D'].map((c) => [c, c])}
+                value={q('category')}
+                empty={t('all')}
+              />
+              <Choice
+                name="contactLanguage"
+                label={detail('language')}
+                choices={['ru', 'uz', 'en'].map((l) => [l, l.toUpperCase()])}
+                value={q('contactLanguage')}
+                empty={t('all')}
+              />
+              <Choice
+                name="result"
+                label={detail('result')}
+                choices={options([
+                  'busy',
+                  'missed',
+                  'voicemail',
+                  'wrong',
+                  'refused',
+                  'uncertain',
+                  'failed',
+                  'resolved',
+                  'callback',
+                  'transfer',
+                  'interrupted',
+                ])}
+                value={q('result')}
+                empty={t('all')}
+              />
+              <Label className="grid gap-1">
+                {detail('day')}
+                <Input name="day" type="date" defaultValue={q('day')} />
+              </Label>
               <Check name="mine" value="1" checked={q('mine') === '1'} label={t('mine')} />
               {mode === 'wrap' && <input type="hidden" name="view" value="wrap" />}
               <SubmitButton>{t('filter')}</SubmitButton>

@@ -25,6 +25,8 @@ const limit = z.number().int().min(1).max(100);
 const inputSchema = z.strictObject({
   mode,
   window: windowSchema.optional(),
+  warningMinutes: z.int().min(0).max(10080).default(0),
+  contactLanguage: z.enum(['ru', 'uz', 'en']).optional(),
   scriptId: z.uuid().optional(),
   distribution: z.enum(['capacity', 'equal', 'manual']).default('capacity'),
   team,
@@ -39,6 +41,8 @@ const inputSchema = z.strictObject({
 const rulesSchema = z.strictObject({
   mode,
   window: windowSchema.optional(),
+  warningMinutes: z.int().min(0).max(10080).default(0),
+  contactLanguage: z.enum(['ru', 'uz', 'en']).optional(),
   scriptId: z.uuid().optional(),
   distribution: z.enum(['capacity', 'equal', 'manual']).default('capacity'),
   team,
@@ -214,6 +218,8 @@ export async function saveCampaignDraftTx(
     daily: data.daily,
     scope: data.daily ? ids : undefined,
     window: data.window,
+    warningMinutes: data.warningMinutes,
+    contactLanguage: data.contactLanguage,
     scriptId: data.scriptId,
     distribution: data.distribution,
     team: data.team,
@@ -269,10 +275,18 @@ async function launch(
     .from(contactTasks)
     .where(and(isNull(contactTasks.finishedOn), inArray(contactTasks.ownerId, rules.team)))
     .groupBy(contactTasks.ownerId);
-  const members = rules.team.map((id) => {
-    if (!access.staff.some((p) => p.userId === id && !p.awayUntil)) throw new HdtError('changed');
-    return { id, limit: rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
-  });
+  const recent = await tx
+    .select({ owner: contactTasks.ownerId, at: sql<string>`max(${contactTasks.assignedOn})::text` })
+    .from(contactTasks)
+    .where(inArray(contactTasks.ownerId, rules.team))
+    .groupBy(contactTasks.ownerId);
+  const last = new Map(recent.map((r) => [r.owner, r.at ?? '']));
+  const members = [...rules.team]
+    .sort((a, b) => (last.get(a) ?? '').localeCompare(last.get(b) ?? ''))
+    .map((id) => {
+      if (!access.staff.some((p) => p.userId === id && !p.awayUntil)) throw new HdtError('changed');
+      return { id, limit: rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
+    });
   const owners =
     rules.distribution === 'manual'
       ? []
@@ -294,6 +308,8 @@ async function launch(
           ownerId: owners[at + i] ?? null,
           campaignId: row.campaignId,
           personId: match?.personId,
+          contactLanguage: rules.contactLanguage,
+          warningMinutes: rules.warningMinutes,
         };
       }),
     );
@@ -405,15 +421,26 @@ export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming:
     const staff = rules.team.filter((id) =>
       people.some((p) => p.userId === id && !p.awayUntil && ['care', 'admin'].includes(p.role)),
     );
+    const previous = new Map<string, string>();
+    const added = new Map<string, number>();
     if (staff.length && rules.distribution !== 'manual') {
       await withActor(actor, async (tx) => {
         await tx.execute(sql`select set_config('app.cc1_due','1',true)`);
         const counts = await tx
-          .select({ owner: contactTasks.ownerId, n: sql<number>`count(*)::int` })
+          .select({
+            owner: contactTasks.ownerId,
+            last: sql<string>`max(${contactTasks.assignedOn})::text`,
+            n: sql<number>`count(*)::int`,
+          })
           .from(contactTasks)
           .where(and(isNull(contactTasks.finishedOn), inArray(contactTasks.ownerId, staff)))
           .groupBy(contactTasks.ownerId);
-        for (const c of counts) if (c.owner) load.set(c.owner, c.n);
+        for (const c of counts)
+          if (c.owner) {
+            load.set(c.owner, c.n);
+            previous.set(c.owner, c.last ?? '');
+          }
+        staff.sort((a, b) => (previous.get(a) ?? '').localeCompare(previous.get(b) ?? ''));
       });
     }
     for (const orgId of rules.scope.filter((id) => ids.includes(id)).sort()) {
@@ -442,10 +469,24 @@ export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming:
             ? null
             : (assignBatch(
                 1,
-                staff.map((id) => ({ id, limit: rules.limit, load: load.get(id) ?? 0 })),
+                staff.map((id) => {
+                  const used = load.get(id) ?? 0,
+                    batch = added.get(id) ?? 0;
+                  return rules.distribution === 'equal'
+                    ? { id, limit: Math.max(0, rules.limit - used + batch), load: batch }
+                    : { id, limit: rules.limit, load: used };
+                }),
               )[0] ?? null);
-        const task = await newTask(tx, orgId, row.goal, row.name, row.dueOn, owner, { campaignId: row.campaignId });
-        if (owner) load.set(owner, (load.get(owner) ?? 0) + 1);
+        const task = await newTask(tx, orgId, row.goal, row.name, row.dueOn, owner, {
+          campaignId: row.campaignId,
+          contactLanguage: rules.contactLanguage,
+          warningMinutes: rules.warningMinutes,
+        });
+        if (owner) {
+          load.set(owner, (load.get(owner) ?? 0) + 1);
+          added.set(owner, (added.get(owner) ?? 0) + 1);
+          staff.push(...staff.splice(staff.indexOf(owner), 1));
+        }
         await writeAudit(tx, {
           action: 'org.contact_changed',
           objectType: 'organization',

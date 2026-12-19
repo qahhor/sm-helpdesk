@@ -1,5 +1,8 @@
 import 'server-only';
 import { and, eq, gt, gte, isNotNull, lt, inArray, max } from 'drizzle-orm';
+import { withActor } from '@/db/with-actor';
+import { inContactScope } from '@/modules/hdt/api/contacts';
+import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import type { StaffContext } from '@/modules/hdc/api';
 import { calls, callRecordings } from '../schema';
@@ -87,4 +90,26 @@ export async function contactCallChecks(ctx: StaffContext) {
       return Boolean(row);
     },
   };
+}
+
+/** Карточка звонка. Номер или предварительное совпадение не служат основанием для перехода к человеку. */
+export async function confirmedParticipant(ctx: StaffContext, input: unknown) {
+  const ref = z.strictObject({ callId: z.uuid(), orgId: z.uuid() }).safeParse(input);
+  if (!ref.success || !(await inContactScope(ctx, ref.data.orgId))) return null;
+  const { callId, orgId } = ref.data;
+  const [row] = await withActor(ctx.actor, (tx) =>
+    tx
+      .select({ id: calls.userId })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.orgId, orgId),
+          eq(calls.callId, callId),
+          isNotNull(calls.identityCheckedOn),
+          isNotNull(calls.answeredOn),
+          ctx.actor.staffRole === 'care' || ctx.actor.staffRole === 'admin' ? undefined : eq(calls.staffUserId, ctx.actor.userId),
+        ),
+      ),
+  );
+  return row?.id ?? null;
 }

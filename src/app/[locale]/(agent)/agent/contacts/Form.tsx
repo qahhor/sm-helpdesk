@@ -164,6 +164,7 @@ export function Form({
           return;
         }
         const form = new FormData(event.currentTarget);
+        if (event.currentTarget.closest('[data-contact-panel]')) form.set('inline', '1');
         if (['save', 'ended', 'transfer', 'insert', 'changeScript'].includes(kind) && contactId) {
           const end = document.getElementById('finish-' + contactId);
           if (end instanceof HTMLFormElement) {
@@ -176,7 +177,7 @@ export function Form({
           const progress = document.getElementById('steps-' + contactId);
           if (progress instanceof HTMLFormElement) {
             const marks = new FormData(progress);
-            for (const field of ['path', 'checked', 'choice', 'surveySkip']) {
+            for (const field of ['path', 'checked', 'choice', 'surveySkip', 'identityMethod']) {
               for (const value of marks.getAll(field)) form.append(field, value);
             }
             for (const [key, value] of marks) if (key.startsWith('skip.')) form.append(key, value);

@@ -5,6 +5,7 @@ import { applyGuestMerges } from '@/modules/hdt/api';
 import { resolveChannelSender } from '@/modules/hdu/api/channel-senders';
 import { ensureServiceOrg } from '@/modules/hdu/api/guests';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
+import { rootWithoutTriggers } from './helpers/agent';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { channelAccount, seedCall, seedChannelTicket, seedGroup, seedIdentity } from './helpers/history';
@@ -162,4 +163,29 @@ test('CC1 П09. Общая лента не теряет звонки и обра
   }
   expect(seen.size).toBe(56);
   expect(pages).toBe(3);
+});
+
+test('CC1 П09. Граница страниц внутри одной миллисекунды сохраняет порядок номеров и звонок', async () => {
+  const { f, pbx } = await seed();
+  const ctx = staffCtx(f.l1);
+  const orgId = f.orgA.orgId;
+  const numbers: number[] = [];
+  for (let i = 0; i < 25; i++) {
+    const ticket = await seedChannelTicket({ orgId, authorId: f.aUser.userId, source: 'chat', title: 'Страница ' + i });
+    numbers.push(ticket.number);
+  }
+  // Более поздние номера созданы на несколько микросекунд раньше. В браузере у них одно время.
+  const at = new Date(Date.now() + 1).toISOString();
+  await rootWithoutTriggers(
+    `update hdt_tickets set created_on = $1::timestamptz + ($2::bigint - number) * interval '1 microsecond'
+      where org_id = $3 and number = any($4::bigint[])`,
+    [at, numbers.at(-1), orgId, numbers],
+  );
+  const callId = await seedCall({ accountId: pbx, number: '+998901110301', orgId, userId: f.aUser.userId });
+  await pools.root.query('update hdh_calls set started_on = $1, answered_on = $1, ended_on = $1 where call_id = $2', [at, callId]);
+  const first = await orgChannels(ctx, orgId);
+  expect(first!.next).toBeDefined();
+  const second = await orgChannels(ctx, orgId, first!.next);
+  const keys = [...first!.feed, ...second!.feed].map((row) => row.kind === 'ticket' ? row.ticket.number : row.call.callId);
+  expect(keys.slice(0, 26)).toEqual([...numbers.reverse(), callId]);
 });

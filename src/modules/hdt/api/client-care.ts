@@ -24,6 +24,7 @@ export { activityKinds, riskAdvice } from '../care-prevention';
 export { isHdtError } from '../error';
 
 const SETTING = 'care.pilot';
+export const CARE_PILOT_SETTING = SETTING;
 const configInput = z.strictObject({ enabled: z.boolean(), ownerId: z.uuid().nullable() });
 const roles: readonly string[] = REPORT_REVIEW_ROLES;
 export function canUseCare(ctx: StaffContext) {
@@ -31,8 +32,16 @@ export function canUseCare(ctx: StaffContext) {
 }
 
 async function config() {
-  const setting = configInput.safeParse(await readSetting(SETTING));
+  return parseConfig(await readSetting(SETTING));
+}
+
+function parseConfig(value: unknown) {
+  const setting = configInput.safeParse(value);
   return setting.success ? setting.data : { enabled: false, ownerId: null };
+}
+
+export function careVisibleFor(ctx: StaffContext, settings: Map<string, unknown>) {
+  return canUseCare(ctx) && (ctx.actor.staffRole === 'admin' || parseConfig(settings.get(SETTING)).enabled);
 }
 
 export async function canSeeCare(ctx: StaffContext) {

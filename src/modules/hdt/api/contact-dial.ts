@@ -6,10 +6,10 @@ import { withActor } from '@/db/with-actor';
 import { readSetting, readSettings, writeAudit, type StaffContext } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
 import { campaigns } from '../schema';
-import { canDial, getTask, lockContacts } from '../core/contacts';
+import { type CallResolver, canDial, getTask, lockContacts } from '../core/contacts';
 import { contactTasks, contactEvents, contacts } from '../schema';
 import { HdtError } from '../error';
-import { contactAccess, allowedOrgs } from './contacts';
+import { contactAccess, allowedOrgs, contactCommand } from './contacts';
 
 const request = z.strictObject({ orgId: z.uuid(), taskId: z.uuid(), version: z.number().int().positive(), commandId: z.uuid() });
 type Order = z.infer<typeof request> & { userId: string; personId?: string };
@@ -105,7 +105,7 @@ export async function dialForTask(
   if (!fresh) return 'reserved';
   let outcome: 'accepted' | 'failed' | 'uncertain';
   try {
-    outcome = (await enabled()) && (await send()).ok ? 'accepted' : 'failed';
+    outcome = (await enabled()) && (await bounded(send())).ok ? 'accepted' : 'failed';
   } catch {
     outcome = 'uncertain';
   }
@@ -132,4 +132,52 @@ export async function dialForTask(
     });
   });
   return outcome;
+}
+
+async function bounded<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new HdtError('changed')), 15000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Повторно читаем только сделанный заказ. При отсутствии однозначной связи оставляем ручную сверку. */
+export async function recoverDial(
+  ctx: StaffContext,
+  input: unknown,
+  lookup: (requestId: string, orgId: string) => Promise<string | null>,
+  answered: CallResolver,
+) {
+  const parsed = request.extend({ dialId: z.uuid() }).safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  const { taskId, version, commandId, orgId, dialId } = parsed.data;
+  const access = await contactAccess(ctx);
+  const goal = await withActor(ctx.actor, async (tx) => {
+    await allowedOrgs(tx, access.pilot, orgId);
+    const [task] = await tx
+      .select({ goal: contactTasks.goal })
+      .from(contactTasks)
+      .where(
+        and(
+          eq(contactTasks.orgId, orgId),
+          eq(contactTasks.taskId, taskId),
+          eq(contactTasks.ownerId, ctx.actor.userId),
+          eq(contactTasks.version, version),
+          eq(contactTasks.dialId, dialId),
+          eq(contactTasks.status, 'verify'),
+        ),
+      );
+    if (!task) throw new HdtError('changed');
+    return task.goal;
+  });
+  const callId = await bounded(lookup(dialId, orgId)).catch(() => null);
+  if (!callId) throw new HdtError('not_found');
+  return contactCommand(ctx, { orgId, taskId, commandId, dialId, callId, goal, kind: 'start', channel: 'phone' }, answered);
 }

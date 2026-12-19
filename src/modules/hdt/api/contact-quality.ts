@@ -9,6 +9,7 @@ import { HdtError } from '../error';
 import { contactReviews, contacts, ticketMessages } from '../schema';
 import { allowedOrgs, contactAccess } from './contacts';
 import {
+  proofs,
   checkReviewMessage,
   canEditReview,
   finishDraftTx,
@@ -19,7 +20,8 @@ import {
 } from './contact-quality-drafts';
 export { acknowledgeReview, purgeExpiredReviewDrafts, reviewDraft, saveReviewDraft } from './contact-quality-drafts';
 
-export { QA_CRITERIA } from '../pref';
+import { QA_CRITERIA } from '../pref';
+export { QA_CRITERIA };
 type RecordingCheck = (
   tx: Tx,
   callId: string,
@@ -32,6 +34,7 @@ type RecordingCheck = (
 const ref = { ...reviewRef.shape, evidence: note };
 const grade = z.strictObject({
   ...ref,
+  proofs: proofs.optional(),
   values: z.array(z.number().int().min(0).max(2)).max(5),
   critical: z.boolean(),
   advice: note,
@@ -117,6 +120,25 @@ export async function reviewContact(ctx: StaffContext, input: unknown, verify?: 
           if (!row.ticketId || !cmd.messageId) invalid();
         } else if (!audio || cmd.messageId) invalid();
       } else if (last?.status === 'disputed' || cmd.messageId || (audio && !cmd.speaker)) invalid();
+      if (score === null && Object.keys(cmd.proofs ?? {}).length) invalid();
+      // Для телефона общий интервал ограничивает фрагменты и уже проверен на пересечение с другими операторами.
+      const sources: Record<string, { reason: string; messageId?: string; from?: number; to?: number }> = {};
+      if (score !== null)
+        for (const criterion of QA_CRITERIA) {
+          const detail = cmd.proofs?.[criterion];
+          const reason = detail?.reason || cmd.evidence;
+          if (row.channel === 'chat') {
+            if (detail?.from || detail?.to) invalid();
+            if (detail?.messageId) await checkReviewMessage(tx, row, agentId, detail.messageId);
+            sources[criterion] = { reason, messageId: detail?.messageId || cmd.messageId };
+          } else {
+            if (detail?.messageId || !!detail?.from !== !!detail?.to) invalid();
+            const from = detail?.from ? Number(detail.from) : cmd.from;
+            const to = detail?.to ? Number(detail.to) : cmd.to;
+            if (from === undefined || to === undefined || from >= to || from < cmd.from! || to > cmd.to!) invalid();
+            sources[criterion] = { reason, from, to };
+          }
+        }
       const status = score === null ? 'insufficient' : last?.status === 'disputed' ? 'final' : 'published';
       await tx.insert(contactReviews).values({
         ...base,
@@ -125,7 +147,8 @@ export async function reviewContact(ctx: StaffContext, input: unknown, verify?: 
         advice: cmd.advice,
         isCritical: cmd.critical,
         points: {
-          rules: 1,
+          rules: 2,
+          sources,
           strength: cmd.strength,
           values: cmd.values,
           messageId: cmd.messageId,
@@ -197,7 +220,11 @@ export async function contactMessages(ctx: StaffContext, id: string, offset = 0)
     const refs = await tx
       .selectDistinct({ id: numbered.id, number: numbered.number })
       .from(numbered)
-      .innerJoin(contactReviews, sql`${contactReviews.points}->>'messageId' = ${numbered.id}::text`)
+      .innerJoin(
+        contactReviews,
+        sql`(${contactReviews.points}->>'messageId' = ${numbered.id}::text or exists (
+        select 1 from jsonb_each(${contactReviews.points}->'sources') p where p.value->>'messageId'=${numbered.id}::text))`,
+      )
       .where(and(eq(contactReviews.contactId, id), eq(contactReviews.orgId, row.orgId)));
     const positions = new Map(refs.map(({ id, number }) => [id, { number, offset: Math.floor((number - 1) / 50) * 50 }]));
     return { messages: messages.slice(0, 50), more: messages.length > 50, positions };

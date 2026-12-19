@@ -606,6 +606,10 @@ export const contactTasks = pgTable('hdt_contact_tasks', {
   remindedOn: moment('reminded_on'),
   dialId: uuid('dial_id'),
   personId: uuid('person_id'),
+  contactLanguage: text('contact_language'),
+  warningMinutes: integer('warning_minutes').notNull().default(0),
+  warnedOn: moment('warned_on'),
+  assignedOn: moment('assigned_on'),
 });
 
 /** Команды и история контактов (CC1). */

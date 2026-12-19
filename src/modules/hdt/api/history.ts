@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as z from 'zod';
 import { type StaffActor, withActor } from '@/db/with-actor';
@@ -172,16 +172,23 @@ export async function ticketsOfOrg(ctx: StaffContext, orgId: unknown, before?: {
   const actor = requireHuman(ctx);
   const org = z.uuid().safeParse(orgId);
   if (!org.success) throw new HdtError('invalid_input');
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .select(columns)
-      .from(tickets)
-      .where(and(eq(tickets.orgId, org.data), before && sql`
-        (date_trunc('milliseconds', ${tickets.createdOn}), ${tickets.number}) <
-        (${before.at.toISOString()}::timestamptz, ${before.number ?? 0}::bigint)`))
-      .orderBy(desc(sql`date_trunc('milliseconds', ${tickets.createdOn})`), desc(tickets.number))
-      .limit(HISTORY_TICKETS + 1),
+  // При совпадении миллисекунды все обращения идут до звонков. После обращения остаются меньшие номера.
+  const eligible = and(
+    eq(tickets.orgId, org.data),
+    before && lt(tickets.createdOn, new Date(before.at.getTime() + (before.number === null ? 0 : 1))),
+    before?.number != null ? or(lt(tickets.createdOn, before.at), lt(tickets.number, before.number)) : undefined,
   );
+  const rows = await withActor(actor, (tx) => {
+    // Индекс i38 даёт границу страницы по точному времени. Включаем всю граничную миллисекунду,
+    // чтобы упорядочить совпадения по номеру и не сортировать историю целиком (HDT2 М17, CC1 П09).
+    const recent = tx.select({ createdOn: tickets.createdOn }).from(tickets).where(eligible)
+      .orderBy(desc(tickets.createdOn), desc(tickets.ticketId)).limit(HISTORY_TICKETS + 1).as('recent');
+    const start = tx.select({ at: sql<Date>`date_trunc('milliseconds', min(${recent.createdOn}))` }).from(recent);
+    return tx.select(columns).from(tickets)
+      .where(and(eligible, gte(tickets.createdOn, start)))
+      .orderBy(desc(sql`date_trunc('milliseconds', ${tickets.createdOn})`), desc(tickets.number))
+      .limit(HISTORY_TICKETS + 1);
+  });
   return { rows: rows.slice(0, HISTORY_TICKETS), hasMore: rows.length > HISTORY_TICKETS };
 }
 

@@ -8,10 +8,11 @@ import { Label } from '@/ui/components/label';
 import { Input } from '@/ui/components/input';
 import { TextLink } from '@/ui/components/TextLink';
 import { Form, RefreshJobs, OrganizationChoices } from './Form';
-import { Check, Choice, Due, Fields, Goal, root, Text, type View } from './view';
+import { TaskSettings, Check, Choice, Due, Fields, Goal, root, Text, type View } from './view';
 
 export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; offset: number; v: View; focus?: string }) {
   const summary = await getTranslations('agent.ccSummary');
+  const summaryWarning = (await getTranslations('agent.ccDetail'))('alert');
   const w = await getTranslations('agent.ccWork');
   const reason = (key: string) => (['csv', 'person', 'deadline', 'purpose'].includes(key) ? w(key) : extra(key));
   const { errors, extra, t, owners, orgs, org, d } = v;
@@ -34,6 +35,7 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
           </Label>
           <Goal v={v} value="check" />
           <Due v={v} />
+          <TaskSettings v={v} />
           <Choice
             name="scriptId"
             label={cc('script')}
@@ -152,6 +154,14 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
                     {row.rules.window.days.map((day) => d.weekday(new Date(Date.UTC(2026, 11, 20 + day)), 'UTC')).join(', ')}
                   </p>
                 )}
+                <p>
+                  {row.rules.contactLanguage?.toUpperCase()}{' '}
+                  {row.rules.warningMinutes > 0 && (
+                    <>
+                      {summaryWarning} · {row.rules.warningMinutes}
+                    </>
+                  )}
+                </p>
                 <p>
                   {cc(row.rules.distribution)} · {row.rules.team.map(v.owner).join(', ')}
                 </p>

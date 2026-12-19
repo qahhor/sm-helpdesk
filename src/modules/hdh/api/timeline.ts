@@ -139,7 +139,7 @@ export async function orgTimeline(ctx: StaffContext, raw: unknown, input: unknow
     orgIdentityCounts(ctx, orgId),
     ticketSourcesOfOrg(ctx, orgId),
     pageMembersForStaff(ctx, orgId, { q: q.memberQuery, limit: 200 }),
-    listStaffDirectory(ctx),
+    access.directory ?? listStaffDirectory(ctx),
   ]);
   const page = result.rows.slice(0, size);
   const last = page.at(-1);

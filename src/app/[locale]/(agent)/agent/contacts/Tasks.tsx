@@ -3,7 +3,7 @@ import { attempts } from '@/modules/hdt/api/contacts';
 import { Card } from '@/ui/components/card';
 import { TextLink } from '@/ui/components/TextLink';
 import { Form } from './Form';
-import { Choice, Due, Fields, Goal, root, Text, type View } from './view';
+import { TaskSettings, Choice, Due, Fields, Goal, root, Text, type View } from './view';
 
 export function Start({ v, orgId, ticketId, callId }: { v: View; orgId: string; ticketId?: string; callId?: string }) {
   const { t, errors } = v;
@@ -21,6 +21,7 @@ export function Start({ v, orgId, ticketId, callId }: { v: View; orgId: string; 
 }
 
 export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
+  const detail = await getTranslations('agent.ccDetail');
   const phone = await getTranslations('agent.ccPhone');
   const { board, t, errors, owners, orgs, owner, org, options, d } = v;
   const me = board.current.userId;
@@ -58,6 +59,7 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
               <Goal v={v} />
               <Text name="note" label={t('note')} />
               <Due v={v} />
+              <TaskSettings v={v} />
               <Choice
                 name="ownerId"
                 label={t('owner')}
@@ -108,6 +110,16 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
             <strong>
               {t(task.goal)} · {t(task.status)} {!task.finishedOn && task.dueOn < d.now && t('overdue')}
             </strong>
+            {task.contactLanguage && (
+              <p>
+                {detail('language')} · {task.contactLanguage.toUpperCase()}
+              </p>
+            )}
+            {task.contactId && (
+              <TextLink href={root + '?id=' + task.contactId} target="_blank" rel="noopener noreferrer">
+                {detail('source')} · {links('newTab')}
+              </TextLink>
+            )}
             <p className="whitespace-pre-wrap break-words">{task.note}</p>
             <p>
               {owner(task.ownerId)} · {d.dateTime(task.dueOn)} · {t('attempts')} {task.attempts}
@@ -141,6 +153,12 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
                         <Text name="personId" label={w('personId')} />
                       </Form>
                     </details>
+                  )}
+                  {mine && task.dialId && (
+                    <Form kind="recoverDial" label={detail('recover')} errors={errors}>
+                      {fields}
+                      <input type="hidden" name="dialId" value={task.dialId} />
+                    </Form>
                   )}
                   {mine && task.dialId && (
                     <Form kind="start" label={phone('confirm')} errors={errors}>

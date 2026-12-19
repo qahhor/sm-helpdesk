@@ -1,3 +1,6 @@
+import type { StaffContext } from '@/modules/hdc/api';
+import { memberForStaff } from '@/modules/hdu/api';
+import { confirmedParticipant } from '@/modules/hdh/api/contact-calls';
 import { getTranslations } from 'next-intl/server';
 import { checkFlow, defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
 import { opening, closing, nextStep, outcomes } from '@/modules/hdt/api/contacts';
@@ -10,15 +13,22 @@ import { TextLink } from '@/ui/components/TextLink';
 import { Form, ConversationForms } from './Form';
 import { Check, Choice, Due, Fields, Goal, Text, type View, type Item } from './view';
 
-export async function Conversation({ item, v }: { item: Item; v: View }) {
+export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx: StaffContext }) {
   const { t, d, board, org, owner, errors, owners, options } = v;
   const { orgId, contactId, answers, version } = item;
+  const partyId = !answers.checked.includes('identity')
+    ? null
+    : item.callId
+      ? await confirmedParticipant(ctx, { orgId, callId: item.callId })
+      : board.context?.participant;
+  const party = partyId ? await memberForStaff(ctx, orgId, partyId) : null;
   const fields = <Fields orgId={orgId} id={contactId} version={version} />;
   const sc = await getTranslations('agent.ccScripts');
   const cc = await getTranslations('agent.ccNext');
   const phone = await getTranslations('agent.ccPhone');
   const flow = await getTranslations('agent.ccFlow');
   const work = await getTranslations('agent.ccWork');
+  const detail = await getTranslations('agent.ccDetail');
   const summary = await getTranslations('agent.ccSummary');
   const links = await getTranslations('agent.ccLinks');
   const care = await getTranslations('agent.clientCare');
@@ -65,7 +75,52 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
           </div>
           <section className="grid gap-2">
             <h3 className="font-semibold">{summary('title')}</h3>
-            <p>{summary(answers.checked.includes('identity') ? 'identity' : 'unknown')}</p>
+            <p>
+              {summary(answers.checked.includes('identity') ? 'identity' : 'unknown')}
+              {answers.checked.includes('identity') && <> · {detail(answers.identityMethod ?? 'legacy')}</>}
+            </p>
+            {party?.state === 'active' ? (
+              <TextLink
+                target="_blank"
+                rel="noopener noreferrer"
+                href={'/agent/organizations/' + orgId + '/members/' + party.userId}
+              >
+                {party.name} · {links('newTab')}
+              </TextLink>
+            ) : (
+              answers.checked.includes('identity') && <p>{detail('unlinked')}</p>
+            )}
+            {board.context?.category && (
+              <p>
+                {detail('category')} · {board.context.category}
+              </p>
+            )}
+            {board.context?.language && (
+              <p>
+                {detail('language')} · {board.context.language.toUpperCase()}
+              </p>
+            )}
+            <TextLink
+              target="_blank"
+              rel="noopener noreferrer"
+              href={
+                '/agent/organizations/' +
+                orgId +
+                '?tab=channels' +
+                (party?.state === 'active' ? '&person=' + party.userId : '') +
+                '#history'
+              }
+            >
+              {t('history')} · {links('newTab')}
+            </TextLink>
+            {answers.handoff && (
+              <div className="grid gap-1 break-words">
+                <strong>
+                  {detail('handoff')} · {owner(answers.handoff.author)} · {d.dateTime(new Date(answers.handoff.at))}
+                </strong>
+                <p className="whitespace-pre-wrap">{answers.handoff.note}</p>
+              </div>
+            )}
             {board.blocks.map((block) => (
               <Alert key={block.id}>
                 {summary('stop')} · {t(block.goal)}
@@ -88,9 +143,16 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
             {t(item.goal)} · {t('version')} {script.revision}
           </strong>
           {script.reason && <p>{['manual', 'untranslated'].includes(script.reason) ? flow(script.reason) : sc(script.reason)}</p>}
-          {answers.previous?.map((old) => (
-            <p key={old.at}>
-              {work('history')} · {t('version')} {old.revision} · {old.path.map((k) => t(k)).join(' / ')}
+          {answers.previous?.map((old, i) => (
+            <p key={old.at + i}>
+              {work('history')} · {t('version')} {old.revision} ·{' '}
+              {old.path.map((k, index) => (
+                <span key={index}>
+                  {index > 0 ? ' / ' : ''}
+                  {old.staleFrom !== undefined && index >= old.staleFrom ? <s>{t(k)}</s> : t(k)}
+                </span>
+              ))}
+              {old.staleFrom !== undefined && <> · {detail('stale')}</>}
             </p>
           ))}
           <p>{answers.path.map((k) => t(k)).join(' / ')}</p>
@@ -152,7 +214,16 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
                         label={t(k === 'history' ? 'historyCheck' : k) + ' · ' + flow(requirements[k])}
                         checked={answers.checked.includes(k)}
                       />
-                      {requirements[k] === 'conditional' && k !== 'survey' && (
+                      {k === 'identity' && (
+                        <Choice
+                          name="identityMethod"
+                          label={detail('method')}
+                          empty={detail('legacy')}
+                          value={answers.identityMethod}
+                          choices={['manual', 'account', 'procedure'].map((k) => [k, detail(k)])}
+                        />
+                      )}
+                      {requirements[k] === 'conditional' && k !== 'survey' && k !== 'identity' && (
                         <details open={!!answers.skips?.[k]}>
                           <summary>{work('skip')}</summary>
                           <Text
@@ -275,6 +346,7 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
               <summary className="cursor-pointer font-semibold">{t('transfer')}</summary>
               <Form kind="transfer" contactId={contactId} label={t('transfer')} errors={errors}>
                 {fields}
+                <Text name="note" label={detail('handoff')} optional />
                 <Choice name="ownerId" label={t('owner')} choices={owners.filter(([id]) => id !== item.ownerId)} />
               </Form>
             </details>
@@ -294,6 +366,9 @@ export async function Conversation({ item, v }: { item: Item; v: View }) {
                         ? work('manual')
                         : t(event.eventKind)}{' '}
                 · {event.version}
+                {event.eventKind === 'transfer' && (
+                  <span className="whitespace-pre-wrap"> {(event.details as { handoff?: string }).handoff}</span>
+                )}
               </p>
             ))}
           </details>

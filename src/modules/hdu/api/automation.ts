@@ -20,8 +20,8 @@ export async function callMembersTx(tx:Tx,orgIds:string[],people:string[]){
 export type { StaffMember } from '../core/staff-lookup';
 
 /** Действующие сотрудники-люди с именами и ролями: исполнители, получатели уведомлений, распределение по кругу. */
-export function staffRoster(): Promise<StaffMember[]> {
-  return staffDirectoryTx({ writersOnly: false });
+export function staffRoster(userId?: string): Promise<StaffMember[]> {
+  return staffDirectoryTx({ writersOnly: false, userId });
 }
 
 /**

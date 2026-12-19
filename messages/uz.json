@@ -2079,6 +2079,27 @@
       "search": "Taşkilot nomi böyiça qidiriş",
       "limit": "Birinçi 50 ta mos natija körsatildi. Tanlangan taşkilotlar röyxatda qoladi."
     },
+    "ccDetail": {
+      "stale": "Qadamga qaytilgaç, keyingi javoblar eskirdi",
+      "unlinked": "Azo bilan boğliqlik tasdiqlanmagan",
+      "recover": "Qayta qönğiroq qilmasdan ATS bilan tekşiriş",
+      "noMatch": "ATS yagona qönğiroqni tasdiqlamadi. Yozuvni qölda tekşiring.",
+      "handoff": "Keyingi xodim uçun izoh",
+      "method": "Şaxs va vakolatlarni tekşiriş usuli",
+      "manual": "Xodim tekşiruvi",
+      "account": "Tasdiqlangan hisob orqali kiriş",
+      "procedure": "Taşkilot tartibi böyiça tekşiriş",
+      "legacy": "Usul körsatilmagan",
+      "inline": "Suhbat ssenariysi va natijasi",
+      "proof": "Mezon uçun alohida asos",
+      "common": "Umumiy asosdan foydalaning",
+      "alert": "Belgilangan daqiqa oldin ogohlantiriş (0 öçiradi)",
+      "category": "Mijoz toifasi",
+      "result": "Oxirgi natija",
+      "day": "Toşkent vaqti böyiça muddat sanasi",
+      "language": "Muloqot tili",
+      "source": "Vada manbasini oçiş"
+    },
     "clientCare": {
       "trialOff": "Sinov õçirilgan. Yuklaş va tekşiriş mumkin. Avtomatik vazifalar va xabarlar tõxtatilgan.",
       "noCategory": "Toifa berilmagan",

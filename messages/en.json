@@ -2079,6 +2079,27 @@
       "search": "Search by organization name",
       "limit": "Showing the first 50 matches. Selected organizations stay in the list."
     },
+    "ccDetail": {
+      "stale": "Later answers superseded after going back",
+      "unlinked": "Member link unconfirmed",
+      "recover": "Check PBX without redialing",
+      "noMatch": "No unique call confirmed by the PBX. Check the record manually.",
+      "handoff": "Note for the next agent",
+      "method": "Identity and authority verification method",
+      "manual": "Agent verification",
+      "account": "Verified account sign-in",
+      "procedure": "Organization verification procedure",
+      "legacy": "Method not recorded",
+      "inline": "Script and conversation notes",
+      "proof": "Criterion-specific evidence",
+      "common": "Use the overall evidence",
+      "alert": "Notify this many minutes in advance (0 disables the reminder)",
+      "category": "Customer category",
+      "result": "Last outcome",
+      "day": "Due date in Tashkent",
+      "language": "Contact language",
+      "source": "Open promise source"
+    },
     "clientCare": {
       "trialOff": "Pilot is off. Imports and preview are available. Tasks and notifications are paused.",
       "noCategory": "No category",

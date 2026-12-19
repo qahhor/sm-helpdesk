@@ -36,7 +36,15 @@ export async function contactAccess(ctx: StaffContext, onlyCurrent = false) {
     throw new HdtError('forbidden');
   const team = canSeePilot(ctx);
   const [settings, roster] = await Promise.all([
-    readSettings(['cc1.enabled', 'cc1.operators', 'cc1.org_ids', PILOT_ORGS_SETTING, CARE_PILOT_SETTING, 'cc1.dial']),
+    readSettings([
+      'cc1.enabled',
+      'cc1.operators',
+      'cc1.org_ids',
+      PILOT_ORGS_SETTING,
+      CARE_PILOT_SETTING,
+      'cc1.dial',
+      'cc1.campaigns',
+    ]),
     staffRoster(onlyCurrent ? ctx.actor.userId : undefined),
   ]);
   if (settings.get('cc1.enabled') !== true || (!team && settings.get('cc1.operators') !== true)) throw new HdtError('forbidden');
@@ -53,6 +61,7 @@ export async function contactAccess(ctx: StaffContext, onlyCurrent = false) {
     pilot: contactIds(settings),
     careIds: careVisibleFor(ctx, settings) ? pilotIdsFrom(settings.get(PILOT_ORGS_SETTING)) : [],
     allowDial: settings.get('cc1.dial') === true,
+    allowCampaigns: settings.get('cc1.campaigns') !== false,
   };
 }
 
@@ -79,7 +88,7 @@ export async function contactCommand(ctx: StaffContext, input: unknown, resolve?
   const careTeam = data.kind === 'finish' && data.care ? await careTeamForContact(ctx, data.orgId) : undefined;
   return withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, data.orgId);
-    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve, careTeam);
+    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve, careTeam, access.allowCampaigns);
   }).catch((error) => {
     // У другой линии может быть невидимый для оператора открытый контакт.
     if (error?.cause?.code === '23505' || error?.code === '23505') throw new HdtError('already_taken');

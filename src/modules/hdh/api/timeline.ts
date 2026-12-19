@@ -111,13 +111,19 @@ export async function orgTimeline(ctx: StaffContext, raw: unknown, input: unknow
   const [result, groups, identityCounts, sources, members, staff] = await Promise.all([
     withActor(ctx.actor, (tx) =>
       tx.execute<Row>(sql`
-      with phone_log as not materialized (
+      with direct_calls as not materialized (
         select call_id, user_id, ticket_id, staff_user_id, started_on, status, outcome, client_number, direction, duration_s
         from hdh_calls where org_id = ${orgId}::uuid and ${callsShown}::boolean
-        union all
+      ), unbound_calls as not materialized (
         select call_id, user_id, ticket_id, staff_user_id, started_on, status, outcome, client_number, direction, duration_s
         from hdh_calls where ${access.verify}::boolean and org_id is null and user_id is null
           and ticket_id in (${timelineTicket(orgId)})
+      ), phone_log as not materialized (
+        select * from direct_calls union all select * from unbound_calls
+      ), phone_page as (
+        (select * from direct_calls order by started_on desc fetch first ${size+1} rows with ties)
+        union all
+        (select * from unbound_calls order by started_on desc fetch first ${size+1} rows with ties)
       ), ${access.sources}, visible as materialized (
         select * from events where ${where ?? sql`true`}
         order by at_time desc, kind desc, id desc limit ${size + 1}

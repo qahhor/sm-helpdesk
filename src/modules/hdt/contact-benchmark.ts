@@ -15,12 +15,18 @@ const item = z
     first: assessment,
     second: assessment,
     adjudicated: assessment.optional(),
+    adjudicator: z.string().trim().min(1).optional(),
     prediction: assessment,
     linksValid: z.boolean(),
     speakersValid: z.boolean(),
     privacyValid: z.boolean(),
   })
-  .refine((row) => row.reviewers[0] !== row.reviewers[1]);
+  .refine((row) => row.reviewers[0] !== row.reviewers[1])
+  .refine((row) =>
+    row.adjudicated === undefined
+      ? row.adjudicator === undefined
+      : !!row.adjudicator && !row.reviewers.includes(row.adjudicator) && JSON.stringify(row.first) !== JSON.stringify(row.second),
+  );
 export type BenchmarkItem = z.infer<typeof item>;
 function score(a: NonNullable<BenchmarkItem['first']>) {
   return gradeReview(a.values, a.critical)!;
@@ -48,6 +54,7 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         correct = 0,
         error = 0;
       const real = group.filter((r) => !r.synthetic);
+      const matches = QA_CRITERIA.map(() => 0);
       for (const row of real) {
         if (!row.privacyValid || (row.prediction && (!row.linksValid || !row.speakersValid))) unsafe++;
         const conflict = JSON.stringify(row.first) !== JSON.stringify(row.second);
@@ -69,7 +76,12 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         const guess = row.prediction;
         if (!guess) continue;
         graded++;
-        correct += gold.values.filter((value, i) => guess.values[i] === value).length;
+        gold.values.forEach((value, i) => {
+          if (guess.values[i] === value) {
+            matches[i] = matches[i]! + 1;
+            correct++;
+          }
+        });
         error += Math.abs(score(gold) - score(guess));
       }
       const enough = real.length - insufficient - pending;
@@ -92,6 +104,12 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         unsafe,
         wrongGrade,
         agreement,
+        criteria: QA_CRITERIA.map((criterion, i) => ({
+          criterion,
+          matched: matches[i]!,
+          agreement: graded ? matches[i]! / graded : null,
+        })),
+        abstained: enough - graded,
         meanError,
         coverage,
         falseRate,

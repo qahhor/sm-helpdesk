@@ -1651,6 +1651,18 @@
       "actions": "Actions",
       "report": "Report"
     },
+    "ccMetrics": {
+      "organizations": "Organizations reached by tasks and calls in the period",
+      "promises": "Promises by original deadline",
+      "total": "Total",
+      "moved": "Rescheduled",
+      "excluded": "Failures and unconfirmed attempts excluded from calculation",
+      "coverage": "Review coverage",
+      "lists": "Completed conversations and checklists",
+      "opening": "Opening",
+      "closing": "Closing",
+      "exceptions": "Exceptions"
+    },
     "ccStats": {
       "from": "From",
       "to": "Through",

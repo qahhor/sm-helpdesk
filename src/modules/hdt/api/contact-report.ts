@@ -1,11 +1,12 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, isNotNull, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
-import { contactTotals } from '../contact-totals';
+import { defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
+import { contactTotals, percent } from '../contact-totals';
 import { auditAsStaff } from '../core/metrics';
-import { invalid, stateSchema } from '../contacts';
+import { invalid, stateSchema, opening, closing } from '../contacts';
 import { contactEvents, contacts, contactTasks, contactReviews } from '../schema';
 import { HdtError } from '../error';
 import { allowedOrgs, contactAccess } from './contacts';
@@ -28,6 +29,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         id: contactTasks.taskId,
         orgId: contactTasks.orgId,
         status: contactTasks.status,
+        campaignId: contactTasks.campaignId,
         initialDueOn: contactTasks.initialDueOn,
         finishedOn: contactTasks.finishedOn,
         ownerId: contactTasks.ownerId,
@@ -56,7 +58,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         and(
           inArray(contacts.orgId, ids),
           eq(contacts.channel, 'phone'),
-          eq(contacts.status, 'closed'),
+          or(eq(contacts.status, 'closed'), isNotNull(contacts.callId)),
           gte(contacts.startedOn, start),
           lt(contacts.startedOn, end),
           ownerId ? eq(contacts.ownerId, ownerId) : undefined,
@@ -73,25 +75,37 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       .where(
         and(
           inArray(contactEvents.orgId, ids),
-          eq(contactEvents.eventKind, 'attempt'),
+          inArray(contactEvents.eventKind, ['attempt', 'dial_failed']),
           gte(contactEvents.createdOn, start),
           lt(contactEvents.createdOn, end),
           ownerId ? eq(contactEvents.actorId, ownerId) : undefined,
         ),
       );
+    const exceptions = attempts.flatMap((a) => {
+      const outcome = (a.details as { outcome: string }).outcome;
+      return outcome === 'failed' || outcome === 'uncertain' ? [{ id: a.id, orgId: a.orgId, at: a.at, outcome }] : [];
+    });
+    const campaignOrgs = new Map(tasks.filter((t) => t.campaignId).map((t) => [t.id, t.orgId]));
+    const organizations = new Set(campaignOrgs.values());
+    const contacted = new Set<string>();
     const calls = [
       ...phone
         .filter((c) => stateSchema.parse(c.answers).direction === 'out')
-        .map((c) => ({
-          id: c.id,
-          orgId: c.orgId,
-          kind: 'id',
-          at: c.at,
-          verified: Boolean(c.callId),
-          reached: stateSchema.parse(c.answers).checked.includes('identity') && !['missed', 'wrong'].includes(c.outcome ?? ''),
-        })),
+        .map((c) => {
+          const state = stateSchema.parse(c.answers);
+          const reached = state.checked.includes('identity') && !['missed', 'wrong'].includes(c.outcome ?? '');
+          if (reached && state.taskId && campaignOrgs.get(state.taskId) === c.orgId) contacted.add(c.orgId);
+          return {
+            id: c.id,
+            orgId: c.orgId,
+            kind: 'id',
+            at: c.at,
+            verified: Boolean(c.callId),
+            reached,
+          };
+        }),
       ...attempts.flatMap((a) =>
-        (a.details as { outcome: string }).outcome === 'failed'
+        ['failed', 'uncertain'].includes((a.details as { outcome: string }).outcome)
           ? []
           : [{ id: a.id, orgId: a.orgId, kind: 'taskId', at: a.at, verified: false, reached: false }],
       ),
@@ -118,7 +132,91 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         ),
       )
       .orderBy(contactReviews.contactId, contactReviews.agentId, desc(contactReviews.version));
-    return { tasks, calls, reviews, totals: contactTotals(tasks, calls, reviews) };
+    // Для чек-листов период определяется окончанием. При передаче у каждого участника своя пара для оценки.
+    const closed = await tx
+      .select({
+        id: contacts.contactId,
+        orgId: contacts.orgId,
+        owner: contacts.ownerId,
+        at: contacts.endedOn,
+        answers: contacts.answers,
+        checklist: sql<Checklist | null>`${contacts.script}->'checklist'`,
+        outcome: contacts.outcome,
+      })
+      .from(contacts)
+      .where(
+        and(inArray(contacts.orgId, ids), gte(contacts.endedOn, start), lt(contacts.endedOn, end), eq(contacts.status, 'closed')),
+      );
+    let pairs = 0;
+    const checks = closed.flatMap((c) => {
+      const state = stateSchema.parse(c.answers);
+      pairs += new Set(state.participants.filter((id) => !ownerId || ownerId === id)).size;
+      if (ownerId && c.owner !== ownerId) return [];
+      const rules = c.checklist ?? defaultChecklist;
+      const complete = (keys: readonly (keyof Checklist)[]) =>
+        keys.every((k) => rules[k] === 'recommended' || state.checked.includes(k));
+      return [
+        {
+          id: c.id,
+          orgId: c.orgId,
+          at: c.at,
+          owner: c.owner,
+          opening: complete(opening),
+          closing: complete(closing),
+          exception:
+            !!(state.reason || state.surveySkip || Object.keys(state.skips ?? {}).length) &&
+            (!complete(opening) || !complete(closing)),
+        },
+      ];
+    });
+    // Дата обещания берётся из события завершения. Перенос срока задания не переписывает историю.
+    const promised = sql<string>`${contactEvents.details}->>'due'`;
+    const obligations = await tx
+      .select({
+        id: contactEvents.objectId,
+        orgId: contactEvents.orgId,
+        taskId: contactTasks.taskId,
+        owner: contactTasks.ownerId,
+        due: promised,
+        current: contactTasks.dueOn,
+        finished: contactTasks.finishedOn,
+        status: contactTasks.status,
+      })
+      .from(contactEvents)
+      .innerJoin(
+        contactTasks,
+        and(eq(contactEvents.orgId, contactTasks.orgId), sql`${contactEvents.details}->>'taskId'=${contactTasks.taskId}::text`),
+      )
+      .where(
+        and(
+          inArray(contactEvents.orgId, ids),
+          eq(contactEvents.eventKind, 'finish'),
+          sql`(${contactEvents.details}->>'promised'='true' or (${contactEvents.details}->>'promised' is null and ${contactEvents.details}->>'outcome' in ('transfer','callback','interrupted')))`,
+          gte(promised, start.toISOString()),
+          lt(promised, end.toISOString()),
+          ownerId ? eq(contactTasks.ownerId, ownerId) : undefined,
+        ),
+      );
+    const now = Date.now();
+    const promises = obligations.map((p) => ({ ...p, due: new Date(p.due) }));
+    const approved = reviews.filter((r) => ['published', 'final'].includes(r.status) && r.score !== null);
+    const operations = {
+      organizations: organizations.size,
+      contacted: contacted.size,
+      reachOrganizations: percent(contacted.size, organizations.size),
+      pairs,
+      reviewCoverage: percent(approved.length, pairs),
+      critical: approved.filter((r) => r.critical).length,
+      opening: percent(checks.filter((c) => c.opening).length, checks.length),
+      closing: percent(checks.filter((c) => c.closing).length, checks.length),
+      skipped: checks.filter((c) => c.exception).length,
+      promises: promises.length,
+      kept: percent(promises.filter((p) => p.status === 'done' && p.finished && p.finished <= p.due).length, promises.length),
+      rescheduled: promises.filter((p) => +p.current !== +p.due).length,
+      overdue: promises.filter((p) => !p.finished && +p.due < now).length,
+      cancelled: promises.filter((p) => p.status === 'cancelled').length,
+    };
+    return { tasks, calls, reviews, exceptions, checks, promises, operations, totals: contactTotals(tasks, calls, reviews) };
   });
 }
 
@@ -137,6 +235,12 @@ export async function exportContacts(ctx: StaffContext, input: unknown) {
       c.verified ? 'verified' : 'manual',
       Number(c.reached),
     ]),
+    ...data.exceptions.map((e) => ['exception', e.id, e.orgId, null, e.at.toISOString(), e.outcome, null]),
+    ...data.checks.flatMap((c) => [
+      ['checklist', c.id, c.orgId, c.owner, c.at?.toISOString(), 'opening', Number(c.opening)],
+      ['checklist', c.id, c.orgId, c.owner, c.at?.toISOString(), 'closing', Number(c.closing)],
+    ]),
+    ...data.promises.map((p) => ['promise', p.taskId, p.orgId, p.owner, p.due.toISOString(), p.status, p.current.toISOString()]),
     ...data.reviews.map((r) => ['review', r.id, r.orgId, r.agentId, r.at?.toISOString(), r.status, r.score]),
   ];
   await auditAsStaff(ctx.actor, {

@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
@@ -111,7 +111,7 @@ export async function dialForTask(
   }
   await withActor(ctx.actor, async (tx) => {
     await lockContacts(tx, orgId);
-    if (outcome === 'failed')
+    if (outcome === 'failed') {
       await tx
         .update(contactTasks)
         .set({ result: 'failed', dialId: null, version: version + 2 })
@@ -123,6 +123,17 @@ export async function dialForTask(
             eq(contactTasks.dialId, commandId),
           ),
         );
+      await tx.insert(contactEvents).values({
+        orgId,
+        actorId: userId,
+        commandId: randomUUID(),
+        objectId: taskId,
+        eventKind: 'dial_failed',
+        version: version + 2,
+        digest,
+        details: { outcome: 'failed', dialId: commandId },
+      });
+    }
     await writeAudit(tx, {
       action: 'org.contact_changed',
       objectType: 'organization',

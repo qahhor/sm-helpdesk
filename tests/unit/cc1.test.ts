@@ -169,3 +169,12 @@ test('CC1 П24-П26. Учебный анализ трёх языков в обо
   expect((await revoked(attack)).status).toBe('disabled');
   expect((await lab(attack)).status).toBe('disabled');
 });
+
+test('П14. Равная раздача учитывает остаток лимита только при исчерпании', () => {
+  const people = [
+    { id: 'a', limit: 10, load: 7 },
+    { id: 'b', limit: 10, load: 0 },
+  ];
+  expect(assignBatch(8, people, 'equal')).toEqual(['a', 'b', 'a', 'b', 'a', 'b', 'b', 'b']);
+  expect(assignBatch(2, people, 'capacity')).toEqual(['b', 'b']);
+});

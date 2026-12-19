@@ -270,6 +270,8 @@ async function launch(
   if (rules.scriptId && !(await compatibleCampaignScriptTx(tx, rules.scriptId, row.goal, contexts))) invalid();
   const fresh = await selection(tx, orgs, ids, row.goal, rules.mode === 'silent', now, incoming);
   if (fresh.some((r) => r.reason !== 'ready')) throw new HdtError('changed');
+  // Запуски на разных организациях могут затрагивать одних сотрудников. Порядок общий с захватом задания.
+  if (rules.distribution !== 'manual') await lockCapacity(tx, rules.team);
   const load = await tx
     .select({ id: contactTasks.ownerId, count: sql<number>`count(*)::int` })
     .from(contactTasks)
@@ -287,13 +289,7 @@ async function launch(
       if (!access.staff.some((p) => p.userId === id && !p.awayUntil)) throw new HdtError('changed');
       return { id, limit: rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
     });
-  const owners =
-    rules.distribution === 'manual'
-      ? []
-      : assignBatch(
-          ids.length,
-          members.map((m) => (rules.distribution === 'equal' ? { ...m, limit: Math.max(0, m.limit - m.load), load: 0 } : m)),
-        );
+  const owners = rules.distribution === 'manual' ? [] : assignBatch(ids.length, members, rules.distribution);
   const matches = new Map(accepted.map((row) => [row.orgId, row]));
   for (let at = 0; at < ids.length; at += 500) {
     await insertTasks(
@@ -314,6 +310,13 @@ async function launch(
       }),
     );
   }
+}
+
+async function lockCapacity(tx: Tx, staff: string[]) {
+  if (!staff.length) return;
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(id,7760)) from (select unnest(${sql.param(staff)}::text[]) as id order by id) ordered`,
+  );
 }
 
 export async function changeCampaign(ctx: StaffContext, input: unknown, incoming?: Incoming) {
@@ -417,32 +420,10 @@ export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming:
   for (const row of active) {
     const rules = rulesSchema.parse(row.rules);
     if (!rules.daily || rules.mode !== 'silent' || !rules.scope) continue;
-    const load = new Map<string, number>();
     const staff = rules.team.filter((id) =>
       people.some((p) => p.userId === id && !p.awayUntil && ['care', 'admin'].includes(p.role)),
     );
-    const previous = new Map<string, string>();
     const added = new Map<string, number>();
-    if (staff.length && rules.distribution !== 'manual') {
-      await withActor(actor, async (tx) => {
-        await tx.execute(sql`select set_config('app.cc1_due','1',true)`);
-        const counts = await tx
-          .select({
-            owner: contactTasks.ownerId,
-            last: sql<string>`max(${contactTasks.assignedOn})::text`,
-            n: sql<number>`count(*)::int`,
-          })
-          .from(contactTasks)
-          .where(and(isNull(contactTasks.finishedOn), inArray(contactTasks.ownerId, staff)))
-          .groupBy(contactTasks.ownerId);
-        for (const c of counts)
-          if (c.owner) {
-            load.set(c.owner, c.n);
-            previous.set(c.owner, c.last ?? '');
-          }
-        staff.sort((a, b) => (previous.get(a) ?? '').localeCompare(previous.get(b) ?? ''));
-      });
-    }
     for (const orgId of rules.scope.filter((id) => ids.includes(id)).sort()) {
       await withActor(actor, async (tx) => {
         await schedule(tx);
@@ -464,26 +445,39 @@ export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming:
         if (!orgs.length) return;
         const [check] = await selection(tx, orgs, [orgId], row.goal, true, now, incoming);
         if (check?.reason !== 'ready') return;
-        const owner =
-          rules.distribution === 'manual'
-            ? null
-            : (assignBatch(
-                1,
-                staff.map((id) => {
-                  const used = load.get(id) ?? 0,
-                    batch = added.get(id) ?? 0;
-                  return rules.distribution === 'equal'
-                    ? { id, limit: Math.max(0, rules.limit - used + batch), load: batch }
-                    : { id, limit: rules.limit, load: used };
-                }),
-              )[0] ?? null);
+        // За время обхода списка другая кампания могла исчерпать лимит того же сотрудника.
+        let owner: string | null = null;
+        if (staff.length && rules.distribution !== 'manual') {
+          await lockCapacity(tx, staff);
+          await tx.execute(sql`select set_config('app.cc1_due','1',true)`);
+          const counts = await tx
+            .select({
+              owner: contactTasks.ownerId,
+              last: sql<string>`max(${contactTasks.assignedOn})::text`,
+              n: sql<number>`count(*)::int`,
+            })
+            .from(contactTasks)
+            .where(and(isNull(contactTasks.finishedOn), inArray(contactTasks.ownerId, staff)))
+            .groupBy(contactTasks.ownerId);
+          await tx.execute(sql`select set_config('app.cc1_due','0',true)`);
+          const lookup = new Map(counts.map((c) => [c.owner, c]));
+          const team = staff
+            .map((id) => ({
+              id,
+              load: lookup.get(id)?.n ?? 0,
+              last: lookup.get(id)?.last ?? '',
+              limit: rules.limit,
+              added: added.get(id) ?? 0,
+            }))
+            .sort((a, b) => a.last.localeCompare(b.last));
+          owner = assignBatch(1, team, rules.distribution)[0] ?? null;
+        }
         const task = await newTask(tx, orgId, row.goal, row.name, row.dueOn, owner, {
           campaignId: row.campaignId,
           contactLanguage: rules.contactLanguage,
           warningMinutes: rules.warningMinutes,
         });
         if (owner) {
-          load.set(owner, (load.get(owner) ?? 0) + 1);
           added.set(owner, (added.get(owner) ?? 0) + 1);
           staff.push(...staff.splice(staff.indexOf(owner), 1));
         }

@@ -1651,6 +1651,18 @@
       "actions": "Amallar",
       "report": "Hisobot"
     },
+    "ccMetrics": {
+      "organizations": "Davr vazifalari va qõnğiroqlari bõyiça taşkilotlar qamrovi",
+      "promises": "Dastlabki muddat bõyiça va'dalar",
+      "total": "Jami",
+      "moved": "Kõçirilgan",
+      "excluded": "Hisobga kiritilmagan xatolar va tasdiqlanmagan urinişlar",
+      "coverage": "Baholaş qamrovi",
+      "lists": "Yakunlangan suhbatlar tekşiruv rõyxati",
+      "opening": "Boşlaniş",
+      "closing": "Yakun",
+      "exceptions": "Istisnolar"
+    },
     "ccStats": {
       "from": "Başlanğiş sana",
       "to": "Oxirgi sana",

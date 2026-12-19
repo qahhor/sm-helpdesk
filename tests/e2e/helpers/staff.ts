@@ -149,7 +149,7 @@ export async function signInStaff(page: Page, staff: E2eStaff, opts: { startAt?:
     }
     await page.getByLabel('Email').fill(staff.email);
     await page.getByLabel('Пароль', { exact: true }).fill(staff.password);
-    await page.getByRole('button', { name: 'Войти' }).click();
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await page.getByLabel('Код из приложения').fill(await staffCode(staff));
     await page.getByRole('button', { name: 'Подтвердить' }).click();
     if (attempt === 3) break;
@@ -177,7 +177,7 @@ export async function acceptAndEnroll(page: Page, input: { token: string; email:
   await expect(page).toHaveURL(/\/ru\/staff\/login\?setup=1$/, { timeout: STEP_TIMEOUT });
   await page.getByLabel('Email').fill(input.email);
   await page.getByLabel('Пароль', { exact: true }).fill(input.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
   const secret = (await page.getByTestId('totp-secret').innerText()).replace(/\s/g, '');
   await page.getByLabel('Код из приложения').fill(totp(secret));
   await page.getByRole('button', { name: 'Подтвердить' }).click();

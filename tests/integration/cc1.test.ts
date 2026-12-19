@@ -432,7 +432,15 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
   await expect(reviewContact(admin, { ...review, messageId: rows[35].message_id })).rejects.toMatchObject({
     code: 'invalid_input',
   });
+  const summary = () =>
+    contactReport(admin, {
+      orgId,
+      ownerId: care.actor.userId,
+      from: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+      to: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    });
   await reviewContact(admin, review);
+  expect((await summary()).totals).toMatchObject({ quality: 80, graded: 1, disputed: 0 });
   await reviewContact(care, {
     orgId,
     id: saved.id,
@@ -441,8 +449,12 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
     dispute: true,
     evidence: 'Возражение',
   });
+  expect((await summary()).totals).toMatchObject({ quality: null, graded: 0, disputed: 1 });
   await expect(reviewContact(admin, { ...review, version: 2 })).rejects.toMatchObject({ code: 'forbidden' });
   await reviewContact(staffCtx(await staffWithRole('care')), { ...review, version: 2, critical: true });
+  const final = await summary();
+  expect(final.totals).toMatchObject({ quality: 0, graded: 1, disputed: 0 });
+  expect(final.operations).toMatchObject({ pairs: 1, reviewCoverage: 100, critical: 1 });
   expect((await contactBoard(care, { id: saved.id })).reviews.map((r) => [r.status, r.score])).toEqual([
     ['final', 0],
     ['disputed', 80],

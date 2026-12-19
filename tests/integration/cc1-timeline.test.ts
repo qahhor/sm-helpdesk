@@ -126,6 +126,11 @@ test('КЛ-02, КЛ-03. Курсор при совпадении времени,
   expect((await orgTimeline(ctx, orgId, { ...query, from: '2025-12-31', to: '2025-12-31' }))!.rows).toEqual([]);
   expect(await orgTimeline(ctx, orgId, { person: f.bUser.userId })).toBeNull();
   expect(await orgTimeline(ctx, orgId, { before: 'bad' })).toBeNull();
+  // Первая страница без фильтра читает ограниченный набор. Вся группа на границе времени должна участвовать в сортировке.
+  await pools.root.query("update hdh_calls set started_on=now()+interval '1 hour' where org_id=$1",[orgId]);
+  const initial = (await orgTimeline(ctx, orgId, {}))!;
+  const rest = (await orgTimeline(ctx, orgId, {before:initial.next}))!;
+  expect([...initial.rows,...rest.rows].filter(r=>r.kind==='call').map(r=>r.id)).toEqual(ids);
   const card = await personCard(ctx, { orgId, userId: person });
   expect(JSON.stringify(card)).not.toContain(foreign);
 });

@@ -81,3 +81,87 @@ test('П03, П15, П30. Отключение обработчика и возв�
   );
   expect(rowCount).toBe(1);
 });
+
+test('П02, П03, П08. После финала новый вопрос открывает отдельный чат, отключение запрещает повтор', async () => {
+  const { care, admin, f, orgId } = await setup();
+  const { ticketId, number } = f.tickets.aOrg;
+  await pools.root.query("update hdt_tickets set source='chat' where ticket_id=$1", [ticketId]);
+  async function reply() {
+    const seenVersion = (await getAgentTicket(care, number))!.version;
+    expect(await postStaffMessage(care, { number, internal: false, body: 'Учебный ответ', seenVersion })).toMatchObject({
+      ok: true,
+    });
+  }
+  await reply();
+  const board = () => contactBoard(admin, { orgId, ticketId });
+  const first = (await board()).contacts[0]!;
+  const finish = {
+    kind: 'finish',
+    id: first.contactId,
+    orgId,
+    commandId: randomUUID(),
+    version: first.version,
+    outcome: 'callback',
+    summary: 'Позднее',
+    promise: 'Помочь',
+    reason: 'По просьбе',
+    due: new Date(Date.now() + 86400000).toISOString(),
+  };
+  const saved = await contactCommand(care, finish);
+  expect(await contactCommand(care, finish)).toEqual(saved);
+  await reply();
+  expect((await board()).contacts).toHaveLength(1);
+  const question = await pools.root.query(
+    "insert into hdt_ticket_messages (org_id,ticket_id,author_id,author_type,body,is_internal,source) values ($1,$2,$3,'client','Новый вопрос',false,'portal') returning message_id",
+    [orgId, ticketId, f.aUser.userId],
+  );
+  await reply();
+  const phone = await contactCommand(care, {
+    kind: 'start',
+    channel: 'phone',
+    orgId,
+    ticketId,
+    goal: 'callback',
+    commandId: randomUUID(),
+  });
+  const view = await board();
+  expect(view.contacts).toHaveLength(3);
+  expect(view.contacts.find((c) => c.status === 'open' && c.channel === 'chat')?.answers.questionId).toBe(
+    question.rows[0].message_id,
+  );
+  expect(view.contacts.find((c) => c.channel === 'phone')?.contactId).toBe(phone.id);
+  expect(view.tasks).toHaveLength(1);
+  await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);
+  await expect(contactCommand(care, finish)).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('П08. Одновременная работа с двумя чатами сохраняет отдельные черновики и отметки', async () => {
+  const { care, f, orgId } = await setup();
+  const rows = [f.tickets.aOrg, f.tickets.aPrivate];
+  const chats = await Promise.all(
+    rows.map(({ ticketId }) =>
+      contactCommand(care, { kind: 'start', orgId, ticketId, channel: 'chat', goal: 'help', commandId: randomUUID() }),
+    ),
+  );
+  expect(chats[0]!.id).not.toBe(chats[1]!.id);
+  await Promise.all(
+    chats.map((ref, i) =>
+      contactCommand(care, {
+        ...ref,
+        orgId,
+        kind: 'save',
+        commandId: randomUUID(),
+        path: [],
+        checked: i ? ['hello'] : [],
+        draft: { summary: rows[i]!.title, promise: '', reason: '' },
+      }),
+    ),
+  );
+  for (const [i, ref] of chats.entries()) {
+    const [current] = (await contactBoard(care, { id: ref.id })).contacts;
+    expect(current).toMatchObject({
+      ticketId: rows[i]!.ticketId,
+      answers: { checked: i ? ['hello'] : [], draft: { summary: rows[i]!.title } },
+    });
+  }
+});

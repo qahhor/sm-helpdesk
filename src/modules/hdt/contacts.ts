@@ -156,16 +156,21 @@ export function eligibility(
 }
 
 /** Выбираем наименьшую долю загрузки. При равенстве следующий по кругу. */
-export function assignBatch(size: number, members: { id: string; load: number; limit: number }[]) {
-  const team = members.map((person, index) => ({ ...person, order: index }));
+export function assignBatch(
+  size: number,
+  members: { id: string; load: number; limit: number; added?: number }[],
+  mode: 'capacity' | 'equal' = 'capacity',
+) {
+  const team = members.map((person, index) => ({ ...person, order: index, added: person.added ?? 0 }));
   const owners: (string | null)[] = [];
   for (let i = 0; i < size; i++) {
     const next = team
       .filter((item) => item.load < item.limit)
-      .sort((a, b) => a.load * b.limit - b.load * a.limit || a.order - b.order)[0];
+      .sort((a, b) => (mode === 'equal' ? a.added - b.added : a.load * b.limit - b.load * a.limit) || a.order - b.order)[0];
     owners.push(next?.id ?? null);
     if (next) {
       next.load++;
+      next.added++;
       next.order = members.length + i;
     }
   }

@@ -5,8 +5,7 @@ import { storageStateOf } from './helpers/staff';
 
 test.use({ storageState: storageStateOf('l1') });
 
-test('живые чаты: поиск, смена диалога с черновиком, обновление списка и ответ с переходом', async ({ page, browser, context, baseURL }, info) => {
-  test.skip(info.project.name !== 'desktop');
+test('живые чаты: поиск, смена диалога с черновиком, обновление списка и ответ с переходом', async ({ page, browser, context, baseURL }) => {
   test.setTimeout(160_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -22,6 +21,12 @@ test('живые чаты: поиск, смена диалога с чернов
   const second = await clientTicket(browser, 'Подскажите, как посмотреть остатки на складе за прошлую неделю?');
   // В кабинете любой незакрытый чат автора открывается вместо формы нового сообщения.
   // Своим диалогам даём отдельных авторов, чтобы не перехватывать чат общего клиента.
+  // В рабочие часы chat.tick каждую минуту назначает диалоги свободным сотрудникам.
+  // Здесь проверяем именно очередь без исполнителей. В отдельном проекте временно
+  // переводим в «Отошёл» только оставшихся на линии участников браузерных проверок.
+  const online = await dbRows<{ user_id: string }>(
+    `update hdt_agent_availability set status = 'away' where status = 'online' returning user_id`,
+  );
   try {
     for (const number of [first, second]) {
       const [author] = await dbRows<{ id: string }>(
@@ -142,6 +147,12 @@ test('живые чаты: поиск, смена диалога с чернов
     await expect(jump).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
-    await dbRows(`update hdt_tickets set mode = 'async', status = 'closed', closed_on = now(), resolved_on = now() where number in ($1, $2)`, [first, second]);
+    try {
+      await dbRows(`update hdt_tickets set mode = 'async', status = 'closed', closed_on = now(), resolved_on = now() where number in ($1, $2)`, [first, second]);
+    } finally {
+      if (online.length) {
+        await dbRows(`update hdt_agent_availability set status = 'online' where status = 'away' and user_id = any($1)`, [online.map((row) => row.user_id)]);
+      }
+    }
   }
 });

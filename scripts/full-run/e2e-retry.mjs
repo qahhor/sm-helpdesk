@@ -8,7 +8,7 @@
 export const E2E_MAIN = ['phone', 'desktop', 'narrow', 'matrix'];
 
 /** Проекты, которые зависят от основных (playwright.config.ts) и не идут, если в основных было падение. */
-export const E2E_TAIL = ['site-search', 'ai', 'rules', 'wait-game'];
+export const E2E_TAIL = ['site-search', 'ai', 'rules', 'wait-game', 'chat-inbox'];
 
 /** Строки упавших тестов в выводе репортёра list. @param {string} log @returns {string[]} */
 export function failedE2eTests(log) {

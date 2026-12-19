@@ -34,7 +34,7 @@ test('повтор упавших по одному воркеру, затем �
   // при этом выполняется заново: --no-deps у первой команды нет.
   expect(e2eRetry(LOG, FULL)).toEqual([
     ['pnpm', 'test:e2e', '--last-failed', '--workers=1', '--project', 'phone', '--project', 'desktop', '--project', 'narrow', '--project', 'matrix'],
-    ['pnpm', 'test:e2e', '--no-deps', '--workers=1', '--project', 'site-search', '--project', 'ai', '--project', 'rules', '--project', 'wait-game'],
+    ['pnpm', 'test:e2e', '--no-deps', '--workers=1', '--project', 'site-search', '--project', 'ai', '--project', 'rules', '--project', 'wait-game', '--project', 'chat-inbox'],
   ]);
   expect(e2eRetry('  2 failed\n  100 passed (5m)', FULL)).toEqual([['pnpm', 'test:e2e', '--last-failed', '--workers=1']]);
 });

@@ -41,8 +41,15 @@ test('MET1. От строки глоссария до перепроверки �
     await expect(row).toBeVisible();
     await expect(area.locator('[aria-current="page"][data-filter="critical"]')).toBeVisible();
     // Другие браузерные проекты могут одновременно проверять свои термины.
-    const coverage=Number(await area.locator('dl .fill-link').getAttribute('width'));
-    const ready=Number(await area.locator('dl .fill-success').getAttribute('width'));
+    const percent = async (key: 'invChecked' | 'invReady') => {
+      const bar = area.locator('[data-inventory-stat="' + key + '"] progress');
+      await expect(bar).toBeVisible();
+      await expect(bar).toHaveAttribute('max', '100');
+      await expect(bar).toHaveAttribute('value', /\d/);
+      return bar.evaluate((el: HTMLProgressElement) => el.value);
+    };
+    const coverage = await percent('invChecked');
+    const ready = await percent('invReady');
     expect(coverage).toBeGreaterThan(ready);
     await area.locator('h2').evaluate(el=>el.closest('div')?.scrollIntoView({block:'start',behavior:'instant'}));
     await capture('detail');

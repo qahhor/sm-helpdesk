@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronUp } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { voteAction } from './actions';
 
 // Кнопка голоса на доске и странице идеи (FR-IDEA-04; план M7, задача 5): отклик сразу, откат и текст ошибки, если
@@ -11,6 +11,9 @@ import { voteAction } from './actions';
 // иконкой (HDI1, Д1). Код маленький: бюджет скриптов телефона (ТЗ 8.9).
 
 export type VoteLabels = { vote: string; voted: string; count: string; error: string };
+
+const noSubscribe = () => () => {};
+const control = 'flex min-h-control min-w-control flex-col items-center justify-center rounded-control border px-2 py-1 font-semibold tabular-nums';
 
 export function VoteButton({
   number,
@@ -31,6 +34,12 @@ export function VoteButton({
   const [state, setState] = useState({ voted, count });
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const field = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const handled = useRef(false);
+  const restoreFocus = useRef(false);
+  const label = `${state.voted ? labels.voted : labels.vote}. ${labels.count.replace('{count}', String(state.count))}`;
   const toggle = () => {
     const before = state;
     const next = !state.voted;
@@ -47,16 +56,51 @@ export function VoteButton({
         } else setState({ voted: result.voted, count: result.score });
       });
   };
+  // До подключения React флажок сразу показывает выбор. Отправляем только итоговое
+  // изменение, один раз, тем же действием с проверкой прав и откатом при отказе.
+  useLayoutEffect(() => {
+    const input = field.current;
+    if (input && !handled.current) {
+      handled.current = true;
+      restoreFocus.current = document.activeElement === input;
+      if (!disabled && input.checked !== input.defaultChecked) toggle();
+    }
+    if (restoreFocus.current && button.current && !busy) {
+      restoreFocus.current = false;
+      if (document.activeElement === document.body) button.current.focus({ preventScroll: true });
+    }
+  });
+
+  if (!ready) {
+    return (
+      <label className="relative">
+        <input
+          ref={field}
+          type="checkbox"
+          autoComplete="off"
+          aria-label={label}
+          defaultChecked={voted}
+          disabled={disabled}
+          className="peer absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        />
+        <span className={control + ' border-border bg-card text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring peer-disabled:opacity-60'}>
+          <ChevronUp className="size-5 shrink-0" aria-hidden />
+          <span>{count}</span>
+        </span>
+      </label>
+    );
+  }
   return (
     <div className="flex flex-col items-center gap-1">
       <button
+        ref={button}
         type="button"
         onClick={toggle}
         disabled={disabled || busy}
         aria-pressed={state.voted}
-        aria-label={`${state.voted ? labels.voted : labels.vote}. ${labels.count.replace('{count}', String(state.count))}`}
+        aria-label={label}
         data-testid="vote-button"
-        className={`flex min-h-control min-w-control flex-col items-center justify-center rounded-control border px-2 py-1 font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${
+        className={`${control} focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 ${
           state.voted ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-card-soft'
         }`}
       >

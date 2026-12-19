@@ -135,7 +135,7 @@ export async function SupportingMaterials({staff,query}:{staff:StaffContext;quer
       </h2>
       <dl className="grid gap-3 tablet:grid-cols-3">
         {([['invReady',r.ready],['invChecked',r.checked],['invWorking',r.working]] as const).map(([key,n])=>
-          <div key={key} className="flex flex-wrap items-center justify-between gap-1 tablet:flex-col tablet:items-start">
+          <div key={key} data-inventory-stat={key} className="flex flex-wrap items-center justify-between gap-1 tablet:flex-col tablet:items-start">
             <dt className={caption}>{label(key)}</dt>
             <dd className="flex items-baseline gap-2 tabular-nums">
               <strong className={r.total?'text-figure':'font-medium'}>{rate(n,r.total)}</strong>

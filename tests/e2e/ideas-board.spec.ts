@@ -37,6 +37,36 @@ async function publishedIdea(title: string, body: string): Promise<{ ideaId: str
   return { ideaId: idea!.idea_id, number: Number(idea!.number) };
 }
 
+test('ранний голос до загрузки скриптов сохраняется, два нажатия отменяют друг друга', async ({ page }) => {
+  const word = tag();
+  const idea = await publishedIdea(word + ' ранний выбор', 'Голос при медленной загрузке');
+  const path = '/ru/ideas?q=' + encodeURIComponent(word);
+  const card = page.getByTestId('ideas-board').locator('[data-idea="' + idea.number + '"]');
+  const button = card.getByTestId('vote-button');
+  for (const [clicks, expected] of [[1, true], [2, true], [1, false]] as const) {
+    let resume!: () => void;
+    const loading = new Promise<void>((resolve) => { resume = resolve; });
+    const scripts = '**/_next/static/**/*.js*';
+    await page.route(scripts, async (route) => {
+      await loading;
+      await route.continue();
+    });
+    try {
+      await page.goto(path, { waitUntil: 'commit' });
+      const field = card.getByRole('checkbox');
+      const initial = await field.isChecked();
+      for (let n = 0; n < clicks; n++) await field.click();
+      await expect(field).toBeChecked({ checked: clicks === 2 ? initial : !initial });
+    } finally {
+      resume();
+    }
+    await expect(button).toBeEnabled();
+    await expect(button).toHaveAttribute('aria-pressed', String(expected));
+    await expect.poll(async () => (await dbRows<{ vote_count: number }>('select vote_count from hdi_ideas where idea_id = $1', [idea.ideaId]))[0]?.vote_count).toBe(Number(expected));
+    await page.unroute(scripts);
+  }
+});
+
 test('поиск на доске, голос без перехода, машинный перевод с оригиналом в один клик, "Следить"; разметка выводится текстом', async ({ page }) => {
   const word = tag();
   const xss = `<img src=x onerror="window.__xss=1"> **жирный** [ссылка](javascript:alert(1))`;

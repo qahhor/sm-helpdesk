@@ -90,6 +90,20 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
       await main.getByRole('button', { name: 'Проверить список' }).click();
       await expect(main.getByRole('listitem').filter({ hasText: /Уже есть обязательство/ })).toBeVisible();
       await expect(main.getByRole('button', { name: 'Запустить' })).toHaveCount(0);
+      await page.goto('/ru/agent/contacts?view=campaigns');
+      await main.locator('input[name=name]').fill(campaignName + '-csv');
+      await main.locator('input[name=due]').fill('2099-05-12T09:00');
+      await main.locator('select[name=goal]').selectOption('check');
+      const line = [org.org_id, '00000000-0000-4000-8000-000000000001', 'check', '2099-05-12T09:00:00+05:00'].join(',');
+      await main.locator('input[name=csv]').setInputFiles({
+        name: 'cc1.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(['organization,contact,goal,due', ...Array(501).fill(line)].join('\n')),
+      });
+      await main.getByRole('button', { name: 'Проверить список' }).click();
+      await expect(main.getByText('Загружено строк 501 / 501')).toBeVisible();
+      await main.getByRole('button', { name: 'Отменить загрузку' }).click();
+      await expect(main.getByText('Загружено строк 501 / 501')).toHaveCount(0);
       await page.goto('/ru/agent/contacts?view=report');
       await expect(main.getByRole('heading', { name: 'Дозвон по началу попытки' })).toBeVisible();
     } else {
@@ -111,6 +125,7 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
     await dbRows('delete from hdt_contact_events where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contact_tasks where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contacts where org_id=$1', [org.org_id]);
+    await dbRows("delete from hdt_contact_jobs where owner_id=(select id from auth.\"user\" where email=$1)", [email]);
     await dbRows("delete from hdt_campaigns where name=$1 and status='draft'", [campaignName]);
   }
 });

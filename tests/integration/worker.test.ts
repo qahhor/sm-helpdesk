@@ -216,6 +216,30 @@ test('задача обращений раз в минуту в расписан
   }
 });
 
+test('CC1. Обработчик contact.process удаляет просроченные части при отключённом обзвоне', async () => {
+  expect(SCHEDULES).toContainEqual({ name: 'contact.process', cron: '* * * * *', tz: 'UTC' });
+  const f = await seedTwoOrgs();
+  await pools.root.query(
+    `insert into hdt_contact_jobs (job_id, owner_id, part, kind, status, total, amount, digest, payload, expires_on)
+     values (uuidv7(), $1, 0, 'import', 'queued', 1, 1, 'test', '{}', now()-interval '1 minute')`,
+    [f.adminStaff.userId],
+  );
+  const worker = await startWorker({ connectionString: appUrl, pollingIntervalSeconds: 0.5, schedules: false });
+  try {
+    const boss = new PgBoss(bossOptions(appUrl, 'sender'));
+    boss.on('error', () => {});
+    await boss.start();
+    try {
+      await createPgBossQueue(boss).send('contact.process', {});
+      await waitFor(async () => (await pools.root.query('select 1 from hdt_contact_jobs where owner_id=$1', [f.adminStaff.userId])).rowCount === 0);
+    } finally {
+      await boss.stop({ graceful: false });
+    }
+  } finally {
+    await worker.stop();
+  }
+});
+
 test('очереди ещё нет (процесс стартовал раньше миграций): процесс ждёт её, а не падает', async () => {
   const owner = new PgBoss({ connectionString: process.env.DATABASE_URL_OWNER, schema: 'pgboss', supervise: false, schedule: false, migrate: false });
   owner.on('error', () => {});
@@ -392,6 +416,7 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'channel.telegram_check', cron: '5 9 * * *', timezone: 'Asia/Tashkent' },
     // Признаки клиентов, которым нужно внимание (план ST1, Б3): 08:40 по Ташкенту, до начала смены Customer Care.
     { name: 'clients.attention', cron: '40 8 * * *', timezone: 'Asia/Tashkent' },
+    { name: 'contact.process', cron: '* * * * *', timezone: 'UTC' },
     { name: 'devtasks.sync', cron: '*/15 * * * *', timezone: 'UTC' },
     // HRM Verifix (план INT1-6, решение 0436): дни в 05:10, KPI 1-го числа в 06:00 по Ташкенту.
     { name: 'hrm.kpi_export', cron: '0 6 1 * *', timezone: 'Asia/Tashkent' },

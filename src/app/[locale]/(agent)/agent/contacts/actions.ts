@@ -11,6 +11,7 @@ import { reviewRecordingCheck } from '@/modules/hdh/api/contact-qa';
 import { saveReviewDraft, acknowledgeReview } from '@/modules/hdt/api/contact-quality';
 import { contactCallChecks, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
 import { contactCommand, isHdtError, checks } from '@/modules/hdt/api/contacts';
+import { stageImport, finishImport, cancelContactJob } from '@/modules/hdt/api/contact-jobs';
 import { previewCampaign, changeCampaign } from '@/modules/hdt/api/contact-campaigns';
 import { reviewContact, QA_CRITERIA } from '@/modules/hdt/api/contact-quality';
 import { isHdrError } from '@/modules/hdr/api/contact-scripts';
@@ -49,7 +50,11 @@ export async function submitContact(data: FormData) {
         reason: read('reason'),
       });
       target.set('orgId', orgId);
-    } else if (kind === 'preview') {
+    } else if (kind === 'import.cancel' || kind === 'import.finish') {
+      if (kind === 'import.cancel') await cancelContactJob(ctx, id);
+      else target.set('focus', await finishImport(ctx, id));
+      target.set('view', 'campaigns');
+    } else if (kind === 'preview' || kind === 'import.part') {
       const file = data.get('csv');
       let csv: string | undefined;
       if (file instanceof File && file.size) {
@@ -60,31 +65,34 @@ export async function submitContact(data: FormData) {
           return 'invalid';
         }
       }
-      const result = await previewCampaign(
-        ctx,
-        {
-          mode: read('mode'),
-          csv,
-          daily: data.has('daily'),
-          distribution: read('distribution'),
-          scriptId: read('scriptId') || undefined,
-          window: { zone: read('zone'), from: read('from'), until: read('until'), days: data.getAll('days').map(Number) },
-          goal: read('goal'),
-          name: read('name'),
-          due,
-          team: data.getAll('team'),
-          limit: Number(read('limit')),
-          ids: [
-            ...data.getAll('ids'),
-            ...read('import')
-              .split(/[\s,;]+/)
-              .filter(Boolean),
-          ],
-        },
-        incomingContactsTx,
-      );
+      const plan = {
+        mode: read('mode'),
+        daily: data.has('daily'),
+        distribution: read('distribution'),
+        scriptId: read('scriptId') || undefined,
+        window: { zone: read('zone'), from: read('from'), until: read('until'), days: data.getAll('days').map(Number) },
+        goal: read('goal'),
+        name: read('name'),
+        due,
+        team: data.getAll('team'),
+        limit: Number(read('limit')),
+        ids: [
+          ...data.getAll('ids'),
+          ...read('import')
+            .split(/[\s,;]+/)
+            .filter(Boolean),
+        ],
+      };
+      if (kind === 'import.part') {
+        const part = Number(read('part'));
+        const total = Number(read('total'));
+        await stageImport(ctx, { id: read('commandId'), part, total, plan, csv });
+        if ((part + 1) * 500 < total) return;
+      } else {
+        const result = await previewCampaign(ctx, { ...plan, csv }, incomingContactsTx);
+        target.set('focus', result.id);
+      }
       target.set('view', 'campaigns');
-      target.set('focus', result.id);
     } else if (kind.startsWith('campaign.')) {
       await changeCampaign(ctx, { kind: kind.slice(9), id, version }, incomingContactsTx);
       target.set('view', 'campaigns');
@@ -161,7 +169,10 @@ export async function submitContact(data: FormData) {
         if (read(k)) cmd[k] = read(k);
       }
       if (due) cmd.due = due;
-      if (kind === 'save' || ((kind === 'finish' || kind === 'ended') && data.has('includeProgress'))) {
+      if (
+        kind === 'save' ||
+        (['finish', 'ended', 'transfer', 'insert', 'changeScript'].includes(kind) && data.has('includeProgress'))
+      ) {
         const path = data.getAll('path');
         const choice = read('choice');
         if (choice === 'back') path.pop();

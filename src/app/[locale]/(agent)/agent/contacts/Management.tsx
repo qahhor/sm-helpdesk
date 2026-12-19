@@ -1,24 +1,33 @@
 import type { StaffContext } from '@/modules/hdc/api';
 import { getTranslations } from 'next-intl/server';
 import { listScripts } from '@/modules/hdr/api/contact-scripts';
+import { contactJobs } from '@/modules/hdt/api/contact-jobs';
 import { listCampaigns } from '@/modules/hdt/api/contact-campaigns';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Input } from '@/ui/components/input';
 import { TextLink } from '@/ui/components/TextLink';
-import { Form } from './Form';
+import { Form, RefreshJobs, OrganizationChoices } from './Form';
 import { Check, Choice, Due, Fields, Goal, root, Text, type View } from './view';
 
-export async function Campaigns({ ctx, v, focus }: { ctx: StaffContext; v: View; focus?: string }) {
+export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; offset: number; v: View; focus?: string }) {
+  const summary = await getTranslations('agent.ccSummary');
   const w = await getTranslations('agent.ccWork');
   const reason = (key: string) => (['csv', 'person', 'deadline', 'purpose'].includes(key) ? w(key) : extra(key));
   const { errors, extra, t, owners, orgs, org, d } = v;
-  const [rows, cc, scripts] = await Promise.all([listCampaigns(ctx), getTranslations('agent.ccNext'), listScripts(ctx)]);
+  const [rows, cc, scripts, jobs, queue] = await Promise.all([
+    listCampaigns(ctx),
+    getTranslations('agent.ccNext'),
+    listScripts(ctx),
+    contactJobs(ctx),
+    getTranslations('agent.ccQueue'),
+  ]);
   return (
     <div className="grid min-w-0 items-start gap-4 desktop:grid-cols-2">
       <Card className="grid gap-3 p-4">
         <h2 className="font-semibold">{t('campaigns')}</h2>
         <Form kind="preview" label={extra('preview')} errors={errors}>
+          <Fields />
           <Label className="grid gap-1">
             {extra('name')}
             <Input name="name" required maxLength={120} />
@@ -67,16 +76,16 @@ export async function Campaigns({ ctx, v, focus }: { ctx: StaffContext; v: View;
           <Choice label={extra('mode')} name="mode" choices={['manual', 'silent'].map((k) => [k, extra(k)])} />
           <fieldset>
             <legend>{t('org')}</legend>
-            {orgs.map(([id, name]) => (
-              <Check key={id} name="ids" label={name} value={id} />
-            ))}
+            <OrganizationChoices orgs={orgs} search={summary('search')} hint={summary('limit')} />
           </fieldset>
           <Text name="import" label={cc('codes')} optional />
           <Label className="grid min-w-0 gap-1">
             {w('file')}
             <Input type="file" accept=".csv,text/csv" name="csv" />
           </Label>
-          <p className="break-words">{w('format')}</p>
+          <p className="break-words">
+            {w('format')} {queue('hint')}
+          </p>
           <Check name="daily" value="1" label={w('daily')} />
           <fieldset>
             <legend>{extra('team')}</legend>
@@ -91,8 +100,32 @@ export async function Campaigns({ ctx, v, focus }: { ctx: StaffContext; v: View;
         </Form>
       </Card>
       <div className="grid min-w-0 gap-3">
-        {!rows.length && <p>{t('empty')}</p>}
+        {!!jobs.length && <RefreshJobs label={queue('update')} />}
+        {jobs.map((job) => (
+          <Card key={job.id} className="grid gap-3 p-4">
+            <strong className="break-words">{job.name}</strong>
+            <p>
+              {queue('upload')} {job.received} / {job.total}
+            </p>
+            <label>
+              {queue('processed')} {job.processed} / {job.total}
+              <progress className="block w-full" value={job.processed} max={job.total} />
+            </label>
+            {job.received < job.total && <p>{queue('partial')}</p>}
+            {job.processed === job.total && (
+              <Form kind="import.finish" label={queue('finish')} errors={errors}>
+                <Fields id={job.id} />
+              </Form>
+            )}
+            <Form kind="import.cancel" label={queue('stop')} errors={errors}>
+              <Fields id={job.id} />
+            </Form>
+          </Card>
+        ))}
+        {!rows.length && !jobs.length && <p>{t('empty')}</p>}
         {rows.map((row) => {
+          const start = focus === row.campaignId && offset < row.rules.rows.length ? offset : 0;
+          const link = (page: number) => root + '?view=campaigns&focus=' + row.campaignId + '&page=' + page;
           const actions =
             row.status === 'active'
               ? ['pause', 'complete', 'cancel']
@@ -128,12 +161,16 @@ export async function Campaigns({ ctx, v, focus }: { ctx: StaffContext; v: View;
                     .join(' · ')}
                 </p>
                 <ol>
-                  {row.rules.rows.map((r) => (
+                  {row.rules.rows.slice(start, start + 100).map((r) => (
                     <li key={r.line}>
                       {r.line} · {r.orgId && org(r.orgId)} {reason(r.reason)} {r.due && d.dateTime(new Date(r.due))}
                     </li>
                   ))}
                 </ol>
+                <div className="flex gap-3">
+                  {start > 0 && <TextLink href={link(Math.max(0, start - 100))}>{t('previous')}</TextLink>}
+                  {start + 100 < row.rules.rows.length && <TextLink href={link(start + 100)}>{t('next')}</TextLink>}
+                </div>
               </details>
               <TextLink href={root + '?campaignId=' + row.campaignId}>{t('tasks')}</TextLink>
               <div className="flex flex-wrap gap-2">

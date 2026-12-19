@@ -45,6 +45,7 @@ export const JOB_NAMES = [
   'channel.transcribe',
   // Признаки клиентов, которым нужно внимание (план ST1, Б3; решение 0570): ежедневное уведомление Customer Care.
   'clients.attention',
+  'contact.process',
   'devtasks.sync',
   'email.inbound',
   // HRM Verifix (план INT1, шаг INT1-6, решение 0436): ночная сверка дней сотрудников и ежемесячная выгрузка KPI.

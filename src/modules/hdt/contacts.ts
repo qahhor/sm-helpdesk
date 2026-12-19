@@ -56,6 +56,7 @@ export const stateSchema = record.extend({
   direction: z.enum(['in', 'out']).optional(),
 });
 
+const progress = record.omit({ reason: true }).optional();
 export const commandSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...base,
@@ -68,18 +69,25 @@ export const commandSchema = z.discriminatedUnion('kind', [
     dialId: z.uuid().optional(),
   }),
   z.strictObject({ ...existing, kind: z.literal('reconcile'), callId: z.uuid(), reason: note }),
-  z.strictObject({ ...existing, kind: z.literal('insert'), locale: z.enum(['ru', 'uz', 'en']) }),
+  z.strictObject({ ...existing, kind: z.literal('insert'), progress, locale: z.enum(['ru', 'uz', 'en']) }),
   z.strictObject({ ...existing, kind: z.literal('save'), ...record.shape }),
-  z.strictObject({ ...existing, kind: z.literal('ended'), progress: record.omit({ reason: true }).optional() }),
-  z.strictObject({ ...existing, kind: z.literal('changeScript'), goal, reason: note, manualScriptId: z.uuid().optional() }),
-  z.strictObject({ ...existing, kind: z.literal('transfer'), ownerId: owner }),
+  z.strictObject({ ...existing, kind: z.literal('ended'), progress }),
+  z.strictObject({
+    ...existing,
+    kind: z.literal('changeScript'),
+    progress,
+    goal,
+    reason: note,
+    manualScriptId: z.uuid().optional(),
+  }),
+  z.strictObject({ ...existing, kind: z.literal('transfer'), progress, ownerId: owner }),
   z.strictObject({
     ...existing,
     kind: z.literal('finish'),
     care: z
       .strictObject({ caseId: z.uuid(), version: z.number().int().positive(), reason: z.enum(CARE_REASONS), nextOn: time })
       .optional(),
-    progress: record.omit({ reason: true }).optional(),
+    progress,
     outcome: z.enum(outcomes),
     summary: note,
     reason: note.optional(),

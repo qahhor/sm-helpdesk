@@ -68,6 +68,13 @@ async function access(ctx: StaffContext, write = false) {
   return { settings, ids, people };
 }
 
+/** Запись из контакта проверяет те же права и область, что и ручное изменение дела. */
+export async function careTeamForContact(ctx: StaffContext, orgId: string) {
+  const { ids, people } = await access(ctx, true);
+  if (!ids.includes(orgId)) throw new HdtError('not_found');
+  return people;
+}
+
 export async function openCare(ctx: StaffContext, input: unknown, now = new Date()) {
   const { ids, people } = await access(ctx, true);
   const cmd = parseInput(careOpenInput, input);

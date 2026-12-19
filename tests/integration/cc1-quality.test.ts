@@ -173,6 +173,18 @@ test('CC1 П21-П23. После передачи выборка содержит
   };
   const ref = { orgId, id, agentId, version: 0 };
   const draft = { ...ref, revision: 0, fields: { messageId, process: '1', evidence: grade.evidence } };
+  const late = (
+    await pools.root.query(
+      "insert into hdt_ticket_messages (org_id,ticket_id,author_id,author_type,body,is_internal,source) values ($1,$2,$3,'staff','Другой разговор',false,'staff') returning message_id",
+      [orgId, ticketId, agentId],
+    )
+  ).rows[0].message_id;
+  expect((await contactMessages(admin, id, 50)).messages.map((m) => m.id)).not.toContain(late);
+  for (const invalidId of [late, rows[61].message_id]) {
+    await expect(saveReviewDraft(admin, { ...draft, fields: { messageId: invalidId } })).rejects.toMatchObject({
+      code: 'invalid_input',
+    });
+  }
   await expect(saveReviewDraft(care, draft)).rejects.toMatchObject({ code: 'forbidden' });
   await saveReviewDraft(admin, draft);
   expect(await reviewDraft(admin, ref)).toMatchObject({ revision: 1, fields: draft.fields });

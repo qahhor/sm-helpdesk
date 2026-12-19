@@ -22,6 +22,7 @@ export async function view(board: Board) {
   const org = (id: string) => board.orgs.find((o) => o.orgId === id)?.name;
   const errors = Object.fromEntries(['changed', 'invalid', 'denied'].map((key) => [key, t(key)]));
   errors.refresh = (await getTranslations('agent.ccNext'))('refresh');
+  errors.network = (await getTranslations('agent.ccLinks'))('network');
   const work = await getTranslations('agent.ccWork');
   for (const key of ['failed', 'reserved', 'uncertain', 'unavailable']) errors[key] = work(key);
   return { t, d, extra, options, owners, orgs, owner, org, errors, board };

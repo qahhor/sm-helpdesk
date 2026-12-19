@@ -26,6 +26,7 @@ const kinds = [
   'attempt',
   'care',
   'assign',
+  'setPerson',
   'claim',
   'reschedule',
   'cancel',

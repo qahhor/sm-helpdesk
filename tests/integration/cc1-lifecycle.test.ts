@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { postStaffMessage, getAgentTicket } from '@/modules/hdt/api';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
+import { contactMessages } from '@/modules/hdt/api/contact-quality';
 import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { callEndedTx } from '@/modules/hdh/api/contact-calls';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
@@ -44,6 +45,12 @@ test('П02. Внутренняя заметка не начинает разго
   );
   expect(board.contacts[0]?.answers.questionId).toBe(rows[0].message_id);
   expect(board.contacts[0]?.version).toBe(1);
+  const thread = await contactMessages(care, board.contacts[0]!.contactId);
+  expect(thread.messages.filter((m) => m.author === care.actor.userId)).toHaveLength(2);
+  await pools.root.query('delete from hdt_contact_gates where ticket_id=$1', [ticketId]);
+  const recover = () => runContactDue({ type: 'system', job: 'care.due' }, new Date(), callEndedTx);
+  await Promise.all([recover(), recover()]);
+  expect((await pools.root.query('select * from hdt_contact_gates where ticket_id=$1', [ticketId])).rowCount).toBe(1);
 });
 
 test('П03, П15, П30. Отключение обработчика и возврат задания неактивного сотрудника без потери срока', async () => {

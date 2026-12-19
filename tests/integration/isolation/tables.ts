@@ -492,6 +492,7 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   // администратор, сотрудник читает свои, клиент не видит; строки не удаляются.
   hdr_contact_scripts: { client: 'none', app: IU },
   hdt_contacts: { client: 'none', app: IU },
+  hdt_contact_gates: { client: 'none', app: ['insert', 'delete'] },
   hdt_contact_tasks: { client: 'none', app: IU },
   hdt_campaigns: { client: 'none', app: IU },
   hdt_contact_events: { client: 'none', app: ['insert'] },

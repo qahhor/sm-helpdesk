@@ -127,7 +127,8 @@ async function applyToCall(system: SystemActor, callId: string, ev: PbxEvent, at
   // Звонок из обращения завершился (CH-51): событие "звонок" в обращении, один раз на переходе.
   const ended = row.status === 'missed' || row.status === 'ended';
   if (ended && change.before !== row.status && row.direction === 'out' && row.ticketId && row.outcome === 'ticket')
-    await addOutgoingCall(system, { ticketId: row.ticketId, actorId: row.staffUserId, payload: payloadOf(row) });
+    await addOutgoingCall(system, { ticketId: row.ticketId, actorId: row.staffUserId, payload: payloadOf(row),
+      startedOn: row.startedOn, answeredOn: row.answeredOn, requestedOn: row.boundOn });
 }
 
 /**
@@ -389,7 +390,8 @@ export async function bindCallTx(actor: StaffActor, input: { callId: string; tic
     if (input.ticketNumber === null) throw new HdhError('invalid_input');
     const ticket = await ticketForCallTx(tx, input.ticketNumber);
     if (!ticket) throw new HdhError('not_found');
-    await addCallTx(tx, actor, { ticketId: ticket.ticketId, orgId: ticket.orgId, payload: payloadOf(row), summary: input.summary });
+    await addCallTx(tx, actor, { ticketId: ticket.ticketId, orgId: ticket.orgId, payload: payloadOf(row), summary: input.summary,
+      startedOn: row.startedOn, answeredOn: row.answeredOn });
     await tx.update(calls).set({ outcome: 'ticket', ticketId: ticket.ticketId, ...stamp }).where(eq(calls.callId, row.callId));
     return { number: input.ticketNumber };
   });

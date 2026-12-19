@@ -5,11 +5,14 @@ import type { Tx } from '@/db/client';
 import type { StaffActor } from '@/db/with-actor';
 import { readSettings, writeAudit } from '@/modules/hdc/api';
 import { contactIds } from './contact-scope';
+import { changeCareTx, lockCareTx, type CareTeam } from './client-care';
+import { callbackDoneTx } from './calls';
 import { callMembersTx, careOrgsTx } from '@/modules/hdu/api/automation';
 import { PILOT_ORGS_SETTING } from '../pref';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import {
   checks,
+  compatibleCampaignScriptTx,
   defaultChecklist,
   type Checklist,
   nextStep,
@@ -24,6 +27,7 @@ import {
   campaigns,
   careCases,
   contactEvents,
+  contactGates,
   contactRefusals,
   contacts,
   contactTasks,
@@ -41,7 +45,7 @@ export type CallResolver = (
   orgId: string,
   ticketId: string | undefined,
   expected?: { personId?: string | null; since?: Date },
-) => Promise<'in' | 'out' | null>;
+) => Promise<{ direction: 'in' | 'out'; startedOn: Date; answeredOn: Date | null; durationS: number | null } | null>;
 
 export async function lockContacts(tx: Tx, orgId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${orgId}, 7759))`);
@@ -122,12 +126,22 @@ async function campaignWindow(tx: Tx, task: Task) {
   return windowSchema.optional().parse((row.rules as { window?: unknown }).window);
 }
 
-export async function canDial(tx: Tx, task: Task, now: Date, dial = true) {
+export async function canDial(tx: Tx, task: Task, now: Date, dial = true, line?: string) {
   if (dial && +callTime(now, await campaignWindow(tx, task)) !== +now) invalid();
   if (task.status === 'verify' || (task.status === 'scheduled' && task.dueOn > now)) invalid();
   if (task.campaignId && !task.contactId) {
     const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.campaignId, task.campaignId)).for('share');
     if (campaign?.status !== 'active') invalid();
+    const pinned = (campaign.rules as { scriptId?: string }).scriptId;
+    if (dial && pinned) {
+      const [org] = await careOrgsTx(tx, [task.orgId]);
+      if (
+        !org ||
+        !line ||
+        !(await compatibleCampaignScriptTx(tx, pinned, task.goal, { line, category: org.category, due: task.dueOn }))
+      )
+        throw new HdtError('changed');
+    }
     const [risk] = await tx
       .select({ id: careCases.caseId })
       .from(careCases)
@@ -192,6 +206,12 @@ export async function guardContactTx(tx: Tx, ticket: ChatRef, pilot: string[]) {
     .where(and(eq(contacts.orgId, ticket.orgId), eq(contacts.ticketId, ticket.ticketId), eq(contacts.status, 'open')))
     .limit(1);
   if (item) throw new HdtError('contact_incomplete');
+  const [gate] = await tx
+    .select({ id: contactGates.ticketId })
+    .from(contactGates)
+    .where(and(eq(contactGates.ticketId, ticket.ticketId), eq(contactGates.orgId, ticket.orgId)))
+    .limit(1);
+  if (gate) throw new HdtError('contact_incomplete');
 }
 
 /** Вызывается только после блокировки обращения и проверки прав на линию. */
@@ -300,7 +320,7 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
       since = reservation.at;
     } else {
       if (cmd.dialId) invalid();
-      await canDial(tx, task, now);
+      await canDial(tx, task, now, true, actor.staffRole);
     }
     if (task.campaignId && !task.contactId) {
       const [campaign] = await tx
@@ -310,13 +330,11 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
       pinned = (campaign?.rules as { scriptId?: string })?.scriptId;
     }
   }
-  const direction = cmd.callId
-    ? await resolve?.(tx, cmd.callId, cmd.orgId, cmd.ticketId, { personId, since })
-    : cmd.taskId
-      ? 'out'
-      : undefined;
+  const call = cmd.callId ? await resolve?.(tx, cmd.callId, cmd.orgId, cmd.ticketId, { personId, since }) : undefined;
+  const direction = call?.direction ?? (!cmd.callId && cmd.taskId ? 'out' : undefined);
   if (cmd.callId && !direction) throw new HdtError('not_found');
   if (cmd.taskId && direction !== 'out') invalid();
+  if (cmd.ticketId && call) await callbackDoneTx(tx, cmd.ticketId, call, call);
   const condition = or(
     cmd.callId ? eq(contacts.callId, cmd.callId) : undefined,
     cmd.taskId ? and(eq(contacts.status, 'open'), sql`${contacts.answers}->>'taskId' = ${cmd.taskId}`) : undefined,
@@ -366,7 +384,8 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
       ownerId: actor.userId,
       ticketId: cmd.ticketId,
       callId: cmd.callId,
-      startedOn: now,
+      // Первая реплика получает время начала той же транзакции в PostgreSQL.
+      startedOn: automatic ? sql`transaction_timestamp()` : now,
       channel: cmd.channel,
       goal: cmd.goal,
       script,
@@ -609,7 +628,7 @@ async function editTask(
     patch.dueOn = cmd.due;
   } else if (cmd.kind === 'attempt') {
     if (task.ownerId !== actor.userId) throw new HdtError('forbidden');
-    await canDial(tx, task, now);
+    await canDial(tx, task, now, true, actor.staffRole);
     patch.result = cmd.outcome;
     if (cmd.outcome === 'refused') {
       await tx.insert(contactRefusals).values({ orgId: task.orgId, goal: task.goal }).onConflictDoNothing();
@@ -645,15 +664,27 @@ export async function executeContactTx(
   now: Date,
   manager: boolean,
   resolve?: CallResolver,
+  careTeam?: CareTeam,
 ): Promise<Result> {
   const { orgId, commandId } = cmd;
   // Порядок блокировок совпадает с ответом из карточки обращения.
-  if (cmd.kind === 'start' && cmd.ticketId)
+  const ticketId =
+    cmd.kind === 'start'
+      ? cmd.ticketId
+      : cmd.kind === 'reconcile'
+        ? (
+            await tx
+              .select({ id: contacts.ticketId })
+              .from(contacts)
+              .where(and(eq(contacts.contactId, cmd.id), eq(contacts.orgId, orgId), eq(contacts.ownerId, actor.userId)))
+          )[0]?.id
+        : undefined;
+  if (ticketId)
     await tx
       .select({ id: tickets.ticketId })
       .from(tickets)
-      .where(and(eq(tickets.ticketId, cmd.ticketId), eq(tickets.orgId, orgId)))
-      .for('share');
+      .where(and(eq(tickets.ticketId, ticketId), eq(tickets.orgId, orgId)))
+      .for('update');
   await lockContacts(tx, orgId);
   const digest = createHash('sha256').update(JSON.stringify(cmd)).digest('hex');
   const [event] = await tx
@@ -682,8 +713,10 @@ export async function executeContactTx(
             .where(and(eq(contactTasks.orgId, orgId), eq(contactTasks.taskId, answers.taskId)))
         : [];
       if (answers.taskId && !task) throw new HdtError('not_found');
-      const direction = await resolve?.(tx, cmd.callId, orgId, item.ticketId ?? undefined, task);
-      if (!direction || (answers.direction && direction !== answers.direction)) invalid();
+      const call = await resolve?.(tx, cmd.callId, orgId, item.ticketId ?? undefined, task);
+      if (!call || (answers.direction && call.direction !== answers.direction)) invalid();
+      const { direction } = call;
+      if (item.ticketId) await callbackDoneTx(tx, item.ticketId, call, call);
       await tx
         .update(contacts)
         .set({ callId: cmd.callId, version: item.version + 1, answers: { ...answers, direction } })
@@ -709,6 +742,28 @@ export async function executeContactTx(
     case 'transfer':
     case 'changeScript':
       result = await editContact(tx, actor, cmd, now);
+      if (cmd.kind === 'finish' && cmd.care) {
+        if (!careTeam) throw new HdtError('forbidden');
+        const [contact] = await tx
+          .select()
+          .from(contacts)
+          .where(and(eq(contacts.contactId, cmd.id), eq(contacts.orgId, orgId)));
+        if (!contact || contact.goal !== 'risk' || (cmd.outcome !== 'resolved' && cmd.outcome !== 'missed')) invalid();
+        if (cmd.outcome === 'missed' && (contact.channel !== 'phone' || contact.callId)) invalid();
+        if (cmd.outcome === 'resolved' && cmd.summary.length > 500) invalid();
+        const { caseId, version, reason, nextOn } = cmd.care;
+        const channel: 'phone' | 'chat' = contact.channel === 'phone' ? 'phone' : 'chat';
+        const change = { commandId, caseId, version, nextOn, channel, ticketId: contact.ticketId ?? undefined };
+        await lockCareTx(tx, orgId);
+        await changeCareTx(
+          tx,
+          actor,
+          orgId,
+          cmd.outcome === 'missed' ? { ...change, kind: 'attempt' } : { ...change, kind: 'contact', reason, note: cmd.summary },
+          careTeam,
+          now,
+        );
+      }
       break;
     default:
       result = await editTask(tx, actor, cmd, now, manager);
@@ -735,6 +790,7 @@ export async function executeContactTx(
   const details = {
     kind: cmd.kind,
     version: result.version,
+    caseId: cmd.kind === 'finish' ? cmd.care?.caseId : undefined,
     callId: 'callId' in cmd ? cmd.callId : undefined,
     dialId: cmd.kind === 'start' ? cmd.dialId : undefined,
     personId: 'personId' in cmd ? cmd.personId : undefined,

@@ -1859,6 +1859,7 @@
       "reserved": "Already requested. Check the PBX log."
     },
     "ccCard": {
+      "setPerson": "Call recipient selected",
       "claim": "Task claimed",
       "assign": "Owner assigned",
       "reschedule": "Rescheduled",
@@ -1890,6 +1891,15 @@
     "ccExport": {
       "download": "Download CSV",
       "failed": "Report download failed"
+    },
+    "ccLinks": {
+      "network": "No connection to the server. Your entries are still in this tab. Check your connection and try again.",
+      "wait": "Waiting for a callback",
+      "link": "Record in the retention case",
+      "rule": "For resolved or missed calls. The next deadline belongs to the retention case. Limit the summary to 500 characters.",
+      "risk": "Discuss churn risk",
+      "open": "Open ticket",
+      "next": "Next case action in Tashkent time"
     },
     "clientCare": {
       "trialOff": "Pilot is off. Imports and preview are available. Tasks and notifications are paused.",

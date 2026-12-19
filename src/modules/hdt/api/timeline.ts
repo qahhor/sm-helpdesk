@@ -71,10 +71,11 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
         from ${calls} p left join conversations c on c.call_id = p.call_id
         left join org_tickets t on t.ticket_id = coalesce(p.ticket_id,c.ticket_id)
       union all
-      select 'contact', c.contact_id, c.started_on, t.author_id, c.owner_id,
+      select 'contact', c.contact_id, c.started_on, coalesce(w.person_id,t.author_id), c.owner_id,
              c.channel, c.status, c.outcome, t.ticket_id, t.number, null,
              c.contact_id, c.task_id, c.goal, null, null, null, null, null, null, null
         from ${chats} c left join org_tickets t on t.ticket_id = c.ticket_id
+        left join work w on w.task_id=c.task_id
        where c.call_id is null
       union all
       select case when w.contact_id is not null and (w.status = 'scheduled' or w.campaign_id is null and w.result is null)
@@ -100,13 +101,24 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
         left join phone_log p on p.call_id = c.call_id
         left join org_tickets t on t.ticket_id = coalesce(c.ticket_id,p.ticket_id)
        where e.org_id = ${orgId}::uuid and ${cc}::boolean
-         and e.event_kind in ('transfer','attempt','claim','assign','reschedule','cancel','dial','finish')
+         and e.event_kind in ('transfer','attempt','claim','assign','reschedule','cancel','dial','finish','setPerson')
          and (w.task_id is not null or c.contact_id is not null)
          and (e.event_kind <> 'finish' or w.task_id is not null or c.task_id is not null)
       union all
-      select 'care', case_id, detected_on, null, owner_id, null, status, null,
-             null, null, null, null, null, null, coalesce(next_due_on,contact_due_on), null, null, null, null, null, null
-        from hdt_care_cases where org_id = ${orgId}::uuid and ${care}::boolean
+      select 'care', k.case_id, k.detected_on, null, k.owner_id, null, k.status, null,
+             null, null, null, linked.contact_id, null, null,
+             case when k.closed_on is null then least(k.next_due_on,case when k.contacted_on is null then k.contact_due_on end) end,
+             null, null, null, null, null, null
+        from hdt_care_cases k
+        left join lateral (
+          select c.contact_id from hdt_care_events r
+          join hdt_contact_events e on e.org_id=r.org_id and e.command_id=r.command_id and e.actor_id=r.actor_id
+          join conversations c on c.contact_id=e.object_id
+          where ${cc}::boolean and r.org_id=k.org_id and r.case_id=k.case_id and e.event_kind='finish'
+            and e.details->>'caseId'=k.case_id::text
+          order by r.event_on desc,r.event_id desc limit 1
+        ) linked on true
+        where k.org_id = ${orgId}::uuid and ${care}::boolean
     )
   `;
   return { sources, cc, care, verify: cc && !!access?.team };

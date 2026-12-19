@@ -22,11 +22,13 @@ export async function saveFilterAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
   try {
+    const audience = text(form, 'audience');
     await saveFilter(staff, {
       name: text(form, 'name'),
       // Тег и отбор очереди с организацией сохраняются вместе со списком (решение 0303; план UX8, решение 4).
       query: { ...Object.fromEntries(SAVED_QUERY_KEYS.map((key) => [key, text(form, key) || undefined])), queue: text(form, 'queue') || 'new' },
-      isShared: form.get('isShared') === 'on',
+      isShared: form.get('isShared') === 'on' || !!audience,
+      shareRole: audience && audience !== 'all' ? audience : undefined,
     });
   } catch (error) {
     if (!isHdtError(error)) throw error;

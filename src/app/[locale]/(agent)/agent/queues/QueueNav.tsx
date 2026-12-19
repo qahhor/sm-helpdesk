@@ -80,7 +80,7 @@ export async function QueueNav({ location, keys, counts, filters, unidentified }
               <li key={filter.filterId} className="flex flex-col gap-1" data-saved-filter={filter.filterId}>
                 <Link href={savedQueueHref(location, filter.query)} className="rounded-control px-3 py-1 text-sm text-link hover:underline">
                   {filter.name}
-                  {filter.isShared && <span className="ms-1 text-xs text-muted-foreground">{t('queues.shared')}</span>}
+                  {filter.isShared && <span className="ms-1 text-xs text-muted-foreground">{filter.shareRole ? t(`settings.staff.roles.${filter.shareRole}`) : t('queues.shared')}</span>}
                 </Link>
                 {filter.isMine && (
                   <details className="px-3">

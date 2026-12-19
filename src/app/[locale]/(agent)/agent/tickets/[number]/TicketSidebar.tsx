@@ -127,6 +127,8 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
             name={ticket.author.name ?? ticket.author.email}
             labels={{
               title: t('ticket.history.title'),
+              older: t('zc2.older'),
+              newer: t('zc2.newer'),
               scope: t('ticket.history.scope', { count: OTHER_TICKETS, org: ticket.org.name }),
               back: t('ticket.history.back'),
               open: t('ticket.history.open'),

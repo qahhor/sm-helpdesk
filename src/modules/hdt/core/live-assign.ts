@@ -8,6 +8,7 @@ import type { StaffMember } from '@/modules/hdu/api/automation';
 import { type AvailabilityStatus, CHAT_OPEN_STATUSES, LIVE_LINE_ROLES, LIVE_SEEN_TIMEOUT_MIN, type Priority, type Queue } from '../pref';
 import { agentAvailability, ticketEvents, tickets } from '../schema';
 import { nextWorkStart } from '../sla';
+import { lockDistribution, roomForSource } from './capacity';
 import { notifyClientChatTx } from './mode';
 import { calendarFor, refreshSla } from './sla';
 
@@ -138,10 +139,10 @@ export async function liveChatsOfAbsentTx(tx: Tx, limit = 200): Promise<string[]
  * чатов меньше предела; меньше живых чатов, при равенстве тот, кому чат назначали раньше всех, затем по
  * идентификатору. Под блокировкой транзакции: два процесса не превысят предел и не выберут по устаревшим числам.
  */
-async function pickLiveAgentTx(tx: Tx, candidates: readonly string[], now: Date): Promise<string | null> {
+async function pickLiveAgentTx(tx: Tx, candidates: readonly string[], now: Date, source: string): Promise<string | null> {
   const ids = [...new Set(candidates)];
   if (ids.length === 0) return null;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdt.live_assign'))`);
+  await lockDistribution(tx);
   const list = sql`array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
   const border = new Date(now.getTime() - LIVE_SEEN_TIMEOUT_MIN * 60_000);
   const open = sql.join(OPEN.map((s) => sql`${s}`), sql`, `);
@@ -155,6 +156,7 @@ async function pickLiveAgentTx(tx: Tx, candidates: readonly string[], now: Date)
                           where e.kind = 'assignee' and e.payload ->> 'to' = a.user_id::text and e.payload ->> 'live' = 'true'
                           order by e.created_on desc limit 1) last on true
      where a.status = 'online' and a.seen_on >= ${border.toISOString()}::timestamptz and load.live < a.max_live_chats
+       and ${roomForSource(sql`a.user_id`, source)}
      order by load.live, last.created_on nulls first, a.user_id
      limit 1`);
   return result.rows[0]?.user_id ?? null;
@@ -177,7 +179,7 @@ export async function assignLiveChatTx(tx: Tx, ticketId: string, roster: readonl
   const actor = await tx.execute<{ type: string }>(sql`select app.actor_type() as type`);
   if (actor.rows[0]?.type !== 'system') throw new Error('hdt: чат назначает только система');
   const [t] = await tx
-    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, mode: tickets.mode, status: tickets.status, assigneeId: tickets.assigneeId, queue: tickets.queue, aiState: tickets.aiState, priority: tickets.priority, mergedIntoId: tickets.mergedIntoId })
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, source: tickets.source, mode: tickets.mode, status: tickets.status, assigneeId: tickets.assigneeId, queue: tickets.queue, aiState: tickets.aiState, priority: tickets.priority, mergedIntoId: tickets.mergedIntoId })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
     .limit(1)
@@ -189,7 +191,7 @@ export async function assignLiveChatTx(tx: Tx, ticketId: string, roster: readonl
   const config = await readSlaConfig(tx);
   if (nextWorkStart(now, calendarFor(config, t.priority as Priority))) return { skipped: 'off_hours' };
   const candidates = liveCandidates(roster, t.queue as Queue);
-  const picked = await pickLiveAgentTx(tx, candidates.map((m) => m.userId), now);
+  const picked = await pickLiveAgentTx(tx, candidates.map((m) => m.userId), now, t.source);
   const member = candidates.find((m) => m.userId === picked);
   if (!member) return { skipped: 'nobody' };
   await tx.update(tickets).set({ assigneeId: member.userId }).where(eq(tickets.ticketId, t.ticketId));

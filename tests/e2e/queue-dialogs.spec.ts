@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { storageStateOf } from './helpers/staff';
 import { CLIENT_STATE } from './helpers/client';
 import { chooseImpact } from './helpers/tickets';
+import { waitTicketJobs } from './helpers/ticket-page';
 
 test.use({ storageState: storageStateOf('l1') });
 
@@ -34,6 +35,8 @@ test('диалоги сохраняют очередь, срок и чернов
   const first = await create('Не проходит отгрузка', 'После подтверждения отгрузки накладная остаётся в черновиках. Как её провести?');
   const second = await create('Расхождение остатков', 'В отчёте за смену остаток отличается от фактического. Подскажите, что проверить.');
   await client.close();
+  // Оба новых дела могут ещё обновить список при окончании разбора и сбить фокус до Enter.
+  await Promise.all([waitTicketJobs(first), waitTicketJobs(second)]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/ru/agent/queues?queue=all&q=${encodeURIComponent(stamp)}`);
   const main = page.getByRole('main');
@@ -54,8 +57,8 @@ test('диалоги сохраняют очередь, срок и чернов
   await expect(list.getByRole('link')).toHaveCount(2);
   if (process.env.HUB_UX_SHOTS) await page.screenshot({ path: `${process.env.HUB_UX_SHOTS}/list.png` });
   await expect(table).toHaveCount(0);
-  await item(first).focus();
-  await page.keyboard.press('Enter');
+  await item(first).press('Enter');
+  await expect(page).toHaveURL((url) => url.pathname.endsWith('/tickets/SUP-' + first) && url.searchParams.get('view') === 'dialogs');
   await expect(item(first)).toHaveAttribute('aria-current', 'page');
   await expect(item(first).locator('[data-sla]')).toBeVisible();
   await expect(page).toHaveTitle(new RegExp('SUP-' + first));
@@ -78,6 +81,15 @@ test('диалоги сохраняют очередь, срок и чернов
   await item(first).click();
   await expect(answer).toHaveValue('Проверяю отгрузку на складе.');
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === stamp && url.searchParams.get('queue') === 'all');
+  await main.getByRole('button', { name: 'Открытые и черновики' }).click();
+  const work = page.getByRole('dialog', { name: 'Открытые и черновики' });
+  await expect(work.locator('[data-open-ticket="' + second + '"]')).toBeVisible();
+  await work.getByRole('button', { name: 'Мои черновики' }).click();
+  await expect(work.getByText('SUP-' + first, { exact: true })).toBeVisible();
+  await expect(work.getByText('SUP-' + second, { exact: true })).toBeVisible();
+  if (process.env.HUB_UX_SHOTS) await page.screenshot({ path: `${process.env.HUB_UX_SHOTS}/zc2-work.png` });
+  await page.keyboard.press('Escape');
+  await expect(answer).toHaveValue('Проверяю отгрузку на складе.');
   const violations = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
   for (const width of [1440, 1280, 1100, 390]) {
     await page.setViewportSize({ width, height: 844 });

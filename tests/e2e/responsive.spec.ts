@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { dropKbSections, kbArticle, type KbSection, kbSection, paragraph, runMark, step, table } from './helpers/kb-reader';
@@ -86,9 +86,12 @@ async function navReachable(page: Page, nav: Nav, width: number): Promise<void> 
   }
 }
 
-async function check(page: Page, target: Target): Promise<Record<string, string[]>> {
+async function check(context: BrowserContext, target: Target): Promise<Record<string, string[]>> {
   const problems: Record<string, string[]> = {};
   for (const size of SIZES) {
+    // Измерения независимы, учётная запись общая. В WebKit фоновое обновление предыдущей
+    // карточки прерывало переход и на новый размер, и на следующую страницу.
+    const page = await context.newPage();
     await page.setViewportSize(size);
     await page.goto(target.path);
     await expect(page.getByRole('main').first(), `${target.path} ${size.width}`).toBeVisible();
@@ -96,6 +99,7 @@ async function check(page: Page, target: Target): Promise<Record<string, string[
     await navReachable(page, target.nav, size.width);
     const found = await overflow(page, size.width);
     if (found.length > 0) problems[`${target.path} @${size.width}`] = found;
+    await page.close();
   }
   return problems;
 }
@@ -103,10 +107,9 @@ async function check(page: Page, target: Target): Promise<Record<string, string[
 async function checkAll(browser: Browser, who: Who, targets: Target[]): Promise<void> {
   const storageState = who === 'client' ? CLIENT_STATE : who === 'staff' ? storageStateOf('l1') : who === 'admin' ? storageStateOf('admin') : undefined;
   const context = await browser.newContext(storageState ? { storageState } : {});
-  const page = await context.newPage();
   const problems: Record<string, string[]> = {};
   try {
-    for (const target of targets.filter((t) => t.who === who)) Object.assign(problems, await check(page, target));
+    for (const target of targets.filter((t) => t.who === who)) Object.assign(problems, await check(context, target));
   } finally {
     await context.close();
   }

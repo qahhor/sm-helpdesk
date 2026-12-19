@@ -106,7 +106,7 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       if (!member) return { ok: false, detail: 'user_missing' };
       // Сотрудник отметил "Не назначать мне до" (HDW1, Ж): правило ему не назначает.
       if (member.awayUntil !== null && ticket.assigneeId !== member.userId) return { ok: false, detail: 'user_absent' };
-      return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name });
+      return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name }, snapshot.source);
     }
     case 'assign_round_robin': {
       const candidates = lineCandidates(await c.roster(), ticket.queue);
@@ -114,10 +114,10 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       // Исполнитель уже из этой линии: обращение остаётся у него, повторное срабатывание его не перекидывает.
       const current = candidates.find((item) => item.userId === ticket.assigneeId);
       if (current) return { ok: true, unchanged: true, from: current.name, to: current.name };
-      const picked = await rulePickRoundRobinTx(tx, candidates.map((item) => item.userId));
+      const picked = await rulePickRoundRobinTx(tx, candidates.map((item) => item.userId), snapshot.source);
       const member = candidates.find((item) => item.userId === picked);
       if (!member) return { ok: false, detail: 'no_candidates' };
-      return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name });
+      return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name }, snapshot.source);
     }
     case 'set_priority':
       return ruleSetPriorityTx(tx, ticket, action.priority);

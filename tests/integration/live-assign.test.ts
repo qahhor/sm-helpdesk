@@ -4,6 +4,7 @@ import { aiHandoff } from '@/modules/hdt/api/ai';
 import { assignLiveChat, availabilityTick, distributeWaitingChats, listAvailability, setAvailability, setMaxLiveChats, signOutAvailability } from '@/modules/hdt/api/availability';
 import { chatMinute, sendChatMessage } from '@/modules/hdt/api/chat';
 import { chatsBoard } from '@/modules/hdt/api/chats-board';
+import { editShift } from '@/modules/hdt/api/shift';
 import { createTicket, getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, enableChat, pools } from './helpers/db';
@@ -94,6 +95,20 @@ test('одновременные передачи при пределе 1 не �
   await setMaxLiveChats(staffCtx(f.adminStaff), { userId: f.l1.userId, max: 1 });
   const results = await Promise.all(ids.map((id) => assignLiveChat(SYSTEM, id, NOW)));
   expect(results.filter((r) => 'assignedTo' in r)).toHaveLength(1);
+});
+
+test('ZC4. При двух передачах лимит источника действует вместе с общим пределом чатов', async () => {
+  const ids = [await waitingChat('Первый'), await waitingChat('Второй', f.aAdmin)];
+  await online(f.l1);
+  const admin = staffCtx(f.adminStaff);
+  const config = { kind: 'limit', source: 'chat', userId: f.l1.userId, capacity: 1 };
+  await editShift(admin, config);
+  const results = await Promise.all(ids.map((id) => assignLiveChat(SYSTEM, id, NOW)));
+  expect(results.filter((r) => 'assignedTo' in r)).toEqual([{ assignedTo: f.l1.userId }]);
+  const waiting = ids[results.findIndex((r) => 'skipped' in r && r.skipped === 'nobody')];
+  expect(waiting).toBeDefined();
+  await editShift(admin, { ...config, capacity: 0 });
+  expect(await assignLiveChat(SYSTEM, waiting!, NOW)).toEqual({ assignedTo: f.l1.userId });
 });
 
 test('не на линии, отошёл, без рабочего места дольше 10 минут и нерабочее время: чат не назначается', async () => {

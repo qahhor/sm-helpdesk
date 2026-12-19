@@ -7,6 +7,9 @@ import { SEALED, seedTwoOrgs } from './fixture';
 // Строки во все таблицы, чтобы "пусто" означало "закрыто политикой", а не "в таблице ничего нет".
 export async function seedEverything() {
   const f = await seedTwoOrgs();
+  await pools.root.query("insert into hdt_channel_limits(user_id,source,capacity) values ($1,'portal',4)", [f.l1.userId]);
+  await pools.root.query("insert into hdt_topics(owner_id,name,terms) values ($1,'Проверка','обмен')", [f.adminStaff.userId]);
+  await pools.root.query("insert into hdt_team_items(ticket_id,kind,body) values ($1,'step','Проверка')", [f.tickets.aOrg.ticketId]);
   await pools.root.query(`insert into hdt_repeat_reviews(ticket_id, next_id, reviewer_id, verdict, basis, expires_on)
     values ($1,$2,$3,'different','author',now() + interval '90 days')`, [f.tickets.aOrg.ticketId, f.tickets.aPrivate.ticketId, f.adminStaff.userId]);
   for (const client of [f.aUser, f.bUser]) {

@@ -7,7 +7,7 @@ import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, type Queue, TICKET_PAGE_SIZE, type TicketMode, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
-import { attachments, type TicketContext, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
+import { attachments, teamItems, type TicketContext, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { finalMainNumberTx } from './merged-into';
 import { timelineWindowTx } from './timeline';
 import { refreshSla } from './sla';
@@ -129,9 +129,23 @@ export async function createTicketTx(actor: ClientActor, input: NewTicket): Prom
  */
 export async function createTicketForClientTx(
   actor: StaffActor,
-  input: Omit<NewTicket, 'relatedNumber'> & { orgId: string; authorId: string; priority?: Priority; intakeChannel: IntakeChannel },
+  input: Omit<NewTicket, 'relatedNumber'> & { orgId: string; authorId: string; priority?: Priority; intakeChannel: IntakeChannel;
+    split?: { ticketId: string; number: number; message: string; queue: Queue } },
 ): Promise<{ ticketId: string; number: number }> {
   return withActorForAuthor(actor, { orgId: input.orgId, userId: input.authorId }, async (tx) => {
+    // Создание и связь атомарны. Под блокировкой сверяем автора, видимость и текст исходной реплики.
+    if (input.split) {
+      const [source] = await tx.select({ id: tickets.ticketId }).from(tickets)
+        .innerJoin(ticketMessages, eq(ticketMessages.ticketId, tickets.ticketId))
+        .where(and(eq(tickets.ticketId, input.split.ticketId), eq(tickets.orgId, input.orgId), eq(tickets.authorId, input.authorId),
+          eq(tickets.queue, input.split.queue), eq(tickets.visibility, input.visibility), eq(tickets.senderUnconfirmed, false),
+          isNull(tickets.mergedIntoId), sql`${tickets.status} <> 'closed'`, eq(ticketMessages.messageId, input.split.message),
+          eq(ticketMessages.authorType, 'client'), eq(ticketMessages.authorId, input.authorId),
+          eq(ticketMessages.isInternal, false), eq(ticketMessages.body, input.description))).for('update', { of: tickets });
+      if (!source) throw new HdtError('changed');
+      const [previous] = await tx.select({ id: teamItems.itemId }).from(teamItems).where(eq(teamItems.messageId, input.split.message));
+      if (previous) throw new HdtError('changed');
+    }
     const priority = input.priority ?? PRIORITY_BY_IMPACT[input.impact];
     const [row] = await tx
       .insert(tickets)
@@ -149,6 +163,7 @@ export async function createTicketForClientTx(
         moduleId: input.moduleId ?? null,
         source: 'staff',
         intakeChannel: input.intakeChannel,
+        ...(input.split?.queue === 'sales' ? { queue: 'sales' as const } : {}),
         // Обращение от продаж сразу в линии продаж (EXT1-5, решение 0348): иначе продажи не смогли бы его вести.
         ...(actor.staffRole === 'sales' ? { queue: 'sales' as const } : {}),
       })
@@ -169,6 +184,11 @@ export async function createTicketForClientTx(
         )
         .returning({ attachmentId: attachments.attachmentId });
       if (attached.length !== new Set(input.attachmentIds).size) throw new HdtError('file_unavailable');
+    }
+    if (input.split) {
+      await tx.insert(teamItems).values({ kind: 'split', ticketId: input.split.ticketId, relatedId: row.ticketId, messageId: input.split.message });
+      await writeAudit(tx, { action: 'ticket.team', objectType: 'ticket', objectId: input.split.ticketId, orgId: input.orgId,
+        diff: { kind: 'split', number: row.number, messageId: input.split.message } });
     }
     await tx.insert(ticketWatchers).values({ orgId: input.orgId, ticketId: row.ticketId, userId: input.authorId, source: 'author' });
     await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: row.ticketId, kind: 'created', actorType: 'staff', actorId: actor.userId });

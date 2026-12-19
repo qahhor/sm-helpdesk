@@ -31,6 +31,17 @@ import type {
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
 
+export const teamItems = pgTable('hdt_team_items', {
+  itemId: uuid('item_id').notNull().default(sql`uuidv7()`),
+  ticketId: uuid('ticket_id').notNull(),
+  kind: text('kind').$type<'step' | 'link' | 'split' | 'draft'>().notNull(),
+  body: text('body'),
+  done: boolean('done').notNull().default(false),
+  relatedId: uuid('related_id'),
+  messageId: uuid('message_id'),
+  ...stampColumns,
+}, (t) => [primaryKey({ name: 'hdt_team_items_pk', columns: [t.itemId] })]);
+
 export const hdtRepeatReviews = pgTable('hdt_repeat_reviews', {
   reviewId: uuid('review_id').notNull().default(sql`uuidv7()`),
   ticketId: uuid('ticket_id').notNull(),
@@ -223,6 +234,21 @@ export const attachments = pgTable('hdt_attachments', {
  */
 export type SavedQuery = { queue: string; sort?: string; q?: string; tag?: string; priority?: string; status?: string; assignee?: string; channel?: string; org?: string };
 
+export const channelLimits = pgTable('hdt_channel_limits', {
+  userId: uuid('user_id').notNull(),
+  source: text('source').notNull(),
+  capacity: integer('capacity').notNull(),
+  ...stampColumns,
+}, (t) => [primaryKey({ name: 'hdt_channel_limits_pk', columns: [t.userId, t.source] })]);
+
+export const topics = pgTable('hdt_topics', {
+  topicId: uuid('topic_id').notNull().default(sql`uuidv7()`),
+  ownerId: uuid('owner_id').notNull(),
+  name: text('name').notNull(),
+  terms: text('terms').notNull(),
+  ...stampColumns,
+}, (t) => [primaryKey({ name: 'hdt_topics_pk', columns: [t.topicId] })]);
+
 export const savedFilters = pgTable('hdt_saved_filters', {
   filterId: uuid('filter_id')
     .primaryKey()
@@ -232,6 +258,7 @@ export const savedFilters = pgTable('hdt_saved_filters', {
   query: jsonb('query').$type<SavedQuery>().notNull(),
   isShared: boolean('is_shared').notNull().default(false),
   ...stampColumns,
+  shareRole: text('share_role'),
 });
 
 /** Вид очереди сотрудника (MR12, решение 0509): скрытые столбцы таблицы и выгрузки CSV. Только своя строка. */

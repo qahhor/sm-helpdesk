@@ -1,5 +1,5 @@
 import { ArrowUpRight, LockKeyhole, X } from 'lucide-react';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { getAgentTicket, isHdtError, queueHref, queueTicketHref, type QueueLocation, type QueueTarget } from '@/modules/hdt/api';
@@ -12,13 +12,14 @@ import { formatTicketRef } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
+import { PeekDialog } from './PeekDialog';
 import { previewMessages } from './preview-messages';
 
 // Обращение рядом со списком (UX-A-01): только на широком экране и только когда строка выбрана (стрелки или нажатие
 // на строку); пустой колонки "выберите обращение" больше нет (план U1, решение 6; решение 0303). Полная страница по
 // кнопке, "Закрыть" убирает панель. Просмотр рядом не отмечает визит: отметку ставит полная страница.
 
-export async function QueuePreview({ number, location, staff }: { number: number; location: QueueLocation & Pick<QueueTarget, 'page' | 'after'>; staff: StaffContext }) {
+export async function QueuePreview({ number, location, staff, modal }: { modal?: boolean; number: number; location: QueueLocation & Pick<QueueTarget, 'page' | 'after'>; staff: StaffContext }) {
   const t = await getTranslations('agent');
   const d = await getDates();
   const ticket = await getAgentTicket(staff, number).catch((error: unknown) => {
@@ -29,9 +30,8 @@ export async function QueuePreview({ number, location, staff }: { number: number
   const close = queueHref(location, location.after ? { after: location.after } : { page: location.page });
   const running = ticket && ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const left = running && slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
-  return (
-    <aside data-preview-pane aria-label={t('queues.preview.label')} className="hidden min-w-0 wide:sticky wide:top-header wide:block wide:w-1/3 wide:shrink-0 wide:self-start">
-      <Card className="flex max-h-sheet flex-col overflow-hidden">
+  const content = (
+      <Card className={modal ? 'flex min-h-0 flex-col overflow-hidden rounded-none border-0 shadow-none' : 'flex max-h-sheet flex-col overflow-hidden'}>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           {ticket && (
             <>
@@ -44,10 +44,10 @@ export async function QueuePreview({ number, location, staff }: { number: number
               </Link>
             </>
           )}
-          <Link href={close} className={buttonVariants({ variant: 'ghost', size: 'small', className: 'ms-auto' })} data-preview-close="">
+          {!modal && <Link href={close} className={buttonVariants({ variant: 'ghost', size: 'small', className: 'ms-auto' })} data-preview-close="">
             <X aria-hidden className="size-4" />
             {t('queues.preview.close')}
-          </Link>
+          </Link>}
         </div>
         <CardContent className="flex min-h-0 flex-col gap-4 overflow-y-auto pt-4 text-sm wrap-anywhere">
           {!ticket ? (
@@ -99,6 +99,12 @@ export async function QueuePreview({ number, location, staff }: { number: number
           )}
         </CardContent>
       </Card>
+  );
+  return modal ? (
+    <PeekDialog number={number} title={t('zc2.peek')} close={t('queues.preview.close')} href={'/' + await getLocale() + close}>{content}</PeekDialog>
+  ) : (
+    <aside data-preview-pane aria-label={t('queues.preview.label')} className="hidden min-w-0 wide:sticky wide:top-header wide:block wide:w-1/3 wide:shrink-0 wide:self-start">
+      {content}
     </aside>
   );
 }

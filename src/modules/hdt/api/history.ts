@@ -10,7 +10,7 @@ import { HUMAN_STAFF_ROLES } from '@/modules/hdu/pref';
 import { logStaffTicketAccessTx } from '../core/agent-ticket';
 import { HdtError } from '../error';
 import { type TicketSource, type TicketStatus } from '../pref';
-import { ticketMessages, tickets } from '../schema';
+import { replyDrafts, ticketMessages, ticketReads, tickets } from '../schema';
 
 // Модуль hdt, слой api: обращения для карточки клиента и вкладки "Все каналы" у сотрудника (веха C7, CH-07, CH-52;
 // план C7, решения 10-12). Узкий файл для модуля каналов (hdh). Запросы идут под актором сотрудника, как очередь:
@@ -53,6 +53,31 @@ const columns = {
 };
 
 const personInput = z.object({ userId: z.uuid(), orgIds: z.array(z.uuid()).max(5).nullable() }).strict();
+
+// В браузере хранятся только номера. Заголовок и наличие своего черновика читаем заново под правами сотрудника.
+export async function workTickets(ctx: StaffContext, input: unknown) {
+  const actor = requireHuman(ctx);
+  const ids = z.array(z.int().positive()).max(30).safeParse(input);
+  if (!ids.success) throw new HdtError('invalid_input');
+  return withActor(actor, async (tx) => {
+    const selection = {
+      number: tickets.number,
+      title: tickets.title,
+      draft: sql<boolean>`${replyDrafts.ticketId} is not null`,
+      fresh: sql<boolean>`coalesce(${tickets.lastClientMessageOn} > ${ticketReads.seenOn}, false)`,
+    };
+    const draft = and(eq(replyDrafts.ticketId, tickets.ticketId), eq(replyDrafts.userId, actor.userId));
+    const seen = and(eq(ticketReads.ticketId, tickets.ticketId), eq(ticketReads.userId, actor.userId));
+    const open = ids.data.length ? await tx.select(selection).from(tickets)
+      .leftJoin(replyDrafts, draft).leftJoin(ticketReads, seen)
+      .where(inArray(tickets.number, ids.data)) : [];
+    const drafts = await tx.select(selection).from(tickets)
+      .innerJoin(replyDrafts, draft).leftJoin(ticketReads, seen)
+      .orderBy(desc(replyDrafts.modifiedOn), desc(tickets.number)).limit(51);
+    open.sort((a, b) => ids.data.indexOf(a.number) - ids.data.indexOf(b.number));
+    return { open, drafts: drafts.slice(0, 50), more: drafts.length > 50 };
+  });
+}
 
 export const OTHER_TICKETS = 5;
 const PUBLIC_MESSAGES = 6;

@@ -130,6 +130,7 @@ export const AUDIT_ACTIONS = [
   'client.embed_session',
   // Обращения (веха M2): создание, смена статуса и видимости. Текста обращения в журнале нет.
   'ticket.created',
+  'ticket.team',
   'ticket.status_changed',
   'ticket.visibility_changed',
   // Клиент попросил закрыть открытое обращение (решение 0317): статус и признак причины, без текста.

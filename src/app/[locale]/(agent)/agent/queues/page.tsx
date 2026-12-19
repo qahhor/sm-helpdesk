@@ -1,4 +1,4 @@
-import { Search as SearchIcon, X } from 'lucide-react';
+import { Eye, Search as SearchIcon, X } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
@@ -31,7 +31,7 @@ import {
   canWriteTickets,
 } from '@/modules/hdt/api';
 import { listTags } from '@/modules/hdr/api';
-import { getOrganization, listAssignableStaff, listStaffDirectory, requireStaffActor, searchOrganizations, type StaffContext } from '@/modules/hdu/api';
+import { getOrganization, HUMAN_STAFF_ROLES, listAssignableStaff, listStaffDirectory, requireStaffActor, searchOrganizations, type StaffContext } from '@/modules/hdu/api';
 import { KeysPending, KeysReady } from '@/ui/agent/KeysPending';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -63,6 +63,7 @@ import { BULK_FORM_ID, BulkBar, SelectAllRows } from './BulkBar';
 import { bulkErrorLabels } from './bulk-labels';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { QueueNav } from './QueueNav';
+import { WorkButton } from './WorkButton';
 import { QueuePreview } from './QueuePreview';
 import { DialogList, QueueViewSwitch } from './DialogList';
 import { QueueKeys } from './QueueKeys';
@@ -106,6 +107,7 @@ type Search = {
   done?: string;
   error?: string;
   open?: string;
+  peek?: string;
   from?: string;
 };
 
@@ -150,6 +152,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const locale = await getLocale();
   const canExport = canExportQueue(staff);
   const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
+  const peek = !location.dialogs && Number.isSafeInteger(Number(params.peek)) && Number(params.peek) > 0 ? Number(params.peek) : null;
   const openNumber = !location.dialogs && Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
   const href = (next: QueueTarget) => queueHref(location, next);
   // Ключ границ списка: адрес списка без ?open=, ?done= и ?error=. Смена очереди, отбора, сортировки или страницы
@@ -312,6 +315,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         action={
           <>
             <QueueViewSwitch location={location} />
+            <WorkButton user={staff.user.id} />
             {/* Режим разбора очереди (CR-9, решение 0529): первое обращение списка с полосой разбора. */}
             <Suspense key={listKey} fallback={null}>
               <QueueTriage list={list} location={location} label={t('queues.triageStart')} />
@@ -409,6 +413,11 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               </a>
             )}
           </div>
+          {(staff.actor.staffRole === 'admin' || staff.actor.staffRole === 'care') && (
+            <Link href="/agent/queues/shift" prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+              {t('zc4.title')}
+            </Link>
+          )}
           <details className="rounded-control border border-border bg-card p-3">
             <DisclosureSummary className="text-sm font-medium">{t('queues.saveTitle')}</DisclosureSummary>
             <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
@@ -427,9 +436,13 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 </label>
                 <Input id="filter-name" name="name" required maxLength={80} />
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox name="isShared" />
-                {t('queues.shareFilter')}
+              <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                {t('zc4.audience')}
+                <Select name="audience" defaultValue="">
+                  <option value="">{t('zc4.mine')}</option>
+                  <option value="all">{t('queues.shareFilter')}</option>
+                  {HUMAN_STAFF_ROLES.map((role) => <option key={role} value={role}>{t(`settings.staff.roles.${role}`)}</option>)}
+                </Select>
               </label>
               <SubmitButton variant="secondary">
                 {t('queues.saveFilter')}
@@ -448,6 +461,9 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
       {/* Метка "рядом помещается предпросмотр": видна только на широком экране, по ней стрелки открывают строку рядом. */}
       <div data-preview-slot="" aria-hidden="true" className="hidden wide:block" />
       <QueueKeys />
+      {peek && <Suspense key={peek} fallback={null}>
+        <QueuePreview modal staff={staff} location={location} number={peek} />
+      </Suspense>}
     </>
   );
 }
@@ -597,6 +613,14 @@ async function QueueList({
     </>
   );
 
+  const preview = (number: number) => (
+    <Link data-peek={number} href={href(after ? { after } : { page }) + '&peek=' + number}
+      replace scroll={false} prefetch={false} aria-haspopup="dialog" title={t('zc2.peek')}
+      aria-label={t('zc2.peek') + ' ' + formatTicketRef(number)}
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-control text-link hover:bg-selected laptop:size-control wide:hidden">
+      <Eye aria-hidden className="size-4" />
+    </Link>
+  );
   const cell = (row: QueueRow, column: QueueColumn) => {
     switch (column) {
       case 'select':
@@ -610,6 +634,8 @@ async function QueueList({
         );
       case 'number':
         return (
+          <span className="inline-flex items-center gap-1">
+          {preview(row.number)}
           <TicketRef
             number={row.number}
             href={queueTicketHref(row.number, location, location)}
@@ -619,6 +645,7 @@ async function QueueList({
               'data-open': openNumber === row.number ? '' : undefined,
             }}
           />
+          </span>
         );
       case 'title':
         // Тема одной строкой, под ней "организация · канал" (холст, метка М3; план U2, шаг U2-11а).
@@ -821,6 +848,7 @@ async function QueueList({
                 <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span data-card-priority="">{cell(row, 'priority')}</span>
                   <TicketRef number={row.number} href={queueTicketHref(row.number, location, location)} />
+                  {preview(row.number)}
                   <span data-card-status="" className="ms-auto">
                     {cell(row, 'status')}
                   </span>

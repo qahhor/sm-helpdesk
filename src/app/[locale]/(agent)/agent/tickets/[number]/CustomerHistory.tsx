@@ -12,7 +12,7 @@ import { historyAction } from './history-actions';
 
 type Result = Awaited<ReturnType<typeof historyAction>>;
 type Item = Extract<Result, { kind: 'list' }>['items'][number];
-type Labels = Record<'title' | 'scope' | 'back' | 'open' | 'loading' | 'empty' | 'error' | 'retry' | 'description' | 'messages' | 'earlier' | 'profile' | 'close', string>;
+type Labels = Record<'older' | 'newer' | 'title' | 'scope' | 'back' | 'open' | 'loading' | 'empty' | 'error' | 'retry' | 'description' | 'messages' | 'earlier' | 'profile' | 'close', string>;
 
 function Summary({ item }: { item: Item }) {
   return (
@@ -34,6 +34,8 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
   const [result, setResult] = useState<Result>();
   const [selected, setSelected] = useState<number>();
   const request = useRef(0);
+  const [numbers, setNumbers] = useState<number[]>([]);
+  const index = selected === undefined ? -1 : numbers.indexOf(selected);
   const [previous, setPrevious] = useState<number>();
   const back = useRef<HTMLButtonElement>(null);
   const row = useRef<HTMLButtonElement>(null);
@@ -44,9 +46,12 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
   async function load(target?: number) {
     const id = ++request.current;
     setSelected(target);
+    if (target !== undefined) setPrevious(target);
     setResult(undefined);
     const next = await historyAction(number, target).catch(() => null);
-    if (id === request.current) setResult(next);
+    if (id !== request.current) return;
+    if (next?.kind === 'list') setNumbers(next.items.map((item) => item.number));
+    setResult(next);
   }
 
   useEffect(() => {
@@ -60,6 +65,7 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
       else {
         // Закрытое окно не хранит переписку. Запоздавший ответ не заменит результат следующего открытия.
         request.current++;
+        setNumbers([]);
         setPrevious(undefined);
         setSelected(undefined);
         setResult(undefined);
@@ -120,10 +126,7 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
                       ref={item === focusItem ? row : undefined}
                       type="button"
                       className="flex w-full items-center justify-between gap-3 px-5 py-3 text-start outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      onClick={() => {
-                        setPrevious(item.number);
-                        void load(item.number);
-                      }}
+                      onClick={() => void load(item.number)}
                     >
                       <Summary item={item} />
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -134,6 +137,17 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
             )
           ) : (
             <article className="flex flex-col gap-4 p-5 wrap-anywhere">
+              {numbers.length > 1 && index >= 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <Button variant="ghost" size="small" disabled={index === numbers.length - 1} onClick={() => void load(numbers[index + 1])}>
+                    <ArrowLeft className="size-4" aria-hidden />{labels.older}
+                  </Button>
+                  <span className="text-caption text-muted-foreground" role="status">{index + 1} / {numbers.length}</span>
+                  <Button variant="ghost" size="small" disabled={index === 0} onClick={() => void load(numbers[index - 1])}>
+                    {labels.newer}<ChevronRight className="size-4" aria-hidden />
+                  </Button>
+                </div>
+              )}
               <SectionTitle as="h3" className="font-normal"><Summary item={result.item} /></SectionTitle>
               <div className="flex flex-col gap-1">
                 <h4 className="font-semibold">{labels.description}</h4>

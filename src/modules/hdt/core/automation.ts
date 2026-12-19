@@ -9,6 +9,7 @@ import { canTransition, type Impact, type Priority, type Queue, queueChangeRefus
 import { lineTransfers, ticketEvents, ticketMessages, tickets, ticketTags } from '../schema';
 import { isHdtError } from '../error';
 import { type LockedTicket } from './agent-actions';
+import { lockDistribution, roomForSource } from './capacity';
 import { staffRepliedPatch, staffRepliedTx } from './ai';
 import { canAddTagTx } from './tags';
 import { lineSettingsTx, transferPickupTx } from './lines';
@@ -111,9 +112,12 @@ export async function ruleSetQueueTx(tx: Tx, ticket: LockedTicket, queue: Queue)
 }
 
 /** Назначить исполнителя. Существование и роль сотрудника проверяет модуль правил по справочнику сотрудников. */
-export async function ruleAssignTx(tx: Tx, ticket: LockedTicket, assignee: { id: string; name: string }): Promise<RuleActionResult> {
+export async function ruleAssignTx(tx: Tx, ticket: LockedTicket, assignee: { id: string; name: string }, source: string): Promise<RuleActionResult> {
   if (ticket.assigneeId === assignee.id) return unchanged(assignee.name);
   if (ticket.mergedIntoId) return refused('merged');
+  await lockDistribution(tx);
+  const check = await tx.execute<{ allowed: boolean }>(sql`select ${roomForSource(sql`${assignee.id}::uuid`, source)} as allowed`);
+  if (!check.rows[0]?.allowed) return refused('no_candidates');
   const from = ticket.assigneeId;
   await tx.update(tickets).set({ assigneeId: assignee.id }).where(eq(tickets.ticketId, ticket.ticketId));
   await record(tx, ticket, { kind: 'assignee', payload: { from, to: assignee.id, toName: assignee.name }, audit: 'ticket.assigned' });
@@ -127,10 +131,10 @@ export async function ruleAssignTx(tx: Tx, ticket: LockedTicket, assignee: { id:
  * идентификатору. Выбор идёт под блокировкой транзакции: два события одновременно не выберут одного и того же по
  * устаревшим числам. Кандидатов нет: null.
  */
-export async function rulePickRoundRobinTx(tx: Tx, candidates: readonly string[]): Promise<string | null> {
+export async function rulePickRoundRobinTx(tx: Tx, candidates: readonly string[], source: string): Promise<string | null> {
   const ids = [...new Set(candidates)];
   if (ids.length === 0) return null;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdw.round_robin'))`);
+  await lockDistribution(tx);
   const list = sql`array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
   const result = await tx.execute<{ user_id: string }>(sql`
     select c.user_id
@@ -139,6 +143,7 @@ export async function rulePickRoundRobinTx(tx: Tx, candidates: readonly string[]
       left join lateral (select e.created_on from hdt_ticket_events e
                           where e.kind = 'assignee' and e.payload ->> 'to' = c.user_id::text
                           order by e.created_on desc limit 1) last on true
+     where ${roomForSource(sql`c.user_id`, source)}
      order by load.open, last.created_on nulls first, c.user_id
      limit 1`);
   return result.rows[0]?.user_id ?? null;

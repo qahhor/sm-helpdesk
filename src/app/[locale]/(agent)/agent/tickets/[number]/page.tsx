@@ -23,6 +23,7 @@ import { renderTemplate } from '@/modules/hdr/api';
 import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, orgTicketPulse, queueReturnHref, STAFF_RESOLUTION_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
+import { WorkButton } from '../../queues/WorkButton';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
 import { acceptOf } from '@/ui/ticket-status';
@@ -39,6 +40,7 @@ import { TicketKeys } from './TicketKeys';
 import { TicketNotices, TicketStateStrip } from './TicketNotices';
 import { TicketSidebar } from './TicketSidebar';
 import { TriageStrip } from './TriageStrip';
+import { TeamPanel } from './TeamPanel';
 import { TicketTimeline } from './Timeline';
 import { canTakeTicket } from './ticket-layout';
 import { formatTicketRef } from '@/lib/ticket-ref';
@@ -186,6 +188,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           <>
             <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
             <PriorityBadge priority={ticket.priority} />
+            <WorkButton user={staff.user.id} current={ticket.number} />
+            {canWrite && <TeamPanel key={ticket.number} number={ticket.number} writable={ticket.status !== 'closed' && !ticket.mergedInto}
+              labels={{ ...t.raw('zc3'), loading: t('ticket.history.loading'), close: t('queues.preview.close') }} />}
             {!ticket.priorityConfirmed && <span className={cn('text-muted-foreground', chats && 'max-tablet:sr-only')}>{t('ticket.priorityUnconfirmed')}</span>}
             {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
             <span className={chats ? 'max-tablet:sr-only' : undefined} data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</span>

@@ -366,9 +366,17 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         el?.setSelectionRange(caret + text.length, caret + text.length);
       });
     };
+    const editor = field.current;
+    const loadShared = (event: Event) => {
+      const text = (event as CustomEvent<unknown>).detail;
+      if (typeof text !== 'string' || !text.trim() || text.length > 5000 || !editor || editor.value || editor.form?.dataset.mode !== 'reply') return;
+      setBody((current) => current || text);
+    };
+    editor?.addEventListener('hub:load-shared-reply', loadShared);
     window.addEventListener(COMPOSER_FOCUS, onFocus);
     window.addEventListener(COMPOSER_INSERT, onInsert);
     return () => {
+      editor?.removeEventListener('hub:load-shared-reply', loadShared);
       window.removeEventListener(COMPOSER_FOCUS, onFocus);
       window.removeEventListener(COMPOSER_INSERT, onInsert);
     };

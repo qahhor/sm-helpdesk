@@ -88,6 +88,10 @@ test('ZC1. История не меняет адресата, черновик �
     expect(await noSideScroll(page)).toBe(true);
     if (mode === 'reply') {
       expect(await seriousViolations(page)).toEqual([]);
+      await dialog.getByRole('button', { name: 'Более раннее' }).click();
+      await expect(dialog).toContainText('Остатки в отчёте по складам');
+      await dialog.getByRole('button', { name: 'Более новое' }).click();
+      await expect(dialog).toContainText(solution);
       await dialog.getByRole('button', { name: 'К списку' }).click();
       await expect(row).toBeFocused();
     }
@@ -165,6 +169,23 @@ test('ZC1. Вопрос клиента и заметка в очереди ви�
   await expectNoVisit(number);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(pane).toBeHidden();
+  for (const width of [1280, 1366, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const peek = page.locator('[data-peek="' + number + '"]:visible');
+    await peek.click();
+    const dialog = page.getByRole('dialog', { name: /Предпросмотр/ });
+    await expect(dialog).toContainText('Не работают три склада.');
+    await expect(dialog).toContainText('Проверяем синхронизацию');
+    await expect(dialog).toBeInViewport();
+    expect(await seriousViolations(page)).toEqual([]);
+    if (process.env.HUB_UX_SHOTS) await page.screenshot({ path: `${process.env.HUB_UX_SHOTS}/zc2-peek-${width}.png` });
+    expect(await noSideScroll(page)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(peek).toBeFocused();
+    await expect(page).not.toHaveURL(/[?&]peek=/);
+    await expectNoVisit(number);
+  }
+  await page.goto(path);
   await page.setViewportSize({ width: 1600, height: 900 });
   await pane.getByRole('link', { name: 'Открыть полностью' }).click();
   await expect(page).toHaveURL((url) => url.pathname.endsWith('/SUP-' + number) && url.searchParams.get('q') === 'SUP-' + number);

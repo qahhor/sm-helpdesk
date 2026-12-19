@@ -193,7 +193,14 @@ test('сбой записи оставляет строку с кодом и п�
   const broken: SearchIndexWriter = { ...stub, upsert: async () => { throw new SearchWriteError('http_503'); } };
   const events: string[] = [];
   setLogSinkForTests((_level, event, fields) => events.push(`${event} ${JSON.stringify(fields)}`));
-  const now = new Date();
+  // Для имитации повторов берём время первой попытки из БД. У Date процесса
+  // точность до миллисекунды, а next_attempt_on записан с микросекундами.
+  const { rows: [attempt] } = await pools.root.query<{ at: Date }>(
+    `select date_trunc('milliseconds', next_attempt_on) + interval '1 millisecond' as at
+       from hdc_search_outbox where entity_kind = 'ticket' and entity_id = $1`, [f.tickets.aOrg.ticketId],
+  );
+  if (!attempt) throw new Error('Нет попытки индексации тестового обращения');
+  const now = attempt.at;
   expect(await runSearchSync(system, broken, { now })).toMatchObject({ failed: 1, dropped: 0 });
   expect(await queue()).toEqual([{ entity_kind: 'ticket', entity_id: f.tickets.aOrg.ticketId, op: 'upsert', attempts: 1, last_error_code: 'http_503' }]);
   // Пауза 10 секунд: сразу строка не берётся.

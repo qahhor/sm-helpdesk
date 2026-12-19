@@ -445,7 +445,7 @@ export async function queueSidebarTx(actor: StaffActor): Promise<{ counts: Recor
 
 // --- Сохранённые фильтры (FR-AG-14, UX-A-09) ---
 
-export type SavedFilter = { filterId: string; name: string; query: SavedQuery; isShared: boolean; isMine: boolean };
+export type SavedFilter = { filterId: string; name: string; query: SavedQuery; isShared: boolean; shareRole?: string; isMine: boolean };
 
 export async function listFiltersTx(actor: StaffActor): Promise<SavedFilter[]> {
   return withActor(actor, (tx) => listFiltersIn(tx, actor));
@@ -453,10 +453,10 @@ export async function listFiltersTx(actor: StaffActor): Promise<SavedFilter[]> {
 
 async function listFiltersIn(tx: Tx, actor: StaffActor): Promise<SavedFilter[]> {
   const rows = await tx.select().from(savedFilters).orderBy(asc(savedFilters.name), asc(savedFilters.filterId));
-  return rows.map((row) => ({ filterId: row.filterId, name: row.name, query: row.query, isShared: row.isShared, isMine: row.ownerId === actor.userId }));
+  return rows.map((row) => ({ filterId: row.filterId, name: row.name, query: row.query, isShared: row.isShared, ...(row.shareRole ? { shareRole: row.shareRole } : {}), isMine: row.ownerId === actor.userId }));
 }
 
-export async function saveFilterTx(actor: StaffActor, input: { name: string; query: SavedQuery; isShared: boolean }): Promise<string> {
+export async function saveFilterTx(actor: StaffActor, input: { name: string; query: SavedQuery; isShared: boolean; shareRole?: string }): Promise<string> {
   const [row] = await withActor(actor, (tx) =>
     tx.insert(savedFilters).values({ ownerId: actor.userId, ...input }).returning({ filterId: savedFilters.filterId }),
   );

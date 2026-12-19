@@ -240,6 +240,11 @@ test('CC1 П02, П03, П08. Повтор, версия, передача и од
   expect(view.tasks[0]).toMatchObject({ ownerId: f.adminStaff.userId, contactId: id });
   const second = await contactCommand(care, { ...start, commandId: randomUUID() });
   expect(second.id).not.toBe(id);
+  const panel = await contactBoard(care, { id: second.id });
+  expect(panel.upcoming).toEqual([
+    expect.objectContaining({ taskId: view.tasks[0]!.taskId, contactId: id, ownerId: f.adminStaff.userId }),
+  ]);
+  expect(view.upcoming).toEqual([]);
 });
 
 test('CC1 П28. Доступ ограничен пилотом и обращением той же организации', async () => {

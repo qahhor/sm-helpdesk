@@ -539,6 +539,25 @@ export const campaigns = pgTable('hdt_campaigns', {
   ...stampColumns,
 });
 
+/** Части списков и задания учебного анализа CC1. */
+export const contactJobs = pgTable('hdt_contact_jobs', {
+  itemId: uuid('item_id').primaryKey().default(sql`uuidv7()`),
+  jobId: uuid('job_id').notNull(),
+  part: integer('part').notNull(),
+  ownerId: uuid('owner_id').notNull(),
+  kind: text('kind').notNull(),
+  status: text('status').notNull(),
+  total: integer('total').notNull(),
+  amount: integer('amount').notNull(),
+  digest: text('digest').notNull(),
+  payload: jsonb('payload').notNull(),
+  result: jsonb('result').notNull().default({}),
+  leaseId: uuid('lease_id'),
+  leaseUntil: moment('lease_until'),
+  expiresOn: moment('expires_on').notNull().default(sql`now()+interval '24 hours'`),
+  ...stampColumns,
+});
+
 /** Контакты операторов с клиентами (CC1). */
 export const contacts = pgTable('hdt_contacts', {
   orgId: uuid('org_id').notNull(),

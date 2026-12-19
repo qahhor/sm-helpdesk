@@ -41,13 +41,30 @@ test('П06, П08. Заготовка доступна после проверк�
     draft,
   });
   expect((await contactBoard(care, { id: ref.id })).contacts[0]?.answers.draft).toEqual(draft);
-  const approved = { ...insert, version: saved.version };
-  await contactCommand(care, approved);
+  const progress = { path: [], checked: ['identity'], draft: { ...draft, summary: 'Уточнение перед вставкой' } };
+  await expect(
+    contactCommand(care, { ...insert, version: saved.version, progress: { ...progress, checked: [] } }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  const approved = { ...insert, version: saved.version, progress };
+  const inserted = await contactCommand(care, approved);
+  expect((await contactBoard(care, { id: ref.id })).contacts[0]?.answers.draft).toEqual(progress.draft);
   const msg = await loadDraft(care, ticket.number);
   expect(msg?.internal).toBe(false);
   expect(msg?.body.length).toBeGreaterThan(0);
   await contactCommand(care, approved);
   expect((await loadDraft(care, ticket.number))?.body).toEqual(msg?.body);
+  const last = { ...draft, summary: 'Новый итог до автосохранения' };
+  await contactCommand(care, {
+    ...inserted,
+    orgId,
+    commandId: randomUUID(),
+    kind: 'transfer',
+    ownerId: f.adminStaff.userId,
+    progress: { ...progress, draft: last },
+  });
+  const next = (await contactBoard(staffCtx(f.adminStaff), { id: ref.id })).contacts[0]!;
+  expect(next.answers.draft).toEqual(last);
+  expect(next.answers.marks.identity?.author).toBe(f.care.userId);
 });
 
 test('П27. Выгрузка для руководителя не включает текст поручения', async () => {

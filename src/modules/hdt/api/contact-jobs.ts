@@ -1,0 +1,364 @@
+import 'server-only';
+import { createHash, randomUUID } from 'node:crypto';
+import { and, asc, desc, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
+import * as z from 'zod';
+import { noProtoKeys } from '@/lib/no-proto';
+import type { Tx } from '@/db/client';
+import { withActor, type SystemActor } from '@/db/with-actor';
+import { readSettings, readSettingTx, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { callMembersTx, staffRoster } from '@/modules/hdu/api/automation';
+import { contactJobs as jobs } from '../schema';
+import { readContactsCsv, type ImportedContact } from '../contact-import';
+import { invalid } from '../contacts';
+import { HdtError } from '../error';
+import { contactOrgIds } from '../core/contact-scope';
+import { allowedOrgs, contactAccess } from './contacts';
+import { saveCampaignDraftTx, validatePlan } from './contact-campaigns';
+import { runTrainingExample, selector } from './contact-quality-training';
+
+const upload = z.strictObject({
+  id: z.uuid(),
+  part: z.int().min(0).max(19),
+  total: z.int().min(1).max(10000),
+  csv: z.string().max(262144),
+  plan: noProtoKeys(z.unknown()),
+});
+const sample = selector.extend({ id: z.uuid() });
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+type Job = typeof jobs.$inferSelect;
+type ImportData = { plan: unknown; rows: ImportedContact[] };
+const release = { leaseId: null, leaseUntil: null };
+const erased = { ...release, status: 'cancelled', result: {}, payload: {} };
+async function manager(ctx: StaffContext) {
+  const access = await contactAccess(ctx);
+  if (!access.manager) throw new HdtError('forbidden');
+  return access;
+}
+function idOf(input: unknown) {
+  const id = z.uuid().safeParse(input);
+  if (!id.success) invalid();
+  return id.data;
+}
+async function audit(tx: Tx, id: string, kind: string, part?: number) {
+  await writeAudit(tx, { action: 'org.campaign_changed', objectType: 'organization', objectId: id, diff: { kind, part } });
+}
+async function lock(tx: Tx, id: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${id},7760))`);
+}
+async function own(tx: Tx, id: string, owner: string) {
+  return tx
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, owner), eq(jobs.part, 0)))
+    .limit(1)
+    .then((rows) => rows[0]);
+}
+
+/** Исходный файл не сохраняем. Неоднозначный код нельзя разрешить позднее в другой организации. */
+export async function stageImport(ctx: StaffContext, input: unknown) {
+  const parsed = upload.safeParse(input);
+  if (!parsed.success) invalid();
+  const { id, part, total, csv, plan } = parsed.data;
+  const { access, data } = await validatePlan(ctx, plan);
+  if (data.mode !== 'manual' || data.daily || data.ids.length || data.csv !== undefined) invalid();
+  const rows = readContactsCsv(csv, data.goal, new Date());
+  if (rows.length !== Math.min(500, total - part * 500)) invalid();
+  const normalized = { ...data, due: data.due.toISOString() };
+  const hash = digest([normalized, total, part, csv]);
+  const ownerId = ctx.actor.userId;
+  return withActor(ctx.actor, async (tx) => {
+    await lock(tx, id);
+    const first = await own(tx, id, ownerId);
+    if (!first && part !== 0) throw new HdtError('changed');
+    if (first) {
+      if (
+        first.kind !== 'import' ||
+        first.total !== total ||
+        ['cancelled', 'imported'].includes(first.status) ||
+        digestCanonical((first.payload as ImportData).plan) !== digestCanonical(normalized)
+      )
+        throw new HdtError('changed');
+      const [previous] = await tx
+        .select({ digest: jobs.digest })
+        .from(jobs)
+        .where(and(eq(jobs.jobId, id), eq(jobs.part, part)));
+      if (previous) {
+        if (previous.digest !== hash) throw new HdtError('changed');
+        return id;
+      }
+    }
+    const orgs = await allowedOrgs(tx, access.pilot);
+    const byId = new Set(orgs.map((o) => o.orgId));
+    const codes = new Map<string, string | null>();
+    for (const org of orgs)
+      if (org.externalCompanyId) codes.set(org.externalCompanyId, codes.has(org.externalCompanyId) ? null : org.orgId);
+    const clean = rows.map((r) => {
+      const line = r.line + part * 500;
+      const code = byId.has(r.code) ? r.code : z.uuid().safeParse(r.code).success ? null : codes.get(r.code);
+      return code && !r.error ? { ...r, line, code } : { line, code: '', error: r.error ?? 'unknown' };
+    });
+    const inserted = await tx
+      .insert(jobs)
+      .values({
+        jobId: id,
+        ownerId,
+        part,
+        total,
+        kind: 'import',
+        amount: clean.length,
+        status: 'queued',
+        digest: hash,
+        payload: { plan: normalized, rows: clean },
+        expiresOn: first?.expiresOn,
+      })
+      .onConflictDoNothing()
+      .returning({ id: jobs.itemId });
+    if (!inserted.length) throw new HdtError('changed');
+    if (!part) await audit(tx, id, 'importStarted');
+    return id;
+  });
+}
+
+// PostgreSQL меняет порядок полей jsonb. Для сравнения плана сортируем и вложенные ключи.
+function digestCanonical(value: unknown) {
+  return digest(
+    JSON.stringify(value, (_, v) =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(
+            Object.keys(v)
+              .sort()
+              .map((k) => [k, v[k]]),
+          )
+        : v,
+    ),
+  );
+}
+
+export async function contactJobs(ctx: StaffContext) {
+  await manager(ctx);
+  return withActor(ctx.actor, (tx) =>
+    tx
+      .select({
+        id: jobs.jobId,
+        total: jobs.total,
+        name: sql<string>`max(${jobs.payload}->'plan'->>'name')`,
+        received: sql<number>`sum(${jobs.amount})::int`,
+        processed: sql<number>`coalesce(sum(${jobs.amount}) filter(where ${jobs.status}='done'),0)::int`,
+      })
+      .from(jobs)
+      .where(
+        and(eq(jobs.ownerId, ctx.actor.userId), eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'processing', 'done'])),
+      )
+      .groupBy(jobs.jobId, jobs.total)
+      .orderBy(desc(sql`max(${jobs.createdOn})`))
+      .limit(50),
+  );
+}
+
+export async function cancelContactJob(ctx: StaffContext, input: unknown) {
+  const id = idOf(input);
+  await manager(ctx);
+  await withActor(ctx.actor, async (tx) => {
+    await lock(tx, id);
+    const row = await own(tx, id, ctx.actor.userId);
+    if (!row) throw new HdtError('not_found');
+    if (row.status === 'cancelled') return;
+    if (row.status === 'imported') throw new HdtError('changed');
+    await tx.update(jobs).set(erased).where(eq(jobs.jobId, id));
+    await audit(tx, id, 'jobCancelled');
+  });
+}
+
+/** Подтверждение списка ещё не запускает кампанию. Повтор возвращает тот же черновик. */
+export async function finishImport(ctx: StaffContext, input: unknown) {
+  const id = idOf(input);
+  await manager(ctx);
+  const first = await withActor(ctx.actor, (tx) => own(tx, id, ctx.actor.userId));
+  if (!first || first.kind !== 'import') throw new HdtError('not_found');
+  if (first.status === 'imported') return idOf((first.result as { id: string }).id);
+  if (first.status !== 'done') throw new HdtError('changed');
+  const { access, data } = await validatePlan(ctx, (first.payload as ImportData).plan);
+  return withActor(ctx.actor, async (tx) => {
+    await lock(tx, id);
+    const parts = await tx
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, ctx.actor.userId)))
+      .orderBy(asc(jobs.part))
+      .for('update');
+    if (parts[0]?.status === 'imported') return idOf((parts[0].result as { id: string }).id);
+    if (parts.length !== Math.ceil(first.total / 500) || parts.some((p, i) => p.status !== 'done' || p.part !== i))
+      throw new HdtError('changed');
+    const imported = parts.flatMap((p) => (p.result as { rows: ImportedContact[] }).rows);
+    if (imported.length !== first.total) throw new HdtError('changed');
+    const draft = await saveCampaignDraftTx(tx, access, data, imported);
+    await tx
+      .update(jobs)
+      .set({ ...release, status: 'imported', payload: {}, result: { id: draft.id } })
+      .where(eq(jobs.jobId, id));
+    await audit(tx, id, 'importFinished');
+    return draft.id;
+  });
+}
+
+async function switches() {
+  const flags = await readSettings(['cc1.enabled', 'cc1.analysis', 'cc1.transcription', 'cc1.campaigns']);
+  const enabled = flags.get('cc1.enabled') === true;
+  return {
+    imports: enabled && flags.get('cc1.campaigns') !== false,
+    training: enabled && process.env.NODE_ENV === 'test' && flags.get('cc1.analysis') === true,
+    phone: flags.get('cc1.transcription') === true,
+  };
+}
+
+export async function queueTraining(ctx: StaffContext, input: unknown) {
+  await manager(ctx);
+  const parsed = sample.safeParse(input);
+  if (!parsed.success) invalid();
+  const { id, ...payload } = parsed.data;
+  const flags = await switches();
+  if (!flags.training || (payload.channel === 'phone' && !flags.phone)) throw new HdtError('forbidden');
+  const ownerId = ctx.actor.userId;
+  return withActor(ctx.actor, async (tx) => {
+    await lock(tx, ownerId);
+    const row = await own(tx, id, ownerId);
+    const hash = digest(payload);
+    if (row) {
+      if (row.kind !== 'training' || row.digest !== hash || row.status === 'cancelled') throw new HdtError('changed');
+      return id;
+    }
+    const [budget] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(jobs)
+      .where(and(eq(jobs.ownerId, ownerId), eq(jobs.kind, 'training')));
+    if ((budget?.n ?? 0) >= 30) throw new HdtError('forbidden');
+    await tx
+      .insert(jobs)
+      .values({ jobId: id, part: 0, kind: 'training', ownerId, total: 1, amount: 1, status: 'queued', digest: hash, payload });
+    await audit(tx, id, 'trainingQueued');
+    return id;
+  });
+}
+
+export async function trainingResult(ctx: StaffContext, input: unknown) {
+  await manager(ctx);
+  const flags = await switches();
+  if (!flags.training) return { status: 'disabled' };
+  const row = await withActor(ctx.actor, (tx) => own(tx, idOf(input), ctx.actor.userId));
+  if (!row || row.kind !== 'training') throw new HdtError('not_found');
+  if (row.status === 'cancelled' || (!flags.phone && (row.payload as { channel: string }).channel === 'phone'))
+    return { status: 'disabled' };
+  return row.status === 'done' ? (row.result as { status: string }) : { status: row.status };
+}
+
+function workerTx<T>(actor: SystemActor, fn: (tx: Tx) => Promise<T>) {
+  return withActor(actor, async (tx) => {
+    await tx.execute(sql`select set_config('app.cc1_jobs','1',true)`);
+    return fn(tx);
+  });
+}
+async function inspectPart(tx: Tx, job: Job, scope: Set<string>) {
+  const { rows } = job.payload as ImportData;
+  const ids = [...new Set(rows.filter((r) => scope.has(r.code)).map((r) => r.code))];
+  const orgs = new Set((await allowedOrgs(tx, ids)).map((o) => o.orgId));
+  const members = await callMembersTx(
+    tx,
+    ids,
+    rows.flatMap((r) => (r.personId ? [r.personId] : [])),
+  );
+  return {
+    rows: rows.map((r) => {
+      if (r.error) return r;
+      if (!orgs.has(r.code)) return { line: r.line, code: '', error: 'unknown' };
+      if (!members.has(r.code + '/' + r.personId)) return { line: r.line, code: '', error: 'person' };
+      return r;
+    }),
+  };
+}
+
+/** Захват и запись разделены. Истёкший захват восстанавливается, отмена выигрывает у позднего ответа. */
+export async function runContactJobs(actor: SystemActor, limit = 40) {
+  if (actor.type !== 'system' || actor.job !== 'contact.process') throw new HdtError('forbidden');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) invalid();
+  const flags = await switches();
+  await workerTx(actor, async (tx) => {
+    await tx.delete(jobs).where(lte(jobs.expiresOn, sql`now()`));
+    if (!flags.training || !flags.phone)
+      await tx
+        .update(jobs)
+        .set(erased)
+        .where(
+          and(
+            eq(jobs.kind, 'training'),
+            inArray(jobs.status, ['queued', 'processing', 'done']),
+            flags.training ? sql`${jobs.payload}->>'channel'='phone'` : undefined,
+          ),
+        );
+  });
+  if (!flags.imports && !flags.training) return;
+  const scope = new Set(await contactOrgIds());
+  const managers = new Set(
+    (await staffRoster()).filter((p) => p.role === 'admin' || (p.role === 'care' && p.isLead)).map((p) => p.userId),
+  );
+  for (let i = 0; i < limit; i++) {
+    const job = await workerTx(actor, async (tx) => {
+      const [item] = await tx
+        .select()
+        .from(jobs)
+        .where(
+          and(
+            gt(jobs.expiresOn, sql`now()`),
+            flags.imports && flags.training ? undefined : eq(jobs.kind, flags.imports ? 'import' : 'training'),
+            or(eq(jobs.status, 'queued'), and(eq(jobs.status, 'processing'), lte(jobs.leaseUntil, sql`now()`))),
+          ),
+        )
+        .orderBy(asc(jobs.createdOn), asc(jobs.itemId))
+        .limit(1)
+        .for('update', { skipLocked: true });
+      if (!item) return;
+      const [claimed] = await tx
+        .update(jobs)
+        .set({ status: 'processing', leaseId: randomUUID(), leaseUntil: sql`now()+interval '2 minutes'` })
+        .where(eq(jobs.itemId, item.itemId))
+        .returning();
+      return claimed;
+    });
+    if (!job) break;
+    const permitted = managers.has(job.ownerId);
+    const result = !permitted
+      ? null
+      : job.kind === 'import'
+        ? await workerTx(actor, (tx) => inspectPart(tx, job, scope))
+        : await runTrainingExample(job.payload);
+    const keepGoing = await workerTx(actor, async (tx) => {
+      const enabled = (await readSettingTx(tx, 'cc1.enabled')) === true;
+      const allow =
+        enabled &&
+        (job.kind === 'import'
+          ? (await readSettingTx(tx, 'cc1.campaigns')) !== false
+          : process.env.NODE_ENV === 'test' &&
+            (await readSettingTx(tx, 'cc1.analysis')) === true &&
+            ((job.payload as { channel: string }).channel !== 'phone' ||
+              (await readSettingTx(tx, 'cc1.transcription')) === true));
+      const [written] = await tx
+        .update(jobs)
+        .set(
+          !permitted || (!allow && job.kind === 'training')
+            ? erased
+            : { ...release, status: allow ? 'done' : 'queued', result: allow ? result : {} },
+        )
+        .where(
+          and(
+            eq(jobs.itemId, job.itemId),
+            eq(jobs.status, 'processing'),
+            eq(jobs.leaseId, job.leaseId!),
+            gt(jobs.expiresOn, sql`now()`),
+          ),
+        )
+        .returning({ id: jobs.itemId });
+      if (written) await audit(tx, job.jobId, allow && permitted ? 'jobProcessed' : 'jobStopped', job.part);
+      return allow;
+    });
+    if (!keepGoing) break;
+  }
+}

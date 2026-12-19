@@ -200,6 +200,27 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       .offset(q.offset)
       .limit(51);
     if (q.id && !conversations.length) throw new HdtError('not_found');
+    // Сводка разговора не зависит от текущей страницы общей очереди и её фильтров.
+    const selected = q.id ? conversations[0]?.contact.orgId : undefined;
+    const upcoming =
+      selected && access.team
+        ? await tx
+            .select({
+              taskId: contactTasks.taskId,
+              contactId: contactTasks.contactId,
+              goal: contactTasks.goal,
+              ownerId: contactTasks.ownerId,
+              dueOn: contactTasks.dueOn,
+            })
+            .from(contactTasks)
+            .where(and(eq(contactTasks.orgId, selected), isNull(contactTasks.finishedOn)))
+            .orderBy(
+              sql`case when ${contactTasks.contactId} is not null and ${contactTasks.dueOn}<now() then 0 else 1 end`,
+              asc(contactTasks.dueOn),
+              asc(contactTasks.taskId),
+            )
+            .limit(3)
+        : [];
     const cases = showCare
       ? await tx
           .select()
@@ -208,19 +229,20 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
             and(
               inArray(
                 careCases.orgId,
-                ids.filter((id) => careIds.includes(id)),
+                (selected ? [selected] : ids).filter((id) => careIds.includes(id)),
               ),
               isNull(careCases.closedOn),
             ),
           )
           .orderBy(asc(careCases.contactDueOn))
       : [];
+    const blockOrg = selected ?? q.orgId;
     const blocks =
-      access.team && q.orgId
+      access.team && blockOrg
         ? await tx
             .select({ id: contactRefusals.refusalId, goal: contactRefusals.goal })
             .from(contactRefusals)
-            .where(and(eq(contactRefusals.orgId, q.orgId), isNull(contactRefusals.releasedOn)))
+            .where(and(eq(contactRefusals.orgId, blockOrg), isNull(contactRefusals.releasedOn)))
         : [];
     const events = q.id
       ? await tx
@@ -248,6 +270,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       callbacks: callbacks.slice(0, 50),
       allowDial,
       blocks,
+      upcoming,
       events,
       reviews,
       tasks: taskRows.slice(0, 50),

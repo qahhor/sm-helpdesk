@@ -7,7 +7,7 @@ import { type MockServer, registerMock, ssoSignIn, startMockOidc } from './helpe
 
 let mock: MockServer;
 beforeAll(async () => {
-  mock = await startMockOidc('mock', 3293);
+  mock = await startMockOidc('mock');
 });
 afterAll(() => mock.stop());
 beforeEach(async () => {

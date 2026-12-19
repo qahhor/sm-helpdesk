@@ -26,7 +26,7 @@ const tg = memoryBotPerTest();
 const mail = memoryMailerPerTest();
 let mock: MockServer;
 beforeAll(async () => {
-  mock = await startMockOidc('mock', 3290);
+  mock = await startMockOidc('mock');
 });
 afterAll(() => mock.stop());
 beforeEach(() => registerMock(mock, { isDefault: true }));

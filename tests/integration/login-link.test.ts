@@ -16,7 +16,7 @@ import { type MockServer, registerMock, ssoSignIn, startMockOidc } from './helpe
 const box = memoryMailerPerTest();
 let mock: MockServer;
 beforeAll(async () => {
-  mock = await startMockOidc('mock', 3290);
+  mock = await startMockOidc('mock');
 });
 afterAll(() => mock.stop());
 beforeEach(() => registerMock(mock, { isDefault: true }));

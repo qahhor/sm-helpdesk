@@ -66,6 +66,7 @@ const REFERENCES: Record<string, 'purge' | 'cascade' | 'set_null'> = {
   hdt_qa_reviews: 'cascade',
   hdt_repeat_reviews: 'cascade',
   hdt_reply_drafts: 'purge',
+  hdt_team_items: 'cascade',
   hdt_ticket_events: 'purge',
   hdt_ticket_line_transfers: 'purge',
   hdt_ticket_messages: 'purge',
@@ -117,6 +118,8 @@ test('включённое удаление: обращения организа
   const keptTickets = await ticketsOf(f.orgB.orgId);
   const auditBefore = (await pools.root.query(`select count(*)::int as n from hdc_audit_log`)).rows[0].n as number;
   expect(removedTickets.length).toBeGreaterThan(0);
+  // Проверяем, что в наборе действительно есть командные записи этой организации до удаления.
+  expect((await pools.root.query('select 1 from hdt_team_items where ticket_id = any($1::uuid[])', [removedTickets])).rows.length).toBeGreaterThan(0);
   // RET1. Очистка обращений снимает ссылку в истории, само событие остаётся в деле.
   const linked = await pools.root.query(
     `update hdt_care_events set ticket_id = $1 where org_id = $2 returning event_id, case_id`,

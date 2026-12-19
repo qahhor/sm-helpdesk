@@ -6,6 +6,7 @@ import { AgentHotkeys } from '@/ui/agent/AgentHotkeys';
 import { KEY_HINTS_COOKIE, keyHintsCookieName, keyHintsOn } from '@/ui/key-hints';
 import { AgentRoot } from './AgentRoot';
 import { paletteEntries } from './nav-config';
+import { staffNavIcons } from './nav-icons';
 import { staffNavGroups } from './nav-view';
 import { AgentSideNav } from './StaffNav';
 import { TopBar } from './TopBar';
@@ -38,6 +39,9 @@ export async function AgentShell({
   const t = await getTranslations('common');
   const ta = await getTranslations('agent');
   const all = await getTranslations();
+  // Удержание доступно только части сотрудников. Формируем значки доступных
+  // разделов на сервере, чтобы их код не загружался на каждой странице.
+  const groups = staffNavGroups(all, role, { kbManager, kbCandidates, clientCare });
   // Разделы палитры команд (UX-A-02; план U1, решение 3): из того же описания, что меню (nav-config.ts), только
   // доступные роли. Раздел внутри пункта меню подписан путём "Очереди / Мои", справа название группы.
   const sections = role
@@ -79,7 +83,7 @@ export async function AgentShell({
       )}
       {/* Меню группы слева от 1024 px (план U2, шаг U2-3; решение 0382), справа содержимое страницы. */}
       <div className="flex w-full flex-1">
-        <AgentSideNav groups={staffNavGroups(all, role, { kbManager, kbCandidates, clientCare })} label={ta('nav.sideMenu')} toggle={{ expand: ta('nav.expand'), collapse: ta('nav.collapse') }} />
+        <AgentSideNav groups={groups} icons={staffNavIcons(groups)} label={ta('nav.sideMenu')} toggle={{ expand: ta('nav.expand'), collapse: ta('nav.collapse') }} />
         <main id="main" className="mx-auto flex w-full min-w-0 max-w-dashboard flex-1 flex-col gap-4 px-4 py-4 laptop:px-6">
           {children}
         </main>

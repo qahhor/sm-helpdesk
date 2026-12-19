@@ -17,9 +17,9 @@ let dedicated: MockServer;
 let third: MockServer;
 
 beforeAll(async () => {
-  mock = await startMockOidc('mock', 3290);
-  dedicated = await startMockOidc('mock-dedicated', 3291);
-  third = await startMockOidc('mock-third', 3292);
+  mock = await startMockOidc('mock');
+  dedicated = await startMockOidc('mock-dedicated');
+  third = await startMockOidc('mock-third');
 });
 afterAll(async () => {
   await Promise.all([mock.stop(), dedicated.stop(), third.stop()]);
@@ -204,5 +204,5 @@ test('проверка связи идёт настоящим запросом �
   expect(await checkServer(system, mock.code)).toMatchObject({ ok: true, issues: [] });
   await mock.stop();
   expect((await checkServer(system, mock.code)).issues).toEqual(['unreachable']);
-  mock = await startMockOidc('mock', 3290);
+  mock = await startMockOidc('mock');
 });

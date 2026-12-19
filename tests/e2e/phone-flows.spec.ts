@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
+import { holdScripts } from './helpers/hold-scripts';
 import { dbRows, resetKbAnswerLimit, resetVisitorSessionLimit } from './helpers/db';
 import { dropKbSections, indexed, kbArticle, type KbSection, kbSection, paragraph, runMark, table } from './helpers/kb-reader';
 
@@ -79,8 +80,18 @@ test.describe('клиент', () => {
     if (!/\/tickets\/SUP-\d+/.test(page.url())) {
       await noSideScroll(page, 'начало чата');
       await inWindow(page, page.getByLabel('Сообщение'), 'поле сообщения');
-      await page.getByLabel('Сообщение').fill(text);
-      await page.getByRole('button', { name: 'Отправить' }).click();
+      // На медленном телефоне первое сообщение успевают набрать до загрузки скриптов.
+      const release = await holdScripts(page);
+      try {
+        await page.reload({ waitUntil: 'commit' });
+        await page.getByLabel('Сообщение').fill(text);
+      } finally {
+        release();
+      }
+      const send = page.getByRole('button', { name: 'Отправить' });
+      await expect(send).toBeEnabled();
+      await expect(page.getByLabel('Сообщение')).toHaveValue(text);
+      await send.click();
       await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
       await expect(page.getByText(text).first()).toBeVisible();
     }

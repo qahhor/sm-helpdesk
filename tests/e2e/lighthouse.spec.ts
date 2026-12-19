@@ -19,7 +19,8 @@ test.describe.configure({ mode: 'serial' });
 
 const WORK_DIR = resolve('.lighthouseci');
 const REPORT_DIR = resolve('test-results/lighthouse');
-const LHCI = resolve('node_modules/.bin/lhci');
+// Запускаем штатный CLI через Node: в Windows файл из .bin без расширения не исполняется.
+const LHCI = resolve('node_modules/@lhci/cli/src/cli.js');
 const REMOVED = '[removed]';
 
 type SetName = 'login' | 'help' | 'helpSearch' | 'client' | 'agent';
@@ -79,7 +80,7 @@ function runLhci(set: MeasureSet, origin: string, chromePath: string): void {
   writeFileSync(rc, JSON.stringify(config), { mode: 0o600 });
   try {
     const started = Date.now();
-    const collect = spawnSync(LHCI, ['collect', `--config=${rc}`], { cwd, encoding: 'utf8', timeout: 20 * 60_000 });
+    const collect = spawnSync(process.execPath, [LHCI, 'collect', `--config=${rc}`], { cwd, encoding: 'utf8', timeout: 20 * 60_000 });
     summary.push(`${set.name}: замер ${Math.round((Date.now() - started) / 1000)} с`);
     if (collect.status !== 0) throw new Error(`lhci collect (${set.name}) завершился с кодом ${collect.status}:\n${collect.stdout}\n${collect.stderr}`);
   } finally {
@@ -122,7 +123,7 @@ function runAssert(set: SetName): void {
   const rc = join(cwd, 'rc.json');
   // Настройки замера без куки: assert читает только пороги.
   writeFileSync(rc, JSON.stringify(lighthouseConfig({ set: level, urls: [], chromePath: '' })), { mode: 0o600 });
-  const result = spawnSync(LHCI, ['assert', `--config=${rc}`], { cwd, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [LHCI, 'assert', `--config=${rc}`], { cwd, encoding: 'utf8' });
   rmSync(rc, { force: true });
   const out = `${result.stdout}\n${result.stderr}`.trim();
   summary.push(`${set}: lhci assert, код ${result.status}${out ? `\n${out}` : ''}`);

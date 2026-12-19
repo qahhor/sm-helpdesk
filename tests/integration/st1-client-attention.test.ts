@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { clientsAttention, noticeClientAttention, orgHealth, saveCompetitorWords } from '@/modules/hdt/api/client-health';
 import { staffCtx } from './helpers/auth';
+import { afterLastTicket } from './helpers/client-health';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -52,7 +53,7 @@ test('Б1: окно 90 дней и всплеск обращений за 30 д�
   for (let i = 0; i < 5; i += 1) await ticket(f.orgA.orgId, f.aUser.userId);
   // Старше 120 дней: ни в окно, ни в сравнение не входит.
   await ticket(f.orgA.orgId, f.aUser.userId, 130);
-  const health = await orgHealth(care, f.orgA.orgId);
+  const health = await orgHealth(care, f.orgA.orgId, await afterLastTicket(f.orgA.orgId));
   // В окружении теста у организации уже 3 свежих обращения: за 30 дней 8. В окне 90 дней 8 свежих и прежние
   // (40-80 дней, 5 штук); обращение 100 дней назад только в сравнении, 130 дней ни там, ни там.
   expect(health).toMatchObject({ recent: 8, prior: 6 });

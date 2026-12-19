@@ -13,7 +13,7 @@ vi.mock('@/i18n/navigation', () => ({
 }));
 
 const { GroupTabs, AgentSideNav } = await import('@/ui/shell/agent/StaffNav');
-const { STAFF_NAV_ICONS } = await import('@/ui/shell/agent/nav-icons');
+const { STAFF_NAV_ICONS, staffNavIcons } = await import('@/ui/shell/agent/nav-icons');
 const { GROUP_TAB } = await import('@/ui/menu-trigger');
 const { AGENT_NAV_GROUPS, groupHref, menuGroups } = await import('@/ui/shell/agent/nav-config');
 
@@ -49,6 +49,11 @@ test('у каждого пункта меню групп есть значок',
   for (const group of AGENT_NAV_GROUPS) for (const item of group.items.filter((i) => !i.paletteOnly)) expect(STAFF_NAV_ICONS[item.key], item.key).toBeTruthy();
 });
 
+test('в навигацию попадают только значки разрешённых пунктов', () => {
+  expect(Object.keys(staffNavIcons(GROUPS)).sort()).toEqual(['kb', 'kbTasks', 'playbooks', 'queues']);
+  expect(staffNavIcons([])).toEqual({});
+});
+
 test('группы в шапке: ссылки от 1024 px, текущая отмечена aria-current и зелёной полосой', () => {
   pathname = '/agent/solutions/12';
   const out = html(<GroupTabs groups={GROUPS} />);
@@ -62,7 +67,7 @@ test('группы в шапке: ссылки от 1024 px, текущая от
 
 test('меню группы: свёрнуто до значков от 1024 px, подписи и название группы шире 1280 px, текущий пункт отмечен', () => {
   pathname = '/agent/kb/tasks';
-  const out = html(<AgentSideNav groups={GROUPS} label="Меню раздела" />);
+  const out = html(<AgentSideNav groups={GROUPS} icons={staffNavIcons(GROUPS)} label="Меню раздела" />);
   expect(out).toMatch(/^<div data-side-nav="" class="[^"]*hidden[^"]*laptop:block/);
   expect(out).toContain('<nav aria-label="Меню раздела"');
   expect(out).toContain('desktop:w-side-nav');
@@ -77,12 +82,12 @@ test('меню группы: свёрнуто до значков от 1024 px, 
 
 test('страница вне групп (главная): меню первой группы без отмеченного пункта; в настройках меню группы нет', () => {
   pathname = '/agent';
-  const home = html(<AgentSideNav groups={GROUPS} label="Меню раздела" />);
+  const home = html(<AgentSideNav groups={GROUPS} icons={staffNavIcons(GROUPS)} label="Меню раздела" />);
   expect(home).toContain('>Работа</h2>');
   expect(home).not.toContain('aria-current');
   pathname = '/agent/settings/channels';
-  expect(html(<AgentSideNav groups={GROUPS} label="Меню раздела" />)).toBe('');
-  expect(html(<AgentSideNav groups={[]} label="Меню раздела" />)).toBe('');
+  expect(html(<AgentSideNav groups={GROUPS} icons={staffNavIcons(GROUPS)} label="Меню раздела" />)).toBe('');
+  expect(html(<AgentSideNav groups={[]} icons={staffNavIcons([])} label="Меню раздела" />)).toBe('');
 });
 
 test('оболочка: меню группы слева от основной области, мегаменю групп в шапке больше нет, "Разделы" только ниже 1024 px', () => {
@@ -148,7 +153,7 @@ test('база знаний и показатели передают chips, на
 
 test('меню группы на 1024-1279 px разворачивается кнопкой внизу (лист UX, решение владельца 12.12.2026)', () => {
   pathname = '/agent/kb';
-  const out = html(<AgentSideNav groups={GROUPS} label="Меню раздела" toggle={{ expand: 'Развернуть меню', collapse: 'Свернуть меню' }} />);
+  const out = html(<AgentSideNav groups={GROUPS} icons={staffNavIcons(GROUPS)} label="Меню раздела" toggle={{ expand: 'Развернуть меню', collapse: 'Свернуть меню' }} />);
   expect(out).toMatch(/<button type="button" aria-expanded="false" aria-label="Развернуть меню" title="Развернуть меню" class="[^"]*desktop:hidden/);
   for (const locale of ['ru', 'en', 'uz']) {
     const nav = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')).agent.nav;

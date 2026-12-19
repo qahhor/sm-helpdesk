@@ -10,8 +10,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/ui/components/dropdown-menu';
-import { cn } from '@/ui/cn';
-import { LABELLED_TRIGGER } from '@/ui/menu-trigger';
+import { ORG_TRIGGER } from '@/ui/menu-trigger';
 import type { OrgOption } from './OrgSwitcher';
 
 /** Меню выбора организации. Подгружается при первом обращении к кнопке (OrgSwitcher) и сразу открыто. */
@@ -37,7 +36,7 @@ export default function OrgMenu({
   };
   return (
     <DropdownMenu defaultOpen>
-      <DropdownMenuTrigger title={label} aria-busy={pending} className={cn(LABELLED_TRIGGER, 'min-w-0 max-w-full')}>
+      <DropdownMenuTrigger title={label} aria-busy={pending} className={ORG_TRIGGER}>
         {children}
         <ChevronDown className="size-4 shrink-0 max-tablet:hidden" aria-hidden />
       </DropdownMenuTrigger>

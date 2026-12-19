@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { clientsAttention, orgHealth } from '@/modules/hdt/api/client-health';
 import { staffCtx } from './helpers/auth';
+import { afterLastTicket } from './helpers/client-health';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -40,13 +41,7 @@ test('карточка организации: счёт за 90 дней, ста
   await ticket(f.orgA.orgId, f.aUser.userId, { csat: 5 });
   await ticket(f.orgA.orgId, f.aUser.userId, { csat: 1, daysAgo: 91 });
   for (let i = 0; i < 3; i += 1) await ticket(f.orgA.orgId, f.aUser.userId, { reopened: true });
-  // Правая граница не входит в период. Берём следующий миллисекундный отсчёт после
-  // последней записи БД: часы Node и PostgreSQL могут расходиться, Date округляет до мс.
-  const { rows: [period] } = await pools.root.query<{ end_at: Date }>(
-    `select date_trunc('milliseconds', max(created_on)) + interval '1 millisecond' as end_at
-       from hdt_tickets where org_id = $1`, [f.orgA.orgId],
-  );
-  const health = await orgHealth(care, f.orgA.orgId, period!.end_at);
+  const health = await orgHealth(care, f.orgA.orgId, await afterLastTicket(f.orgA.orgId));
   // Три исходных обращения организации, три оценки и три возврата в работу.
   expect(health).toMatchObject({ created: 9, low: 2, reopened: 3, urgent: 1 });
   expect(health?.flags).toEqual(expect.arrayContaining(['low_ratings', 'reopened']));

@@ -239,6 +239,7 @@ export async function Quality({
                 <QualityDraft
                   key={contactId + ':' + (last?.version ?? 0) + ':' + (saved?.revision ?? 0)}
                   save={qa('save')}
+                  draftHint={qa('draftHint')}
                   kind={dispute ? 'dispute' : 'review'}
                   label={extra(dispute ? 'dispute' : 'grade')}
                   errors={errors}

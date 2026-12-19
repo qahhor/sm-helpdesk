@@ -352,3 +352,29 @@ test.each(['hdt_care_outcomes', 'hdt_care_losses'])(
     }
   },
 );
+
+test('RET1 К09. Сбой записи уходов не меняет опубликованную версию, повтор безопасен', async () => {
+  const { admin, input } = await setup();
+  const preview = await previewMonth(admin, input);
+  if (preview.status !== 'final') throw Error('Пакет не готов');
+  await publishMonth(admin, input, { digest: preview.digest, revision: 0, reason: '' });
+  const fix = { ...input, portfolio: Buffer.from(input.portfolio.toString().replace('price', 'service')) };
+  const next = await previewMonth(admin, fix);
+  if (next.status !== 'final') throw Error('Не удалось проверить исправление');
+  const confirm = { digest: next.digest, revision: 1, reason: 'Уточнена причина' };
+  await pools.root.query('alter table hdt_care_losses add constraint ret1_test_stop check (false) not valid');
+  try {
+    await expect(publishMonth(admin, fix, confirm)).rejects.toThrow();
+    const report = await monthReport(admin, input.period);
+    expect(report.versions).toHaveLength(1);
+    expect(report.current?.totals.reasons).toMatchObject({ price: 1 });
+    expect((await pools.root.query('select 1 from hdt_care_outcomes')).rowCount).toBe(2);
+  } finally {
+    await pools.root.query('alter table hdt_care_losses drop constraint ret1_test_stop');
+  }
+  await publishMonth(admin, fix, confirm);
+  expect((await publishMonth(admin, fix, confirm)).unchanged).toBe(true);
+  const report = await monthReport(admin, input.period);
+  expect(report.versions).toHaveLength(2);
+  expect(report.current?.totals.reasons).toMatchObject({ service: 1 });
+});

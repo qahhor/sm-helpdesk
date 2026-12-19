@@ -15,6 +15,7 @@ export function QualityDraft({
   insufficient,
   criteria,
   save,
+  draftHint,
 }: {
   children: ReactNode;
   errors: Record<string, string>;
@@ -25,6 +26,7 @@ export function QualityDraft({
   insufficient: string;
   criteria: readonly string[];
   save: string;
+  draftHint: string;
 }) {
   const [result, setResult] = useState<string>();
   const [error, setError] = useState<string>();
@@ -82,15 +84,12 @@ export function QualityDraft({
         {kind === 'review' && !result ? preview : label}
       </SubmitButton>
       {kind === 'review' && (
-        <button
-          type="submit"
-          value="reviewDraft"
-          formNoValidate
-          disabled={pending}
-          className="justify-self-start text-link underline"
-        >
-          {save}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <SubmitButton variant="secondary" value="reviewDraft" formNoValidate disabled={pending} aria-busy={pending}>
+            {save}
+          </SubmitButton>
+          <span className="text-sm text-muted-foreground">{draftHint}</span>
+        </div>
       )}
     </form>
   );

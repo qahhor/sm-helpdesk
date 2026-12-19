@@ -18,6 +18,8 @@ test.beforeEach(({}, testInfo) => {
 test.use({ storageState: storageStateOf('l1') });
 
 test('передача на вторую линию: пустое поле объясняет браузер у поля, памятка с флажками, возврат с пояснением; клиент линий не видит', async ({ page, browser }) => {
+  // Три участника и два ожидания фоновой обработки. Сроки отдельных действий и ответов не меняются.
+  test.setTimeout(120_000);
   // Общая памятка для ошибок, как её вела вторая линия (care) на этапе 1. С вехи K4 памятки только читаются и
   // переносятся в регламенты (KB-54, решение 0237): памятка кладётся в базу, а экран показывает её без формы правки.
   const [careUser] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('care').email]);
@@ -58,8 +60,10 @@ test('передача на вторую линию: пустое поле об�
   await expect(details.locator('dt:text-is("Взять в работу до") + dd [data-pickup]')).toBeVisible();
   await expect(main(page).getByRole('button', { name: 'Передать на вторую линию' })).toHaveCount(0);
 
-  // Передача ставит фоновые задачи (уведомления, правила): страница care открывается после них.
-  await openSettledTicket(carePage, number);
+  // Если сигнал пришёл во время обработки, следующее чтение очереди событий
+  // выполнит минутное расписание automation.process (src/worker/main.ts).
+  await waitTicketJobs(number, 75_000);
+  await carePage.goto(`/ru/agent/tickets/SUP-${number}`);
   // Возврат на первую линию в меню "Ещё" шапки (решение 0300).
   await (await headerMenu(carePage, 'more')).getByRole('button', { name: 'Вернуть на первую линию' }).click();
   const back = carePage.getByRole('dialog', { name: 'Вернуть на первую линию' });

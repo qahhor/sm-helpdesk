@@ -11,7 +11,7 @@ import { stateSchema } from '../contacts';
 import { lockContacts } from '../core/contacts';
 import { addWorkingMinutes } from '../sla';
 import { HdtError } from '../error';
-import { contactOrgIds } from '../core/contact-scope';
+import { contactOrgIds, contactRole } from '../core/contact-scope';
 
 type CallEnd = (tx: Tx, orgId: string, callId: string) => Promise<Date | null>;
 
@@ -20,7 +20,8 @@ export async function runContactDue(actor: SystemActor, now: Date, callEnded: Ca
   if (actor.type !== 'system' || actor.job !== 'care.due') throw new HdtError('forbidden');
   if ((await readSetting('cc1.enabled')) !== true) return;
   const [ids, people, operators] = await Promise.all([contactOrgIds(), staffRoster(), readSetting('cc1.operators')]);
-  const active = new Map(people.map((p) => [p.userId, p]));
+  // Сотрудник мог остаться активным, но перейти в подразделение без доступа к контактам.
+  const active = new Map(people.filter((p) => contactRole(p.role)).map((p) => [p.userId, p]));
   const leaders = people.filter((p) => p.role === 'admin' || (p.role === 'care' && p.isLead)).map((p) => p.userId);
   const allowed = (id: string) => operators === true || ['admin', 'care'].includes(active.get(id)?.role ?? '');
   if (!ids.length) return;

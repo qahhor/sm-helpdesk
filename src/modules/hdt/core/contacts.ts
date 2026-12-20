@@ -4,7 +4,7 @@ import { and, desc, eq, gte, isNull, lt, notInArray, or, sql } from 'drizzle-orm
 import type { Tx } from '@/db/client';
 import type { StaffActor } from '@/db/with-actor';
 import { readSettings, writeAudit } from '@/modules/hdc/api';
-import { contactIds } from './contact-scope';
+import { contactIds, contactRole } from './contact-scope';
 import { changeCareTx, lockCareTx, type CareTeam } from './client-care';
 import { callbackDoneTx } from './calls';
 import { callMembersTx, careOrgsTx } from '@/modules/hdu/api/automation';
@@ -144,8 +144,13 @@ async function campaignWindow(tx: Tx, task: Task) {
 }
 
 export async function canDial(tx: Tx, task: Task, now: Date, dial = true, line?: string) {
+  // Участник мог потерять доступ после импорта или назначения задания.
+  // Продолжать уже состоявшийся разговор можно, новый контакт с ним начинать нельзя.
+  if (task.personId && !(await callMembersTx(tx, [task.orgId], [task.personId])).has(task.orgId + '/' + task.personId))
+    throw new HdtError('changed');
   if (dial && +callTime(now, await campaignWindow(tx, task)) !== +now) invalid();
-  if (task.status === 'verify' || (task.status === 'scheduled' && task.dueOn > now)) invalid();
+  // До согласованного времени разрешена передача задания, набор остаётся закрыт.
+  if (task.status === 'verify' || (dial && task.status === 'scheduled' && task.dueOn > now)) invalid();
   if (task.campaignId && !task.contactId) {
     const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.campaignId, task.campaignId)).for('share');
     if (campaign?.status !== 'active') invalid();
@@ -203,7 +208,7 @@ export async function canDial(tx: Tx, task: Task, now: Date, dial = true, line?:
 
 /** Настройки читаем до транзакции сотрудника, список пилота не отдаём в клиент. */
 export async function chatPilot(actor: StaffActor) {
-  if (!['care', 'admin', 'agent_l1', 'agent_l2', 'sales'].includes(actor.staffRole)) return [];
+  if (!contactRole(actor.staffRole)) return [];
   const settings = await readSettings(['cc1.enabled', 'cc1.operators', 'cc1.org_ids', PILOT_ORGS_SETTING]);
   if (
     settings.get('cc1.enabled') !== true ||

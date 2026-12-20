@@ -5,13 +5,13 @@ import { withActor } from '@/db/with-actor';
 import { clientTimeZone } from '@/i18n/time-zone';
 import type { StaffContext } from '@/modules/hdc/api';
 import { attempts, outcomes } from '@/modules/hdt/api/contacts';
-import { ticketSourcesOfOrg } from '@/modules/hdt/api/history';
-import { timelinePerson, timelineSources, timelineTicket } from '@/modules/hdt/api/timeline';
+import { ticketSourcesInTx } from '@/modules/hdt/api/history';
+import { timelinePerson, timelineSources } from '@/modules/hdt/api/timeline';
 import { TICKET_SOURCES, type TicketSource } from '@/modules/hdt/pref';
 import { listStaffDirectory, memberForStaff, namesOf, pageMembersForStaff } from '@/modules/hdu/api';
-import { orgIdentityCounts } from '@/modules/hdu/api/person-card';
+import { identityCountsInTx } from '@/modules/hdu/api/person-card';
 import { maskedNumber } from '../core/calls';
-import { groupsOfOrgTx } from '../core/history';
+import { groupsOfOrgInTx } from '../core/history';
 import { HdhError } from '../error';
 import { isLine } from './guards';
 import { callRevision } from './timeline-identity';
@@ -108,16 +108,16 @@ export async function orgTimeline(ctx: StaffContext, raw: unknown, input: unknow
     q.kind ? sql`kind = ${q.kind}` : undefined,
     q.outcome ? sql`outcome = ${q.outcome}` : undefined,
   );
-  const [result, groups, identityCounts, sources, members, staff] = await Promise.all([
+  const [result, { groups, identityCounts, sources }, members, staff] = await Promise.all([
     withActor(ctx.actor, (tx) =>
       tx.execute<Row>(sql`
-      with direct_calls as not materialized (
+      with ${access.ticketRefs}, direct_calls as not materialized (
         select call_id, user_id, ticket_id, staff_user_id, started_on, status, outcome, client_number, direction, duration_s
         from hdh_calls where org_id = ${orgId}::uuid and ${callsShown}::boolean
       ), unbound_calls as not materialized (
         select call_id, user_id, ticket_id, staff_user_id, started_on, status, outcome, client_number, direction, duration_s
         from hdh_calls where ${access.verify}::boolean and org_id is null and user_id is null
-          and ticket_id in (${timelineTicket(orgId)})
+          and ticket_id in (select ticket_id from org_tickets)
       ), phone_log as not materialized (
         select * from direct_calls union all select * from unbound_calls
       ), phone_page as (
@@ -141,9 +141,12 @@ export async function orgTimeline(ctx: StaffContext, raw: unknown, input: unknow
        order by at_time desc, kind desc, id desc
     `),
     ),
-    groupsOfOrgTx(ctx.actor, orgId),
-    orgIdentityCounts(ctx, orgId),
-    ticketSourcesOfOrg(ctx, orgId),
+    // Справочники одной организации читаем под тем же сотрудником, занимая одно соединение вместо трёх.
+    withActor(ctx.actor, async (tx) => ({
+      groups: await groupsOfOrgInTx(tx, orgId),
+      identityCounts: await identityCountsInTx(tx, orgId),
+      sources: await ticketSourcesInTx(tx, orgId, new Date()),
+    })),
     pageMembersForStaff(ctx, orgId, { q: q.memberQuery, limit: 200 }),
     access.directory ?? listStaffDirectory(ctx),
   ]);

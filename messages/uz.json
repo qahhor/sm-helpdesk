@@ -1546,6 +1546,8 @@
       "uncertain": "Natija noma'lum",
       "failed": "Aloqa xatosi",
       "interrupted": "Aloqa uzildi",
+      "spam": "Spam",
+      "technical": "Texnik nosozlik",
       "resolved": "Masala hal etildi",
       "reason": "Sabab",
       "reschedule": "Kõçiriş",

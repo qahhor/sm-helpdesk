@@ -10,8 +10,9 @@ import { CARE_REASONS } from './client-care';
 export { goals, checkFlow, flowFor, nextStep } from '@/modules/hdr/api/contact-scripts';
 
 export { opening, closing, checks };
-export const outcomes = ['resolved', 'callback', 'transfer', 'refused', 'interrupted', 'wrong', 'missed'] as const;
+export const outcomes = ['resolved', 'callback', 'transfer', 'refused', 'interrupted', 'wrong', 'missed', 'spam', 'technical'] as const;
 export const attempts = ['busy', 'missed', 'voicemail', 'wrong', 'refused', 'uncertain', 'failed'] as const;
+export const contactResults = [...new Set([...attempts, ...outcomes])];
 export const goal = z.enum(goals);
 export const note = z.string().overwrite(cleanUserText).trim().min(1).max(1000);
 const time = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
@@ -131,9 +132,9 @@ export function invalid(): never {
 
 export function validateClosure(outcome: (typeof outcomes)[number], items: string[], reason: string | null, promise: boolean) {
   if (['transfer', 'interrupted', 'callback'].includes(outcome) && !promise) invalid();
-  if (['wrong', 'refused', 'missed', 'interrupted', 'callback', 'transfer'].includes(outcome) && !reason?.trim()) invalid();
+  if (outcome !== 'resolved' && !reason?.trim()) invalid();
   if (outcome === 'resolved' && !checks.every((key) => items.includes(key))) invalid();
-  if (promise && !['transfer', 'interrupted', 'callback'].includes(outcome)) invalid();
+  if (promise && !['transfer', 'interrupted', 'callback', 'technical'].includes(outcome)) invalid();
 }
 
 export function pending(ended: Date, now: Date) {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { postStaffMessage, getAgentTicket } from '@/modules/hdt/api';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
+import { commandSchema, type ContactCommand } from '@/modules/hdt/contacts';
 import { contactMessages } from '@/modules/hdt/api/contact-quality';
 import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { callEndedTx } from '@/modules/hdh/api/contact-calls';
@@ -53,7 +54,7 @@ test('П02. Внутренняя заметка не начинает разго
   expect((await pools.root.query('select * from hdt_contact_gates where ticket_id=$1', [ticketId])).rowCount).toBe(1);
 });
 
-test('П03, П15, П30. Отключение обработчика и возврат задания неактивного сотрудника без потери срока', async () => {
+test.each(['passive', 'product'])('П03, П15, П28, П30. Остановка и возврат задания без потери срока при смене на %s', async (change) => {
   const { care, admin, orgId } = await setup();
   const due = new Date(Date.now() + 3600000);
   const task = await contactCommand(admin, {
@@ -66,7 +67,9 @@ test('П03, П15, П30. Отключение обработчика и возв�
     due: due.toISOString(),
   });
   const run = () => runContactDue({ type: 'system', job: 'care.due' }, new Date(), callEndedTx);
-  await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);
+  await setSetting('cc1.operators', true);
+  if (change === 'passive') await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);
+  else await pools.root.query("update hdu_staff set role='product' where user_id=$1", [care.actor.userId]);
   await expect(contactBoard(care, { orgId })).rejects.toMatchObject({ code: 'forbidden' });
   await setSetting('cc1.enabled', false);
   await run();
@@ -86,29 +89,43 @@ test('П02, П03, П08. После финала новый вопрос откр
   const { care, admin, f, orgId } = await setup();
   const { ticketId, number } = f.tickets.aOrg;
   await pools.root.query("update hdt_tickets set source='chat' where ticket_id=$1", [ticketId]);
-  async function reply() {
-    const seenVersion = (await getAgentTicket(care, number))!.version;
-    expect(await postStaffMessage(care, { number, internal: false, body: 'Учебный ответ', seenVersion })).toMatchObject({
+  async function reply(agent = care) {
+    const seenVersion = (await getAgentTicket(agent, number))!.version;
+    expect(await postStaffMessage(agent, { number, internal: false, body: 'Учебный ответ', seenVersion })).toMatchObject({
       ok: true,
     });
   }
   await reply();
   const board = () => contactBoard(admin, { orgId, ticketId });
   const first = (await board()).contacts[0]!;
+  const transfer = await contactCommand(care, {
+    kind: 'transfer', orgId, id: first.contactId, version: first.version,
+    commandId: randomUUID(), ownerId: admin.actor.userId, note: 'Уточнить срок',
+  });
+  await reply(admin);
+  const shared = (await board()).contacts;
+  expect(shared).toHaveLength(1);
+  expect(shared[0]).toMatchObject({
+    contactId: first.contactId, ownerId: admin.actor.userId, version: transfer.version,
+    answers: { participants: [care.actor.userId, admin.actor.userId], handoff: { note: 'Уточнить срок' } },
+  });
+  const thread = await contactMessages(admin, first.contactId);
+  expect(thread.messages.map((m) => m.author)).toEqual(expect.arrayContaining([care.actor.userId, admin.actor.userId]));
   const finish = {
     kind: 'finish',
     id: first.contactId,
     orgId,
     commandId: randomUUID(),
-    version: first.version,
+    version: transfer.version,
     outcome: 'callback',
     summary: 'Позднее',
     promise: 'Помочь',
     reason: 'По просьбе',
     due: new Date(Date.now() + 86400000).toISOString(),
   };
-  const saved = await contactCommand(care, finish);
-  expect(await contactCommand(care, finish)).toEqual(saved);
+  await expect(contactCommand(care, finish)).rejects.toMatchObject({ code: 'forbidden' });
+  const saved = await contactCommand(admin, finish);
+  expect(await contactCommand(admin, finish)).toEqual(saved);
   await reply();
   expect((await board()).contacts).toHaveLength(1);
   const question = await pools.root.query(
@@ -131,8 +148,47 @@ test('П02, П03, П08. После финала новый вопрос откр
   );
   expect(view.contacts.find((c) => c.channel === 'phone')?.contactId).toBe(phone.id);
   expect(view.tasks).toHaveLength(1);
+  await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [admin.actor.userId]);
+  await expect(contactCommand(admin, finish)).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('П03, П28. Старая сессия отключённого сотрудника не принимает ни одну команду', async () => {
+  const { care, orgId, admin, f } = await setup();
+  const base = { orgId, commandId: randomUUID() };
+  const start = { ...base, kind: 'start', channel: 'phone', goal: 'help' };
+  const contact = await contactCommand(care, start);
+  const ref = { ...contact, orgId, commandId: randomUUID() };
+  const due = new Date(Date.now() + 86400000).toISOString();
+  const create = { ...base, commandId: randomUUID(), kind: 'create', due, goal: 'help', note: 'Задача' };
+  const task = { ...(await contactCommand(care, create)), orgId, commandId: randomUUID() };
+  const ownerId = admin.actor.userId;
+  const commands: Record<ContactCommand['kind'], object> = {
+    start,
+    create,
+    reconcile: { ...ref, callId: randomUUID(), reason: 'Проверили' },
+    save: { ...ref, path: [], checked: ['hello'] },
+    insert: { ...ref, locale: 'ru' },
+    ended: ref,
+    changeScript: { ...ref, goal: 'check', reason: 'Уточнение' },
+    transfer: { ...ref, ownerId },
+    finish: { ...ref, outcome: 'missed', reason: 'Нет ответа', summary: 'Позднее' },
+    claim: task,
+    assign: { ...task, ownerId },
+    setPerson: { ...task, personId: f.aUser.userId },
+    reschedule: { ...task, due, reason: 'Перенос' },
+    attempt: { ...task, outcome: 'missed', reason: 'Нет ответа' },
+    cancel: { ...task, reason: 'Отмена' },
+  };
   await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);
-  await expect(contactCommand(care, finish)).rejects.toMatchObject({ code: 'forbidden' });
+  for (const [kind, fields] of Object.entries(commands)) {
+    const input = { ...fields, kind };
+    expect(commandSchema.safeParse(input).success, kind).toBe(true);
+    await expect(contactCommand(care, input), kind).rejects.toMatchObject({ code: 'forbidden' });
+  }
+  await expect(contactBoard(care, { orgId })).rejects.toMatchObject({ code: 'forbidden' });
+  const board = await contactBoard(admin, { orgId });
+  expect(board.contacts).toMatchObject([{ contactId: contact.id, version: 1, status: 'open' }]);
+  expect(board.tasks).toMatchObject([{ taskId: task.id, version: 1, attempts: 0 }]);
 });
 
 test('П08. Одновременная работа с двумя чатами сохраняет отдельные черновики и отметки', async () => {

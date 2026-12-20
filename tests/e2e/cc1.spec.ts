@@ -35,6 +35,8 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     for (const locale of ['en', 'uz', 'ru']) {
       await page.goto('/' + locale + path);
       await expect(main.locator('input[name=channel][value=phone]')).toHaveCount(1);
+      const expected = { en: 'Technical failure', ru: 'Технический сбой', uz: 'Texnik nosozlik' }[locale]!;
+      await expect(main.locator('select[name=result] option[value=technical]')).toHaveText(expected);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     }
     const begin = main.getByRole('button', { name: 'Оформить звонок вручную' });
@@ -43,6 +45,8 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await page.keyboard.press('Enter');
     const checks = main.locator('input[name=checked]');
     await expect(checks).toHaveCount(9);
+    await expect(main.locator('select[name=outcome] option[value=spam]')).toHaveText('Спам');
+    await expect(main.locator('select[name=outcome] option[value=technical]')).toHaveText('Технический сбой');
     await checks.first().focus();
     await page.keyboard.press('Space');
     await expect(checks.first()).toBeChecked();
@@ -203,6 +207,8 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await dbRows('delete from hdt_contact_events where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contact_tasks where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contacts where org_id=$1', [org.org_id]);
+    // Открытие истории оставляет отметки доступа. Удаляем их только для диалогов созданной здесь организации.
+    await dbRows('delete from hdt_ticket_reads where ticket_id in (select ticket_id from hdt_tickets where org_id=$1)', [org.org_id]);
     await dbRows('delete from hdt_tickets where org_id=$1', [org.org_id]);
     await dbRows('delete from hdu_memberships where org_id=$1', [org.org_id]);
     await dbRows('delete from auth."user" where email=$1', ['client-' + email]);

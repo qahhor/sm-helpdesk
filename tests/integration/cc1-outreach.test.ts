@@ -112,7 +112,7 @@ async function setup() {
   return { admin, care, f, orgId, plan };
 }
 test('П13. Строки CSV и повторная проверка участника перед запуском', async () => {
-  const { admin, f, orgId, plan } = await setup();
+  const { admin, care, f, orgId, plan } = await setup();
   const csv = [
     'organization,contact,goal,due',
     orgId + ',' + randomUUID() + ',check,' + plan.due,
@@ -135,7 +135,30 @@ test('П13. Строки CSV и повторная проверка участн
   await expect(changeCampaign(admin, launch)).rejects.toMatchObject({ code: 'changed' });
   await pools.root.query("update hdu_memberships set state='active' where user_id=$1 and org_id=$2", [f.aUser.userId, orgId]);
   await changeCampaign(admin, launch);
-  expect((await contactBoard(admin, {})).tasks).toMatchObject([{ orgId, personId: f.aUser.userId }]);
+  const { tasks } = await contactBoard(admin, {});
+  expect(tasks).toMatchObject([{ orgId, personId: f.aUser.userId }]);
+  const task = tasks[0]!;
+  const start = { kind: 'start', orgId, taskId: task.taskId, channel: 'phone', goal: 'check', commandId: randomUUID() };
+  const attempt = {
+    kind: 'attempt', orgId, id: task.taskId, version: task.version, commandId: randomUUID(), outcome: 'missed', reason: 'Нет ответа',
+  };
+  const change = (state: string) => pools.root.query('update hdu_memberships set state=$3 where user_id=$1 and org_id=$2', [
+    f.aUser.userId, orgId, state,
+  ]);
+  await setSetting('cc1.dial', true);
+  await change('passive');
+  let sent = 0;
+  await expect(contactCommand(care, start)).rejects.toMatchObject({ code: 'changed' });
+  await expect(contactCommand(care, attempt)).rejects.toMatchObject({ code: 'changed' });
+  await expect(
+    dialForTask(care, { orgId, taskId: task.taskId, version: task.version, commandId: randomUUID() }, {
+      prepare: async () => async () => ({ ok: ++sent === 1 }),
+    }),
+  ).rejects.toMatchObject({ code: 'changed' });
+  expect(sent).toBe(0);
+  expect((await contactBoard(admin, {})).tasks[0]).toMatchObject({ version: task.version, dialId: null, attempts: 0 });
+  await change('active');
+  await expect(contactCommand(care, start)).resolves.toMatchObject({ version: 1 });
 });
 test('П13. После нового согласия повтор прежней команды не снимает следующий запрет', async () => {
   const { admin, care, orgId, plan } = await setup();

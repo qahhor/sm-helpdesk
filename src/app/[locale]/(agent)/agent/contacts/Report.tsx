@@ -88,17 +88,17 @@ export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (ke
             <p>
               {stats('manual')} {label(totals.manual)}
             </p>
-            {report.calls.map((r, i) => (
-              <TextLink key={i} href={root + '?' + r.kind + '=' + r.id}>
-                {org(r.orgId)} · {d.dateTime(r.at)} · {stats(r.verified ? 'verified' : 'manual')}
+            {report.calls.map((r) => (
+              <TextLink key={r.eventId ?? r.id} href={root + '?' + r.kind + '=' + r.id}>
+                {org(r.orgId)} · {owner(r.actorId)} · {d.dateTime(r.at)} · {stats(r.verified ? 'verified' : 'manual')}
               </TextLink>
             ))}
             <h3 className="font-semibold">
               {metrics('excluded')} · {report.exceptions.length}
             </h3>
-            {report.exceptions.map((e, i) => (
-              <TextLink key={i} href={root + '?taskId=' + e.id}>
-                {org(e.orgId)} · {d.dateTime(e.at)} · {t(e.outcome)}
+            {report.exceptions.map((e) => (
+              <TextLink key={e.eventId} href={root + '?taskId=' + e.id}>
+                {org(e.orgId)} · {owner(e.actorId)} · {d.dateTime(e.at)} · {t(e.outcome)}
               </TextLink>
             ))}
           </Card>

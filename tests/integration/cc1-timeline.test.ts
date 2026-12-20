@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
+import { linkOrgBilling, orgClientTasks } from '@/modules/hdu/api';
+import { MemoryBilling, MemoryTasks, setBillingForTests, setTasksForTests } from '@/modules/hdu/billing';
 import { orgTimeline } from '@/modules/hdh/api/timeline';
 import { confirmCallPerson } from '@/modules/hdh/api/timeline-identity';
 import { personCard } from '@/modules/hdh/api/history';
 import { confirmedParticipant, contactCallChecks } from '@/modules/hdh/api/contact-calls';
-import { contactCommand } from '@/modules/hdt/api/contacts';
+import { setStatus } from '@/modules/hdt/api/agent';
+import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { channelAccount, seedCall, seedChannelTicket } from './helpers/history';
@@ -12,7 +15,7 @@ import { asActor, pools } from './helpers/db';
 import { setSetting } from './helpers/recordings';
 import { seedTwoOrgs } from './isolation/fixture';
 
-test('КЛ-02. Один звонок со ссылками на обращение и обещание, ограничения роли и пилота', async () => {
+test('П06, П09, П11. Звонок, перенос обещания при сбое Smartup, ограничения роли и пилота', async ({ onTestFinished }) => {
   const f = await seedTwoOrgs();
   const admin = staffCtx(f.adminStaff);
   const care = staffCtx(f.care);
@@ -42,13 +45,23 @@ test('КЛ-02. Один звонок со ссылками на обращени
     },
     (await contactCallChecks(care)).answered,
   );
+  expect(await confirmedParticipant(care, { orgId, callId })).toBeNull();
+  const saved = await contactCommand(care, {
+    kind: 'save', orgId, id, version: 1, checked: ['hello', 'purpose'], path: ['yes'], commandId: randomUUID(),
+  });
+  const ref = { ...saved, orgId, commandId: randomUUID() };
+  await expect(contactCommand(care, { ...ref, kind: 'insert', locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(contactCommand(care, { ...ref, kind: 'finish', outcome: 'resolved', summary: 'Готово' }))
+    .rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(setStatus(admin, { number: f.tickets.aOrg.number, to: 'resolved', resolution: 'solved' }, { byMacro: true }))
+    .rejects.toMatchObject({ code: 'contact_incomplete' });
   const due = new Date(Date.now() + 86400000);
   await contactCommand(care, {
     kind: 'finish',
     commandId: randomUUID(),
     orgId,
     id,
-    version: 1,
+    version: saved.version,
     outcome: 'callback',
     summary: 'Перезвонить',
     reason: 'По просьбе клиента',
@@ -64,19 +77,39 @@ test('КЛ-02. Один звонок со ссылками на обращени
   const selected = await orgTimeline(care, orgId, { channel: 'phone', outcome: 'callback', owner: f.care.userId, kind: 'call' });
   expect(selected!.rows.map((r) => r.id)).toEqual([callId]);
   const later = new Date(+due + 86400000);
-  await pools.root.query('update hdt_contact_tasks set reminded_on=now() where task_id=$1', [promise.id]);
-  const task = { id: promise.id, orgId };
-  await contactCommand(care, {
-    ...task,
-    commandId: randomUUID(),
-    kind: 'reschedule',
-    version: 1,
-    due: later.toISOString(),
-    reason: 'Перенос по просьбе клиента',
+  const billing = new MemoryBilling();
+  const tasks = new MemoryTasks();
+  const instanceId = 4_000_000 + Math.floor(Math.random() * 1e9);
+  billing.add({ instanceId, name: 'Учебная установка', clientPersonId: 77 });
+  setBillingForTests(billing);
+  setTasksForTests(tasks);
+  onTestFinished(() => {
+    setBillingForTests(null);
+    setTasksForTests(null);
   });
-  expect(
-    (await pools.root.query('select reminded_on from hdt_contact_tasks where task_id=$1', [promise.id])).rows[0].reminded_on,
-  ).toBeNull();
+  await linkOrgBilling(care, { orgId, instanceId });
+  tasks.failWith = 'unavailable';
+  await pools.root.query('update hdt_contact_tasks set reminded_on=now(), warned_on=now() where task_id=$1', [promise.id]);
+  const task = { id: promise.id, orgId };
+  const [external] = await Promise.all([
+    orgClientTasks(care, orgId, new Date()),
+    contactCommand(care, {
+      ...task,
+      commandId: randomUUID(),
+      kind: 'reschedule',
+      version: 1,
+      due: later.toISOString(),
+      reason: 'Перенос по просьбе клиента',
+    }),
+  ]);
+  expect(external).toEqual({ state: 'unavailable' });
+  expect((await contactBoard(care, { taskId: promise.id })).tasks).toMatchObject([
+    { taskId: promise.id, dueOn: later, initialDueOn: due },
+  ]);
+  const updated = (await orgTimeline(care, orgId, { kind: 'promise' }))!.rows;
+  expect(updated.find((r) => r.id === promise.id)).toMatchObject({ due: later, initialDue: due });
+  const reminders = await pools.root.query('select reminded_on,warned_on from hdt_contact_tasks where task_id=$1', [promise.id]);
+  expect(reminders.rows[0]).toEqual({ reminded_on: null, warned_on: null });
   await contactCommand(care, { ...task, commandId: randomUUID(), kind: 'cancel', version: 2, reason: 'Вопрос снят' });
   const changes = (await orgTimeline(care, orgId, { person }))!.rows.filter((r) => r.taskId === promise.id);
   expect(changes).toEqual(

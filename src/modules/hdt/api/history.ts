@@ -2,6 +2,7 @@ import 'server-only';
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type StaffActor, withActor } from '@/db/with-actor';
+import type { Tx } from '@/db/client';
 import type { StaffContext } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import { type TicketSource, type TicketStatus } from '../pref';
@@ -106,13 +107,15 @@ export async function ticketSourcesOfOrg(ctx: StaffContext, orgId: unknown, now:
   const actor = requireHuman(ctx);
   const org = z.uuid().safeParse(orgId);
   if (!org.success) throw new HdtError('invalid_input');
+  return withActor(actor, (tx) => ticketSourcesInTx(tx, org.data, now));
+}
+
+export async function ticketSourcesInTx(tx: Tx, orgId: string, now: Date) {
   const since = new Date(now.getTime() - HISTORY_SOURCE_DAYS * 86_400_000);
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .select({ source: tickets.source, count: sql<number>`count(*)::int` })
-      .from(tickets)
-      .where(and(eq(tickets.orgId, org.data), gte(tickets.createdOn, since), lt(tickets.createdOn, now)))
-      .groupBy(tickets.source),
-  );
+  const rows = await tx
+    .select({ source: tickets.source, count: sql<number>`count(*)::int` })
+    .from(tickets)
+    .where(and(eq(tickets.orgId, orgId), gte(tickets.createdOn, since), lt(tickets.createdOn, now)))
+    .groupBy(tickets.source);
   return rows.sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));
 }

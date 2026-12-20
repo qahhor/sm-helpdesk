@@ -49,6 +49,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         id: contacts.contactId,
         orgId: contacts.orgId,
         callId: contacts.callId,
+        actorId: contacts.ownerId,
         outcome: contacts.outcome,
         answers: contacts.answers,
         at: contacts.startedOn,
@@ -67,6 +68,8 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
     const attempts = await tx
       .select({
         id: contactEvents.objectId,
+        eventId: contactEvents.eventId,
+        actorId: contactEvents.actorId,
         orgId: contactEvents.orgId,
         at: contactEvents.createdOn,
         details: contactEvents.details,
@@ -83,7 +86,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       );
     const exceptions = attempts.flatMap((a) => {
       const outcome = (a.details as { outcome: string }).outcome;
-      return outcome === 'failed' || outcome === 'uncertain' ? [{ id: a.id, orgId: a.orgId, at: a.at, outcome }] : [];
+      return outcome === 'failed' || outcome === 'uncertain' ? [{ id: a.id, eventId: a.eventId, actorId: a.actorId, orgId: a.orgId, at: a.at, outcome }] : [];
     });
     const campaignOrgs = new Map(tasks.filter((t) => t.campaignId).map((t) => [t.id, t.orgId]));
     const organizations = new Set(campaignOrgs.values());
@@ -93,12 +96,14 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         .filter((c) => stateSchema.parse(c.answers).direction === 'out')
         .map((c) => {
           const state = stateSchema.parse(c.answers);
-          const reached = state.checked.includes('identity') && !['missed', 'wrong'].includes(c.outcome ?? '');
+          const reached = state.checked.includes('identity') && !['missed', 'wrong', 'spam'].includes(c.outcome ?? '');
           if (reached && state.taskId && campaignOrgs.get(state.taskId) === c.orgId) contacted.add(c.orgId);
           return {
             id: c.id,
             orgId: c.orgId,
             kind: 'id',
+            eventId: null,
+            actorId: c.actorId,
             at: c.at,
             verified: Boolean(c.callId),
             reached,
@@ -107,7 +112,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       ...attempts.flatMap((a) =>
         ['failed', 'uncertain'].includes((a.details as { outcome: string }).outcome)
           ? []
-          : [{ id: a.id, orgId: a.orgId, kind: 'taskId', at: a.at, verified: false, reached: false }],
+          : [{ id: a.id, eventId: a.eventId, actorId: a.actorId, orgId: a.orgId, kind: 'taskId', at: a.at, verified: false, reached: false }],
       ),
     ].sort((a, b) => +b.at - +a.at);
     const reviews = await tx
@@ -225,23 +230,25 @@ export async function exportContacts(ctx: StaffContext, input: unknown) {
   const data = await contactReport(ctx, input);
   const filters = filter.parse(input);
   const rows = [
-    ...data.tasks.map((t) => ['task', t.id, t.orgId, t.ownerId, t.initialDueOn.toISOString(), t.status, null]),
+    ...data.tasks.map((t) => ['task', t.id, t.orgId, t.ownerId, t.initialDueOn.toISOString(), t.status, null, t.finishedOn?.toISOString(), null]),
     ...data.calls.map((c) => [
       'call',
       c.id,
       c.orgId,
-      null,
+      c.actorId,
       c.at.toISOString(),
       c.verified ? 'verified' : 'manual',
       Number(c.reached),
+      null,
+      c.eventId,
     ]),
-    ...data.exceptions.map((e) => ['exception', e.id, e.orgId, null, e.at.toISOString(), e.outcome, null]),
+    ...data.exceptions.map((e) => ['exception', e.id, e.orgId, e.actorId, e.at.toISOString(), e.outcome, null, null, e.eventId]),
     ...data.checks.flatMap((c) => [
-      ['checklist', c.id, c.orgId, c.owner, c.at?.toISOString(), 'opening', Number(c.opening)],
-      ['checklist', c.id, c.orgId, c.owner, c.at?.toISOString(), 'closing', Number(c.closing)],
+      ['checklist', c.id, c.orgId, c.owner, c.at?.toISOString(), 'opening', Number(c.opening), null, null],
+      ['checklist', c.id, c.orgId, c.owner, c.at?.toISOString(), 'closing', Number(c.closing), null, null],
     ]),
-    ...data.promises.map((p) => ['promise', p.taskId, p.orgId, p.owner, p.due.toISOString(), p.status, p.current.toISOString()]),
-    ...data.reviews.map((r) => ['review', r.id, r.orgId, r.agentId, r.at?.toISOString(), r.status, r.score]),
+    ...data.promises.map((p) => ['promise', p.taskId, p.orgId, p.owner, p.due.toISOString(), p.status, p.current.toISOString(), p.finished?.toISOString(), null]),
+    ...data.reviews.map((r) => ['review', r.id, r.orgId, r.agentId, r.at?.toISOString(), r.status, r.score, null, null]),
   ];
   await auditAsStaff(ctx.actor, {
     action: 'metrics.exported',
@@ -252,5 +259,5 @@ export async function exportContacts(ctx: StaffContext, input: unknown) {
     const raw = String(v ?? '');
     return '"' + (/^[=+@-]/.test(raw) ? "'" : '') + raw.replaceAll('"', '""') + '"';
   };
-  return ['kind,id,org_id,actor_id,time,status,value', ...rows.map((row) => row.map(cell).join(','))].join('\r\n');
+  return ['kind,id,org_id,actor_id,time,status,value,finished_on,event_id', ...rows.map((row) => row.map(cell).join(','))].join('\r\n');
 }

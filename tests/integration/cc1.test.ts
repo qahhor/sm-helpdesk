@@ -9,7 +9,7 @@ import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
 import { changeCampaign, previewCampaign } from '@/modules/hdt/api/contact-campaigns';
 import { reviewContact } from '@/modules/hdt/api/contact-quality';
-import { editScript, flowFor } from '@/modules/hdr/api/contact-scripts';
+import { editScript, flowFor, goals } from '@/modules/hdr/api/contact-scripts';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { contactMessages } from '@/modules/hdt/api/contact-quality';
 import { contactCallChecks } from '@/modules/hdh/api/contact-calls';
@@ -18,12 +18,12 @@ import { channelAccount, seedCall } from './helpers/history';
 import { endedCallWithRecording, pbxAccount, setSetting } from './helpers/recordings';
 import { MemoryPbx, setPbxForTests } from '@/modules/hdh/testing';
 import { contactReport } from '@/modules/hdt/api/contact-report';
-import { pools } from './helpers/db';
+import { asActor, pools, system } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
 channelsPerTest();
 
-test('CC1 П18. При потерянном ответе повтор набора не уходит в АТС, ответ связывает контакт', async () => {
+test('CC1 П18, П30. При потерянном ответе повтор набора не уходит в АТС, ответ связывает контакт', async () => {
   const { admin, care, orgId, f } = await setup();
   const task = await contactCommand(admin, {
     kind: 'create',
@@ -49,6 +49,18 @@ test('CC1 П18. При потерянном ответе повтор набор
   ]);
   await expect(dialForTask(care, { ...order, commandId: randomUUID() }, adapter)).rejects.toMatchObject({ code: 'changed' });
   expect(pbx.originated).toHaveLength(1);
+  const before = (await contactBoard(care, { taskId: task.id })).tasks[0]!;
+  expect(before).toMatchObject({ status: 'verify', dialId: order.commandId, attempts: 0 });
+  for (const flag of ['cc1.dial', 'cc1.enabled']) {
+    await setSetting(flag, false);
+    await expect(dialForTask(care, order, adapter)).rejects.toMatchObject({ code: 'forbidden' });
+    await setSetting(flag, true);
+    expect(await dialForTask(care, order, adapter)).toBe('reserved');
+    expect((await contactBoard(care, { taskId: task.id })).tasks[0]).toMatchObject({
+      version: before.version, dialId: order.commandId, initialDueOn: before.initialDueOn, dueOn: before.dueOn,
+    });
+    expect(pbx.originated).toHaveLength(1);
+  }
   const { accountId } = await pbxAccount({ domain, allowedIps: [], originate: true });
   await pools.root.query("insert into hdh_staff_extensions(user_id,extension,account_id) values($1,'311',$2)", [
     care.actor.userId,
@@ -135,8 +147,20 @@ test('CC1 П07. Отдельное окончание разговора, уве
   const job = { type: 'system', job: 'care.due' } as const;
   await runContactDue(job, new Date(), callEndedTx);
   expect(await notices()).toEqual([]);
-  const later = new Date(Date.now() + 7 * 86400000);
-  await Promise.all([runContactDue(job, later, callEndedTx), runContactDue(job, later, callEndedTx)]);
+  // Суббота, десять рабочих минут до конца смены. Воскресенье пропускается.
+  await pools.root.query(
+    `update hdt_contacts set started_on='2026-02-07T16:40:00+05:00',
+     answers=answers || '{"wrapOn":"2026-02-07T11:50:00.000Z"}'::jsonb where contact_id=$1`,
+    [id],
+  );
+  const checkAt = (time: string) => runContactDue(job, new Date('2026-02-09T' + time + '+05:00'), callEndedTx);
+  await checkAt('08:04:59');
+  expect(await notices()).toEqual([]);
+  await Promise.all([checkAt('08:05:00'), checkAt('08:05:00')]);
+  expect(await notices()).toEqual([care.actor.userId]);
+  await checkAt('08:49:59');
+  expect(await notices()).toEqual([care.actor.userId]);
+  await Promise.all([checkAt('08:50:00'), checkAt('08:50:00')]);
   const recipients = await notices();
   expect(recipients).toContain(care.actor.userId);
   expect(recipients).toContain(admin.actor.userId);
@@ -159,6 +183,33 @@ test('CC1 П07. Отдельное окончание разговора, уве
   expect((await contactBoard(care, { wrap: true })).contacts).toHaveLength(0);
   expect((await contactBoard(care, { id })).contacts[0]?.answers.marks.surveySkip?.author).toBe(care.actor.userId);
 });
+
+test.each(['interrupted', 'transfer', 'technical', 'wrong', 'refused', 'missed', 'spam'])(
+  'П07. После системного завершения нужно оформить исключение %s с причиной',
+  async (outcome) => {
+    const { care, admin, start, orgId } = await setup();
+    const contact = await contactCommand(care, start);
+    await pools.root.query('update hdt_tickets set closed_on=clock_timestamp() where ticket_id=$1', [start.ticketId]);
+    await runContactDue({ type: 'system', job: 'care.due' }, new Date(Date.now() + 60000), callEndedTx);
+    const pending = (await contactBoard(care, { wrap: true })).contacts;
+    expect(pending.map((c) => c.contactId)).toContain(contact.id);
+    const finish = { ...contact, orgId, kind: 'finish', outcome, commandId: randomUUID(), summary: 'Учебное исключение' };
+    const reason = 'Пояснение оператора';
+    const followUp = ['interrupted', 'transfer', 'technical'].includes(outcome)
+      ? { promise: 'Проверить и перезвонить', due: new Date(Date.now() + 86400000).toISOString() }
+      : {};
+    await expect(contactCommand(care, { ...finish, ...followUp })).rejects.toMatchObject({ code: 'invalid_input' });
+    if (outcome === 'transfer' || outcome === 'interrupted')
+      await expect(contactCommand(care, { ...finish, reason })).rejects.toMatchObject({ code: 'invalid_input' });
+    const command = { ...finish, ...followUp, reason };
+    const saved = await contactCommand(care, command);
+    expect(await contactCommand(care, command)).toEqual(saved);
+    const view = await contactBoard(admin, { id: contact.id });
+    expect(view.contacts[0]).toMatchObject({ outcome, ownerId: care.actor.userId, status: 'closed', answers: { reason } });
+    expect(view.tasks).toHaveLength(followUp.promise ? 1 : 0);
+    expect((await contactBoard(care, { wrap: true })).contacts).toHaveLength(0);
+  },
+);
 
 test('CC1 П12, П16. Начало разговора вне окна блокируется, загрузка фиксирует повтор строки', async () => {
   const { orgId, care, admin } = await setup();
@@ -335,11 +386,11 @@ test('CC1 П13, П14, П16. Проверка до запуска и один и�
   expect((await contactBoard(admin, {})).tasks).toHaveLength(0);
 });
 
-test('CC1 П04, П05. Проверка, отзыв и явная смена сценария', async () => {
+test.each(goals)('CC1 П04, П05. Проверка, отзыв и явная смена сценария %s', async (goal) => {
   const { admin, care, orgId, start } = await setup();
-  const draft = { kind: 'draft', goal: 'help', steps: flowFor('help') };
+  const draft = { kind: 'draft', goal, steps: flowFor(goal) };
   const scriptId = await editScript(care, draft);
-  const publish = { kind: 'publish', goal: 'help', scriptId };
+  const publish = { kind: 'publish', goal, scriptId };
   await expect(editScript(care, publish)).rejects.toMatchObject({ code: 'forbidden' });
   await editScript(care, {
     ...publish,
@@ -355,13 +406,15 @@ test('CC1 П04, П05. Проверка, отзыв и явная смена сц
     ],
   });
   await editScript(admin, publish);
-  const contact = await contactCommand(care, start);
+  const contact = await contactCommand(care, { ...start, goal });
+  const selected = (await contactBoard(care, { id: contact.id })).contacts[0]!;
+  expect(selected).toMatchObject({ goal, script: { scriptId } });
   await editScript(admin, { ...publish, kind: 'revoke' });
   const ref = { ...contact, orgId, commandId: randomUUID() };
   await expect(contactCommand(care, { ...ref, kind: 'save', path: ['yes'], checked: [] })).rejects.toMatchObject({
     code: 'changed',
   });
-  await contactCommand(care, { ...ref, kind: 'changeScript', goal: 'help', reason: 'Новая редакция' });
+  await contactCommand(care, { ...ref, kind: 'changeScript', goal, reason: 'Новая редакция' });
   await contactCommand(care, { ...ref, version: 2, commandId: randomUUID(), kind: 'save', path: ['yes'], checked: ['hello'] });
   expect((await contactBoard(admin, { id: contact.id })).contacts[0]!.answers.marks.hello!.author).toEqual(care.actor.userId);
   await contactCommand(care, { ...ref, version: 3, commandId: randomUUID(), kind: 'save', path: [], checked: ['hello'] });
@@ -399,7 +452,7 @@ test('CC1 П20-П23. Нет записи, нет балла. Самопрове�
 });
 
 test('CC1 П21-П23. 35 реплик, запрет на внутреннюю заметку и повторное решение другим проверяющим', async () => {
-  const { admin, care, orgId, start } = await setup();
+  const { admin, care, orgId, start, f } = await setup();
   const contact = await contactCommand(care, start);
   const args = [orgId, start.ticketId, care.actor.userId];
   const { rows } = await pools.root.query(
@@ -407,8 +460,18 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
     select $1,$2,$3,'staff','Проверка '||n,n=36,'staff' from generate_series(1,36) n returning message_id`,
     args,
   );
+  const other = await asActor(pools.root, system, (db) =>
+    db.query(
+      `insert into hdt_ticket_messages(org_id,ticket_id,author_id,author_type,body,is_internal,is_auto,source,ai_payload)
+       values ($1,$2,null,'system','Автоответ',false,true,'staff',null),
+              ($1,$2,null,'ai','Ответ бота',false,false,'staff','{"kind":"handoff"}'),
+              ($1,$2,$3,'client','Ответ клиента',false,false,'portal',null) returning message_id`,
+      [orgId, start.ticketId, f.aUser.userId],
+    ),
+  );
   const { messages } = await contactMessages(admin, contact.id);
-  expect(messages.filter((m) => m.author === care.actor.userId)).toHaveLength(35);
+  expect(messages.filter((m) => m.author === care.actor.userId && !m.auto)).toHaveLength(35);
+  expect(messages.map((m) => m.id)).toEqual(expect.arrayContaining(other.rows.map((m) => m.message_id)));
   const saved = await contactCommand(care, {
     ...contact,
     orgId,
@@ -436,9 +499,11 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
     messageId: rows[34].message_id,
     values: [2, 2, 1, 2, 1],
   };
-  await expect(reviewContact(admin, { ...review, messageId: rows[35].message_id })).rejects.toMatchObject({
-    code: 'invalid_input',
-  });
+  for (const message of [rows[35], ...other.rows]) {
+    await expect(reviewContact(admin, { ...review, messageId: message.message_id })).rejects.toMatchObject({
+      code: 'invalid_input',
+    });
+  }
   const summary = () =>
     contactReport(admin, {
       orgId,

@@ -31,8 +31,8 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
   // курсора граница применяется только после WHERE. Справочные связи не ограничиваем.
   const limit = z.int().min(1).max(100).optional().parse(firstPage);
   const tickets = limit
-    ? sql`(select * from org_tickets order by created_on desc, ticket_id desc limit ${limit})`
-    : sql`org_tickets`;
+    ? sql`(select * from hdt_tickets where org_id = ${orgId}::uuid order by created_on desc, ticket_id desc limit ${limit})`
+    : sql`(select * from hdt_tickets where org_id = ${orgId}::uuid)`;
   // В phone_page обе части ограничены по времени с равными датами на границе. Связи и фильтры читают полную ленту.
   const calls = limit ? sql`(select * from phone_page order by started_on desc, call_id desc limit ${limit})` : sql`phone_log`;
   const chats = limit
@@ -41,11 +41,11 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
 
   // Звонки передаёт hdh в phone_log. Контакт с call_id выводится только в строке
   // звонка по фактическому времени АТС. Подзапрос задания не размножает эту строку.
+  // Один набор ссылок для связей ленты и проверки неопознанных звонков. Заголовки нужны только на странице.
+  const ticketRefs = sql`org_tickets as materialized (
+    select ticket_id, number, author_id from hdt_tickets where org_id = ${orgId}::uuid
+  )`;
   const sources = sql`
-    org_tickets as not materialized (
-      select ticket_id, number, title, status, source, created_on, author_id, assignee_id
-        from hdt_tickets where org_id = ${orgId}::uuid
-    ),
     work as materialized (
       select task_id, contact_id, due_on, initial_due_on, created_on, owner_id, goal, status, result, campaign_id, person_id
         from hdt_contact_tasks where org_id = ${orgId}::uuid and ${cc}::boolean
@@ -124,7 +124,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
         where k.org_id = ${orgId}::uuid and ${care}::boolean
     )
   `;
-  return { sources, cc, care, verify: cc && !!access?.team, directory: access?.team ? access.names : undefined };
+  return { ticketRefs, sources, cc, care, verify: cc && !!access?.team, directory: access?.team ? access.names : undefined };
 }
 
 /** Неопознанный звонок можно проверять только из уже связанного обращения этой организации. */

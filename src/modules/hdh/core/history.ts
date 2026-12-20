@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Tx } from '@/db/client';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { calls, channelThreads } from '../schema';
@@ -55,14 +56,16 @@ export type OrgGroupRow = { threadId: string; title: string | null; status: stri
 
 /** Группы, привязанные к организации (CH-24): название, состояние, когда писали последний раз. */
 export async function groupsOfOrgTx(actor: StaffActor, orgId: string): Promise<OrgGroupRow[]> {
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .select({ threadId: channelThreads.threadId, settings: channelThreads.settings, status: channelThreads.status, lastInboundOn: channelThreads.lastInboundOn })
-      .from(channelThreads)
-      .where(and(eq(channelThreads.kind, 'group'), eq(channelThreads.orgId, orgId)))
-      .orderBy(desc(channelThreads.createdOn))
-      .limit(50),
-  );
+  return withActor(actor, (tx) => groupsOfOrgInTx(tx, orgId));
+}
+
+export async function groupsOfOrgInTx(tx: Tx, orgId: string): Promise<OrgGroupRow[]> {
+  const rows = await tx
+    .select({ threadId: channelThreads.threadId, settings: channelThreads.settings, status: channelThreads.status, lastInboundOn: channelThreads.lastInboundOn })
+    .from(channelThreads)
+    .where(and(eq(channelThreads.kind, 'group'), eq(channelThreads.orgId, orgId)))
+    .orderBy(desc(channelThreads.createdOn))
+    .limit(50);
   return rows.map((r) => ({ threadId: r.threadId, title: typeof r.settings.title === 'string' ? r.settings.title : null, status: r.status, lastInboundOn: r.lastInboundOn }));
 }
 

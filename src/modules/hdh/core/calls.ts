@@ -176,6 +176,13 @@ function transition(row: CallRow, ev: PbxEvent, at: Date, staffUserId: string | 
     case 'ringing':
       return row.status === 'ringing' && ev.extension ? { set: staff } : null;
     case 'answered':
+      // При обратной доставке конец уже записан. Дозаполняем только отсутствующего
+      // исполнителя по ответу внутри звонка. Запоздалый ответ не меняет итог или известного сотрудника.
+      if (row.status === 'ended' && !row.staffUserId && staffUserId && ev.extension &&
+          row.direction === ev.direction && row.clientNumber === ev.clientNumber &&
+          (!row.extension || row.extension === ev.extension) && row.endedOn && at >= row.startedOn && at <= row.endedOn) {
+        return { set: staff };
+      }
       // Ответ и перевод на другого сотрудника: разговор идёт у того, кто ответил последним.
       return final ? null : { set: { status: 'answered', answeredOn: row.answeredOn ?? at, ...staff } };
     case 'missed':

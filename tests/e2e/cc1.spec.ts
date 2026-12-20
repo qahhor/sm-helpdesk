@@ -203,6 +203,8 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await dbRows('delete from hdt_contact_events where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contact_tasks where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contacts where org_id=$1', [org.org_id]);
+    // Открытие истории оставляет отметки доступа. Удаляем их только для диалогов созданной здесь организации.
+    await dbRows('delete from hdt_ticket_reads where ticket_id in (select ticket_id from hdt_tickets where org_id=$1)', [org.org_id]);
     await dbRows('delete from hdt_tickets where org_id=$1', [org.org_id]);
     await dbRows('delete from hdu_memberships where org_id=$1', [org.org_id]);
     await dbRows('delete from auth."user" where email=$1', ['client-' + email]);

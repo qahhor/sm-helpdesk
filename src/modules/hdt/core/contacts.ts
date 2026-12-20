@@ -799,12 +799,13 @@ export async function executeContactTx(
         : [];
       if (answers.taskId && !task) throw new HdtError('not_found');
       const call = await resolve?.(tx, cmd.callId, orgId, item.ticketId ?? undefined, task);
-      if (!call || (answers.direction && call.direction !== answers.direction)) invalid();
+      if (!call || (item.endedOn && call.startedOn > item.endedOn) || (answers.direction && call.direction !== answers.direction))
+        invalid();
       const { direction } = call;
       if (item.ticketId) await callbackDoneTx(tx, item.ticketId, call, call);
       await tx
         .update(contacts)
-        .set({ callId: cmd.callId, version: item.version + 1, answers: { ...answers, direction } })
+        .set({ callId: cmd.callId, startedOn: call.startedOn, version: item.version + 1, answers: { ...answers, direction } })
         .where(eq(contacts.contactId, cmd.id));
       result = { id: cmd.id, version: item.version + 1 };
       break;

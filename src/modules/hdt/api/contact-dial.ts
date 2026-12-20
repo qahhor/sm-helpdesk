@@ -3,12 +3,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { readSetting, readSettings, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { writeAudit, type StaffContext } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
 import { campaigns } from '../schema';
 import { type CallResolver, canDial, getTask, lockContacts } from '../core/contacts';
 import { contactTasks, contactEvents, contacts } from '../schema';
-import { HdtError } from '../error';
+import { HdtError, isHdtError } from '../error';
 import { contactAccess, allowedOrgs, contactCommand } from './contacts';
 
 const request = z.strictObject({ orgId: z.uuid(), taskId: z.uuid(), version: z.number().int().positive(), commandId: z.uuid() });
@@ -23,32 +23,36 @@ export async function dialForTask(
   adapter: Adapter,
   incoming?: (tx: Tx, ids: string[], now: Date) => Promise<Set<string>>,
 ) {
-  const access = await contactAccess(ctx);
+  const access = await contactAccess(ctx, true);
   const parsed = request.safeParse(input);
   if (!parsed.success) throw new HdtError('invalid_input');
   const { orgId, taskId, commandId, version } = parsed.data;
-  if (!access.pilot.includes(orgId) || access.current.awayUntil || !((await readSetting('cc1.dial')) === true))
+  if (!access.pilot.includes(orgId) || access.current.awayUntil || !access.allowDial)
     throw new HdtError('forbidden');
   const userId = ctx.actor.userId;
   const target = await withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, orgId);
     const [row] = await tx
-      .select({ owner: contactTasks.ownerId, person: contactTasks.personId, campaignId: contactTasks.campaignId })
+      .select({ owner: contactTasks.ownerId, person: contactTasks.personId, campaignId: contactTasks.campaignId, contactId: contactTasks.contactId })
       .from(contactTasks)
       .where(and(eq(contactTasks.orgId, orgId), eq(contactTasks.taskId, taskId)));
     if (row?.owner !== userId) throw new HdtError('forbidden');
     return row;
   });
-  if (target.campaignId && (await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
+  // Обещание живёт отдельно от кампании, даже когда исходное задание осталось в её отчёте.
+  const planned = !!target.campaignId && !target.contactId;
+  if (planned && !access.allowCampaigns) throw new HdtError('forbidden');
   const send = await adapter.prepare({ ...parsed.data, userId, personId: target.person ?? undefined });
   if (!send) throw new HdtError('not_found');
   async function enabled() {
-    const flags = await readSettings(['cc1.enabled', 'cc1.dial', 'cc1.campaigns']);
-    return (
-      flags.get('cc1.enabled') === true &&
-      flags.get('cc1.dial') === true &&
-      (!target.campaignId || flags.get('cc1.campaigns') !== false)
-    );
+    // Подготовка номера и резервирование могут занять время. До каждого шага проверяем актуальный допуск.
+    try {
+      const current = await contactAccess(ctx, true);
+      return current.allowDial && !current.current.awayUntil && current.pilot.includes(orgId) && (!planned || current.allowCampaigns);
+    } catch (error) {
+      if (isHdtError(error) && error.code === 'forbidden') return false;
+      throw error;
+    }
   }
   if (!(await enabled())) throw new HdtError('forbidden');
   const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
@@ -71,7 +75,7 @@ export async function dialForTask(
       .from(contacts)
       .where(and(eq(contacts.orgId, orgId), eq(contacts.status, 'open'), sql`${contacts.answers}->>'taskId' = ${taskId}`));
     if (active) throw new HdtError('changed');
-    if (task.personId !== target.person) throw new HdtError('changed');
+    if (task.personId !== target.person || task.contactId !== target.contactId || task.campaignId !== target.campaignId) throw new HdtError('changed');
     const now = new Date();
     if (task.campaignId && !task.contactId) {
       const [row] = await tx.select({ rules: campaigns.rules }).from(campaigns).where(eq(campaigns.campaignId, task.campaignId));

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { Tx } from '@/db/client';
@@ -10,7 +10,7 @@ import { staffRoster, careOrgsTx } from '@/modules/hdu/api/automation';
 import { commandSchema, stateSchema, type Answers } from '../contacts';
 import { executeContactTx, type CallResolver } from '../core/contacts';
 import { HdtError } from '../error';
-import { contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
+import { campaigns, contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
 import { canSeePilot, pilotIdsFrom } from './metrics/pilot';
 import { PILOT_ORGS_SETTING } from '../pref';
 import { contactIds, contactOrgIds } from '../core/contact-scope';
@@ -251,8 +251,13 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       q.id && !q.taskId && current?.contact.status === 'open'
         ? []
         : await tx
-            .select()
+            .select({
+              ...getTableColumns(contactTasks),
+              campaignPaused: sql<boolean>`${contactTasks.campaignId} is not null and ${contactTasks.contactId} is null
+                and (not ${access.allowCampaigns}::boolean or ${campaigns.status} is distinct from 'active')`,
+            })
             .from(contactTasks)
+            .leftJoin(campaigns, eq(campaigns.campaignId, contactTasks.campaignId))
             .where(and(taskMatch, q.id && !q.taskId ? eq(contactTasks.contactId, q.id) : undefined))
             .orderBy(
               sql`case when ${contactTasks.contactId} is not null and ${contactTasks.dueOn}<now() then 0 when ${contactTasks.dueOn}<now() then 1 when ${contactTasks.contactId} is not null then 2 when ${contactTasks.goal}='callback' then 3 else 4 end`,

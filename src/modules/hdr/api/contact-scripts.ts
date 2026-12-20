@@ -364,7 +364,13 @@ async function validateLinks(tx: Tx, version: Version, published: ReadonlySet<nu
 export async function editScript(ctx: StaffContext, input: unknown, published: ReadonlySet<number> = new Set()) {
   await requireEditor(ctx);
   const parsed = editSchema.safeParse(input);
-  if (!parsed.success) throw new HdrError('invalid_input');
+  if (!parsed.success) {
+    if (input && typeof input === 'object' && 'kind' in input && input.kind === 'draft' && 'steps' in input) {
+      const issue = flowIssue(input.steps);
+      if (issue) throw new HdrError('invalid_input', [issue.code, issue.key]);
+    }
+    throw new HdrError('invalid_input');
+  }
   const cmd = parsed.data;
   const actor = ctx.actor;
   if ((cmd.kind === 'publish' || cmd.kind === 'revoke') && actor.staffRole !== 'admin') throw new HdrError('forbidden');

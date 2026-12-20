@@ -5,6 +5,7 @@ import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
 import { changeCampaign, previewCampaign, runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
 import { contactReport, exportContacts } from '@/modules/hdt/api/contact-report';
 import { contactCallChecks, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
+import { dialForTask } from '@/modules/hdt/api/contact-dial';
 import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { callEndedTx } from '@/modules/hdh/api/contact-calls';
 import { staffCtx, staffWithRole } from './helpers/auth';
@@ -91,9 +92,12 @@ test('П16, П30. Остановка запрещает новый захват 
   await setSetting('cc1.campaigns', false);
   await expect(contactCommand(care, claim)).rejects.toMatchObject({ code: 'forbidden' });
   await expect(start(ids[1]!)).rejects.toMatchObject({ code: 'forbidden' });
+  const queue = async () => (await contactBoard(care, { campaignId: draft.id })).tasks;
+  expect((await queue()).find((t) => t.orgId === ids[1])?.campaignPaused).toBe(true);
   await changeCampaign(admin, { ...cmd, version: 2, kind: 'pause' });
   await setSetting('cc1.campaigns', true);
   await expect(start(ids[1]!)).rejects.toMatchObject({ code: 'invalid_input' });
+  expect((await queue()).find((t) => t.orgId === ids[1])?.campaignPaused).toBe(true);
   await changeCampaign(admin, { ...cmd, version: 3, kind: 'cancel' });
   const finish = {
     ...active,
@@ -110,7 +114,40 @@ test('П16, П30. Остановка запрещает новый захват 
   await expect(contactCommand(care, finish)).resolves.toMatchObject({ id: active.id });
   const rest = (await contactBoard(admin, { campaignId: draft.id })).tasks;
   expect(rest).toHaveLength(1);
-  expect(rest[0]).toMatchObject({ status: 'scheduled', ownerId: care.actor.userId, contactId: active.id });
+  expect(rest[0]).toMatchObject({ status: 'scheduled', ownerId: care.actor.userId, contactId: active.id, campaignPaused: false });
+  await setSetting('cc1.campaigns', false);
+  await setSetting('cc1.dial', true);
+  const task = rest[0]!;
+  const order = { orgId: task.orgId, taskId: task.taskId, version: task.version, commandId: randomUUID() };
+  let sends = 0;
+  const adapter = { prepare: async () => async () => ({ ok: ++sends === 1 }) };
+  await expect(dialForTask(care, order, adapter)).rejects.toMatchObject({ code: 'invalid_input' });
+  await pools.root.query("update hdt_contact_tasks set due_on=now()-interval '1 second' where task_id=$1", [task.taskId]);
+  expect(await dialForTask(care, order, adapter)).toBe('accepted');
+  expect(await dialForTask(care, order, adapter)).toBe('reserved');
+  expect(sends).toBe(1);
+});
+
+test.each(['pilot', 'staff', 'campaigns', 'dial'])('П03, П13, П30. Отзыв %s во время подготовки заказа', async (flag) => {
+  const { admin, care, plan, orgId } = await setup();
+  const draft = await previewCampaign(admin, plan);
+  await changeCampaign(admin, { id: draft.id, version: 1, kind: 'launch' });
+  const [task] = (await contactBoard(admin, { campaignId: draft.id })).tasks;
+  const order = { orgId, taskId: task!.taskId, version: task!.version, commandId: randomUUID() };
+  await setSetting('cc1.dial', true);
+  let sends = 0;
+  const adapter = {
+    prepare: async () => {
+      if (flag === 'pilot') await setSetting('cc1.org_ids', [randomUUID()]);
+      else if (flag === 'staff') await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);
+      else await setSetting('cc1.' + flag, false);
+      return async () => ({ ok: ++sends === 1 });
+    },
+  };
+  await expect(dialForTask(care, order, adapter)).rejects.toMatchObject({ code: 'forbidden' });
+  expect(sends).toBe(0);
+  const { rows } = await pools.root.query('select dial_id,version from hdt_contact_tasks where task_id=$1', [order.taskId]);
+  expect(rows).toEqual([{ dial_id: null, version: order.version }]);
 });
 
 test('П12. Входящие на границах 29, 30 и 31 суток, короткая история и повторный расчёт', async () => {

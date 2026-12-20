@@ -103,7 +103,7 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
         const fields = <Fields orgId={task.orgId} id={task.taskId} version={task.version} />;
         const active = board.contacts.find((c) => c.answers.taskId === task.taskId && c.status === 'open');
         const mine = task.ownerId === me;
-        const ready = task.status === 'ready' || (task.status === 'scheduled' && task.dueOn <= d.now);
+        const ready = !task.campaignPaused && (task.status === 'ready' || (task.status === 'scheduled' && task.dueOn <= d.now));
         return (
           <Card className="grid min-w-0 gap-2 p-4" key={task.taskId}>
             <TextLink href={root + '?orgId=' + task.orgId}>{org(task.orgId)}</TextLink>
@@ -135,6 +135,7 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
               </TextLink>
             )}
             {task.result && <p>{t(task.result)}</p>}
+            {task.campaignPaused && !task.finishedOn && <p>{w('campaignPaused')}</p>}
             {active ? (
               <TextLink href={root + '?id=' + active.contactId}>{t('open')}</TextLink>
             ) : (
@@ -198,7 +199,7 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
                   )}
                   {(mine || board.manager) && (
                     <>
-                      {board.manager && (
+                      {board.manager && !task.campaignPaused && (
                         <details>
                           <summary className="cursor-pointer">{t('assign')}</summary>
                           <Form kind="assign" label={t('assign')} errors={errors}>

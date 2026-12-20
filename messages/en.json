@@ -1844,6 +1844,7 @@
       "hint": "Select only the employee’s speech. Leave marks blank if voices overlap."
     },
     "ccWork": {
+      "campaignPaused": "Calls for this campaign are paused.",
       "verifyPerson": "First confirm the person in the organization’s call history",
       "setPerson": "Select a member to call",
       "file": "UTF-8 CSV file",

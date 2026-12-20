@@ -1844,6 +1844,7 @@
       "hint": "Baholaş uçun faqat xodim ovozini tanlang. Ovozlar aralaşsa, ball qõymang."
     },
     "ccWork": {
+      "campaignPaused": "Kampaniya bõyiça qõnğiroqlar vaqtinça tõxtatildi.",
       "verifyPerson": "Avval taşkilot qõnğiroqlari tarixida suhbatdoşni tasdiqlang",
       "setPerson": "Qõnğiroq uçun a'zoni tanlaş",
       "file": "UTF-8 CSV fayli",

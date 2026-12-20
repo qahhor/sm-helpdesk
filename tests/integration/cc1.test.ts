@@ -98,7 +98,7 @@ test('CC1 П18. При потерянном ответе повтор набор
 });
 
 test('CC1 П19. Явная сверка ручной записи с одним из двух звонков сохраняет единственный контакт', async () => {
-  const { care, orgId, f } = await setup();
+  const { care, orgId, f, admin } = await setup();
   const accountId = await channelAccount('pbx');
   const item = await contactCommand(care, { kind: 'start', channel: 'phone', orgId, goal: 'help', commandId: randomUUID() });
   const reference = { kind: 'reconcile', ...item, orgId, reason: 'Сверили по журналу', commandId: randomUUID() };
@@ -106,11 +106,18 @@ test('CC1 П19. Явная сверка ручной записи с одним 
   for (const i of [1, 2]) {
     const callId = await seedCall({ accountId, number: '+998901110301', orgId, userId: f.aUser.userId });
     await pools.root.query("update hdh_calls set staff_user_id=$2,direction='out' where call_id=$1", [callId, care.actor.userId]);
+    await pools.root.query(
+      "update hdh_calls set started_on='2025-05-10 18:59:00+00', answered_on='2025-05-10 18:59:10+00', ended_on='2025-05-10 19:00:10+00' where call_id=$1",
+      [callId],
+    );
     const cmd = { ...reference, callId, commandId: randomUUID() };
     if (i === 1) {
       await contactCommand(care, cmd, answered);
       await contactCommand(care, cmd, answered);
       expect((await contactBoard(care, {})).contacts[0]?.callId).toBe(callId);
+      const day = (date: string) => contactReport(admin, { orgId, from: date, to: date });
+      expect((await day('2025-05-10')).calls).toMatchObject([{ id: item.id, verified: true }]);
+      expect((await day('2025-05-11')).calls).toHaveLength(0);
     } else await expect(contactCommand(care, { ...cmd, version: 2 }, answered)).rejects.toMatchObject({ code: 'changed' });
   }
   expect((await contactBoard(care, {})).contacts).toHaveLength(1);

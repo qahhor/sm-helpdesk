@@ -31,6 +31,10 @@ test('П26. Учебные данные не подтверждают приём
   expect(benchmark(fixture).filter((g) => !g.passed)).toMatchObject([{ channel: 'phone', language: 'ru', missed: 1 }]);
   expect(() => benchmark(fixture, ['ruchat0'])).toThrow();
   expect(() => benchmark([{ ...fixture[0], reviewers: ['a', 'a'] }])).toThrow();
+  expect(() => benchmark([{ ...fixture[0], reviewers: [' a ', 'a'] }])).toThrow();
+  expect(() => benchmark([{ ...fixture[0], reviewers: [' ', 'b'] }])).toThrow();
+  expect(() => benchmark(fixture, [' ruchat0 '])).toThrow();
+  expect(() => benchmark([{ ...fixture[0], id: '  ' }])).toThrow();
 });
 
 test('П24-П25. Отключение очищает очередь и прерывает вычисление, бюджет сохраняется', async () => {

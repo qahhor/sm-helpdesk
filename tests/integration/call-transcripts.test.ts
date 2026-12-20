@@ -83,6 +83,49 @@ async function voiceAttachment(opts: { scan?: string; mime?: string; quarantine?
   return id;
 }
 
+test('П20, П24. Отзыв до передачи закрывает поток, отзыв во время обработки исключает запись текста', async () => {
+  for (const before of [true, false]) {
+    await setSetting('telephony.transcription', true);
+    const call = await recordedCall();
+    const { transcriptId } = await requestTranscription(staffCtx(f.l1), { callId: call.call_id });
+    if (before) {
+      const open = pbx.openRecording.bind(pbx);
+      vi.spyOn(pbx, 'openRecording').mockImplementationOnce(async (url) => {
+        const stream = await open(url);
+        await setSetting('telephony.transcription', false);
+        return stream;
+      });
+    } else {
+      const run = transcriber.transcribe.bind(transcriber);
+      vi.spyOn(transcriber, 'transcribe').mockImplementationOnce(async (source, options) => {
+        const answer = await run(source, options);
+        await setSetting('telephony.transcription', false);
+        return answer;
+      });
+    }
+    expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('failed');
+    expect(transcriber.calls).toHaveLength(before ? 0 : 1);
+    expect(pbx.closed).toBe(pbx.opened);
+    expect((await rows()).at(-1)).toMatchObject({ state: 'failed', failure: 'disabled', body: null, summary: null });
+    expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('skipped');
+  }
+});
+
+test('П20, П24. Истечение срока закрывает старый текст без ожидания очистки', async () => {
+  const call = await recordedCall();
+  const ctx = staffCtx(f.l1);
+  const source = { callId: call.call_id };
+  const { transcriptId } = await requestTranscription(ctx, source);
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('done');
+  await pools.root.query(
+    "update hdh_call_transcripts set delete_after=now()-interval '1 second' where transcript_id=$1",
+    [transcriptId],
+  );
+  expect(await readTranscript(ctx, source)).toBeNull();
+  expect(await transcriptOf(ctx, source)).toBeNull();
+  expect(await auditCount('call.transcript_read', call.call_id)).toBe(0);
+});
+
 test('звонок с записью: "Расшифровать" ставит задачу, задача пишет текст и итог, повторы без второй строки, секунды в учёте', async () => {
   const call = await recordedCall();
   const l1 = staffCtx(f.l1);

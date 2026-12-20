@@ -1,15 +1,16 @@
 import 'server-only';
-import { and, eq, gt, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
-import { readSetting, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { readSetting, readSettingTx, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { timelineSources } from '@/modules/hdt/api/timeline';
 import { calls, callRecordings, callTranscripts } from '../schema';
-import { recordingConfig } from '../core/recordings';
+import { recordingConfig, validRecording } from '../core/recordings';
+import { liveTranscript } from '../core/transcripts';
 import { requireLine } from './guards';
 
-function recorded(tx: Tx, callId: string, orgId: string, to: number, agentId?: string) {
+function recorded(tx: Tx, callId: string, orgId: string, to: number, days: number, agentId?: string) {
   return tx
     .select({ duration: calls.durationS })
     .from(calls)
@@ -22,7 +23,7 @@ function recorded(tx: Tx, callId: string, orgId: string, to: number, agentId?: s
         isNotNull(calls.endedOn),
         agentId ? eq(calls.staffUserId, agentId) : undefined,
         gte(calls.durationS, to),
-        gt(callRecordings.deleteAfter, sql`now()`),
+        validRecording(callId, days),
       ),
     )
     .limit(1);
@@ -30,7 +31,8 @@ function recorded(tx: Tx, callId: string, orgId: string, to: number, agentId?: s
 
 /** Участник передачи уже проверен по контакту. Только при явной ручной разметке можно учитывать второго оператора. */
 export async function reviewRecordingCheck(ctx: StaffContext) {
-  const enabled = requireLine(ctx).staffRole === 'admin' && (await recordingConfig()).recording;
+  const admin = requireLine(ctx).staffRole === 'admin';
+  const { keepDays } = await recordingConfig();
   return async (
     tx: Tx,
     callId: string,
@@ -40,8 +42,9 @@ export async function reviewRecordingCheck(ctx: StaffContext) {
     confirmedTransfer: boolean,
     attributed: boolean,
   ) => {
-    if (!enabled || !attributed) return false;
-    const [row] = await recorded(tx, callId, orgId, to, confirmedTransfer ? undefined : agentId).for('share', { of: calls });
+    if (!admin || !attributed) return false;
+    if ((await readSettingTx(tx, 'telephony.recording')) !== true) return false;
+    const [row] = await recorded(tx, callId, orgId, to, keepDays, confirmedTransfer ? undefined : agentId).for('share', { of: calls });
     return !!row;
   };
 }
@@ -57,7 +60,7 @@ export async function reviewMedia(ctx: StaffContext, input: unknown) {
   if (!cfg.recording || !(await timelineSources(ctx, orgId))?.verify) return null;
   const showText = cfg.transcription && (await readSetting('cc1.transcription')) === true;
   return withActor(actor, async (tx) => {
-    const [call] = await recorded(tx, callId, orgId, 1);
+    const [call] = await recorded(tx, callId, orgId, 1, cfg.keepDays);
     if (!call) return null;
     const [transcript] = showText
       ? await tx
@@ -67,7 +70,7 @@ export async function reviewMedia(ctx: StaffContext, input: unknown) {
             and(
               eq(callTranscripts.callId, callId),
               eq(callTranscripts.state, 'done'),
-              gt(callTranscripts.deleteAfter, sql`now()`),
+              liveTranscript(cfg.keepDays),
             ),
           )
           .limit(1)

@@ -49,6 +49,9 @@ test('CC1 П18, П30. При потерянном ответе повтор на
   ]);
   await expect(dialForTask(care, { ...order, commandId: randomUUID() }, adapter)).rejects.toMatchObject({ code: 'changed' });
   expect(pbx.originated).toHaveLength(1);
+  const unavailable = { prepare: async () => { throw new Error('АТС недоступна'); } };
+  expect(await dialForTask(care, order, unavailable)).toBe('reserved');
+  await expect(dialForTask(care, { ...order, version: 2 }, unavailable)).rejects.toMatchObject({ code: 'changed' });
   const before = (await contactBoard(care, { taskId: task.id })).tasks[0]!;
   expect(before).toMatchObject({ status: 'verify', dialId: order.commandId, attempts: 0 });
   for (const flag of ['cc1.dial', 'cc1.enabled']) {
@@ -115,15 +118,20 @@ test('CC1 П19. Явная сверка ручной записи с одним 
   const item = await contactCommand(care, { kind: 'start', channel: 'phone', orgId, goal: 'help', commandId: randomUUID() });
   const reference = { kind: 'reconcile', ...item, orgId, reason: 'Сверили по журналу', commandId: randomUUID() };
   const { answered } = await contactCallChecks(care);
-  for (const i of [1, 2]) {
+  const candidates: string[] = [];
+  for (let i = 0; i < 2; i++) {
     const callId = await seedCall({ accountId, number: '+998901110301', orgId, userId: f.aUser.userId });
+    candidates.push(callId);
     await pools.root.query("update hdh_calls set staff_user_id=$2,direction='out' where call_id=$1", [callId, care.actor.userId]);
     await pools.root.query(
       "update hdh_calls set started_on='2025-05-10 18:59:00+00', answered_on='2025-05-10 18:59:10+00', ended_on='2025-05-10 19:00:10+00' where call_id=$1",
       [callId],
     );
+  }
+  expect((await contactBoard(care, {})).contacts).toMatchObject([{ callId: null }]);
+  for (const callId of candidates) {
     const cmd = { ...reference, callId, commandId: randomUUID() };
-    if (i === 1) {
+    if (callId === candidates[0]) {
       await contactCommand(care, cmd, answered);
       await contactCommand(care, cmd, answered);
       expect((await contactBoard(care, {})).contacts[0]?.callId).toBe(callId);
@@ -132,7 +140,12 @@ test('CC1 П19. Явная сверка ручной записи с одним 
       expect((await day('2025-05-11')).calls).toHaveLength(0);
     } else await expect(contactCommand(care, { ...cmd, version: 2 }, answered)).rejects.toMatchObject({ code: 'changed' });
   }
-  expect((await contactBoard(care, {})).contacts).toHaveLength(1);
+  expect((await contactBoard(care, {})).contacts).toMatchObject([{ callId: candidates[0] }]);
+  const audit = await pools.root.query(
+    "select actor_id from hdc_audit_log where org_id=$1 and diff->>'id'=$2 and diff->>'kind'='reconcile'",
+    [orgId, item.id],
+  );
+  expect(audit.rows).toEqual([{ actor_id: care.actor.userId }]);
 });
 
 test('CC1 П07. Отдельное окончание разговора, уведомления и причина пропуска опроса', async () => {

@@ -49,7 +49,7 @@ async function own(tx: Tx, id: string, owner: string) {
   return tx
     .select()
     .from(jobs)
-    .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, owner), eq(jobs.part, 0)))
+    .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, owner), eq(jobs.part, 0), gt(jobs.expiresOn, sql`now()`)))
     .limit(1)
     .then((rows) => rows[0]);
 }
@@ -147,7 +147,7 @@ export async function contactJobs(ctx: StaffContext) {
       })
       .from(jobs)
       .where(
-        and(eq(jobs.ownerId, ctx.actor.userId), eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'processing', 'done'])),
+        and(eq(jobs.ownerId, ctx.actor.userId), eq(jobs.kind, 'import'), gt(jobs.expiresOn, sql`now()`), inArray(jobs.status, ['queued', 'processing', 'done'])),
       )
       .groupBy(jobs.jobId, jobs.total)
       .orderBy(desc(sql`max(${jobs.createdOn})`))
@@ -183,7 +183,7 @@ export async function finishImport(ctx: StaffContext, input: unknown) {
     const parts = await tx
       .select()
       .from(jobs)
-      .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, ctx.actor.userId)))
+      .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, ctx.actor.userId), gt(jobs.expiresOn, sql`now()`)))
       .orderBy(asc(jobs.part))
       .for('update');
     if (parts[0]?.status === 'imported') return idOf((parts[0].result as { id: string }).id);
@@ -297,9 +297,8 @@ export async function runContactJobs(actor: SystemActor, limit = 40) {
   });
   if (!flags.imports && !flags.training) return;
   const scope = new Set(await contactOrgIds());
-  const managers = new Set(
-    (await staffRoster()).filter((p) => p.role === 'admin' || (p.role === 'care' && p.isLead)).map((p) => p.userId),
-  );
+  const permittedOwner = async (owner: string) =>
+    (await staffRoster(owner)).some((p) => p.userId === owner && (p.role === 'admin' || (p.role === 'care' && p.isLead)));
   for (let i = 0; i < limit; i++) {
     const job = await workerTx(actor, async (tx) => {
       const [item] = await tx
@@ -324,12 +323,24 @@ export async function runContactJobs(actor: SystemActor, limit = 40) {
       return claimed;
     });
     if (!job) break;
-    const permitted = managers.has(job.ownerId);
-    const result = !permitted
-      ? null
-      : job.kind === 'import'
-        ? await workerTx(actor, (tx) => inspectPart(tx, job, scope))
-        : await runTrainingExample(job.payload);
+    const permittedBefore = await permittedOwner(job.ownerId);
+    let result: unknown = null;
+    if (permittedBefore) {
+      if (job.kind === 'import') result = await workerTx(actor, (tx) => inspectPart(tx, job, scope));
+      else {
+        const current = await switches();
+        if (current.training && (current.phone || (job.payload as { channel: string }).channel !== 'phone')) {
+          try {
+            const answer = await runTrainingExample(job.payload);
+            if (answer.status !== 'disabled') result = answer;
+          } catch {
+            // Сбой учебного обработчика не задерживает очередь и не попадает в ответ или журнал.
+            result = { status: 'manual' };
+          }
+        }
+      }
+    }
+    const permitted = result !== null && (await permittedOwner(job.ownerId));
     const keepGoing = await workerTx(actor, async (tx) => {
       const enabled = (await readSettingTx(tx, 'cc1.enabled')) === true;
       const allow =

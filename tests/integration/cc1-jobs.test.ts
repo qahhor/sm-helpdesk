@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import * as training from '@/modules/hdt/api/contact-quality-training';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard } from '@/modules/hdt/api/contacts';
 import { changeCampaign, listCampaigns } from '@/modules/hdt/api/contact-campaigns';
@@ -154,7 +155,7 @@ test('П24-П26. Восстановление учебного задания, �
   expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'processing' });
   await pools.root.query("update hdt_contact_jobs set lease_until=now()-interval '1 minute' where job_id=$1", [sample.id]);
   await Promise.all([runContactJobs(worker), runContactJobs(worker)]);
-  expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'draft', model: 'local-v2' });
+  expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'draft', model: 'local-v3' });
   await setSetting('cc1.transcription', false);
   expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'disabled' });
   await runContactJobs(worker);
@@ -163,6 +164,50 @@ test('П24-П26. Восстановление учебного задания, �
   await pools.root.query("update hdt_contact_jobs set expires_on=now()-interval '1 second' where job_id=$1", [sample.id]);
   await runContactJobs(worker);
   expect((await pools.root.query('select * from hdt_contact_jobs where job_id=$1', [sample.id])).rowCount).toBe(0);
+});
+
+test('П24, П25. Отзыв в ходе вычисления, смена роли и сбой без остановки очереди', async () => {
+  const { admin } = await setup();
+  await setSetting('cc1.analysis', true);
+  const submit = async (example: number) => {
+    const request = { id: randomUUID(), language: 'ru', channel: 'chat', example };
+    await queueTraining(admin, request);
+    await queueTraining(admin, request);
+    return request.id;
+  };
+  const first = await submit(1);
+  const second = await submit(2);
+  const run = training.runTrainingExample;
+  const spy = vi.spyOn(training, 'runTrainingExample');
+  try {
+    spy.mockRejectedValueOnce(new Error('TEST-SENSITIVE'));
+    await runContactJobs(worker);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(await trainingResult(admin, first)).toEqual({ status: 'manual' });
+    expect(await trainingResult(admin, second)).toMatchObject({ status: 'draft' });
+    await pools.root.query("update hdt_contact_jobs set expires_on=now()-interval '1 second' where job_id=$1", [second]);
+    await expect(trainingResult(admin, second)).rejects.toMatchObject({ code: 'not_found' });
+    for (const disabled of ['analysis', 'role']) {
+      const id = await submit(disabled === 'analysis' ? 3 : 4);
+      spy.mockImplementationOnce(async (input) => {
+        const answer = await run(input);
+        if (disabled === 'analysis') await setSetting('cc1.analysis', false);
+        else await pools.root.query("update hdu_staff set role='agent_l2' where user_id=$1", [admin.actor.userId]);
+        return answer;
+      });
+      await runContactJobs(worker);
+      const row = await pools.root.query(
+        'select status,payload,result,lease_id from hdt_contact_jobs where job_id=$1', [id],
+      );
+      expect(row.rows).toEqual([{ status: 'cancelled', payload: {}, result: {}, lease_id: null }]);
+      const audit = await pools.root.query("select diff from hdc_audit_log where object_id=$1 and diff->>'kind'='jobStopped'", [id]);
+      expect(audit.rows).toHaveLength(1);
+      await setSetting('cc1.analysis', true);
+    }
+    expect(spy).toHaveBeenCalledTimes(4);
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test('П12-П13. Запуск и остановка списка из 10 000 разных организаций', async () => {
@@ -211,7 +256,7 @@ test('П25-П26. Встроенные примеры всех шести гру�
   );
   for (const input of inputs) await queueTraining(admin, input);
   await runContactJobs(worker);
-  for (const input of inputs) expect(await trainingResult(admin, input.id)).toMatchObject({ status: 'draft', model: 'local-v2' });
+  for (const input of inputs) expect(await trainingResult(admin, input.id)).toMatchObject({ status: 'draft', model: 'local-v3' });
   for (const [example, reason] of [
     [30, 'critical'],
     [40, 'insufficient'],
@@ -219,7 +264,11 @@ test('П25-П26. Встроенные примеры всех шести гру�
     const sample = { ...inputs[0], id: randomUUID(), example };
     await queueTraining(admin, sample);
     await runContactJobs(worker);
-    expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'manual', reason });
+    const result = await trainingResult(admin, sample.id);
+    expect(result).toMatchObject({ status: 'manual', reason });
+    expect(result).not.toHaveProperty('score');
+    if (reason === 'critical') expect(result).toMatchObject({ source: 'a', analysis: { criticalSource: 'a' } });
+    else expect(result).not.toHaveProperty('analysis');
   }
   for (let i = 8; i < 30; i++) await queueTraining(admin, { ...inputs[0], id: randomUUID() });
   await expect(queueTraining(admin, { ...inputs[0], id: randomUUID() })).rejects.toMatchObject({ code: 'forbidden' });

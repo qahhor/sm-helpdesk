@@ -448,12 +448,13 @@ async function editContact(
   actor: StaffActor,
   cmd: CommandOf<'save' | 'transfer' | 'finish' | 'changeScript' | 'ended' | 'insert'>,
   now: Date,
+  locked?: typeof contacts.$inferSelect,
 ) {
-  const [row] = await tx
+  const row = locked ?? (await tx
     .select()
     .from(contacts)
     .where(and(eq(contacts.orgId, cmd.orgId), eq(contacts.contactId, cmd.id)))
-    .for('update');
+    .for('update'))[0];
   if (!row) throw new HdtError('not_found');
   if (row.version !== cmd.version || row.status !== 'open') throw new HdtError('changed');
   if (row.ownerId !== actor.userId && !(cmd.kind === 'transfer' && actor.staffRole === 'admin')) throw new HdtError('forbidden');
@@ -756,20 +757,27 @@ export async function executeContactTx(
       .for('update');
   if (cmd.kind === 'save') {
     // Отметки разных разговоров независимы. Передача и завершение берут исключительную блокировку организации.
-    // Повтор команды ждёт её записи, разные версии одного разговора сериализует FOR UPDATE в editContact.
+    // Повтор ждёт записи команды. Одновременные правки одного разговора сериализует FOR UPDATE.
     await tx.execute(sql`with scope as materialized (select pg_advisory_xact_lock_shared(hashtextextended(${orgId},7759)))
       select pg_advisory_xact_lock(hashtextextended(${commandId},7761)) from scope`);
   } else await lockContacts(tx, orgId);
   const digest = createHash('sha256').update(JSON.stringify(cmd)).digest('hex');
-  const [event] = await tx
-    .select({
-      actorId: contactEvents.actorId,
-      digest: contactEvents.digest,
-      objectId: contactEvents.objectId,
-      version: contactEvents.version,
-    })
-    .from(contactEvents)
-    .where(and(eq(contactEvents.orgId, orgId), eq(contactEvents.commandId, commandId)));
+  const fields = {
+    actorId: contactEvents.actorId,
+    digest: contactEvents.digest,
+    objectId: contactEvents.objectId,
+    version: contactEvents.version,
+  };
+  const matching = and(eq(contactEvents.orgId, orgId), eq(contactEvents.commandId, commandId));
+  // П29. Для автосохранения получаем текущую версию и повтор одной выборкой после захвата ключа.
+  // Если разговор больше не виден, проверяем повтор по журналу так же, как для остальных команд.
+  const [save] = cmd.kind === 'save'
+    ? await tx.select({ row: contacts, event: fields }).from(contacts)
+        .leftJoin(contactEvents, matching)
+        .where(and(eq(contacts.orgId, orgId), eq(contacts.contactId, cmd.id)))
+        .for('update', { of: contacts })
+    : [];
+  const event = save ? save.event : (await tx.select(fields).from(contactEvents).where(matching))[0];
   if (event) {
     if (event.actorId !== actor.userId || event.digest !== digest) throw new HdtError('changed');
     return { id: event.objectId, version: event.version };
@@ -836,7 +844,7 @@ export async function executeContactTx(
     case 'finish':
     case 'transfer':
     case 'changeScript':
-      result = await editContact(tx, actor, cmd, now);
+      result = await editContact(tx, actor, cmd, now, save?.row);
       if (cmd.kind === 'finish' && cmd.care) {
         if (!careTeam) throw new HdtError('forbidden');
         const [contact] = await tx

@@ -112,6 +112,26 @@ test('сверка после сбоя: журнал из трёх звонко�
   expect((await pools.root.query(`select count(*)::int as n from hdh_inbound where account_id = $1`, [account.accountId])).rows[0].n).toBe(3);
 });
 
+test('П17, П18. История дополняет потерянное завершение, поздний вебхук не создаёт второй срок', async () => {
+  await seedTwoOrgs();
+  const { accountId, key } = await pbxAccount();
+  const record = { uuid: 'lost-end', direction: 'inbound', caller: '998901120399', callee: '101', date: nowS() - 1800 };
+  pbx.known.add(record.uuid);
+  await deliver(key, { ...record, event: 'call-start' });
+  await processAll(accountId);
+  expect(await callsOf([record.uuid])).toMatchObject([{ status: 'ringing', ended_on: null }]);
+  await setLastEvent(accountId, 20);
+  pbx.history.push({ ...record, call_duration: 30, dialog_duration: 0 });
+  expect(await reconcilePbxCalls(CHANNEL_SYSTEM, new Date())).toMatchObject({ added: 1 });
+  expect(await processAll(accountId)).toBe(1);
+  const [missed] = await callsOf([record.uuid]);
+  expect(missed).toMatchObject({ status: 'missed', ticket_id: expect.any(String) });
+  await deliver(key, { ...record, event: 'call-end', date: record.date + 30, call_duration: '30', dialog_duration: '0' });
+  expect(await reconcilePbxCalls(CHANNEL_SYSTEM, new Date(), { hours: 1 })).toMatchObject({ added: 0 });
+  expect(await processAll(accountId)).toBe(0);
+  expect(await callsOf([record.uuid])).toMatchObject([{ ticket_id: missed.ticket_id }]);
+});
+
 test('окно сверки не больше суток: давнее последнее событие, его нет совсем, команда с большим окном', async () => {
   const account = await pbxAccount();
   const day = 86_400_000;

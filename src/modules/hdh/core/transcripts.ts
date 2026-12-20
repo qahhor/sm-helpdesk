@@ -1,14 +1,14 @@
 import 'server-only';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { getStorage, writeAudit } from '@/modules/hdc/api';
+import { getStorage, readSettingTx, writeAudit } from '@/modules/hdc/api';
 import { voiceAttachmentFor } from '@/modules/hdt/api/voice';
 import { getPbx } from '../pbx';
-import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, VOICE_AUTO_MAX_BYTES, VOICE_AUTO_SOURCES, type TranscriptFailure, type TranscriptQuality, type TranscriptState } from '../pref';
-import { calls, callTranscripts, channelMessageRefs, channelThreads, channelUsage, ticketChannelLinks } from '../schema';
+import { RECORDING_SETTING, TRANSCRIPTION_SETTING, TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, VOICE_AUTO_MAX_BYTES, VOICE_AUTO_SOURCES, type TranscriptFailure, type TranscriptQuality, type TranscriptState } from '../pref';
+import { calls, callRecordings, callTranscripts, channelMessageRefs, channelThreads, channelUsage, ticketChannelLinks } from '../schema';
 import { getTranscriber, type TranscribeOutcome, type TranscribeSource, type TranscriptLanguage } from '../transcriber';
-import { recordingConfig, transcriptionUrl } from './recordings';
+import { recordingConfig, transcriptionUrl, validRecording } from './recordings';
 import { monthOf } from './usage';
 
 // Модуль hdh, слой core: машинная расшифровка звонков и голосовых вложений (веха C7; ТЗ 19.11, CH-50, CH-30; план
@@ -27,24 +27,32 @@ export type TranscriptRow = typeof callTranscripts.$inferSelect;
 
 const whereSource = (source: TranscriptSource) => ('callId' in source ? eq(callTranscripts.callId, source.callId) : eq(callTranscripts.attachmentId, source.attachmentId));
 
+export function liveTranscript(days: number) {
+  return and(
+    gt(callTranscripts.deleteAfter, sql`now()`),
+    gt(callTranscripts.createdOn, sql`now() - make_interval(days => ${days})`),
+  );
+}
+
 /** Строка расшифровки источника под актором вызывающего (сотрудник читает по политике базы). */
 export async function transcriptRow(actor: StaffActor | SystemActor, source: TranscriptSource): Promise<TranscriptRow | null> {
-  const [row] = await withActor(actor, (tx) => tx.select().from(callTranscripts).where(whereSource(source)).limit(1));
+  const { keepDays } = await recordingConfig();
+  const [row] = await withActor(actor, (tx) => tx.select().from(callTranscripts).where(and(whereSource(source), liveTranscript(keepDays))).limit(1));
   return row ?? null;
 }
 
 /** Состояния расшифровок звонков одной выборкой (список "Звонки"). */
-export async function transcriptStatesOf(actor: StaffActor, callIds: string[]): Promise<Map<string, TranscriptState>> {
+export async function transcriptStatesOf(actor: StaffActor, callIds: string[], days: number): Promise<Map<string, TranscriptState>> {
   if (callIds.length === 0) return new Map();
-  const rows = await withActor(actor, (tx) => tx.select({ callId: callTranscripts.callId, state: callTranscripts.state }).from(callTranscripts).where(inArray(callTranscripts.callId, callIds)));
+  const rows = await withActor(actor, (tx) => tx.select({ callId: callTranscripts.callId, state: callTranscripts.state }).from(callTranscripts).where(and(inArray(callTranscripts.callId, callIds), liveTranscript(days))));
   return new Map(rows.flatMap((row) => (row.callId ? [[row.callId, row.state] as const] : [])));
 }
 
 /** Состояния расшифровок голосовых вложений одной выборкой (лента обращения, VC1-1). */
-export async function voiceTranscriptStatesOf(actor: StaffActor, attachmentIds: string[]): Promise<Map<string, TranscriptState>> {
+export async function voiceTranscriptStatesOf(actor: StaffActor, attachmentIds: string[], days: number): Promise<Map<string, TranscriptState>> {
   if (attachmentIds.length === 0) return new Map();
   const rows = await withActor(actor, (tx) =>
-    tx.select({ attachmentId: callTranscripts.attachmentId, state: callTranscripts.state }).from(callTranscripts).where(inArray(callTranscripts.attachmentId, attachmentIds)),
+    tx.select({ attachmentId: callTranscripts.attachmentId, state: callTranscripts.state }).from(callTranscripts).where(and(inArray(callTranscripts.attachmentId, attachmentIds), liveTranscript(days))),
   );
   return new Map(rows.flatMap((row) => (row.attachmentId ? [[row.attachmentId, row.state] as const] : [])));
 }
@@ -97,8 +105,9 @@ export async function requestTranscriptionTx(
 
 /** Текст расшифровки сотруднику (решение 6): готовая строка и запись call.transcript_read в той же транзакции. */
 export async function readTranscriptTx(actor: StaffActor, source: TranscriptSource, orgId: string | null): Promise<TranscriptRow | null> {
+  const { keepDays } = await recordingConfig();
   return withActor(actor, async (tx) => {
-    const [row] = await tx.select().from(callTranscripts).where(whereSource(source)).limit(1);
+    const [row] = await tx.select().from(callTranscripts).where(and(whereSource(source), liveTranscript(keepDays))).limit(1);
     if (!row) return null;
     if (row.state === 'done')
       await writeAudit(tx, {
@@ -117,8 +126,9 @@ export async function readTranscriptTx(actor: StaffActor, source: TranscriptSour
  * записи в журнал.
  */
 export async function rateTranscriptTx(actor: StaffActor, source: TranscriptSource, quality: TranscriptQuality, orgId: string | null, now: Date = new Date()): Promise<boolean> {
+  const { keepDays } = await recordingConfig();
   return withActor(actor, async (tx) => {
-    const [row] = await tx.select({ transcriptId: callTranscripts.transcriptId, state: callTranscripts.state, quality: callTranscripts.quality }).from(callTranscripts).where(whereSource(source)).limit(1);
+    const [row] = await tx.select({ transcriptId: callTranscripts.transcriptId, state: callTranscripts.state, quality: callTranscripts.quality }).from(callTranscripts).where(and(whereSource(source), liveTranscript(keepDays))).limit(1);
     if (!row || row.state !== 'done') return false;
     if (row.quality === quality) return true;
     const updated = await tx
@@ -270,6 +280,8 @@ export async function runTranscription(system: SystemActor, transcriptId: string
   const [row] = await withActor(system, (tx) => tx.select().from(callTranscripts).where(eq(callTranscripts.transcriptId, transcriptId)).limit(1));
   if (!row || row.state !== 'pending') return 'skipped';
   const cfg = await recordingConfig();
+  if (row.deleteAfter.getTime() <= Date.now() || row.createdOn.getTime() + cfg.keepDays * 86400000 <= Date.now())
+    return markFailed(system, transcriptId, 'unavailable');
   if (!cfg.transcription || (row.callId && !cfg.recording)) return markFailed(system, transcriptId, 'disabled');
   const transcriber = getTranscriber();
   if (!transcriber.enabled) return markFailed(system, transcriptId, 'not_connected');
@@ -281,8 +293,23 @@ export async function runTranscription(system: SystemActor, transcriptId: string
   const opened = await openSource(system, row, cfg.hosts);
   if (opened === 'retry') return retryOrFail();
   if ('failure' in opened) return markFailed(system, transcriptId, opened.failure);
+  // Пока открывали поток, сотрудник мог отозвать разрешение или удалить материал.
+  const stillAllowed = async () => {
+    const current = await recordingConfig();
+    if (!current.transcription || (row.callId && !current.recording)) return false;
+    return withActor(system, async (tx) => {
+      const [active] = await tx.select({ id: callTranscripts.transcriptId }).from(callTranscripts)
+        .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending'),
+          liveTranscript(current.keepDays)));
+      if (!active || !row.callId) return !!active;
+      const [recording] = await tx.select({ id: callRecordings.recordingId }).from(callRecordings)
+        .where(validRecording(row.callId, current.keepDays));
+      return !!recording;
+    });
+  };
   let outcome: TranscribeOutcome;
   try {
+    if (!(await stillAllowed())) return markFailed(system, transcriptId, 'disabled');
     outcome = await transcriber.transcribe(opened.source, { language: opened.language });
   } catch {
     // Обрыв посреди передачи: звук нигде не остался, повтор возьмёт его заново.
@@ -290,11 +317,14 @@ export async function runTranscription(system: SystemActor, transcriptId: string
   } finally {
     await closeQuietly(opened.source.body);
   }
+  if (!(await stillAllowed())) return markFailed(system, transcriptId, 'disabled');
   if (!outcome.ok) return outcome.reason === 'failed' ? retryOrFail() : markFailed(system, transcriptId, outcome.reason === 'too_large' ? 'too_large' : 'not_connected');
   const seconds = outcome.durationS !== null && Number.isInteger(outcome.durationS) && outcome.durationS >= 0 && outcome.durationS <= 86_400 ? outcome.durationS : null;
   const language = outcome.language && /^[a-z]{2,3}$/.test(outcome.language) ? outcome.language : null;
   const accountId = opened.accountId;
-  await withActor(system, async (tx) => {
+  const saved = await withActor(system, async (tx) => {
+    if ((await readSettingTx(tx, TRANSCRIPTION_SETTING)) !== true ||
+        (row.callId && (await readSettingTx(tx, RECORDING_SETTING)) !== true)) return false;
     const done = await tx
       .update(callTranscripts)
       .set({
@@ -306,7 +336,7 @@ export async function runTranscription(system: SystemActor, transcriptId: string
         provider: transcriber.provider,
         failure: null,
       })
-      .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending')))
+      .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending'), gt(callTranscripts.deleteAfter, sql`now()`)))
       .returning({ transcriptId: callTranscripts.transcriptId });
     // Секунды расшифрованного звука (план C7, решение 7): без оценки стоимости, цена сервиса неизвестна.
     if (done.length > 0 && accountId && seconds)
@@ -314,7 +344,9 @@ export async function runTranscription(system: SystemActor, transcriptId: string
         .insert(channelUsage)
         .values({ accountId, month: monthOf(now), category: TRANSCRIPTION_USAGE_CATEGORY, count: seconds, estCost: '0' })
         .onConflictDoUpdate({ target: [channelUsage.accountId, channelUsage.month, channelUsage.category], set: { count: sql`${channelUsage.count} + ${seconds}` } });
+    return done.length > 0;
   });
+  if (!saved) return markFailed(system, transcriptId, 'disabled');
   // Ни текста, ни итога в журнале работы.
   logEvent('info', 'channel.transcript_done', { transcriptId, seconds });
   return 'done';

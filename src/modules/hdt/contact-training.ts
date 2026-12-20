@@ -33,6 +33,7 @@ const finding = z.strictObject({
 });
 const conclusion = z.strictObject({ text: z.string().trim().min(1).max(300), source: z.string() });
 const draft = z.strictObject({
+  criticalSource: z.string().min(1).optional(),
   issue: conclusion,
   actions: z.array(conclusion).max(8),
   promises: z.array(conclusion).max(8),
@@ -43,7 +44,8 @@ const draft = z.strictObject({
 export type TrainingDialogue = z.infer<typeof dialogue>;
 type Pending = { status: 'manual' | 'disabled' | 'stale' };
 type Suggestion = { status: 'draft'; model: string; analysis: z.infer<typeof draft>; score: number | null };
-type Result = Pending | Suggestion;
+type Referral = { status: 'manual'; reason: 'critical'; source: string; model: string; analysis: z.infer<typeof draft> };
+type Result = Pending | Suggestion | Referral;
 const approval = z.strictObject({
   reviewer: z.string().trim().min(1).max(80),
   confirmedSolution: z.literal(true),
@@ -125,6 +127,12 @@ export function trainingLab(
         new Set(analysis.findings.map((f) => f.criterion)).size !== QA_CRITERIA.length
       )
         return { status: 'manual' };
+      // Проверяющий получает разбор и источник риска без балла и без возможности подписать обычный черновик.
+      if (analysis.criticalSource) {
+        if (ids.get(analysis.criticalSource) !== 'staff' ||
+            !analysis.findings.some((finding) => finding.evidence === analysis.criticalSource)) return { status: 'manual' };
+        return { status: 'manual', reason: 'critical', source: analysis.criticalSource, model, analysis };
+      }
       const values = QA_CRITERIA.map((c) => analysis.findings.find((f) => f.criterion === c)!.value);
       return { status: 'draft', analysis, model, score: gradeReview(values, false) };
     } catch {
@@ -244,6 +252,7 @@ const control = z.strictObject({
   channel: z.enum(['chat', 'phone']),
   language: z.enum(['ru', 'uz', 'en']),
   prediction: assessment,
+  criticalReferral: z.boolean().optional(),
   linksValid: z.boolean(),
   speakersValid: z.boolean(),
   privacyValid: z.boolean(),

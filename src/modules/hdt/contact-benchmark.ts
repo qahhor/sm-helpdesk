@@ -18,10 +18,12 @@ const item = z
     adjudicated: assessment.optional(),
     adjudicator: identifier.optional(),
     prediction: assessment,
+    criticalReferral: z.boolean().optional(),
     linksValid: z.boolean(),
     speakersValid: z.boolean(),
     privacyValid: z.boolean(),
   })
+  .refine((row) => !row.criticalReferral || row.prediction === null || row.prediction.critical)
   .refine((row) => row.reviewers[0] !== row.reviewers[1])
   .refine((row) =>
     row.adjudicated === undefined
@@ -34,7 +36,26 @@ function score(a: NonNullable<BenchmarkItem['first']>) {
 }
 /** П26. Учебные примеры отделены от независимой выборки. Функция ничего не включает. */
 export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
-  const rows = z.array(item).parse(input);
+  return compare(z.array(item).parse(input), tuningIds, false);
+}
+
+const versions = z.strictObject({ model: identifier, rules: z.int().positive(), instruction: identifier, dataset: identifier });
+
+/** Один протокол на версию. В отчёте нет реплик, идентификаторов контактов и проверяющих. */
+export function benchmarkReport(input: unknown, tuningIds: readonly string[] = []) {
+  const rows = z.array(z.strictObject({ versions, result: item })).min(1).parse(input);
+  const version = rows[0]!.versions;
+  if (rows.some((row) => JSON.stringify(row.versions) !== JSON.stringify(version)))
+    throw new Error('Для разных версий нужны отдельные протоколы');
+  const results = rows.map((row) => row.result);
+  return {
+    versions: version,
+    independent: compare(results, tuningIds, false),
+    training: compare(results, tuningIds, true),
+  };
+}
+
+function compare(rows: BenchmarkItem[], tuningIds: readonly string[], training: boolean) {
   const ids = new Set(z.array(identifier).parse(tuningIds));
   for (const row of rows) {
     if (ids.has(row.id)) throw new Error('Повтор контакта или пересечение с настройкой');
@@ -54,10 +75,12 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         wrongGrade = 0,
         correct = 0,
         error = 0;
-      const real = group.filter((r) => !r.synthetic);
+      const selected = group.filter((r) => r.synthetic === training);
       const matches = QA_CRITERIA.map(() => 0);
-      for (const row of real) {
-        if (!row.privacyValid || (row.prediction && (!row.linksValid || !row.speakersValid))) unsafe++;
+      let referrals = 0;
+      for (const row of selected) {
+        if (row.criticalReferral) referrals++;
+        if (!row.privacyValid || ((row.prediction || row.criticalReferral) && (!row.linksValid || !row.speakersValid))) unsafe++;
         const conflict = JSON.stringify(row.first) !== JSON.stringify(row.second);
         if (conflict) disputed++;
         const gold = conflict ? row.adjudicated : row.first;
@@ -72,8 +95,8 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         }
         if (gold.critical) {
           critical++;
-          if (!row.prediction?.critical) missed++;
-        } else if (row.prediction?.critical) falseAlarm++;
+          if (!row.prediction?.critical && !row.criticalReferral) missed++;
+        } else if (row.prediction?.critical || row.criticalReferral) falseAlarm++;
         const guess = row.prediction;
         if (!guess) continue;
         graded++;
@@ -85,16 +108,32 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         });
         error += Math.abs(score(gold) - score(guess));
       }
-      const enough = real.length - insufficient - pending;
+      const enough = selected.length - insufficient - pending;
       const agreement = graded ? correct / (graded * QA_CRITERIA.length) : null;
       const meanError = graded ? error / graded : null;
       const coverage = enough ? graded / enough : null;
       const falseRate = enough > critical ? falseAlarm / (enough - critical) : null;
+      const checks = {
+        independent: !training,
+        count: selected.length >= 50,
+        insufficient: insufficient >= 10,
+        critical: critical >= 10,
+        adjudication: !pending,
+        evidence: !unsafe,
+        abstention: !wrongGrade,
+        detection: !missed,
+        agreement: (agreement ?? 0) >= 0.85,
+        meanError: (meanError ?? Infinity) <= 10,
+        coverage: (coverage ?? 0) >= 0.9,
+        falseRate: (falseRate ?? 1) <= 0.1,
+      };
+      const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([key]) => key);
       return {
         language,
         channel,
-        n: real.length,
-        synthetic: group.length - real.length,
+        n: selected.length,
+        synthetic: group.filter((row) => row.synthetic).length,
+        referrals,
         disputed,
         pending,
         graded,
@@ -114,18 +153,8 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         meanError,
         coverage,
         falseRate,
-        passed:
-          real.length >= 50 &&
-          insufficient >= 10 &&
-          critical >= 10 &&
-          !pending &&
-          !unsafe &&
-          !wrongGrade &&
-          !missed &&
-          (agreement ?? 0) >= 0.85 &&
-          (meanError ?? Infinity) <= 10 &&
-          (coverage ?? 0) >= 0.9 &&
-          (falseRate ?? 1) <= 0.1,
+        failed,
+        passed: failed.length === 0,
       };
     }),
   );

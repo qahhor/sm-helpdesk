@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, inArray, lte, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, lt, or, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { deleteInBatches, readSettings, writeAudit } from '@/modules/hdc/api';
@@ -123,18 +123,28 @@ export async function keepRecording(system: SystemActor, account: Pick<ChannelAc
   logEvent('info', 'channel.pbx_recording', { accountId: account.accountId, kept: stored });
 }
 
+/** Ночная очистка может ещё не пройти. Проверяем оба срока непосредственно при чтении. */
+export function validRecording(callId: string | string[], days: number) {
+  return and(
+    typeof callId === 'string' ? eq(callRecordings.callId, callId) : inArray(callRecordings.callId, callId),
+    gt(callRecordings.deleteAfter, sql`now()`),
+    gt(callRecordings.receivedOn, sql`now() - make_interval(days => ${days})`),
+  );
+}
+
 /** Звонок с записью глазами сотрудника: аккаунт, идентификатор АТС, организация, домен АТС. null: нет звонка или записи. */
 async function recordedCallOf(
   actor: StaffActor | SystemActor,
   callId: string,
 ): Promise<{ callId: string; accountId: string; externalCallId: string; orgId: string | null; domain: string; account: { accountId: string; kind: 'pbx'; secretRef: string | null; config: Record<string, unknown> } } | null> {
+  const { keepDays } = await recordingConfig();
   const [row] = await withActor(actor, (tx) =>
     tx
       .select({ callId: calls.callId, accountId: calls.accountId, externalCallId: calls.externalCallId, orgId: calls.orgId, config: channelAccounts.config, secretRef: channelAccounts.secretRef })
       .from(calls)
       .innerJoin(callRecordings, eq(callRecordings.callId, calls.callId))
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, calls.accountId))
-      .where(eq(calls.callId, callId))
+      .where(validRecording(callId, keepDays))
       .limit(1),
   );
   return row
@@ -172,13 +182,14 @@ async function freshLink(call: { domain: string; externalCallId: string; account
  * на чужой узел: null без записи аудита. Иначе запись call.recording_listened в той же транзакции, что читает ссылку.
  */
 export async function listenUrl(actor: StaffActor, callId: string): Promise<string | null> {
-  const cfg = await recordingConfig();
-  if (!cfg.recording) return null;
+  if (!(await recordingConfig()).recording) return null;
   const call = await recordedCallOf(actor, callId);
   if (!call) return null;
   const fresh = await freshLink(call);
+  const cfg = await recordingConfig();
+  if (!cfg.recording) return null;
   return withActor(actor, async (tx) => {
-    const [rec] = await tx.select({ sealedUrl: callRecordings.sealedUrl }).from(callRecordings).where(eq(callRecordings.callId, callId)).limit(1);
+    const [rec] = await tx.select({ sealedUrl: callRecordings.sealedUrl }).from(callRecordings).where(validRecording(callId, cfg.keepDays)).limit(1);
     if (!rec) return null;
     const url = fresh ?? openRecordingUrl(rec.sealedUrl, call.accountId, call.externalCallId);
     if (!url || !hostAllowed(url, call.domain, cfg.hosts)) {
@@ -195,9 +206,12 @@ export async function transcriptionUrl(system: SystemActor, callId: string, host
   const call = await recordedCallOf(system, callId);
   if (!call) return null;
   const fresh = await freshLink(call);
-  const [rec] = await withActor(system, (tx) => tx.select({ sealedUrl: callRecordings.sealedUrl }).from(callRecordings).where(eq(callRecordings.callId, callId)).limit(1));
-  const url = fresh ?? (rec ? openRecordingUrl(rec.sealedUrl, call.accountId, call.externalCallId) : null);
-  return url && hostAllowed(url, call.domain, hosts) ? url : null;
+  const cfg = await recordingConfig();
+  if (!cfg.recording || !cfg.transcription) return null;
+  const [rec] = await withActor(system, (tx) => tx.select({ sealedUrl: callRecordings.sealedUrl }).from(callRecordings).where(validRecording(callId, cfg.keepDays)).limit(1));
+  if (!rec) return null;
+  const url = fresh ?? openRecordingUrl(rec.sealedUrl, call.accountId, call.externalCallId);
+  return url && hostAllowed(url, call.domain, hosts) && hostAllowed(url, call.domain, cfg.hosts) ? url : null;
 }
 
 /**

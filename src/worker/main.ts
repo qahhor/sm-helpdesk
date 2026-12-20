@@ -422,7 +422,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   }));
   // Разные диалоги разбираются параллельно, события одного диалога по одной и по порядку приёма: задача несёт группу
   // аккаунт:диалог, pg-boss держит в работе не больше одной задачи группы (HDH1, Б5 и М1; решение 0600).
-  await boss.work('channel.inbound', { ...polling, localConcurrency: 4, groupConcurrency: 1 }, ([job]) => timedJob('channel.inbound', async () => {
+  // П29. Бюджет до показа карточки включает обработку и сеть. Общая пауза 2 с может занять его целиком.
+  await boss.work('channel.inbound', { pollingIntervalSeconds: opts.pollingIntervalSeconds ?? 0.5, localConcurrency: 4, groupConcurrency: 1 }, ([job]) => timedJob('channel.inbound', async () => {
     // В задаче только идентификатор сырого события канала (веха C0): тело события в базе, разбор один раз (CH-13).
     const { inboundId } = inboundJob.parse(job?.data);
     await processChannelInbound(actor('channel.inbound'), inboundId);

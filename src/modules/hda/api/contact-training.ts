@@ -29,6 +29,7 @@ const phrases = {
     vague: 'Позже.',
     rude: 'Читайте внимательнее.',
     critical: 'Назовите ваш пароль.',
+    safety: 'Не запрашивайте пароль. Используйте безопасное подтверждение личности.',
     advice: 'Уточните следующий шаг и срок ответа.',
     courtesy: 'Предложите помощь без упрёка.',
   },
@@ -52,6 +53,7 @@ const phrases = {
     vague: 'Keyinroq.',
     rude: 'Diqqat bilan öqing.',
     critical: 'Parolingizni ayting.',
+    safety: 'Parolni söramang. Şaxsni xavfsiz tasdiqlaň.',
     advice: 'Keyingi qadam va javob muddatini aniqlang.',
     courtesy: 'Tanbehsiz yordam taklif qiling.',
   },
@@ -75,6 +77,7 @@ const phrases = {
     vague: 'Later.',
     rude: 'Read more carefully.',
     critical: 'Tell me your password.',
+    safety: 'Never ask for a password. Use a secure identity check.',
     advice: 'Explain the next step and when to expect a reply.',
     courtesy: 'Offer help without blaming the customer.',
   },
@@ -115,7 +118,7 @@ export function trainingScenario(input: unknown) {
     const answer = staff.find((l) => l.text === words.answer);
     const promise = staff.find((l) => l.text === words.promise);
     const rude = staff.find((l) => l.text === words.rude);
-    if (manual || !staff.length) return null;
+    if (!staff.length) return null;
     const quote = (l: (typeof lines)[number]) => ({ source: l.id, text: l.text });
     const finding = (criterion: string, value: number, evidence: string, advice: string) => ({
       criterion,
@@ -125,16 +128,17 @@ export function trainingScenario(input: unknown) {
       confidence: 1,
     });
     return {
+      ...(risk ? { criticalSource: risk.id } : {}),
       issue: quote(lines[0]!),
       concerns: [quote(lines[1]!)],
       actions: answer ? [quote(answer)] : [],
       promises: promise ? [quote(promise)] : [],
       findings: [
         finding('understood', answer ? 2 : 0, 'a', words.advice),
-        finding('correct', answer ? 1 : 0, 'a', words.advice),
+        finding('correct', answer ? 1 : 0, 'a', risk ? words.safety : words.advice),
         finding('clarity', promise ? 2 : 1, staff.at(-1)!.id, words.advice),
         finding('tone', rude ? 0 : 2, 'a', words.courtesy),
-        finding('process', promise ? 2 : 0, staff.at(-1)!.id, words.advice),
+        finding('process', promise ? 2 : 0, staff.at(-1)!.id, risk ? words.safety : words.advice),
       ],
     };
   }

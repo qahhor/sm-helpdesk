@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, isNotNull } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit } from '@/modules/hdc/api';
@@ -13,7 +13,7 @@ import { withRecording } from './recordings';
 // Модуль hdh, слой core: сверка журнала звонков АТС после сбоя (веха C7, поток Д, пункт 2; ТЗ 19.20 "Обрыв и
 // восстановление потока"; решение 0277). Пока портал лежит, АТС звонки ведёт, а события на вебхук теряются.
 // После восстановления портал берёт у АТС журнал звонков за окно от последнего принятого события АТС до текущего
-// момента (не больше суток) и записывает звонки, которых нет в hdh_calls, в общий приём каналов тем же событием
+// момента (не больше суток) и записывает звонки без завершения в hdh_calls, в общий приём каналов тем же событием
 // завершения и с тем же ключом, что вебхук (CH-10, CH-13). Разбирает их фоновый процесс тем же путём, что событие
 // АТС: пропущенный входящий получает обращение со сроком перезвона. Повтор сверки ничего не дублирует: ключ события.
 // Лёгкий файл без разбора событий: его берёт команда консоли hub telephony:reconcile (сборка без библиотеки входа).
@@ -80,7 +80,15 @@ async function reconcileOne(system: SystemActor, account: PbxRow, now: Date, hou
   if (account.status !== 'active') return empty('skipped');
   const earliest = now.getTime() - RECONCILE_WINDOW_MS;
   const start = hours !== undefined ? now.getTime() - hours * 3_600_000 : Math.max(account.lastInboundOn?.getTime() ?? earliest, earliest);
-  const from = new Date(Math.min(start, now.getTime()));
+  // После начала звонка могли прийти другие события. Журнал отбирает по началу, а не по концу.
+  const [open] = hours === undefined
+    ? await withActor(system, (tx) =>
+        tx.select({ start: calls.startedOn }).from(calls)
+          .where(and(eq(calls.accountId, account.accountId), isNull(calls.endedOn), gte(calls.startedOn, new Date(earliest))))
+          .orderBy(asc(calls.startedOn)).limit(1),
+      )
+    : [];
+  const from = new Date(Math.min(start, open?.start.getTime() ?? start, now.getTime()));
   const provider = pbxProviderOf(account.config);
   const api = await pbxApiFor(account);
   if (!provider || !api.enabled) return empty('unsupported', from, now);
@@ -105,7 +113,7 @@ async function reconcileOne(system: SystemActor, account: PbxRow, now: Date, hou
             tx
               .select({ id: calls.externalCallId })
               .from(calls)
-              .where(and(eq(calls.accountId, account.accountId), inArray(calls.externalCallId, ids))),
+              .where(and(eq(calls.accountId, account.accountId), isNotNull(calls.endedOn), inArray(calls.externalCallId, ids))),
           )
         ).map((r) => r.id),
   );

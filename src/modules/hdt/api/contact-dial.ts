@@ -30,6 +30,18 @@ export async function dialForTask(
   if (!access.pilot.includes(orgId) || access.current.awayUntil || !access.allowDial)
     throw new HdtError('forbidden');
   const userId = ctx.actor.userId;
+  const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
+  async function reserved(tx: Tx) {
+    const [event] = await tx
+      .select()
+      .from(contactEvents)
+      .where(and(eq(contactEvents.orgId, orgId), eq(contactEvents.commandId, commandId)));
+    if (event) {
+      if (event.digest !== digest || event.actorId !== userId || event.eventKind !== 'dial') throw new HdtError('changed');
+      return true;
+    }
+    return false;
+  }
   const target = await withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, orgId);
     const [row] = await tx
@@ -37,11 +49,12 @@ export async function dialForTask(
       .from(contactTasks)
       .where(and(eq(contactTasks.orgId, orgId), eq(contactTasks.taskId, taskId)));
     if (row?.owner !== userId) throw new HdtError('forbidden');
-    return row;
+    return { ...row, reserved: await reserved(tx) };
   });
   // Обещание живёт отдельно от кампании, даже когда исходное задание осталось в её отчёте.
   const planned = !!target.campaignId && !target.contactId;
   if (planned && !access.allowCampaigns) throw new HdtError('forbidden');
+  if (target.reserved) return 'reserved';
   const send = await adapter.prepare({ ...parsed.data, userId, personId: target.person ?? undefined });
   if (!send) throw new HdtError('not_found');
   async function enabled() {
@@ -55,18 +68,10 @@ export async function dialForTask(
     }
   }
   if (!(await enabled())) throw new HdtError('forbidden');
-  const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
   const fresh = await withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, orgId);
     await lockContacts(tx, orgId);
-    const [event] = await tx
-      .select()
-      .from(contactEvents)
-      .where(and(eq(contactEvents.orgId, orgId), eq(contactEvents.commandId, commandId)));
-    if (event) {
-      if (event.digest !== digest || event.actorId !== userId || event.eventKind !== 'dial') throw new HdtError('changed');
-      return false;
-    }
+    if (await reserved(tx)) return false;
     const task = await getTask(tx, orgId, taskId);
     if (task.ownerId !== userId) throw new HdtError('forbidden');
     if (task.version !== version || task.dialId) throw new HdtError('changed');

@@ -96,6 +96,24 @@ test('C7-I9: ссылка на чужой узел не выдаётся; узе
   expect(response.headers.get('location')).toBe('https://records.onpbx.ru/2.mp3');
 });
 
+test('П20. После истечения срока даже свежая ссылка АТС не открывает запись до ночной очистки', async () => {
+  const call = await callWith(URL1, 'expired-link');
+  pbx.linkSupported = true;
+  pbx.links.set('expired-link', URL1);
+  await pools.root.query(
+    "update hdh_call_recordings set received_on=now()-interval '40 days' where call_id=$1",
+    [call.call_id],
+  );
+  const ctx = staffCtx(f.l1);
+  expect((await recordingResponse(ctx, call.call_id, own)).status).toBe(303);
+  await setSetting('telephony.keep_days', 30);
+  await expectDenied(await recordingResponse(ctx, call.call_id, own));
+  await setSetting('telephony.keep_days', 365);
+  await pools.root.query("update hdh_call_recordings set delete_after=now()-interval '1 second' where call_id=$1", [call.call_id]);
+  await expectDenied(await recordingResponse(ctx, call.call_id, own));
+  expect(await auditCount('call.recording_listened', call.call_id)).toBe(1);
+});
+
 test('свежая ссылка от АТС по uuid, если метод есть; без него сохранённая', async () => {
   const call = await callWith(URL1, 'listen-h');
   pbx.linkSupported = true;

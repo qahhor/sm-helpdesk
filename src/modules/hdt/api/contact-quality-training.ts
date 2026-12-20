@@ -26,10 +26,11 @@ export async function runTrainingExample(input: unknown) {
   const phone = channel === 'phone';
   if (!(await enabled(phone))) return { status: 'disabled' } as const;
   const { sample, manual, analyse } = trainingScenario(parsed.data);
-  const run = trainingLab(() => true, 'local-v2', analyse, { maxRuns: 1 });
+  const run = trainingLab(() => true, 'local-v3', analyse, { maxRuns: 1 });
   try {
     const result = await run(sample);
     if (!(await enabled(phone))) return { status: 'disabled' } as const;
+    if (result.status === 'manual' && 'reason' in result) return result;
     if (manual) return { status: 'manual', ...manual } as const;
     return result;
   } finally {

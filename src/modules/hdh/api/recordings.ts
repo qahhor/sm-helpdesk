@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { cache } from 'react';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
@@ -8,7 +8,7 @@ import { type ClientContext, currentClient, currentStaff } from '@/modules/hdu/a
 import { ticketNumbers } from '@/modules/hdt/api/calls';
 import { voiceAttachmentFor, voiceAttachmentIdsOf } from '@/modules/hdt/api/voice';
 import { callById } from '../core/calls';
-import { forgetPersonTx, forgetVoiceTx, hasRecording, HOST_PATTERN, listenUrl, recordingConfig } from '../core/recordings';
+import { forgetPersonTx, forgetVoiceTx, hasRecording, HOST_PATTERN, listenUrl, recordingConfig, validRecording } from '../core/recordings';
 import { rateTranscriptTx, readTranscriptTx, requestTranscriptionTx, transcriptRow, transcriptStatesOf, type TranscriptSource, voiceTranscriptStatesOf } from '../core/transcripts';
 import { type AnyContext, isLine, parse, requireFreshAdmin, requireLine } from './guards';
 import { HdhError } from '../error';
@@ -239,8 +239,9 @@ export async function voiceTranscriptStates(ctx: StaffContext, attachmentIds: un
   if (!isLine(ctx)) return new Map();
   const ids = z.array(z.uuid()).max(200).safeParse(attachmentIds);
   if (!ids.success || ids.data.length === 0) return new Map();
-  if (!(await recordingConfig()).transcription) return new Map();
-  return voiceTranscriptStatesOf(ctx.actor, ids.data);
+  const cfg = await recordingConfig();
+  if (!cfg.transcription) return new Map();
+  return voiceTranscriptStatesOf(ctx.actor, ids.data, cfg.keepDays);
 }
 
 export type CallMediaView = { recording: boolean; transcript: TranscriptState | null };
@@ -252,8 +253,8 @@ export async function callMediaOf(ctx: StaffContext, callIds: string[]): Promise
   const cfg = await recordingConfig();
   if (!cfg.recording && !cfg.transcription) return new Map();
   const actor = ctx.actor;
-  const recorded = await withActor(actor, (tx) => tx.select({ callId: callRecordings.callId }).from(callRecordings).where(inArray(callRecordings.callId, ids)));
-  const states = await transcriptStatesOf(actor, ids);
+  const recorded = await withActor(actor, (tx) => tx.select({ callId: callRecordings.callId }).from(callRecordings).where(validRecording(ids, cfg.keepDays)));
+  const states = await transcriptStatesOf(actor, ids, cfg.keepDays);
   const out = new Map<string, CallMediaView>();
   for (const id of ids) {
     const recording = cfg.recording && recorded.some((r) => r.callId === id);

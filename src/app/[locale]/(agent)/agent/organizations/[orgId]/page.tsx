@@ -7,6 +7,7 @@ import { getDates } from "@/i18n/dates";
 import { canSeeCare } from "@/modules/hdt/api/client-care";
 import { Link } from "@/i18n/navigation";
 import { firstParam } from "@/lib/search-params";
+import { LabSummary } from "../../contacts/ContactLab";
 import { orgTimeline } from "@/modules/hdh/api/timeline";
 import {
   canSeePilot,
@@ -452,6 +453,7 @@ export default async function OrganizationPage({
           isAdmin={isAdmin}
         />
       )}
+      {tab === "channels" && channels && <LabSummary ctx={staff} orgId={org.orgId} />}
       {tab === "channels" && channels && (
         <OrgChannels orgId={org.orgId} view={channels} checking={firstParam(query.checking)} />
       )}

@@ -51,31 +51,44 @@ export async function reviewRecordingCheck(ctx: StaffContext) {
 
 /** Не отдаём адрес провайдера. Само прослушивание повторно проверяет права и регистрирует маршрут записи. */
 export async function reviewMedia(ctx: StaffContext, input: unknown) {
+  const detail = await reviewMediaDetail(ctx, input);
+  return detail && 'duration' in detail ? detail : null;
+}
+
+export async function reviewMediaDetail(ctx: StaffContext, input: unknown) {
   const actor = requireLine(ctx);
   const parsed = z.strictObject({ callId: z.uuid(), orgId: z.uuid() }).safeParse(input);
   if (actor.staffRole !== 'admin' || !parsed.success) return null;
   const { callId, orgId } = parsed.data;
   const cfg = await recordingConfig();
   // Повторная проверка области CC1 защищает открытую карточку при отзыве доступа.
-  if (!cfg.recording || !(await timelineSources(ctx, orgId))?.verify) return null;
+  if (!(await timelineSources(ctx, orgId))?.verify) return null;
+  if (!cfg.recording) return { reason: 'recordingDisabled' } as const;
   const showText = cfg.transcription && (await readSetting('cc1.transcription')) === true;
   return withActor(actor, async (tx) => {
     const [call] = await recorded(tx, callId, orgId, 1, cfg.keepDays);
-    if (!call) return null;
+    if (!call) {
+      const [row] = await tx.select({ id: callRecordings.recordingId, answered: calls.answeredOn, ended: calls.endedOn })
+        .from(calls).leftJoin(callRecordings, eq(calls.callId, callRecordings.callId))
+        .where(and(eq(calls.orgId, orgId), eq(calls.callId, callId)));
+      if (!row) return null;
+      if (!row.answered || !row.ended) return { reason: 'incomplete' } as const;
+      return { reason: row.id ? 'expired' : 'missing' } as const;
+    }
     const [transcript] = showText
       ? await tx
-          .select({ text: callTranscripts.body, language: callTranscripts.language })
+          .select({ text: callTranscripts.body, language: callTranscripts.language, failure: callTranscripts.failure, state: callTranscripts.state })
           .from(callTranscripts)
           .where(
             and(
               eq(callTranscripts.callId, callId),
-              eq(callTranscripts.state, 'done'),
               liveTranscript(cfg.keepDays),
             ),
           )
           .limit(1)
       : [];
-    if (transcript?.text) await writeAudit(tx, { action: 'call.transcript_read', objectType: 'call', objectId: callId, orgId });
-    return { duration: call.duration, transcript };
+    const complete = transcript?.state === 'done' ? transcript : undefined;
+    if (complete?.text) await writeAudit(tx, { action: 'call.transcript_read', objectType: 'call', objectId: callId, orgId });
+    return { duration: call.duration, transcript: complete, tooLong: transcript?.failure === 'too_large' };
   });
 }

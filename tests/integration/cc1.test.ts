@@ -12,7 +12,7 @@ import { reviewContact } from '@/modules/hdt/api/contact-quality';
 import { editScript, flowFor, goals } from '@/modules/hdr/api/contact-scripts';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { contactMessages } from '@/modules/hdt/api/contact-quality';
-import { contactCallChecks } from '@/modules/hdh/api/contact-calls';
+import { contactCallChecks, reconciliationCandidates } from '@/modules/hdh/api/contact-calls';
 import { channelsPerTest } from './helpers/channels';
 import { channelAccount, seedCall } from './helpers/history';
 import { endedCallWithRecording, pbxAccount, setSetting } from './helpers/recordings';
@@ -128,6 +128,9 @@ test('CC1 П19. Явная сверка ручной записи с одним 
       [callId],
     );
   }
+  await pools.root.query("update hdt_contacts set started_on='2025-05-10 18:59:30+00' where contact_id=$1", [item.id]);
+  expect((await reconciliationCandidates(care, item.id)).map((c) => c.id).sort()).toEqual([...candidates].sort());
+  expect(await reconciliationCandidates(admin, item.id)).toEqual([]);
   expect((await contactBoard(care, {})).contacts).toMatchObject([{ callId: null }]);
   for (const callId of candidates) {
     const cmd = { ...reference, callId, commandId: randomUUID() };
@@ -140,6 +143,7 @@ test('CC1 П19. Явная сверка ручной записи с одним 
       expect((await day('2025-05-11')).calls).toHaveLength(0);
     } else await expect(contactCommand(care, { ...cmd, version: 2 }, answered)).rejects.toMatchObject({ code: 'changed' });
   }
+  expect(await reconciliationCandidates(care, item.id)).toEqual([]);
   expect((await contactBoard(care, {})).contacts).toMatchObject([{ callId: candidates[0] }]);
   const audit = await pools.root.query(
     "select actor_id from hdc_audit_log where org_id=$1 and diff->>'id'=$2 and diff->>'kind'='reconcile'",

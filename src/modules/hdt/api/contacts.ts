@@ -352,3 +352,26 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
     };
   });
 }
+
+/** Сверка не раскрывает чужой разговор и не меняет его привязку. */
+export async function reconciliationSource(ctx: StaffContext, input: unknown) {
+  const parsed = z.uuid().safeParse(input);
+  if (!parsed.success) return null;
+  const access = await contactAccess(ctx, true);
+  return withActor(ctx.actor, async (tx) => {
+    const [item] = await tx.select().from(contacts).where(and(
+      eq(contacts.contactId, parsed.data), eq(contacts.ownerId, ctx.actor.userId),
+      eq(contacts.channel, 'phone'), isNull(contacts.callId),
+    ));
+    if (!item || !access.pilot.includes(item.orgId) || !(await allowedOrgs(tx, [item.orgId])).length) return null;
+    const { direction, taskId } = stateSchema.parse(item.answers);
+    const [task] = taskId ? await tx.select({ person: contactTasks.personId }).from(contactTasks)
+      .where(and(eq(contactTasks.orgId, item.orgId), eq(contactTasks.taskId, taskId))) : [];
+    if (taskId && !task) return null;
+    return { orgId: item.orgId, ticket: item.ticketId, person: task?.person, direction, start: item.startedOn, end: item.endedOn };
+  });
+}
+
+export function linkedCallIds(tx: Tx, orgId: string) {
+  return tx.select({ id: contacts.callId }).from(contacts).where(and(eq(contacts.orgId, orgId), isNotNull(contacts.callId)));
+}

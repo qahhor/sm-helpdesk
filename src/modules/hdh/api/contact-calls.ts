@@ -1,7 +1,7 @@
 import 'server-only';
-import { and, eq, gt, gte, isNotNull, lt, inArray, max } from 'drizzle-orm';
+import { and, eq, gt, gte, isNotNull, lt, inArray, max, lte, notInArray, sql } from 'drizzle-orm';
 import { withActor } from '@/db/with-actor';
-import { inContactScope } from '@/modules/hdt/api/contacts';
+import { inContactScope, linkedCallIds, reconciliationSource } from '@/modules/hdt/api/contacts';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -112,4 +112,26 @@ export async function confirmedParticipant(ctx: StaffContext, input: unknown) {
       ),
   );
   return row?.id ?? null;
+}
+
+/** Время определяет порядок подсказок, подтверждает только оператор командой reconcile. */
+export async function reconciliationCandidates(ctx: StaffContext, contactId: unknown) {
+  const source = await reconciliationSource(ctx, contactId);
+  if (!source) return [];
+  const { orgId, start, end, ticket, direction, person } = source;
+  const window = 60 * 60 * 1000;
+  return withActor(ctx.actor, (tx) => tx
+    .select({ id: calls.callId, start: calls.startedOn, direction: calls.direction, seconds: calls.durationS })
+    .from(calls)
+    .where(and(
+      eq(calls.orgId, orgId), eq(calls.staffUserId, ctx.actor.userId),
+      eq(calls.status, 'ended'), isNotNull(calls.answeredOn), isNotNull(calls.endedOn),
+      gte(calls.startedOn, new Date(+start - window)), lte(calls.startedOn, new Date(Math.min(+start + window, end ? +end : Date.now()))),
+      ticket ? eq(calls.ticketId, ticket) : undefined,
+      direction ? eq(calls.direction, direction) : undefined,
+      person ? and(eq(calls.userId, person), isNotNull(calls.identityCheckedOn)) : undefined,
+      notInArray(calls.callId, linkedCallIds(tx, orgId)),
+    ))
+    .orderBy(sql`abs(extract(epoch from ${calls.startedOn} - ${start.toISOString()}::timestamptz))`, calls.callId)
+    .limit(15));
 }

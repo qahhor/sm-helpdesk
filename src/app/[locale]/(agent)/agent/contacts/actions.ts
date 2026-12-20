@@ -12,7 +12,8 @@ import { reviewRecordingCheck } from '@/modules/hdh/api/contact-qa';
 import { saveReviewDraft, acknowledgeReview } from '@/modules/hdt/api/contact-quality';
 import { contactCallChecks, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
 import { contactCommand, isHdtError, checks } from '@/modules/hdt/api/contacts';
-import { stageImport, finishImport, cancelContactJob } from '@/modules/hdt/api/contact-jobs';
+import { signLab } from '@/modules/hdt/api/contact-lab';
+import { queueTraining, stageImport, finishImport, cancelContactJob } from '@/modules/hdt/api/contact-jobs';
 import { previewCampaign, changeCampaign } from '@/modules/hdt/api/contact-campaigns';
 import { reviewContact, QA_CRITERIA } from '@/modules/hdt/api/contact-quality';
 import { isHdrError } from '@/modules/hdr/api/contact-scripts';
@@ -39,7 +40,17 @@ export async function submitContact(data: FormData) {
     );
     const settings = { contactLanguage: read('contactLanguage') || undefined, warningMinutes: Number(read('warningMinutes')) };
     const due = read('due') ? read('due') + ':00+05:00' : undefined;
-    if (kind === 'recoverDial') {
+    if (kind === 'lab.queue' || kind === 'lab.cancel' || kind === 'lab.sign') {
+      if (kind === 'lab.cancel') await cancelContactJob(ctx,read('jobId'));
+      else if (kind === 'lab.queue') await queueTraining(ctx,{
+        id:read('commandId'), contactId:id, language:read('language'), channel:read('channel'), example:Number(read('example'))-1,
+      });
+      else await signLab(ctx,{
+        id:read('jobId'), values:QA_CRITERIA.map(key=>Number(read('value.'+key) || 'invalid')),
+        reasons:QA_CRITERIA.map(key=>read('reason.'+key)), critical:data.has('critical'), confirmed:data.has('confirmed'),
+      });
+      target.set('id',id);
+    } else if (kind === 'recoverDial') {
       const result = await recoverDial(
         ctx,
         { taskId: id, version, orgId, dialId: read('dialId'), commandId: read('commandId') },

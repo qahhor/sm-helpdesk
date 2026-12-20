@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import type { StaffContext } from '@/modules/hdc/api';
 import { contactMessages, QA_CRITERIA, reviewDraft } from '@/modules/hdt/api/contact-quality';
-import { reviewMedia } from '@/modules/hdh/api/contact-qa';
+import { reviewMediaDetail } from '@/modules/hdh/api/contact-qa';
 import { Form } from './Form';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
@@ -30,10 +30,12 @@ export async function Quality({
   const { contactId, orgId } = item;
   const chat = item.channel === 'chat';
   const thread = chat ? await contactMessages(ctx, contactId, offset) : null;
-  const recording =
+  const lab = await getTranslations('agent.ccLab');
+  const media =
     item.callId && !['missed', 'wrong'].includes(item.outcome ?? '')
-      ? await reviewMedia(ctx, { orgId, callId: item.callId })
+      ? await reviewMediaDetail(ctx, { orgId, callId: item.callId })
       : null;
+  const recording = media && 'duration' in media ? media : null;
   const participants = item.answers.participants.filter((id) => board.team || ctx.actor.userId === id);
   const focus = participants.find((id) => id === selected) ?? participants[0];
   const saved =
@@ -96,6 +98,7 @@ export async function Quality({
           <a href={audio} target="_blank" rel="noopener noreferrer" className="text-link underline">
             {extra('recording')}
           </a>
+          {recording.tooLong && <p>{lab('tooLong')}</p>}
           {recording.transcript?.text && (
             <div className="whitespace-pre-wrap break-words">
               <strong>
@@ -106,7 +109,7 @@ export async function Quality({
           )}
         </Card>
       ) : (
-        <p>{extra('noAudio')}</p>
+        <p>{media?.reason ? lab(media.reason) : extra('noAudio')}</p>
       )}
       {participants
         .filter((id) => id === focus)

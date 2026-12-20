@@ -1,6 +1,6 @@
 import type { StaffContext } from '@/modules/hdc/api';
 import { memberForStaff } from '@/modules/hdu/api';
-import { confirmedParticipant } from '@/modules/hdh/api/contact-calls';
+import { confirmedParticipant, reconciliationCandidates } from '@/modules/hdh/api/contact-calls';
 import { getTranslations } from 'next-intl/server';
 import { checkFlow, defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
 import { opening, closing, nextStep, outcomes } from '@/modules/hdt/api/contacts';
@@ -25,6 +25,9 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
   const fields = <Fields orgId={orgId} id={contactId} version={version} />;
   const sc = await getTranslations('agent.ccScripts');
   const cc = await getTranslations('agent.ccNext');
+  const lab = await getTranslations('agent.ccLab');
+  const suggestions = item.channel === 'phone' && !item.callId && item.ownerId === board.current.userId
+    ? await reconciliationCandidates(ctx, contactId) : [];
   const phone = await getTranslations('agent.ccPhone');
   const flow = await getTranslations('agent.ccFlow');
   const work = await getTranslations('agent.ccWork');
@@ -334,6 +337,16 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
           {item.channel === 'phone' && !item.callId && item.ownerId === board.current.userId && (
             <details>
               <summary className="cursor-pointer font-semibold">{phone('reconcile')}</summary>
+              <p>{lab(suggestions.length ? 'chooseCall' : 'noCalls')}</p>
+              {suggestions.map((call) => (
+                <Form key={call.id} kind="reconcile" label={phone('reconcile')} errors={errors}>
+                  {fields}
+                  <input type="hidden" name="callId" value={call.id} />
+                  <strong>{d.dateTime(call.start)} · {lab(call.direction)} · {lab('duration', { seconds: call.seconds ?? 0 })}</strong>
+                  <span className="break-all">{call.id}</span>
+                  <Text name="reason" label={t('reason')} />
+                </Form>
+              ))}
               <Form kind="reconcile" label={phone('reconcile')} errors={errors}>
                 {fields}
                 <Text name="callId" label={phone('callId')} />

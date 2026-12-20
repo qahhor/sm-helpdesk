@@ -14,6 +14,7 @@ import { Conversation } from './Conversation';
 import { Library } from './ScriptLibrary';
 import { QualityQueue } from './QualityQueue';
 import { Campaigns } from './Management';
+import { ContactLab, LabSummary } from './ContactLab';
 import { Quality } from './Quality';
 import { Report } from './Report';
 import { getTranslations } from 'next-intl/server';
@@ -81,6 +82,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
       {item ? (
         <div key={item.contactId} className="grid min-w-0 gap-4">
           <Conversation ctx={ctx} v={v} item={item} />
+          <ContactLab ctx={ctx} v={v} item={item} />
           {item.status === 'closed' && <Quality ctx={ctx} item={item} v={v} agentId={q('agentId')} offset={offset} />}
         </div>
       ) : review ? (
@@ -88,7 +90,10 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
       ) : mode === 'library' ? (
         <Library ctx={ctx} v={v} goal={q('goal')} />
       ) : mode === 'report' ? (
-        <Report ctx={ctx} v={v} q={q} />
+        <>
+          <LabSummary ctx={ctx} />
+          <Report ctx={ctx} v={v} q={q} />
+        </>
       ) : mode === 'campaigns' ? (
         <Campaigns v={v} ctx={ctx} focus={q('focus')} offset={offset} />
       ) : (

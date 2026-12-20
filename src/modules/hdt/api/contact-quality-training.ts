@@ -1,11 +1,13 @@
 import 'server-only';
-import { selector, trainingScenario } from '@/modules/hda/api/contact-training';
+import { contactLabEnabled, selector, trainingScenario } from '@/modules/hda/api/contact-training';
 import { readSettings, type StaffContext } from '@/modules/hdc/api';
 import { invalid } from '../contacts';
 import { trainingLab } from '../contact-training';
 import { HdtError } from '../error';
-export { selector };
 import { contactAccess } from './contacts';
+
+export { contactLabEnabled, selector, trainingScenario };
+export const labVersion = 'local-v3';
 
 async function enabled(phone: boolean) {
   const flags = await readSettings(['cc1.analysis', 'cc1.transcription']);
@@ -14,19 +16,19 @@ async function enabled(phone: boolean) {
 
 /** Стенд Р7 принимает только ключ встроенного примера. Ответы создаёт локальная заглушка. */
 export async function trainingExample(ctx: StaffContext, input: unknown) {
-  if (process.env.NODE_ENV !== 'test' || !(await contactAccess(ctx)).manager) throw new HdtError('forbidden');
+  if (!contactLabEnabled() || !(await contactAccess(ctx)).manager) throw new HdtError('forbidden');
   return runTrainingExample(input);
 }
 
 export async function runTrainingExample(input: unknown) {
-  if (process.env.NODE_ENV !== 'test') throw new HdtError('forbidden');
+  if (!contactLabEnabled()) throw new HdtError('forbidden');
   const parsed = selector.safeParse(input);
   if (!parsed.success) invalid();
   const { channel } = parsed.data;
   const phone = channel === 'phone';
   if (!(await enabled(phone))) return { status: 'disabled' } as const;
   const { sample, manual, analyse } = trainingScenario(parsed.data);
-  const run = trainingLab(() => true, 'local-v3', analyse, { maxRuns: 1 });
+  const run = trainingLab(() => true, labVersion, analyse, { maxRuns: 1 });
   try {
     const result = await run(sample);
     if (!(await enabled(phone))) return { status: 'disabled' } as const;

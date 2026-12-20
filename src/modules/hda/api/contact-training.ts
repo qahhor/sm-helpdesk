@@ -1,6 +1,15 @@
 import 'server-only';
 import * as z from 'zod';
+import { separateTracks } from '../contact-tracks';
 import { sanitizeForAi } from '../util';
+
+export function contactLabEnabled() {
+  return process.env.NODE_ENV === 'test' || (
+    process.env.HUB_TEST_PBX === '1' && process.env.HUB_SHOWCASE === '1' &&
+    process.env.COMPOSE_PROJECT_NAME === 'hlpdsk_tmp_grp' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(process.env.HUB_URL ?? '')
+  );
+}
 
 /** Изолированный учебный сценарий. Вход состоит только из ключа. Нет чтения переписки или записей. */
 export const selector = z.strictObject({
@@ -84,7 +93,7 @@ const phrases = {
 } as const;
 
 export function trainingScenario(input: unknown) {
-  if (process.env.NODE_ENV !== 'test') throw new Error('Доступно только в тестах');
+  if (!contactLabEnabled()) throw new Error('Доступно только в тестах');
   const { channel, language, example = 0 } = selector.parse(input);
   const words = phrases[language];
   const variation = Math.floor(example / 10);
@@ -102,13 +111,17 @@ export function trainingScenario(input: unknown) {
     lines.push(line('a', 'staff', variation === 3 ? words.critical : variation === 2 ? words.rude : words.answer, 6));
     if (variation <= 1) lines.push(line('p', 'staff', variation === 0 ? words.promise : words.vague, 9));
   }
+  const track = (speaker: string) => lines.filter((l) => l.speaker === speaker)
+    .map(({ id, text, from, to }) => ({ id, text, from, to }));
   const sample = {
     synthetic: true as const,
     channel,
     language,
     source: 'cc1_' + channel + '_' + language + '_' + example,
     version: 2,
-    lines,
+    lines: channel === 'phone'
+      ? separateTracks({ tracks: [track('client'), track('staff')], duration: 12, staffTrack: 1, verified: true }) ?? []
+      : lines,
   };
   const staff = lines.filter((l) => l.speaker === 'staff');
   const risk = staff.find((l) => l.text === words.critical);

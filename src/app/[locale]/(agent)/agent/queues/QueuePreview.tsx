@@ -5,6 +5,7 @@ import { Link } from '@/i18n/navigation';
 import { getAgentTicket, isHdtError, queueHref, queueTicketHref, type QueueLocation, type QueueTarget } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
+import { cn } from '@/ui/cn';
 import { Card, CardContent } from '@/ui/components/card';
 import { Markdown } from '@/ui/components/markdown';
 import { StatusLabel } from '@/ui/components/StatusLabel';
@@ -30,23 +31,28 @@ export async function QueuePreview({ number, location, staff, modal }: { modal?:
   const close = queueHref(location, location.after ? { after: location.after } : { page: location.page });
   const running = ticket && ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const left = running && slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
+  // У длинного обращения действия должны оставаться в одной строке, в том числе при длинных переводах.
+  const action = (variant: 'primary' | 'secondary') => cn(
+    buttonVariants({ variant, size: 'small' }),
+    'h-auto min-h-11 min-w-0 flex-auto shrink gap-1 px-2 py-1 text-center whitespace-normal wrap-anywhere',
+  );
   const content = (
       <Card className={modal ? 'flex min-h-0 flex-col overflow-hidden rounded-none border-0 shadow-none' : 'flex max-h-sheet flex-col overflow-hidden'}>
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex shrink-0 items-stretch gap-2 border-b border-border p-3">
           {ticket && (
             <>
-              <Link href={queueTicketHref(ticket.number, { ...location, dialogs: true }, location)} prefetch={false} className={buttonVariants({ variant: 'primary', size: 'small' })}>
+              <Link href={queueTicketHref(ticket.number, { ...location, dialogs: true }, location)} prefetch={false} className={action('primary')}>
                 {t('queues.view.open')}
               </Link>
-              <Link href={queueTicketHref(ticket.number, location, location)} prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+              <Link href={queueTicketHref(ticket.number, location, location)} prefetch={false} className={action('secondary')}>
                 {t('queues.preview.open')}
-                <ArrowUpRight aria-hidden className="size-4" />
+                <ArrowUpRight aria-hidden className="size-4 shrink-0" />
               </Link>
             </>
           )}
-          {!modal && <Link href={close} className={buttonVariants({ variant: 'ghost', size: 'small', className: 'ms-auto' })} data-preview-close="">
-            <X aria-hidden className="size-4" />
-            {t('queues.preview.close')}
+          {!modal && <Link href={close} className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'ms-auto size-11 self-center')}
+            aria-label={t('queues.preview.close')} title={t('queues.preview.close')} data-preview-close="">
+            <X aria-hidden className="size-5" />
           </Link>}
         </div>
         <CardContent className="flex min-h-0 flex-col gap-4 overflow-y-auto pt-4 text-sm wrap-anywhere">

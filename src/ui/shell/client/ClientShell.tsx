@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from 'next-intl/server';
-import { type ReactNode, Suspense } from 'react';
+import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { localeNames } from '@/i18n/messages';
 import { Link } from '@/i18n/navigation';
@@ -54,41 +54,33 @@ export async function ClientShell({
         {t('common.skipToContent')}
       </a>
       <header className="sticky top-0 z-header flex h-header shrink-0 items-center gap-2 bg-header px-4 text-header-foreground">
-        {/* Ссылки и переключатели уже есть в HTML. Браузер подключает их отдельно от содержимого страницы
-            (решение 0470). Смена организации и меню с выходом остаются вне границ из-за серверных действий. */}
-        <Suspense>
-          <Link href="/" prefetch={false} className="inline-flex min-h-11 min-w-11 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {/* С организацией в шапке на телефоне не хватает места: название продукта читает программа экранного доступа. */}
-            <Logo onDark live withProductName hideProductNameOnPhone={Boolean(org)} />
-          </Link>
-          {/* Как на холсте: разделы сразу за логотипом, организация за ними. */}
-          <TopNav items={items} label={navLabel} placement="header" />
-        </Suspense>
+        <Link href="/" prefetch={false} className="inline-flex min-h-11 min-w-11 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {/* С организацией в шапке на телефоне не хватает места: название продукта читает программа экранного доступа. */}
+          <Logo onDark live withProductName hideProductNameOnPhone={Boolean(org)} />
+        </Link>
+        {/* Как на холсте: разделы сразу за логотипом, организация за ними. */}
+        <TopNav items={items} label={navLabel} placement="header" />
         {org && <div className="flex min-w-0 items-center">{org}</div>}
         <div className="ms-auto flex shrink-0 items-center">
-          <Suspense>
-            <LanguageSwitcher
-              locale={(await getLocale()) as Locale}
-              names={await localeNames()}
-              label={t('common.language.label')}
-            />
-            <ThemeSwitch
-              labels={{
-                label: t('common.theme.label'),
-                light: t('common.theme.light'),
-                dark: t('common.theme.dark'),
-                system: t('common.theme.system'),
-              }}
-            />
-            {chat}
-          </Suspense>
+          <LanguageSwitcher
+            locale={(await getLocale()) as Locale}
+            names={await localeNames()}
+            label={t('common.language.label')}
+          />
+          <ThemeSwitch
+            labels={{
+              label: t('common.theme.label'),
+              light: t('common.theme.light'),
+              dark: t('common.theme.dark'),
+              system: t('common.theme.system'),
+            }}
+          />
+          {chat}
           {bell}
           {userMenu}
         </div>
       </header>
-      <Suspense>
-        <TopNav items={items} label={navLabel} />
-      </Suspense>
+      <TopNav items={items} label={navLabel} />
       {/* "Нет сети" (ТЗ 8.5; решение 0306): под шапкой, не уходит при прокрутке, введённый текст не теряется. */}
       <OfflineNotice labels={{ offline: t('client.offline.offline'), held: t('client.offline.held'), back: t('client.offline.back') }} />
       {/* Сетка кабинета на компьютере (решение 0302): строка меню и содержимое от одного края шириной --container-client.
@@ -134,9 +126,7 @@ export async function ClientShell({
           />
         </nav>
       </footer>
-      <Suspense>
-        <BottomNav items={items} label={navLabel} />
-      </Suspense>
+      <BottomNav items={items} label={navLabel} />
     </div>
   );
 }

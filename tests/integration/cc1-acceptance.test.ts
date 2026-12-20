@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setStaffExtension } from '@/modules/hdh/api/calls';
 import { MemoryPbx, setPbxForTests } from '@/modules/hdh/testing';
 import { expect, test } from 'vitest';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
@@ -128,6 +129,33 @@ test('П16, П30. Остановка запрещает новый захват 
   expect(sends).toBe(1);
 });
 
+test('П16. После отмены кампании руководитель передаёт обещание до срока без разрешения раннего набора', async () => {
+  const { admin, care, orgId, plan } = await setup();
+  const draft = await previewCampaign(admin, { ...plan, team: [care.actor.userId, admin.actor.userId] });
+  await changeCampaign(admin, { id: draft.id, version: 1, kind: 'launch' });
+  const read = async () => (await contactBoard(admin, { campaignId: draft.id })).tasks[0]!;
+  const task = await read();
+  const [from, to] = task.ownerId === care.actor.userId ? [care, admin] : [admin, care];
+  const start = { kind: 'start', orgId, taskId: task.taskId, channel: 'phone', goal: 'check', commandId: randomUUID() };
+  const active = await contactCommand(from, start);
+  const due = new Date(Date.now() + day).toISOString();
+  await contactCommand(from, {
+    ...active, orgId, kind: 'finish', commandId: randomUUID(), outcome: 'callback',
+    promise: 'Обсудить результат', reason: 'Уточнить', summary: 'Позже', due,
+  });
+  await changeCampaign(admin, { id: draft.id, version: 2, kind: 'cancel' });
+  await setSetting('cc1.campaigns', false);
+  const pending = await read();
+  await contactCommand(admin, {
+    orgId, id: task.taskId, version: pending.version, commandId: randomUUID(), kind: 'assign', ownerId: to.actor.userId,
+  });
+  expect(await read()).toMatchObject({
+    ownerId: to.actor.userId, dueOn: new Date(due), initialDueOn: task.initialDueOn,
+    contactId: active.id, status: 'scheduled', campaignPaused: false,
+  });
+  await expect(contactCommand(to, { ...start, commandId: randomUUID() })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
 test.each(['pilot', 'staff', 'campaigns', 'dial'])('П03, П13, П30. Отзыв %s во время подготовки заказа', async (flag) => {
   const { admin, care, plan, orgId } = await setup();
   const draft = await previewCampaign(admin, plan);
@@ -186,8 +214,18 @@ test('П27, П28. Пустой период, недоступная органи
 test('П01, П17, П30. Дубликаты и обратный порядок АТС, восстановление после отключения и один контакт', async ({
   onTestFinished,
 }) => {
-  const { care, admin, orgId } = await setup();
+  const f = await seedTwoOrgs();
+  const care = staffCtx(f.care);
+  const admin = staffCtx(f.adminStaff);
+  const orgId = f.orgA.orgId;
   const account = await pbxAccount();
+  await setSetting('cc1.org_ids', [orgId]);
+  await setStaffExtension(admin, { userId: care.actor.userId, extension: '101' });
+  await pools.root.query(
+    `insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source)
+     values ($1, 'phone', '+998901110301', '', 'linked', now(), 'staff')`,
+    [f.aUser.userId],
+  );
   const base = { uuid: randomUUID(), direction: 'inbound', caller: '998901110301', callee: '101' };
   const pbx = new MemoryPbx();
   pbx.known.add(base.uuid);
@@ -204,17 +242,24 @@ test('П01, П17, П30. Дубликаты и обратный порядок А
   await setSetting('cc1.enabled', true);
   for (const ev of events.toReversed()) await deliverPbx(account, ev);
   const { rows } = await pools.root.query(
-    'update hdh_calls set org_id=$1,staff_user_id=$2 where external_call_id=$3 returning call_id,status,started_on,answered_on,ended_on',
-    [orgId, care.actor.userId, base.uuid],
+    'select call_id,org_id,user_id,staff_user_id,status,started_on,answered_on,ended_on from hdh_calls where external_call_id=$1',
+    [base.uuid],
   );
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({
     status: 'ended',
+    org_id: orgId,
+    user_id: f.aUser.userId,
+    staff_user_id: care.actor.userId,
     ended_on: new Date(t * 1000),
     started_on: new Date((t - 60) * 1000),
     answered_on: new Date((t - 50) * 1000),
   });
   const callId = rows[0].call_id;
+  await setStaffExtension(admin, { userId: f.l1.userId, extension: '102' });
+  await deliverPbx(account, { ...base, event: 'call-answered', callee: '102', date: t - 55 });
+  expect((await pools.root.query('select status,staff_user_id from hdh_calls where call_id=$1', [callId])).rows)
+    .toEqual([{ status: 'ended', staff_user_id: care.actor.userId }]);
   const checks = await contactCallChecks(care);
   const key = randomUUID();
   const start = (commandId = key) =>
@@ -294,6 +339,59 @@ test('П07, П15, П27. Открытый исходящий входит в зн
   expect((await report()).calls).toHaveLength(2);
 });
 
+test('П27. Контроль ОТ-03 в отчёте и CSV, соседние дни и фильтр сотрудника', async () => {
+  const { admin, care, orgId } = await setup();
+  const ownerId = care.actor.userId;
+  const midnight = '2026-02-01T00:00:00+05:00';
+  const params = [orgId, ownerId, midnight];
+  await pools.root.query(
+    `insert into hdt_contact_tasks(org_id, owner_id, goal, note, status, version, initial_due_on, due_on, attempts, finished_on)
+     select $1, $2, 'check', 'Учебная', case when n <= 7 then 'done' when n = 8 then 'cancelled' else 'ready' end,
+       1, due, due, 0, case when n <= 6 then due when n <= 8 then due + interval '1 second' end
+     from generate_series(1,11) n, lateral (select $3::timestamptz + (n-1)*interval '144 minutes' as due) d`,
+    params,
+  );
+  await pools.root.query(
+    `insert into hdt_contacts(org_id, owner_id, channel, goal, status, version, script, answers, outcome, started_on, ended_on)
+     select $1, $2::uuid, 'phone', 'check', 'closed', 1, '{}',
+       jsonb_build_object('participants', jsonb_build_array($2::uuid), 'marks', '{}'::jsonb, 'path', '[]'::jsonb,
+         'direction','out','checked', case when n <= 6 then '["identity"]'::jsonb else '[]'::jsonb end),
+       case when n <= 6 then 'resolved' else 'wrong' end, started, started + interval '1 minute'
+     from generate_series(1,13) n, lateral (select $3::timestamptz + (n-1)*interval '2 hours' as started) s`,
+    params,
+  );
+  await pools.root.query(
+    `insert into hdt_contact_reviews(org_id,contact_id,agent_id,reviewer_id,version,status,points,score,is_critical,evidence,advice)
+     select org_id, contact_id, owner_id, $2, 1, v.status, '[]', v.score, n = 2, 'Учебная', 'Учебная'
+     from (select *, row_number() over(order by started_on) as n from hdt_contacts where org_id=$1) c
+     join (values (1,'published',80),(2,'final',0),(3,'disputed',60),(4,'insufficient',null)) v(i,status,score) on n=i`,
+    [orgId, admin.actor.userId],
+  );
+  const filter = { orgId, ownerId, from: '2026-02-01', to: '2026-02-01' };
+  const report = await contactReport(admin, filter);
+  expect(report.totals).toMatchObject({
+    plan: 60, onTime: 6, cancelled: 1, reach: 50, reached: 6, manual: 50, verified: null,
+    quality: 40, graded: 2, disputed: 1, insufficient: 1,
+  });
+  expect(report.operations).toMatchObject({ pairs: 12, reviewCoverage: 16.7, critical: 1 });
+  const next = await contactReport(admin, { ...filter, from: '2026-02-02', to: '2026-02-02' });
+  expect(next.tasks).toHaveLength(1);
+  expect(next.calls).toHaveLength(1);
+  expect(next.totals).toMatchObject({ plan: 0, reach: 0, quality: null });
+  const empty = await contactReport(admin, { ...filter, ownerId: admin.actor.userId });
+  expect(empty.totals).toMatchObject({ plan: null, reach: null, quality: null });
+  const rows = (await exportContacts(admin, filter)).split('\r\n').slice(1).map((line) => line.slice(1, -1).split('","'));
+  expect(rows.every((r) => r[3] === ownerId)).toBe(true);
+  const tasks = rows.filter(([kind]) => kind === 'task');
+  expect(tasks).toHaveLength(10);
+  expect(tasks.filter((r) => r[5] === 'done' && r[7] && r[7] <= r[4]!)).toHaveLength(6);
+  const calls = rows.filter(([kind]) => kind === 'call');
+  expect(calls).toHaveLength(12);
+  expect(calls.filter((r) => r[6] === '1')).toHaveLength(6);
+  expect(rows.filter((r) => r[0] === 'review' && ['published', 'final'].includes(r[5]!)).map((r) => r[6]).sort())
+    .toEqual(['0', '80']);
+});
+
 test('П07, П22, П27. Обещание, исключения чек-листа и ошибка до набора в детализации', async () => {
   const { admin, care, orgId, plan } = await setup();
   const start = await contactCommand(care, { kind: 'start', orgId, channel: 'phone', goal: 'check', commandId: randomUUID() });
@@ -359,6 +457,10 @@ test('П07, П22, П27. Обещание, исключения чек-листа
   expect(after.operations).toMatchObject({ promises: 0, rescheduled: 0, kept: null });
   const csv = await exportContacts(admin, filter);
   expect(csv).toContain('"failed"');
+  const failed = csv.split('\r\n').find((line) => line.startsWith('"exception"'))!.slice(1, -1).split('","');
+  expect(failed[1]).toBe(other.id);
+  expect(failed[3]).toBe(care.actor.userId);
+  expect(failed[8]).toEqual(report.exceptions[0]!.eventId);
   expect(csv).toContain('"checklist"');
   expect(csv).not.toContain('Срок согласован');
 });

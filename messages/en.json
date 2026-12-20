@@ -1705,6 +1705,8 @@
       "uncertain": "Unknown outcome",
       "failed": "Technical failure",
       "interrupted": "Disconnected",
+      "spam": "Spam",
+      "technical": "Technical failure",
       "resolved": "Resolved",
       "reason": "Reason",
       "reschedule": "Reschedule",

@@ -1,5 +1,6 @@
 import 'server-only';
-import type { SystemActor } from '@/db/with-actor';
+import type { Tx } from '@/db/client';
+import { type SystemActor, withActor } from '@/db/with-actor';
 import { maskedNumber } from '@/lib/masked-number';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { findOrgMember, findVerifiedEmails } from '../core/members';
@@ -102,6 +103,10 @@ export async function orgIdentityCounts(ctx: StaffContext, orgId: unknown): Prom
   requireHumanStaff(ctx);
   const org = uuidInput.safeParse(orgId);
   if (!org.success) return {};
-  const rows = await orgIdentityCountsTx(ctx.actor, org.data);
+  return withActor(ctx.actor, (tx) => identityCountsInTx(tx, org.data));
+}
+
+export async function identityCountsInTx(tx: Tx, orgId: string): Promise<Partial<Record<IdentityKind, number>>> {
+  const rows = await orgIdentityCountsTx(tx, orgId);
   return Object.fromEntries(rows.filter((row) => row.count > 0).map((row) => [row.kind, row.count]));
 }

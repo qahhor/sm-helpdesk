@@ -7,21 +7,21 @@ import { readSettings, readSetting, type StaffContext } from '@/modules/hdc/api'
 import { contactsEnabled } from '@/modules/hdr/api/contact-scripts';
 export { contactsEnabled };
 import { staffRoster, careOrgsTx } from '@/modules/hdu/api/automation';
-import { commandSchema, stateSchema, type Answers } from '../contacts';
+import { commandSchema, contactResults, stateSchema, type Answers } from '../contacts';
 import { executeContactTx, type CallResolver } from '../core/contacts';
 import { HdtError } from '../error';
 import { campaigns, contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
 import { canSeePilot, pilotIdsFrom } from './metrics/pilot';
 import { PILOT_ORGS_SETTING } from '../pref';
-import { contactIds, contactOrgIds } from '../core/contact-scope';
+import { contactIds, contactOrgIds, contactRole } from '../core/contact-scope';
 import { CARE_PILOT_SETTING, careVisibleFor, careTeamForContact } from './client-care';
 
-export { checks, opening, closing, goals, outcomes, attempts, nextStep } from '../contacts';
+export { checks, opening, closing, goals, outcomes, attempts, contactResults, nextStep } from '../contacts';
 export { isHdtError } from '../error';
 export type { Answers };
 
 async function canWorkContacts(ctx: StaffContext) {
-  if (ctx?.actor?.type !== 'staff' || !['care', 'admin', 'agent_l1', 'agent_l2', 'sales'].includes(ctx.actor.staffRole))
+  if (ctx?.actor?.type !== 'staff' || !contactRole(ctx.actor.staffRole))
     return false;
   if (!(await contactsEnabled())) return false;
   return canSeePilot(ctx) || (await readSetting('cc1.operators')) === true;
@@ -32,7 +32,7 @@ export async function inContactScope(ctx: StaffContext, orgId: string) {
 }
 
 export async function contactAccess(ctx: StaffContext, onlyCurrent = false) {
-  if (ctx?.actor?.type !== 'staff' || !['care', 'admin', 'agent_l1', 'agent_l2', 'sales'].includes(ctx.actor.staffRole))
+  if (ctx?.actor?.type !== 'staff' || !contactRole(ctx.actor.staffRole))
     throw new HdtError('forbidden');
   const team = canSeePilot(ctx);
   const [settings, roster] = await Promise.all([
@@ -108,22 +108,7 @@ const filter = z.strictObject({
   day: z.iso.date().optional(),
   category: z.enum(['A', 'B', 'C', 'D']).optional(),
   contactLanguage: z.enum(['ru', 'uz', 'en']).optional(),
-  result: z
-    .enum([
-      'busy',
-      'missed',
-      'voicemail',
-      'wrong',
-      'refused',
-      'uncertain',
-      'failed',
-      'resolved',
-      'callback',
-      'transfer',
-      'interrupted',
-      'accepted',
-    ])
-    .optional(),
+  result: z.enum([...contactResults, 'accepted']).optional(),
   ownerId: z.uuid().optional(),
   taskId: z.uuid().optional(),
   channel: z.enum(['phone', 'chat']).optional(),

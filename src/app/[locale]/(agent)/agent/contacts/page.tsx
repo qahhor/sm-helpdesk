@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { firstParam } from '@/lib/search-params';
-import { contactBoard, goals, isHdtError } from '@/modules/hdt/api/contacts';
+import { contactBoard, contactResults, goals, isHdtError } from '@/modules/hdt/api/contacts';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Input } from '@/ui/components/input';
@@ -124,19 +124,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
               <Choice
                 name="result"
                 label={detail('result')}
-                choices={options([
-                  'busy',
-                  'missed',
-                  'voicemail',
-                  'wrong',
-                  'refused',
-                  'uncertain',
-                  'failed',
-                  'resolved',
-                  'callback',
-                  'transfer',
-                  'interrupted',
-                ])}
+                choices={options(contactResults)}
                 value={q('result')}
                 empty={t('all')}
               />

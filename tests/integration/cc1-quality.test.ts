@@ -39,7 +39,7 @@ test('П24. Два выключателя и только встроенные �
   await expect(trainingExample(admin, { ...sample, text: 'Пример' })).rejects.toMatchObject({ code: 'invalid_input' });
 });
 
-test('П21. При передаче разговор оценивается только по подтверждённому голосу', async () => {
+test('П21, П24, П28, П30. При передаче разговор оценивается только по подтверждённому голосу', async () => {
   const f = await seedTwoOrgs();
   const admin = staffCtx(f.adminStaff);
   const care = staffCtx(f.care);
@@ -83,7 +83,18 @@ test('П21. При передаче разговор оценивается то
   const ref = { id: contact.id, orgId, agentId, version: 0 };
   const check = await reviewRecordingCheck(admin);
   expect(await reviewMedia(care, { orgId, callId })).toBeNull();
-  expect(await reviewMedia(admin, { orgId, callId })).toBeTruthy();
+  const media = () => reviewMedia(admin, { orgId, callId });
+  expect(await media()).toBeTruthy();
+  for (const flag of ['telephony.recording', 'cc1.enabled']) {
+    await setSetting(flag, false);
+    expect(await media()).toBeNull();
+    await setSetting(flag, true);
+    expect(await media()).toBeTruthy();
+  }
+  await setSetting('cc1.org_ids', [f.orgB.orgId]);
+  expect(await media()).toBeNull();
+  await setSetting('cc1.org_ids', [orgId]);
+  expect(await media()).toBeTruthy();
   const grade = {
     ...ref,
     from: 12,

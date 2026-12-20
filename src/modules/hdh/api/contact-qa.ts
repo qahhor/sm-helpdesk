@@ -4,6 +4,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { readSetting, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { timelineSources } from '@/modules/hdt/api/timeline';
 import { calls, callRecordings, callTranscripts } from '../schema';
 import { recordingConfig } from '../core/recordings';
 import { requireLine } from './guards';
@@ -52,7 +53,8 @@ export async function reviewMedia(ctx: StaffContext, input: unknown) {
   if (actor.staffRole !== 'admin' || !parsed.success) return null;
   const { callId, orgId } = parsed.data;
   const cfg = await recordingConfig();
-  if (!cfg.recording) return null;
+  // Повторная проверка области CC1 защищает открытую карточку при отзыве доступа.
+  if (!cfg.recording || !(await timelineSources(ctx, orgId))?.verify) return null;
   const showText = cfg.transcription && (await readSetting('cc1.transcription')) === true;
   return withActor(actor, async (tx) => {
     const [call] = await recorded(tx, callId, orgId, 1);

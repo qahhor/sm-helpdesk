@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Tx } from '@/db/client';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { contactIdentities, guestMerges, type IdentityKind, type IdentityVerified, memberships, organizations } from '../schema';
@@ -41,14 +42,12 @@ export async function identitiesOfTx(actor: StaffActor | SystemActor, userId: st
 }
 
 /** Сколько привязок каждого вида у действующих участников организации. */
-export async function orgIdentityCountsTx(actor: StaffActor, orgId: string): Promise<{ kind: IdentityKind; count: number }[]> {
-  return withActor(actor, (tx) =>
-    tx
-      .select({ kind: contactIdentities.kind, count: sql<number>`count(*)::int` })
-      .from(contactIdentities)
-      .innerJoin(memberships, and(eq(memberships.userId, contactIdentities.userId), eq(memberships.orgId, orgId), eq(memberships.state, 'active')))
-      .groupBy(contactIdentities.kind),
-  );
+export async function orgIdentityCountsTx(tx: Tx, orgId: string): Promise<{ kind: IdentityKind; count: number }[]> {
+  return tx
+    .select({ kind: contactIdentities.kind, count: sql<number>`count(*)::int` })
+    .from(contactIdentities)
+    .innerJoin(memberships, and(eq(memberships.userId, contactIdentities.userId), eq(memberships.orgId, orgId), eq(memberships.state, 'active')))
+    .groupBy(contactIdentities.kind);
 }
 
 /**

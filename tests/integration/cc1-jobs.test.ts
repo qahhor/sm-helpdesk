@@ -12,7 +12,7 @@ import {
   trainingResult,
   runContactJobs,
 } from '@/modules/hdt/api/contact-jobs';
-import { staffCtx } from './helpers/auth';
+import { staffCtx, staffWithRole } from './helpers/auth';
 import { channelsPerTest } from './helpers/channels';
 import { setSetting } from './helpers/recordings';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -77,7 +77,16 @@ test('П13, П28, П30. Отмена удаляет данные и не вос�
     csv: header + '\n' + line + '\n' + line.replace(f.aUser.userId, f.bUser.userId),
   };
   await stageImport(admin, req);
+  const other = staffCtx(await staffWithRole('admin'));
+  expect(await contactJobs(other)).toEqual([]);
+  await expect(cancelContactJob(other, req.id)).rejects.toMatchObject({ code: 'not_found' });
+  expect(await contactJobs(admin)).toHaveLength(1);
   await cancelContactJob(admin, req.id);
+  await cancelContactJob(admin, req.id);
+  const erased = await pools.root.query('select payload, result, status from hdt_contact_jobs where job_id=$1', [req.id]);
+  expect(erased.rows).toEqual([{ status: 'cancelled', payload: {}, result: {} }]);
+  const audit = await pools.root.query("select actor_id from hdc_audit_log where object_id=$1 and diff->>'kind'='jobCancelled'", [req.id]);
+  expect(audit.rows).toEqual([{ actor_id: admin.actor.userId }]);
   await expect(stageImport(admin, req)).rejects.toMatchObject({ code: 'changed' });
   expect(await contactJobs(admin)).toEqual([]);
   const id = randomUUID();
@@ -88,6 +97,43 @@ test('П13, П28, П30. Отмена удаляет данные и не вос�
   const [draft] = await listCampaigns(admin);
   expect(draft!.rules.ids).toHaveLength(0);
   expect(draft!.rules.rows.map((r) => r.reason)).toEqual(['person', 'person']);
+});
+
+test('П24, П30. Приостановка импорта, отключение расшифровки и анализа не смешивают очереди', async () => {
+  const { admin, plan, line } = await setup();
+  const request = { id: randomUUID(), part: 0, total: 1, plan, csv: header + '\n' + line };
+  await stageImport(admin, request);
+  await setSetting('cc1.analysis', true);
+  await setSetting('cc1.transcription', true);
+  const phone = { id: randomUUID(), language: 'ru', channel: 'phone' };
+  const chat = { id: randomUUID(), language: 'ru', channel: 'chat' };
+  await queueTraining(admin, phone);
+  await queueTraining(admin, chat);
+  await setSetting('cc1.campaigns', false);
+  await setSetting('cc1.transcription', false);
+  await expect(queueTraining(admin, { ...phone, id: randomUUID() })).rejects.toMatchObject({ code: 'forbidden' });
+  await runContactJobs(worker);
+  expect(await trainingResult(admin, phone.id)).toMatchObject({ status: 'disabled' });
+  expect(await trainingResult(admin, chat.id)).toMatchObject({ status: 'draft' });
+  expect((await contactJobs(admin))[0]?.processed).toBe(0);
+  await setSetting('cc1.analysis', false);
+  await expect(queueTraining(admin, { ...chat, id: randomUUID() })).rejects.toMatchObject({ code: 'forbidden' });
+  await runContactJobs(worker);
+  await setSetting('cc1.campaigns', true);
+  await setSetting('cc1.transcription', true);
+  await setSetting('cc1.analysis', true);
+  for (const sample of [phone, chat]) {
+    await expect(queueTraining(admin, sample)).rejects.toMatchObject({ code: 'changed' });
+    expect(await trainingResult(admin, sample.id)).toMatchObject({ status: 'disabled' });
+  }
+  const next = { ...phone, id: randomUUID() };
+  await queueTraining(admin, next);
+  await Promise.all([runContactJobs(worker), runContactJobs(worker)]);
+  expect(await trainingResult(admin, next.id)).toMatchObject({ status: 'draft' });
+  expect((await contactJobs(admin))[0]?.processed).toBe(1);
+  const campaign = await finishImport(admin, request.id);
+  expect(await finishImport(admin, request.id)).toBe(campaign);
+  expect(await listCampaigns(admin)).toHaveLength(1);
 });
 
 test('П24-П26. Восстановление учебного задания, отмена согласия, истечение срока и запрет реальных данных', async () => {

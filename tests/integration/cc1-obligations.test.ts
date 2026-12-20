@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard, contactCommand, checks } from '@/modules/hdt/api/contacts';
-import { changeCare, configureCare, openCare } from '@/modules/hdt/api/client-care';
+import { changeCare, configureCare, openCare, runCare } from '@/modules/hdt/api/client-care';
 import { contactCallChecks } from '@/modules/hdh/api/contact-calls';
 import { orgTimeline } from '@/modules/hdh/api/timeline';
 import { staffCtx } from './helpers/auth';
@@ -14,7 +14,7 @@ import { seedTwoOrgs } from './isolation/fixture';
 
 channelsPerTest();
 
-async function setup() {
+async function setup(opened = new Date()) {
   const f = await seedTwoOrgs();
   const admin = staffCtx(f.adminStaff);
   const care = staffCtx(f.care);
@@ -22,7 +22,7 @@ async function setup() {
   await setPilotOrg(admin, { orgId, pilot: true });
   await setSetting('cc1.enabled', true);
   await configureCare(admin, { enabled: true, ownerId: f.care.userId });
-  const row = await openCare(care, { orgId, commandId: randomUUID(), reason: 'leaving', note: 'Учебное дело' });
+  const row = await openCare(care, { orgId, commandId: randomUUID(), reason: 'leaving', note: 'Учебное дело' }, opened);
   return { f, admin, care, orgId, row };
 }
 const future = () => new Date(Date.now() + 86400000).toISOString();
@@ -74,6 +74,59 @@ test('П15. Недозвон не снимает срок RET1, явная св�
     now,
   );
   expect(+review.nextDueOn!).toBe(+now + 168 * 3600000);
+});
+
+test('П15. Три попытки, перенос, предупреждение за четыре часа и контроль через 168 часов', async () => {
+  const hour = 3600000;
+  const start = Date.now() - 50 * hour;
+  const at = (h: number) => new Date(start + h * hour);
+  const { care, admin, orgId, row } = await setup(at(0));
+  const caseId = row.caseId;
+  const alerts = async (kind: string) => {
+    const { rows } = await pools.root.query(
+      'select recipient_id from hdt_care_reminders where case_id=$1 and reminder_kind=$2',
+      [caseId, kind],
+    );
+    return rows.map((r) => r.recipient_id).sort();
+  };
+  const tick = (h: number) => runCare({ type: 'system', job: 'care.due' }, at(h));
+  let version = row.version;
+  for (const h of [1, 25, 49]) {
+    const cmd = { kind: 'attempt', channel: 'phone', nextOn: at(h + 24), caseId, version, commandId: randomUUID() };
+    const result = await changeCare(care, cmd, at(h));
+    expect(result).toMatchObject({ contactDueOn: at(24), contactedOn: null });
+    version = result.version;
+    if (h === 1) {
+      await tick(19);
+      expect(await alerts('contact_soon')).toEqual([]);
+      await tick(20);
+      await tick(21);
+      expect(await alerts('contact_soon')).toEqual([care.actor.userId]);
+      await tick(24);
+      expect(await alerts('contact')).toEqual([]);
+    }
+    if (h === 25) {
+      await tick(25);
+      await tick(26);
+      expect(await alerts('contact')).toEqual([care.actor.userId, admin.actor.userId].sort());
+    }
+  }
+  const ref = await contactCommand(care, { kind: 'start', orgId, channel: 'phone', goal: 'risk', commandId: randomUUID() });
+  const finish = {
+    ...ref, orgId, kind: 'finish', outcome: 'resolved', summary: 'Уточнили проблему', commandId: randomUUID(),
+    progress: { path: ['yes', 'done'], checked: checks },
+    care: { caseId, version, nextOn: at(55).toISOString(), reason: 'product' },
+  };
+  expect(await contactCommand(care, finish)).toEqual(await contactCommand(care, finish));
+  const [linked] = (await contactBoard(care, { orgId })).cases;
+  expect(linked?.contactedOn).toBeInstanceOf(Date);
+  const done = await changeCare(care, {
+    caseId, version: linked!.version, kind: 'done', note: 'Исправили', commandId: randomUUID(),
+  }, at(51));
+  expect(done.nextDueOn).toEqual(at(219));
+  const confirm = { caseId, version: done.version, kind: 'confirm', note: 'Проверено', commandId: randomUUID() };
+  await expect(changeCare(care, confirm, at(218))).rejects.toMatchObject({ code: 'invalid_input' });
+  expect((await changeCare(care, confirm, at(219))).status).toBe('closed');
 });
 
 test('П15. Отключение RET1 запрещает запись из старой формы', async () => {

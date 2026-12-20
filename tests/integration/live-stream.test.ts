@@ -2,7 +2,9 @@ import { Client } from 'pg';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openEventStream, STREAMS_PER_USER } from '@/modules/hdc/api';
 import { setListenFactoryForTests } from '@/modules/hdc/testing';
+import { getTicket } from '@/modules/hdt/api';
 import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
+import { rootWithoutTriggers } from './helpers/agent';
 import { appUrl, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -161,6 +163,26 @@ test('смена исполнителя приходит сотруднику, �
   const late = read({ userId: f.aUser.userId, ticketId: f.tickets.aOrg.ticketId, initial: 'changed' });
   await late.next('changed');
   late.abort();
+});
+
+test('клиентский поток не повторяет показанную запись и видит ответ на микросекунду позже', async () => {
+  const f = await seedTwoOrgs();
+  const ticket = f.tickets.aOrg;
+  const first = new Date(Date.now() + 60_000).toISOString().replace(/\.\d{3}Z$/, '.123456Z');
+  async function reply(at: string) {
+    const { rows } = await pools.root.query(
+      `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body)
+        values ($1, $2, $3, 'staff', 'Уточнение') returning message_id`,
+      [f.orgA.orgId, ticket.ticketId, f.l1.userId],
+    );
+    await rootWithoutTriggers('update hdt_ticket_messages set created_on = $1 where message_id = $2', [at, rows[0].message_id]);
+  }
+  await reply(first);
+  const view = await getTicket(f.aUser, ticket.number);
+  expect(view?.liveSince).toBe(first);
+  expect(await liveChangedSince(f.aUser.actor, ticket.ticketId, view!.liveSince)).toBe(false);
+  await reply(first.replace('456Z', '457Z'));
+  expect(await liveChangedSince(f.aUser.actor, ticket.ticketId, view!.liveSince)).toBe(true);
 });
 
 test('проверка запасного опроса: изменение после времени показа видит сотрудник, внутреннюю заметку клиент не видит (П1, C-I1)', async () => {

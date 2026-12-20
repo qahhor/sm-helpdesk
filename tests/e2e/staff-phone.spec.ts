@@ -44,7 +44,12 @@ test('очередь ниже 1024 px карточками, от 1024 px таб�
   const card = cards.locator(`[data-card="${number}"]`);
   await expect(card).toBeVisible();
   await expect(card.locator('[data-card-priority]')).toBeVisible();
-  await expect(card.getByRole('link', { name: `SUP-${number}` })).toBeVisible();
+  const reference = card.getByRole('link', { name: `SUP-${number}`, exact: true });
+  await expect(reference).toBeVisible();
+  await expect(reference).toHaveAttribute('href', new RegExp(`/ru/agent/tickets/SUP-${number}(?:[?]|$)`));
+  const preview = card.getByRole('link', { name: `Предпросмотр SUP-${number}`, exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('aria-haspopup', 'dialog');
   await expect(card.locator('[data-card-status]')).toBeVisible();
   await expect(card.locator('[data-card-sla]')).toBeVisible();
   await expect(card.locator('[data-card-org]')).toBeVisible();

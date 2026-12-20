@@ -360,7 +360,7 @@ export default async function OrganizationPage({
               ]}
             />
             {billing && (
-              <p className="text-sm text-secondary-foreground" data-testid="org-snapshot" role="status">
+              <p className="text-sm text-secondary-foreground" data-testid="org-snapshot" aria-live="polite" aria-atomic="true">
                 {!billing.enabled && <span>{t("orgs.billing.disabled")} </span>}
                 {billing.link?.syncError
                   ? <span className="text-danger-foreground">{t("orgs.billing.syncError")} </span>

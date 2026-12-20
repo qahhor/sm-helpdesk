@@ -26,6 +26,7 @@ export function BottomNav({ items, label }: { items: ClientNavItem[]; label: str
           <Link
             key={item.key}
             href={item.href}
+            prefetch={item.key === 'help' ? null : false}
             aria-current={active ? 'page' : undefined}
             className={cn(
               'relative flex min-h-nav-tab min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs outline-none',

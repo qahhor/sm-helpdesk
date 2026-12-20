@@ -425,6 +425,8 @@ export type EventView = { kind: EventKind; actorType: AuthorType; payload: Recor
 export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean; continueIn: boolean };
 export type TicketView = {
   number: number;
+  /** Начало подписки после последней строки клиентской ленты, с микросекундами PostgreSQL. */
+  liveSince: string;
   /** Обращение начато в онлайн-чате (C3): страница показывает полосу состояния чата и "печатает". */
   chat: boolean;
   /** Режим: живой диалог или обычный (C3, CH-36). */
@@ -578,6 +580,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
   const chat = ticket.source === 'chat' && chatEnabled;
   return {
     number: ticket.number,
+    liveSince: found.liveSince,
     chat,
     mode: ticket.mode,
     title: ticket.title,

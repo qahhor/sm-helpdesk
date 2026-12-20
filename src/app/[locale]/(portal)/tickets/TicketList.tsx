@@ -44,6 +44,7 @@ export function TicketList({ items, columns }: { items: TicketListItem[]; column
           <li key={item.number}>
             <Link
               href={ticketPath(item.number, 'client')}
+              prefetch={false}
               className={cn(
                 'relative flex min-h-row flex-col gap-1 px-4 py-3 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                 columns && ROW_GRID,

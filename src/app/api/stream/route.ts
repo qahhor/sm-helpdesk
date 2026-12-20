@@ -53,7 +53,7 @@ export async function GET(request: Request): Promise<Response> {
   if ('check' in parsed.data) {
     // Время берётся до запроса: изменение во время проверки попадёт в следующую.
     const at = new Date().toISOString();
-    const changed = await liveChangedSince(actor, ticketId, new Date(parsed.data.since));
+    const changed = await liveChangedSince(actor, ticketId, parsed.data.since);
     return Response.json({ changed, at }, { headers: { 'cache-control': 'no-store' } });
   }
   // Раз в минуту: обращение всё ещё видно, у клиента членство в организации ещё действует.
@@ -62,7 +62,7 @@ export async function GET(request: Request): Promise<Response> {
     return (await liveTicketVisible(actor, ticketId)) && (actor.type !== 'client' || (await replyRole(actor.userId, actor.orgId)) !== null);
   };
   // Изменение между показом страницы и открытием потока: первым сигналом идёт "changed" (проверка C0).
-  const since = parsed.data.since ? new Date(parsed.data.since) : null;
+  const since = parsed.data.since;
   const initial = since && (await liveChangedSince(actor, ticketId, since)) ? ('changed' as const) : null;
   return openEventStream({ signal: request.signal, userId: actor.userId, staff: actor.type === 'staff', ticketId, queue: false, resumed, recheck, initial });
 }

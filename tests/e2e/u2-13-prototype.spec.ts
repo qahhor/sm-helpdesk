@@ -113,6 +113,17 @@ test.describe('рабочее место', () => {
     expect(top?.y ?? 0).toBeLessThan(timeline?.y ?? 0);
     await expect(page.getByTestId('ai-block').locator('[data-triage-field="type"]')).toBeVisible();
     expect(await seriousAxe(page)).toEqual([]);
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 360, height: 740 });
+    const toggle = strip.getByRole('button', { name: 'Предложения разбора' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(strip.locator('[data-triage-strip-text]')).toBeHidden();
+    await expect(page.getByRole('textbox', { name: 'Текст ответа' })).toBeInViewport();
+    await toggle.click();
+    await expect(strip.locator('[data-triage-strip-text]')).toBeVisible();
+    await toggle.click();
+    await page.setViewportSize(viewport);
+    await expect(toggle).toBeHidden();
     await strip.getByRole('button', { name: 'Принять', exact: true }).click();
     await expect(page.getByText('Предложение разбора принято.')).toBeVisible();
     await expect.poll(async () => (await dbRows<{ type: string }>(`select type from hdt_tickets where number = $1`, [number]))[0]?.type).toBe('service_request');

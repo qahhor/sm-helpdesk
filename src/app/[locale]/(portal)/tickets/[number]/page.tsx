@@ -165,8 +165,6 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   type Entry = { at: Date; key: string; author: string | null; node: (position: GroupPosition) => ReactNode };
   const lastAi = ticket.messages.filter((m) => m.authorType === 'ai').at(-1);
   const lastAiId = lastAi?.messageId ?? null;
-  // Последняя запись, которую видит клиент: поток после открытия сообщит, если появилось что-то новее (веха C0).
-  const renderedAt = new Date(Math.max(ticket.createdOn.getTime(), ...ticket.messages.map((m) => m.createdOn.getTime()), ...ticket.events.map((e) => e.createdOn.getTime()))).toISOString();
   const authorOf = (m: { isMine: boolean; authorType: string; authorName: string | null }) =>
     m.isMine ? t('page.you') : m.authorType === 'client' ? (m.authorName ?? t('page.colleague')) : t('page.support');
   const entries: Entry[] = [
@@ -318,7 +316,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   return (
     <>
       <NoticesRead number={ticket.number} />
-      <Link href="/tickets" className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
+      <Link href="/tickets" prefetch={false} className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>
       <div className="flex flex-col gap-2">
@@ -455,7 +453,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
               />
               {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
               <Suspense>
-                <LiveRefresh url={ticketStreamUrl(ticket.number)} since={renderedAt} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
+                <LiveRefresh url={ticketStreamUrl(ticket.number)} since={ticket.liveSince} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
               </Suspense>
             </CardContent>
           </Card>

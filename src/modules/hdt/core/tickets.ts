@@ -372,7 +372,7 @@ export async function readTicket(
   actor: ClientActor,
   number: number,
   limit: number,
-): Promise<{ ticket: TicketRecord; messages: MessageRecord[]; events: EventRecord[]; attachments: AttachmentRecord[]; hasEarlier: boolean; watching: boolean; relatedNumber: number | null; mergedIntoNumber: number | null } | null> {
+): Promise<{ ticket: TicketRecord; messages: MessageRecord[]; events: EventRecord[]; attachments: AttachmentRecord[]; hasEarlier: boolean; liveSince: string; watching: boolean; relatedNumber: number | null; mergedIntoNumber: number | null } | null> {
   return withActor(actor, async (tx) => {
     const ticket = (await tx.select(clientTicketColumns).from(tickets).where(clientTicketByNumber(actor, number)).limit(1))[0];
     if (!ticket) return null;
@@ -422,6 +422,7 @@ export async function readTicket(
       : null;
     // Номер основного только если основное видно этому клиенту (решение 4 плана M3): запрос идёт под его политикой.
     const mergedIntoNumber = await finalMainNumberTx(tx, ticket.mergedIntoId);
-    return { ticket, messages, events, attachments: files, hasEarlier: window.hasEarlier, watching, relatedNumber, mergedIntoNumber };
+    const liveSince = window.lastShownIso ?? ticket.createdOn.toISOString();
+    return { ticket, messages, events, attachments: files, hasEarlier: window.hasEarlier, liveSince, watching, relatedNumber, mergedIntoNumber };
   });
 }

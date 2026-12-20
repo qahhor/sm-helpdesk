@@ -15,7 +15,13 @@ test('care задаёт модули и версию Smartup организац�
   await signInAsCustom(await clientContext.newPage(), { sub, name: `Клиент ${sub}`, company_id: companyId, company_name: `Smartup клиента ${sub}` });
   await clientContext.close();
   const [org] = await dbRows<{ org_id: string }>(`select org_id from hdu_organizations where external_company_id = $1`, [companyId]);
-  const modules = await dbRows<{ module_id: string; name: string }>(`select module_id, name->>'ru' as name from hdr_product_modules where state = 'active' order by code limit 2`);
+  // Выбор одного из двух модулей не зависит от того, какие сценарии уже запустились в соседних браузерах.
+  const modules = await dbRows<{ module_id: string; name: string }>(
+    `insert into hdr_product_modules (code, name)
+     select 'orgcard_' || $1::text || '_' || n, jsonb_build_object('ru', 'Модуль ' || $1::text || ' ' || n)
+       from generate_series(1, 2) as n returning module_id, name->>'ru' as name`,
+    [sub],
+  );
   expect(modules.length).toBe(2);
   await signInStaff(page, staffAccount('care'));
   await page.goto(`/ru/agent/organizations/${org!.org_id}?tab=settings`);

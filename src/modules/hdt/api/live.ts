@@ -28,13 +28,16 @@ export async function liveTicketVisible(actor: ClientActor | StaffActor, ticketI
  * между показом страницы и открытием потока иначе терялось бы. modified_on строки обращения не смотрится: его меняют и
  * служебные отметки сроков, страница перечитывалась бы сразу после каждого открытия.
  */
-export async function liveChangedSince(actor: ClientActor | StaffActor, ticketId: string, since: Date): Promise<boolean> {
+export async function liveChangedSince(actor: ClientActor | StaffActor, ticketId: string, since: Date | string): Promise<boolean> {
+  // У показанной записи могут быть микросекунды. Если отбросить их в Date, поток немедленно
+  // пришлёт сигнал о ней же. Граница сравнивается в PostgreSQL в исходной точности.
+  const after = typeof since === 'string' ? sql`${since}::timestamptz` : since;
   return withActor(actor, async (tx) => {
-    const message = await tx.select({ id: ticketMessages.messageId }).from(ticketMessages).where(and(eq(ticketMessages.ticketId, ticketId), gt(ticketMessages.createdOn, since))).limit(1);
+    const message = await tx.select({ id: ticketMessages.messageId }).from(ticketMessages).where(and(eq(ticketMessages.ticketId, ticketId), gt(ticketMessages.createdOn, after))).limit(1);
     if (message.length > 0) return true;
-    const event = await tx.select({ n: sql<number>`1` }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, ticketId), gt(ticketEvents.createdOn, since))).limit(1);
+    const event = await tx.select({ n: sql<number>`1` }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, ticketId), gt(ticketEvents.createdOn, after))).limit(1);
     if (event.length > 0) return true;
     // Отметка "доставлено" без потока (предел потоков, прокси) иначе не появлялась бы (проверка 08.12.2026).
-    return actor.type === 'staff' && (await threadDeliveryChangedSinceTx(tx, ticketId, since));
+    return actor.type === 'staff' && (await threadDeliveryChangedSinceTx(tx, ticketId, new Date(since)));
   });
 }

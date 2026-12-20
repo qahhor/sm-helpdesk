@@ -1,7 +1,7 @@
 'use client';
 
 import { Bell } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { SETTLE_MS, workspaceGet } from '@/ui/agent/workspace-requests';
 import { ICON_TRIGGER } from '@/ui/menu-trigger';
@@ -28,6 +28,7 @@ export function NotificationBell({
   refresh: (() => Promise<number>) | string;
 }) {
   const pathname = usePathname();
+  const previousPath = useRef(pathname);
   const [count, setCount] = useState(initialCount);
   useEffect(() => {
     let active = true;
@@ -40,7 +41,9 @@ export function NotificationBell({
     // Запрос по адресу (рабочее место) после паузы открытия страницы: не делит сервер с первым действием сотрудника.
     let timer: number | undefined;
     if (typeof refresh === 'string') timer = window.setTimeout(load, SETTLE_MS);
-    else void load();
+    // В кабинете при первом показе уже есть число из раскладки. При переходах раскладка сохраняется.
+    else if (previousPath.current !== pathname) void load();
+    previousPath.current = pathname;
     // Открытое обращение сняло отметки со своих уведомлений (план HDN1, часть Б): число запрашивается сразу.
     window.addEventListener(NOTICES_READ_EVENT, load);
     return () => {
@@ -51,7 +54,7 @@ export function NotificationBell({
   }, [pathname, refresh]);
   const { label, badge } = bellText(count, labels);
   return (
-    <Link href={href} aria-label={label} title={label} data-unread={count} className={`${ICON_TRIGGER} relative`}>
+    <Link href={href} prefetch={false} aria-label={label} title={label} data-unread={count} className={`${ICON_TRIGGER} relative`}>
       <Bell className="size-5" aria-hidden />
       {/* Smartup Web 11.11.2026 (план U2, шаг U2-1): точка вместо числа; число в подписи и в самом списке уведомлений */}
       {badge && <span aria-hidden data-dot="" className="absolute end-2 top-2 size-badge-dot rounded-chip bg-badge ring-2 ring-header" />}

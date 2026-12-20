@@ -7,6 +7,7 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TezTip } from '@/ui/components/TezTip';
 import { acceptTriageAction } from './property-actions';
+import { TriageDisclosure } from './TriageDisclosure';
 import { ticketTriage, triageStripParts } from './triage-strip';
 
 // Полоса разбора Теза над перепиской (холст, метка М4; решение 0389 п.31): одна фраза "Тез предлагает разбор: модуль,
@@ -31,41 +32,41 @@ export async function TriageStrip({ staff, facts, modules }: { staff: StaffConte
     );
   const hidden = <input type="hidden" name="number" value={facts.number} />;
   return (
-    <div data-testid="triage-strip">
-    <TezTip
-      lead={t('ai.strip.lead')}
-      text={
-        <span data-triage-strip-text="">
-          {items.map((item, index) => (
-            <Fragment key={index}>
-              {index > 0 && ', '}
-              {item}
-            </Fragment>
-          ))}
-          .
-        </span>
-      }
-      action={
-        <>
-          {(parts.module || parts.type) && (
-            <form action={acceptTriageAction}>
-              {hidden}
-              <input type="hidden" name="field" value="all" />
-              <SubmitButton size="small">{t('ai.accept')}</SubmitButton>
-            </form>
-          )}
-          {parts.title && (
-            <form action={acceptTriageAction}>
-              {hidden}
-              <input type="hidden" name="field" value="title" />
-              <SubmitButton variant="secondary" size="small">
-                {t('ai.strip.acceptTitle')}
-              </SubmitButton>
-            </form>
-          )}
-        </>
-      }
-    />
-    </div>
+    <TriageDisclosure key={facts.number} label={t('ai.triage')}>
+      <TezTip
+        lead={t('ai.strip.lead')}
+        text={
+          <span data-triage-strip-text="">
+            {items.map((item, index) => (
+              <Fragment key={index}>
+                {index > 0 && ', '}
+                {item}
+              </Fragment>
+            ))}
+            .
+          </span>
+        }
+        action={
+          <>
+            {(parts.module || parts.type) && (
+              <form action={acceptTriageAction}>
+                {hidden}
+                <input type="hidden" name="field" value="all" />
+                <SubmitButton size="small">{t('ai.accept')}</SubmitButton>
+              </form>
+            )}
+            {parts.title && (
+              <form action={acceptTriageAction}>
+                {hidden}
+                <input type="hidden" name="field" value="title" />
+                <SubmitButton variant="secondary" size="small">
+                  {t('ai.strip.acceptTitle')}
+                </SubmitButton>
+              </form>
+            )}
+          </>
+        }
+      />
+    </TriageDisclosure>
   );
 }

@@ -381,80 +381,79 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
           </>
         }
         toolbar={toolbar}
-        footer={
-          <div className="flex flex-col gap-3">
-          {/* Столбцы и выгрузка очереди в CSV (MR12, решение 0509; правило интерфейса 5 ТЗ). */}
-          <div className="flex flex-wrap items-start gap-3">
-            {!location.dialogs && <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
-              <DisclosureSummary className="text-sm font-medium">{t('queues.columnsTitle')}</DisclosureSummary>
-              <form action={saveQueueViewAction} className="mt-3 flex flex-col gap-2">
-                <input type="hidden" name="queue" value={queue} />
-                <input type="hidden" name="sort" value={sort} />
-                {q && <input type="hidden" name="q" value={q} />}
-                {tag && <input type="hidden" name="tag" value={tag} />}
-                {org && <input type="hidden" name="org" value={org} />}
-                {priority && <input type="hidden" name="priority" value={priority} />}
-                {status && <input type="hidden" name="status" value={status} />}
-                {assignee && <input type="hidden" name="assignee" value={assignee} />}
-                {channel && <input type="hidden" name="channel" value={channel} />}
-                <p className="text-sm text-muted-foreground">{t('queues.columnsHint')}</p>
-                {QUEUE_HIDEABLE_COLUMNS.map((column) => (
-                  <label key={column} className="flex items-center gap-2 text-sm">
-                    <Checkbox name="show" value={column} defaultChecked={!view.hidden.includes(column)} />
-                    {t(`queues.columns.${column}`)}
-                  </label>
-                ))}
-                <SubmitButton variant="secondary">{t('queues.columnsSave')}</SubmitButton>
-              </form>
-            </details>}
-            {canExport && (
-              <a href={`/${locale}${href({ page: 1 }).replace('/agent/queues?', '/agent/queues/export?')}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-queue-export="">
-                {t('queues.exportCsv')}
-              </a>
-            )}
-          </div>
-          {(staff.actor.staffRole === 'admin' || staff.actor.staffRole === 'care') && (
-            <Link href="/agent/queues/shift" prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-              {t('zc4.title')}
-            </Link>
-          )}
-          <details className="rounded-control border border-border bg-card p-3">
-            <DisclosureSummary className="text-sm font-medium">{t('queues.saveTitle')}</DisclosureSummary>
-            <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="queue" value={queue} />
-              <input type="hidden" name="sort" value={sort} />
-              <input type="hidden" name="q" value={q ?? ''} />
-              {tag && <input type="hidden" name="tag" value={tag} />}
-              {org && <input type="hidden" name="org" value={org} />}
-              {priority && <input type="hidden" name="priority" value={priority} />}
-              {status && <input type="hidden" name="status" value={status} />}
-              {assignee && <input type="hidden" name="assignee" value={assignee} />}
-              {channel && <input type="hidden" name="channel" value={channel} />}
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <label htmlFor="filter-name" className="text-sm font-medium">
-                  {t('queues.filterName')}
-                </label>
-                <Input id="filter-name" name="name" required maxLength={80} />
-              </div>
-              <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
-                {t('zc4.audience')}
-                <Select name="audience" defaultValue="">
-                  <option value="">{t('zc4.mine')}</option>
-                  <option value="all">{t('queues.shareFilter')}</option>
-                  {HUMAN_STAFF_ROLES.map((role) => <option key={role} value={role}>{t(`settings.staff.roles.${role}`)}</option>)}
-                </Select>
-              </label>
-              <SubmitButton variant="secondary">
-                {t('queues.saveFilter')}
-              </SubmitButton>
-            </form>
-          </details>
-          </div>
-        }
       >
         <KeysPending>
           <Suspense key={listKey} fallback={<QueueRowsSkeleton label={c('loading')} headers={columns.map((column) => (column === 'select' ? '' : header[column]))} />}>
             <QueueList staff={staff} location={location} list={list} openNumber={openNumber} canWrite={canWrite} header={header} searching={searching} reset={reset} hidden={view.hidden} />
+            {/* Панель под таблицей появляется вместе со строками, иначе загрузка списка уводит её за край окна. */}
+            <div className="flex flex-col gap-3">
+              {/* Столбцы и выгрузка очереди в CSV (MR12, решение 0509; правило интерфейса 5 ТЗ). */}
+              <div className="flex flex-wrap items-start gap-3">
+                {!location.dialogs && <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
+                  <DisclosureSummary className="text-sm font-medium">{t('queues.columnsTitle')}</DisclosureSummary>
+                  <form action={saveQueueViewAction} className="mt-3 flex flex-col gap-2">
+                    <input type="hidden" name="queue" value={queue} />
+                    <input type="hidden" name="sort" value={sort} />
+                    {q && <input type="hidden" name="q" value={q} />}
+                    {tag && <input type="hidden" name="tag" value={tag} />}
+                    {org && <input type="hidden" name="org" value={org} />}
+                    {priority && <input type="hidden" name="priority" value={priority} />}
+                    {status && <input type="hidden" name="status" value={status} />}
+                    {assignee && <input type="hidden" name="assignee" value={assignee} />}
+                    {channel && <input type="hidden" name="channel" value={channel} />}
+                    <p className="text-sm text-muted-foreground">{t('queues.columnsHint')}</p>
+                    {QUEUE_HIDEABLE_COLUMNS.map((column) => (
+                      <label key={column} className="flex items-center gap-2 text-sm">
+                        <Checkbox name="show" value={column} defaultChecked={!view.hidden.includes(column)} />
+                        {t(`queues.columns.${column}`)}
+                      </label>
+                    ))}
+                    <SubmitButton variant="secondary">{t('queues.columnsSave')}</SubmitButton>
+                  </form>
+                </details>}
+                {canExport && (
+                  <a href={`/${locale}${href({ page: 1 }).replace('/agent/queues?', '/agent/queues/export?')}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-queue-export="">
+                    {t('queues.exportCsv')}
+                  </a>
+                )}
+              </div>
+              {(staff.actor.staffRole === 'admin' || staff.actor.staffRole === 'care') && (
+                <Link href="/agent/queues/shift" prefetch={false} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                  {t('zc4.title')}
+                </Link>
+              )}
+              <details className="rounded-control border border-border bg-card p-3">
+                <DisclosureSummary className="text-sm font-medium">{t('queues.saveTitle')}</DisclosureSummary>
+                <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="queue" value={queue} />
+                  <input type="hidden" name="sort" value={sort} />
+                  <input type="hidden" name="q" value={q ?? ''} />
+                  {tag && <input type="hidden" name="tag" value={tag} />}
+                  {org && <input type="hidden" name="org" value={org} />}
+                  {priority && <input type="hidden" name="priority" value={priority} />}
+                  {status && <input type="hidden" name="status" value={status} />}
+                  {assignee && <input type="hidden" name="assignee" value={assignee} />}
+                  {channel && <input type="hidden" name="channel" value={channel} />}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <label htmlFor="filter-name" className="text-sm font-medium">
+                      {t('queues.filterName')}
+                    </label>
+                    <Input id="filter-name" name="name" required maxLength={80} />
+                  </div>
+                  <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
+                    {t('zc4.audience')}
+                    <Select name="audience" defaultValue="">
+                      <option value="">{t('zc4.mine')}</option>
+                      <option value="all">{t('queues.shareFilter')}</option>
+                      {HUMAN_STAFF_ROLES.map((role) => <option key={role} value={role}>{t(`settings.staff.roles.${role}`)}</option>)}
+                    </Select>
+                  </label>
+                  <SubmitButton variant="secondary">
+                    {t('queues.saveFilter')}
+                  </SubmitButton>
+                </form>
+              </details>
+            </div>
           </Suspense>
         </KeysPending>
       </ListPage>
@@ -635,16 +634,16 @@ async function QueueList({
       case 'number':
         return (
           <span className="inline-flex items-center gap-1">
-          {preview(row.number)}
-          <TicketRef
-            number={row.number}
-            href={queueTicketHref(row.number, location, location)}
-            attrs={{
-              'data-row-link': '',
-              'data-preview': `/${locale}${href(after ? { after } : { page })}&open=${row.number}`,
-              'data-open': openNumber === row.number ? '' : undefined,
-            }}
-          />
+            <TicketRef
+              number={row.number}
+              href={queueTicketHref(row.number, location, location)}
+              attrs={{
+                'data-row-link': '',
+                'data-preview': `/${locale}${href(after ? { after } : { page })}&open=${row.number}`,
+                'data-open': openNumber === row.number ? '' : undefined,
+              }}
+            />
+            {preview(row.number)}
           </span>
         );
       case 'title':

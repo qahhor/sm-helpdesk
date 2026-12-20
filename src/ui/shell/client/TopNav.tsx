@@ -21,7 +21,7 @@ export function TopNav({ items, label, placement = 'row' }: { items: ClientNavIt
     return (
       <nav aria-label={label} data-nav="header" className="hidden min-w-0 items-center gap-1 self-stretch overflow-x-auto overflow-y-hidden laptop:flex">
         {items.map((item) => (
-          <Link key={item.key} href={item.href} aria-current={isActive(pathname, item.href) ? 'page' : undefined} className={`${GROUP_TAB} shrink-0`}>
+          <Link key={item.key} href={item.href} prefetch={item.key === 'help' ? null : false} aria-current={isActive(pathname, item.href) ? 'page' : undefined} className={`${GROUP_TAB} shrink-0`}>
             {item.label}
             <LinkPending />
           </Link>
@@ -39,6 +39,7 @@ export function TopNav({ items, label, placement = 'row' }: { items: ClientNavIt
             <Link
               key={item.key}
               href={item.href}
+              prefetch={item.key === 'help' ? null : false}
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'relative inline-flex h-row items-center gap-2 border-b-2 px-3 text-sm outline-none',

@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from 'next-intl/server';
+import { Suspense } from 'react';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { publicHome, publicPopular, publicReleasePath, publicReleases, publicReleasesPath, publicArticlePath, publicSectionPath } from '@/modules/hdk/api/public';
@@ -88,7 +89,10 @@ export default async function KbHomePage() {
         spaces.map((space) => (
           <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">
             <SectionLabel id={`space-${space.code}`}>{spaces.length > 1 ? space.name : t('home.sections')}</SectionLabel>
-            <SectionGrid items={space.sections.map((card) => ({ href: publicSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
+            {/* Карточки уже в HTML. React может подключить их ссылки отдельно от строки поиска. */}
+            <Suspense>
+              <SectionGrid items={space.sections.map((card) => ({ href: publicSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
+            </Suspense>
           </section>
         ))
       )}

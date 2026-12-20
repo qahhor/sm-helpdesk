@@ -146,7 +146,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
         )}
         <Link
           href={profile}
-          className="mt-2 self-start font-medium text-link underline-offset-2 hover:underline"
+          className="mt-2 self-start font-medium text-link underline-offset-2 hover:underline laptop:mt-0"
           data-testid="ticket-all-channels"
         >
           {t('clientCard.allChannelsLink')}
@@ -154,7 +154,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
       </SideBlock>
     ),
     sla: (
-      <SideBlock title={t('ticket.slaTitle')} className="gap-1">
+      <SideBlock title={t('ticket.slaTitle')} className="gap-1 laptop:pt-3">
         <InfoList
           items={[
             {
@@ -177,7 +177,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
     context: (() => {
       const lines = ticketContextLines({ context: ticket.context, errorSignature: ticket.facts.errorSignature });
       return (
-        <SideBlock title={t('ticket.contextTitle')} className="gap-1" data-ticket-context="">
+        <SideBlock title={t('ticket.contextTitle')} className="gap-1 laptop:pt-3" data-ticket-context="">
           {lines.length === 0 ? (
             <p className="text-muted-foreground">{t('ticket.contextEmpty')}</p>
           ) : (

@@ -21,6 +21,8 @@ export type TimelineWindow = {
   /** Место записи в истории от старых к новым: ключ "m:<id>" или "e:<id>". */
   order: Map<string, number>;
   hasEarlier: boolean;
+  /** Точная граница показанных записей. Дополнительный запрос latestOn может уже увидеть новый ответ. */
+  lastShownIso: string | null;
   /** Время самой новой записи всей истории, а не окна: по нему страница узнаёт об изменениях (FR-AG-12). */
   latestOn: Date | null;
 };
@@ -33,8 +35,8 @@ export type TimelineWindow = {
 export async function timelineWindowTx(tx: Tx, ticketId: string, limit: number, opts: { skipCreated?: boolean } = {}): Promise<TimelineWindow> {
   const events = opts.skipCreated ? sql`and kind <> 'created'` : sql``;
   const rows = (
-    await tx.execute<{ rank: number; id: string }>(sql`
-      select rank, id from (
+    await tx.execute<{ rank: number; id: string; at: string }>(sql`
+      select rank, id, to_char(created_on at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at from (
         select 0 as rank, message_id as id, created_on from hdt_ticket_messages where ticket_id = ${ticketId}::uuid
         union all
         select 1 as rank, event_id as id, created_on from hdt_ticket_events where ticket_id = ${ticketId}::uuid ${events}
@@ -56,6 +58,7 @@ export async function timelineWindowTx(tx: Tx, ticketId: string, limit: number, 
     eventIds: shown.filter((row) => Number(row.rank) === 1).map((row) => row.id),
     order: new Map(shown.map((row, index) => [key(row), index])),
     hasEarlier: rows.length > limit,
+    lastShownIso: shown.at(-1)?.at ?? null,
     latestOn: latest ? new Date(latest) : null,
   };
 }

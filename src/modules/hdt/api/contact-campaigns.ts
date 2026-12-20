@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { and, desc, eq, inArray, isNull, lt, max, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
+import { noProtoKeys } from '@/lib/no-proto';
 import { callMembersTx, staffRoster } from '@/modules/hdu/api/automation';
 import { readContactsCsv, type ImportedContact } from '../contact-import';
 import { contactOrgIds } from '../core/contact-scope';
@@ -29,7 +30,7 @@ const policy = {
   attempts: z.int().min(1).max(10).default(3),
   hours: z.int().min(24).max(720).default(24),
   success: z.enum(['resolved','verified']).default('resolved'),
-  capacities: z.record(z.uuid(), limit).default({}),
+  capacities: noProtoKeys(z.record(z.uuid(), limit)).default({}),
 };
 const inputSchema = z.strictObject({
   ...policy,

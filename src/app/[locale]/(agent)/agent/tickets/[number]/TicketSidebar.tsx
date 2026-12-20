@@ -124,7 +124,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
             key={`${ticket.number}:${profile}`}
             number={ticket.number}
             profile={profile}
-            name={ticket.author.name ?? ticket.author.email}
+            name={ticket.author.name ?? t('ticket.client')}
             labels={{
               title: t('ticket.history.title'),
               older: t('zc2.older'),

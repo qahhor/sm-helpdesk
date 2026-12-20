@@ -55,6 +55,14 @@ describe('враждебный текст разбирается за линей
 });
 
 describe('ограничение длины не пропускает адреса', () => {
+  test('схема ссылки распознаётся внутри текста и требует буквы', () => {
+    expect(LINK_LIKE.test('1+HTTPS://host')).toBe(true);
+    expect(LINK_LIKE.test('адрес (git+ssh://host)')).toBe(true);
+    expect(LINK_LIKE.test('рядом WWW.1')).toBe(true);
+    expect(LINK_LIKE.test('123+.-://host')).toBe(false);
+    expect(LINK_LIKE.test('текст 123://host')).toBe(false);
+  });
+
   test('обычная почта и почта словами вырезаются', () => {
     expect(sanitizeForAi('пишите ivan.petrov@mail.ru срочно')).toBe(`пишите ${REDACTED.email} срочно`);
     expect(sanitizeForAi('пишите ivan (собака) mail (точка) ru')).toBe(`пишите ${REDACTED.email}`);

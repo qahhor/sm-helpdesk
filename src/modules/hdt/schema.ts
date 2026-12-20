@@ -654,11 +654,11 @@ export const contactReviews = pgTable('hdt_contact_reviews', {
 export const contactRefusals = pgTable('hdt_contact_refusals', {
   orgId: uuid('org_id').notNull(),
   refusalId: uuid('refusal_id').primaryKey().default(sql`uuidv7()`),
-  scope: text('scope').notNull().default('goal'),
-  target: uuid('target'),
-  numberKey: text('number_key'),
   goal: text('goal').notNull(),
   ...stampColumns,
   releasedOn: moment('released_on'),
+  scope: text('scope').notNull().default('goal'),
+  target: uuid('target'),
+  numberKey: text('number_key'),
 });
 export { contactReviewDrafts } from './contact-quality-schema';

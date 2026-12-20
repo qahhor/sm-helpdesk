@@ -1,8 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { parse } from 'yaml';
+import { temporaryDockerLabels } from '../integration/setup/docker-labels';
 
 const compose = parse(readFileSync('compose.yaml', 'utf8'));
+
+test('временная база Helpdesk изолирована от разработки и не запускается после перезапуска Docker', () => {
+  const temporary = parse(readFileSync('compose.tmp.yaml', 'utf8'));
+  expect(compose.name).toBe('smartup-hub');
+  expect(temporary.name).toBe('hlpdsk_tmp_grp');
+  expect(temporaryDockerLabels['hlpdsk.group']).toBe(temporary.name);
+  expect(temporary.services.postgres.extends).toEqual({ file: 'compose.yaml', service: 'postgres' });
+  expect(temporary.services.postgres.restart).toBe('no');
+  expect(temporary.volumes.pg_data.name).toMatch(/^hlpdsk_tmp_grp_pg_\$\{PG_PORT:\?/);
+  for (const resource of [temporary.services.postgres, temporary.volumes.pg_data, temporary.networks.default]) {
+    expect(resource.labels['hlpdsk.group']).toBe(temporary.name);
+  }
+});
 
 test('том базы смонтирован туда, где образ PostgreSQL 18 хранит данные', () => {
   const pg = compose.services.postgres;

@@ -5,6 +5,7 @@ import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainer
 import type { TestProject } from 'vitest/node';
 import { bootstrap } from '../../../scripts/db/bootstrap.mjs';
 import { migrate } from '../../../scripts/db/migrate.mjs';
+import { temporaryDockerLabels } from './docker-labels';
 import { workerDatabase } from './worker-database';
 
 // Поднимает PostgreSQL в контейнере и готовит базу теми же сценариями, что и настоящие окружения.
@@ -21,7 +22,11 @@ export default async function setup(project?: TestProject) {
   // Настройки сервера строкой "имя=значение имя=значение" (PG_SETTINGS): замер проекта perf идёт с памятью как в
   // compose.prod.yaml, а не с настройками образа по умолчанию (shared_buffers 128 МБ).
   const settings = (process.env.PG_SETTINGS ?? '').split(/\s+/).filter(Boolean).flatMap((setting) => ['-c', setting]);
-  const definition = new PostgreSqlContainer(image).withUsername('postgres').withPassword(superuserPassword).withDatabase('postgres');
+  const definition = new PostgreSqlContainer(image)
+    .withLabels(temporaryDockerLabels)
+    .withUsername('postgres')
+    .withPassword(superuserPassword)
+    .withDatabase('postgres');
   // Одноразовая исходная база для локальных проверок на медленном диске. Приёмник теста восстановления остаётся на диске.
   if (process.env.HUB_TEST_PG_TMPFS === '1') definition.withTmpFs({ '/var/lib/postgresql': 'rw,size=4g' });
   const container = await (settings.length > 0 ? definition.withCommand(['postgres', ...settings]).start() : definition.start());
@@ -114,6 +119,7 @@ async function startTypesense(workers: number): Promise<StartedTestContainer[]> 
   // Сервер на каждого воркера: тесты поиска очищают сервер целиком. Контейнеры стартуют одновременно.
   const start = () =>
     new GenericContainer(image)
+      .withLabels(temporaryDockerLabels)
       .withCommand(['--data-dir', '/tmp', `--api-key=${masterKey}`, '--log-slow-searches-time-ms=-1', '--enable-search-logging=false', '--enable-access-logging=false'])
       .withExposedPorts(8108)
       .withWaitStrategy(Wait.forHttp('/health', 8108).forResponsePredicate((body) => body.includes('"ok":true')))

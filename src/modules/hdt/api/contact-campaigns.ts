@@ -3,12 +3,14 @@ import * as z from 'zod';
 import { and, desc, eq, inArray, isNull, gte, lt, max, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
+import { noProtoKeys } from '@/lib/no-proto';
 import { callMembersTx, callNumberKeysTx, staffRoster } from '@/modules/hdu/api/automation';
 import { readContactsCsv, type ImportedContact } from '../contact-import';
 import { contactOrgIds } from '../core/contact-scope';
 import { compatibleCampaignScriptTx } from '@/modules/hdr/api/contact-scripts';
 import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
 import { callTime, windowSchema } from '../contact-window';
+import { localDay } from '../metrics-util';
 import { listScripts } from '@/modules/hdr/api/contact-scripts';
 import { assignBatch, eligibility, goal, invalid, note } from '../contacts';
 import { numberBlocked, lockContacts, newTask, insertTasks, lockCampaignContacts } from '../core/contacts';
@@ -30,7 +32,7 @@ const policy = {
   attempts: z.int().min(1).max(10).default(3),
   hours: z.int().min(24).max(720).default(24),
   success: z.enum(['resolved','verified']).default('resolved'),
-  capacities: z.record(z.uuid(), limit).default({}),
+  capacities: noProtoKeys(z.record(z.uuid(), limit)).default({}),
 };
 const inputSchema = z.strictObject({
   ...policy,
@@ -494,11 +496,13 @@ export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: strin
       const projected = row.status === 'draft' && rules.distribution !== 'manual'
         ? assignBatch(rules.ids.length, pool, rules.distribution) : [];
       const forecast = pool.map(p => ({ ...p, added: projected.filter(id => id === p.id).length }));
-      const days=new Map<string,number>();
-      const date=new Intl.DateTimeFormat('sv-SE',{timeZone:rules.window?.zone ?? 'Asia/Tashkent'});
-      rules.rows.filter(r=>r.reason==='ready').forEach((r,i)=>{
-        const key=date.format(r.due?new Date(r.due):row.dueOn)+'/'+(projected[i]??'');
-        days.set(key,(days.get(key)??0)+1);
+      const days = new Map<string, number>();
+      const zone = rules.window?.zone ?? 'Asia/Tashkent';
+      const defaultDay = localDay(row.dueOn, zone);
+      rules.rows.filter((r) => r.reason === 'ready').forEach((r, i) => {
+        const day = r.due ? localDay(new Date(r.due), zone) : defaultDay;
+        const key = day + '/' + (projected[i] ?? '');
+        days.set(key, (days.get(key) ?? 0) + 1);
       });
       const daily=[...days].sort().map(([key,count])=>({day:key.slice(0,10),owner:key.slice(11),count}));
       return [{ ...row, rules, forecast,daily }];

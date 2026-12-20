@@ -177,6 +177,7 @@ test('П03, П28. Старая сессия отключённого сотру�
     setPerson: { ...task, personId: f.aUser.userId },
     reschedule: { ...task, due, reason: 'Перенос' },
     attempt: { ...task, outcome: 'missed', reason: 'Нет ответа' },
+    fulfil: { ...task, reason: 'Инструкция передана' },
     cancel: { ...task, reason: 'Отмена' },
   };
   await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);

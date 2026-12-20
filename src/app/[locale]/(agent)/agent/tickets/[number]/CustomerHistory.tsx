@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { SectionTitle } from '@/ui/components/typography';
 import { historyAction } from './history-actions';
+import { ThreadMessage } from './ThreadMessage';
 
 type Result = Awaited<ReturnType<typeof historyAction>>;
 type Item = Extract<Result, { kind: 'list' }>['items'][number];
@@ -30,7 +31,7 @@ function Summary({ item }: { item: Item }) {
   );
 }
 
-export function CustomerHistory({ number, profile, name, labels }: { number: number; profile: string; name: string | null; labels: Labels }) {
+export function CustomerHistory({ number, profile, name, labels }: { number: number; profile: string; name: string; labels: Labels }) {
   const [result, setResult] = useState<Result>();
   const [selected, setSelected] = useState<number>();
   const request = useRef(0);
@@ -136,7 +137,7 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
               </ul>
             )
           ) : (
-            <article className="flex flex-col gap-4 p-5 wrap-anywhere">
+            <article className="flex min-w-0 flex-col gap-4 p-3 wrap-anywhere tablet:p-5">
               {numbers.length > 1 && index >= 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <Button variant="ghost" size="small" disabled={index === numbers.length - 1} onClick={() => void load(numbers[index + 1])}>
@@ -149,25 +150,25 @@ export function CustomerHistory({ number, profile, name, labels }: { number: num
                 </div>
               )}
               <SectionTitle as="h3" className="font-normal"><Summary item={result.item} /></SectionTitle>
-              <div className="flex flex-col gap-1">
-                <h4 className="font-semibold">{labels.description}</h4>
-                {result.description}
-              </div>
-              {result.messages.length > 0 && (
-                <section className="flex flex-col gap-3 border-t border-border pt-4">
-                  <h4 className="font-semibold">{labels.messages}</h4>
-                  {result.hasEarlier && <p className="text-caption text-muted-foreground">{labels.earlier}</p>}
-                  {result.messages.map((message, index) => (
-                    <div key={index} className={message.fromClient ? 'rounded-control bg-card-soft p-3' : 'px-3'}>
-                      <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
-                        <span className="font-semibold">{message.author}</span>
-                        <span className="text-caption text-muted-foreground">{message.date}</span>
-                      </p>
+              <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                <h4 className="sr-only">{labels.messages}</h4>
+                <div>
+                  {result.day}
+                  <ThreadMessage author="client" name={name} timestamp={result.timestamp}>
+                    <span className="sr-only">{labels.description}</span>
+                    {result.description}
+                  </ThreadMessage>
+                </div>
+                {result.hasEarlier && <p className="text-center text-caption text-muted-foreground">{labels.earlier}</p>}
+                {result.messages.map((message, index) => (
+                  <div key={index}>
+                    {message.day}
+                    <ThreadMessage author={message.authorType} name={message.author} timestamp={message.timestamp} badges={message.badge}>
                       {message.body}
-                    </div>
-                  ))}
-                </section>
-              )}
+                    </ThreadMessage>
+                  </div>
+                ))}
+              </section>
             </article>
           )}
         </div>

@@ -352,11 +352,16 @@ test('CC1.17-20. История шага, обязательный способ,
 
 test('CC1.21-22. Личный лимит, прогноз и остановка повтора по настройке кампании', async () => {
   const { admin, care, orgId, plan } = await setup();
-  const input = { ...plan, ids: [orgId], priority: 8, hours: 48, attempts: 1, capacities: { [care.actor.userId]: 1 } };
+  const due = new Date(plan.due);
+  due.setUTCHours(21, 0, 0, 0);
+  const input = { ...plan, due: due.toISOString(), ids: [orgId], priority: 8, hours: 48, attempts: 1, capacities: { [care.actor.userId]: 1 } };
   await expect(previewCampaign(admin, { ...input, hours: 1 })).rejects.toMatchObject({ code: 'invalid_input' });
   const draft = await previewCampaign(admin, input);
   const [campaign] = await listCampaigns(admin, 0, draft.id);
   expect(campaign?.forecast).toMatchObject([{ limit: 1, added: 1 }]);
+  // В 21:00 UTC в Ташкенте уже следующий день.
+  const nextDay = new Date(due.getTime() + 86_400_000).toISOString().slice(0, 10);
+  expect(campaign?.daily).toEqual([{ day: nextDay, owner: care.actor.userId, count: 1 }]);
   await changeCampaign(admin, { kind: 'launch', id: draft.id, version: 1 });
   const [task] = (await contactBoard(care, { orgId })).tasks;
   await contactCommand(care, { kind: 'attempt', id: task!.taskId, version: task!.version, orgId,

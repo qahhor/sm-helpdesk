@@ -115,6 +115,7 @@ export async function ContactLab({ ctx, item, v }: { ctx: StaffContext; item: It
           <Form kind="lab.cancel" label={t('cancel')} errors={v.errors}>
             {fields}
             <input type="hidden" name="jobId" value={row.id} />
+            <p className="text-sm text-secondary-foreground">{t('cancelHint')}</p>
           </Form>
         </>
       )}

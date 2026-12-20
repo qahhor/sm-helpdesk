@@ -79,6 +79,17 @@ test('ZC1. История не меняет адресата, черновик �
       row.click(),
     ]);
     await expect(dialog).toContainText(solution);
+    const incoming = dialog.locator('[data-side="client"]');
+    await expect(incoming).toHaveCount(2);
+    await expect(incoming.first()).toContainText('После обновления заказы не попали на склад.');
+    await expect(incoming.first()).toContainText('Алия Каримова');
+    await expect(incoming.last()).toContainText('Проблема только на трёх складах.');
+    const outgoing = dialog.locator('[data-side="staff"]');
+    await expect(outgoing).toContainText(solution);
+    await expect(dialog.locator('[data-side] time[datetime]')).toHaveCount(3);
+    await expect(dialog.locator('[data-side="note"], textarea')).toHaveCount(0);
+    await expect(incoming.first()).toHaveCSS('flex-direction', 'row');
+    await expect(outgoing).toHaveCSS('flex-direction', 'row-reverse');
     expect(await response.text()).not.toContain('ZC1-private');
     await expect(dialog).not.toContainText(hidden);
     await expect(dialog.getByRole('link')).toHaveAttribute('href', '/ru/agent/tickets/SUP-' + prior);

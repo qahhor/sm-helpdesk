@@ -10,7 +10,6 @@ type Line = { id: string; text: string; speaker: string; from?: number; to?: num
 
 export function DialogueEditor({ phone, original, labels, focus }: { focus?:string; labels:Record<string,string>; phone: boolean; original?: Line[] }) {
   const t = (key:string) => labels[key]!;
-  const lab = t;
   const [rows,setRows] = useState<Line[]>(original ?? [
     {id:'a',speaker:'client',text:'',from:0,to:3}, {id:'b',speaker:'staff',text:'',from:3,to:6},
   ]);
@@ -50,9 +49,9 @@ export function DialogueEditor({ phone, original, labels, focus }: { focus?:stri
       </select></Label>
       {rows.map((line,i) => <fieldset key={line.id} className="grid min-w-0 gap-2">
         <legend>{t('reply')} {i+1}</legend>
-        <Label>{lab('speaker')}
+        <Label>{t('speaker')}
           <select name="speaker" defaultValue={line.speaker} className="rounded border p-2">
-            <option value="client">{lab('client')}</option><option value="staff">{lab('staff')}</option><option value="colleague">{t('colleague')}</option>
+            <option value="client">{t('client')}</option><option value="staff">{t('staff')}</option><option value="colleague">{t('colleague')}</option>
           </select>
         </Label>
         {phone && <div className="grid grid-cols-2 gap-2">
@@ -73,7 +72,6 @@ export function DialogueEditor({ phone, original, labels, focus }: { focus?:stri
 
 export function Transcript({ lines,phone,labels }: {labels:Record<string,string>; lines:Line[]; phone:boolean}) {
   const t = (key:string) => labels[key]!;
-  const lab = t;
   const audio = useRef<HTMLAudioElement>(null);
   const stop = useRef<number | null>(null);
   const [time,setTime] = useState(-1);
@@ -100,12 +98,12 @@ export function Transcript({ lines,phone,labels }: {labels:Record<string,string>
           setTime(p.currentTime);
           if(stop.current!==null && p.currentTime>=stop.current){p.pause();stop.current=null;}
         }} />
-      {error && <p role="alert">{lab('blocked')}</p>}
+      {error && <p role="alert">{t('blocked')}</p>}
     </>}
     <ol className="grid gap-2">
       {lines.map(line=><li key={line.id} id={'lab-'+line.id} className="break-words"
         aria-current={line.from!==undefined && time>=line.from && time<line.to! ? 'true':undefined}>
-        <strong>{lab(line.speaker)}</strong>{' '}
+        <strong>{t(line.speaker)}</strong>{' '}
         {line.from!==undefined && <button type="button" className="text-link underline aria-current:font-bold"
           disabled={!loaded} title={t('play')} onClick={()=>{
             const p=audio.current!;

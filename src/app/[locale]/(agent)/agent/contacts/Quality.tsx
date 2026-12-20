@@ -31,7 +31,7 @@ export async function Quality({
   const { contactId, orgId } = item;
   const chat = item.channel === 'chat';
   const thread = chat ? await contactMessages(ctx, contactId, offset) : null;
-  const lab = await getTranslations('agent.ccLab');
+  const labText = await getTranslations('agent.ccLab');
   const media =
     item.answers.recording !== 'denied' && item.answers.recording !== 'none' && item.callId && !['missed', 'wrong'].includes(item.outcome ?? '')
       ? await reviewMediaDetail(ctx, { orgId, callId: item.callId })
@@ -99,7 +99,7 @@ export async function Quality({
           <a href={audio} target="_blank" rel="noopener noreferrer" className="text-link underline">
             {extra('recording')}
           </a>
-          {recording.tooLong && <p>{lab('tooLong')}</p>}
+          {recording.tooLong && <p>{labText('tooLong')}</p>}
           {recording.transcript?.text && (
             <div className="whitespace-pre-wrap break-words">
               <strong>
@@ -110,7 +110,7 @@ export async function Quality({
           )}
         </Card>
       ) : (
-        <p>{media?.reason ? lab(media.reason) : extra('noAudio')}</p>
+        <p>{media?.reason ? labText(media.reason) : extra('noAudio')}</p>
       )}
       {participants
         .filter((id) => id === focus)

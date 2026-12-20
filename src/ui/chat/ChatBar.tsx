@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatCalendar } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
@@ -9,7 +9,9 @@ import { useLive } from '@/ui/realtime/live';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import type { WaitGameLabels } from './wait-game/labels';
 import type { GameMessage } from './wait-game/offer';
-import { WaitGame } from './wait-game/WaitGame';
+
+// У обычного обращения нет места для игры. Загружаем предложение только после появления поля живого чата.
+const WaitGame = lazy(() => import('./wait-game/WaitGame').then((mod) => ({ default: mod.WaitGame })));
 
 // Полоса онлайн-чата над перепиской (веха C3, ТЗ 19.9, 19.14, CH-39, CH-41; план C3, решения 6, 9 и 11): кто сейчас
 // отвечает (AI-помощник, сотрудник на линии) или срок ответа, и "Поддержка Smartup печатает" без имени сотрудника.
@@ -131,7 +133,9 @@ export function ChatBar({
         </p>
       </div>
       {labels.game && gameSlot?.target && createPortal(
-        <WaitGame key={number} state={state} labels={labels.game} locale={locale} timeZone={timeZone} gameMessages={gameSlot.gameMessages} replyFieldId={gameSlot.replyFieldId} />,
+        <Suspense fallback={null}>
+          <WaitGame key={number} state={state} labels={labels.game} locale={locale} timeZone={timeZone} gameMessages={gameSlot.gameMessages} replyFieldId={gameSlot.replyFieldId} />
+        </Suspense>,
         gameSlot.target,
       )}
     </>

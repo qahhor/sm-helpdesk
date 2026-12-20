@@ -80,7 +80,16 @@ test('MET1. Из отдельного списка открывается тол
     await area.getByText(/Без доступной публикации/).click();
     await expect(area.getByText(/не входят в расчёт готовности/)).toBeVisible();
     await expect(area.locator(`article[data-material="${id}"]`)).toHaveCount(0);
-    await area.locator(`a[href*="${id}"]`).first().click();
+    // Изображения предыдущих проверок могут вытеснить нужное со страницы. Идём по ссылкам списка до своего файла.
+    const image = area.locator(`a[href*="${id}"]`).first();
+    const pages = area.getByRole('navigation', { name: 'Без доступной публикации' });
+    const next = pages.getByRole('link', { name: 'Дальше' });
+    for (let n = 2; !(await image.count()) && await next.count(); n++) {
+      await next.click();
+      await expect(pages).toContainText(`${n} / `);
+    }
+    await expect(image).toBeVisible();
+    await image.click();
     await expect(page.locator(`[data-media="${id}"]`)).toBeVisible();
     await expect(page.locator('[data-media]')).toHaveCount(1);
     await page.locator('form a[href$="/agent/kb/media"]').click();

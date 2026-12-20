@@ -335,7 +335,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         notices={
           <>
             {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
-            <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
+            <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh'), close: c('close') }} />
             {/* Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода. */}
             {(params.done || params.error) && (
               <FocusNotice className="flex flex-col gap-2 empty:hidden">

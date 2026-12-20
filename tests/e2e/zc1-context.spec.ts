@@ -158,6 +158,10 @@ test('ZC1. Вопрос клиента и заметка в очереди ви�
   const pane = page.locator('[data-preview-pane]');
   await expect(pane.locator('[data-sla]')).toBeVisible();
   await expect(pane.locator('[data-assignee]')).toContainText('Исполнитель');
+  const actionsFit = () => pane.locator('a').evaluateAll((links) =>
+    links.slice(0, 2).length === 2 && links.slice(0, 2).every((link) =>
+      link.scrollHeight <= link.clientHeight && link.scrollWidth <= link.clientWidth));
+  await expect.poll(actionsFit).toBe(true);
   await expect(pane.locator('[data-source]')).toHaveText('Портал');
   await expect(pane.getByText('Не работают три склада.')).toHaveCount(1);
   await expect(pane.locator('[data-internal]')).toContainText('Заметка');
@@ -198,8 +202,33 @@ test('ZC1. Вопрос клиента и заметка в очереди ви�
     await note.scrollIntoViewIfNeeded();
     await expect(pane.locator('[data-preview-close]')).toBeInViewport();
     await expect(pane.locator('a').first()).toBeInViewport();
+    await expect.poll(actionsFit).toBe(true);
     expect(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
+});
+
+test('ZC2. Сигнал о новом обращении не смещает строки и позволяет отложить обновление', async ({ page, browser }) => {
+  const number = await clientTicket(browser, `Остатки на складе ${Date.now()}`);
+  const created = Promise.withResolvers<void>();
+  await page.route('**/api/stream?topic=queue*', async (route) => {
+    await created.promise;
+    await route.fulfill({ contentType: 'text/event-stream', body: 'event: created\ndata: {}\n\n' });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/ru/agent/queues?queue=all&q=SUP-${number}`);
+  const row = page.locator(`[data-queue-table] tr[data-number="${number}"]`);
+  await expect(row).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const top = () => row.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  created.resolve();
+  const notice = page.locator('[data-queue-fresh]');
+  await expect(notice.getByRole('button', { name: 'Обновить список' })).toBeInViewport();
+  expect(Math.abs(await top() - before)).toBeLessThan(3);
+  if (process.env.HUB_UX_SHOTS) await page.screenshot({ path: `${process.env.HUB_UX_SHOTS}/zc2-queue-fresh.png` });
+  await notice.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(notice).toHaveCount(0);
+  expect(Math.abs(await top() - before)).toBeLessThan(3);
 });
 
 async function expectNoVisit(number: number) {

@@ -11,11 +11,15 @@ import { markTicketNoticesReadAction } from './actions';
  */
 export function NoticesRead({ number }: { number: number }) {
   useEffect(() => {
-    void markTicketNoticesReadAction(number)
-      .then((cleared) => {
-        if (cleared > 0) announceNoticesRead();
-      })
-      .catch(() => undefined);
+    // Не начинаем серверное действие в той же задаче, в которой подключается форма ответа.
+    const timer = window.setTimeout(() => {
+      void markTicketNoticesReadAction(number)
+        .then((cleared) => {
+          if (cleared > 0) announceNoticesRead();
+        })
+        .catch(() => undefined);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [number]);
   return null;
 }

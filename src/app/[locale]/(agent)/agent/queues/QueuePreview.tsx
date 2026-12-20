@@ -1,4 +1,4 @@
-import { ArrowUpRight, LockKeyhole, X } from 'lucide-react';
+import { LockKeyhole, X } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -33,8 +33,8 @@ export async function QueuePreview({ number, location, staff, modal }: { modal?:
   const left = running && slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
   // У длинного обращения действия должны оставаться в одной строке, в том числе при длинных переводах.
   const action = (variant: 'primary' | 'secondary') => cn(
-    buttonVariants({ variant, size: 'small' }),
-    'h-auto min-h-11 min-w-0 flex-auto shrink gap-1 px-2 py-1 text-center whitespace-normal wrap-anywhere',
+    buttonVariants({ variant, size: null }),
+    'min-h-11 min-w-0 flex-1 shrink px-2 py-1 text-center leading-tight whitespace-normal wrap-anywhere',
   );
   const content = (
       <Card className={modal ? 'flex min-h-0 flex-col overflow-hidden rounded-none border-0 shadow-none' : 'flex max-h-sheet flex-col overflow-hidden'}>
@@ -46,7 +46,6 @@ export async function QueuePreview({ number, location, staff, modal }: { modal?:
               </Link>
               <Link href={queueTicketHref(ticket.number, location, location)} prefetch={false} className={action('secondary')}>
                 {t('queues.preview.open')}
-                <ArrowUpRight aria-hidden className="size-4 shrink-0" />
               </Link>
             </>
           )}

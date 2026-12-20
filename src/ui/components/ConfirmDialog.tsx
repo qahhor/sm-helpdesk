@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { useFormStatus } from 'react-dom';
 import { cn } from '@/ui/cn';
 import { Button, buttonVariants } from './button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './dialog';
+import { useDeferredDialog } from './use-deferred-dialog';
 import { SubmitButton } from './SubmitButton';
 
 // Подтверждение опасного действия (план U1, решение 7; решение 0298) одним способом вместо двух (аудит 08.12.2026,
@@ -78,6 +78,7 @@ export function ConfirmDialog({
     setOpen(next);
   };
   const trigger = triggerVariant ?? (tone === 'danger' ? 'danger' : 'secondary');
+  const deferred = useDeferredDialog(() => change(true));
   const form = (cancel: ReactNode, settled?: () => void) => (
     <form id={formId} action={action} className={children ? 'flex flex-col gap-3' : 'flex flex-wrap justify-end gap-2'}>
       {Object.entries(fields).map(([name, value]) => (
@@ -99,9 +100,9 @@ export function ConfirmDialog({
     </form>
   );
 
-  if (!enhanced) {
+  if (!enhanced || deferred.failed) {
     return (
-      <details className={cn('group', className)}>
+      <details className={cn('group', className)} open={deferred.failed || undefined}>
         <summary data-testid={testId} className={cn(buttonVariants({ variant: trigger, size }), 'cursor-pointer list-none self-start')}>
           {labels.open}
         </summary>
@@ -114,6 +115,14 @@ export function ConfirmDialog({
     );
   }
 
+  if (!deferred.dialog) {
+    return (
+      <Button {...deferred.trigger} variant={trigger} size={size} className={cn('self-start', className)} data-testid={testId}>
+        {labels.open}
+      </Button>
+    );
+  }
+  const { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } = deferred.dialog;
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>

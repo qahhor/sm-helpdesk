@@ -1,8 +1,8 @@
 'use client';
 
-import { type ReactNode, useId, useSyncExternalStore } from 'react';
+import { type ReactNode, useId, useState, useSyncExternalStore } from 'react';
 import { Button, buttonVariants } from '@/ui/components/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/ui/components/dialog';
+import { useDeferredDialog } from '@/ui/components/use-deferred-dialog';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
@@ -22,6 +22,8 @@ const REASON_MAX = 2000;
 export function CloseRequestDialog({ number, labels }: { number: number; labels: CloseRequestLabels }) {
   const enhanced = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const id = useId();
+  const [open, setOpen] = useState(false);
+  const deferred = useDeferredDialog(() => setOpen(true));
   const form = (cancel: ReactNode) => (
     <form action={requestCloseAction} className="flex flex-col gap-3">
       <input type="hidden" name="number" value={number} />
@@ -36,9 +38,9 @@ export function CloseRequestDialog({ number, labels }: { number: number; labels:
     </form>
   );
 
-  if (!enhanced) {
+  if (!enhanced || deferred.failed) {
     return (
-      <details className="group">
+      <details className="group" open={deferred.failed || undefined}>
         <summary className={buttonVariants({ variant: 'ghost', className: 'cursor-pointer list-none self-start' })}>{labels.open}</summary>
         <div role="group" aria-label={labels.title} className="mt-3 flex flex-col gap-3 rounded-card border border-border bg-card p-4">
           <p className="font-semibold">{labels.title}</p>
@@ -49,8 +51,12 @@ export function CloseRequestDialog({ number, labels }: { number: number; labels:
     );
   }
 
+  if (!deferred.dialog) {
+    return <Button {...deferred.trigger} variant="ghost" className="self-start">{labels.open}</Button>;
+  }
+  const { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } = deferred.dialog;
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" className="self-start">
           {labels.open}

@@ -33,7 +33,8 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
   const tickets = limit
     ? sql`(select * from org_tickets order by created_on desc, ticket_id desc limit ${limit})`
     : sql`org_tickets`;
-  const calls = limit ? sql`(select * from phone_log order by started_on desc, call_id desc limit ${limit})` : sql`phone_log`;
+  // В phone_page обе части ограничены по времени с равными датами на границе. Связи и фильтры читают полную ленту.
+  const calls = limit ? sql`(select * from phone_page order by started_on desc, call_id desc limit ${limit})` : sql`phone_log`;
   const chats = limit
     ? sql`(select * from conversations where call_id is null order by started_on desc, contact_id desc limit ${limit})`
     : sql`conversations`;
@@ -45,11 +46,11 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
       select ticket_id, number, title, status, source, created_on, author_id, assignee_id
         from hdt_tickets where org_id = ${orgId}::uuid
     ),
-    work as not materialized (
+    work as materialized (
       select task_id, contact_id, due_on, initial_due_on, created_on, owner_id, goal, status, result, campaign_id, person_id
         from hdt_contact_tasks where org_id = ${orgId}::uuid and ${cc}::boolean
     ),
-    conversations as not materialized (
+    conversations as materialized (
       select c.contact_id, c.call_id, c.ticket_id, c.owner_id, c.goal, c.channel, c.started_on,
              c.outcome, c.status, coalesce(
                (select w.task_id from work w where w.task_id = (c.answers->>'taskId')::uuid),
@@ -86,7 +87,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
              w.result, t.ticket_id, t.number, null, c.contact_id, w.task_id, w.goal, w.due_on, null, null, null,
              w.initial_due_on, null, null
         from work w left join conversations c on c.contact_id = w.contact_id
-        left join phone_log p on p.call_id = c.call_id
+        left join lateral (select user_id, ticket_id from phone_log where call_id=c.call_id limit 1) p on true
         left join org_tickets t on t.ticket_id = coalesce(c.ticket_id,p.ticket_id)
       union all
       select e.event_kind, e.event_id, e.created_on, coalesce(w.person_id,p.user_id,t.author_id), e.actor_id,
@@ -100,7 +101,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
           then (e.details->>'taskId')::uuid else e.object_id end
         left join conversations c on c.contact_id = case when e.event_kind in ('transfer','finish')
           then e.object_id else w.contact_id end
-        left join phone_log p on p.call_id = c.call_id
+        left join lateral (select user_id, ticket_id from phone_log where call_id=c.call_id limit 1) p on true
         left join org_tickets t on t.ticket_id = coalesce(c.ticket_id,p.ticket_id)
        where e.org_id = ${orgId}::uuid and ${cc}::boolean
          and e.event_kind in ('transfer','attempt','claim','assign','reschedule','cancel','dial','finish','setPerson')

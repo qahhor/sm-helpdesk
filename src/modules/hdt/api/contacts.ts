@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { Tx } from '@/db/client';
@@ -10,7 +10,7 @@ import { staffRoster, careOrgsTx } from '@/modules/hdu/api/automation';
 import { commandSchema, stateSchema, type Answers } from '../contacts';
 import { executeContactTx, type CallResolver } from '../core/contacts';
 import { HdtError } from '../error';
-import { contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
+import { campaigns, contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
 import { canSeePilot, pilotIdsFrom } from './metrics/pilot';
 import { PILOT_ORGS_SETTING } from '../pref';
 import { contactIds, contactOrgIds } from '../core/contact-scope';
@@ -36,7 +36,15 @@ export async function contactAccess(ctx: StaffContext, onlyCurrent = false) {
     throw new HdtError('forbidden');
   const team = canSeePilot(ctx);
   const [settings, roster] = await Promise.all([
-    readSettings(['cc1.enabled', 'cc1.operators', 'cc1.org_ids', PILOT_ORGS_SETTING, CARE_PILOT_SETTING, 'cc1.dial']),
+    readSettings([
+      'cc1.enabled',
+      'cc1.operators',
+      'cc1.org_ids',
+      PILOT_ORGS_SETTING,
+      CARE_PILOT_SETTING,
+      'cc1.dial',
+      'cc1.campaigns',
+    ]),
     staffRoster(onlyCurrent ? ctx.actor.userId : undefined),
   ]);
   if (settings.get('cc1.enabled') !== true || (!team && settings.get('cc1.operators') !== true)) throw new HdtError('forbidden');
@@ -53,6 +61,7 @@ export async function contactAccess(ctx: StaffContext, onlyCurrent = false) {
     pilot: contactIds(settings),
     careIds: careVisibleFor(ctx, settings) ? pilotIdsFrom(settings.get(PILOT_ORGS_SETTING)) : [],
     allowDial: settings.get('cc1.dial') === true,
+    allowCampaigns: settings.get('cc1.campaigns') !== false,
   };
 }
 
@@ -79,7 +88,7 @@ export async function contactCommand(ctx: StaffContext, input: unknown, resolve?
   const careTeam = data.kind === 'finish' && data.care ? await careTeamForContact(ctx, data.orgId) : undefined;
   return withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, data.orgId);
-    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve, careTeam);
+    return executeContactTx(tx, ctx.actor, data, new Date(), access.manager, resolve, careTeam, access.allowCampaigns);
   }).catch((error) => {
     // У другой линии может быть невидимый для оператора открытый контакт.
     if (error?.cause?.code === '23505' || error?.code === '23505') throw new HdtError('already_taken');
@@ -242,8 +251,13 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       q.id && !q.taskId && current?.contact.status === 'open'
         ? []
         : await tx
-            .select()
+            .select({
+              ...getTableColumns(contactTasks),
+              campaignPaused: sql<boolean>`${contactTasks.campaignId} is not null and ${contactTasks.contactId} is null
+                and (not ${access.allowCampaigns}::boolean or ${campaigns.status} is distinct from 'active')`,
+            })
             .from(contactTasks)
+            .leftJoin(campaigns, eq(campaigns.campaignId, contactTasks.campaignId))
             .where(and(taskMatch, q.id && !q.taskId ? eq(contactTasks.contactId, q.id) : undefined))
             .orderBy(
               sql`case when ${contactTasks.contactId} is not null and ${contactTasks.dueOn}<now() then 0 when ${contactTasks.dueOn}<now() then 1 when ${contactTasks.contactId} is not null then 2 when ${contactTasks.goal}='callback' then 3 else 4 end`,

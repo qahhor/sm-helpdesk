@@ -2,7 +2,28 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { ensureEnvFile } from '../../scripts/dev-up.mjs';
+import { ensureEnvFile, verifyTemporaryPostgres } from '../../scripts/dev-up.mjs';
+
+test('временная база для полного прогона требует своего контейнера и совпадения адресов всех ролей', () => {
+  const id = 'a'.repeat(64);
+  const url = 'postgres://127.0.0.1:55564/hub';
+  const env = {
+    HUB_TEMP_PG_ID: id, PG_PORT: '55564', DATABASE_URL_APP: url, DATABASE_URL_OWNER: url,
+    DATABASE_URL_AUTH: url, DATABASE_URL_SUPERUSER: 'postgres://127.0.0.1:55564/postgres',
+  };
+  const healthy = `${id} /hlpdsk_tmp_grp_pg_55564 hlpdsk_tmp_grp healthy 127.0.0.1:55564`;
+  expect(() => verifyTemporaryPostgres(env, () => healthy)).not.toThrow();
+  for (const field of ['DATABASE_URL_APP', 'DATABASE_URL_AUTH', 'DATABASE_URL_OWNER', 'DATABASE_URL_SUPERUSER']) {
+    expect(() => verifyTemporaryPostgres({ ...env, [field]: 'postgres://127.0.0.1:5432/hub' }, () => healthy)).toThrow(field);
+  }
+  for (const actual of [
+    healthy.replace(id, 'b'.repeat(64)), healthy.replace('healthy', 'starting'), healthy.replace('_pg_55564', '_pg_55565'),
+    healthy.replace(' hlpdsk_tmp_grp ', ' other '), healthy.replace(':55564', ':5432'),
+  ]) {
+    expect(() => verifyTemporaryPostgres(env, () => actual)).toThrow('контейнера');
+  }
+  expect(() => verifyTemporaryPostgres({ ...env, HUB_TEMP_PG_ID: '' }, () => healthy)).toThrow('ID');
+});
 
 const example = [
   '# пример',

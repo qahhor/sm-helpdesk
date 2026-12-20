@@ -271,7 +271,14 @@ export function blindTrainingReview(input: unknown) {
         status: 'done',
         versions: { model, rules, instruction, dataset },
         adjudicator: votes.size === 3 ? id : undefined,
-        result: { ...sample, first, second, adjudicated, reviewers: [...votes.keys()].slice(0, 2) },
+        result: {
+          ...sample,
+          first,
+          second,
+          adjudicated,
+          adjudicator: votes.size === 3 ? id : undefined,
+          reviewers: [...votes.keys()].slice(0, 2),
+        },
       } as const;
     },
   };

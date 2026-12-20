@@ -124,3 +124,30 @@ test('П17. Очередь перезвона использует срок об
   }
   expect((await board()).tasks).toHaveLength(0);
 });
+
+test('П15. Недозвоны в разные дни не переносят 24 часа, закрывает только администратор', async () => {
+  const { row, admin, care } = await setup();
+  const at = (hours: number) => new Date(+row.contactDueOn + (hours - 24) * 3600000);
+  let version = row.version;
+  const exception = () => ({
+    kind: 'exception',
+    caseId: row.caseId,
+    version,
+    commandId: randomUUID(),
+    outcome: 'unreachable',
+    note: 'Связаться не удалось',
+  });
+  for (const hour of [1, 25, 49]) {
+    const command = {
+      caseId: row.caseId, kind: 'attempt', version, commandId: randomUUID(), channel: 'phone', nextOn: at(hour + 24),
+    };
+    const changed = await changeCare(care, command, at(hour));
+    expect(changed.contactDueOn).toEqual(row.contactDueOn);
+    expect(changed.contactedOn).toBeNull();
+    expect((await changeCare(care, command, at(hour))).version).toBe(changed.version);
+    version = changed.version;
+    if (hour < 49) await expect(changeCare(admin, exception(), at(hour + 1))).rejects.toMatchObject({ code: 'invalid_input' });
+  }
+  await expect(changeCare(care, exception(), at(50))).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await changeCare(admin, exception(), at(50))).toMatchObject({ outcomeCode: 'unreachable', status: 'closed' });
+});

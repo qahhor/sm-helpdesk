@@ -29,6 +29,16 @@ test('СК-03, СК-04. Проверка владельцем, независи�
       code: 'invalid_input',
     });
   }
+  const fixed = flowFor(goal);
+  const commandId = randomUUID();
+  for (const language of ['ru', 'uz', 'en'] as const) {
+    const steps = structuredClone(fixed);
+    steps[1]!.prompt[language] = ' ';
+    await expect(editScript(care, { kind: 'draft', goal, steps, commandId })).rejects.toMatchObject({
+      code: 'invalid_input',
+      fields: ['translation', steps[1]!.key],
+    });
+  }
   const paths = [
     ['yes', 'done'],
     ['yes', 'problem', 'later'],
@@ -39,7 +49,7 @@ test('СК-03, СК-04. Проверка владельцем, независи�
     ['stop'],
   ];
   async function submit(scope: object, checklist = defaultChecklist) {
-    const draft = { kind: 'draft', goal, steps: flowFor(goal), commandId: randomUUID(), scope, checklist };
+    const draft = { kind: 'draft', goal, steps: flowFor(goal), commandId: Object.keys(scope).length ? randomUUID() : commandId, scope, checklist };
     const scriptId = await editScript(care, draft);
     expect(await editScript(care, draft)).toBe(scriptId);
     await expect(editScript(care, { ...draft, checklist: { ...checklist, survey: 'required' } })).rejects.toMatchObject({

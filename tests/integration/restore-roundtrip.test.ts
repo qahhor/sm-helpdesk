@@ -16,6 +16,7 @@ import { clientCtx, staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedEverything } from './isolation/seed-everything';
 import { DOMAIN_OBJECTS } from './isolation/tables';
+import { temporaryDockerLabels } from './setup/docker-labels';
 
 // Копия и восстановление на всех миграциях (план подготовки M9, задача 5; ТЗ 13.7; памятка docs/runbooks/restore.md).
 // База портала со строками во всех таблицах снимается pg_dump -Fc под суперпользователем, как в backup.sh. Копия
@@ -36,7 +37,12 @@ let targetUrl: (user: string, password: string) => string;
 
 beforeAll(async () => {
   const superPassword = randomBytes(18).toString('hex');
-  target = await new PostgreSqlContainer(image).withUsername('postgres').withPassword(superPassword).withDatabase('postgres').start();
+  target = await new PostgreSqlContainer(image)
+    .withLabels(temporaryDockerLabels)
+    .withUsername('postgres')
+    .withPassword(superPassword)
+    .withDatabase('postgres')
+    .start();
   const address = `${target.getHost()}:${target.getMappedPort(5432)}`;
   targetUrl = (user, password) => `postgres://${user}:${password}@${address}/hub`;
   // Шаг 2 памятки: пустая база и роли (hubc run --rm bootstrap).

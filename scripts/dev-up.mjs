@@ -139,10 +139,35 @@ function hostHint() {
   if (mockEmbedKey) console.log(`Виджет: pnpm dev:host, затем ${MOCK_HOST_ORIGIN}/?key=${mockEmbedKey}`);
 }
 
+// Для одноразовой базы из compose.tmp.yaml проверяем именно выданный Docker ID.
+// При несовпадении не поднимаем обычный Compose и не начинаем настройку ролей.
+function inspectTemporaryPostgres(/** @type {string} */ id) {
+  const format = '{{.Id}} {{.Name}} {{index .Config.Labels "hlpdsk.group"}} {{.State.Health.Status}} {{range index .NetworkSettings.Ports "5432/tcp"}}{{.HostIp}}:{{.HostPort}}{{end}}';
+  return execFileSync('docker', ['container', 'inspect', '--format', format, id], { cwd: root, encoding: 'utf8' }).trim();
+}
+
+export function verifyTemporaryPostgres(/** @type {Record<string, string | undefined>} */ env, inspect = inspectTemporaryPostgres) {
+  const { HUB_TEMP_PG_ID: id, PG_PORT: port } = env;
+  if (!id || !/^[a-f0-9]{64}$/.test(id) || !port || !/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535 || port === '5432') {
+    throw new Error('Для временной базы нужны полный ID контейнера и отдельный PG_PORT');
+  }
+  const address = '127.0.0.1:' + port;
+  for (const role of ['APP', 'AUTH', 'OWNER', 'SUPERUSER']) {
+    const url = URL.parse(env['DATABASE_URL_' + role] ?? '');
+    if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) || url.host !== address || url.search) {
+      throw new Error('Проверьте адрес временной базы в DATABASE_URL_' + role);
+    }
+  }
+  if (inspect(id) !== `${id} /hlpdsk_tmp_grp_pg_${port} hlpdsk_tmp_grp healthy ${address}`) {
+    throw new Error('Проверьте имя, группу, готовность и порт временного контейнера PostgreSQL');
+  }
+}
+
 /** Поднимает базу, создаёт роли, применяет миграции и записывает ложные серверы Smartup. Повторный вызов безопасен. */
 export async function prepareDatabase() {
   process.loadEnvFile(ENV_FILE);
-  execFileSync('docker', ['compose', 'up', '--detach', '--wait'], { cwd: root, stdio: 'inherit' });
+  if (process.env.HUB_TEMP_PG_ID !== undefined) verifyTemporaryPostgres(process.env);
+  else execFileSync('docker', ['compose', 'up', '--detach', '--wait'], { cwd: root, stdio: 'inherit' });
   await bootstrap();
   const { applied } = await migrate();
   if (registerMockServers()) await prepareWidgetDemo();

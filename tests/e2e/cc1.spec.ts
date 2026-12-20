@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { acceptAndEnroll, createStaffInvitation } from './helpers/staff';
+import { acceptAndEnroll, createStaffInvitation, signInStaff } from './helpers/staff';
 
-test('CC1. Сохранение сценария, чек-листа и обещания с карточкой организации', async ({ page }, info) => {
+test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, чек-листа и обещания с карточкой организации', async ({ page, browser }, info) => {
+  test.slow();
   test.skip(!['desktop', 'narrow'].includes(info.project.name));
   const email = 'cc1-' + Date.now() + '@smartup.example';
   const manager = info.project.name === 'narrow';
-  const token = createStaffInvitation({ email, name: 'CC1 Test', role: manager ? 'admin' : 'care' });
-  await acceptAndEnroll(page, { token, email, password: 'cc1-test-' + Date.now() });
+  const role = manager ? 'admin' : 'care';
+  const name = 'CC1 Test';
+  const password = 'cc1-test-' + Date.now();
+  const token = createStaffInvitation({ email, name, role });
+  const totpSecret = await acceptAndEnroll(page, { token, email, password });
   const campaignName = 'CC1-' + Date.now();
   const previous = await dbRows<{ code: string; value: unknown }>(
     "select code,value from hdc_settings where code in ('pilot.org_ids','cc1.enabled')",
@@ -33,10 +37,15 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
       await expect(main.locator('input[name=channel][value=phone]')).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     }
-    await main.getByRole('button', { name: 'Оформить звонок вручную' }).click();
+    const begin = main.getByRole('button', { name: 'Оформить звонок вручную' });
+    await begin.focus();
+    await expect(begin).toBeFocused();
+    await page.keyboard.press('Enter');
     const checks = main.locator('input[name=checked]');
     await expect(checks).toHaveCount(9);
-    await checks.first().check();
+    await checks.first().focus();
+    await page.keyboard.press('Space');
+    await expect(checks.first()).toBeChecked();
     await main.locator('textarea[name=summary]').fill('Черновик итога');
     await main.locator('select[name=choice]').selectOption('yes');
     await main.getByRole('button', { name: 'Сохранить шаг' }).click();
@@ -44,10 +53,63 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
     await expect(main.locator('textarea[name=summary]')).toHaveValue('Черновик итога');
     await page.reload();
     await expect(checks.first()).toBeChecked();
+    const stale = await browser.newPage({ storageState: { cookies: [], origins: [] } });
+    await signInStaff(stale, { key: role, name, email, role, password, totpSecret });
+    await stale.goto(page.url());
+    const oldDraft = stale.getByRole('main').locator('textarea[name=summary]');
+    await expect(oldDraft).toHaveValue('Черновик итога');
     await checks.nth(2).check();
     await expect(main.locator('fieldset legend').first()).toContainText('2/4', { timeout: 15000 });
     await page.reload();
     await expect(checks.nth(2)).toBeChecked();
+    await oldDraft.fill('Вторая вкладка');
+    await expect(stale.getByRole('alert').filter({ hasText: 'Запись изменилась' })).toBeVisible({ timeout: 15000 });
+    await expect(oldDraft).toHaveValue('Вторая вкладка');
+    await stale.getByRole('button', { name: 'Перечитать данные' }).click();
+    await expect(oldDraft).toHaveValue('Черновик итога');
+    await expect(stale.locator('input[name=checked]').nth(2)).toBeChecked();
+    // Два отдельных диалога в двух сессиях того же сотрудника. Номер телефона в них не участвует.
+    const previousUrl = page.url();
+    const [client] = await dbRows<{ id: string }>(
+      `insert into auth."user" (name,email,"emailVerified") values ('Учебный клиент',$1,false) returning id`,
+      ['client-' + email],
+    );
+    await dbRows("insert into hdu_memberships(org_id,user_id,role,source) values ($1,$2,'client_user','smartup')", [
+      org.org_id,
+      client!.id,
+    ]);
+    const tickets = await dbRows<{ ticket_id: string }>(
+      `insert into hdt_tickets (org_id,author_id,type,impact,priority,visibility,title,description,locale,source)
+       select $1,$2,'bug','minor','p3','org','Диалог '||n,'Вопрос клиента','ru','chat' from generate_series(1,2) n
+       returning ticket_id`,
+      [org.org_id, client!.id],
+    );
+    const openChat = async (tab: typeof page, index: number) => {
+      const ticketId = tickets[index]!.ticket_id;
+      await tab.goto('/ru' + path + '&ticketId=' + ticketId);
+      await tab.locator('form').filter({ has: tab.locator('input[name=channel][value=chat]') }).getByRole('button').click();
+      const draft = tab.getByRole('main').locator('textarea[name=summary]');
+      const value = 'Ответ по диалогу ' + index;
+      await draft.fill(value);
+      await expect.poll(async () => {
+        const [saved] = await dbRows<{ body: string }>(
+          "select answers->'draft'->>'summary' as body from hdt_contacts where ticket_id=$1 and org_id=$2",
+          [ticketId, org.org_id],
+        );
+        return saved?.body;
+      }, { timeout: 15000 }).toBe(value);
+      await tab.reload();
+      await expect(draft).toHaveValue(value);
+    };
+    await Promise.all([openChat(page, 0), openChat(stale, 1)]);
+    await stale.close();
+    await page.goto(previousUrl);
+    await expect(main.locator('textarea[name=summary]')).toHaveValue('Черновик итога');
+    await checks.nth(1).check();
+    await main.locator('select[name=identityMethod]').selectOption('account');
+    await expect(main.locator('fieldset legend').first()).toContainText('3/4', { timeout: 15000 });
+    await page.reload();
+    await expect(main.locator('select[name=identityMethod]')).toHaveValue('account');
     await page.context().setOffline(true);
     try {
       await main.locator('textarea[name=summary]').fill('Вкладка без сети');
@@ -78,6 +140,17 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
     await expect(main.getByText('Учебный перезвон', { exact: true })).toHaveCount(1);
     await page.goto('/ru/agent/organizations/' + org.org_id + '?tab=tickets');
     await expect(main.locator('a[href*="contacts?taskId="]')).toHaveCount(1);
+    const history = '/ru/agent/organizations/' + org.org_id + '?tab=channels&kind=contact&channel=chat';
+    await page.goto(history);
+    const feed = page.getByTestId('org-channel-feed');
+    const conversations = feed.locator('a[href*="contacts?id="]');
+    await expect(conversations).toHaveCount(2);
+    await conversations.first().click();
+    await expect(main.locator('textarea[name=summary]')).toHaveValue(/^Ответ по диалогу [01]$/);
+    await page.goBack();
+    await expect(feed.locator('select[name=kind]')).toHaveValue('contact');
+    await expect(feed.locator('select[name=channel]')).toHaveValue('chat');
+    await expect(conversations).toHaveCount(2);
     await page.goto('/ru/agent/contacts?view=library');
     await expect(main.locator('textarea[name="start.ru"]')).toBeVisible();
     await page.goto('/ru/agent/contacts?view=review');
@@ -110,6 +183,11 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
       await expect(main.getByRole('link', { name: 'Кампании' })).toHaveCount(0);
     }
     await page.setViewportSize({ width: 360, height: 844 });
+    for (const locale of ['uz', 'en']) {
+      await page.goto('/' + locale + path);
+      await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    }
     await page.goto('/ru' + path);
     await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -125,7 +203,10 @@ test('CC1. Сохранение сценария, чек-листа и обещ�
     await dbRows('delete from hdt_contact_events where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contact_tasks where org_id=$1', [org.org_id]);
     await dbRows('delete from hdt_contacts where org_id=$1', [org.org_id]);
-    await dbRows("delete from hdt_contact_jobs where owner_id=(select id from auth.\"user\" where email=$1)", [email]);
+    await dbRows('delete from hdt_tickets where org_id=$1', [org.org_id]);
+    await dbRows('delete from hdu_memberships where org_id=$1', [org.org_id]);
+    await dbRows('delete from auth."user" where email=$1', ['client-' + email]);
+    await dbRows('delete from hdt_contact_jobs where owner_id=(select id from auth."user" where email=$1)', [email]);
     await dbRows("delete from hdt_campaigns where name=$1 and status='draft'", [campaignName]);
   }
 });

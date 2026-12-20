@@ -2,25 +2,32 @@ import * as z from 'zod';
 import { QA_CRITERIA } from './pref';
 import { gradeReview } from './contacts';
 
+const identifier = z.string().trim().min(1);
 const assessment = z
   .strictObject({ critical: z.boolean(), values: z.array(z.number().int().min(0).max(2)).length(QA_CRITERIA.length) })
   .nullable();
 const item = z
   .strictObject({
-    id: z.string().min(1),
+    id: identifier,
     language: z.enum(['ru', 'uz', 'en']),
     channel: z.enum(['chat', 'phone']),
     synthetic: z.boolean(),
-    reviewers: z.tuple([z.string().min(1), z.string().min(1)]),
+    reviewers: z.tuple([identifier, identifier]),
     first: assessment,
     second: assessment,
     adjudicated: assessment.optional(),
+    adjudicator: identifier.optional(),
     prediction: assessment,
     linksValid: z.boolean(),
     speakersValid: z.boolean(),
     privacyValid: z.boolean(),
   })
-  .refine((row) => row.reviewers[0] !== row.reviewers[1]);
+  .refine((row) => row.reviewers[0] !== row.reviewers[1])
+  .refine((row) =>
+    row.adjudicated === undefined
+      ? row.adjudicator === undefined
+      : !!row.adjudicator && !row.reviewers.includes(row.adjudicator) && JSON.stringify(row.first) !== JSON.stringify(row.second),
+  );
 export type BenchmarkItem = z.infer<typeof item>;
 function score(a: NonNullable<BenchmarkItem['first']>) {
   return gradeReview(a.values, a.critical)!;
@@ -28,7 +35,7 @@ function score(a: NonNullable<BenchmarkItem['first']>) {
 /** П26. Учебные примеры отделены от независимой выборки. Функция ничего не включает. */
 export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
   const rows = z.array(item).parse(input);
-  const ids = new Set(tuningIds);
+  const ids = new Set(z.array(identifier).parse(tuningIds));
   for (const row of rows) {
     if (ids.has(row.id)) throw new Error('Повтор контакта или пересечение с настройкой');
     ids.add(row.id);
@@ -48,6 +55,7 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         correct = 0,
         error = 0;
       const real = group.filter((r) => !r.synthetic);
+      const matches = QA_CRITERIA.map(() => 0);
       for (const row of real) {
         if (!row.privacyValid || (row.prediction && (!row.linksValid || !row.speakersValid))) unsafe++;
         const conflict = JSON.stringify(row.first) !== JSON.stringify(row.second);
@@ -69,7 +77,12 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         const guess = row.prediction;
         if (!guess) continue;
         graded++;
-        correct += gold.values.filter((value, i) => guess.values[i] === value).length;
+        gold.values.forEach((value, i) => {
+          if (guess.values[i] === value) {
+            matches[i] = matches[i]! + 1;
+            correct++;
+          }
+        });
         error += Math.abs(score(gold) - score(guess));
       }
       const enough = real.length - insufficient - pending;
@@ -92,6 +105,12 @@ export function benchmark(input: unknown, tuningIds: readonly string[] = []) {
         unsafe,
         wrongGrade,
         agreement,
+        criteria: QA_CRITERIA.map((criterion, i) => ({
+          criterion,
+          matched: matches[i]!,
+          agreement: graded ? matches[i]! / graded : null,
+        })),
+        abstained: enough - graded,
         meanError,
         coverage,
         falseRate,

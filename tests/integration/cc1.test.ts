@@ -98,7 +98,7 @@ test('CC1 П18. При потерянном ответе повтор набор
 });
 
 test('CC1 П19. Явная сверка ручной записи с одним из двух звонков сохраняет единственный контакт', async () => {
-  const { care, orgId, f } = await setup();
+  const { care, orgId, f, admin } = await setup();
   const accountId = await channelAccount('pbx');
   const item = await contactCommand(care, { kind: 'start', channel: 'phone', orgId, goal: 'help', commandId: randomUUID() });
   const reference = { kind: 'reconcile', ...item, orgId, reason: 'Сверили по журналу', commandId: randomUUID() };
@@ -106,11 +106,18 @@ test('CC1 П19. Явная сверка ручной записи с одним 
   for (const i of [1, 2]) {
     const callId = await seedCall({ accountId, number: '+998901110301', orgId, userId: f.aUser.userId });
     await pools.root.query("update hdh_calls set staff_user_id=$2,direction='out' where call_id=$1", [callId, care.actor.userId]);
+    await pools.root.query(
+      "update hdh_calls set started_on='2025-05-10 18:59:00+00', answered_on='2025-05-10 18:59:10+00', ended_on='2025-05-10 19:00:10+00' where call_id=$1",
+      [callId],
+    );
     const cmd = { ...reference, callId, commandId: randomUUID() };
     if (i === 1) {
       await contactCommand(care, cmd, answered);
       await contactCommand(care, cmd, answered);
       expect((await contactBoard(care, {})).contacts[0]?.callId).toBe(callId);
+      const day = (date: string) => contactReport(admin, { orgId, from: date, to: date });
+      expect((await day('2025-05-10')).calls).toMatchObject([{ id: item.id, verified: true }]);
+      expect((await day('2025-05-11')).calls).toHaveLength(0);
     } else await expect(contactCommand(care, { ...cmd, version: 2 }, answered)).rejects.toMatchObject({ code: 'changed' });
   }
   expect((await contactBoard(care, {})).contacts).toHaveLength(1);
@@ -432,7 +439,15 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
   await expect(reviewContact(admin, { ...review, messageId: rows[35].message_id })).rejects.toMatchObject({
     code: 'invalid_input',
   });
+  const summary = () =>
+    contactReport(admin, {
+      orgId,
+      ownerId: care.actor.userId,
+      from: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+      to: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    });
   await reviewContact(admin, review);
+  expect((await summary()).totals).toMatchObject({ quality: 80, graded: 1, disputed: 0 });
   await reviewContact(care, {
     orgId,
     id: saved.id,
@@ -441,8 +456,12 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
     dispute: true,
     evidence: 'Возражение',
   });
+  expect((await summary()).totals).toMatchObject({ quality: null, graded: 0, disputed: 1 });
   await expect(reviewContact(admin, { ...review, version: 2 })).rejects.toMatchObject({ code: 'forbidden' });
   await reviewContact(staffCtx(await staffWithRole('care')), { ...review, version: 2, critical: true });
+  const final = await summary();
+  expect(final.totals).toMatchObject({ quality: 0, graded: 1, disputed: 0 });
+  expect(final.operations).toMatchObject({ pairs: 1, reviewCoverage: 100, critical: 1 });
   expect((await contactBoard(care, { id: saved.id })).reviews.map((r) => [r.status, r.score])).toEqual([
     ['final', 0],
     ['disputed', 80],

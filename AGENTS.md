@@ -10,6 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Smartup Hub
 
+Все временные окружения Docker создавай в группе `hlpdsk_tmp_grp`. Для временной базы используй `compose.tmp.yaml`, для контейнеров вне Compose ставь метку `hlpdsk.group=hlpdsk_tmp_grp`. Проверяй порты и владельцев. Убирай только ресурсы своего запуска. См. [правило временных окружений](CONTRIBUTING.md#временные-окружения-docker).
+
 Правила проекта для человека и любого агента: `CONTRIBUTING.md` (источник требований `docs/TZ.md`, порядок работы, запреты). `CLAUDE.md` подключает его и добавляет правила для AI-помощника. Блок выше пишет `next dev`, его не правят руками.
 
 Текущее состояние и что осталось: `docs/HANDOFF.md`. Устройство кода: `docs/architecture.md`. Первый день: `docs/onboarding.md`.

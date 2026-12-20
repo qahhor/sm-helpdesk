@@ -1,0 +1,22 @@
+# Для временной БД в отдельной рабочей копии. Порядок запуска и остановки в CONTRIBUTING.md.
+name: hlpdsk_tmp_grp
+
+x-labels: &temporary
+  hlpdsk.group: hlpdsk_tmp_grp
+
+services:
+  postgres:
+    extends:
+      file: compose.yaml
+      service: postgres
+    restart: "no"
+    labels: *temporary
+
+volumes:
+  pg_data:
+    name: hlpdsk_tmp_grp_pg_${PG_PORT:?Укажите отдельный порт временной базы}
+    labels: *temporary
+
+networks:
+  default:
+    labels: *temporary

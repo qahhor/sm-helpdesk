@@ -61,3 +61,27 @@ test('список "нужно внимание": критик NPS даёт пр
   expect(rows.find((row) => row.orgId === f.orgB.orgId)).toBeUndefined();
   await expect(clientsAttention(staffCtx(f.l1))).rejects.toMatchObject({ code: 'forbidden' });
 });
+
+test('CC1 П11. Локальная сводка учитывает начало 90 суток и исключает верхнюю границу', async () => {
+  const f = await seedTwoOrgs();
+  const orgId = f.orgA.orgId;
+  const end = new Date('2026-08-04T00:00:00.000Z');
+  const start = +end - 90 * 86400000;
+  const times = [start - 1, start, start + 1, +end - 1, +end];
+  const ids = await Promise.all(times.map(() => ticket(orgId, f.aUser.userId, { csat: 1 })));
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    for (const [index, time] of times.entries()) {
+      await client.query('update hdt_tickets set created_on=$1 where ticket_id=$2', [new Date(time), ids[index]]);
+    }
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+  expect(await orgHealth(staffCtx(f.care), orgId, end)).toMatchObject({ created: 3, low: 3 });
+});

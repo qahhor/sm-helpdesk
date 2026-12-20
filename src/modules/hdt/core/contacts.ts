@@ -385,6 +385,25 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
           .orderBy(desc(ticketMessages.createdOn), desc(ticketMessages.messageId))
           .limit(1)
       : [];
+  if (automatic && cmd.ticketId && cmd.channel === 'chat') {
+    // Дополнение сотрудника к закрытому диалогу не является новым вопросом клиента.
+    const [prior] = await tx
+      .select({ id: contacts.contactId })
+      .from(contacts)
+      .where(
+        and(
+          eq(contacts.orgId, cmd.orgId),
+          eq(contacts.ticketId, cmd.ticketId),
+          eq(contacts.channel, 'chat'),
+          eq(contacts.status, 'closed'),
+          question
+            ? sql`${contacts.endedOn} >= (select created_on from hdt_ticket_messages where message_id=${question.id}::uuid and ticket_id=${cmd.ticketId}::uuid)`
+            : undefined,
+        ),
+      )
+      .limit(1);
+    if (prior) return null;
+  }
   const answers: Answers = {
     questionId: question?.id,
     path: [],
@@ -402,7 +421,7 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
       ticketId: cmd.ticketId,
       callId: cmd.callId,
       // Первая реплика получает время начала той же транзакции в PostgreSQL.
-      startedOn: automatic ? sql`transaction_timestamp()` : now,
+      startedOn: call?.startedOn ?? (automatic ? sql`transaction_timestamp()` : now),
       channel: cmd.channel,
       goal: cmd.goal,
       script,
@@ -589,31 +608,34 @@ async function editContact(
         if (cmd.due && +callTime(cmd.due, await campaignWindow(tx, task)) !== +cmd.due) invalid();
         if (cmd.ownerId && cmd.ownerId !== task.ownerId) await checkCapacity(tx, task, cmd.ownerId);
         const repeat = Boolean(cmd.promise);
-        const status = repeat
-          ? 'scheduled'
-          : cmd.outcome === 'resolved'
-            ? 'done'
-            : cmd.outcome === 'refused'
-              ? 'cancelled'
-              : 'verify';
+        const retry = cmd.outcome === 'missed' && !repeat && task.attempts + 1 < 3;
+        const status =
+          repeat || retry
+            ? 'scheduled'
+            : cmd.outcome === 'resolved'
+              ? 'done'
+              : cmd.outcome === 'refused'
+                ? 'cancelled'
+                : 'verify';
         const [updated] = await tx
           .update(contactTasks)
           .set({
             status,
-            contactId: cmd.id,
+            // Недозвон не превращает плановое задание в обещание вне кампании.
+            contactId: cmd.outcome === 'missed' && !repeat ? task.contactId : cmd.id,
             version: task.version + 1,
             result: cmd.outcome,
             attempts: task.attempts + 1,
             note: cmd.promise ?? task.note,
             ownerId: cmd.ownerId ?? actor.userId,
-            dueOn: cmd.due ?? task.dueOn,
+            dueOn: retry ? callTime(new Date(+now + 86400000), await campaignWindow(tx, task)) : (cmd.due ?? task.dueOn),
             remindedOn: null,
             dialId: null,
             finishedOn: ['done', 'cancelled'].includes(status) ? now : null,
           })
           .where(eq(contactTasks.taskId, task.taskId))
           .returning();
-        if (repeat) await notifyOwner(tx, updated!);
+        if (repeat || retry) await notifyOwner(tx, updated!);
         await writeAudit(tx, {
           action: 'org.contact_changed',
           objectType: 'organization',
@@ -706,6 +728,7 @@ export async function executeContactTx(
   manager: boolean,
   resolve?: CallResolver,
   careTeam?: CareTeam,
+  allowCampaigns = true,
 ): Promise<Result> {
   const { orgId, commandId } = cmd;
   // Порядок блокировок совпадает с ответом из карточки обращения.
@@ -746,6 +769,17 @@ export async function executeContactTx(
     if (event.actorId !== actor.userId || event.digest !== digest) throw new HdtError('changed');
     return { id: event.objectId, version: event.version };
   }
+  // Разрешаем повтор исполненной команды, сверку заказа и оформление уже начатого разговора.
+  const planned =
+    cmd.kind === 'start' && !cmd.dialId
+      ? cmd.taskId
+      : cmd.kind === 'claim' || cmd.kind === 'assign' || cmd.kind === 'attempt'
+        ? cmd.id
+        : undefined;
+  if (!allowCampaigns && planned) {
+    const task = await getTask(tx, orgId, planned);
+    if (task.campaignId && !task.contactId) throw new HdtError('forbidden');
+  }
   let result: Result;
   switch (cmd.kind) {
     case 'reconcile': {
@@ -765,12 +799,13 @@ export async function executeContactTx(
         : [];
       if (answers.taskId && !task) throw new HdtError('not_found');
       const call = await resolve?.(tx, cmd.callId, orgId, item.ticketId ?? undefined, task);
-      if (!call || (answers.direction && call.direction !== answers.direction)) invalid();
+      if (!call || (item.endedOn && call.startedOn > item.endedOn) || (answers.direction && call.direction !== answers.direction))
+        invalid();
       const { direction } = call;
       if (item.ticketId) await callbackDoneTx(tx, item.ticketId, call, call);
       await tx
         .update(contacts)
-        .set({ callId: cmd.callId, version: item.version + 1, answers: { ...answers, direction } })
+        .set({ callId: cmd.callId, startedOn: call.startedOn, version: item.version + 1, answers: { ...answers, direction } })
         .where(eq(contacts.contactId, cmd.id));
       result = { id: cmd.id, version: item.version + 1 };
       break;
@@ -846,6 +881,7 @@ export async function executeContactTx(
     kind: cmd.kind,
     version: result.version,
     caseId: cmd.kind === 'finish' ? cmd.care?.caseId : undefined,
+    promised: cmd.kind === 'finish' ? Boolean(cmd.promise) : undefined,
     callId: 'callId' in cmd ? cmd.callId : undefined,
     dialId: cmd.kind === 'start' ? cmd.dialId : undefined,
     personId: 'personId' in cmd ? cmd.personId : undefined,

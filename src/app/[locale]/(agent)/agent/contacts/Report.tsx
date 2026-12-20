@@ -14,6 +14,7 @@ import { ExportReport } from './ExportReport';
 export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (key: string) => string | undefined }) {
   const { t, d, extra, org, owner, owners, orgs } = v;
   const stats = await getTranslations('agent.ccStats');
+  const metrics = await getTranslations('agent.ccMetrics');
   const labels = await getTranslations('agent.ccExport');
   const date = (days: number) => new Date(+d.now + 5 * 3600000 - days * 86400000).toISOString().slice(0, 10);
   const filters = { from: q('from') ?? date(29), to: q('to') ?? date(0), orgId: q('orgId'), ownerId: q('ownerId') };
@@ -58,6 +59,23 @@ export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (ke
                 {org(r.orgId)} · {d.dateTime(r.initialDueOn)} · {t(r.status)}
               </TextLink>
             ))}
+            <p>
+              {metrics('organizations')} {label(report.operations.reachOrganizations)} · {report.operations.contacted}/
+              {report.operations.organizations}
+            </p>
+            <h3 className="font-semibold">{metrics('promises')}</h3>
+            <p>
+              {label(report.operations.kept)} · {metrics('total')} {report.operations.promises}
+            </p>
+            <p>
+              {metrics('moved')} {report.operations.rescheduled} · {t('overdue')} {report.operations.overdue} · {t('cancelled')}{' '}
+              {report.operations.cancelled}
+            </p>
+            {report.promises.map((p) => (
+              <TextLink key={p.id} href={root + '?taskId=' + p.taskId}>
+                {org(p.orgId)} · {d.dateTime(p.due)} · {d.dateTime(p.current)}
+              </TextLink>
+            ))}
           </Card>
           <Card className="grid min-w-0 gap-2 p-4">
             <h2 className="font-semibold">{stats('reach')}</h2>
@@ -75,9 +93,23 @@ export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (ke
                 {org(r.orgId)} · {d.dateTime(r.at)} · {stats(r.verified ? 'verified' : 'manual')}
               </TextLink>
             ))}
+            <h3 className="font-semibold">
+              {metrics('excluded')} · {report.exceptions.length}
+            </h3>
+            {report.exceptions.map((e, i) => (
+              <TextLink key={i} href={root + '?taskId=' + e.id}>
+                {org(e.orgId)} · {d.dateTime(e.at)} · {t(e.outcome)}
+              </TextLink>
+            ))}
           </Card>
           <Card className="grid min-w-0 gap-2 p-4">
             <h2 className="font-semibold">{stats('quality')}</h2>
+            <p>
+              {metrics('coverage')} {label(report.operations.reviewCoverage)} · {metrics('total')} {report.operations.pairs}
+            </p>
+            <p>
+              {extra('critical')} {report.operations.critical}
+            </p>
             <strong>
               {label(totals.quality)} · {totals.graded}/{report.reviews.length}
             </strong>
@@ -89,6 +121,24 @@ export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (ke
                 {owner(r.agentId)} · {t(r.channel)} · {extra(r.status)} {r.critical && extra('critical')} {label(r.score)}
               </TextLink>
             ))}
+            <h3 className="font-semibold">{metrics('lists')}</h3>
+            <p>
+              {metrics('opening')} {label(report.operations.opening)} · {metrics('closing')} {label(report.operations.closing)} ·{' '}
+              {metrics('exceptions')} {report.operations.skipped}
+            </p>
+            <details>
+              <summary className="cursor-pointer">
+                {metrics('total')} {report.checks.length}
+              </summary>
+              <div className="grid gap-2">
+                {report.checks.map((c) => (
+                  <TextLink key={c.id} href={root + '?id=' + c.id}>
+                    {org(c.orgId)} · {metrics('opening')} {label(c.opening ? 100 : 0)} · {metrics('closing')}{' '}
+                    {label(c.closing ? 100 : 0)}
+                  </TextLink>
+                ))}
+              </div>
+            </details>
           </Card>
         </div>
       ) : (

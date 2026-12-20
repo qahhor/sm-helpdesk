@@ -142,7 +142,9 @@ export function Form({
       onChange={(event) => {
         if (
           kind === 'save' &&
-          (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) &&
+          (event.target instanceof HTMLInputElement ||
+            event.target instanceof HTMLTextAreaElement ||
+            event.target instanceof HTMLSelectElement) &&
           event.target.name !== 'choice'
         )
           session?.schedule(event.currentTarget);

@@ -1810,6 +1810,18 @@
       "actions": "Amallar",
       "report": "Hisobot"
     },
+    "ccMetrics": {
+      "organizations": "Davr vazifalari va qõnğiroqlari bõyiça taşkilotlar qamrovi",
+      "promises": "Berilgan va'da ijrosi dastlabki muddat bõyiça",
+      "total": "Jami",
+      "moved": "Kõçirilgan",
+      "excluded": "Hisobga kiritilmagan xatolar va tasdiqlanmagan urinişlar",
+      "coverage": "Baholaş qamrovi",
+      "lists": "Yakunlangan suhbatlar tekşiruv rõyxati",
+      "opening": "Boşlaniş",
+      "closing": "Yakun",
+      "exceptions": "Istisnolar"
+    },
     "ccStats": {
       "from": "Başlanğiş sana",
       "to": "Oxirgi sana",
@@ -1992,6 +2004,7 @@
       "hint": "Baholaş uçun faqat xodim ovozini tanlang. Ovozlar aralaşsa, ball qõymang."
     },
     "ccWork": {
+      "campaignPaused": "Kampaniya bõyiça qõnğiroqlar vaqtinça tõxtatildi.",
       "verifyPerson": "Avval taşkilot qõnğiroqlari tarixida suhbatdoşni tasdiqlang",
       "setPerson": "Qõnğiroq uçun a'zoni tanlaş",
       "file": "UTF-8 CSV fayli",

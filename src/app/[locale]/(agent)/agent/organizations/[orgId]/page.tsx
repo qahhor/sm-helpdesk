@@ -438,7 +438,7 @@ export default async function OrganizationPage({
       }
     >
       {org.kind === "client" && org.state === "active" && (tab === "tickets" || tab === "channels") && (
-        <ContactPanel staff={staff} orgId={org.orgId} />
+        <ContactPanel staff={staff} orgId={org.orgId} personId={tab === 'channels' ? filters.person : undefined} />
       )}
       {tab === "tickets" && (
         <OrgTickets staff={staff} orgId={org.orgId} />
@@ -453,7 +453,7 @@ export default async function OrganizationPage({
           isAdmin={isAdmin}
         />
       )}
-      {tab === "channels" && channels && <LabSummary ctx={staff} orgId={org.orgId} />}
+      {tab === "channels" && channels && <LabSummary ctx={staff} orgId={org.orgId} personId={filters.person} />}
       {tab === "channels" && channels && (
         <OrgChannels orgId={org.orgId} view={channels} checking={firstParam(query.checking)} />
       )}

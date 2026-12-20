@@ -81,7 +81,9 @@ export async function reviewContact(ctx: StaffContext, input: unknown, verify?: 
       const audio = cmd.from !== undefined || cmd.to !== undefined || cmd.speaker || cmd.language;
       if (audio) {
         const confirmed = cmd.speaker === 'staff' && !!cmd.language;
-        const transferred = stateSchema.parse(row.answers).participants.length > 1;
+        const state = stateSchema.parse(row.answers);
+        if (state.recording === 'denied' || state.recording === 'none') invalid();
+        const transferred = state.participants.length > 1;
         if (
           row.channel !== 'phone' ||
           !verify ||
@@ -147,7 +149,8 @@ export async function reviewContact(ctx: StaffContext, input: unknown, verify?: 
         advice: cmd.advice,
         isCritical: cmd.critical,
         points: {
-          rules: 2,
+          rules: stateSchema.parse(row.answers).rulesVersion ?? 2,
+          scriptRevision: (row.script as { revision: number }).revision,
           sources,
           strength: cmd.strength,
           values: cmd.values,

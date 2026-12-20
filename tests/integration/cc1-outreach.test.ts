@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from 'vitest';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
-import { changeCampaign, previewCampaign, runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
+import { changeCampaign, listCampaigns, previewCampaign, runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
 import { changeConsent } from '@/modules/hdt/api/contact-consent';
 import { exportContacts } from '@/modules/hdt/api/contact-report';
 import { loadDraft } from '@/modules/hdt/api/agent-messages';
@@ -39,6 +39,7 @@ test('П06, П08. Заготовка доступна после проверк�
     commandId: randomUUID(),
     path: [],
     checked: ['identity'],
+    identityMethod: 'manual',
     draft,
   });
   expect((await contactBoard(care, { id: ref.id })).contacts[0]?.answers.draft).toEqual(draft);
@@ -314,9 +315,67 @@ test('П03, П08. Повтор автосохранения возвращает
   const repeat = await Promise.all([contactCommand(care, save), contactCommand(care, save)]);
   expect(repeat[0]).toEqual(repeat[1]);
   const edits = await Promise.allSettled(
-    [[], ['hello', 'identity']].map((checked) => contactCommand(care, { ...save, version: 2, checked, commandId: randomUUID() })),
+    [[], ['hello', 'identity']].map((checked) => contactCommand(care, { ...save, version: 2, checked, identityMethod: checked.length ? 'manual' : undefined, commandId: randomUUID() })),
   );
   expect(edits.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   expect(edits.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'changed' } });
   expect((await contactBoard(care, { id: contact.id })).contacts[0]?.version).toBe(3);
+});
+
+test('CC1.17-20. История шага, обязательный способ, несколько обещаний без повторов и личная сводка', async () => {
+  const { admin, care, f, orgId, plan } = await setup();
+  const ref = await contactCommand(care, { kind: 'start', channel: 'phone', goal: 'help', orgId, commandId: randomUUID() });
+  const save = { kind: 'save', orgId, ...ref, path: ['yes'], checked: ['identity'], commandId: randomUUID(),
+    capture: { key: 'start', text: 'Учебное значение', skip: '' } };
+  await expect(contactCommand(care, save)).rejects.toMatchObject({ code: 'invalid_input' });
+  const saved = await contactCommand(care, { ...save, identityMethod: 'manual', recording: 'told' });
+  const finish = { kind: 'finish', ...saved, orgId, commandId: randomUUID(), summary: 'Итог',
+    outcome: 'callback', reason: 'Позже', promise: 'Позвонить', due: plan.due,
+    actions: [{ note: 'Отправить пример', ownerId: care.actor.userId, due: plan.due }] };
+  const result = await contactCommand(care, finish);
+  expect(await contactCommand(care, finish)).toEqual(result);
+  const board = await contactBoard(admin, { id: ref.id });
+  expect(board.contacts[0]?.answers.entries?.[0]?.answer).toBe('Учебное значение');
+  expect(board.tasks).toHaveLength(2);
+  const people = [f.aUser.userId, f.aAdmin.userId];
+  for (const personId of people) {
+    await contactCommand(admin, { kind: 'create', orgId, goal: 'check', personId, note: 'Проверить',
+      due: plan.due, ownerId: care.actor.userId, commandId: randomUUID() });
+  }
+  for (const personId of people) {
+    const personal = await contactBoard(admin, { orgId, personId });
+    expect(personal.tasks.map(t => t.personId)).toEqual([personId]);
+    expect(personal.contacts).toEqual([]);
+  }
+});
+
+test('CC1.21-22. Личный лимит, прогноз и остановка повтора по настройке кампании', async () => {
+  const { admin, care, orgId, plan } = await setup();
+  const input = { ...plan, ids: [orgId], priority: 8, hours: 48, attempts: 1, capacities: { [care.actor.userId]: 1 } };
+  await expect(previewCampaign(admin, { ...input, hours: 1 })).rejects.toMatchObject({ code: 'invalid_input' });
+  const draft = await previewCampaign(admin, input);
+  const [campaign] = await listCampaigns(admin, 0, draft.id);
+  expect(campaign?.forecast).toMatchObject([{ limit: 1, added: 1 }]);
+  await changeCampaign(admin, { kind: 'launch', id: draft.id, version: 1 });
+  const [task] = (await contactBoard(care, { orgId })).tasks;
+  await contactCommand(care, { kind: 'attempt', id: task!.taskId, version: task!.version, orgId,
+    outcome: 'busy', reason: 'Занято', commandId: randomUUID() });
+  expect((await contactBoard(care, { orgId })).tasks[0]?.status).toBe('verify');
+});
+
+test('CC1.18. Сообщение подтверждает договорённость только в своей переписке и с собственным авторством', async () => {
+  const { care, f, orgId } = await setup();
+  const ticketId = f.tickets.aOrg.ticketId;
+  const ref = await contactCommand(care, { orgId, channel:'chat', ticketId, kind:'start', goal:'help', commandId: randomUUID() });
+  const { rows } = await pools.root.query(
+    `insert into hdt_ticket_messages(org_id,ticket_id,author_id,author_type,body,is_internal,source)
+     select $1,$2,$3,'staff','Договорились на завтра',n=2,'staff' from generate_series(1,2) n returning message_id`,
+    [orgId,ticketId,care.actor.userId],
+  );
+  const save = { ...ref, orgId, kind:'save', commandId:randomUUID(), path:[], checked:[] };
+  await expect(contactCommand(care, { ...save, agreementMessage:rows[1].message_id })).rejects.toMatchObject({code:'invalid_input'});
+  await contactCommand(care, { ...save, agreementMessage:rows[0].message_id });
+  const board = await contactBoard(care,{id:ref.id});
+  expect(board.messages.map(m=>m.id)).toEqual([rows[0].message_id]);
+  expect(board.contacts[0]?.answers.checked).toEqual(['agreement']);
 });

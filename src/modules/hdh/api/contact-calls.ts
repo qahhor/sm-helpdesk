@@ -135,3 +135,10 @@ export async function reconciliationCandidates(ctx: StaffContext, contactId: unk
     .orderBy(sql`abs(extract(epoch from ${calls.startedOn} - ${start.toISOString()}::timestamptz))`, calls.callId)
     .limit(15));
 }
+
+/** Подзапрос для персональной сводки. Неподтверждённые совпадения телефона исключены. */
+export function verifiedCallsTx(tx: Tx, orgId: string, personId: string) {
+  return tx.select({ id: calls.callId }).from(calls).where(and(
+    eq(calls.orgId,orgId),eq(calls.userId,personId),isNotNull(calls.identityCheckedOn),isNotNull(calls.answeredOn),
+  ));
+}

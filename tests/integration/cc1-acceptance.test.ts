@@ -405,7 +405,7 @@ test('П07, П22, П27. Обещание, исключения чек-листа
     summary: 'Срок согласован',
     reason: 'Позже',
     due: plan.due,
-    progress: { checked: ['hello', 'history', 'purpose', 'identity'], path: [] },
+    progress: { identityMethod: 'manual', checked: ['hello', 'history', 'purpose', 'identity'], path: [] },
   };
   await contactCommand(care, finish);
   const task = (await contactBoard(care, { id: start.id })).tasks[0]!;

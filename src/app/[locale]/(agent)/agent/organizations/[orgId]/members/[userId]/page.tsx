@@ -3,6 +3,8 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
+import { ContactPanel } from '../../../../contacts/ContactPanel';
+import { LabSummary } from '../../../../contacts/ContactLab';
 import { HISTORY_CALLS, personCard } from '@/modules/hdh/api/history';
 import { HISTORY_TICKETS } from '@/modules/hdt/api/history';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -83,6 +85,10 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
         </Link>
       )}
       {org.isService && <p className="text-sm text-secondary-foreground">{c('person.guest')}</p>}
+      {!org.isService && person.state === 'active' && <>
+        <ContactPanel staff={staff} orgId={org.orgId} personId={person.userId} />
+        <LabSummary ctx={staff} orgId={org.orgId} personId={person.userId} />
+      </>}
       {person.pendingMerge && (
         <Alert tone="info" data-testid="person-pending-merge">
           {c('person.pendingMerge')}

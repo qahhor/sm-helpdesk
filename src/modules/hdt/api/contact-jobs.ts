@@ -14,8 +14,8 @@ import { HdtError } from '../error';
 import { contactOrgIds } from '../core/contact-scope';
 import { allowedOrgs, contactAccess } from './contacts';
 import { saveCampaignDraftTx, validatePlan } from './contact-campaigns';
-import { labSource, pausedLab } from './contact-lab';
-import { contactLabEnabled, runTrainingExample, selector } from './contact-quality-training';
+import { labSource, pausedLab, refreshPanels } from './contact-lab';
+import { contactLabEnabled, runTrainingExample, selector, trainingScenario, type ProcessFacts } from './contact-quality-training';
 
 const upload = z.strictObject({
   id: z.uuid(),
@@ -24,7 +24,7 @@ const upload = z.strictObject({
   csv: z.string().max(262144),
   plan: noProtoKeys(z.unknown()),
 });
-const sample = selector.extend({ id: z.uuid(), contactId: z.uuid().optional() });
+const sample = selector.extend({ replaces: z.uuid().optional(), id: z.uuid(), contactId: z.uuid().optional() });
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 type Job = typeof jobs.$inferSelect;
 type ImportData = { plan: unknown; rows: ImportedContact[] };
@@ -216,7 +216,15 @@ export async function queueTraining(ctx: StaffContext, input: unknown) {
   const access = await manager(ctx);
   const parsed = sample.safeParse(input);
   if (!parsed.success) invalid();
-  const { id, contactId, ...payload } = parsed.data;
+  const { id, contactId, replaces, ...payload } = parsed.data;
+  if ((payload.fixture || payload.blind) && (!contactId || !contactLabEnabled())) invalid();
+  if (payload.fixture) {
+    const lines = payload.fixture.lines;
+    if (!lines.some(l => l.speaker === 'client') || !lines.some(l => l.speaker === 'staff') ||
+        (payload.channel === 'chat' && lines.some(l => l.from !== undefined || l.to !== undefined)) ||
+        trainingScenario(payload).sample.lines.length !== lines.length) invalid();
+    payload.example = 0;
+  }
   if (contactId && (ctx.actor.staffRole !== 'admin' || payload.example === undefined)) throw new HdtError('forbidden');
   const flags = await switches();
   if (!flags.training || (payload.channel === 'phone' && !flags.phone)) throw new HdtError('forbidden');
@@ -235,7 +243,15 @@ export async function queueTraining(ctx: StaffContext, input: unknown) {
       const [found] = await tx.select({ id: jobs.jobId, hash: jobs.digest }).from(jobs)
         .where(and(eq(jobs.ownerId,ownerId),eq(jobs.sourceId,contactId)));
       if (found && found.hash === hash) return found.id;
-      if (found || await pausedLab(tx,ownerId,access.pilot,flags.phone,payload)) throw new HdtError('changed');
+      if (await pausedLab(tx,ownerId,access.pilot,flags.phone,payload)) throw new HdtError('changed');
+      if (found || replaces) {
+        if (!found || replaces !== found.id || !payload.fixture) throw new HdtError('changed');
+        const [old] = await tx.update(jobs).set(erased).where(and(eq(jobs.jobId,found.id),
+          eq(jobs.ownerId,ownerId),eq(jobs.sourceId,contactId),eq(jobs.status,'done'),isNull(jobs.decision)))
+          .returning({id:jobs.jobId});
+        if (!old) throw new HdtError('changed');
+        await audit(tx,found.id,'trainingReplaced');
+      }
     }
     const [budget] = await tx
       .select({ n: sql<number>`count(*)::int` })
@@ -358,6 +374,7 @@ export async function runContactJobs(actor: SystemActor, limit = 40) {
       return claimed;
     });
     if (!job) break;
+    let facts: ProcessFacts | undefined;
     const sourceCheck = async () => {
       if (!job.sourceId) return null;
       const [staff] = await staffRoster(job.ownerId);
@@ -367,6 +384,7 @@ export async function runContactJobs(actor: SystemActor, limit = 40) {
       return workerTx(actor, async tx => {
         const source = await labSource(tx,job.sourceId!,job.ownerId,key.channel,pilot);
         if (source?.status !== 'closed' || await pausedLab(tx,job.ownerId,pilot,flags.phone,key)) return null;
+        facts = source.facts;
         return source.version;
       });
     };
@@ -379,8 +397,8 @@ export async function runContactJobs(actor: SystemActor, limit = 40) {
         const current = await switches();
         if (current.training && (current.phone || (job.payload as { channel: string }).channel !== 'phone')) {
           try {
-            const answer = await runTrainingExample(job.payload);
-            if (answer.status !== 'disabled') result = answer;
+            const answer = await runTrainingExample(job.payload, facts);
+            if (answer.status !== 'disabled') result = facts ? { ...answer, facts } : answer;
           } catch {
             // Сбой учебного обработчика не задерживает очередь и не попадает в ответ или журнал.
             result = { status: 'manual' };
@@ -420,4 +438,5 @@ export async function runContactJobs(actor: SystemActor, limit = 40) {
     });
     if (!keepGoing) break;
   }
+  if (flags.training) await workerTx(actor,refreshPanels);
 }

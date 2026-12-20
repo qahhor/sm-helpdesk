@@ -125,7 +125,9 @@ async function checkCapacity(tx: Tx, task: Task, ownerId: string) {
   if (!task.campaignId || ownerId === task.ownerId) return;
   const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.campaignId, task.campaignId)).for('share');
   if (!campaign) throw new HdtError('not_found');
-  const { team, limit } = campaign.rules as { team: string[]; limit: number };
+  const rules = campaign.rules as { team: string[]; limit: number; capacities?: Record<string, number> };
+  const team = rules.team;
+  const limit = rules.capacities?.[ownerId] ?? rules.limit;
   if (team.length && !team.includes(ownerId)) throw new HdtError('forbidden');
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ownerId}, 7760))`);
   const work = await tx
@@ -134,6 +136,14 @@ async function checkCapacity(tx: Tx, task: Task, ownerId: string) {
     .where(and(eq(contactTasks.ownerId, ownerId), isNull(contactTasks.finishedOn)))
     .limit(limit);
   if (work.length >= limit) throw new HdtError('changed');
+}
+
+async function retryRules(tx: Tx, task: Task) {
+  const [campaign] = task.campaignId ? await tx.select({ rules: campaigns.rules }).from(campaigns)
+    .where(eq(campaigns.campaignId, task.campaignId)) : [];
+  const rules = campaign?.rules as { attempts?: number; hours?: number; success?: string; ends?: string } | undefined;
+  return { attempts: rules?.attempts ?? 3, delay: (rules?.hours ?? 24) * 3600000, success: rules?.success,
+    ends: rules?.ends ? +new Date(rules.ends) : Infinity };
 }
 
 async function campaignWindow(tx: Tx, task: Task) {
@@ -154,6 +164,8 @@ export async function canDial(tx: Tx, task: Task, now: Date, dial = true, line?:
   if (task.campaignId && !task.contactId) {
     const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.campaignId, task.campaignId)).for('share');
     if (campaign?.status !== 'active') invalid();
+    const period = campaign.rules as { starts?: string; ends?: string };
+    if (dial && ((period.starts && new Date(period.starts) > now) || (period.ends && new Date(period.ends) <= now))) invalid();
     const pinned = (campaign.rules as { scriptId?: string }).scriptId;
     if (dial && pinned) {
       const [org] = await careOrgsTx(tx, [task.orgId]);
@@ -410,6 +422,7 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
     if (prior) return null;
   }
   const answers: Answers = {
+    rulesVersion: 3,
     questionId: question?.id,
     path: [],
     checked: [],
@@ -477,12 +490,32 @@ async function editContact(
     }
     const config = script.checklist ?? defaultChecklist;
     if (progress.surveySkip && config.survey !== 'conditional') invalid();
+    const proof = progress.agreementMessage === undefined ? current.agreementMessage : progress.agreementMessage;
+    if (proof) {
+      if (!row.ticketId || row.channel !== 'chat' || progress.skips?.agreement) invalid();
+      const [message] = await tx.select({ id: ticketMessages.messageId }).from(ticketMessages).where(and(
+        eq(ticketMessages.orgId, row.orgId), eq(ticketMessages.ticketId,row.ticketId),
+        eq(ticketMessages.messageId,proof),eq(ticketMessages.authorType,'staff'),
+        eq(ticketMessages.isInternal,false),eq(ticketMessages.isAuto,false),
+        eq(ticketMessages.authorId,proof === current.agreementMessage ? current.marks.agreement?.author ?? actor.userId : actor.userId),
+        gte(ticketMessages.createdOn,row.startedOn),
+      ));
+      if (!message) invalid();
+      if (!progress.checked.includes('agreement')) progress.checked.push('agreement');
+    }
     const marks = Object.fromEntries(
       progress.checked.map((key) => [key, current.marks[key] ?? { author: actor.userId, at: now.toISOString() }]),
     );
+    if (proof !== current.agreementMessage && progress.checked.includes('agreement'))
+      marks.agreement = { author: actor.userId, at: now.toISOString() };
     const identityMethod = progress.checked.includes('identity')
       ? (progress.identityMethod ?? current.identityMethod)
       : undefined;
+    if (progress.checked.includes('identity') && !identityMethod && !current.checked.includes('identity')) invalid();
+    if (progress.recording && row.channel !== 'phone') invalid();
+    if (progress.recording && progress.recording !== current.recording)
+      marks.recording = { author: actor.userId, at: now.toISOString() };
+    else if (current.marks.recording) marks.recording = current.marks.recording;
     if (identityMethod && current.identityMethod !== identityMethod)
       marks.identity = { author: actor.userId, at: now.toISOString() };
     if (progress.surveySkip && progress.checked.includes('survey')) invalid();
@@ -507,7 +540,28 @@ async function editContact(
         { path: current.path, revision: script.revision, at: now.toISOString(), staleFrom },
       ].slice(-20);
     }
+    const entries = current.entries ?? [];
+    if (staleFrom >= 0) for (const entry of entries) if (entry.index >= staleFrom) entry.stale = true;
+    const capture = progress.capture;
+    if (capture && staleFrom < 0) {
+      const here = nextStep(script.steps, current.path);
+      if (!('step' in here) || capture.key !== here.step.key || (capture.skip && capture.text)) invalid();
+      const index = current.path.length;
+      const previous = entries.find(e => e.index === index && !e.stale);
+      if (previous?.answer !== capture.text || previous.skip !== capture.skip) {
+        if (previous) previous.stale = true;
+        if (capture.text || capture.skip) entries.push({
+          index, key: capture.key, answer: capture.text, skip: capture.skip, author: actor.userId,
+          at: now.toISOString(), stale: false, revision: script.revision,
+        });
+      }
+    }
     Object.assign(current, {
+      entries: entries.slice(-100),
+      agreementMessage: proof,
+      recording: progress.recording ?? current.recording,
+      feedback: progress.feedback ?? current.feedback,
+      questions: progress.questions ?? current.questions,
       draft: progress.draft ?? current.draft,
       path: progress.path,
       checked: progress.checked,
@@ -545,8 +599,15 @@ async function editContact(
       await checkRefusal(tx, row.orgId, cmd.goal);
     patch.goal = cmd.goal;
     patch.script = await selectedScript(tx, actor, cmd.goal, row, current.direction, undefined, cmd.manualScriptId);
+    const replacement = patch.script as { steps: Flow };
+    const matching = current.entries?.map(entry => {
+      const step = replacement.steps.find(s => s.key === entry.key);
+      const original = script.steps.find(s => s.key === entry.key);
+      return { ...entry, stale: entry.stale || !step || !original || JSON.stringify(original.prompt) !== JSON.stringify(step.prompt) };
+    });
     patch.answers = {
       ...current,
+      entries: matching,
       path: [],
       skips: undefined,
       surveySkip: undefined,
@@ -600,6 +661,10 @@ async function editContact(
         (!cmd.promise && cmd.ownerId && cmd.ownerId !== actor.userId)
       )
         invalid();
+      if (cmd.outcome === 'resolved' && (current.feedback && current.feedback !== 'confirmed')) invalid();
+      if (cmd.outcome === 'resolved' && current.entries?.some(e => !e.stale && e.skip)) invalid();
+      if (cmd.actions?.length && (['wrong','refused','spam','missed'].includes(cmd.outcome) ||
+          cmd.actions.some(a => a.due <= now))) invalid();
       patch.status = 'closed';
       if (cmd.outcome === 'refused' && row.channel === 'phone') {
         await tx.insert(contactRefusals).values({ orgId: row.orgId, goal: row.goal }).onConflictDoNothing();
@@ -614,11 +679,14 @@ async function editContact(
         if (cmd.due && +callTime(cmd.due, await campaignWindow(tx, task)) !== +cmd.due) invalid();
         if (cmd.ownerId && cmd.ownerId !== task.ownerId) await checkCapacity(tx, task, cmd.ownerId);
         const repeat = Boolean(cmd.promise);
-        const retry = cmd.outcome === 'missed' && !repeat && task.attempts + 1 < 3;
+        const policy = await retryRules(tx, task);
+        const retryAt = callTime(new Date(+now + policy.delay), await campaignWindow(tx,task));
+        const retry = cmd.outcome === 'missed' && !repeat && task.attempts + 1 < policy.attempts && +retryAt < policy.ends;
+        const success = cmd.outcome === 'resolved' && (policy.success !== 'verified' || current.feedback === 'confirmed');
         const status =
           repeat || retry
             ? 'scheduled'
-            : cmd.outcome === 'resolved'
+            : success
               ? 'done'
               : cmd.outcome === 'refused'
                 ? 'cancelled'
@@ -634,7 +702,7 @@ async function editContact(
             attempts: task.attempts + 1,
             note: cmd.promise ?? task.note,
             ownerId: cmd.ownerId ?? actor.userId,
-            dueOn: retry ? callTime(new Date(+now + 86400000), await campaignWindow(tx, task)) : (cmd.due ?? task.dueOn),
+            dueOn: retry ? retryAt : (cmd.due ?? task.dueOn),
             remindedOn: null,
             dialId: null,
             finishedOn: ['done', 'cancelled'].includes(status) ? now : null,
@@ -707,11 +775,16 @@ async function editTask(
       patch.status = 'verify';
     } else {
       patch.attempts = task.attempts + 1;
-      patch.status = patch.attempts >= 3 ? 'verify' : 'scheduled';
+      const policy = await retryRules(tx, task);
+      patch.status = patch.attempts >= policy.attempts ? 'verify' : 'scheduled';
       if (patch.status === 'scheduled') {
-        if (cmd.due && +cmd.due < +now + 86400000) invalid();
-        patch.dueOn = callTime(cmd.due ?? new Date(+now + 86400000), await campaignWindow(tx, task));
+        if (cmd.due && +cmd.due < +now + policy.delay) invalid();
+        patch.dueOn = callTime(cmd.due ?? new Date(+now + policy.delay), await campaignWindow(tx, task));
         if (cmd.due && +cmd.due !== +patch.dueOn) invalid();
+        if (+patch.dueOn >= policy.ends) {
+          patch.status = 'verify';
+          patch.dueOn = task.dueOn;
+        }
       }
     }
   } else {
@@ -890,7 +963,14 @@ export async function executeContactTx(
           )
           .limit(1)
       : [];
+  const linkedGoal = cmd.kind === 'finish' && cmd.actions?.length
+    ? (await tx.select({ goal: contacts.goal }).from(contacts).where(eq(contacts.contactId, result.id)))[0]!.goal : null;
+  const actions = cmd.kind === 'finish' && cmd.actions?.length
+    ? await insertTasks(tx, cmd.actions.map(a => ({
+        orgId, contactId: result.id, goal: linkedGoal!, ownerId: a.ownerId, dueOn: a.due, note: a.note,
+      }))) : [];
   const details = {
+    actions: actions.map(a => ({ taskId: a.taskId, due: a.dueOn.toISOString() })),
     kind: cmd.kind,
     version: result.version,
     caseId: cmd.kind === 'finish' ? cmd.care?.caseId : undefined,
@@ -904,6 +984,8 @@ export async function executeContactTx(
     taskId: linked?.id ?? ('taskId' in cmd ? cmd.taskId : undefined),
     skips: cmd.kind === 'save' ? cmd.skips : 'progress' in cmd ? cmd.progress?.skips : undefined,
     handoff: cmd.kind === 'transfer' ? cmd.note : undefined,
+    agreementMessage: cmd.kind === 'save' ? cmd.agreementMessage : 'progress' in cmd ? cmd.progress?.agreementMessage : undefined,
+    recording: cmd.kind === 'save' ? cmd.recording : 'progress' in cmd ? cmd.progress?.recording : undefined,
     identityMethod: cmd.kind === 'save' ? cmd.identityMethod : 'progress' in cmd ? cmd.progress?.identityMethod : undefined,
     checked: cmd.kind === 'save' ? cmd.checked : 'progress' in cmd ? cmd.progress?.checked : undefined,
     surveySkip: cmd.kind === 'save' ? cmd.surveySkip : 'progress' in cmd ? cmd.progress?.surveySkip : undefined,

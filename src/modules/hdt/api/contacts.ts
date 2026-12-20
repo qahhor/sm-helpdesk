@@ -10,7 +10,7 @@ import { staffRoster, careOrgsTx } from '@/modules/hdu/api/automation';
 import { commandSchema, contactResults, stateSchema, type Answers } from '../contacts';
 import { executeContactTx, type CallResolver } from '../core/contacts';
 import { HdtError } from '../error';
-import { campaigns, contacts, contactTasks, contactRefusals, contactEvents, tickets, careCases, contactReviews } from '../schema';
+import { campaigns, contacts, contactTasks, contactRefusals, contactEvents, tickets, ticketMessages, careCases, contactReviews } from '../schema';
 import { canSeePilot, pilotIdsFrom } from './metrics/pilot';
 import { PILOT_ORGS_SETTING } from '../pref';
 import { contactIds, contactOrgIds, contactRole } from '../core/contact-scope';
@@ -85,6 +85,9 @@ export async function contactCommand(ctx: StaffContext, input: unknown, resolve?
   if ('ownerId' in data && data.ownerId && !access.staff.some((p) => p.userId === data.ownerId && !p.awayUntil)) {
     throw new HdtError('invalid_input');
   }
+  if (data.kind === 'finish' && data.actions?.some(action =>
+    (!access.team && action.ownerId !== ctx.actor.userId) ||
+    !access.staff.some(p => p.userId === action.ownerId && !p.awayUntil))) throw new HdtError('forbidden');
   const careTeam = data.kind === 'finish' && data.care ? await careTeamForContact(ctx, data.orgId) : undefined;
   return withActor(ctx.actor, async (tx) => {
     await allowedOrgs(tx, access.pilot, data.orgId);
@@ -97,6 +100,7 @@ export async function contactCommand(ctx: StaffContext, input: unknown, resolve?
 }
 
 const filter = z.strictObject({
+  personId: z.uuid().optional(),
   orgId: z.uuid().optional(),
   id: z.uuid().optional(),
   mine: z.boolean().optional(),
@@ -116,11 +120,13 @@ const filter = z.strictObject({
   offset: z.number().int().min(0).max(1000000).default(0),
 });
 
-export async function contactBoard(ctx: StaffContext, input: unknown) {
+export async function contactBoard(ctx: StaffContext, input: unknown,
+  verifiedCalls?: (tx:Tx, orgId:string, personId:string) => import('drizzle-orm').SQLWrapper) {
   const access = await contactAccess(ctx);
   const parsed = filter.safeParse(input);
   if (!parsed.success) throw new HdtError('invalid_input');
   const q = parsed.data;
+  if (q.personId && !q.orgId) throw new HdtError('invalid_input');
   const { careIds, allowDial } = access;
   const showCare = careIds.length > 0;
   return withActor(ctx.actor, async (tx) => {
@@ -173,6 +179,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
                 isNull(tickets.mergedIntoId),
                 isNull(tickets.closedOn),
                 isNull(tickets.resolvedOn),
+                q.personId ? eq(tickets.authorId, q.personId) : undefined,
                 q.ticketId ? eq(tickets.ticketId, q.ticketId) : undefined,
                 !access.team ? eq(tickets.assigneeId, ctx.actor.userId) : owner ? eq(tickets.assigneeId, owner) : undefined,
               ),
@@ -181,7 +188,16 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
             .limit(51)
             .offset(q.offset)
         : [];
+    // Не связываем людей по совпадению номера. Только явный участник или подтверждённый автор чата.
+    const personal = q.personId ? sql`(
+      (${contacts.channel}='chat' and ${tickets.authorId}=${q.personId}::uuid and ${contacts.answers}->'checked' ? 'identity')
+      or (${contacts.channel}='phone' and ${verifiedCalls ? sql`${contacts.callId} in (${verifiedCalls(tx,q.orgId!,q.personId)})` : sql`false`})
+      or (${contacts.callId} is null and exists(select 1 from hdt_contact_tasks pt where pt.org_id=${contacts.orgId}
+        and pt.person_id=${q.personId}::uuid and pt.task_id::text=${contacts.answers}->>'taskId')))` : undefined;
     const taskMatch = and(
+      q.personId ? sql`(${contactTasks.personId}=${q.personId}::uuid or (${contactTasks.personId} is null and
+        ${contactTasks.contactId} in (${tx.select({id:contacts.contactId}).from(contacts)
+          .leftJoin(tickets,eq(tickets.ticketId,contacts.ticketId)).where(and(eq(contacts.orgId,q.orgId!),personal))})))` : undefined,
       inArray(contactTasks.orgId, ids),
       day
         ? sql`${contactTasks.dueOn}>=${day.toISOString()}::timestamptz and ${contactTasks.dueOn}<${new Date(+day + 86400000).toISOString()}::timestamptz`
@@ -201,12 +217,13 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
           : eq(contactTasks.status, q.status),
     );
     const conversations = await tx
-      .select({ contact: contacts, number: tickets.number, author: tickets.authorId, locale: tickets.locale })
+      .select({ contact: contacts, number: tickets.number, author: tickets.authorId, locale: tickets.locale, rated: sql<boolean>`${tickets.csatScore} is not null` })
       .from(contacts)
       .leftJoin(tickets, and(eq(tickets.ticketId, contacts.ticketId), eq(tickets.orgId, contacts.orgId)))
       .where(
         and(
           inArray(contacts.orgId, ids),
+          personal,
           tasksOnly && !q.id
             ? inArray(
                 sql`${contacts.answers}->>'taskId'`,
@@ -238,6 +255,10 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
         : await tx
             .select({
               ...getTableColumns(contactTasks),
+              conflict: sql<boolean>`exists(select 1 from hdt_contact_tasks other
+                where other.owner_id=${contactTasks.ownerId} and other.finished_on is null
+                and other.due_on=${contactTasks.dueOn} and other.task_id<>${contactTasks.taskId}
+                and other.org_id=any(${sql.param(ids)}::uuid[]))`,
               campaignPaused: sql<boolean>`${contactTasks.campaignId} is not null and ${contactTasks.contactId} is null
                 and (not ${access.allowCampaigns}::boolean or ${campaigns.status} is distinct from 'active')`,
             })
@@ -247,6 +268,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
             .orderBy(
               sql`case when ${contactTasks.contactId} is not null and ${contactTasks.dueOn}<now() then 0 when ${contactTasks.dueOn}<now() then 1 when ${contactTasks.contactId} is not null then 2 when ${contactTasks.goal}='callback' then 3 else 4 end`,
               asc(contactTasks.dueOn),
+              desc(sql`coalesce((${campaigns.rules}->>'priority')::integer,0)`),
               asc(contactTasks.createdOn),
               asc(contactTasks.taskId),
             )
@@ -260,6 +282,14 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
             .from(contactTasks)
             .where(and(eq(contactTasks.orgId, selected), eq(contactTasks.taskId, sourceTaskId)))
         : [];
+    const messages = selected && current?.contact.channel === 'chat' && current.contact.ticketId &&
+      current.contact.ownerId === ctx.actor.userId && current.contact.status === 'open'
+      ? await tx.select({ id: ticketMessages.messageId, at: ticketMessages.createdOn }).from(ticketMessages)
+        .where(and(eq(ticketMessages.orgId,selected),eq(ticketMessages.ticketId,current.contact.ticketId),
+          eq(ticketMessages.authorId,ctx.actor.userId),eq(ticketMessages.authorType,'staff'),
+          eq(ticketMessages.isInternal,false), eq(ticketMessages.isAuto,false),
+          sql`${ticketMessages.createdOn}>=${current.contact.startedOn.toISOString()}::timestamptz`))
+        .orderBy(desc(ticketMessages.createdOn)).limit(100) : [];
     const context =
       current && selected
         ? {
@@ -313,6 +343,12 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
             .from(contactRefusals)
             .where(and(eq(contactRefusals.orgId, blockOrg), isNull(contactRefusals.releasedOn)))
         : [];
+    const changes = q.taskId && taskRows.length ? await tx.select({
+      at: contactEvents.createdOn, actor: contactEvents.actorId, details: contactEvents.details,
+    }).from(contactEvents).where(and(inArray(contactEvents.orgId,ids),
+      sql`${contactEvents.details}->>'taskId'=${q.taskId}`,
+      inArray(contactEvents.eventKind,['create','assign','claim','reschedule','finish','attempt'])))
+      .orderBy(desc(contactEvents.createdOn)).limit(100) : [];
     const events = q.id
       ? await tx
           .select()
@@ -342,6 +378,8 @@ export async function contactBoard(ctx: StaffContext, input: unknown) {
       blocks,
       context,
       upcoming,
+      messages, rated: !!selected && !!current?.rated,
+      changes,
       events,
       reviews,
       tasks: taskRows.slice(0, 50),

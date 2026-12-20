@@ -16,6 +16,7 @@ import { Check, Choice, Due, Fields, Goal, Text, type View, type Item } from './
 export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx: StaffContext }) {
   const { t, d, board, org, owner, errors, owners, options } = v;
   const { orgId, contactId, answers, version } = item;
+  const plus = await getTranslations('agent.ccPlus');
   const partyId = !answers.checked.includes('identity')
     ? null
     : item.callId
@@ -55,6 +56,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
   if (!checkFlow(script.steps)) return <Alert tone="danger">{t('invalid')}</Alert>;
   const step = nextStep(script.steps, answers.path);
   const editable = item.status === 'open' && item.ownerId === board.current.userId;
+  const entry = 'step' in step ? answers.entries?.find(e => !e.stale && e.key === step.step.key) : undefined;
   const offered = 'step' in step ? Object.keys(step.step.routes) : [];
   return (
     <ConversationForms>
@@ -158,6 +160,17 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               {old.staleFrom !== undefined && <> · {detail('stale')}</>}
             </p>
           ))}
+          {answers.agreementMessage && item.number && <TextLink href={'/agent/tickets/'+item.number+'#message-'+answers.agreementMessage}>
+            {plus('evidence')}</TextLink>}
+          {answers.entries?.map((e, i) => (
+            <p key={i} className="break-words">{owner(e.author)} · {e.key} · {e.skip ? plus('bypass') : plus('reply')} ·{' '}
+              {e.stale ? <s>{e.skip || e.answer}</s> : e.skip || e.answer}</p>
+          ))}
+          {!editable && <>
+            {answers.recording && <p>{plus('warn')} · {plus(answers.recording)}</p>}
+            {answers.feedback && <p>{plus('feedback')} · {plus(answers.feedback)}</p>}
+            {answers.questions && <p>{plus('open')} · {answers.questions}</p>}
+          </>}
           <p>{answers.path.map((k) => t(k)).join(' / ')}</p>
           {item.status === 'open' && answers.wrapOn && (
             <Alert>
@@ -193,6 +206,14 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                   )}
                 </>
               )}
+              {'step' in step && <>
+                <input name="stepKey" type="hidden" value={step.step.key} />
+                <Text optional name="reply" label={plus('reply')} value={entry?.answer} />
+                <details open={!!entry?.skip}><summary>{plus('bypass')}</summary>
+                  <Text optional name="bypass" label={t('reason')} value={entry?.skip} />
+                  <p>{plus('newStep')}</p>
+                </details>
+              </>}
               <Choice
                 name="choice"
                 label={t('step')}
@@ -214,14 +235,16 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                       <Check
                         name="checked"
                         value={k}
-                        label={t(k === 'history' ? 'historyCheck' : k) + ' · ' + flow(requirements[k])}
+                        label={t(k === 'history' ? 'historyCheck' : k) + ' · ' + flow(requirements[k]) + ' · ' +
+                          plus(answers.checked.includes(k) ? 'checked' : answers.skips?.[k] || (k === 'survey' && answers.surveySkip)
+                            ? 'skip' : answers.wrapOn ? 'exception' : 'unchecked')}
                         checked={answers.checked.includes(k)}
                       />
                       {k === 'identity' && (
                         <Choice
                           name="identityMethod"
                           label={detail('method')}
-                          empty={detail('legacy')}
+                          empty={plus('method')}
                           value={answers.identityMethod}
                           choices={['manual', 'account', 'procedure'].map((k) => [k, detail(k)])}
                         />
@@ -241,6 +264,15 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                   ))}
                 </fieldset>
               ))}
+              {item.channel === 'phone' && <Choice name="recording" label={plus('warn')} empty={plus('unchecked')}
+                choices={['none','told','denied'].map(k => [k,plus(k)])} value={answers.recording} />}
+              <Choice name="feedback" label={plus('feedback')} empty={plus('unchecked')}
+                choices={['confirmed','waiting','unresolved'].map(k => [k,plus(k)])} value={answers.feedback} />
+              <Text optional name="questions" label={plus('open')} value={answers.questions} />
+              {board.rated && <p>{plus('rated')}</p>}
+              {board.messages.length > 0 && (!answers.agreementMessage || board.messages.some(m=>m.id===answers.agreementMessage)) &&
+                <Choice name="agreementMessage" label={plus('evidence')} value={answers.agreementMessage ?? undefined}
+                  empty={plus('manual')} choices={board.messages.map(m=>[m.id,d.dateTime(m.at)+' · '+m.id.slice(-6)])} />}
               {requirements.survey === 'conditional' && (
                 <details open={!!answers.surveySkip}>
                   <summary className="cursor-pointer">{cc('skip')}</summary>
@@ -330,6 +362,19 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                 <Text name="reason" label={t('reason')} optional value={answers.draft?.reason} />
                 <Text name="promise" label={t('promise')} optional value={answers.draft?.promise} />
                 <Due v={v} optional value={answers.draft?.due} />
+                <details open={answers.draft?.actions?.some(a => !!a.note || !!a.due)}>
+                  <summary>{plus('extra')}</summary>
+                  {Array.from({ length: 5 }, (_, i) => {
+                    const a = answers.draft?.actions?.[i];
+                    const name = 'action.' + i + '.';
+                    return <fieldset key={i} className="grid min-w-0 gap-2 py-2">
+                      <legend>{t('promise')} {i + 2}</legend>
+                      <Text optional name={name + 'note'} label={t('promise')} value={a?.note} />
+                      <Label>{t('due')}<Input type="datetime-local" name={name + 'due'} defaultValue={a?.due} /></Label>
+                      <Choice name={name + 'owner'} label={t('owner')} choices={owners} value={a?.ownerId ?? item.ownerId} />
+                    </fieldset>;
+                  })}
+                </details>
                 <Choice name="ownerId" label={t('owner')} choices={owners} value={answers.draft?.ownerId ?? item.ownerId} />
               </Form>
             </>

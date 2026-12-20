@@ -4,14 +4,16 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { readSettings, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
 import { gradeReview, invalid } from '../contacts';
 import { QA_CRITERIA } from '../pref';
 import { contacts, contactJobs as jobs } from '../schema';
 import { HdtError } from '../error';
 import { allowedOrgs, contactAccess } from './contacts';
-import { contactLabEnabled, labVersion, selector, trainingScenario, type runTrainingExample } from './contact-quality-training';
+import { contactLabEnabled, versionFor, type ProcessFacts, selector, trainingScenario, type runTrainingExample } from './contact-quality-training';
 
-type Output = Awaited<ReturnType<typeof runTrainingExample>>;
+type Panel = { status: 'waiting' | 'conflict' | 'agreed' | 'arbitrated'; score: number | null; expires: string };
+type Output = Awaited<ReturnType<typeof runTrainingExample>> & { facts?: ProcessFacts; panel?: Panel };
 const points = z.array(z.int().min(0).max(2)).length(QA_CRITERIA.length);
 const decision = z.strictObject({
   values: points, critical: z.boolean(), reasons: z.array(z.enum(['agree', 'content', 'speaker', 'context', 'risk'])).length(QA_CRITERIA.length),
@@ -33,12 +35,24 @@ export async function labAccess(ctx: StaffContext) {
 export async function labSource(tx: Tx, id: string, owner: string, channel: string, pilot: readonly string[]) {
   const [row] = await tx.select({
     org: contacts.orgId, version: contacts.version, status: contacts.status, operator: contacts.ownerId,
+    rules: sql<number>`coalesce((${contacts.answers}->>'rulesVersion')::int,2)`,
+    revision: sql<number>`(${contacts.script}->>'revision')::int`,
+    checks: sql<Checklist>`${contacts.script}->'checklist'`,
+    done: sql<string[]>`${contacts.answers}->'checked'`,
+    steps: sql<number>`jsonb_array_length(${contacts.answers}->'path')`,
+    method: sql<string>`${contacts.answers}->>'identityMethod'`,
     participants: sql<unknown>`${contacts.answers}->'participants'`,
   }).from(contacts).where(and(eq(contacts.contactId, id), eq(contacts.channel, channel)));
   if (!row || !pilot.includes(row.org) || row.operator === owner ||
     !Array.isArray(row.participants) || row.participants.includes(owner) ||
     !(await allowedOrgs(tx, [row.org])).length) return null;
-  return row;
+  const required = Object.entries(row.checks ?? defaultChecklist).filter(([,v]) => v === 'required');
+  const facts: ProcessFacts = {
+    rules: row.rules, revision: row.revision, required: required.length,
+    checked: required.filter(([k]) => row.done?.includes(k)).length, steps: row.steps,
+    verified: !!row.method && row.done?.includes('identity'),
+  };
+  return { ...row, facts };
 }
 
 function comparison(records: Signed[]) {
@@ -73,29 +87,32 @@ async function visible(tx: Tx, owner: string, pilot: string[], phone: boolean) {
       (job.status === 'done' && (version !== job.sourceVersion || state !== 'closed'))) return [];
     const key = selection.parse(job.payload);
     const result = job.status === 'done' ? job.result as Output : null;
-    if (result && 'model' in result && result.model !== labVersion) return [];
+    if (result && 'model' in result && result.model !== versionFor(key)) return [];
     const reviewed = job.decision ? signed.parse(job.decision) : null;
     return [{ job, key, result, reviewed, state }];
   });
 }
 type Rows = Awaited<ReturnType<typeof visible>>;
 function groups(rows: Rows) {
-  return ['ru', 'uz', 'en'].flatMap(language => ['chat', 'phone'].map(channel => {
-    const group = rows.filter(({ key }) => key.language === language && key.channel === channel);
-    const decisions = group.flatMap(({ reviewed }) => reviewed?.model === labVersion ? [reviewed] : []);
+  const versions = new Set(['local-v3', ...rows.map(r => versionFor(r.key))]);
+  return [...versions].flatMap(labVersion => ['ru', 'uz', 'en'].flatMap(language => ['chat', 'phone'].map(channel => {
+    const group = rows.filter(({ key }) => versionFor(key) === labVersion && key.language === language && key.channel === channel);
+    const decisions = group.flatMap(({ reviewed, key, result }) => reviewed?.model === labVersion &&
+      (!key.blind || result?.panel?.score != null) ? [reviewed] : []);
     return {
       channel, language, model: labVersion, ...comparison(decisions),
+      oldest: group.filter(r=>r.job.status !== 'done').map(r=>r.job.createdOn).sort((a,b)=>+a-+b)[0],
       queued: group.filter((r) => r.job.status !== 'done').length,
       failed: group.filter((r) => r.result?.status === 'manual' && !('reason' in r.result)).length,
       missing: group.filter((r) => r.result && 'reason' in r.result && r.result.reason === 'insufficient').length,
       total: group.length
     };
-  }));
+  })));
 }
 
 export async function pausedLab(tx: Tx, owner: string, pilot: string[], phone: boolean, payload: unknown) {
   const key = selector.parse(payload);
-  return groups(await visible(tx, owner, pilot, phone)).some(g => g.channel === key.channel && g.language === key.language && g.paused);
+  return groups(await visible(tx, owner, pilot, phone)).some(g => g.model === versionFor(key) && g.channel === key.channel && g.language === key.language && g.paused);
 }
 
 export async function labOverview(ctx: StaffContext, input: unknown) {
@@ -112,15 +129,20 @@ export async function labOverview(ctx: StaffContext, input: unknown) {
       .where(and(eq(jobs.ownerId, owner), eq(jobs.kind, 'training'), gt(jobs.expiresOn, sql`now()`)));
     const items = all.filter(({ job }) => (!orgId || job.sourceOrgId === orgId) && (!contactId || job.sourceId === contactId))
       .map(({ job, key, result, reviewed, state }) => {
-        const paused = summary.some(g => g.language === key.language && g.channel === key.channel && g.paused);
+        const paused = summary.some(g => g.model === versionFor(key) && g.language === key.language && g.channel === key.channel && g.paused);
         const detail = !!contactId && !paused && result && 'analysis' in result;
+        const panel = reviewed && result?.panel && new Date(result.panel.expires) > new Date() ? result.panel : null;
         return {
-          id: job.jobId, contactId: job.sourceId!, orgId: job.sourceOrgId!, expires: job.expiresOn, ...key,
+          id: job.jobId, contactId: job.sourceId!, orgId: job.sourceOrgId!, expires: job.expiresOn,
+          language: key.language, channel: key.channel, example: key.example, model: versionFor(key),
+          facts: result?.facts, panel, blind: !!key.blind, custom: !!key.fixture,
           status: paused ? 'paused' : state === 'open' ? 'waiting' : reviewed ? 'signed' :
+            key.blind && result && 'analysis' in result ? 'draft' :
             result && 'reason' in result ? result.reason : result?.status ?? job.status,
-          analysis: detail ? result.analysis : null, lines: detail ? trainingScenario(key).sample.lines : [],
-          signed: reviewed && !paused ? reviewed : null,
-          score: reviewed && !paused ? gradeReview(reviewed.values, reviewed.critical) : null
+          analysis: detail && !key.blind ? result.analysis : null,
+          lines: detail ? trainingScenario(key).sample.lines : [],
+          signed: reviewed && !paused && !key.blind ? reviewed : null,
+          score: key.blind ? panel?.score ?? null : reviewed && !paused ? gradeReview(reviewed.values, reviewed.critical) : null
         };
       });
     return { items, groups: summary, used: used?.n ?? 0, phone: access.phone };
@@ -140,12 +162,12 @@ export async function signLab(ctx: StaffContext, input: unknown) {
     const row = rows.find(r => r.job.jobId === id);
     if (!row || !row.result || !('analysis' in row.result)) throw new HdtError('not_found');
     const { analysis, model } = row.result;
-    if (row.reviewed || model !== labVersion || groups(rows).some(g => g.channel === row.key.channel &&
+    if (row.reviewed || model !== versionFor(row.key) || groups(rows).some(g => g.model === model && g.channel === row.key.channel &&
       g.language === row.key.language && g.paused)) throw new HdtError('changed');
     const proposed = QA_CRITERIA.map(key => analysis.findings.find(f => f.criterion === key)!.value);
     const flagged = !!analysis.criticalSource;
-    if (proposed.some((p, i) => vote.values[i] !== p && vote.reasons[i] === 'agree') ||
-      (vote.critical !== flagged && !vote.reasons.includes('risk'))) invalid();
+    if (!row.key.blind && (proposed.some((p, i) => vote.values[i] !== p && vote.reasons[i] === 'agree') ||
+      (vote.critical !== flagged && !vote.reasons.includes('risk')))) invalid();
     const verdict = signed.parse({ ...vote, flagged, proposed, reviewer: owner, at: new Date().toISOString(), model });
     const [saved] = await tx.update(jobs).set({ decision: verdict })
       .where(and(eq(jobs.jobId, id), eq(jobs.ownerId, owner), isNull(jobs.decision), eq(jobs.status, 'done'),
@@ -157,4 +179,41 @@ export async function signLab(ctx: StaffContext, input: unknown) {
       orgId: row.job.sourceOrgId!, diff: { kind: 'trainingSigned', id, model }
     });
   });
+}
+
+/** Вызывается обработчиком после проверки допуска. Между владельцами передаётся только обезличенный итог. */
+export async function refreshPanels(tx: Tx) {
+  const records = await tx.select({
+    id: jobs.itemId, digest: jobs.digest, owner: jobs.ownerId, decision: jobs.decision, version: jobs.sourceVersion,
+    expires: jobs.expiresOn, result: jobs.result,
+  }).from(jobs).where(and(eq(jobs.kind,'training'), eq(jobs.status,'done'), isNotNull(jobs.sourceId),
+    gt(jobs.expiresOn,sql`now()`),sql`${jobs.payload}->>'blind'='true'`)).orderBy(jobs.itemId).for('update');
+  const groups = new Map<string, typeof records>();
+  for (const row of records) {
+    const key = [row.digest,row.version,(row.result as {model?:string}).model].join('/');
+    const members = groups.get(key) ?? [];
+    members.push(row);
+    groups.set(key,members);
+  }
+  for (const members of groups.values()) {
+    const votes = members.flatMap(row => {
+      const vote = signed.safeParse(row.decision);
+      return vote.success && vote.data.reviewer === row.owner ? [{ ...vote.data, expires: row.expires }] : [];
+    }).sort((a,b) => a.at.localeCompare(b.at) || a.reviewer.localeCompare(b.reviewer));
+    const [a,b,c] = votes;
+    const equal = a && b && a.critical === b.critical && a.values.every((v,i) => v === b.values[i]);
+    const final = equal ? a : c;
+    const panel: Panel = {
+      status: !b ? 'waiting' : equal ? 'agreed' : c ? 'arbitrated' : 'conflict',
+      score: final ? gradeReview(final.values,final.critical) : null,
+      expires: new Date(Math.min(...members.map(r => +r.expires))).toISOString(),
+    };
+    for (const row of members) {
+      const previous = (row.result as Output).panel;
+      if (previous?.status === panel.status && previous.score === panel.score && previous.expires === panel.expires) continue;
+      await tx.update(jobs).set({ result: { ...(row.result as object), panel } }).where(eq(jobs.itemId,row.id));
+      await writeAudit(tx, { action:'org.campaign_changed', objectType:'organization', objectId:row.id,
+        diff:{kind:'trainingPanel',status:panel.status} });
+    }
+  }
 }

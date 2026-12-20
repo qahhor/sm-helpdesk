@@ -73,3 +73,14 @@ test('СК-04. Непересекающиеся сроки и разные пр�
   expect(scopesConflict(a, { ...a, channel: 'phone' })).toBe(false);
   expect(scopesConflict(a, { ...a, moduleId: 'module' })).toBe(false);
 });
+
+test('CC1.17. Шесть разных наборов переходов доступны во всех локалях, старые версии не меняются', () => {
+  const routes = new Set<string>();
+  for (const goal of goals) {
+    const flow = flowFor(goal,true);
+    expect(flowIssue(flow)).toBeNull();
+    routes.add(JSON.stringify(flow[1].routes));
+    expect(flowFor(goal)[1].routes).toEqual({ done:'resolved',problem:'agree',assign:'transfer' });
+  }
+  expect(routes.size).toBe(goals.length);
+});

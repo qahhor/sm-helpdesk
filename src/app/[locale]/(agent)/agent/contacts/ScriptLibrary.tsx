@@ -113,6 +113,7 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
     ...Object.fromEntries(v.options([...decisions, ...ends, 'phone', 'chat', 'all', 'version', 'invalid', 'denied', 'previous'])),
     ...Object.fromEntries(['bug', 'question', 'service_request'].map((k) => ['type_' + k, agent('ticket.types.' + k)])),
   };
+  const ext = await getTranslations('agent.ccPlus');
   const versions = rows.map((r) => ({
     id: r.scriptId,
     revision: r.revision,
@@ -135,6 +136,23 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
           </TextLink>
         ))}
       </nav>
+      {rows.slice(0, -1).map((r, i) => {
+        const other = rows[i + 1]!;
+        const keys = new Set([...r.steps, ...other.steps].map(step => step.key));
+        const changes = [...keys].filter(key =>
+          JSON.stringify(r.steps.find(s => s.key === key)) !== JSON.stringify(other.steps.find(s => s.key === key)));
+        return <details key={r.scriptId}>
+          <summary>{ext('changed')} · {other.revision} → {r.revision} · {changes.length}</summary>
+          {changes.map(key => <div className="grid gap-1 p-2" key={key}>
+            <strong>{key}</strong>
+            {[other, r].map(rev => {
+              const step = rev.steps.find(s => s.key === key);
+              return <p key={rev.scriptId}>{rev.revision} · {step?.prompt[d.locale] ?? '-'} · {step?.hint?.[d.locale]}
+                {step && Object.entries(step.routes).map(([answer, to]) => ' · ' + t(answer) + ' → ' + to)}</p>;
+            })}
+          </div>)}
+        </details>;
+      })}
       <ScriptEditor
         key={commandId}
         {...{ versions, texts, commandId, defaultChecklist, opening, closing, requirements }}
@@ -143,7 +161,7 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
         locale={d.locale}
         goal={selected}
         title={t(selected)}
-        template={flowFor(selected)}
+        template={flowFor(selected, true)}
         decisions={decisions}
         ends={ends}
         modules={modules.map((m) => [m.moduleId, m.name])}

@@ -32,7 +32,7 @@ export async function Quality({
   const thread = chat ? await contactMessages(ctx, contactId, offset) : null;
   const lab = await getTranslations('agent.ccLab');
   const media =
-    item.callId && !['missed', 'wrong'].includes(item.outcome ?? '')
+    item.answers.recording !== 'denied' && item.answers.recording !== 'none' && item.callId && !['missed', 'wrong'].includes(item.outcome ?? '')
       ? await reviewMediaDetail(ctx, { orgId, callId: item.callId })
       : null;
   const recording = media && 'duration' in media ? media : null;

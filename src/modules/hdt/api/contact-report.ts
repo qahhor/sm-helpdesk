@@ -202,8 +202,17 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
           ownerId ? eq(contactTasks.ownerId, ownerId) : undefined,
         ),
       );
+    const extra = await tx.select({
+      id: contactEvents.objectId, orgId: contactEvents.orgId, taskId: contactTasks.taskId, owner: contactTasks.ownerId,
+      due: contactTasks.initialDueOn, current: contactTasks.dueOn, finished: contactTasks.finishedOn, status: contactTasks.status,
+    }).from(contactEvents).innerJoin(contactTasks, and(eq(contactEvents.orgId, contactTasks.orgId),
+      eq(contactTasks.contactId, contactEvents.objectId),
+      sql`${contactEvents.details}->'actions' @> jsonb_build_array(jsonb_build_object('taskId',${contactTasks.taskId}::text))`))
+      .where(and(inArray(contactEvents.orgId, ids), eq(contactEvents.eventKind,'finish'),
+        gte(contactTasks.initialDueOn, start), lt(contactTasks.initialDueOn,end),
+        ownerId ? eq(contactTasks.ownerId,ownerId) : undefined));
     const now = Date.now();
-    const promises = obligations.map((p) => ({ ...p, due: new Date(p.due) }));
+    const promises = [...obligations, ...extra].map((p) => ({ ...p, due: new Date(p.due) }));
     const approved = reviews.filter((r) => ['published', 'final'].includes(r.status) && r.score !== null);
     const operations = {
       organizations: organizations.size,
@@ -221,7 +230,31 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       overdue: promises.filter((p) => !p.finished && +p.due < now).length,
       cancelled: promises.filter((p) => p.status === 'cancelled').length,
     };
-    return { tasks, calls, reviews, exceptions, checks, promises, operations, totals: contactTotals(tasks, calls, reviews) };
+    const monthly = new Map<string, { agent: string; channel: string; month: string; count: number; sum: number; critical: number }>();
+    for (const review of approved) {
+      const month = new Date(+review.at! + 5 * 3600000).toISOString().slice(0,7);
+      const key = [month, review.agentId, review.channel].join('/');
+      const stat = monthly.get(key) ?? { month, agent: review.agentId, channel: review.channel, count: 0, sum: 0, critical: 0 };
+      stat.count++;
+      stat.sum += review.score!;
+      if (review.critical) stat.critical++;
+      monthly.set(key,stat);
+    }
+    const trend = [...monthly.values()].sort((a,b) => b.month.localeCompare(a.month))
+      .map(s => ({ ...s, average: Math.round(s.sum * 10 / s.count) / 10 }));
+    const campaigns = new Map<string, { id:string; total:number; done:number; onTime:number; verify:number }>();
+    for (const task of tasks) {
+      if (!task.campaignId) continue;
+      const stat = campaigns.get(task.campaignId) ?? { id:task.campaignId, total:0, done:0, onTime:0, verify:0 };
+      stat.total++;
+      if (task.status === 'verify') stat.verify++;
+      if (task.status === 'done') {
+        stat.done++;
+        if (task.finishedOn && task.finishedOn <= task.initialDueOn) stat.onTime++;
+      }
+      campaigns.set(stat.id,stat);
+    }
+    return { trend, campaigns: [...campaigns.values()], tasks, calls, reviews, exceptions, checks, promises, operations, totals: contactTotals(tasks, calls, reviews) };
   });
 }
 

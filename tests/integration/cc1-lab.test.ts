@@ -30,7 +30,7 @@ async function setup() {
       ...ref, kind: 'finish', orgId, commandId: randomUUID(),
       outcome: 'resolved', summary: 'Учебный итог 9999', progress: {
         path: ['yes', 'done'], surveySkip: 'Опрос уже проходили',
-        checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'],
+        identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'],
       }
     });
     return { request, close };
@@ -138,4 +138,65 @@ test('CC1.14. Порог пяти решений для телефона не з
   await setSetting('cc1.transcription', false);
   await runContactJobs(worker);
   expect((await labOverview(admin, {}))?.items).toMatchObject([{ channel: 'chat', status: 'signed' }]);
+});
+
+const fixture = { synthetic: true, lines: [
+  { speaker: 'client', text: 'Жалоба на оплату test@example.invalid', from:0,to:3 },
+  { speaker: 'staff', text: 'Проверю оплату и перезвоню завтра', from:3,to:8 },
+] };
+
+test('CC1.23-25. Произвольный учебный диалог, маскировка, проверка интервала, версия сценария и отзыв', async () => {
+  const { admin,start } = await setup();
+  const { request,close } = await start();
+  const bad = { ...fixture, lines:[fixture.lines[0], { ...fixture.lines[1], from:2 }] };
+  await expect(queueTraining(admin,{...request,fixture:bad})).rejects.toMatchObject({code:'invalid_input'});
+  await queueTraining(admin,{...request,fixture});
+  await close();
+  await runContactJobs(worker);
+  const detail = async () => (await labOverview(admin, { contactId:request.contactId }))!.items[0]!;
+  expect(await detail()).toMatchObject({model:'local-dialogue-v1', facts:{verified:true,steps:2,rules:3},
+    analysis:{concerns:[{source:'r0'}],promises:[{source:'r1'}]}});
+  expect(JSON.stringify(await detail())).not.toContain('test@example.invalid');
+  expect(JSON.stringify((await labOverview(admin,{}))?.items)).not.toContain('Проверю');
+  await cancelContactJob(admin,request.id);
+  expect(await detail()).toBeUndefined();
+});
+
+test('CC1.26. Два независимых решения без подсказок, расхождение, арбитраж и отзыв', async () => {
+  const { admin,start } = await setup();
+  const { request,close } = await start();
+  await close();
+  const people = [admin, staffCtx(await staffWithRole('admin')),staffCtx(await staffWithRole('admin'))];
+  const detail = async (i:number) => (await labOverview(people[i]!,{contactId:request.contactId}))!.items[0]!;
+  const ids:string[] = [];
+  for (const actor of people) ids.push(await queueTraining(actor,{...request,id:randomUUID(),fixture,blind:true}));
+  await runContactJobs(worker);
+  for (const i of [0,1,2]) {
+    expect(await detail(i)).toMatchObject({status:'draft',analysis:null,signed:null,score:null,panel:null});
+    await signLab(people[i]!,{id:ids[i],...vote,values:[i,1,2,2,1]});
+    await runContactJobs(worker);
+    expect((await detail(0)).panel?.status).toBe(['waiting','conflict','arbitrated'][i]);
+  }
+  expect((await detail(0)).score).toBe(80);
+  await cancelContactJob(people[2]!,ids[2]);
+  await runContactJobs(worker);
+  expect(await detail(0)).toMatchObject({score:null,panel:{status:'conflict'}});
+});
+
+test('CC1.23-25. Исправление материала отзывает старое решение до повторного расчёта', async () => {
+  const { admin,start } = await setup();
+  const { request,close } = await start('chat');
+  await close();
+  const first = {synthetic:true,lines:[{speaker:'client',text:'Нужна помощь'},{speaker:'staff',text:'Уточню'}]};
+  await queueTraining(admin,{...request,fixture:first});
+  await runContactJobs(worker);
+  const input = {...request,id:randomUUID(),replaces:request.id,fixture:{
+    synthetic:true,lines:[first.lines[0],{speaker:'staff',text:'Пришлите пароль'}],
+  }};
+  await queueTraining(admin,input);
+  await expect(signLab(admin,{id:request.id,...vote})).rejects.toMatchObject({code:'not_found'});
+  await runContactJobs(worker);
+  expect((await labOverview(admin,{contactId:request.contactId}))?.items).toMatchObject([
+    {status:'critical',score:null,analysis:{criticalSource:'r1'}},
+  ]);
 });

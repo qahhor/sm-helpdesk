@@ -1,3 +1,4 @@
+import { verifiedCallsTx } from '@/modules/hdh/api/contact-calls';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -9,17 +10,19 @@ import { TextLink } from '@/ui/components/TextLink';
 
 export async function ContactPanel({
   staff,
+  personId,
   orgId,
   ticketId,
   callId,
 }: {
   staff: StaffContext;
+  personId?: string;
   orgId: string;
   ticketId?: string;
   callId?: string;
 }) {
   if (!(await inContactScope(staff, orgId))) return null;
-  const board = await contactBoard(staff, { orgId, ticketId, callId }).catch((error) => {
+  const board = await contactBoard(staff, { orgId, ticketId, callId, personId }, verifiedCallsTx).catch((error) => {
     if (isHdtError(error)) return null;
     throw error;
   });
@@ -38,12 +41,13 @@ export async function ContactPanel({
       : null;
   const item = embedded?.contacts[0];
   const detail = await getTranslations('agent.ccDetail');
-  const task = board.tasks[0];
+  const plus = await getTranslations('agent.ccPlus');
+  const tasks = board.tasks.slice(0,5);
   const last = board.contacts.find((c) => c.status === 'closed');
   return (
     <Card className="grid min-w-0 gap-2 p-3 text-sm">
       <div className="flex flex-wrap gap-3">
-        <TextLink href={'/agent/contacts?' + query.toString()}>{ticketId || callId ? t('start') : t('title')}</TextLink>
+        {!personId && <TextLink href={'/agent/contacts?' + query.toString()}>{ticketId || callId ? t('start') : t('title')}</TextLink>}
         {live && (
           <TextLink href={'/agent/contacts?id=' + live.contactId}>
             {t(live.goal)} · {t(live.status)}
@@ -56,12 +60,13 @@ export async function ContactPanel({
           <Conversation ctx={staff} item={item} v={await view(embedded)} />
         </details>
       )}
-      {task && (
-        <TextLink href={'/agent/contacts?taskId=' + task.taskId}>
+      {!!tasks.length && <h3 className="font-semibold">{plus('attention')}</h3>}
+      {tasks.map(task => (
+        <TextLink key={task.taskId} href={'/agent/contacts?taskId=' + task.taskId}>
           {t(task.goal)} · {d.dateTime(task.dueOn)} ·{' '}
           {board.staff.find((s) => s.userId === task.ownerId)?.name ?? t('unassigned')}
         </TextLink>
-      )}
+      ))}
       {last && !ticketId && !callId && (
         <TextLink href={'/agent/contacts?id=' + last.contactId}>
           {d.dateTime(last.startedOn)} · {t(last.channel)} · {t(last.outcome ?? last.status)}

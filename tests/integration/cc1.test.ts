@@ -12,7 +12,7 @@ import { reviewContact } from '@/modules/hdt/api/contact-quality';
 import { editScript, flowFor, goals } from '@/modules/hdr/api/contact-scripts';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { contactMessages } from '@/modules/hdt/api/contact-quality';
-import { contactCallChecks, reconciliationCandidates } from '@/modules/hdh/api/contact-calls';
+import { contactCallChecks, reconciliationCandidates, verifiedCallsTx } from '@/modules/hdh/api/contact-calls';
 import { channelsPerTest } from './helpers/channels';
 import { channelAccount, seedCall } from './helpers/history';
 import { endedCallWithRecording, pbxAccount, setSetting } from './helpers/recordings';
@@ -110,6 +110,8 @@ test('CC1 П18, П30. При потерянном ответе повтор на
     setPbxForTests(null);
   }
   expect((await contactBoard(care, {})).contacts).toHaveLength(1);
+  expect((await contactBoard(care, { orgId, personId: f.aUser.userId }, verifiedCallsTx)).contacts).toHaveLength(1);
+  expect((await contactBoard(care, { orgId, personId: f.aAdmin.userId }, verifiedCallsTx)).contacts).toHaveLength(0);
 });
 
 test('CC1 П19. Явная сверка ручной записи с одним из двух звонков сохраняет единственный контакт', async () => {
@@ -193,7 +195,7 @@ test('CC1 П07. Отдельное окончание разговора, уве
     progress: {
       path: ['yes', 'done'],
       surveySkip: 'Опрос уже проходили',
-      checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'],
+      identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'],
     },
   };
   await contactCommand(care, finish);
@@ -495,7 +497,7 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
     commandId: randomUUID(),
     kind: 'save',
     path: ['yes', 'done'],
-    checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
+    identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
   });
   await contactCommand(care, {
     ...saved,
@@ -787,7 +789,7 @@ test('CC1 П18, П19. Разные идентификаторы звонка н�
   await expect(contactCommand(care, other, resolve)).rejects.toMatchObject({ code: 'already_taken' });
   const progress = {
     path: ['yes', 'done'],
-    checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
+    identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
   };
   await contactCommand(care, {
     ...item,

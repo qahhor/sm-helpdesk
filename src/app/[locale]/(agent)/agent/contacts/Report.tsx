@@ -13,6 +13,7 @@ import { ExportReport } from './ExportReport';
 
 export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (key: string) => string | undefined }) {
   const { t, d, extra, org, owner, owners, orgs } = v;
+  const plus = await getTranslations('agent.ccPlus');
   const stats = await getTranslations('agent.ccStats');
   const metrics = await getTranslations('agent.ccMetrics');
   const labels = await getTranslations('agent.ccExport');
@@ -54,6 +55,12 @@ export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (ke
             <p>
               {t('cancelled')} {totals.cancelled}
             </p>
+            {report.campaigns.length > 0 && <details><summary>{plus('campaigns')}</summary>
+              {report.campaigns.map(s => <div key={s.id}>
+                <TextLink href={root+'?campaignId='+s.id}>{s.id.slice(-8)} · {t('done')} {s.done}/{s.total} · {t('verify')} {s.verify}</TextLink>
+                <p>{stats('plan')} {label(100*s.onTime/s.total)}</p>
+              </div>)}
+            </details>}
             {report.tasks.map((r) => (
               <TextLink key={r.id} href={root + '?taskId=' + r.id + '&status=' + r.status}>
                 {org(r.orgId)} · {d.dateTime(r.initialDueOn)} · {t(r.status)}
@@ -116,6 +123,11 @@ export async function Report({ ctx, v, q }: { ctx: StaffContext; v: View; q: (ke
             <p>
               {extra('disputed')} {totals.disputed} · {extra('insufficient')} {totals.insufficient}
             </p>
+            {report.trend.length > 0 && <details><summary>{plus('trend')}</summary>
+              {report.trend.map(r => <p key={r.month+r.agent+r.channel}>
+                {r.month} · {owner(r.agent)} · {t(r.channel)} · {r.average}% · {plus('published')} {r.count} · {extra('critical')} {r.critical}
+              </p>)}
+            </details>}
             {report.reviews.map((r) => (
               <TextLink key={r.id + r.agentId} href={root + '?id=' + r.id + '&agentId=' + r.agentId}>
                 {owner(r.agentId)} · {t(r.channel)} · {extra(r.status)} {r.critical && extra('critical')} {label(r.score)}

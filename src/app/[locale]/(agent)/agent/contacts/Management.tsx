@@ -16,8 +16,9 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
   const w = await getTranslations('agent.ccWork');
   const reason = (key: string) => (['csv', 'person', 'deadline', 'purpose'].includes(key) ? w(key) : extra(key));
   const { errors, extra, t, owners, orgs, org, d } = v;
+  const plus = await getTranslations('agent.ccPlus');
   const [rows, cc, scripts, jobs, queue] = await Promise.all([
-    listCampaigns(ctx),
+    listCampaigns(ctx, focus ? 0 : offset, focus),
     getTranslations('agent.ccNext'),
     listScripts(ctx),
     contactJobs(ctx),
@@ -92,12 +93,22 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
           <fieldset>
             <legend>{extra('team')}</legend>
             {owners.map(([id, name]) => (
-              <Check key={id} name="team" label={name} value={id} />
+              <div key={id} className="grid min-w-0 gap-1 tablet:grid-cols-2">
+                <Check name="team" label={name} value={id} />
+                <Label>{plus('capacity')}<Input name={'limit.' + id} type="number" min={1} max={100} /></Label>
+              </div>
             ))}
           </fieldset>
           <Label className="grid gap-1">
             {extra('limit')}
             <Input type="number" name="limit" required min={1} max={100} defaultValue={10} />
+          </Label>
+          <Label>{plus('start')}<Input type="datetime-local" name="starts" /></Label>
+          <Label>{plus('ends')}<Input type="datetime-local" name="ends" /></Label>
+          <Label>{plus('priority')}<Input type="number" name="priority" min={0} max={9} defaultValue={0} /></Label>
+          <Label>{plus('hours')}<Input type="number" name="hours" min={24} max={720} defaultValue={24} /></Label>
+          <Choice name="success" label={plus('success')} choices={['resolved','verified'].map(k => [k,plus(k)])} />
+          <Label>{plus('attempts')}<Input type="number" name="attempts" min={1} max={10} defaultValue={3} />
           </Label>
         </Form>
       </Card>
@@ -124,6 +135,8 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
             </Form>
           </Card>
         ))}
+        {(focus || offset > 0) && <TextLink href={root + '?view=campaigns&page=' + (focus ? 0 : Math.max(0, offset-100))}>{t('previous')}</TextLink>}
+        {!focus && rows.length === 100 && <TextLink href={root + '?view=campaigns&page=' + (offset+100)}>{t('next')}</TextLink>}
         {!rows.length && !jobs.length && <p>{t('empty')}</p>}
         {rows.map((row) => {
           const start = focus === row.campaignId && offset < row.rules.rows.length ? offset : 0;
@@ -162,6 +175,13 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
                     </>
                   )}
                 </p>
+                <p>
+                  {plus('priority')} · {row.rules.priority} · {plus('attempts')} {row.rules.attempts} · {plus('hours')} {row.rules.hours} · {plus(row.rules.success)}
+                  {row.rules.starts && ' · ' + d.dateTime(new Date(row.rules.starts))}
+                  {row.rules.ends && ' · ' + d.dateTime(new Date(row.rules.ends))}
+                </p>
+                {row.status === 'draft' && <div><strong>{plus('forecast')}</strong>{row.forecast.map(person =>
+                  <p key={person.id}>{v.owner(person.id)} · {person.load} + {person.added} / {person.limit}</p>)}</div>}
                 <p>
                   {cc(row.rules.distribution)} · {row.rules.team.map(v.owner).join(', ')}
                 </p>

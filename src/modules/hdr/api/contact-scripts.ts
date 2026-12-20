@@ -63,7 +63,7 @@ const storedSteps = stepList(storedText);
 export type Flow = z.infer<typeof stepsSchema>;
 export type PathStep = { step: Flow[number] } | { outcome: End };
 
-export function flowFor(goal: Goal): Flow {
+export function flowFor(goal: Goal, extended = false): Flow {
   function step(id: Goal | 'start' | 'agree', routes: Record<string, string>) {
     function text(field: 'hint' | 'purpose') {
       const key = `${field}_${id}` as const;
@@ -83,7 +83,13 @@ export function flowFor(goal: Goal): Flow {
   }
   return [
     step('start', { yes: 'question', later: 'callback', stop: 'refused' }),
-    step(goal, { done: 'resolved', problem: 'agree', assign: 'transfer' }),
+    step(goal, {
+      done: 'resolved', problem: 'agree', assign: 'transfer',
+      ...(extended ? {
+        help: { later: 'callback' }, callback: { stop: 'refused' }, risk: { later: 'agree', stop: 'refused' },
+        renew: { later: 'callback', stop: 'refused' }, complaint: { yes: 'agree' }, check: { yes: 'resolved' },
+      }[goal] as Record<string, string> : {}),
+    }),
     step('agree', { later: 'callback', assign: 'transfer', stop: 'refused' }),
   ];
 }
@@ -307,7 +313,7 @@ export async function scriptTx(tx: Tx, goal: Goal, context: Context = {}) {
     if (owners.size) await context.onConflict?.([...owners]);
     return {
       revision: 0,
-      steps: flowFor(goal),
+      steps: flowFor(goal, true),
       checklist: { ...defaultChecklist },
       options,
       scriptId: null,

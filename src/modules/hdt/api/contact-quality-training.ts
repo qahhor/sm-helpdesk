@@ -1,5 +1,5 @@
 import 'server-only';
-import { contactLabEnabled, selector, trainingScenario } from '@/modules/hda/api/contact-training';
+import { contactLabEnabled, selector, trainingScenario, type ProcessFacts } from '@/modules/hda/api/contact-training';
 import { readSettings, type StaffContext } from '@/modules/hdc/api';
 import { invalid } from '../contacts';
 import { trainingLab } from '../contact-training';
@@ -7,7 +7,8 @@ import { HdtError } from '../error';
 import { contactAccess } from './contacts';
 
 export { contactLabEnabled, selector, trainingScenario };
-export const labVersion = 'local-v3';
+export type { ProcessFacts };
+export const versionFor = (key: { fixture?: unknown }) => key.fixture ? 'local-dialogue-v1' : 'local-v3';
 
 async function enabled(phone: boolean) {
   const flags = await readSettings(['cc1.analysis', 'cc1.transcription']);
@@ -20,15 +21,15 @@ export async function trainingExample(ctx: StaffContext, input: unknown) {
   return runTrainingExample(input);
 }
 
-export async function runTrainingExample(input: unknown) {
+export async function runTrainingExample(input: unknown, facts?: ProcessFacts) {
   if (!contactLabEnabled()) throw new HdtError('forbidden');
   const parsed = selector.safeParse(input);
   if (!parsed.success) invalid();
   const { channel } = parsed.data;
   const phone = channel === 'phone';
   if (!(await enabled(phone))) return { status: 'disabled' } as const;
-  const { sample, manual, analyse } = trainingScenario(parsed.data);
-  const run = trainingLab(() => true, labVersion, analyse, { maxRuns: 1 });
+  const { sample, manual, analyse } = trainingScenario(parsed.data, facts);
+  const run = trainingLab(() => true, versionFor(parsed.data), analyse, { maxRuns: 1 });
   try {
     const result = await run(sample);
     if (!(await enabled(phone))) return { status: 'disabled' } as const;

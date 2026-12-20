@@ -72,6 +72,30 @@ export async function reviewFixture(page: Page, result: Result) {
   await page.goto(link);
   await lab.getByRole('button', { name: 'Отозвать и удалить разбор' }).click();
   await expect(lab.getByRole('button', { name: 'Запланировать разбор' })).toBeVisible();
+  // Отдельный произвольный материал и локальное воспроизведение без загрузки на сервер.
+  await lab.locator('[name=custom]').check();
+  await lab.locator('[name=line]').nth(0).fill('Жалоба на оплату');
+  await lab.locator('[name=line]').nth(1).fill('Проверю оплату и перезвоню завтра');
+  await lab.locator('[name=synthetic]').check();
+  await lab.getByRole('button', { name: 'Запланировать разбор' }).click();
+  await expect(lab.getByRole('button', { name: 'Отозвать и удалить разбор' })).toBeVisible();
+  await expect.poll(async () => (await dbRows<{status:string}>(
+    'select status from hdt_contact_jobs where source_id=$1',[result.contactId]))[0]?.status,
+    { timeout:95000, intervals:[1000,2000] }).toBe('done');
+  await page.reload();
+  await expect(lab).toContainText('local-dialogue-v1');
+  const wave = Buffer.alloc(44 + 8000 * 2 * 7);
+  wave.write('RIFF'); wave.writeUInt32LE(wave.length-8,4); wave.write('WAVEfmt ',8);
+  wave.writeUInt32LE(16,16); wave.writeUInt16LE(1,20); wave.writeUInt16LE(1,22);
+  wave.writeUInt32LE(8000,24); wave.writeUInt32LE(16000,28); wave.writeUInt16LE(2,32);
+  wave.writeUInt16LE(16,34); wave.write('data',36); wave.writeUInt32LE(wave.length-44,40);
+  await lab.locator('input[type=file]').setInputFiles({ name:'cc1.wav',mimeType:'audio/wav',buffer:wave });
+  const second = lab.locator('#lab-r1 button');
+  await expect(second).toBeEnabled();
+  await second.click();
+  await expect.poll(()=>lab.locator('audio').evaluate(el => el instanceof HTMLAudioElement ? el.currentTime : -1)).toBeGreaterThanOrEqual(3);
+  await lab.getByRole('button', { name: 'Отозвать и удалить разбор' }).click();
+  await expect(lab.getByRole('button', { name: 'Запланировать разбор' })).toBeVisible();
   expect(result.iterations).toBeGreaterThanOrEqual(49);
   expect(result.timeline).toBeLessThanOrEqual(1500);
   expect(result.save).toBeLessThanOrEqual(500);

@@ -43,7 +43,17 @@ export async function submitContact(data: FormData) {
     if (kind === 'lab.queue' || kind === 'lab.cancel' || kind === 'lab.sign') {
       if (kind === 'lab.cancel') await cancelContactJob(ctx,read('jobId'));
       else if (kind === 'lab.queue') await queueTraining(ctx,{
-        id:read('commandId'), contactId:id, language:read('language'), channel:read('channel'), example:Number(read('example'))-1,
+        id: read('commandId'), contactId: id, language: read('language'), channel: read('channel'),
+        example: data.has('custom') ? 0 : Number(read('example')) - 1,
+        ...(data.has('blind') ? { blind: true } : {}),
+        ...(read('replaces') ? { replaces: read('replaces') } : {}),
+        ...(data.has('custom') ? { fixture: {
+          synthetic: data.has('synthetic'),
+          lines: data.getAll('line').map((text,i) => ({
+            text, speaker: data.getAll('speaker')[i],
+            ...(read('channel') === 'phone' ? { from: Number(data.getAll('fromSec')[i]), to: Number(data.getAll('toSec')[i]) } : {}),
+          })),
+        } } : {}),
       });
       else await signLab(ctx,{
         id:read('jobId'), values:QA_CRITERIA.map(key=>Number(read('value.'+key) || 'invalid')),
@@ -104,6 +114,11 @@ export async function submitContact(data: FormData) {
         due,
         team: data.getAll('team'),
         limit: Number(read('limit')),
+        starts: read('starts') ? read('starts') + ':00+05:00' : undefined,
+        ends: read('ends') ? read('ends') + ':00+05:00' : undefined,
+        priority: Number(read('priority')), hours: Number(read('hours') || 24),
+        attempts: Number(read('attempts') || 3), success: read('success') || 'resolved',
+        capacities: Object.fromEntries(data.getAll('team').flatMap(id => read('limit.'+id) ? [[id, Number(read('limit.'+id))]] : [])),
         ids: [
           ...data.getAll('ids'),
           ...read('import')
@@ -181,6 +196,11 @@ export async function submitContact(data: FormData) {
       target.set('id', id);
     } else {
       const cmd: Record<string, unknown> = { kind, orgId, commandId: read('commandId') };
+      const extras = (prefix: string) => Array.from({ length: 5 }, (_, i) => {
+        const field = prefix + 'action.' + i + '.';
+        return { note: read(field + 'note'), ownerId: read(field + 'owner') || undefined, due: read(field + 'due') };
+      });
+      if (kind === 'finish') cmd.actions = extras('').filter(a => a.note || a.due).map(a => ({ ...a, due: a.due + ':00+05:00' }));
       if (kind === 'finish' && read('careId')) {
         cmd.care = {
           caseId: read('careId'),
@@ -220,9 +240,14 @@ export async function submitContact(data: FormData) {
         if (choice === 'back') path.pop();
         else if (choice) path.push(choice);
         const progress = {
+          capture: read('stepKey') ? { key: read('stepKey'), text: read('reply'), skip: read('bypass') } : undefined,
+          agreementMessage: data.has('agreementMessage') ? read('agreementMessage') || null : undefined,
+          feedback: read('feedback') || undefined,
+          recording: read('recording') || undefined,
+          questions: data.has('questions') ? read('questions') : undefined,
           draft: data.has('draft.summary')
             ? {
-                summary: read('draft.summary'),
+                summary: read('draft.summary'), actions: extras('draft.'),
                 reason: read('draft.reason'),
                 promise: read('draft.promise'),
                 due: read('draft.due') || undefined,
@@ -236,7 +261,7 @@ export async function submitContact(data: FormData) {
           path,
           surveySkip: read('surveySkip') || undefined,
         };
-        if (kind === 'finish' || kind === 'ended') cmd.progress = progress;
+        if (kind !== 'save') cmd.progress = progress;
         else Object.assign(cmd, progress);
       }
       const result = await contactCommand(ctx, cmd, cmd.callId ? (await contactCallChecks(ctx)).answered : undefined);

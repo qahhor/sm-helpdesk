@@ -21,6 +21,7 @@ export function Start({ v, orgId, ticketId, callId }: { v: View; orgId: string; 
 }
 
 export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
+  const plus = await getTranslations('agent.ccPlus');
   const detail = await getTranslations('agent.ccDetail');
   const phone = await getTranslations('agent.ccPhone');
   const { board, t, errors, owners, orgs, owner, org, options, d } = v;
@@ -124,6 +125,14 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
             <p>
               {owner(task.ownerId)} · {d.dateTime(task.dueOn)} · {t('attempts')} {task.attempts}
             </p>
+            {task.conflict && !task.finishedOn && <p role="alert">{plus('conflict')}</p>}
+            {board.changes.length > 0 && <details><summary>{plus('history')}</summary>
+              {board.changes.map((event,i) => {
+                const change = event.details as { due?: string; ownerId?: string; reason?: string };
+                return <p key={i}>{d.dateTime(event.at)} · {owner(event.actor)} → {change.ownerId && owner(change.ownerId)}
+                  {change.due && ' · ' + d.dateTime(new Date(change.due))} {change.reason}</p>;
+              })}
+            </details>}
             {task.dueOn.getTime() !== task.initialDueOn.getTime() && (
               <p>
                 {t('initial')} {d.dateTime(task.initialDueOn)}

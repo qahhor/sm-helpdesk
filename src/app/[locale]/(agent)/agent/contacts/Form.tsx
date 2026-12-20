@@ -171,6 +171,7 @@ export function Form({
           const end = document.getElementById('finish-' + contactId);
           if (end instanceof HTMLFormElement) {
             const values = new FormData(end);
+            for (const [k, value] of values) if (k.startsWith('action.')) form.set('draft.' + k, value);
             for (const field of ['summary', 'reason', 'promise', 'due', 'outcome', 'ownerId'])
               form.set('draft.' + field, values.get(field) ?? '');
           }
@@ -179,7 +180,7 @@ export function Form({
           const progress = document.getElementById('steps-' + contactId);
           if (progress instanceof HTMLFormElement) {
             const marks = new FormData(progress);
-            for (const field of ['path', 'checked', 'choice', 'surveySkip', 'identityMethod']) {
+            for (const field of ['path', 'checked', 'choice', 'surveySkip', 'identityMethod', 'stepKey', 'reply', 'bypass', 'recording', 'feedback', 'questions','agreementMessage']) {
               for (const value of marks.getAll(field)) form.append(field, value);
             }
             for (const [key, value] of marks) if (key.startsWith('skip.')) form.append(key, value);

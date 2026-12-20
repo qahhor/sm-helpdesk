@@ -24,7 +24,9 @@ const checklist = z
   .max(checks.length)
   .refine((items) => new Set(items).size === items.length);
 const draftField = z.string().overwrite(cleanUserText).max(1000);
+const extra = z.strictObject({ note: draftField, due: draftField, ownerId: z.uuid().optional() });
 const draft = z.strictObject({
+  actions: z.array(extra).max(5).optional(),
   summary: draftField,
   reason: draftField,
   promise: draftField,
@@ -37,6 +39,11 @@ const draft = z.strictObject({
 });
 const record = z.strictObject({
   draft: draft.optional(),
+  capture: z.strictObject({ key: z.string().max(64), text: draftField, skip: draftField }).optional(),
+  recording: z.enum(['none', 'told', 'denied']).optional(),
+  feedback: z.enum(['confirmed', 'waiting', 'unresolved']).optional(),
+  questions: draftField.optional(),
+  agreementMessage: z.uuid().nullable().optional(),
   path: z.array(z.enum(decisions)).max(30),
   checked: checklist,
   identityMethod: z.enum(['manual', 'account', 'procedure']).optional(),
@@ -45,6 +52,11 @@ const record = z.strictObject({
   reason: note.optional(),
 });
 export const stateSchema = record.extend({
+  rulesVersion: z.int().positive().optional(),
+  entries: z.array(z.strictObject({
+    key: z.string(), revision: z.int(), index: z.int(), answer: draftField, skip: draftField,
+    at: z.iso.datetime(), author: z.uuid(), stale: z.boolean(),
+  })).max(100).optional(),
   handoff: z.strictObject({ author: z.uuid(), recipient: z.uuid(), at: z.iso.datetime(), note }).optional(),
   participants: z.array(z.uuid()).min(1),
   marks: noProtoKeys(z.record(z.string(), z.strictObject({ author: z.uuid(), at: z.string() }))),
@@ -100,6 +112,7 @@ export const commandSchema = z.discriminatedUnion('kind', [
     progress,
     outcome: z.enum(outcomes),
     summary: note,
+    actions: z.array(z.strictObject({ note, ownerId: owner, due: time })).max(5).optional(),
     reason: note.optional(),
     promise: note.optional(),
     due: time.optional(),

@@ -22,7 +22,17 @@ const team = z
   .max(100)
   .refine((ids) => new Set(ids).size === ids.length);
 const limit = z.number().int().min(1).max(100);
+const policy = {
+  starts: z.iso.datetime({ offset: true }).optional(),
+  ends: z.iso.datetime({ offset: true }).optional(),
+  priority: z.int().min(0).max(9).default(0),
+  attempts: z.int().min(1).max(10).default(3),
+  hours: z.int().min(24).max(720).default(24),
+  success: z.enum(['resolved','verified']).default('resolved'),
+  capacities: z.record(z.uuid(), limit).default({}),
+};
 const inputSchema = z.strictObject({
+  ...policy,
   mode,
   window: windowSchema.optional(),
   warningMinutes: z.int().min(0).max(10080).default(0),
@@ -39,6 +49,7 @@ const inputSchema = z.strictObject({
   due: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
 });
 const rulesSchema = z.strictObject({
+  ...policy,
   mode,
   window: windowSchema.optional(),
   warningMinutes: z.int().min(0).max(10080).default(0),
@@ -181,6 +192,9 @@ export async function validatePlan(ctx: StaffContext, input: unknown) {
   if (!parsed.success) invalid();
   const data = parsed.data;
   if ((await readSetting('cc1.campaigns')) === false) throw new HdtError('forbidden');
+  if (Object.keys(data.capacities).some(id => !data.team.includes(id)) ||
+      (data.starts && new Date(data.starts) >= data.due) ||
+      (data.ends && new Date(data.ends) < data.due)) invalid();
   if (data.daily && data.mode !== 'silent') invalid();
   if (data.csv && (data.ids.length || data.mode !== 'manual')) invalid();
   if (
@@ -214,6 +228,8 @@ export async function saveCampaignDraftTx(
   if (!ids.length) invalid();
   const rows = await selection(tx, orgs, ids, data.goal, data.mode === 'silent', now, incoming, imported);
   const rules = {
+    starts: data.starts, ends: data.ends, priority: data.priority, attempts: data.attempts,
+    success: data.success, hours: data.hours, capacities: data.capacities,
     mode: data.mode,
     daily: data.daily,
     scope: data.daily ? ids : undefined,
@@ -245,6 +261,7 @@ async function launch(
 ) {
   const rules = rulesSchema.parse(row.rules);
   const orgs = await allowedOrgs(tx, access.pilot);
+  if (rules.ends && +new Date(rules.ends) <= +now) invalid();
   const ids = rules.ids;
   if ((!ids.length && !rules.daily) || row.dueOn <= now) invalid();
   const accepted = rules.rows.filter((r) => r.reason === 'ready');
@@ -287,7 +304,7 @@ async function launch(
     .sort((a, b) => (last.get(a) ?? '').localeCompare(last.get(b) ?? ''))
     .map((id) => {
       if (!access.staff.some((p) => p.userId === id && !p.awayUntil)) throw new HdtError('changed');
-      return { id, limit: rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
+      return { id, limit: rules.capacities[id] ?? rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
     });
   const owners = rules.distribution === 'manual' ? [] : assignBatch(ids.length, members, rules.distribution);
   const matches = new Map(accepted.map((row) => [row.orgId, row]));
@@ -388,15 +405,28 @@ export async function changeCampaign(ctx: StaffContext, input: unknown, incoming
   });
 }
 
-export async function listCampaigns(ctx: StaffContext) {
+export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: string) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000 || (focus && !z.uuid().safeParse(focus).success)) invalid();
   const access = await contactAccess(ctx);
   if (!access.manager) throw new HdtError('forbidden');
   return withActor(ctx.actor, async (tx) => {
     const ids = new Set((await allowedOrgs(tx, access.pilot)).map((org) => org.orgId));
-    const rows = await tx.select().from(campaigns).orderBy(desc(campaigns.createdOn)).limit(100);
+    const rows = await tx.select().from(campaigns).where(focus ? eq(campaigns.campaignId,focus) : undefined)
+      .orderBy(desc(campaigns.createdOn),desc(campaigns.campaignId)).limit(100).offset(offset);
+    const work = await tx.select({ id: contactTasks.ownerId, count: sql<number>`count(*)::int`,
+      last: sql<string>`max(${contactTasks.assignedOn})::text` }).from(contactTasks)
+      .where(isNull(contactTasks.finishedOn)).groupBy(contactTasks.ownerId);
     return rows.flatMap((row) => {
       const rules = rulesSchema.parse(row.rules);
-      return rules.rows.every((r) => !r.orgId || ids.has(r.orgId)) ? [{ ...row, rules }] : [];
+      if (!rules.rows.every((r) => !r.orgId || ids.has(r.orgId))) return [];
+      const pool = rules.team.map(id => {
+        const load = work.find(m => m.id === id);
+        return { id, load: load?.count ?? 0, last: load?.last ?? '', limit: rules.capacities[id] ?? rules.limit };
+      }).sort((a,b) => a.last.localeCompare(b.last));
+      const projected = row.status === 'draft' && rules.distribution !== 'manual'
+        ? assignBatch(rules.ids.length, pool, rules.distribution) : [];
+      const forecast = pool.map(p => ({ ...p, added: projected.filter(id => id === p.id).length }));
+      return [{ ...row, rules, forecast }];
     });
   });
 }
@@ -419,6 +449,7 @@ export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming:
   });
   for (const row of active) {
     const rules = rulesSchema.parse(row.rules);
+    if ((rules.starts && +new Date(rules.starts) > +now) || (rules.ends && +new Date(rules.ends) <= +now)) continue;
     if (!rules.daily || rules.mode !== 'silent' || !rules.scope) continue;
     const staff = rules.team.filter((id) =>
       people.some((p) => p.userId === id && !p.awayUntil && ['care', 'admin'].includes(p.role)),
@@ -466,7 +497,7 @@ export async function runDailyCampaigns(actor: SystemActor, now: Date, incoming:
               id,
               load: lookup.get(id)?.n ?? 0,
               last: lookup.get(id)?.last ?? '',
-              limit: rules.limit,
+              limit: rules.capacities[id] ?? rules.limit,
               added: added.get(id) ?? 0,
             }))
             .sort((a, b) => a.last.localeCompare(b.last));

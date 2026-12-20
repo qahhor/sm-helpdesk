@@ -1,4 +1,5 @@
 import 'server-only';
+import * as z from 'zod';
 import { createHash } from 'node:crypto';
 import { and, desc, eq, gte, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
@@ -7,7 +8,7 @@ import { readSettings, writeAudit } from '@/modules/hdc/api';
 import { contactIds, contactRole } from './contact-scope';
 import { changeCareTx, lockCareTx, type CareTeam } from './client-care';
 import { callbackDoneTx } from './calls';
-import { callMembersTx, careOrgsTx } from '@/modules/hdu/api/automation';
+import { callMembersTx, callNumberKeysTx, careOrgsTx } from '@/modules/hdu/api/automation';
 import { PILOT_ORGS_SETTING } from '../pref';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import {
@@ -79,6 +80,7 @@ export async function newTask(
 
 type TaskInput = Pick<Task, 'orgId' | 'goal' | 'note' | 'dueOn' | 'ownerId'> & {
   contactId?: string;
+  actionOnly?: boolean;
   campaignId?: string;
   personId?: string;
   contactLanguage?: string;
@@ -91,6 +93,7 @@ export async function insertTasks(tx: Tx, inputs: TaskInput[]) {
       inputs.map((input) => ({
         ...input,
         initialDueOn: input.dueOn,
+        originId: input.contactId,
         attempts: 0,
         version: 1,
         status: input.contactId ? 'scheduled' : 'ready',
@@ -113,12 +116,27 @@ export async function getTask(tx: Tx, orgId: string, id: string) {
   return row;
 }
 
-async function checkRefusal(tx: Tx, orgId: string, goal: string) {
-  const [flag] = await tx
-    .select({ id: contactRefusals.refusalId })
+/** При отсутствии номера или смене ключа требуется ручная сверка. */
+export function numberBlocked(flags: Set<string | null> | undefined, key?: string) {
+  if (!flags?.size) return false;
+  if (!key || flags.has(key)) return true;
+  const prefix = key.slice(0, 17);
+  return [...flags].some(flag => !flag?.startsWith(prefix));
+}
+
+export async function checkRefusal(tx: Tx, orgId: string, goal: string, person?:string|null, campaign?:string|null) {
+  const flags = await tx
+    .select({ scope: contactRefusals.scope, key: contactRefusals.numberKey })
     .from(contactRefusals)
-    .where(and(eq(contactRefusals.orgId, orgId), eq(contactRefusals.goal, goal), isNull(contactRefusals.releasedOn)));
-  if (flag) throw new HdtError('forbidden');
+    .where(and(eq(contactRefusals.orgId, orgId), or(
+      eq(contactRefusals.scope,'number'),eq(contactRefusals.scope,'all'),and(eq(contactRefusals.scope,'goal'),eq(contactRefusals.goal, goal)),
+      and(eq(contactRefusals.scope,'person'), person ? eq(contactRefusals.target,person) : undefined),
+      campaign ? and(eq(contactRefusals.scope,'campaign'),eq(contactRefusals.target,campaign)) : undefined
+    ), isNull(contactRefusals.releasedOn)));
+  if (!flags.length) return;
+  if (!person || flags.some(flag => flag.scope !== 'number')) throw new HdtError('forbidden');
+  const key = (await callNumberKeysTx(tx, [orgId], [person])).get(orgId + '/' + person);
+  if (numberBlocked(new Set(flags.map(flag => flag.key)), key)) throw new HdtError('forbidden');
 }
 
 async function checkCapacity(tx: Tx, task: Task, ownerId: string) {
@@ -158,6 +176,7 @@ export async function canDial(tx: Tx, task: Task, now: Date, dial = true, line?:
   // Продолжать уже состоявшийся разговор можно, новый контакт с ним начинать нельзя.
   if (task.personId && !(await callMembersTx(tx, [task.orgId], [task.personId])).has(task.orgId + '/' + task.personId))
     throw new HdtError('changed');
+  if (dial && task.actionOnly) invalid();
   if (dial && +callTime(now, await campaignWindow(tx, task)) !== +now) invalid();
   // До согласованного времени разрешена передача задания, набор остаётся закрыт.
   if (task.status === 'verify' || (dial && task.status === 'scheduled' && task.dueOn > now)) invalid();
@@ -215,7 +234,7 @@ export async function canDial(tx: Tx, task: Task, now: Date, dial = true, line?:
       if (inbound || reply || organization?.category !== 'A') throw new HdtError('changed');
     }
   }
-  await checkRefusal(tx, task.orgId, task.goal);
+  await checkRefusal(tx, task.orgId, task.goal,task.personId,task.campaignId);
 }
 
 /** Настройки читаем до транзакции сотрудника, список пилота не отдаём в клиент. */
@@ -422,7 +441,7 @@ async function begin(tx: Tx, actor: StaffActor, cmd: CommandOf<'start'>, now: Da
     if (prior) return null;
   }
   const answers: Answers = {
-    rulesVersion: 3,
+    rulesVersion: 'strictEvidence' in script && script.strictEvidence ? 4 : 3,
     questionId: question?.id,
     path: [],
     checked: [],
@@ -503,6 +522,11 @@ async function editContact(
       if (!message) invalid();
       if (!progress.checked.includes('agreement')) progress.checked.push('agreement');
     }
+    if (row.ticketId && !progress.checked.includes('survey') && !progress.surveySkip) {
+      const [rated] = await tx.select({score:tickets.csatScore}).from(tickets)
+        .where(and(eq(tickets.orgId,row.orgId),eq(tickets.ticketId,row.ticketId)));
+      if(rated?.score != null) progress.checked.push('survey');
+    }
     const marks = Object.fromEntries(
       progress.checked.map((key) => [key, current.marks[key] ?? { author: actor.userId, at: now.toISOString() }]),
     );
@@ -513,6 +537,7 @@ async function editContact(
       : undefined;
     if (progress.checked.includes('identity') && !identityMethod && !current.checked.includes('identity')) invalid();
     if (progress.recording && row.channel !== 'phone') invalid();
+    if (progress.recording === 'told' && (current.recording === 'none' || current.recording === 'denied')) invalid();
     if (progress.recording && progress.recording !== current.recording)
       marks.recording = { author: actor.userId, at: now.toISOString() };
     else if (current.marks.recording) marks.recording = current.marks.recording;
@@ -546,6 +571,14 @@ async function editContact(
     if (capture && staleFrom < 0) {
       const here = nextStep(script.steps, current.path);
       if (!('step' in here) || capture.key !== here.step.key || (capture.skip && capture.text)) invalid();
+      if (capture.text) {
+        const input = here.step.input;
+        if ((input === 'date' && !z.iso.date().safeParse(capture.text).success) ||
+            (input === 'datetime-local' && !z.iso.datetime({offset:true}).safeParse(capture.text+':00+05:00').success) ||
+            (input === 'ticket' && !/^[1-9][0-9]{0,8}$/.test(capture.text)) ||
+            (input === 'number' && !/^-?\d+(\.\d+)?$/.test(capture.text)) ||
+            (input === 'staff' && !z.uuid().safeParse(capture.text).success)) invalid();
+      }
       const index = current.path.length;
       const previous = entries.find(e => e.index === index && !e.stale);
       if (previous?.answer !== capture.text || previous.skip !== capture.skip) {
@@ -603,11 +636,13 @@ async function editContact(
     const matching = current.entries?.map(entry => {
       const step = replacement.steps.find(s => s.key === entry.key);
       const original = script.steps.find(s => s.key === entry.key);
-      return { ...entry, stale: entry.stale || !step || !original || JSON.stringify(original.prompt) !== JSON.stringify(step.prompt) };
+      return { ...entry, stale: entry.stale || !step || !original || replacement.steps.slice(0, entry.index + 1).some((s,i) =>
+        JSON.stringify(s) !== JSON.stringify(script.steps[i])) || replacement.steps[entry.index]?.key !== entry.key };
     });
     patch.answers = {
       ...current,
       entries: matching,
+      rulesVersion: (patch.script as {strictEvidence?:boolean}).strictEvidence ? 4:3,
       path: [],
       skips: undefined,
       surveySkip: undefined,
@@ -661,8 +696,9 @@ async function editContact(
         (!cmd.promise && cmd.ownerId && cmd.ownerId !== actor.userId)
       )
         invalid();
-      if (cmd.outcome === 'resolved' && (current.feedback && current.feedback !== 'confirmed')) invalid();
+      if (cmd.outcome === 'resolved' && current.feedback !== 'confirmed') invalid();
       if (cmd.outcome === 'resolved' && current.entries?.some(e => !e.stale && e.skip)) invalid();
+      if (current.questions?.trim() && !cmd.promise && !cmd.actions?.length && !cmd.care) invalid();
       if (cmd.actions?.length && (['wrong','refused','spam','missed'].includes(cmd.outcome) ||
           cmd.actions.some(a => a.due <= now))) invalid();
       patch.status = 'closed';
@@ -697,6 +733,7 @@ async function editContact(
             status,
             // Недозвон не превращает плановое задание в обещание вне кампании.
             contactId: cmd.outcome === 'missed' && !repeat ? task.contactId : cmd.id,
+            originId: task.originId ?? task.contactId ?? (repeat ? cmd.id : null),
             version: task.version + 1,
             result: cmd.outcome,
             attempts: task.attempts + 1,
@@ -729,7 +766,7 @@ async function editContact(
 async function editTask(
   tx: Tx,
   actor: StaffActor,
-  cmd: CommandOf<'claim' | 'setPerson' | 'assign' | 'reschedule' | 'attempt' | 'cancel'>,
+  cmd: CommandOf<'claim' | 'setPerson' | 'assign' | 'reschedule' | 'attempt' | 'fulfil' | 'cancel'>,
   now: Date,
   manager: boolean,
 ) {
@@ -757,8 +794,16 @@ async function editTask(
     if (task.campaignId) await canDial(tx, task, now, false);
     await checkCapacity(tx, task, cmd.ownerId);
     patch.ownerId = cmd.ownerId;
+  } else if (cmd.kind === 'fulfil') {
+    if (task.ownerId !== actor.userId) throw new HdtError('forbidden');
+    if (!task.actionOnly || !task.originId || task.campaignId || task.dialId || task.status === 'verify') invalid();
+    patch.status = 'done';
+    patch.finishedOn = now;
+    patch.completion = cmd.reason;
   } else if (cmd.kind === 'reschedule') {
     if (cmd.due <= now || (task.status === 'verify' && !manager)) invalid();
+    if (!task.actionOnly) await checkRefusal(tx,task.orgId,task.goal,task.personId,task.campaignId);
+    if (task.campaignId && !task.contactId && +cmd.due >= (await retryRules(tx,task)).ends) invalid();
     if (+callTime(cmd.due, await campaignWindow(tx, task)) !== +cmd.due) invalid();
     patch.status = 'scheduled';
     patch.dialId = null;
@@ -901,7 +946,7 @@ export async function executeContactTx(
       break;
     case 'create': {
       if (cmd.due <= now || (!manager && cmd.ownerId && cmd.ownerId !== actor.userId)) invalid();
-      await checkRefusal(tx, orgId, cmd.goal);
+      await checkRefusal(tx, orgId, cmd.goal,cmd.personId);
       if (cmd.personId && !(await callMembersTx(tx, [orgId], [cmd.personId])).has(orgId + '/' + cmd.personId)) invalid();
       const task = await newTask(tx, orgId, cmd.goal, cmd.note, cmd.due, cmd.ownerId ?? null, {
         personId: cmd.personId,
@@ -944,7 +989,7 @@ export async function executeContactTx(
     default:
       result = await editTask(tx, actor, cmd, now, manager);
   }
-  const taskAction = ['create', 'claim', 'setPerson', 'assign', 'reschedule', 'cancel', 'attempt'].includes(cmd.kind);
+  const taskAction = ['create', 'claim', 'setPerson', 'assign', 'reschedule', 'cancel', 'attempt', 'fulfil'].includes(cmd.kind);
   const [linked] =
     taskAction || cmd.kind === 'finish' || cmd.kind === 'transfer'
       ? await tx
@@ -967,7 +1012,7 @@ export async function executeContactTx(
     ? (await tx.select({ goal: contacts.goal }).from(contacts).where(eq(contacts.contactId, result.id)))[0]!.goal : null;
   const actions = cmd.kind === 'finish' && cmd.actions?.length
     ? await insertTasks(tx, cmd.actions.map(a => ({
-        orgId, contactId: result.id, goal: linkedGoal!, ownerId: a.ownerId, dueOn: a.due, note: a.note,
+        orgId, contactId: result.id, actionOnly: !a.phone, goal: linkedGoal!, ownerId: a.ownerId, dueOn: a.due, note: a.note,
       }))) : [];
   const details = {
     actions: actions.map(a => ({ taskId: a.taskId, due: a.dueOn.toISOString() })),

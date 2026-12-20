@@ -208,7 +208,11 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               )}
               {'step' in step && <>
                 <input name="stepKey" type="hidden" value={step.step.key} />
-                <Text optional name="reply" label={plus('reply')} value={entry?.answer} />
+                {step.step.input==='staff' ? <Choice name="reply" label={plus('staff')} empty={plus('unchecked')} choices={owners} value={entry?.answer} />
+                : step.step.input && step.step.input!=='text' ?
+                  <Label>{plus(step.step.input)}<Input key={step.step.key} name="reply"
+                    type={step.step.input==='ticket'?'number':step.step.input} defaultValue={entry?.answer}/></Label>
+                : <Text optional name="reply" label={plus('reply')} value={entry?.answer} />}
                 <details open={!!entry?.skip}><summary>{plus('bypass')}</summary>
                   <Text optional name="bypass" label={t('reason')} value={entry?.skip} />
                   <p>{plus('newStep')}</p>
@@ -361,7 +365,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                 )}
                 <Text name="reason" label={t('reason')} optional value={answers.draft?.reason} />
                 <Text name="promise" label={t('promise')} optional value={answers.draft?.promise} />
-                <Due v={v} optional value={answers.draft?.due} />
+                <Due v={v} optional value={answers.draft?.due || answers.entries?.find(e=>!e.stale && e.key==='deadline')?.answer} />
                 <details open={answers.draft?.actions?.some(a => !!a.note || !!a.due)}>
                   <summary>{plus('extra')}</summary>
                   {Array.from({ length: 5 }, (_, i) => {
@@ -369,6 +373,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                     const name = 'action.' + i + '.';
                     return <fieldset key={i} className="grid min-w-0 gap-2 py-2">
                       <legend>{t('promise')} {i + 2}</legend>
+                      <Choice name={name + 'type'} label={plus('actionType')} choices={[[ 'work',plus('work')],['phone',t('phone')]]} value={a?.phone ? 'phone':'work'} />
                       <Text optional name={name + 'note'} label={t('promise')} value={a?.note} />
                       <Label>{t('due')}<Input type="datetime-local" name={name + 'due'} defaultValue={a?.due} /></Label>
                       <Choice name={name + 'owner'} label={t('owner')} choices={owners} value={a?.ownerId ?? item.ownerId} />

@@ -128,6 +128,9 @@ export async function reviewContact(ctx: StaffContext, input: unknown, verify?: 
       if (score !== null)
         for (const criterion of QA_CRITERIA) {
           const detail = cmd.proofs?.[criterion];
+          if ((row.script as {strictEvidence?:boolean}).strictEvidence &&
+            (cmd.critical || cmd.values[QA_CRITERIA.indexOf(criterion)]! < 2) &&
+            (!detail?.reason || (row.channel==='chat' ? !detail.messageId : !detail.from || !detail.to))) invalid();
           const reason = detail?.reason || cmd.evidence;
           if (row.channel === 'chat') {
             if (detail?.from || detail?.to) invalid();

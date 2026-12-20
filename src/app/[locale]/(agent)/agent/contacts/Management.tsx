@@ -14,7 +14,7 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
   const summary = await getTranslations('agent.ccSummary');
   const summaryWarning = (await getTranslations('agent.ccDetail'))('alert');
   const w = await getTranslations('agent.ccWork');
-  const reason = (key: string) => (['csv', 'person', 'deadline', 'purpose'].includes(key) ? w(key) : extra(key));
+  const reason = (key: string) => key==='noSource'?plus('noSource'):(['csv', 'person', 'deadline', 'purpose'].includes(key) ? w(key) : extra(key));
   const { errors, extra, t, owners, orgs, org, d } = v;
   const plus = await getTranslations('agent.ccPlus');
   const [rows, cc, scripts, jobs, queue] = await Promise.all([
@@ -76,7 +76,8 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
               />
             ))}
           </fieldset>
-          <Choice label={extra('mode')} name="mode" choices={['manual', 'silent'].map((k) => [k, extra(k)])} />
+          <Choice label={extra('mode')} name="mode" choices={['manual', 'silent','renewal','control'].map((k) => [k, k==='renewal'||k==='control'?plus(k):extra(k)])} />
+          <Label>{plus('leadDays')}<Input type="number" name="leadDays" min={1} max={90} defaultValue={7}/></Label>
           <fieldset>
             <legend>{t('org')}</legend>
             <OrganizationChoices orgs={orgs} search={summary('search')} hint={summary('limit')} />
@@ -180,6 +181,9 @@ export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; 
                   {row.rules.starts && ' · ' + d.dateTime(new Date(row.rules.starts))}
                   {row.rules.ends && ' · ' + d.dateTime(new Date(row.rules.ends))}
                 </p>
+                {row.status==='draft' && <details><summary>{plus('volume')} · {row.rules.window?.zone ?? 'Asia/Tashkent'}</summary>
+                  {row.daily.map(item=><p key={item.day+item.owner}>{item.day} · {item.owner?v.owner(item.owner):t('unassigned')} · {item.count}</p>)}
+                </details>}
                 {row.status === 'draft' && <div><strong>{plus('forecast')}</strong>{row.forecast.map(person =>
                   <p key={person.id}>{v.owner(person.id)} · {person.load} + {person.added} / {person.limit}</p>)}</div>}
                 <p>

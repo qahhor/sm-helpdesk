@@ -54,7 +54,7 @@ test('П15. Недозвон не снимает срок RET1, явная св�
     kind: 'finish',
     outcome: 'resolved',
     summary: 'Обсудили риск',
-    progress: { path: ['yes', 'done'], identityMethod: 'account', checked: checks },
+    progress: { path: ['yes', 'done'], feedback: 'confirmed', identityMethod: 'account', checked: checks },
     care: link,
   };
   await expect(contactCommand(care, finish)).rejects.toMatchObject({ code: 'changed' });
@@ -114,7 +114,7 @@ test('П15. Три попытки, перенос, предупреждение 
   const ref = await contactCommand(care, { kind: 'start', orgId, channel: 'phone', goal: 'risk', commandId: randomUUID() });
   const finish = {
     ...ref, orgId, kind: 'finish', outcome: 'resolved', summary: 'Уточнили проблему', commandId: randomUUID(),
-    progress: { path: ['yes', 'done'], identityMethod: 'account', checked: checks },
+    progress: { path: ['yes', 'done'], feedback: 'confirmed', identityMethod: 'account', checked: checks },
     care: { caseId, version, nextOn: at(55).toISOString(), reason: 'product' },
   };
   expect(await contactCommand(care, finish)).toEqual(await contactCommand(care, finish));

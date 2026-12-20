@@ -1,28 +1,29 @@
 import 'server-only';
 import * as z from 'zod';
-import { and, desc, eq, inArray, isNull, lt, max, ne, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, gte, lt, max, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor, type SystemActor } from '@/db/with-actor';
-import { callMembersTx, staffRoster } from '@/modules/hdu/api/automation';
+import { callMembersTx, callNumberKeysTx, staffRoster } from '@/modules/hdu/api/automation';
 import { readContactsCsv, type ImportedContact } from '../contact-import';
 import { contactOrgIds } from '../core/contact-scope';
 import { compatibleCampaignScriptTx } from '@/modules/hdr/api/contact-scripts';
 import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
-import { windowSchema } from '../contact-window';
+import { callTime, windowSchema } from '../contact-window';
 import { listScripts } from '@/modules/hdr/api/contact-scripts';
 import { assignBatch, eligibility, goal, invalid, note } from '../contacts';
-import { lockContacts, newTask, insertTasks, lockCampaignContacts } from '../core/contacts';
-import { campaigns, careCases, contactRefusals, contacts, contactTasks, ticketMessages, tickets } from '../schema';
+import { numberBlocked, lockContacts, newTask, insertTasks, lockCampaignContacts } from '../core/contacts';
+import { campaigns, careCases, careImports, careOutcomes, contactRefusals, contacts, contactTasks, ticketMessages, tickets } from '../schema';
 import { HdtError } from '../error';
 import { allowedOrgs, contactAccess } from './contacts';
 
-const mode = z.enum(['manual', 'silent']);
+const mode = z.enum(['manual', 'silent','renewal','control']);
 const team = z
   .array(z.uuid())
   .max(100)
   .refine((ids) => new Set(ids).size === ids.length);
 const limit = z.number().int().min(1).max(100);
 const policy = {
+  leadDays:z.int().min(1).max(90).default(7),
   starts: z.iso.datetime({ offset: true }).optional(),
   ends: z.iso.datetime({ offset: true }).optional(),
   priority: z.int().min(0).max(9).default(0),
@@ -68,6 +69,7 @@ const rulesSchema = z.strictObject({
       line: z.number(),
       personId: z.uuid().optional(),
       due: z.iso.datetime().optional(),
+      source: z.string().optional(),
     }),
   ),
 });
@@ -124,14 +126,15 @@ async function selection(
     .select({
       orgId: contactTasks.orgId,
       goal: contactTasks.goal,
-      result: contactTasks.result,
+      person: contactTasks.personId,
+      action:contactTasks.actionOnly,
       finished: contactTasks.finishedOn,
     })
     .from(contactTasks)
     .where(
       and(
         inArray(contactTasks.orgId, scope),
-        sql`(${contactTasks.finishedOn} is null or ${contactTasks.result}='refused' or
+        sql`(${contactTasks.finishedOn} is null or
         (${contactTasks.status}='done' and ${contactTasks.finishedOn} >= ${new Date(+now - 30 * 86400000).toISOString()}::timestamptz))`,
       ),
     );
@@ -141,18 +144,38 @@ async function selection(
     .where(and(inArray(careCases.orgId, scope), isNull(careCases.closedOn)));
   const seen = new Set<string>();
   const flags = await tx
-    .select({ orgId: contactRefusals.orgId })
+    .select({ orgId: contactRefusals.orgId,scope:contactRefusals.scope,numberKey:contactRefusals.numberKey,target:contactRefusals.target,goal:contactRefusals.goal })
     .from(contactRefusals)
-    .where(and(inArray(contactRefusals.orgId, scope), eq(contactRefusals.goal, purpose), isNull(contactRefusals.releasedOn)));
+    .where(and(inArray(contactRefusals.orgId, scope), isNull(contactRefusals.releasedOn)));
   const byId = new Map(orgs.map((org) => [org.orgId, org]));
   const byCode = new Map<string, (typeof orgs)[number] | null>();
   for (const org of orgs) {
     const code = org.externalCompanyId;
     if (code) byCode.set(code, byCode.has(code) ? null : org);
   }
-  const blockedOrgs = new Set(flags.map((f) => f.orgId));
+  const blockedOrgs = new Set(flags.filter(f=>f.scope==='all'||(f.scope==='goal'&&f.goal===purpose)).map(f=>f.orgId));
+  const numbers = new Map<string, Set<string | null>>();
+  for (const flag of flags) {
+    if (flag.scope !== 'number') continue;
+    const keys = numbers.get(flag.orgId) ?? new Set<string | null>();
+    numbers.set(flag.orgId, keys.add(flag.numberKey));
+  }
+  const numberKeys = numbers.size ? await callNumberKeysTx(tx, [...numbers.keys()],
+    imported?.flatMap(row => row.personId ? [row.personId] : []) ?? []) : undefined;
+  const personal=flags.filter(f=>f.scope==='person');
+  const restricted = new Set(personal.map(f=>f.orgId));
+  const blockedPeople = new Set(personal.map(f=>f.orgId+'/'+f.target));
   const scheduledOrgs = new Set(risk.map((r) => r.orgId));
-  for (const task of tasks) if (!task.finished || (silent && task.goal === purpose)) scheduledOrgs.add(task.orgId);
+  const scheduledPeople = new Set<string>();
+  const scheduledAny = new Set<string>();
+  for(const task of tasks) {
+    if(task.action || (task.finished && (!silent || task.goal!==purpose))) continue;
+    if(silent || !task.person) scheduledOrgs.add(task.orgId);
+    else if(task.goal===purpose) {
+      scheduledPeople.add(task.orgId+'/'+task.person);
+      scheduledAny.add(task.orgId);
+    }
+  }
   const openedOn = new Map(history.map((r) => [r.orgId, r.last]));
   const repliedOn = new Map(replies.map((r) => [r.orgId, r.last]));
   return ids.map((id, index) => {
@@ -164,10 +187,11 @@ async function selection(
     if (!org) return { orgId: null, line, reason: 'unknown' };
     const orgId = org.orgId;
     if (item?.personId && !people.has(orgId + '/' + item.personId)) return { orgId, line, reason: 'person' };
-    if (seen.has(orgId)) return { orgId, line, reason: 'duplicate' };
-    seen.add(orgId);
-    const blocked = blockedOrgs.has(orgId);
-    const scheduled = scheduledOrgs.has(orgId);
+    const recipient = orgId + '/' + (item?.personId ?? '');
+    if (seen.has(recipient)) return { orgId, line, reason: 'duplicate' };
+    seen.add(recipient);
+    const blocked = blockedOrgs.has(orgId) || numberBlocked(numbers.get(orgId), numberKeys?.get(recipient)) || (item?.personId ? blockedPeople.has(recipient):restricted.has(orgId));
+    const scheduled = scheduledOrgs.has(orgId) || (item?.personId ? scheduledPeople.has(recipient) : scheduledAny.has(orgId));
     const opened = openedOn.get(orgId);
     const reply = repliedOn.get(orgId);
     const last = reply && (!opened || reply > opened) ? reply : (opened ?? null);
@@ -185,6 +209,30 @@ async function selection(
   });
 }
 
+async function sources(tx:Tx,mode:string,ids:string[],days:number,now:Date) {
+  const result=new Map<string,string>();
+  if(mode==='renewal'){
+    const day=(n:number)=>new Date(+now+18000000+n*86400000).toISOString().slice(0,10);
+    const rows=await tx.select({org:careOutcomes.orgId,id:careOutcomes.outcomeId,due:careOutcomes.dueOn})
+      .from(careOutcomes).innerJoin(careImports,eq(careImports.importId,careOutcomes.importId))
+      .where(and(inArray(careOutcomes.orgId,ids),eq(careOutcomes.renewal,'pending'),
+        gte(careOutcomes.dueOn,day(0)),lt(careOutcomes.dueOn,day(days+1)),
+        gte(careImports.asOf,day(-30)),lt(careImports.asOf,day(1)),
+        sql`not exists(select 1 from hdt_care_imports newer where newer.period=${careImports.period} and newer.revision>${careImports.revision})`))
+      .orderBy(desc(careOutcomes.dueOn),desc(careOutcomes.outcomeId));
+    for(const row of rows) result.set(row.org,row.id);
+  } else if(mode==='control'){
+    const rows=await tx.selectDistinctOn([contacts.orgId],{org:contacts.orgId,id:contacts.contactId})
+      .from(contacts).where(and(inArray(contacts.orgId,ids),eq(contacts.status,'closed'),eq(contacts.outcome,'resolved'),
+        ne(contacts.goal,'check'),gte(contacts.endedOn,new Date(+now-days*86400000)),
+        sql`not exists(select 1 from hdt_contacts next_call where next_call.org_id=${contacts.orgId}
+          and next_call.started_on>=${contacts.endedOn} and next_call.goal='check')`))
+      .orderBy(contacts.orgId,desc(contacts.endedOn),desc(contacts.contactId));
+    for(const row of rows) result.set(row.org,row.id);
+  }
+  return result;
+}
+
 export async function validatePlan(ctx: StaffContext, input: unknown) {
   const access = await contactAccess(ctx);
   if (!access.manager) throw new HdtError('forbidden');
@@ -196,6 +244,7 @@ export async function validatePlan(ctx: StaffContext, input: unknown) {
       (data.starts && new Date(data.starts) >= data.due) ||
       (data.ends && new Date(data.ends) < data.due)) invalid();
   if (data.daily && data.mode !== 'silent') invalid();
+  if ((data.mode==='control' && data.goal!=='check') || (data.mode==='renewal' && data.goal!=='renew')) invalid();
   if (data.csv && (data.ids.length || data.mode !== 'manual')) invalid();
   if (
     data.scriptId &&
@@ -215,6 +264,12 @@ export async function previewCampaign(ctx: StaffContext, input: unknown, incomin
   return withActor(ctx.actor, (tx) => saveCampaignDraftTx(tx, access, data, imported, incoming));
 }
 
+function validDeadline(value: string, rules: {starts?:string;ends?:string;window?:z.infer<typeof windowSchema>}) {
+  const at = new Date(value);
+  return (!rules.starts || at >= new Date(rules.starts)) && (!rules.ends || at < new Date(rules.ends))
+    && +callTime(at,rules.window) === +at;
+}
+
 export async function saveCampaignDraftTx(
   tx: Tx,
   access: Awaited<ReturnType<typeof contactAccess>>,
@@ -224,11 +279,19 @@ export async function saveCampaignDraftTx(
 ) {
   const now = new Date();
   const orgs = await allowedOrgs(tx, access.pilot);
-  const ids = imported?.map((i) => i.code) ?? (data.mode === 'silent' ? orgs.map((o) => o.orgId) : data.ids);
+  const ids = imported?.map((i) => i.code) ?? (data.mode !== 'manual' ? orgs.map((o) => o.orgId) : data.ids);
   if (!ids.length) invalid();
-  const rows = await selection(tx, orgs, ids, data.goal, data.mode === 'silent', now, incoming, imported);
+  const validated = imported?.map(r => r.due && !validDeadline(r.due,data) ? {...r,error:'deadline'} : r);
+  const rows = await selection(tx, orgs, ids, data.goal, data.mode === 'silent', now, incoming, validated);
+  if (data.mode==='renewal'||data.mode==='control') {
+    const eligible=await sources(tx,data.mode,ids,data.leadDays,now);
+    for(const r of rows) if(r.orgId && r.reason==='ready'){
+      r.source=eligible.get(r.orgId);
+      if(!r.source) r.reason='noSource';
+    }
+  }
   const rules = {
-    starts: data.starts, ends: data.ends, priority: data.priority, attempts: data.attempts,
+    leadDays:data.leadDays, starts: data.starts, ends: data.ends, priority: data.priority, attempts: data.attempts,
     success: data.success, hours: data.hours, capacities: data.capacities,
     mode: data.mode,
     daily: data.daily,
@@ -265,6 +328,10 @@ async function launch(
   const ids = rules.ids;
   if ((!ids.length && !rules.daily) || row.dueOn <= now) invalid();
   const accepted = rules.rows.filter((r) => r.reason === 'ready');
+  if(rules.mode==='renewal'||rules.mode==='control'){
+    const current=await sources(tx,rules.mode,ids,rules.leadDays,now);
+    if(accepted.some(r=>!r.source || current.get(r.orgId!)!==r.source)) throw new HdtError('changed');
+  }
   const membersOf = await callMembersTx(
     tx,
     ids,
@@ -278,14 +345,15 @@ async function launch(
     for (const line of roles) contexts.push({ line, category: 'A', due: row.dueOn });
   }
   for (const r of accepted) {
-    if ((r.due && new Date(r.due) <= now) || (r.personId && !membersOf.has(r.orgId + '/' + r.personId)))
+    if ((r.due && (new Date(r.due) <= now || !validDeadline(r.due,rules))) || (r.personId && !membersOf.has(r.orgId + '/' + r.personId)))
       throw new HdtError('changed');
     if (rules.scriptId)
       for (const line of roles)
         contexts.push({ line, category: categories.get(r.orgId!) ?? null, due: r.due ? new Date(r.due) : row.dueOn });
   }
   if (rules.scriptId && !(await compatibleCampaignScriptTx(tx, rules.scriptId, row.goal, contexts))) invalid();
-  const fresh = await selection(tx, orgs, ids, row.goal, rules.mode === 'silent', now, incoming);
+  const fresh = await selection(tx, orgs, ids, row.goal, rules.mode === 'silent', now, incoming,
+    accepted.map(r=>({...r,code:r.orgId!})));
   if (fresh.some((r) => r.reason !== 'ready')) throw new HdtError('changed');
   // Запуски на разных организациях могут затрагивать одних сотрудников. Порядок общий с захватом задания.
   if (rules.distribution !== 'manual') await lockCapacity(tx, rules.team);
@@ -307,12 +375,12 @@ async function launch(
       return { id, limit: rules.capacities[id] ?? rules.limit, load: load.find((r) => r.id === id)?.count ?? 0 };
     });
   const owners = rules.distribution === 'manual' ? [] : assignBatch(ids.length, members, rules.distribution);
-  const matches = new Map(accepted.map((row) => [row.orgId, row]));
+  if (ids.some((id,i)=>accepted[i]?.orgId!==id)) invalid();
   for (let at = 0; at < ids.length; at += 500) {
     await insertTasks(
       tx,
       ids.slice(at, at + 500).map((orgId, i) => {
-        const match = matches.get(orgId);
+        const match = accepted[at+i];
         return {
           orgId,
           goal: row.goal,
@@ -426,7 +494,14 @@ export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: strin
       const projected = row.status === 'draft' && rules.distribution !== 'manual'
         ? assignBatch(rules.ids.length, pool, rules.distribution) : [];
       const forecast = pool.map(p => ({ ...p, added: projected.filter(id => id === p.id).length }));
-      return [{ ...row, rules, forecast }];
+      const days=new Map<string,number>();
+      const date=new Intl.DateTimeFormat('sv-SE',{timeZone:rules.window?.zone ?? 'Asia/Tashkent'});
+      rules.rows.filter(r=>r.reason==='ready').forEach((r,i)=>{
+        const key=date.format(r.due?new Date(r.due):row.dueOn)+'/'+(projected[i]??'');
+        days.set(key,(days.get(key)??0)+1);
+      });
+      const daily=[...days].sort().map(([key,count])=>({day:key.slice(0,10),owner:key.slice(11),count}));
+      return [{ ...row, rules, forecast,daily }];
     });
   });
 }

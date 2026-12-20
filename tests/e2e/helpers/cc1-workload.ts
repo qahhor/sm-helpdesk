@@ -95,7 +95,7 @@ async function main() {
   const first = people[0]!;
   await contactCommand(first.ctx, {
     kind: 'finish', ...first.ref, orgId, commandId: randomUUID(), outcome: 'resolved',
-    summary: 'CC1', progress: { path: ['yes', 'done'], surveySkip: 'CC1', identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'] }
+    summary: 'CC1', progress: { path: ['yes', 'done'], feedback: 'confirmed', surveySkip: 'CC1', identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'] }
   });
   const metrics = { contactId: first.ref.id, orgId, iterations: save.length, timeline: p95(timeline), save: p95(save), importMs };
   process.send(metrics, () => process.exit(0));

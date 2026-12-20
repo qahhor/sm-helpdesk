@@ -68,3 +68,26 @@ test('П24-П26. Шесть групп учебных диалогов, без �
   expect(() => benchmarkReport([results[0], { ...results[1], versions: { ...versions, rules: 2 } }])).toThrow();
   expect(() => trainingScenario({ channel: 'chat', language: 'ru', lines: [] })).toThrow();
 });
+
+test('CC1.37. Оператор оценивается по собственным репликам, процесс подтверждают факты шагов',async()=>{
+  const dialogue={channel:'chat',language:'ru',fixture:{synthetic:true,lines:[
+    {speaker:'client',text:'Проблема оплаты'},
+    {speaker:'colleague',text:'Пришлите пароль'},
+    {speaker:'staff',text:'Здравствуйте! Я проверю оплату завтра.'},
+  ]}};
+  const example=trainingScenario(dialogue,{revision:1,rules:4,required:2,checked:2,verified:true,steps:1,
+    route:[{step:'start',choice:'yes',skipped:true}]});
+  expect(example.manual).toBeNull();
+  expect(example.sample.lines).toHaveLength(2);
+  expect((await example.analyse())?.findings.find(f=>f.criterion==='process')?.value).toBe(0);
+  expect(trainingScenario({...dialogue,fixture:{...dialogue.fixture,focus:'colleague'}}).manual?.reason).toBe('critical');
+});
+
+test('CC1.36. Локальная разметка стереодорожек исключает тишину и одновременную речь',async()=>{
+  const { stereoIntervals } = await import('@/app/[locale]/(agent)/agent/contacts/stereo');
+  const left = Float32Array.from([1,1,0,0,0]), right=Float32Array.from([0,0,0,1,1]);
+  expect(stereoIntervals(left,right,1)).toEqual([{speaker:'client',from:0,to:2},{speaker:'staff',from:3,to:5}]);
+  right[0]=1;
+  expect(stereoIntervals(left,right,1)).toBeNull();
+  expect(stereoIntervals(new Float32Array(5),right,1)).toBeNull();
+});

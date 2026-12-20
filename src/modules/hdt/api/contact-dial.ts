@@ -6,7 +6,7 @@ import { withActor } from '@/db/with-actor';
 import { writeAudit, type StaffContext } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
 import { campaigns } from '../schema';
-import { type CallResolver, canDial, getTask, lockContacts } from '../core/contacts';
+import { type CallResolver, canDial, checkRefusal, getTask, lockContacts } from '../core/contacts';
 import { contactTasks, contactEvents, contacts } from '../schema';
 import { HdtError, isHdtError } from '../error';
 import { contactAccess, allowedOrgs, contactCommand } from './contacts';
@@ -114,7 +114,14 @@ export async function dialForTask(
   if (!fresh) return 'reserved';
   let outcome: 'accepted' | 'failed' | 'uncertain';
   try {
-    outcome = (await enabled()) && (await bounded(send())).ok ? 'accepted' : 'failed';
+    const valid=await withActor(ctx.actor,async tx=>{
+      await allowedOrgs(tx,access.pilot,orgId);
+      const task=await getTask(tx,orgId,taskId);
+      if(task.dialId!==commandId || task.ownerId!==userId || task.version!==version+1) return false;
+      await checkRefusal(tx,orgId,task.goal,task.personId,task.campaignId);
+      return true;
+    });
+    outcome = valid && (await enabled()) && (await bounded(send())).ok ? 'accepted' : 'failed';
   } catch {
     outcome = 'uncertain';
   }

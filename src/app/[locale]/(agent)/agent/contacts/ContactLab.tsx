@@ -20,7 +20,7 @@ export async function ContactLab({ ctx, item, v }: { ctx: StaffContext; item: It
   const t = await getTranslations('agent.ccLab');
   const plus = await getTranslations('agent.ccPlus');
   const labels = Object.fromEntries([
-    ...['dialogue','reply','from','to','remove','add','fiction','audio','play'].map(k=>[k,plus(k)]),
+    ...['dialogue','reply','from','to','remove','add','fiction','audio','play','focus','colleague','stereo','segments','badTrack'].map(k=>[k,plus(k)]),
     ...['speaker','client','staff','blocked'].map(k=>[k,t(k)]),
   ]);
   const available = lab.groups.filter(group => group.channel === item.channel && !group.paused &&
@@ -49,6 +49,10 @@ export async function ContactLab({ ctx, item, v }: { ctx: StaffContext; item: It
         <>
           <p role="status">{t(row.status)} · {row.language.toUpperCase()} · {t('expires', { date: v.d.dateTime(row.expires) })}</p>
           <RefreshJobs label={v.errors.refresh!} />
+          {row.facts && <details><summary>{plus('steps')} · {plus('facts')}</summary>
+            {row.facts.route?.map((x,i)=><p key={i}>{x.step} · {v.t(x.choice)} {x.skipped && plus('skip')}</p>)}
+            {row.facts.items?.map(x=><p key={x.key}>{v.t(x.key==='history'?'historyCheck':x.key)} · {plus(x.state)} {x.required?'*':''}</p>)}
+          </details>}
           {row.facts && <p>{plus('revision')} {row.facts.revision} · {plus('rules')} {row.facts.rules}
             {' · '}{plus('facts')} {row.facts.checked}/{row.facts.required} · {plus('steps')} {row.facts.steps} · {row.model}</p>}
           {row.panel && <p>{plus('panel')} · {plus(row.panel.status === 'waiting' ? 'pending' :
@@ -62,7 +66,7 @@ export async function ContactLab({ ctx, item, v }: { ctx: StaffContext; item: It
               <input type="hidden" name="channel" value={row.channel} />
               <input type="hidden" name="language" value={row.language} />
               {row.blind && <input type="hidden" name="blind" value="1" />}
-              <DialogueEditor labels={labels} original={row.lines} phone={row.channel === 'phone'} />
+              <DialogueEditor labels={labels} original={row.original??row.lines} focus={row.focus} phone={row.channel === 'phone'} />
             </Form>
           </details>}
           {row.blind && row.status === 'draft' && <Form kind="lab.sign" label={t('sign')} errors={v.errors}>
@@ -135,6 +139,15 @@ export async function LabSummary({ ctx, orgId, personId }: { ctx: StaffContext; 
     <h2 className="font-semibold">{t('title')}</h2>
     <p>{plus('notice')}</p>
     {!orgId && <>
+      {lab.protocols.map(p=><details key={JSON.stringify(p.versions)}>
+        <summary>{plus('protocol')} · {p.versions.model} · {p.versions.instruction} · {p.versions.dataset} · {plus('rules')} {p.versions.rules}</summary>
+        {p.training.map(g=><div className="py-2" key={g.channel+g.language}>
+          <strong>{g.language.toUpperCase()} · {t(g.channel)} · {g.n}</strong>
+          <p>{t('quality',{count:g.graded,agreement:g.agreement===null?'…':Math.round(g.agreement*100)+'%',error:g.meanError?.toFixed(1) ?? '…'})}</p>
+          <p>{t('risks',{missed:g.missed,falseAlarms:g.falseAlarm})}</p>
+          {g.criteria.map(k=><p key={k.criterion}>{extra(k.criterion)} · {k.matched}/{g.graded}</p>)}
+        </div>)}
+      </details>)}
       <p>{t('budget', { used: lab.used })}</p>
       <p>{plus('scope')} · {plus('cost')} 0</p>
       <div className="grid gap-3 tablet:grid-cols-2">

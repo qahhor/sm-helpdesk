@@ -5,7 +5,8 @@ import { withActor } from '@/db/with-actor';
 import { writeAudit, type StaffContext } from '@/modules/hdc/api';
 import { goal, note, invalid } from '../contacts';
 import { lockContacts } from '../core/contacts';
-import { contactRefusals, contactEvents } from '../schema';
+import { callMembersTx, callNumberKeysTx } from '@/modules/hdu/api/automation';
+import { contactRefusals, contactEvents, contactTasks } from '../schema';
 import { contactAccess, allowedOrgs } from './contacts';
 import { HdtError } from '../error';
 import { createHash } from 'node:crypto';
@@ -15,6 +16,8 @@ const consent = z.strictObject({
   orgId: z.uuid(),
   commandId: z.uuid(),
   goal,
+  scope: z.enum(['goal','person','number','campaign','all']).optional(),
+  target: z.uuid().optional(),
   reason: note,
   refusalId: z.uuid().optional(),
 });
@@ -37,14 +40,28 @@ export async function changeConsent(ctx: StaffContext, input: unknown) {
       if (previous.actorId !== ctx.actor.userId || previous.digest !== digest) throw new HdtError('changed');
       return;
     }
+    const {scope='goal',target} = data.data;
+    let numberKey: string | undefined;
+    if(kind==='block'){
+      if(Boolean(target)!==['person','number','campaign'].includes(scope)) invalid();
+      if (scope === 'number') {
+        numberKey = (await callNumberKeysTx(tx, [orgId], [target!])).get(orgId + '/' + target);
+        if (!numberKey) invalid();
+      }
+      if(scope==='person' && !(await callMembersTx(tx,[orgId],[target!])).has(orgId+'/'+target)) invalid();
+      if(scope==='campaign' && !(await tx.select({id:contactTasks.taskId}).from(contactTasks)
+        .where(and(eq(contactTasks.orgId,orgId),eq(contactTasks.campaignId,target!))).limit(1)).length) invalid();
+    }
     const [current] = await tx
       .select()
       .from(contactRefusals)
-      .where(and(eq(contactRefusals.orgId, orgId), eq(contactRefusals.goal, goal), isNull(contactRefusals.releasedOn)));
+      .where(and(eq(contactRefusals.orgId, orgId), kind==='release' ? and(eq(contactRefusals.goal, goal),eq(contactRefusals.refusalId,refusalId ?? invalid()))
+        : and(eq(contactRefusals.scope,scope),scope==='goal'?eq(contactRefusals.goal, goal):undefined,
+            numberKey ? eq(contactRefusals.numberKey, numberKey) : target?eq(contactRefusals.target,target):isNull(contactRefusals.target)), isNull(contactRefusals.releasedOn)));
     let objectId: string;
     if (kind === 'block') {
       if (current) throw new HdtError('changed');
-      const [block] = await tx.insert(contactRefusals).values({ orgId, goal }).returning();
+      const [block] = await tx.insert(contactRefusals).values({ orgId, goal, scope, target, numberKey }).returning();
       objectId = block!.refusalId;
     } else {
       if (!current || current.refusalId !== refusalId) throw new HdtError('changed');
@@ -59,7 +76,7 @@ export async function changeConsent(ctx: StaffContext, input: unknown) {
       version: kind === 'block' ? 1 : 2,
       digest,
       objectId,
-      details: { kind, reason, goal },
+      details: { kind, reason, goal, scope:current?.scope ?? scope, target:current?.target ?? target },
     });
     await writeAudit(tx, {
       action: 'org.contact_changed',

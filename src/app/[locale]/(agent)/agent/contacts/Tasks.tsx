@@ -77,6 +77,8 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
           <details>
             <summary className="cursor-pointer font-semibold">{w('block')}</summary>
             <Form kind="block" label={w('block')} errors={errors}>
+              <Choice name="scope" label={w('block')} choices={[[ 'goal',t('goal')],['person',plus('address')],['number',plus('currentPhone')],['campaign',t('campaigns')],['all',plus('allGoals')]]}/>
+              <Text name="target" optional label={plus('target')} />
               <Fields orgId={orgId} />
               <Goal v={v} />
               <Text name="reason" label={t('reason')} />
@@ -85,7 +87,7 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
           {board.blocks.map((block) => (
             <div key={block.id}>
               <strong>
-                {t(block.goal)} · {w('block')}
+                {block.scope==='all'?plus('allGoals'):block.scope==='person'?plus('address'):block.scope==='number'?plus('currentPhone'):block.scope==='campaign'?t('campaigns'):t(block.goal)} {block.target} · {w('block')}
               </strong>
               {board.current.role === 'admin' && (
                 <Form kind="release" label={w('release')} errors={errors}>
@@ -143,6 +145,8 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
                 {w('personId')} · {task.personId}
               </TextLink>
             )}
+            {task.completion && <p className="break-words">{task.completion}</p>}
+            {task.originId && task.originId !== task.contactId && <TextLink href={root + '?id=' + task.originId}>{plus('origin')}</TextLink>}
             {task.result && <p>{t(task.result)}</p>}
             {task.campaignPaused && !task.finishedOn && <p>{w('campaignPaused')}</p>}
             {active ? (
@@ -164,12 +168,18 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
                       </Form>
                     </details>
                   )}
+                  {mine && task.actionOnly && <Form kind="fulfil" label={plus('fulfil')} errors={errors}>
+                    {fields}<Text name="reason" label={plus('completion')} />
+                  </Form>}
                   {mine && task.dialId && (
                     <Form kind="recoverDial" label={detail('recover')} errors={errors}>
                       {fields}
                       <input type="hidden" name="dialId" value={task.dialId} />
                     </Form>
                   )}
+                  {mine && task.actionOnly && <Form kind="fulfil" label={plus('fulfil')} errors={errors}>
+                    {fields}<Text name="reason" label={plus('completion')} />
+                  </Form>}
                   {mine && task.dialId && (
                     <Form kind="start" label={phone('confirm')} errors={errors}>
                       {task.personId && <TextLink href={'/agent/organizations/' + task.orgId}>{w('verifyPerson')}</TextLink>}
@@ -181,12 +191,12 @@ export async function Tasks({ v, orgId }: { v: View; orgId?: string }) {
                       <Text name="callId" label={phone('callId')} />
                     </Form>
                   )}
-                  {mine && ready && board.allowDial && task.personId && (
+                  {mine && !task.actionOnly && ready && board.allowDial && task.personId && (
                     <Form kind="dial" label={w('dial')} errors={errors}>
                       {fields}
                     </Form>
                   )}
-                  {mine && ready && (
+                  {mine && !task.actionOnly && ready && (
                     <>
                       <Form kind="start" label={t('startPhone')} errors={errors}>
                         <Fields orgId={task.orgId} />

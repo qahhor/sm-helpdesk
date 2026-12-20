@@ -38,6 +38,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       .where(
         and(
           inArray(contactTasks.orgId, ids),
+          eq(contactTasks.actionOnly,false),
           gte(contactTasks.initialDueOn, start),
           lt(contactTasks.initialDueOn, end),
           ownerId ? eq(contactTasks.ownerId, ownerId) : undefined,
@@ -206,7 +207,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       id: contactEvents.objectId, orgId: contactEvents.orgId, taskId: contactTasks.taskId, owner: contactTasks.ownerId,
       due: contactTasks.initialDueOn, current: contactTasks.dueOn, finished: contactTasks.finishedOn, status: contactTasks.status,
     }).from(contactEvents).innerJoin(contactTasks, and(eq(contactEvents.orgId, contactTasks.orgId),
-      eq(contactTasks.contactId, contactEvents.objectId),
+      sql`coalesce(${contactTasks.originId},${contactEvents.objectId})=${contactEvents.objectId}`,
       sql`${contactEvents.details}->'actions' @> jsonb_build_array(jsonb_build_object('taskId',${contactTasks.taskId}::text))`))
       .where(and(inArray(contactEvents.orgId, ids), eq(contactEvents.eventKind,'finish'),
         gte(contactTasks.initialDueOn, start), lt(contactTasks.initialDueOn,end),

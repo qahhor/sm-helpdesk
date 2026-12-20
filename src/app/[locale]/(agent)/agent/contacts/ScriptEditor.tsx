@@ -23,6 +23,7 @@ type Version = {
   steps: Flow;
   owner: string;
   mine: boolean;
+  strictEvidence?:boolean;
   review?: string[][];
   created: string;
 };
@@ -31,6 +32,9 @@ type Props = {
   goal: string;
   admin: boolean;
   template: Flow;
+  evidenceLabel:string;
+  formatLabel: string;
+  formats: [NonNullable<Flow[number]['input']>, string][];
   commandId: string;
   locale: Lang;
   decisions: readonly string[];
@@ -275,6 +279,7 @@ function Editor({ props, base }: { props: Props; base?: Version }) {
           goal,
           commandId,
           steps,
+          strictEvidence:form.has('strictEvidence'),
           checklist: Object.fromEntries([...props.opening, ...props.closing].map((key) => [key, form.get('check_' + key)])),
           scope: {
             ...Object.fromEntries(
@@ -318,12 +323,18 @@ function Editor({ props, base }: { props: Props; base?: Version }) {
             </Label>
           </div>
         </details>
+        <Label><input name="strictEvidence" type="checkbox" defaultChecked={base?.strictEvidence}/>{props.evidenceLabel}</Label>
         <ChecklistRules props={props} rules={base?.checklist ?? props.defaultChecklist} editable />
         {steps.map((s, i) => (
           <fieldset className="grid min-w-0 gap-2 border-t pt-3" key={s.key}>
             <legend className="font-semibold">
               {t.step} {i + 1} · {s.key}
             </legend>
+            <Label>{props.formatLabel}
+              <Select value={s.input ?? 'text'} onChange={e=>patch(s.key,{input:e.target.value as Flow[number]['input']})}>
+                {props.formats.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+              </Select>
+            </Label>
             {languages.map((l) => (
               <Label className="grid min-w-0 gap-1" key={l}>
                 {t.prompt} · {l.toUpperCase()}

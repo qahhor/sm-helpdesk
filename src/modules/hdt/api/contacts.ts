@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, isNotNull, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { Tx } from '@/db/client';
@@ -216,6 +216,14 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
           ? and(isNull(contactTasks.finishedOn), sql`${contactTasks.dueOn} < now()`)
           : eq(contactTasks.status, q.status),
     );
+    const [recent] = q.orgId && !q.id && !q.callId && !q.ticketId ? await tx.select({
+      total:sql<number>`count(*)::int`,
+      complaints:sql<number>`count(*) filter(where ${contacts.goal}='complaint')::int`,
+      unresolved:sql<number>`count(*) filter(where ${contacts.answers}->>'feedback'='unresolved')::int`,
+      previous:sql<number>`count(*) filter(where ${contacts.startedOn}<now()-interval '45 days')::int`,
+    }).from(contacts).leftJoin(tickets,and(eq(tickets.ticketId,contacts.ticketId),eq(tickets.orgId,contacts.orgId)))
+      .where(and(inArray(contacts.orgId,ids),personal,eq(contacts.status,'closed'),
+        sql`${contacts.startedOn}>=now()-interval '90 days'`)): [];
     const conversations = await tx
       .select({ contact: contacts, number: tickets.number, author: tickets.authorId, locale: tickets.locale, rated: sql<boolean>`${tickets.csatScore} is not null` })
       .from(contacts)
@@ -264,7 +272,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
             })
             .from(contactTasks)
             .leftJoin(campaigns, eq(campaigns.campaignId, contactTasks.campaignId))
-            .where(and(taskMatch, q.id && !q.taskId ? eq(contactTasks.contactId, q.id) : undefined))
+            .where(and(taskMatch, q.id && !q.taskId ? or(eq(contactTasks.contactId, q.id),eq(contactTasks.originId,q.id)) : undefined))
             .orderBy(
               sql`case when ${contactTasks.contactId} is not null and ${contactTasks.dueOn}<now() then 0 when ${contactTasks.dueOn}<now() then 1 when ${contactTasks.contactId} is not null then 2 when ${contactTasks.goal}='callback' then 3 else 4 end`,
               asc(contactTasks.dueOn),
@@ -339,15 +347,15 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
     const blocks =
       access.team && blockOrg
         ? await tx
-            .select({ id: contactRefusals.refusalId, goal: contactRefusals.goal })
+            .select({ id: contactRefusals.refusalId, goal: contactRefusals.goal, scope:contactRefusals.scope,target:contactRefusals.target })
             .from(contactRefusals)
             .where(and(eq(contactRefusals.orgId, blockOrg), isNull(contactRefusals.releasedOn)))
         : [];
     const changes = q.taskId && taskRows.length ? await tx.select({
       at: contactEvents.createdOn, actor: contactEvents.actorId, details: contactEvents.details,
     }).from(contactEvents).where(and(inArray(contactEvents.orgId,ids),
-      sql`${contactEvents.details}->>'taskId'=${q.taskId}`,
-      inArray(contactEvents.eventKind,['create','assign','claim','reschedule','finish','attempt'])))
+      sql`(${contactEvents.details}->>'taskId'=${q.taskId} or ${contactEvents.details}->'actions' @> jsonb_build_array(jsonb_build_object('taskId',${q.taskId}::text)))`,
+      inArray(contactEvents.eventKind,['create','assign','claim','reschedule','finish','attempt','fulfil','cancel'])))
       .orderBy(desc(contactEvents.createdOn)).limit(100) : [];
     const events = q.id
       ? await tx
@@ -378,7 +386,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
       blocks,
       context,
       upcoming,
-      messages, rated: !!selected && !!current?.rated,
+      recent, messages, rated: !!selected && !!current?.rated,
       changes,
       events,
       reviews,

@@ -29,7 +29,7 @@ async function setup() {
     const close = () => contactCommand(care, {
       ...ref, kind: 'finish', orgId, commandId: randomUUID(),
       outcome: 'resolved', summary: 'Учебный итог 9999', progress: {
-        path: ['yes', 'done'], surveySkip: 'Опрос уже проходили',
+        path: ['yes', 'done'], feedback:'confirmed', surveySkip: 'Опрос уже проходили',
         identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'],
       }
     });
@@ -178,6 +178,11 @@ test('CC1.26. Два независимых решения без подсказ
     expect((await detail(0)).panel?.status).toBe(['waiting','conflict','arbitrated'][i]);
   }
   expect((await detail(0)).score).toBe(80);
+  const snapshots = await Promise.all(people.map(ctx=>labOverview(ctx,{})));
+  for (const sheet of snapshots) {
+    expect(sheet!.groups.find(g=>g.count)?.matched).toEqual(snapshots[2]!.groups.find(g=>g.count)?.matched);
+    expect(sheet!.protocols.flatMap(p=>p.training).reduce((sum,g)=>sum+g.n,0)).toBe(1);
+  }
   await cancelContactJob(people[2]!,ids[2]);
   await runContactJobs(worker);
   expect(await detail(0)).toMatchObject({score:null,panel:{status:'conflict'}});

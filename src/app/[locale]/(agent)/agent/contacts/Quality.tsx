@@ -25,6 +25,7 @@ export async function Quality({
 }) {
   const detail = await getTranslations('agent.ccDetail');
   const labels = await getTranslations('agent.ccQuality');
+  const plus = await getTranslations('agent.ccPlus');
   const qa = await getTranslations('agent.ccReview');
   const { board, d, t, extra, owner, errors } = v;
   const { contactId, orgId } = item;
@@ -360,6 +361,7 @@ export async function Quality({
                     <Choice name="messageId" label={extra('message')} choices={messages} empty={labels('original')} />
                   )}
                   {canGrade && <Text name="strength" value={fields?.strength} label={labels('strength')} optional />}
+                  {(item.script as {strictEvidence?:boolean}).strictEvidence && <p>{plus('strictEvidence')}</p>}
                   <Text name="evidence" value={fields?.evidence} label={extra('evidence')} />
                   {canGrade && <Text name="advice" value={fields?.advice} label={labels('advice')} />}
                 </QualityDraft>

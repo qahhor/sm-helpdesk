@@ -1,9 +1,11 @@
 import 'server-only';
+import { createHmac } from 'node:crypto';
+import { env } from '@/env';
 import { and,eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffMember, staffDirectoryTx } from '../core/staff-lookup';
 import { SERVICE_ORG_ID } from '../pref';
-import { organizations, memberships } from '../schema';
+import { contactIdentities, organizations, memberships } from '../schema';
 
 /** Проверка пар из CSV одной выборкой в пределах доступных организаций. */
 export async function callMembersTx(tx:Tx,orgIds:string[],people:string[]){
@@ -11,6 +13,27 @@ export async function callMembersTx(tx:Tx,orgIds:string[],people:string[]){
   const rows=await tx.select({orgId:memberships.orgId,userId:memberships.userId}).from(memberships)
     .where(and(inArray(memberships.orgId,orgIds),inArray(memberships.userId,people),eq(memberships.state,'active')));
   return new Set(rows.map(r=>r.orgId+'/'+r.userId));
+}
+
+/** Ключи запретов для действующих участников. Номера из модуля не выходят. */
+export async function callNumberKeysTx(tx: Tx, orgIds: string[], people: string[]) {
+  const pairs = await callMembersTx(tx, orgIds, people);
+  const keys = new Map<string, string>();
+  if (!pairs.size) return keys;
+  const members = [...new Set([...pairs].map(pair => pair.split('/')[1]!))];
+  const rows = await tx.select({ userId: contactIdentities.userId, phone: contactIdentities.externalId })
+    .from(contactIdentities)
+    .where(and(eq(contactIdentities.kind, 'phone'), inArray(contactIdentities.userId, members)));
+  const phones = new Map(rows.map(row => [row.userId, row.phone]));
+  const key = createHmac('sha256', Buffer.from(env.ENCRYPTION_KEY, 'base64')).update('hdu:cc1:refusal').digest();
+  // Смена ключа требует сверки действующих запретов до возобновления набора.
+  const version = createHmac('sha256', key).update('version').digest('hex').slice(0, 16);
+  for (const pair of pairs) {
+    const [org, user] = pair.split('/');
+    const phone = phones.get(user!);
+    if (phone) keys.set(pair, version + ':' + createHmac('sha256', key).update(org + '/' + phone).digest('hex'));
+  }
+  return keys;
 }
 
 // Модуль hdu, слой api: то, что берёт у идентичности модуль правил автоматизации (hdw; план M8, задача 3).

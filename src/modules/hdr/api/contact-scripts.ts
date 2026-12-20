@@ -48,6 +48,7 @@ function stepList(text: typeof localized | typeof storedText) {
     .array(
       z.strictObject({
         key,
+        input: z.enum(['text','number','date','datetime-local','staff','ticket']).optional(),
         prompt: text,
         purpose: text.optional(),
         hint: text.optional(),
@@ -81,15 +82,26 @@ export function flowFor(goal: Goal, extended = false): Flow {
       routes,
     };
   }
+  const detail = 'detail_' + goal;
+  const input = ({help:'ticket',callback:'text',risk:'text',renew:'date',complaint:'staff',check:'text'} as const)[goal];
+  function localizedPart(field: `${Goal}Detail` | 'deadline') {
+    return {ru:ru.agent.ccPlus[field],uz:uz.agent.ccPlus[field],en:en.agent.ccPlus[field]};
+  }
   return [
     step('start', { yes: 'question', later: 'callback', stop: 'refused' }),
     step(goal, {
-      done: 'resolved', problem: 'agree', assign: 'transfer',
+      done: 'resolved', problem: extended ? detail : 'agree', assign: 'transfer',
       ...(extended ? {
         help: { later: 'callback' }, callback: { stop: 'refused' }, risk: { later: 'agree', stop: 'refused' },
         renew: { later: 'callback', stop: 'refused' }, complaint: { yes: 'agree' }, check: { yes: 'resolved' },
       }[goal] as Record<string, string> : {}),
     }),
+    ...(extended ? [
+      {...step(goal,{yes:'agree',later:'deadline',assign:'transfer',stop:'refused'}),key:detail,
+        input,prompt:localizedPart(`${goal}Detail`)},
+      {...step('agree',{yes:'callback',assign:'transfer',stop:'refused'}),key:'deadline',
+        input:'datetime-local' as const,prompt:localizedPart('deadline')},
+    ] : []),
     step('agree', { later: 'callback', assign: 'transfer', stop: 'refused' }),
   ];
 }
@@ -225,6 +237,7 @@ const pathsSchema = z
   .max(180);
 const versionSchema = z.strictObject({
   flow: storedSteps,
+  strictEvidence: z.boolean().optional(),
   checklist: checklistSchema.default(defaultChecklist),
   scope: scopeSchema,
   owner: z.uuid(),
@@ -280,9 +293,9 @@ async function candidatesTx(tx: Tx, goal: Goal, context: Context) {
   const day = localDay();
   return rows
     .map((row) => {
-      const { scope, flow, checklist, owner } = unpack(row.steps);
+      const { scope, flow, checklist, owner, strictEvidence } = unpack(row.steps);
       const rank = context.campaignScriptId === row.scriptId ? 4 : level(scope);
-      return { row, scope, flow, checklist, owner: owner || row.createdBy, rank, complete: checkFlow(flow) };
+      return { row, scope, flow, checklist, strictEvidence, owner: owner || row.createdBy, rank, complete: checkFlow(flow) };
     })
     .filter((r) => scopeMatches(r.scope, context, day))
     .sort((a, b) => b.rank - a.rank || b.scope.priority - a.scope.priority || b.row.revision - a.row.revision);
@@ -324,6 +337,7 @@ export async function scriptTx(tx: Tx, goal: Goal, context: Context = {}) {
     revision: first.row.revision,
     steps: first.flow,
     checklist: first.checklist,
+    strictEvidence:first.strictEvidence,
     options,
     scriptId: first.row.scriptId,
     scope: first.scope,
@@ -342,6 +356,7 @@ const editSchema = z.discriminatedUnion('kind', [
     kind: z.literal('draft'),
     goal: z.enum(goals),
     steps: stepsSchema,
+    strictEvidence: z.boolean().optional(),
     checklist: checklistSchema.default(defaultChecklist),
     scope: scopeSchema.optional(),
     commandId: z.uuid().optional(),
@@ -399,6 +414,7 @@ export async function editScript(ctx: StaffContext, input: unknown, published: R
         owner: actor.userId,
         flow: cmd.steps,
         checklist: cmd.checklist,
+        strictEvidence:cmd.strictEvidence,
         scope: cmd.scope ?? { priority: 0 },
         commandId: cmd.commandId,
       };
@@ -410,7 +426,7 @@ export async function editScript(ctx: StaffContext, input: unknown, published: R
         if (existing) {
           const old = unpack(existing.steps);
           if (
-            old.owner !== actor.userId ||
+            old.owner !== actor.userId || !!old.strictEvidence !== !!version.strictEvidence ||
             !isDeepStrictEqual(old.flow, version.flow) ||
             !isDeepStrictEqual(old.checklist, version.checklist) ||
             !isDeepStrictEqual(old.scope, version.scope)

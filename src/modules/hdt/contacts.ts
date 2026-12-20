@@ -24,7 +24,7 @@ const checklist = z
   .max(checks.length)
   .refine((items) => new Set(items).size === items.length);
 const draftField = z.string().overwrite(cleanUserText).max(1000);
-const extra = z.strictObject({ note: draftField, due: draftField, ownerId: z.uuid().optional() });
+const extra = z.strictObject({ phone: z.boolean().optional(), note: draftField, due: draftField, ownerId: z.uuid().optional() });
 const draft = z.strictObject({
   actions: z.array(extra).max(5).optional(),
   summary: draftField,
@@ -112,7 +112,7 @@ export const commandSchema = z.discriminatedUnion('kind', [
     progress,
     outcome: z.enum(outcomes),
     summary: note,
-    actions: z.array(z.strictObject({ note, ownerId: owner, due: time })).max(5).optional(),
+    actions: z.array(z.strictObject({ phone: z.boolean().optional(), note, ownerId: owner, due: time })).max(5).optional(),
     reason: note.optional(),
     promise: note.optional(),
     due: time.optional(),
@@ -134,6 +134,7 @@ export const commandSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...existing, kind: z.literal('assign'), ownerId: owner }),
   z.strictObject({ ...existing, kind: z.literal('reschedule'), due: time, reason: note }),
   z.strictObject({ ...existing, kind: z.literal('attempt'), outcome: z.enum(attempts), reason: note, due: time.optional() }),
+  z.strictObject({ ...existing, kind: z.literal('fulfil'), reason: note }),
   z.strictObject({ ...existing, kind: z.literal('cancel'), reason: note }),
 ]);
 

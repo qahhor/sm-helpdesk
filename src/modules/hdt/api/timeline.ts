@@ -47,7 +47,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
   )`;
   const sources = sql`
     work as materialized (
-      select task_id, contact_id, due_on, initial_due_on, created_on, owner_id, goal, status, result, campaign_id, person_id
+      select task_id, contact_id, due_on, initial_due_on, created_on, owner_id, goal, status, result, campaign_id, person_id, action_only, origin_id
         from hdt_contact_tasks where org_id = ${orgId}::uuid and ${cc}::boolean
     ),
     conversations as materialized (
@@ -83,10 +83,10 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
       union all
       select case when w.contact_id is not null and (w.status = 'scheduled' or w.campaign_id is null and w.result is null)
                   then 'promise' else 'task' end,
-             w.task_id, w.created_on, coalesce(w.person_id,p.user_id,t.author_id), w.owner_id, 'phone', w.status,
+             w.task_id, w.created_on, coalesce(w.person_id,p.user_id,t.author_id), w.owner_id, case when w.action_only then c.channel else 'phone' end, w.status,
              w.result, t.ticket_id, t.number, null, c.contact_id, w.task_id, w.goal, w.due_on, null, null, null,
              w.initial_due_on, null, null
-        from work w left join conversations c on c.contact_id = w.contact_id
+        from work w left join conversations c on c.contact_id = coalesce(w.origin_id,w.contact_id)
         left join lateral (select user_id, ticket_id from phone_log where call_id=c.call_id limit 1) p on true
         left join org_tickets t on t.ticket_id = coalesce(c.ticket_id,p.ticket_id)
       union all
@@ -94,7 +94,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
              coalesce(c.channel,'phone'), null, e.details->>'outcome', t.ticket_id, t.number, null,
              c.contact_id, coalesce(w.task_id,c.task_id), coalesce(w.goal,c.goal),
              (e.details->>'due')::timestamptz, null, null, null, null,
-             case when e.event_kind in ('attempt','reschedule','cancel') then e.details->>'reason' end,
+             case when e.event_kind in ('attempt','reschedule','cancel','fulfil') then e.details->>'reason' end,
              (e.details->>'ownerId')::uuid
         from hdt_contact_events e
         left join work w on w.task_id = case when e.event_kind in ('transfer','finish')
@@ -104,7 +104,7 @@ export async function timelineSources(ctx: StaffContext, raw: unknown, firstPage
         left join lateral (select user_id, ticket_id from phone_log where call_id=c.call_id limit 1) p on true
         left join org_tickets t on t.ticket_id = coalesce(c.ticket_id,p.ticket_id)
        where e.org_id = ${orgId}::uuid and ${cc}::boolean
-         and e.event_kind in ('transfer','attempt','claim','assign','reschedule','cancel','dial','finish','setPerson')
+         and e.event_kind in ('transfer','attempt','claim','assign','reschedule','cancel','dial','finish','setPerson','fulfil')
          and (w.task_id is not null or c.contact_id is not null)
          and (e.event_kind <> 'finish' or w.task_id is not null or c.task_id is not null)
       union all

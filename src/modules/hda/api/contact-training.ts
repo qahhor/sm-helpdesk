@@ -19,8 +19,9 @@ export const selector = z.strictObject({
   blind: z.literal(true).optional(),
   fixture: z.strictObject({
     synthetic: z.literal(true),
+    focus:z.enum(['staff','colleague']).optional(),
     lines: z.array(z.strictObject({
-      speaker: z.enum(['staff','client']),
+      speaker: z.enum(['staff','client','colleague']),
       text: z.string().trim().min(1).max(300).transform(value => sanitizeForAi(value)).pipe(z.string().min(1).max(300)),
       from: z.int().min(0).max(86400).optional(), to: z.int().positive().max(86400).optional(),
     })).min(2).max(60),
@@ -101,7 +102,10 @@ const phrases = {
   },
 } as const;
 
-export type ProcessFacts = { revision: number; rules: number; checked: number; required: number; steps: number; verified: boolean };
+export type ProcessFacts = { revision: number; rules: number; checked: number; required: number; steps: number; verified: boolean;
+  route?:Array<{step:string;choice:string;skipped:boolean}>;
+  items?:Array<{key:string;state:'checked'|'skip'|'unchecked';required:boolean}>;
+};
 
 export function trainingScenario(input: unknown, facts?: ProcessFacts) {
   if (!contactLabEnabled()) throw new Error('Доступно только в тестах');
@@ -123,7 +127,9 @@ export function trainingScenario(input: unknown, facts?: ProcessFacts) {
     if (variation <= 1) lines.push(line('p', 'staff', variation === 0 ? words.promise : words.vague, 9));
   }
   if (fixture) {
-    lines.splice(0, lines.length, ...fixture.lines.map((entry, i) => ({ ...entry, id: 'r' + i })));
+    lines.splice(0,lines.length,...fixture.lines.flatMap((entry,i) =>
+      entry.speaker==='client'||entry.speaker===(fixture.focus??'staff')
+        ? [{...entry,speaker:entry.speaker==='client'?'client' as const:'staff' as const,id:'r'+i}] : []));
   }
   const track = (speaker: string) => lines.filter((l) => l.speaker === speaker)
     .map(({ id, text, from, to }) => ({ id, text, from, to }));
@@ -165,7 +171,7 @@ export function trainingScenario(input: unknown, facts?: ProcessFacts) {
           finding('correct',risk ? 0 : 1,risk ?? first,risk ? words.safety : words.advice),
           finding('clarity',deadline ? 2 : 1,source),
           finding('tone',rude ? 0 : 1,rude ?? first,words.courtesy),
-          finding('process',facts?.verified && facts.required === facts.checked && facts.steps ? 2 : 0,source),
+          finding('process',facts?.verified && facts.required === facts.checked && facts.steps && !facts.route?.some(step=>step.skipped) ? 2 : 0,source),
         ],
       };
     }

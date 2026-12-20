@@ -193,7 +193,7 @@ test('CC1 П07. Отдельное окончание разговора, уве
     outcome: 'resolved',
     summary: 'Исправлено',
     progress: {
-      path: ['yes', 'done'],
+      path: ['yes', 'done'], feedback: 'confirmed',
       surveySkip: 'Опрос уже проходили',
       identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement'],
     },
@@ -496,7 +496,7 @@ test('CC1 П21-П23. 35 реплик, запрет на внутреннюю з�
     orgId,
     commandId: randomUUID(),
     kind: 'save',
-    path: ['yes', 'done'],
+    path: ['yes', 'done'], feedback: 'confirmed',
     identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
   });
   await contactCommand(care, {
@@ -788,7 +788,7 @@ test('CC1 П18, П19. Разные идентификаторы звонка н�
   const item = await contactCommand(care, cmd, resolve);
   await expect(contactCommand(care, other, resolve)).rejects.toMatchObject({ code: 'already_taken' });
   const progress = {
-    path: ['yes', 'done'],
+    path: ['yes', 'done'], feedback: 'confirmed',
     identityMethod: 'manual', checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
   };
   await contactCommand(care, {
@@ -809,4 +809,16 @@ test('CC1 П18, П19. Разные идентификаторы звонка н�
   await setSetting('cc1.operators', false);
   await expect(contactBoard(staffCtx(f.l1), {})).rejects.toMatchObject({ code: 'forbidden' });
   expect((await contactBoard(care, {})).contacts).toHaveLength(1);
+});
+
+test('CC1.36. Запрет записи закрывает материал на уровне звонка и не отменяется повторной отметкой',async()=>{
+  const {care,orgId,f}=await setup();
+  const accountId=await channelAccount('pbx');
+  const callId=await seedCall({accountId,number:'+998901110301',orgId,userId:f.aUser.userId});
+  await pools.root.query("update hdh_calls set staff_user_id=$2,direction='out' where call_id=$1",[callId,care.actor.userId]);
+  const contact=await contactCommand(care,{kind:'start',orgId,channel:'phone',goal:'help',callId,commandId:randomUUID()},(await contactCallChecks(care)).answered);
+  const update={...contact,orgId,kind:'save',path:[],checked:[],recording:'denied',commandId:randomUUID()};
+  const ref=await contactCommand(care,update);
+  expect((await pools.root.query('select cc1_media_blocked from hdh_calls where call_id=$1',[callId])).rows[0].cc1_media_blocked).toBe(true);
+  await expect(contactCommand(care,{...update,...ref,recording:'told',commandId:randomUUID()})).rejects.toMatchObject({code:'invalid_input'});
 });

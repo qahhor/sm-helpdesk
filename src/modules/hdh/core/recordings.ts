@@ -127,6 +127,7 @@ export async function keepRecording(system: SystemActor, account: Pick<ChannelAc
 export function validRecording(callId: string | string[], days: number) {
   return and(
     typeof callId === 'string' ? eq(callRecordings.callId, callId) : inArray(callRecordings.callId, callId),
+    sql`exists (select 1 from hdh_calls m where m.call_id=${callRecordings.callId} and not m.cc1_media_blocked)`,
     gt(callRecordings.deleteAfter, sql`now()`),
     gt(callRecordings.receivedOn, sql`now() - make_interval(days => ${days})`),
   );

@@ -614,6 +614,9 @@ export const contactTasks = pgTable('hdt_contact_tasks', {
   warningMinutes: integer('warning_minutes').notNull().default(0),
   warnedOn: moment('warned_on'),
   assignedOn: moment('assigned_on'),
+  originId: uuid('origin_id'),
+  actionOnly: boolean('action_only').notNull().default(false),
+  completion: text('completion'),
 });
 
 /** Команды и история контактов (CC1). */
@@ -651,6 +654,9 @@ export const contactReviews = pgTable('hdt_contact_reviews', {
 export const contactRefusals = pgTable('hdt_contact_refusals', {
   orgId: uuid('org_id').notNull(),
   refusalId: uuid('refusal_id').primaryKey().default(sql`uuidv7()`),
+  scope: text('scope').notNull().default('goal'),
+  target: uuid('target'),
+  numberKey: text('number_key'),
   goal: text('goal').notNull(),
   ...stampColumns,
   releasedOn: moment('released_on'),

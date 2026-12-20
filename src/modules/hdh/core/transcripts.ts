@@ -29,6 +29,7 @@ const whereSource = (source: TranscriptSource) => ('callId' in source ? eq(callT
 
 export function liveTranscript(days: number) {
   return and(
+    sql`(${callTranscripts.callId} is null or exists(select 1 from hdh_calls m where m.call_id=${callTranscripts.callId} and not m.cc1_media_blocked))`,
     gt(callTranscripts.deleteAfter, sql`now()`),
     gt(callTranscripts.createdOn, sql`now() - make_interval(days => ${days})`),
   );
@@ -336,7 +337,8 @@ export async function runTranscription(system: SystemActor, transcriptId: string
         provider: transcriber.provider,
         failure: null,
       })
-      .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending'), gt(callTranscripts.deleteAfter, sql`now()`)))
+      .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending'), sql`(${callTranscripts.callId} is null or exists(select 1 from hdh_calls m where m.call_id=${callTranscripts.callId} and not m.cc1_media_blocked))`,
+    gt(callTranscripts.deleteAfter, sql`now()`)))
       .returning({ transcriptId: callTranscripts.transcriptId });
     // Секунды расшифрованного звука (план C7, решение 7): без оценки стоимости, цена сервиса неизвестна.
     if (done.length > 0 && accountId && seconds)

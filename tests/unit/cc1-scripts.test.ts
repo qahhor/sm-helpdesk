@@ -84,3 +84,12 @@ test('CC1.17. Шесть разных наборов переходов дост
   }
   expect(routes.size).toBe(goals.length);
 });
+
+test('CC1.30. У каждой цели есть дополнительные шаги для уточнения и согласования', () => {
+  for (const goal of goals) {
+    const flow = flowFor(goal,true);
+    expect(flow.map(s=>s.key)).toContain('detail_'+goal);
+    expect(flow.find(s=>s.key==='deadline')?.input).toBe('datetime-local');
+    expect(flowIssue(flow)).toBeNull();
+  }
+});

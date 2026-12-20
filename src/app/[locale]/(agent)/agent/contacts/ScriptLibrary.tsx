@@ -22,6 +22,7 @@ import { root, type View } from './view';
 
 export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; goal?: string }) {
   const { t, extra, d, board } = v;
+  const plus = await getTranslations('agent.ccPlus');
   const selected = goals.find((g) => g === goal) ?? 'help';
   const [s, agent, rows, modules, regulations, flow] = await Promise.all([
     getTranslations('agent.ccScripts'),
@@ -120,6 +121,7 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
     status: r.status,
     scope: r.scope,
     checklist: r.checklist,
+    strictEvidence:r.strictEvidence,
     steps: r.steps,
     owner: v.owner(r.owner || r.createdBy),
     mine: r.owner === ctx.actor.userId,
@@ -161,6 +163,9 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
         locale={d.locale}
         goal={selected}
         title={t(selected)}
+        evidenceLabel={plus('strictEvidence')}
+        formatLabel={plus('format')}
+        formats={(['text','number','date','datetime-local','staff','ticket'] as const).map(key=>[key,plus(key)])}
         template={flowFor(selected, true)}
         decisions={decisions}
         ends={ends}

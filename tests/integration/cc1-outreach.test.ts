@@ -1,3 +1,4 @@
+import { setMemberPhone } from '@/modules/hdu/api/phones';
 import { runContactDue } from '@/modules/hdt/api/contact-due';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from 'vitest';
@@ -5,7 +6,7 @@ import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
 import { changeCampaign, listCampaigns, previewCampaign, runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
 import { changeConsent } from '@/modules/hdt/api/contact-consent';
-import { exportContacts } from '@/modules/hdt/api/contact-report';
+import { contactReport, exportContacts } from '@/modules/hdt/api/contact-report';
 import { loadDraft } from '@/modules/hdt/api/agent-messages';
 import { incomingContactsTx } from '@/modules/hdh/api/contact-calls';
 import { editScript, flowFor } from '@/modules/hdr/api/contact-scripts';
@@ -378,4 +379,107 @@ test('CC1.18. Сообщение подтверждает договорённо
   const board = await contactBoard(care,{id:ref.id});
   expect(board.messages.map(m=>m.id)).toEqual([rows[0].message_id]);
   expect(board.contacts[0]?.answers.checked).toEqual(['agreement']);
+});
+
+test('CC1.29-32. Подтверждение, открытый вопрос и исполнение без звонка', async () => {
+  const { care, admin, orgId, plan,f } = await setup();
+  const ref = await contactCommand(care, { kind: 'start', channel:'chat',ticketId:f.tickets.aOrg.ticketId, orgId, goal:'help',commandId:randomUUID() });
+  const progress = { path:['yes','done'], identityMethod:'manual', checked:['hello','identity','history','purpose','result','confirmation','followup','agreement','survey'] };
+  const finish = { ...ref, kind:'finish', orgId, outcome:'resolved', summary:'Настроено', commandId:randomUUID() };
+  await expect(contactCommand(care,{...finish, progress})).rejects.toMatchObject({code:'invalid_input'});
+  const confirmed = {...progress,feedback:'confirmed',questions:'Как получить инструкцию?'};
+  await expect(contactCommand(care,{...finish,progress:confirmed})).rejects.toMatchObject({code:'invalid_input'});
+  await contactCommand(care,{...finish,progress:confirmed, actions:[{note:'Передать инструкцию',ownerId:care.actor.userId,due:plan.due}]});
+  const [task] = (await contactBoard(admin,{id:ref.id})).tasks;
+  const cmd={orgId,kind:'fulfil',id:task!.taskId,version:task!.version,reason:'Инструкция передана',commandId:randomUUID()};
+  const done = await contactCommand(care,cmd);
+  expect(await contactCommand(care,cmd)).toEqual(done);
+  expect((await contactBoard(admin,{taskId:task!.taskId})).tasks[0]).toMatchObject({status:'done',attempts:0,contactId:ref.id});
+  const report=await contactReport(admin,{orgId,from:new Date(Date.now()-86400000).toISOString().slice(0,10),
+    to:new Date(Date.now()+55*86400000).toISOString().slice(0,10)});
+  expect(report.operations).toMatchObject({promises:1,kept:100});
+  expect(report.tasks).toHaveLength(0);
+  expect(report.calls).toHaveLength(0);
+  expect(report.promises[0]?.id).toBe(ref.id);
+});
+
+test('CC1.34. Индивидуальный срок за границей кампании исключён', async () => {
+  const {admin,orgId,plan,f}=await setup();
+  const draft=await previewCampaign(admin,{...plan,ids:[], ends:plan.due,
+    csv:'organization,contact,goal,due\n'+[orgId,f.aUser.userId,plan.goal,new Date(+new Date(plan.due)+60000).toISOString()].join(',')});
+  expect(draft.rows[0]?.reason).toBe('deadline');
+});
+
+test('CC1.34. Два адресата и повтор первого в одной организации', async () => {
+  const {admin,orgId,plan,f}=await setup();
+  const people=[f.aUser.userId,f.aAdmin.userId];
+  const csv=['organization,contact,goal,due',...[...people,people[0]].map(id=>[orgId,id,plan.goal,plan.due].join(','))].join('\n');
+  const draft=await previewCampaign(admin,{...plan,csv});
+  expect(draft.rows.map(r=>r.reason)).toEqual(['ready','ready','duplicate']);
+  await changeCampaign(admin,{id:draft.id,kind:'launch',version:1});
+  const tasks=(await contactBoard(admin,{orgId})).tasks;
+  expect(tasks.map(t=>t.personId).sort()).toEqual(people.sort());
+  expect((await previewCampaign(admin,{...plan,csv})).rows.every(r=>r.reason!=='ready')).toBe(true);
+});
+
+test('CC1.35. Запрет адресата нельзя обойти заменой цели, другие адресаты разрешены',async()=>{
+  const {f,orgId,admin,plan}=await setup();
+  await changeConsent(admin,{kind:'block',goal:plan.goal,orgId,reason:'По просьбе',scope:'person',target:f.aUser.userId,commandId:randomUUID()});
+  const task={kind:'create',orgId,goal:'help',note:'Помощь',due:plan.due,commandId:randomUUID()};
+  await expect(contactCommand(admin,{...task,personId:f.aUser.userId})).rejects.toMatchObject({code:'forbidden'});
+  await expect(contactCommand(admin,{...task,personId:f.aAdmin.userId})).resolves.toMatchObject({version:1});
+  await changeConsent(admin,{kind:'block',goal:plan.goal,orgId,reason:'Все звонки',scope:'all',commandId:randomUUID()});
+  await expect(contactCommand(admin,{...task,commandId:randomUUID(),personId:f.aAdmin.userId})).rejects.toMatchObject({code:'forbidden'});
+});
+
+test('CC1.34. Контроль выбирает решённое обращение, при отсутствии данных о продлении задание не появляется',async()=>{
+  const {f,admin,care,plan,orgId}=await setup();
+  const ref=await contactCommand(care,{kind:'start',channel:'chat',goal:'help',orgId,ticketId:f.tickets.aOrg.ticketId,commandId:randomUUID()});
+  await contactCommand(care,{...ref,orgId,kind:'finish',outcome:'resolved',summary:'Устранено',commandId:randomUUID(),
+    progress:{path:['yes','done'],checked:['identity','hello','purpose','history','agreement','result','confirmation','survey','followup'],feedback:'confirmed',identityMethod:'account'}});
+  expect((await previewCampaign(admin,{...plan,mode:'control'})).rows).toContainEqual(expect.objectContaining({orgId,reason:'ready'}));
+  expect((await previewCampaign(admin,{...plan,mode:'renewal',goal:'renew'})).rows.some(r=>r.reason==='ready')).toBe(false);
+});
+
+test('CC1.32. Следующий звонок не стирает источник дополнительного обещания из отчёта',async()=>{
+  const {admin,care,orgId,plan,f}=await setup();
+  const open=await contactCommand(care,{kind:'start',channel:'chat',goal:'help',orgId,ticketId:f.tickets.aOrg.ticketId,commandId:randomUUID()});
+  const progress={path:['yes','done'],identityMethod:'account',feedback:'confirmed',
+    checked:['identity','hello','purpose','history','agreement','result','confirmation','survey','followup']};
+  const finish={kind:'finish',outcome:'resolved',summary:'Готово',orgId,progress};
+  await contactCommand(care,{...finish,...open,commandId:randomUUID(),
+    actions:[{phone:true,note:'Перезвонить',due:plan.due,ownerId:care.actor.userId}]});
+  const [task]=(await contactBoard(care,{id:open.id})).tasks;
+  await pools.root.query("update hdt_contact_tasks set due_on=now()-interval '1 minute' where task_id=$1",[task!.taskId]);
+  const next=await contactCommand(care,{kind:'start',channel:'phone',goal:'help',orgId,taskId:task!.taskId,commandId:randomUUID()});
+  await contactCommand(care,{...finish,...next,commandId:randomUUID()});
+  const report=await contactReport(admin,{orgId,from:new Date(Date.now()-86400000).toISOString().slice(0,10),
+    to:new Date(Date.now()+55*86400000).toISOString().slice(0,10)});
+  expect(report.promises).toMatchObject([{id:open.id,taskId:task!.taskId,status:'done'}]);
+  expect(report.calls).toHaveLength(1);
+  expect((await contactBoard(admin,{taskId:task!.taskId})).tasks[0]).toMatchObject({originId:open.id,contactId:next.id});
+});
+
+test('CC1.35. При смене адресата запрет остаётся на номере внутри организации', async () => {
+  const { f, orgId, admin, plan } = await setup();
+  const a = f.aUser.userId, b = f.aAdmin.userId;
+  const phone = '+10000000001';
+  const set = (userId: string, value: string) => setMemberPhone(admin, { orgId, userId, phone: value });
+  await set(a, phone);
+  const block = { kind: 'block', goal: plan.goal, orgId, reason: 'По просьбе', scope: 'number', target: a, commandId: randomUUID() };
+  await changeConsent(admin, block);
+  await set(a, '+10000000002');
+  await set(b, phone);
+  await changeConsent(admin, block);
+  const csv = ['organization,contact,goal,due', ...[a, b].map(id => [orgId, id, plan.goal, plan.due].join(','))].join('\n');
+  const draft = await previewCampaign(admin, { ...plan, csv });
+  expect(draft.rows.map(r => r.reason)).toEqual(['ready', 'blocked']);
+  const task = { kind: 'create', orgId, goal: 'help', note: 'Уточнить', due: plan.due, commandId: randomUUID() };
+  await expect(contactCommand(admin, { ...task, personId: b })).rejects.toMatchObject({ code: 'forbidden' });
+  const blocks = (await contactBoard(admin, { orgId })).blocks;
+  expect(blocks).toHaveLength(1);
+  expect(JSON.stringify(blocks)).not.toContain(phone);
+  expect(blocks[0]).not.toHaveProperty('numberKey');
+  await changeConsent(admin, { ...block, kind: 'release', refusalId: blocks[0]!.id, commandId: randomUUID() });
+  await contactCommand(admin, { ...task, personId: b });
 });

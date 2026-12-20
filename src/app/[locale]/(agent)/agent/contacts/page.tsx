@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { firstParam } from '@/lib/search-params';
+import { verifiedCallsTx } from '@/modules/hdh/api/contact-calls';
 import { contactBoard, contactResults, goals, isHdtError } from '@/modules/hdt/api/contacts';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -31,6 +32,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
   const keys = [
     'id',
     'orgId',
+    'personId',
     'ticketId',
     'ownerId',
     'taskId',
@@ -53,7 +55,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
     wrap: mode === 'wrap',
     mine: q('mine') === '1',
     offset: q('id') ? 0 : offset,
-  }).catch((error) => {
+  },verifiedCallsTx).catch((error) => {
     if (!isHdtError(error)) throw error;
     notFound();
   });
@@ -101,6 +103,7 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
           <Card className="p-4">
             <form className="grid min-w-0 items-end gap-2 tablet:grid-cols-2 desktop:grid-cols-4">
               {q('campaignId') && <input type="hidden" name="campaignId" value={q('campaignId')} />}
+              {q('personId') && <input type="hidden" name="personId" value={q('personId')} />}
               <Choice name="orgId" label={t('org')} choices={orgs} value={orgId} empty={t('all')} />
               <Choice name="goal" label={t('goal')} choices={options(goals)} value={q('goal')} empty={t('all')} />
               <Choice name="ownerId" label={t('owner')} choices={owners} value={q('ownerId')} empty={t('all')} />

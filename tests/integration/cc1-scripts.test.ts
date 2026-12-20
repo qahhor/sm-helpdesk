@@ -49,9 +49,11 @@ test('СК-03, СК-04. Проверка владельцем, независи�
     ['stop'],
   ];
   async function submit(scope: object, checklist = defaultChecklist) {
-    const draft = { kind: 'draft', goal, steps: flowFor(goal), commandId: Object.keys(scope).length ? randomUUID() : commandId, scope, checklist };
+    const draft = { kind: 'draft', goal, strictEvidence:true, steps: flowFor(goal), commandId: Object.keys(scope).length ? randomUUID() : commandId, scope, checklist };
     const scriptId = await editScript(care, draft);
     expect(await editScript(care, draft)).toBe(scriptId);
+    expect((await listScripts(care,goal)).find(s=>s.scriptId===scriptId)?.strictEvidence).toBe(true);
+    await expect(editScript(care,{...draft,strictEvidence:false})).rejects.toMatchObject({code:'invalid_input'});
     await expect(editScript(care, { ...draft, checklist: { ...checklist, survey: 'required' } })).rejects.toMatchObject({
       code: 'invalid_input',
     });

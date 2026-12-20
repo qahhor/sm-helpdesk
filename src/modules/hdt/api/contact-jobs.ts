@@ -220,9 +220,10 @@ export async function queueTraining(ctx: StaffContext, input: unknown) {
   if ((payload.fixture || payload.blind) && (!contactId || !contactLabEnabled())) invalid();
   if (payload.fixture) {
     const lines = payload.fixture.lines;
-    if (!lines.some(l => l.speaker === 'client') || !lines.some(l => l.speaker === 'staff') ||
+    if (!lines.some(l => l.speaker === 'client') || !lines.some(l => l.speaker === (payload.fixture!.focus??'staff')) ||
         (payload.channel === 'chat' && lines.some(l => l.from !== undefined || l.to !== undefined)) ||
-        trainingScenario(payload).sample.lines.length !== lines.length) invalid();
+        (payload.channel==='phone' && lines.some((l,i)=>l.from===undefined || !l.to || l.to<=l.from || l.from<(lines[i-1]?.to??0))) ||
+        !trainingScenario(payload).sample.lines.length) invalid();
     payload.example = 0;
   }
   if (contactId && (ctx.actor.staffRole !== 'admin' || payload.example === undefined)) throw new HdtError('forbidden');

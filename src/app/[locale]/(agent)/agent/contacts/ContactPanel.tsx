@@ -31,7 +31,7 @@ export async function ContactPanel({
   const live = board.contacts.find((c) =>
     callId ? c.callId === callId : c.status === 'open' && (!ticketId || c.channel === 'chat'),
   );
-  const query = new URLSearchParams({ orgId, ...(ticketId ? { ticketId } : {}), ...(callId ? { callId } : {}) });
+  const query = new URLSearchParams({ orgId, ...(personId ? {personId}:{}), ...(ticketId ? { ticketId } : {}), ...(callId ? { callId } : {}) });
   const embedded =
     live?.status === 'open' && live.ownerId === staff.actor.userId && (ticketId || callId)
       ? await contactBoard(staff, { orgId, id: live.contactId, ticketId, callId }).catch((error) => {
@@ -60,10 +60,13 @@ export async function ContactPanel({
           <Conversation ctx={staff} item={item} v={await view(embedded)} />
         </details>
       )}
+      {!!board.recent?.total && <p>{plus('ninety')} · {plus('trend',{before:board.recent.previous,after:board.recent.total-board.recent.previous})}
+        {' · '}{t('complaint')} {board.recent.complaints} · {plus('unresolved')} {board.recent.unresolved}</p>}
+      {personId && <TextLink href={'/agent/contacts?' + query.toString()}>{plus('moreWork')}</TextLink>}
       {!!tasks.length && <h3 className="font-semibold">{plus('attention')}</h3>}
       {tasks.map(task => (
         <TextLink key={task.taskId} href={'/agent/contacts?taskId=' + task.taskId}>
-          {t(task.goal)} · {d.dateTime(task.dueOn)} ·{' '}
+          {task.note} · {t(task.goal)} · {d.dateTime(task.dueOn)} {task.dueOn < d.now && t('overdue')} ·{' '}
           {board.staff.find((s) => s.userId === task.ownerId)?.name ?? t('unassigned')}
         </TextLink>
       ))}

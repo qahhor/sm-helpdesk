@@ -29,6 +29,7 @@ const kinds = [
   'setPerson',
   'claim',
   'reschedule',
+  'fulfil',
   'cancel',
   'dial',
   'finish',

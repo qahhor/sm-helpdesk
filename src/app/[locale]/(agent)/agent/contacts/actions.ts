@@ -48,7 +48,7 @@ export async function submitContact(data: FormData) {
         ...(data.has('blind') ? { blind: true } : {}),
         ...(read('replaces') ? { replaces: read('replaces') } : {}),
         ...(data.has('custom') ? { fixture: {
-          synthetic: data.has('synthetic'),
+          synthetic: data.has('synthetic'), focus:read('focus') || undefined,
           lines: data.getAll('line').map((text,i) => ({
             text, speaker: data.getAll('speaker')[i],
             ...(read('channel') === 'phone' ? { from: Number(data.getAll('fromSec')[i]), to: Number(data.getAll('toSec')[i]) } : {}),
@@ -83,6 +83,7 @@ export async function submitContact(data: FormData) {
         orgId,
         goal: read('goal'),
         commandId: read('commandId'),
+        scope:read('scope') || undefined, target:read('target') || undefined,
         refusalId: read('refusalId') || undefined,
         reason: read('reason'),
       });
@@ -104,7 +105,7 @@ export async function submitContact(data: FormData) {
       }
       const plan = {
         ...settings,
-        mode: read('mode'),
+        mode: read('mode'), leadDays:Number(read('leadDays')||7),
         daily: data.has('daily'),
         distribution: read('distribution'),
         scriptId: read('scriptId') || undefined,
@@ -198,7 +199,7 @@ export async function submitContact(data: FormData) {
       const cmd: Record<string, unknown> = { kind, orgId, commandId: read('commandId') };
       const extras = (prefix: string) => Array.from({ length: 5 }, (_, i) => {
         const field = prefix + 'action.' + i + '.';
-        return { note: read(field + 'note'), ownerId: read(field + 'owner') || undefined, due: read(field + 'due') };
+        return { phone: read(field + 'type') === 'phone', note: read(field + 'note'), ownerId: read(field + 'owner') || undefined, due: read(field + 'due') };
       });
       if (kind === 'finish') cmd.actions = extras('').filter(a => a.note || a.due).map(a => ({ ...a, due: a.due + ':00+05:00' }));
       if (kind === 'finish' && read('careId')) {

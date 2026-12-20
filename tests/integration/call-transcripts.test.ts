@@ -1,6 +1,7 @@
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { bindCall } from '@/modules/hdh/api/calls';
 import { runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
 import { readTranscript, requestTranscription, transcriptOf } from '@/modules/hdh/api/recordings';
@@ -198,14 +199,20 @@ test('сбой посреди передачи записи: ни временн
   const url = 'https://smartup.onpbx.ru/records/broken.mp3';
   const call = await recordedCall(url);
   pbx.recordings.set(url, { bytes: AUDIO, contentType: 'audio/mpeg', breakAfter: 4096 });
-  // runc-process* кладёт в /tmp сам docker на каждую проверку здоровья контейнера базы: это не файлы портала.
-  const tmpFiles = () => readdirSync(tmpdir()).filter((name) => !name.startsWith('runc-process')).sort();
-  const tmpBefore = tmpFiles();
+  // Во время передачи другие процессы создают и удаляют файлы в системной папке.
+  // У этого воркера своя пустая папка, в ней проверяем все файлы без исключений.
+  const dir = mkdtempSync(join(tmpdir(), 'hub-transcript-'));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmdirSync(dir);
+  });
+  for (const key of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(key, dir);
+  expect(tmpdir()).toBe(dir);
   const objectsBefore = [...box.storage.objects.keys()].sort();
   const { transcriptId } = await requestTranscription(staffCtx(f.l1), { callId: call.call_id });
   await expect(runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).rejects.toThrow();
   expect(await runTranscriptionJob(SYSTEM, { transcriptId }, LAST)).toBe('failed');
-  expect(tmpFiles()).toEqual(tmpBefore);
+  expect(readdirSync(dir)).toEqual([]);
   expect([...box.storage.objects.keys()].sort()).toEqual(objectsBefore);
   expect(pbx.opened).toBe(2);
   expect(pbx.closed).toBe(2);

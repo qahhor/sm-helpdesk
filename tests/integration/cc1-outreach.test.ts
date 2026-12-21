@@ -350,6 +350,42 @@ test('CC1.17-20. История шага, обязательный способ,
   }
 });
 
+test('CC1. Личный лимит принимается только для сотрудника команды и в пределах от 1 до 100', async () => {
+  const { admin, care, orgId, plan } = await setup();
+  const owner = care.actor.userId;
+  const draft = (capacities: Record<string, number>) => previewCampaign(admin, { ...plan, ids: [orgId], capacities });
+  for (const invalid of [{ other: 1 }, { [randomUUID()]: 1 }, { [owner]: 0 }, { [owner]: 101 }]) {
+    await expect(draft(invalid)).rejects.toMatchObject({ code: 'invalid_input' });
+  }
+  for (const limit of [1, 100]) {
+    const { id } = await draft({ [owner]: limit });
+    const [campaign] = await listCampaigns(admin, 0, id);
+    expect(campaign?.forecast).toMatchObject([{ id: owner, limit, added: 1 }]);
+  }
+});
+
+test('CC1. Дни прогноза меняются в полночь по Ташкенту или по выбранной зоне кампании', async () => {
+  const { admin, care, orgId, plan, f } = await setup();
+  const owner = care.actor.userId;
+  const window = { zone: 'UTC', from: '00:00', until: '23:59', days: [0, 1, 2, 3, 4, 5, 6] };
+  for (const [zone, before, midnight] of [
+    [undefined, '2099-05-10T18:58:00Z', '2099-05-10T19:00:00Z'],
+    [window, '2099-05-10T23:58:00Z', '2099-05-11T00:00:00Z'],
+  ] as const) {
+    const csv = [
+      'organization,contact,goal,due',
+      [orgId, f.aUser.userId, plan.goal, before].join(','),
+      [orgId, f.aAdmin.userId, plan.goal, midnight].join(','),
+    ].join('\n');
+    const { id } = await previewCampaign(admin, { ...plan, csv, window: zone, due: '2099-05-12T12:00:00Z' });
+    const [campaign] = await listCampaigns(admin, 0, id);
+    expect(campaign?.daily).toEqual([
+      { day: '2099-05-10', owner, count: 1 },
+      { day: '2099-05-11', owner, count: 1 },
+    ]);
+  }
+});
+
 test('CC1.21-22. Личный лимит, прогноз и остановка повтора по настройке кампании', async () => {
   const { admin, care, orgId, plan } = await setup();
   const due = new Date(plan.due);

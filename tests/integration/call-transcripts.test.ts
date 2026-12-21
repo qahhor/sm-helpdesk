@@ -60,6 +60,29 @@ async function recordedCall(url = URL1) {
 }
 
 const jobsOf = () => box.jobs.sent.filter((j) => j.name === 'channel.transcribe');
+
+test('CC1.36. Запрет закрывает готовый текст и повторный запрос, старая задача не открывает аудио', async () => {
+  const ctx = staffCtx(f.l1);
+  const completed = { callId: (await recordedCall()).call_id };
+  const queued = { callId: (await recordedCall()).call_id };
+  const done = await requestTranscription(ctx, completed);
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId: done.transcriptId }, FIRST)).toBe('done');
+  expect(await readTranscript(ctx, completed)).toMatchObject({ text: SECRET_TEXT });
+  const pending = await requestTranscription(ctx, queued);
+  const opened = pbx.opened;
+  await pools.root.query('update hdh_calls set cc1_media_blocked=true where call_id=any($1::uuid[])',
+    [[completed.callId, queued.callId]]);
+  for (const source of [completed, queued]) {
+    expect(await readTranscript(ctx, source)).toBeNull();
+    expect(await transcriptOf(ctx, source)).toBeNull();
+    await expect(requestTranscription(ctx, source)).rejects.toMatchObject({ code: 'no_recording' });
+  }
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId: pending.transcriptId }, FIRST)).toBe('failed');
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId: pending.transcriptId }, LAST)).toBe('skipped');
+  expect(pbx.opened).toBe(opened);
+  expect(transcriber.calls).toHaveLength(1);
+  expect(jobsOf()).toHaveLength(2);
+});
 const rows = () => pools.root.query(`select * from hdh_call_transcripts order by created_on`).then((r) => r.rows);
 
 /** Голосовое сообщение клиента в обращении: сообщение и чистое вложение audio/ogg в хранилище. */

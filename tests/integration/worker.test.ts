@@ -1,8 +1,8 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import { PgBoss } from 'pg-boss';
 import { bossOptions, createPgBossQueue, JOB_NAMES } from '@/modules/hdc/api';
 import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setScannerForTests, setStorageForTests } from '@/modules/hdc/testing';
@@ -380,6 +380,7 @@ test('неприкреплённая загрузка старше суток у
 test.skipIf(process.platform === 'win32')('собранный worker.mjs запускается без каталога node_modules и останавливается по SIGTERM', async () => {
   execFileSync(process.execPath, ['scripts/build-cli.mjs'], { stdio: 'pipe' });
   const dir = mkdtempSync(join(tmpdir(), 'hub-worker-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   cpSync('dist/worker.mjs', join(dir, 'worker.mjs'));
   // Без окружения процесс не стартует и называет причину.
   const refused = spawnSync(process.execPath, ['worker.mjs'], { cwd: dir, env: { PATH: process.env.PATH ?? '' } as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
@@ -390,6 +391,9 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
   child.stdout.on('data', (piece) => (output += String(piece)));
   child.stderr.on('data', (piece) => (output += String(piece)));
   const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
+  onTestFinished(async () => {
+    if (child.exitCode === null && child.signalCode === null && child.kill('SIGKILL')) await exited;
+  });
   await waitFor(async () => output.includes('Фоновый процесс запущен'), 30_000);
   // Расписания записаны в pg-boss.
   expect((await pools.root.query(`select name, cron, timezone from pgboss.schedule order by name`)).rows).toEqual([
@@ -427,7 +431,6 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'ideas.moderation_digest', cron: '30 9 * * *', timezone: 'Asia/Tashkent' },
     // Публикация и архив по дате, актуальность статей (веха K2, задачи 4 и 5).
     { name: 'kb.ai_pending', cron: '*/10 * * * *', timezone: 'UTC' },
-    { name: 'kb.metrics_daily', cron: '20 0 * * *', timezone: 'UTC' },
     { name: 'kb.archive_due', cron: '* * * * *', timezone: 'UTC' },
     // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1): очередь раз в минуту.
     { name: 'kb.cdn_purge', cron: '* * * * *', timezone: 'UTC' },
@@ -438,6 +441,7 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'kb.gaps', cron: '50 4 * * *', timezone: 'Asia/Tashkent' },
     // Ночной обход ссылок опубликованных статей (веха K5, задача 12).
     { name: 'kb.links', cron: '25 2 * * *', timezone: 'Asia/Tashkent' },
+    { name: 'kb.metrics_daily', cron: '20 0 * * *', timezone: 'UTC' },
     { name: 'kb.publish_due', cron: '* * * * *', timezone: 'UTC' },
     { name: 'kb.reconcile', cron: '30 3 * * *', timezone: 'Asia/Tashkent' },
     { name: 'maintenance.cleanup', cron: '0 3 * * *', timezone: 'Asia/Tashkent' },
@@ -453,7 +457,7 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'tickets.minute', cron: '* * * * *', timezone: 'UTC' },
     { name: 'webhooks.dispatch', cron: '* * * * *', timezone: 'UTC' },
   ]);
-  child.kill('SIGTERM');
+  expect(child.kill('SIGTERM')).toBe(true);
   expect(await exited).toBe(0);
   expect(output).not.toMatch(/permission denied|Фоновый процесс: /);
 }, 120_000);

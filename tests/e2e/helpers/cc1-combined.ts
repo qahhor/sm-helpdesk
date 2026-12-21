@@ -71,9 +71,22 @@ export async function reviewFixture(page: Page, result: Result) {
   await expect(page.locator('[data-lab-summary]')).toContainText('80%');
   await page.goto('/ru/agent/contacts?view=report');
   await expect(page.locator('[data-lab-summary]')).toContainText('совпадение 80%');
-  await page.goto(link);
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 844 });
+  for (const [locale, name] of [['en', 'Delete review'], ['uz', 'Tahlilni öçiriş'], ['ru', 'Удалить разбор']] as const) {
+    await page.goto('/' + locale + '/agent/contacts?id=' + result.contactId);
+    const button = lab.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    expect(await button.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth && el.scrollWidth <= el.clientWidth;
+    })).toBe(true);
+  }
   await deleteReview.click();
   await expect(lab.getByRole('button', { name: 'Запланировать разбор' })).toBeVisible();
+  await page.reload();
+  await expect(lab.getByRole('button', { name: 'Запланировать разбор' })).toBeVisible();
+  if (viewport) await page.setViewportSize(viewport);
   // Отдельный произвольный материал и локальное воспроизведение без загрузки на сервер.
   await lab.locator('[name=custom]').check();
   await lab.locator('[name=line]').nth(0).fill('Жалоба на оплату');
@@ -91,7 +104,7 @@ export async function reviewFixture(page: Page, result: Result) {
   wave.writeUInt32LE(16,16); wave.writeUInt16LE(1,20); wave.writeUInt16LE(1,22);
   wave.writeUInt32LE(8000,24); wave.writeUInt32LE(16000,28); wave.writeUInt16LE(2,32);
   wave.writeUInt16LE(16,34); wave.write('data',36); wave.writeUInt32LE(wave.length-44,40);
-  await lab.locator('input[type=file]').setInputFiles({ name:'cc1.wav',mimeType:'audio/wav',buffer:wave });
+  await lab.getByLabel('Тестовая запись с устройства').setInputFiles({ name:'cc1.wav',mimeType:'audio/wav',buffer:wave });
   const second = lab.locator('#lab-r1 button');
   await expect(second).toBeEnabled();
   await second.click();

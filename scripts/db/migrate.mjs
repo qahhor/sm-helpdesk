@@ -111,6 +111,11 @@ export async function migrate(opts = {}) {
   const files = found;
 
   const client = new pg.Client({ connectionString: ownerUrl });
+  // Только агрегаты переноса. Произвольные сообщения сервера могут содержать данные.
+  let mediaCounts = '';
+  client.on('notice', ({ message }) => {
+    if (message && /^RDY1 0592 expected=\d+ blocked=\d+ changed=\d+ remaining=\d+$/.test(message)) mediaCounts = message;
+  });
   await client.connect();
   try {
     // Таблицы должны принадлежать hub_owner: у суперпользователя политики RLS не действуют.
@@ -171,8 +176,11 @@ export async function migrate(opts = {}) {
         continue;
       }
       await client.query('BEGIN');
+      const mediaBackfill = name === '0592_cc1_media_backfill.sql';
       try {
+        if (mediaBackfill) mediaCounts = '';
         await client.query(sql);
+        if (mediaBackfill && !mediaCounts) throw new Error('Нет контрольных счётчиков переноса запретов');
         await client.query('insert into migrations.applied (name, checksum) values ($1, $2)', [name, sum]);
         await client.query('COMMIT');
       } catch (error) {
@@ -180,6 +188,7 @@ export async function migrate(opts = {}) {
         const reason = error instanceof Error ? error.message : String(error);
         throw new Error(`Миграция ${name} не применена: ${reason}`, { cause: error });
       }
+      if (mediaBackfill) console.info(mediaCounts);
       applied += 1;
     }
     // Схема очереди задач: после миграций, потому что 0012 заранее выдаёт права на её будущие объекты.

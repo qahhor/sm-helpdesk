@@ -8,6 +8,41 @@ import { RELEASE_TAG } from '../../scripts/ops/release-check.mjs';
 const dockerfile = readFileSync('Dockerfile', 'utf8');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const smoke = readFileSync('scripts/checks/image-smoke.mjs', 'utf8');
+
+test('RDY1. Проверка образа удаляет только свой контейнер по ID, даже при неверном порте', async () => {
+  const { checkContainer } = await import('../../scripts/checks/image-smoke.mjs');
+  const id = 'a'.repeat(64);
+  const commands: string[][] = [];
+  function docker(args: string[]) {
+    commands.push(args);
+    if (args[0] === 'create') return id;
+    if (args[0] === 'inspect') return `${id} hlpdsk_tmp_grp test-run`;
+    if (args[0] === 'port') return '0.0.0.0:50000';
+    return '';
+  }
+  await expect(checkContainer(docker, 'test-image', 'test-run')).rejects.toThrow('порт');
+  expect(commands[0]).toEqual(expect.arrayContaining(['--label', 'hlpdsk.group=hlpdsk_tmp_grp', 'hlpdsk.run=test-run']));
+  const publish = commands[0]![commands[0]!.indexOf('--publish') + 1];
+  expect(publish).toMatch(/^127\.0\.0\.1:[1-9]\d{3,4}:3000$/);
+  expect(commands.at(-1)).toEqual(['rm', '--force', id]);
+  commands.length = 0;
+  await expect(checkContainer((args: string[]) => args[0] === 'port' ? '127.0.0.1:1' : docker(args),
+    'test-image', 'test-run')).rejects.toThrow('порт');
+  expect(commands.at(-1)).toEqual(['rm', '--force', id]);
+  commands.length = 0;
+  await expect(checkContainer(docker, 'test-image', 'other-run')).rejects.toThrow('владелец');
+  expect(commands.some(([verb]) => verb === 'rm' || verb === 'start')).toBe(false);
+  commands.length = 0;
+  let interrupted = false;
+  await expect(checkContainer((args: string[]) => {
+    if (args[0] === 'inspect' && !interrupted) {
+      interrupted = true;
+      throw new Error('inspect interrupted');
+    }
+    return docker(args);
+  }, 'test-image', 'test-run')).rejects.toThrow('inspect interrupted');
+  expect(commands.at(-1)).toEqual(['rm', '--force', id]);
+});
 const release = readFileSync('scripts/ops/release-check.mjs', 'utf8');
 
 test('GitHub Actions не используется: папки .github/workflows нет', () => {
@@ -58,6 +93,10 @@ test('проверка образа: миграции грузятся без с
   // Контейнер только для чтения, временные файлы в памяти, как на серверах.
   expect(smoke).toContain("'--read-only'");
   expect(smoke).toContain("'--tmpfs', '/tmp'");
+  expect(smoke).toContain('hlpdsk.group=hlpdsk_tmp_grp');
+  expect(smoke).toContain('127.0.0.1:');
+  expect(smoke).toContain('randomUUID()');
+  expect(smoke).not.toContain('smartup-hub:full-run');
 });
 
 test('контейнер в проверке образа получает все обязательные переменные окружения (итоговая проверка M1)', () => {

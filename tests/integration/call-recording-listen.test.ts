@@ -41,6 +41,15 @@ const expectDenied = async (response: Response) => {
   expect(response.headers.get('cache-control')).toBe('no-store');
 };
 
+test('CC1.36. После запрета ранее доступную запись не открыть повторно', async () => {
+  const call = await callWith(URL1, 'listen-before-denial');
+  const ctx = staffCtx(f.l1);
+  expect((await recordingResponse(ctx, call.call_id, own)).status).toBe(303);
+  await pools.root.query('update hdh_calls set cc1_media_blocked=true where call_id=$1', [call.call_id]);
+  await expectDenied(await recordingResponse(ctx, call.call_id, own));
+  expect(await auditCount('call.recording_listened', call.call_id)).toBe(1);
+});
+
 test('C7-I2: без сессии, клиент, AI-сотрудник, сотрудник вне линий, негодный идентификатор - "не найдено" без аудита', async () => {
   const call = await callWith(URL1, 'listen-a');
   const product = staffCtx(await staffWithRole('product'));

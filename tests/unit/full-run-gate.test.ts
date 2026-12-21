@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { cleanState, isGreen, markGreen, treeOf } from '../../scripts/full-run/green.mjs';
+import { canRecordFullRun, cleanState, isGreen, markGreen, treeOf } from '../../scripts/full-run/green.mjs';
 import { blockedPushes } from '../../scripts/git-hooks/pre-push.mjs';
 
 // Ворота слияния без GitHub Actions (решение 0575, п. 19): полный зелёный прогон pnpm full ставит отметку на дерево
@@ -60,6 +60,26 @@ test('незакоммиченная правка или новый файл: п
 });
 
 const ZERO = '0'.repeat(40);
+
+test('RDY1. Только полный прогон всех обязательных шагов на одном чистом дереве даёт отметку', () => {
+  const start = cleanState(repo);
+  const required = ['unit', 'integration'];
+  const passed = required.map(id => ({ id, status: 'ok', code: 0 }));
+  const run = (results = passed, after = start, partial = false) =>
+    canRecordFullRun(start, after, partial, required, results);
+  expect(run()).toBe(true);
+  expect(run(passed, start, true)).toBe(false);
+  expect(run(passed.slice(0, 1))).toBe(false);
+  expect(run([passed[0]!, passed[0]!])).toBe(false);
+  for (const status of ['skipped', 'failed', 'not-run']) {
+    expect(run([passed[0]!, { id: 'integration', status, code: 0 }])).toBe(false);
+  }
+  expect(run([{ ...passed[0]!, code: 1 }, passed[1]!])).toBe(false);
+  expect(run(passed, { ...start, clean: false })).toBe(false);
+  expect(canRecordFullRun({ ...start, clean: false }, start, false, required, passed)).toBe(false);
+  expect(run(passed, { ...start, tree: ZERO })).toBe(false);
+  expect(isGreen(repo, start.tree)).toBe(false);
+});
 const line = (localRef: string, sha: string, remoteRef: string) => `${localRef} ${sha} ${remoteRef} ${ZERO}`;
 
 test('хук: main без отметки не уходит, ветки сессий и удаление уходят', () => {
@@ -82,6 +102,14 @@ test('полный прогон: шаги прежних заданий CI на 
   for (const id of ['install', 'typecheck', 'eslint', 'rules', 'unit', 'audit', 'secrets', 'integration', 'eval-ai', 'build', 'e2e', 'webkit', 'budget', 'image', 'lighthouse'])
     expect(ids, id).toContain(id);
   expect(list).toMatch(/^e2e .*pnpm test:e2e --forbid-only/m);
+  for (const id of ['unit', 'integration', 'eval-ai', 'eval-kb']) {
+    expect(list.split('\n').find(line => line.startsWith(id + ' ')), id).toContain('--allowOnly=false');
+  }
+  expect(list).toMatch(/^integration .*HUB_REQUIRE_TYPESENSE=1/m);
+  for (const args of [['--only', 'integration'], ['--from', 'integration'], ['--skip', 'image']]) {
+    const partial = execFileSync(process.execPath, ['scripts/full-run.mjs', '--list', ...args], { encoding: 'utf8' });
+    expect(partial).not.toContain('HUB_REQUIRE_TYPESENSE=1');
+  }
   expect(list).toMatch(/^audit .*pnpm audit --audit-level high/m);
   expect(list).toMatch(/^secrets .*gitleaks git/m);
   expect(list).toMatch(/^image .*node scripts\/checks\/image-smoke\.mjs/m);

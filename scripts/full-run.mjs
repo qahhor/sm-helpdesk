@@ -22,7 +22,7 @@ import { cpus, homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { changedFiles, selectAffected } from './full-run/affected.mjs';
 import { e2eRetry, failedE2eTests, serverStartTimedOut } from './full-run/e2e-retry.mjs';
-import { cleanState, markGreen } from './full-run/green.mjs';
+import { allStepsPassed, canRecordFullRun, cleanState, markGreen } from './full-run/green.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -32,7 +32,7 @@ const root = resolve(import.meta.dirname, '..');
 
 // Порты портала и заглушек браузерных тестов (playwright.config.ts). Playwright вне CI подключается к уже занятому
 // порту молча: тесты пошли бы против чужой сборки и чужой базы.
-const E2E_PORTS = [3100, 3190, 3192, 3195, 3196];
+const E2E_PORTS = [3100, 3190, 3191, 3192, 3193, 3195, 3196];
 
 /** @param {number} port @returns {Promise<boolean>} */
 function portBusy(port) {
@@ -132,8 +132,8 @@ const FULL_STEPS = [
   { id: 'audit', title: 'Уязвимые пакеты', commands: [['pnpm', 'audit', '--audit-level', 'high']], group: 'static' },
   // Вся история коммитов; ложные срабатывания по одному в .gitleaksignore.
   { id: 'secrets', title: 'Секреты в истории git', commands: [['gitleaks', 'git', '--redact', '--no-banner', '.']], group: 'static', before: gitleaksInstalled },
-  { id: 'unit', title: 'Модульные тесты', commands: [['pnpm', 'test']] },
-  { id: 'integration', title: 'Тесты с базой', commands: [['pnpm', 'test:integration']] },
+  { id: 'unit', title: 'Модульные тесты', commands: [['pnpm', 'test', '--allowOnly=false']] },
+  { id: 'integration', title: 'Тесты с базой', commands: [['pnpm', 'test:integration', '--allowOnly=false']] },
   // Одна сборка на браузерные тесты, бюджет и Lighthouse. Забытый test.only роняет шаг, а не сужает набор.
   { id: 'build', title: 'Сборка', commands: [['pnpm', 'build']] },
   { id: 'e2e', title: 'Браузерные тесты', commands: [['pnpm', 'test:e2e', '--forbid-only']], before: e2ePortsFree, retry: e2eRetry },
@@ -143,8 +143,8 @@ const FULL_STEPS = [
   { id: 'budget', title: 'Бюджет скриптов', commands: [['node', 'scripts/dev-up.mjs', '--prepare'], ['pnpm', 'budget']] },
   // Образ портала собирается и запускается так же, как на серверах (прежнее задание image в CI).
   { id: 'image', title: 'Образ портала', commands: [['node', 'scripts/checks/image-smoke.mjs']] },
-  { id: 'eval-ai', title: 'Проверочный набор AI', commands: [['pnpm', 'eval:ai']] },
-  { id: 'eval-kb', title: 'Проверочный набор ответов справки', commands: [['pnpm', 'eval:kb']] },
+  { id: 'eval-ai', title: 'Проверочный набор AI', commands: [['pnpm', 'eval:ai', '--allowOnly=false']] },
+  { id: 'eval-kb', title: 'Проверочный набор ответов справки', commands: [['pnpm', 'eval:kb', '--allowOnly=false']] },
   { id: 'lighthouse', title: 'Lighthouse после входа', commands: [['pnpm', 'lighthouse']], before: quietMachine, env: process.platform === 'win32' ? { pnpm_config_shell_emulator: 'true' } : {} },
 ];
 
@@ -281,12 +281,21 @@ async function main() {
   if (options.from) steps = steps.slice(Math.max(0, steps.findIndex((step) => step.id === options.from)));
   if (options.only) steps = steps.filter((step) => options.only?.includes(step.id));
   steps = steps.filter((step) => !options.skip.includes(step.id));
+  const partial = Boolean(options.changed || options.only || options.from || options.skip.length > 0);
+  if (!partial) {
+    steps = steps.map(step => step.id === 'integration'
+      ? { ...step, env: { ...step.env, HUB_REQUIRE_TYPESENSE: '1' } }
+      : step);
+  }
   if (options.list) {
-    for (const step of steps) console.log(`${step.id.padEnd(12)} ${step.title}: ${step.skip ? `пропуск, ${step.skip}` : step.commands.map((command) => command.join(' ')).join(' && ')}`);
+    for (const step of steps) {
+      const required = step.env?.HUB_REQUIRE_TYPESENSE === '1' ? 'HUB_REQUIRE_TYPESENSE=1 ' : '';
+      const commands = step.commands.map(command => command.join(' ')).join(' && ');
+      console.log(`${step.id.padEnd(12)} ${step.title}: ${step.skip ? `пропуск, ${step.skip}` : required + commands}`);
+    }
     return 0;
   }
 
-  const partial = Boolean(options.changed || options.only || options.from || options.skip.length > 0);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const dir = resolve(root, '.full-run', stamp);
   mkdirSync(dir, { recursive: true });
@@ -339,6 +348,9 @@ async function main() {
       if (outcome.status === 'failed') failed = true;
     }
   }
+  const required = FULL_STEPS.map(step => step.id);
+  const incomplete = !partial && !allStepsPassed(required, results);
+  if (incomplete) failed = true;
   const totalMs = Date.now() - started;
 
   const mark = { ok: 'прошёл', failed: 'УПАЛ', skipped: 'пропущен', 'not-run': 'не запускался' };
@@ -355,18 +367,19 @@ async function main() {
     lines.push('', `Первый упавший шаг: ${firstFailed.id}, код выхода ${firstFailed.code}. Журнал: ${firstFailed.log}`);
     lines.push(`После исправления: pnpm full --from ${firstFailed.id}`, '', 'Конец журнала:', tail(/** @type {string} */ (firstFailed.log)));
   }
+  if (incomplete) lines.push('', 'Обязательные шаги не пройдены полностью, отметки нет.');
   if (partial) lines.push('', 'Прогон частичный, отметки зелёного прогона нет. Перед слиянием обязателен полный: pnpm full');
   else if (!failed && gate?.clean) {
     // Шаги не должны были ничего поменять: проверено то дерево, на которое ставится отметка.
     const after = cleanState(root);
-    if (after.clean && after.tree === gate.tree) {
+    if (canRecordFullRun(gate, after, partial, required, results)) {
       markGreen(root, gate.tree, { head, totalMs, steps: results.map((r) => r.id) });
       lines.push('', `Отметка зелёного прогона поставлена на дерево ${gate.tree.slice(0, 12)}: коммит с этим деревом можно отправить в main.`);
     } else lines.push('', 'За время прогона рабочая копия изменилась: отметка зелёного прогона не поставлена.');
   } else if (!failed) lines.push('', 'Рабочая копия была не чистой: отметка зелёного прогона не поставлена.');
   const text = lines.join('\n');
   writeFileSync(resolve(dir, 'summary.md'), `${text}\n`);
-  writeFileSync(resolve(dir, 'summary.json'), `${JSON.stringify({ head, partial, totalMs, failed, results }, null, 2)}\n`);
+  writeFileSync(resolve(dir, 'summary.json'), `${JSON.stringify({ head, tree: gate?.tree, clean: gate?.clean, partial, totalMs, failed, results }, null, 2)}\n`);
   console.log(`\n${text}`);
   return failed ? 1 : 0;
 }

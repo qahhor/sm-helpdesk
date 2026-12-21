@@ -154,11 +154,27 @@ test('П02, П03, П08. После финала новый вопрос откр
 
 test('П03, П28. Старая сессия отключённого сотрудника не принимает ни одну команду', async () => {
   const { care, orgId, admin, f } = await setup();
+  // Для fulfil нужен собственный шаг без звонка. На обычной задаче отказ возможен и до отключения.
+  const due = new Date(Date.now() + 86400000).toISOString();
+  const chat = await contactCommand(care, {
+    kind: 'start', channel: 'chat', ticketId: f.tickets.aOrg.ticketId, orgId, goal: 'help', commandId: randomUUID(),
+  });
+  await contactCommand(care, {
+    ...chat, orgId, kind: 'finish', outcome: 'resolved', summary: 'Настроено', commandId: randomUUID(),
+    progress: {
+      path: ['yes', 'done'], identityMethod: 'manual', feedback: 'confirmed', questions: 'Как получить инструкцию?',
+      checked: ['hello', 'identity', 'history', 'purpose', 'result', 'confirmation', 'followup', 'agreement', 'survey'],
+    },
+    actions: [{ note: 'Передать инструкцию', ownerId: care.actor.userId, due }],
+  });
+  const [action] = (await contactBoard(care, { id: chat.id })).tasks;
+  expect(action).toMatchObject({
+    ownerId: care.actor.userId, actionOnly: true, originId: chat.id, status: 'scheduled', version: 1, completion: null,
+  });
   const base = { orgId, commandId: randomUUID() };
   const start = { ...base, kind: 'start', channel: 'phone', goal: 'help' };
   const contact = await contactCommand(care, start);
   const ref = { ...contact, orgId, commandId: randomUUID() };
-  const due = new Date(Date.now() + 86400000).toISOString();
   const create = { ...base, commandId: randomUUID(), kind: 'create', due, goal: 'help', note: 'Задача' };
   const task = { ...(await contactCommand(care, create)), orgId, commandId: randomUUID() };
   const ownerId = admin.actor.userId;
@@ -177,7 +193,7 @@ test('П03, П28. Старая сессия отключённого сотру�
     setPerson: { ...task, personId: f.aUser.userId },
     reschedule: { ...task, due, reason: 'Перенос' },
     attempt: { ...task, outcome: 'missed', reason: 'Нет ответа' },
-    fulfil: { ...task, reason: 'Инструкция передана' },
+    fulfil: { orgId, id: action!.taskId, version: action!.version, commandId: randomUUID(), reason: 'Инструкция передана' },
     cancel: { ...task, reason: 'Отмена' },
   };
   await pools.root.query("update hdu_staff set state='passive' where user_id=$1", [care.actor.userId]);
@@ -188,8 +204,10 @@ test('П03, П28. Старая сессия отключённого сотру�
   }
   await expect(contactBoard(care, { orgId })).rejects.toMatchObject({ code: 'forbidden' });
   const board = await contactBoard(admin, { orgId });
-  expect(board.contacts).toMatchObject([{ contactId: contact.id, version: 1, status: 'open' }]);
-  expect(board.tasks).toMatchObject([{ taskId: task.id, version: 1, attempts: 0 }]);
+  expect(board.contacts.filter(c => c.status === 'open')).toMatchObject([{ contactId: contact.id, version: 1 }]);
+  expect(board.tasks).toHaveLength(2);
+  expect(board.tasks.find(t => t.taskId === task.id)).toMatchObject({ version: 1, attempts: 0 });
+  expect(board.tasks.find(t => t.taskId === action!.taskId)).toEqual(action);
 });
 
 test('П08. Одновременная работа с двумя чатами сохраняет отдельные черновики и отметки', async () => {

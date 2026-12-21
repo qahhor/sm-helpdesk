@@ -73,13 +73,84 @@ test('C1: сигнатура по 10000 шаблонам (5000 утверждё�
   const lines = Array.from({ length: 30 }, (_, i) => `Недостаточно остатка товара Хлеб ${i} на складе Основной`);
   lines.push('Недостаточно остатка товара Молоко на складе вариант 9996');
   const [expected] = await q(`select signature from hda_code_error_entries where key = $1`, [`bench.e${tag}_9996`]);
+  if (process.env.HDA_C1_PROFILE === '1') {
+    // Только синтетический каталог C1. Планируем точный запрос текущей функции без вывода текстов.
+    const [fn] = await q(`select prosrc, current_setting('server_version') as version
+      from pg_proc where oid = 'app.hda_code_matches(text,text[],text[])'::regprocedure`);
+    const query = /FOR r IN([\s\S]*?)\n  LOOP/.exec(fn.prosrc)?.[1];
+    if (!query) throw new Error('Нет запроса кандидатов');
+    const lower = lines.map(line => line.toLowerCase());
+    const params = query.includes('v_all') ? [lower, lower.join('\n')] : [lower];
+    const [plan] = await q(`explain (analyze, format json, timing off)
+      ${query.replaceAll('v_lower', '$1::text[]').replaceAll('p_statuses', "ARRAY['approved']")
+        .replaceAll('v_code', 'NULL::text').replaceAll('v_all', '$2::text')}`, params);
+    const result = plan['QUERY PLAN'][0];
+    type Node = { 'Node Type': string; 'Actual Rows': number; 'Actual Loops': number; Plans?: Node[] };
+    const nodes = (node: Node): string[] => [
+      `${node['Node Type']} ${node['Actual Rows']} x ${node['Actual Loops']}`, ...(node.Plans ?? []).flatMap(nodes),
+    ];
+    console.info('HDA C1', fn.version, result['Execution Time'], result.Plan['Actual Rows'], nodes(result.Plan));
+  }
   const started = Date.now();
   const [row] = await q(`select app.hda_code_signature(null, $1::text[]) as s`, [lines]);
   const elapsed = Date.now() - started;
+  if (process.env.HDA_C1_PROFILE === '1') console.info('HDA C1 signature', elapsed, row.s === expected.signature);
   expect(row.s).toBe(expected.signature);
   expectWithin(elapsed, 1000, 'сигнатура по 31 строке на большом каталоге ошибок');
   // Через функцию модуля (системой) тот же итог.
   expect(await codeTemplateSignature({ code: null, lines })).toBe(expected.signature);
+});
+
+test('RDY1. Нет совпадения, совпадение на строке 31 и отсечение строки 32 различаются', async () => {
+  const token = await seedAgentToken();
+  const catalog = await seedCodeCatalog(token.tokenId, { approvedBy: (await seedStaff('agent_l2')).userId });
+  const suffix = catalog.approvedKey.slice('orders.insufficient_stock_'.length);
+  const match = `Недостаточно остатка товара Хлеб на складе Основной ${suffix}`;
+  const lines = Array<string>(30).fill('Прочее сообщение');
+  const find = (input: string[]) => q(`select entry_id, line_no from app.hda_code_matches(null,$1,array['approved'])`, [input]);
+  expect(await find(lines)).toEqual([]);
+  expect(await find([...lines, match])).toEqual([{ entry_id: catalog.approvedId, line_no: 31 }]);
+  expect(await find([...lines, 'Прочее сообщение', match])).toEqual([]);
+});
+
+test('RDY1. 500 проверок допустимы, при 501 даже раннее совпадение не выдаётся', async () => {
+  const token = await seedAgentToken();
+  const approver = await seedStaff('agent_l2');
+  const catalog = await seedCodeCatalog(token.tokenId, { approvedBy: approver.userId });
+  await q(`with added as (
+    insert into hda_code_error_entries (scan_id, key, repository, conditions, user_cause, what_to_check, kind,
+      confidence, status, change_kind, scan_digest, approved_by, approved_on)
+    select $1, 'bench.limit_' || g, 'smartup-core', 'Условия', 'Причина', '["Проверить"]', 'data',
+      0.5, 'approved', 'new', repeat('b', 64), $2, now() from generate_series(1,501) g
+    returning entry_id, key)
+    insert into hda_code_error_templates(entry_id, locale, template)
+    select entry_id, 'ru', case when key='bench.limit_501' then 'Иная ошибка {value}' else 'Сбой проверки {value}' end from added`,
+    [catalog.scanId, approver.userId]);
+  const find = (lines: string[]) => q(`select count(*)::int as n from app.hda_code_matches(null,$1,array['approved'])`, [lines]);
+  expect(await find(['Сбой проверки документа'])).toEqual([{ n: 500 }]);
+  expect(await find(['Сбой проверки документа', 'Иная ошибка отправки'])).toEqual([{ n: 0 }]);
+});
+
+test('RDY1. Ожидание таблицы сверх бюджета даёт пустой ответ даже для известной сигнатуры', async () => {
+  const token = await seedAgentToken();
+  const catalog = await seedCodeCatalog(token.tokenId, { approvedBy: (await seedStaff('agent_l2')).userId });
+  const line = 'Недостаточно остатка товара Хлеб на складе Основной ' + catalog.approvedKey.slice('orders.insufficient_stock_'.length);
+  const lookup = () => q(`select app.hda_code_signature(null,array[$1::text]) as s`, [line]);
+  const locker = await pools.root.connect();
+  let pending;
+  try {
+    await locker.query('begin');
+    await locker.query('lock table hda_code_error_templates in access exclusive mode');
+    pending = lookup();
+    await expect.poll(async () => (await locker.query(`select 1 from pg_locks
+      where relation = 'hda_code_error_templates'::regclass and not granted`)).rowCount).toBeGreaterThan(0);
+    await locker.query('select pg_sleep(0.35)');
+  } finally {
+    await locker.query('rollback');
+    locker.release();
+  }
+  expect(await pending).toEqual([{ s: null }]);
+  expect(await lookup()).toEqual([{ s: catalog.approvedSignature }]);
 });
 
 // --- C2: управляющие знаки ---

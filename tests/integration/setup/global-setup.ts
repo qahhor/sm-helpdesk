@@ -14,6 +14,9 @@ import { workerDatabase } from './worker-database';
 // Файлы идут параллельно (план W14): каждому воркеру своя база и свой сервер Typesense. Миграции применяются один раз,
 // в базу hub; базы остальных воркеров создаются её копией. Имя базы воркер выбирает сам (worker-env.ts).
 export default async function setup(project?: TestProject) {
+  if (process.env.HUB_REQUIRE_TYPESENSE === '1' && process.env.TYPESENSE_TESTS === '0') {
+    throw new Error('Для полного прогона нужен Typesense. Снимите TYPESENSE_TESTS=0.');
+  }
   const workers = Math.max(1, project?.config.maxWorkers ?? 1);
   const image = process.env.PG_IMAGE ?? 'pgvector/pgvector:pg18';
   const secret = () => randomBytes(18).toString('hex');
@@ -51,16 +54,23 @@ export default async function setup(project?: TestProject) {
     MAIL_TRANSPORT: 'none',
   });
 
-  await bootstrap();
-  await migrate();
-  await disableTableAutovacuum(url('postgres', superuserPassword, 'hub'));
-  await createWorkerDatabases(url('postgres', superuserPassword, 'postgres'), workers);
-  const typesense = await startTypesense(workers);
-
-  return async () => {
-    await Promise.all(typesense.map((started) => started.stop()));
+  try {
+    await bootstrap();
+    await migrate();
+    await disableTableAutovacuum(url('postgres', superuserPassword, 'hub'));
+    await createWorkerDatabases(url('postgres', superuserPassword, 'postgres'), workers);
+    const typesense = await startTypesense(workers);
+    return async () => {
+      try {
+        await Promise.all(typesense.map((started) => started.stop()));
+      } finally {
+        await container.stop();
+      }
+    };
+  } catch (error) {
     await container.stop();
-  };
+    throw error;
+  }
 }
 
 /**
@@ -110,8 +120,12 @@ async function disableTableAutovacuum(superuserUrl: string): Promise<void> {
  * скачался: тесты поиска на настоящем сервере пропускаются с причиной в TYPESENSE_TEST_SKIP, остальные идут.
  */
 async function startTypesense(workers: number): Promise<StartedTestContainer[]> {
+  for (const key of ['TYPESENSE_TEST_URL', 'TYPESENSE_TEST_URLS', 'TYPESENSE_TEST_MASTER_KEY', 'TYPESENSE_TEST_SKIP']) {
+    delete process.env[key];
+  }
   if (process.env.TYPESENSE_TESTS === '0') {
     process.env.TYPESENSE_TEST_SKIP = 'TYPESENSE_TESTS=0';
+    console.warn('Тесты поиска на Typesense пропускаются: TYPESENSE_TESTS=0');
     return [];
   }
   const image = process.env.TYPESENSE_IMAGE ?? 'typesense/typesense:30.2@sha256:610f2d34b1f93d00762869da2c67736775e5798d19a2c8b91b014b8a0cc1e110';
@@ -131,6 +145,9 @@ async function startTypesense(workers: number): Promise<StartedTestContainer[]> 
   if (failed) {
     // Часть серверов не поднялась: тесты поиска пропускаются у всех воркеров, а не у случайных.
     await Promise.all(started.map((container) => container.stop()));
+    if (process.env.HUB_REQUIRE_TYPESENSE === '1') {
+      throw new Error('Не все обязательные серверы Typesense запустились. Проверьте Docker и образ.');
+    }
     const reason = failed.reason instanceof Error ? failed.reason.message.slice(0, 200) : 'ошибка';
     process.env.TYPESENSE_TEST_SKIP = `контейнер ${image} не запущен: ${reason}`;
     console.warn(`Тесты поиска на Typesense пропускаются: ${process.env.TYPESENSE_TEST_SKIP}`);

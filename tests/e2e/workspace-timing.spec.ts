@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { dbRows } from './helpers/db';
+import { dbRows, dbTransaction } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 
@@ -33,34 +33,41 @@ let number = 0;
 test.beforeAll(async ({ browser }) => {
   number = await createClientTicket(browser, 'PERF Не проводится накладная, замер рабочего места');
   const [template] = await dbRows<{ ticket_id: string }>(`select ticket_id from hdt_tickets where number = $1`, [number]);
-  const [{ count }] = await dbRows<{ count: string }>(`select count(*) from hdt_tickets where title like 'PERF-VOL %'`);
-  // Переписка обращения замера: 30 сообщений клиента и поддержки.
-  await dbRows(
-    `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source, created_on)
-     select m.org_id, m.ticket_id, m.author_id, m.author_type, 'Сообщение переписки ' || g || ': ' || m.body, m.source, now() - (30 - g) * interval '1 minute'
-       from hdt_ticket_messages m, generate_series(1, 29) g
-      where m.ticket_id = $1 and m.author_type = 'user'
-      limit 29`,
-    [template!.ticket_id],
-  );
-  if (Number(count) >= VOLUME) return;
-  // Объём пилота: копии обращения с разными датами, по 5 сообщений у каждой.
-  {
-    await dbRows(
+  // Профили разделяют базу. Не оставляем пустые обращения при сбое заполнения.
+  await dbTransaction(async query => {
+    await query("select pg_advisory_xact_lock(hashtext('e2e.workspace-timing'))");
+    await query(
       `insert into hdt_tickets (org_id, author_id, type, status, impact, priority, title, description, locale, source, queue, first_response_due_on, resolution_due_on, created_on, modified_on)
        select org_id, author_id, type, status, impact, priority, 'PERF-VOL ' || g || ' ' || title, description, locale, source, queue,
               now() + (g % 48) * interval '1 hour', now() + (g % 96) * interval '1 hour', now() - g * interval '7 minutes', now() - g * interval '7 minutes'
-         from hdt_tickets, generate_series(1, $2::int) g
+         from hdt_tickets, generate_series(1, $2::int - (select count(*)::int from hdt_tickets where title like 'PERF-VOL %')) g
         where ticket_id = $1`,
-      [template!.ticket_id, VOLUME - Number(count)],
+      [template!.ticket_id, VOLUME],
     );
-    await dbRows(
+    // У нового обращения описание хранится отдельно. Дополняем и незавершённые прошлые наборы.
+    await query(
       `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source, created_on)
-       select t.org_id, t.ticket_id, t.author_id, 'user', 'Переписка ' || g || ' ' || t.title, t.source, t.created_on + g * interval '3 minutes'
-         from hdt_tickets t, generate_series(1, 5) g
-        where t.title like 'PERF-VOL %' and not exists (select 1 from hdt_ticket_messages x where x.ticket_id = t.ticket_id)`,
+       select t.org_id, t.ticket_id, t.author_id, 'client', 'Переписка ' || g || ' ' || t.title, t.source,
+              case when t.ticket_id = $1 then now() - (30 - g) * interval '1 minute'
+                   else t.created_on + g * interval '3 minutes' end
+         from hdt_tickets t
+         cross join lateral generate_series(1, (case when t.ticket_id = $1 then 30 else 5 end) -
+           (select count(*)::int from hdt_ticket_messages m where m.ticket_id = t.ticket_id)) g
+        where t.ticket_id = $1 or t.title like 'PERF-VOL %'`,
+      [template!.ticket_id],
     );
-  }
+  });
+  const [volume] = await dbRows(
+    `select count(*) filter (where ticket_id <> $1 and messages = 5)::int as copies,
+            count(*) filter (where ticket_id <> $1)::int as total,
+            max(messages) filter (where ticket_id = $1) as conversation
+       from (select t.ticket_id, count(m.message_id)::int as messages
+               from hdt_tickets t left join hdt_ticket_messages m using (ticket_id)
+              where t.ticket_id = $1 or t.title like 'PERF-VOL %'
+              group by t.ticket_id) counts`,
+    [template!.ticket_id],
+  );
+  expect(volume).toEqual({ copies: VOLUME, total: VOLUME, conversation: 30 });
   await dbRows(`analyze hdt_tickets; analyze hdt_ticket_messages`);
 });
 

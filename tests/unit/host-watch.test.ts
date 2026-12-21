@@ -30,20 +30,27 @@ function sandbox(opts: { df?: string; meminfo?: string; loadavg?: string; nproc?
     chmodSync(join(bin, name), 0o755);
   };
   writeFileSync(join(root, 'df.out'), opts.df ?? DF);
-  stub('df', `echo "$@" >> "${root}/df.args"; cat "${root}/df.out"`);
-  stub('docker', `echo "$@" >> "${root}/docker.args"; ${opts.markFails ? 'exit 1' : 'exit 0'}`);
+  stub('df', 'echo "$@" >> df.args; cat df.out');
+  stub('docker', `echo "$@" >> docker.args; ${opts.markFails ? 'exit 1' : 'exit 0'}`);
   stub('hostname', 'echo hub-prod');
   writeFileSync(join(root, 'meminfo'), opts.meminfo ?? MEMINFO);
   writeFileSync(join(root, 'loadavg'), opts.loadavg ?? '3.00 2.50 2.00 2/400 12345\n');
-  const result = spawnSync('bash', [SCRIPT], {
+  // В Git Bash путь к заглушкам строим уже в формате POSIX. Без них запуск запрещён.
+  const run = `
+    export PATH="$PWD/bin:$PATH" HUB_DIR="$PWD"
+    for tool in df docker hostname; do
+      [[ "$(command -v "$tool")" == "$PWD/bin/$tool" ]] || exit 125
+    done
+    exec bash "$1"
+  `;
+  const result = spawnSync('bash', ['-c', run, 'host-watch', SCRIPT], {
+    cwd: root,
     encoding: 'utf8',
     env: {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
-      HUB_DIR: root,
       HOST_WATCH_PATHS: '/srv/pg /var/backups/smartup-hub',
-      HOST_WATCH_MEMINFO: join(root, 'meminfo'),
-      HOST_WATCH_LOADAVG: join(root, 'loadavg'),
+      HOST_WATCH_MEMINFO: 'meminfo',
+      HOST_WATCH_LOADAVG: 'loadavg',
       HOST_WATCH_NPROC: opts.nproc ?? '4',
     },
   });

@@ -42,3 +42,27 @@ export function cleanState(/** @type {string} */ root) {
   const status = git(root, ['status', '--porcelain', '--untracked-files=normal']);
   return { clean: status === '', tree: treeOf(root, 'HEAD') };
 }
+
+/**
+ * Даже при нулевом коде команды пропуск или подмена шага не подтверждает дерево.
+ * @param {string[]} required
+ * @param {{id: string, status: string, code: number | null}[]} results
+ */
+export function allStepsPassed(required, results) {
+  return required.length > 0 && required.length === results.length &&
+    required.every((id, index) => {
+      const result = results[index];
+      return result?.id === id && result.status === 'ok' && result.code === 0;
+    });
+}
+
+/**
+ * @param {{clean: boolean, tree: string}} before
+ * @param {{clean: boolean, tree: string}} after
+ * @param {boolean} partial
+ * @param {string[]} required
+ * @param {{id: string, status: string, code: number | null}[]} results
+ */
+export function canRecordFullRun(before, after, partial, required, results) {
+  return !partial && before.clean && after.clean && before.tree === after.tree && allStepsPassed(required, results);
+}

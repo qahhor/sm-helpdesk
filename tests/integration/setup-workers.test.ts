@@ -28,7 +28,13 @@ test('базы воркеров разные, первая остаётся hub;
 test('сервер Typesense у воркера свой: адрес из перечня по номеру воркера', () => {
   const urls = (process.env.TYPESENSE_TEST_URLS ?? '').split(',').filter(Boolean);
   // Typesense выключен (TYPESENSE_TESTS=0) или не поднялся: тесты поиска пропускаются, проверять нечего.
-  if (urls.length === 0) return;
+  if (urls.length === 0) {
+    expect(process.env.HUB_REQUIRE_TYPESENSE).not.toBe('1');
+    expect(process.env.TYPESENSE_TEST_SKIP).toBeTruthy();
+    expect(process.env.TYPESENSE_TEST_URL).toBeUndefined();
+    return;
+  }
+  expect(process.env.TYPESENSE_TEST_SKIP).toBeUndefined();
   expect(urls.length).toBe(Number(process.env.HUB_TEST_DATABASES));
   expect(new Set(urls).size).toBe(urls.length);
   expect(process.env.TYPESENSE_TEST_URL).toBe(urls[poolId - 1]);

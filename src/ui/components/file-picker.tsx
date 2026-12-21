@@ -80,6 +80,7 @@ export function FilePicker({
   requestHeaders,
   onReadyChange,
   row,
+  compact,
 }: {
   name?: string;
   accept: string;
@@ -97,6 +98,8 @@ export function FilePicker({
    * ответа, без рамки зоны перетаскивания; подсказка о размерах только после выбора файла. row строит строку поля
    * и получает кнопку файла, список файлов идёт под строкой.
    */
+  /** В широкой форме подсказка о файлах помещается справа от кнопки. */
+  compact?: boolean;
   row?: (attach: ReactNode) => ReactNode;
 }) {
   const [items, setItems] = useState<Item[]>([]);
@@ -151,7 +154,12 @@ export function FilePicker({
 
   return (
     <div
-      className={cn('flex flex-col gap-2', !row && 'rounded-control border border-dashed border-input p-3', dragging && (row ? 'bg-card-soft' : 'border-ring bg-card-soft'))}
+      className={cn(
+        'flex flex-col gap-2',
+        !row && 'rounded-control border border-dashed border-input p-3',
+        compact && 'bg-card-soft tablet:flex-row tablet:flex-wrap tablet:items-center',
+        dragging && (row ? 'bg-card-soft' : 'border-ring bg-card-soft'),
+      )}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -188,14 +196,14 @@ export function FilePicker({
           {labels.add}
         </Button>
       )}
-      {(!row || items.length > 0) && <p className="text-sm text-muted-foreground">{labels.hint}</p>}
+      {(!row || items.length > 0) && <p className={cn('text-sm text-muted-foreground', compact && 'tablet:flex-1')}>{labels.hint}</p>}
       {notice && (
-        <p role="alert" className="text-sm text-destructive-on-bg">
+        <p role="alert" className={cn('text-sm text-destructive-on-bg', compact && 'w-full')}>
           {notice}
         </p>
       )}
       {items.length > 0 && (
-        <ul className="flex flex-col gap-2">
+        <ul className={cn('flex flex-col gap-2', compact && 'w-full')}>
           {items.map((item) => (
             <li key={item.key} className="flex items-center gap-3 rounded-control bg-card-soft p-2" data-upload={item.state}>
               {item.preview ? (

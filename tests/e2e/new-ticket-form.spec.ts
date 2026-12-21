@@ -18,6 +18,29 @@ async function openForm(page: import('@playwright/test').Page) {
   await page.getByLabel('Что случилось?').fill('');
 }
 
+test('вопрос из поиска, ручная тема и пояснение видимости в форме обращения', async ({ page }) => {
+  const question = 'Как уточнить количество упаковок?';
+  await page.goto('/ru/tickets/new?q=' + encodeURIComponent(question) + '&open=1');
+  await expect(page.locator('form[data-ready]').first()).toBeAttached();
+  const description = page.getByLabel('Что случилось?');
+  const title = page.getByLabel('Тема обращения');
+  await expect(description).toHaveValue(question);
+  await expect(title).toHaveValue('Как уточнить количество упаковок');
+  await expect(title).toHaveAccessibleDescription(/из описания/i);
+  await title.fill('Упаковки в накладной');
+  await description.fill(question + ' На складе два вида упаковок.');
+  await expect(title).toHaveValue('Упаковки в накладной');
+  await expect(title).toHaveAccessibleDescription('');
+
+  const access = page.getByRole('group', { name: 'Кто видит' });
+  await expect(access).toHaveAccessibleDescription(/коллеги/);
+  await access.getByRole('radio', { name: 'Моя организация' }).press('ArrowRight');
+  await expect(access.getByRole('radio', { name: 'Только я' })).toBeChecked();
+  await expect(access).toHaveAccessibleDescription(/только вы и администратор/);
+  await expect(page.locator('input[name="impact"]:required')).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('пустая отправка: фокус на описании, поле видно, ошибка снимается при вводе', async ({ page }) => {
   await openForm(page);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();

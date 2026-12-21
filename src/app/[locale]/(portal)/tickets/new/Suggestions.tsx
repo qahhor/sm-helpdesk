@@ -64,7 +64,7 @@ export function Suggestions({
   useEffect(() => onChange(shown), [shown, onChange]);
 
   return (
-    <div aria-live="polite">
+    <div aria-live="polite" className="empty:sr-only">
       {shown && (
         <section aria-labelledby="suggest-title" className="flex flex-col gap-2" data-testid="suggestions">
           <h2 id="suggest-title" className="font-semibold">

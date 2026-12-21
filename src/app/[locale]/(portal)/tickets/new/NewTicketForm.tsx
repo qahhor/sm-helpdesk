@@ -1,7 +1,7 @@
 'use client';
 
 import { lazy, startTransition, Suspense, useActionState, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { Link } from '@/i18n/navigation';
+import type { ReactNode } from 'react';
 import { titleFromDescription } from '@/lib/subject';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -51,9 +51,7 @@ export type NewTicketLabels = {
   hours: string;
   submit: string;
   sending: string;
-  /** "Это предложение по улучшению? Предложите идею" (FR-TK-01, план M7, задача 2). */
-  ideaLink: string;
-  ideaLinkAction: string;
+  privateHint: string;
   busy: string;
   errors: Record<string, string>;
   files: FilePickerLabels;
@@ -72,6 +70,8 @@ const ModuleAnnouncements = lazy(() => import('./FormNotices').then((m) => ({ de
 export type FormAnnouncement = { id: string; moduleId: string; kind: AnnouncementTone; kindLabel: string; title: string; body: string };
 
 type FormProps = {
+  clockIcon: ReactNode;
+  sendIcon: ReactNode;
   userId: string;
   announcements: FormAnnouncement[];
   /** Сессия формы для исходов подсказки: выдаёт сервер (решение 12). */
@@ -140,6 +140,8 @@ const contextOf = ({ hints }: WidgetHandoff) => ({
 const pick = (value: string | undefined, options: RadioOption[], fallback: string) => (value && options.some((o) => o.value === value) ? value : fallback);
 
 function Fields({
+  clockIcon,
+  sendIcon,
   userId,
   announcements,
   sessionId,
@@ -241,141 +243,150 @@ function Fields({
         // Без сброса формы после ответа сервера: выбранные влияние, тип и видимость остаются (проверка интерфейса, U5).
         submitKept(event, action);
       }}
-      className="flex flex-col gap-5"
+      className="grid min-w-0 items-start gap-4 laptop:grid-cols-3 laptop:gap-5"
       noValidate
       // Форма готова, когда черновик уже подставлен: до этого введённое поле пересоздаст с черновиком.
       data-ready={hydrated ? '' : undefined}
     >
-      {labels.related && <Alert>{labels.related}</Alert>}
-      {relatedNumber && <input type="hidden" name="relatedNumber" value={relatedNumber} />}
-      {handoff && (
-        <>
-          <div data-testid="from-widget">
-            <Alert>{labels.fromWidget}</Alert>
-          </div>
-          <input type="hidden" name="widget" value="1" />
-          <input type="hidden" name="context" value={JSON.stringify(contextOf(handoff))} />
-        </>
-      )}
-      {formError && <FormError ref={formErrorRef}>{formError}</FormError>}
-      {moduleAnnouncements.length > 0 && (
-        <Suspense>
-          <ModuleAnnouncements items={moduleAnnouncements} />
-        </Suspense>
-      )}
-      {problem && (
-        <Suspense>
-          <KnownProblem problem={problem} labels={labels.problem} reporting={reporting} pending={pending} startReport={startReport} />
-        </Suspense>
-      )}
-
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="field-description">{labels.description}</Label>
-        <Textarea
-          id="field-description"
-          name="description"
-          required
-          maxLength={20000}
-          ref={descriptionRef}
-          value={description}
-          onChange={(event) => {
-            if (!hydrated) onEarlyInput();
-            setDescription(event.target.value);
-            if (state.field === 'description') setAnswered(state);
-          }}
-          aria-invalid={descriptionError ? true : undefined}
-          aria-describedby={descriptionError ? 'field-description-hint field-description-error' : 'field-description-hint'}
-        />
-        <p id="field-description-hint" className="text-sm text-muted-foreground">
-          {labels.descriptionHint}
-        </p>
-        {descriptionError && (
-          <p id="field-description-error" className="text-sm text-destructive-on-bg">
-            {descriptionError}
-          </p>
+      <div className="flex min-w-0 flex-col gap-4 rounded-card bg-card p-4 shadow-hairline tablet:p-5 laptop:col-span-2">
+        {labels.related && <Alert>{labels.related}</Alert>}
+        {relatedNumber && <input type="hidden" name="relatedNumber" value={relatedNumber} />}
+        {handoff && (
+          <>
+            <div data-testid="from-widget">
+              <Alert>{labels.fromWidget}</Alert>
+            </div>
+            <input type="hidden" name="widget" value="1" />
+            <input type="hidden" name="context" value={JSON.stringify(contextOf(handoff))} />
+          </>
         )}
-        <p className="text-sm text-muted-foreground">
-          {labels.ideaLink}{' '}
-          {/* Ссылка внутри текста подчёркнута всегда: её отличает не только цвет (axe, link-in-text-block). */}
-          <Link href="/ideas/new" className="text-link underline underline-offset-2">
-            {labels.ideaLinkAction}
-          </Link>
-        </p>
+        {formError && <FormError ref={formErrorRef}>{formError}</FormError>}
+        {moduleAnnouncements.length > 0 && (
+          <Suspense>
+            <ModuleAnnouncements items={moduleAnnouncements} />
+          </Suspense>
+        )}
+        {problem && (
+          <Suspense>
+            <KnownProblem problem={problem} labels={labels.problem} reporting={reporting} pending={pending} startReport={startReport} />
+          </Suspense>
+        )}
+
+        <div className="flex flex-col gap-1">
+          <Label className="font-semibold" htmlFor="field-description">{labels.description}</Label>
+          <Textarea
+            id="field-description"
+            className="max-h-72 min-h-24 resize-y tablet:min-h-32"
+            name="description"
+            required
+            maxLength={20000}
+            ref={descriptionRef}
+            value={description}
+            onChange={(event) => {
+              if (!hydrated) onEarlyInput();
+              setDescription(event.target.value);
+              if (state.field === 'description') setAnswered(state);
+            }}
+            aria-invalid={descriptionError ? true : undefined}
+            aria-describedby={descriptionError ? 'field-description-hint field-description-error' : 'field-description-hint'}
+          />
+          <p id="field-description-hint" className="text-sm text-muted-foreground">
+            {labels.descriptionHint}
+          </p>
+          {descriptionError && (
+            <p id="field-description-error" className="text-sm text-destructive-on-bg">
+              {descriptionError}
+            </p>
+          )}
+        </div>
+
+        <input type="hidden" name="suggestSession" value={sessionId} />
+        <Suggestions
+          text={description}
+          moduleId={moduleId}
+          sessionId={sessionId}
+          open={open}
+          labels={labels.suggest}
+          onChange={setSuggested}
+          onNotHelped={() => setOpen(true)}
+          onProblem={setProblem}
+        />
+
+        {/* Клиент уже заполняет поля: подсказка, пришедшая позже, их не сворачивает. */}
+        <div hidden={collapsed} onFocus={() => setOpen(true)} className="flex flex-col gap-4">
+          {suggested && <h2 className="font-semibold">{labels.suggest.sendAnyway}</h2>}
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <Label className="font-semibold" htmlFor="field-title">{labels.subject}</Label>
+              {!titleEdited && <span id="field-title-hint" className="text-sm text-muted-foreground">{labels.subjectHint}</span>}
+            </div>
+            <Input
+              id="field-title"
+              name="title"
+              maxLength={200}
+              value={subject}
+              onChange={(event) => {
+                if (!hydrated) onEarlyInput();
+                setTitle(event.target.value);
+                setTitleEdited(true);
+              }}
+              aria-describedby={titleEdited ? undefined : 'field-title-hint'}
+            />
+          </div>
+
+          <FilePicker compact accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
+
+          <div ref={impactRef}>
+            <ChoiceGroup
+              name="impact"
+              required
+              look="tiles"
+              legend={labels.impact}
+              options={impacts}
+              value={impact}
+              onChange={(value) => {
+                setImpact(value);
+                if (state.field === 'impact') setAnswered(state);
+              }}
+              error={impactError}
+            />
+          </div>
+        </div>
       </div>
 
-      <input type="hidden" name="suggestSession" value={sessionId} />
-      <Suggestions
-        text={description}
-        moduleId={moduleId}
-        sessionId={sessionId}
-        open={open}
-        labels={labels.suggest}
-        onChange={setSuggested}
-        onNotHelped={() => setOpen(true)}
-        onProblem={setProblem}
-      />
+      <div hidden={collapsed} onFocus={() => setOpen(true)} className="flex min-w-0 flex-col gap-4 rounded-card bg-card p-4 shadow-hairline tablet:gap-5 tablet:p-5">
+        <ChoiceGroup name="type" look="segmented" layout="stack" legend={labels.type} options={types} value={type} onChange={setType} />
 
-      {/* Клиент уже заполняет поля: подсказка, пришедшая позже, их не сворачивает. */}
-      <div hidden={collapsed} onFocus={() => setOpen(true)} className="flex flex-col gap-5">
-      {suggested && <h2 className="font-semibold">{labels.suggest.sendAnyway}</h2>}
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="field-title">{labels.subject}</Label>
-        <Input
-          id="field-title"
-          name="title"
-          maxLength={200}
-          value={subject}
-          onChange={(event) => {
-            if (!hydrated) onEarlyInput();
-            setTitle(event.target.value);
-            setTitleEdited(true);
-          }}
-          aria-describedby="field-title-hint"
-        />
-        <p id="field-title-hint" className="text-sm text-muted-foreground">
-          {labels.subjectHint}
-        </p>
-      </div>
+        {modules.length > 0 && (
+          <ModulePicker
+            userId={userId}
+            modules={modules}
+            value={moduleId}
+            onChange={setModuleId}
+            labels={{ module: labels.module, none: labels.moduleNone, search: labels.moduleSearch, recent: labels.moduleRecent, all: labels.moduleAll }}
+          />
+        )}
 
-      <ChoiceGroup name="type" look="segmented" legend={labels.type} options={types} value={type} onChange={setType} />
-
-      {modules.length > 0 && (
-        <ModulePicker
-          userId={userId}
-          modules={modules}
-          value={moduleId}
-          onChange={setModuleId}
-          labels={{ module: labels.module, none: labels.moduleNone, search: labels.moduleSearch, recent: labels.moduleRecent, all: labels.moduleAll }}
-        />
-      )}
-
-      <div ref={impactRef}>
         <ChoiceGroup
-          name="impact"
-          look="tiles"
-          legend={labels.impact}
-          options={impacts}
-          value={impact}
-          onChange={(value) => {
-            setImpact(value);
-            if (state.field === 'impact') setAnswered(state);
-          }}
-          error={impactError}
+          name="visibility"
+          look="segmented"
+          layout="split"
+          legend={labels.visibility}
+          options={visibilities}
+          value={visibility}
+          onChange={setVisibility}
+          hint={visibility === 'private' ? labels.privateHint : labels.visibilityHint}
         />
-      </div>
 
-      <ChoiceGroup name="visibility" look="segmented" legend={labels.visibility} options={visibilities} value={visibility} onChange={setVisibility} hint={labels.visibilityHint} />
-
-      <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
-
-      <p className="text-sm text-muted-foreground">{labels.hours}</p>
-      {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
-      <div className="flex flex-col">
-        <Button type="submit" disabled={pending || uploading || reporting} aria-busy={pending || undefined} className="tablet:self-start">
-          {labels.submit}
-        </Button>
-        <p role="status" className="break-words text-sm text-muted-foreground">{pending ? labels.sending : ''}</p>
-      </div>
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          {labels.hours && <p className="flex items-start gap-2 text-sm text-secondary-foreground">{clockIcon}{labels.hours}</p>}
+          {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
+          <Button type="submit" disabled={pending || uploading || reporting} aria-busy={pending || undefined} className="h-auto min-h-control whitespace-normal py-2">
+            {sendIcon}
+            {labels.submit}
+          </Button>
+          <p role="status" className="text-center text-sm text-muted-foreground empty:sr-only">{pending ? labels.sending : ''}</p>
+        </div>
       </div>
     </form>
   );

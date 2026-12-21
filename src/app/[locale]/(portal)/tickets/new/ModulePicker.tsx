@@ -49,7 +49,7 @@ export function ModulePicker({
 
   return (
     <div className="flex flex-col gap-1">
-      <Label htmlFor="field-module">{labels.module}</Label>
+      <Label className="font-semibold" htmlFor="field-module">{labels.module}</Label>
       {modules.length > SEARCH_FROM && (
         <Input type="search" aria-label={labels.search} placeholder={labels.search} value={query} onChange={(event) => setQuery(event.target.value)} />
       )}

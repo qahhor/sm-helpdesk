@@ -39,6 +39,8 @@ export function ChoiceGroup({
   error,
   className,
   look,
+  layout,
+  required,
 }: {
   name: string;
   legend: string;
@@ -51,29 +53,46 @@ export function ChoiceGroup({
   error?: string;
   className?: string;
   look: 'segmented' | 'tiles';
+  layout?: 'stack' | 'split';
+  required?: boolean;
 }) {
+  const tiles = look === 'tiles';
+  const marked = tiles || layout !== undefined;
   const hintId = hint ? `radio-${name}-hint` : undefined;
   const errorId = error ? `radio-${name}-error` : undefined;
   const choose = (option: RadioOption) =>
     value !== undefined ? { checked: value === option.value, onChange: () => onChange?.(option.value) } : { defaultChecked: defaultValue === option.value };
   return (
     <fieldset className={cn('flex flex-col gap-1', className)} aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}>
-      <legend className="mb-1 text-sm font-medium text-foreground">{legend}</legend>
-      <div data-look={look} className={LOOK_LIST[look]}>
+      <legend data-required={required || undefined} className={cn('mb-1 text-sm text-foreground', marked ? 'font-semibold' : 'font-medium')}>{legend}</legend>
+      <div data-look={look} className={layout ? cn('grid gap-1 rounded-control bg-card-soft p-1', layout === 'split' && 'grid-cols-[auto_auto]') : LOOK_LIST[look]}>
         {options.map((option) => {
           const optionHintId = option.hint ? `radio-${name}-${option.value}-hint` : undefined;
           const optionLabelId = `radio-${name}-${option.value}-label`;
           return (
-            <label key={option.value} className={LOOK_OPTION[look]}>
+            <label key={option.value} className={cn(
+              layout
+                ? 'relative flex min-h-control items-center gap-2 rounded-control px-2 py-1 text-sm font-medium text-secondary-foreground hover:bg-card has-[:checked]:bg-selected has-[:checked]:text-selected-foreground has-[:checked]:shadow-primary-ring has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring'
+                : LOOK_OPTION[look],
+              tiles && 'ps-9',
+              marked && 'group',
+            )}>
               <input
                 type="radio"
+                required={required}
                 name={name}
                 value={option.value}
                 className={OVERLAY_INPUT}
                 aria-labelledby={optionLabelId}
-                aria-describedby={optionHintId}
+                aria-describedby={[optionHintId, errorId].filter(Boolean).join(' ') || undefined}
                 {...choose(option)}
               />
+              {marked && (
+                <span aria-hidden className={cn(
+                  'pointer-events-none flex size-4 shrink-0 items-center justify-center rounded-chip border border-input bg-card group-has-[:checked]:border-primary group-has-[:checked]:bg-primary group-has-[:checked]:after:size-1.5 group-has-[:checked]:after:rounded-chip group-has-[:checked]:after:bg-primary-foreground',
+                  tiles && 'absolute start-3 top-4',
+                )} />
+              )}
               <span id={optionLabelId} className={look === 'tiles' ? 'font-semibold' : undefined}>
                 {option.label}
               </span>
@@ -87,7 +106,7 @@ export function ChoiceGroup({
         })}
       </div>
       {hint && (
-        <p id={hintId} className="text-sm text-muted-foreground">
+        <p id={hintId} aria-live={layout ? 'polite' : undefined} className="text-sm text-muted-foreground">
           {hint}
         </p>
       )}

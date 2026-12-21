@@ -6,6 +6,7 @@
  */
 @layer base {
   label:has(+ :is(input, textarea, select):required)::after,
+  legend[data-required]::after,
   label[data-required]::after {
     content: "*" / "";
     margin-inline-start: 0.25em;

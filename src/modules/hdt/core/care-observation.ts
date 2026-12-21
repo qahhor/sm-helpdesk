@@ -26,14 +26,15 @@ async function snapshot(tx: Tx, kind: 'usage' | 'schedule', date: string, exact 
 /** Один набор на весь обход. Дневная активность за вчера, более старый показываем только как историю. */
 export async function observeTx(tx: Tx, now: Date, config: z.infer<typeof preventionInput>) {
   const today = localDay(now);
-  const current = await snapshot(tx, 'usage', shiftDay(today, -1));
-  const cutoff = shiftDay(current.day ?? today, -30);
-  const prior = current.day ? await snapshot(tx, 'usage', cutoff, true) : null;
+  const expected = shiftDay(today, -1);
+  const baseline = shiftDay(expected, -30);
+  const current = await snapshot(tx, 'usage', expected);
+  const prior = await snapshot(tx, 'usage', baseline, true);
   const schedule = await snapshot(tx, 'schedule', today);
   const stale = !current.day || current.day < shiftDay(today, -1);
   const oldPlan = !schedule.day || schedule.day < shiftDay(today, -7);
   return {
-    day: current.day, previous: prior?.day, planned: schedule.day, stale, oldPlan,
+    expected, baseline, day: current.day, previous: prior.day, planned: schedule.day, stale, oldPlan,
     corrected: (current.revision ?? 0) > 1 || (prior?.revision ?? 0) > 1,
     forOrg(id: string) {
       const row = current.data.get(id), before = prior?.data.get(id), plan = schedule.data.get(id);
@@ -41,7 +42,18 @@ export async function observeTx(tx: Tx, now: Date, config: z.infer<typeof preven
       const flags = observed.signals.filter((s) => s === 'licences_drop' ? config.seats : config.logins);
       const days = !oldPlan && plan?.due ? (Date.parse(plan.due) - Date.parse(today)) / dayMs : null;
       const step = days == null ? null : dueStep(days, plan?.status);
-      return { ...observed, flags, days, step, due: plan?.due, planState: plan?.status,
+      const issues: ('usage' | 'partial' | 'baseline' | 'history' | 'schedule' | 'plan' | 'places')[] = [];
+      if (config.seats || config.logins) {
+        if (stale || !row) issues.push('usage');
+        else if (!row.full) issues.push('partial');
+        else if (row.paid) {
+          if (config.seats && row.seats == null) issues.push('places');
+          if (config.seats && (!before?.full || (before.paid && before.seats == null))) issues.push('baseline');
+          if (config.logins && observed.quiet === 'unknown') issues.push('history');
+        }
+      }
+      if (config.calendar && (oldPlan || !plan)) issues.push(oldPlan ? 'schedule' : 'plan');
+      return { ...observed, issues, flags, days, step, due: plan?.due, planState: plan?.status,
         current: row?.seats, prior: before?.seats, login: row?.login, paid: !stale && row?.full && row.paid,
         change: observed.drop !== 'unknown' && before?.seats && row?.seats != null
           ? Math.round((row.seats / before.seats - 1) * 1000) / 10 : null,

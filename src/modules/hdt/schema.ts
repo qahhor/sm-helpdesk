@@ -541,10 +541,6 @@ export const campaigns = pgTable('hdt_campaigns', {
 
 /** Части списков и задания учебного анализа CC1. */
 export const contactJobs = pgTable('hdt_contact_jobs', {
-  sourceOrgId: uuid('source_org_id'),
-  sourceId: uuid('source_id'),
-  sourceVersion: integer('source_version'),
-  decision: jsonb('decision'),
   itemId: uuid('item_id').primaryKey().default(sql`uuidv7()`),
   jobId: uuid('job_id').notNull(),
   part: integer('part').notNull(),
@@ -560,6 +556,10 @@ export const contactJobs = pgTable('hdt_contact_jobs', {
   leaseUntil: moment('lease_until'),
   expiresOn: moment('expires_on').notNull().default(sql`now()+interval '24 hours'`),
   ...stampColumns,
+  sourceOrgId: uuid('source_org_id'),
+  sourceId: uuid('source_id'),
+  sourceVersion: integer('source_version'),
+  decision: jsonb('decision'),
 });
 
 /** Контакты операторов с клиентами (CC1). */
@@ -654,11 +654,11 @@ export const contactReviews = pgTable('hdt_contact_reviews', {
 export const contactRefusals = pgTable('hdt_contact_refusals', {
   orgId: uuid('org_id').notNull(),
   refusalId: uuid('refusal_id').primaryKey().default(sql`uuidv7()`),
-  scope: text('scope').notNull().default('goal'),
-  target: uuid('target'),
-  numberKey: text('number_key'),
   goal: text('goal').notNull(),
   ...stampColumns,
   releasedOn: moment('released_on'),
+  scope: text('scope').notNull().default('goal'),
+  target: uuid('target'),
+  numberKey: text('number_key'),
 });
 export { contactReviewDrafts } from './contact-quality-schema';

@@ -19,6 +19,7 @@ test('RET1. Предпросмотр, контроль числа строк, д
     const root = '/agent/client-care';
     await page.goto('/ru' + root + '/preview');
     await expect(page.getByRole('main')).toContainText(code);
+    await expect(page.locator('[data-care-control]')).toContainText('Контроль данных и заданий');
     await page.goto('/ru' + root + '/prevention');
     const form = page.locator('[data-feed]');
     await form.locator('summary').focus();

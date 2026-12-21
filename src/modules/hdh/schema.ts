@@ -199,6 +199,7 @@ export const calls = pgTable('hdh_calls', {
   boundOn: moment('bound_on'),
   ...stampColumns,
   identityCheckedOn: moment('identity_checked_on'),
+  cc1MediaBlocked: boolean('cc1_media_blocked').notNull().default(false),
 });
 
 /** Внутренние номера сотрудников на АТС (C6, ТЗ 19.13 "staff_extensions"): читают сотрудники, пишет admin. */

@@ -8,6 +8,7 @@ import { readContactsCsv, type ImportedContact } from '../contact-import';
 import { contactOrgIds } from '../core/contact-scope';
 import { compatibleCampaignScriptTx } from '@/modules/hdr/api/contact-scripts';
 import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { localDay } from '../metrics-util';
 import { callTime, windowSchema } from '../contact-window';
 import { listScripts } from '@/modules/hdr/api/contact-scripts';
 import { assignBatch, eligibility, goal, invalid, note } from '../contacts';
@@ -495,9 +496,9 @@ export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: strin
         ? assignBatch(rules.ids.length, pool, rules.distribution) : [];
       const forecast = pool.map(p => ({ ...p, added: projected.filter(id => id === p.id).length }));
       const days=new Map<string,number>();
-      const date=new Intl.DateTimeFormat('sv-SE',{timeZone:rules.window?.zone ?? 'Asia/Tashkent'});
+      const zone = rules.window?.zone ?? 'Asia/Tashkent';
       rules.rows.filter(r=>r.reason==='ready').forEach((r,i)=>{
-        const key=date.format(r.due?new Date(r.due):row.dueOn)+'/'+(projected[i]??'');
+        const key = localDay(r.due ? new Date(r.due) : row.dueOn, zone) + '/' + (projected[i] ?? '');
         days.set(key,(days.get(key)??0)+1);
       });
       const daily=[...days].sort().map(([key,count])=>({day:key.slice(0,10),owner:key.slice(11),count}));

@@ -378,3 +378,17 @@ test('RET1 К09. Сбой записи уходов не меняет опубл
   expect(report.versions).toHaveLength(2);
   expect(report.current?.totals.reasons).toMatchObject({ service: 1 });
 });
+
+test('RET1 P0. При равных остатках новый плательщик не скрывает уход и филиалы не удваивают оплату', async () => {
+  const { admin, care, input } = await setup();
+  const data = { ...input, control: { ...input.control, rows: 3, paidClose: 2 },
+    portfolio: Buffer.from(input.portfolio.toString() + '\nC,0,1,,outside') };
+  const preview = await previewMonth(admin, data);
+  if (preview.status !== 'final') throw Error('Ожидается сверенный месяц');
+  await publishMonth(admin, data, { digest: preview.digest, revision: 0, reason: '' });
+  expect((await monthReport(care, data.period)).current?.totals).toMatchObject({
+    paidOpen: 2, paidClose: 2, retained: 1, added: 1, lost: 1, percent: 50, linkedOpen: 1,
+  });
+  const losses = await lossReport(care, { period: data.period, revision: 1 });
+  expect(losses.items).toMatchObject([{ code: 'B', reason: 'price', renewal: 'not_renewed' }]);
+});

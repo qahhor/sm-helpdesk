@@ -2,8 +2,13 @@
 # Боевой состав (Caddy, web, worker, TEI, ClamAV) описан в разделе 13.3 ТЗ и появляется в своих вехах.
 name: smartup-hub
 
+x-hub-labels: &hub-labels
+  hlpdsk.project: smartup-hub
+  hlpdsk.environment: dev
+
 services:
   postgres:
+    labels: *hub-labels
     # PostgreSQL 18 с расширениями pgvector и pg_trgm. PG_IMAGE позволяет взять образ из зеркала.
     image: ${PG_IMAGE:-pgvector/pgvector:pg18}
     restart: unless-stopped
@@ -23,4 +28,9 @@ services:
       retries: 20
 
 volumes:
-  pg_data: {}
+  pg_data:
+    labels: *hub-labels
+
+networks:
+  default:
+    labels: *hub-labels

@@ -21,7 +21,7 @@ test('RDY1. Проверка образа удаляет только свой �
     return '';
   }
   await expect(checkContainer(docker, 'test-image', 'test-run')).rejects.toThrow('порт');
-  expect(commands[0]).toEqual(expect.arrayContaining(['--label', 'hlpdsk.group=hlpdsk_tmp_grp', 'hlpdsk.run=test-run']));
+  expect(commands[0]).toEqual(expect.arrayContaining(['--label', 'hlpdsk.group=hlpdsk_tmp_grp', 'hlpdsk.run=test-run', 'hlpdsk.project=smartup-hub', 'hlpdsk.environment=temp']));
   const publish = commands[0]![commands[0]!.indexOf('--publish') + 1];
   expect(publish).toMatch(/^127\.0\.0\.1:[1-9]\d{3,4}:3000$/);
   expect(commands.at(-1)).toEqual(['rm', '--force', id]);

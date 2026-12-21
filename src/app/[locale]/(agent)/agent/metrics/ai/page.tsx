@@ -1,3 +1,6 @@
+import { firstParam } from '@/lib/search-params';
+import { canSeeBreakdown } from '@/modules/hdt/api';
+import { TezDashboard, TezNav } from '../_view/TezDashboard';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
 import { getDates } from '@/i18n/dates';
@@ -33,7 +36,15 @@ export default async function MetricsAiPage({ searchParams }: PageProps<'/[local
 }
 
 async function AiContent({ staff, query }: { staff: StaffContext; query: MetricsQuery }) {
-  const { view, invalid, input, empty } = await loadMetricsView(staff, query);
+  const tab = firstParam(query.tab);
+  const access = canSeeBreakdown(staff);
+  const detail = access && (tab === 'tez' || tab === 'answers' || tab === 'handoffs');
+  const { view, invalid, input, empty, periodQuery } = await loadMetricsView(staff, detail ? {...query,line:'support'} : query);
+  const period = periodQuery + (view.withoutProblems ? '&noProblems=on' : '');
+  if (detail) return <>
+    <PeriodBlock view={view} invalid={invalid} supportOnly supportTab={tab} query={query}/>
+    <TezDashboard tab={tab} staff={staff} query={query} period={period}/>
+  </>;
   const [assistant, runs] = await Promise.all([getAssistantMetrics(staff, input), assistantRunStats(staff, { from: view.period.from, to: view.period.to })]);
   const { t, format, none, number, share } = await metricsText();
   // Расход считается за календарный месяц по Ташкенту (TIME_ZONE), подпись по нему же.
@@ -41,6 +52,7 @@ async function AiContent({ staff, query }: { staff: StaffContext; query: Metrics
   return (
     <>
       <PeriodBlock view={view} invalid={invalid} query={query} />
+      {access && <TezNav tab="summary" period={period} />}
       {/* Пустой период: показателей помощника тоже нет, как и остальных чисел периода. */}
       {!empty && (
         <section aria-labelledby="metrics-assistant" className="flex flex-col gap-3" data-block="assistant">

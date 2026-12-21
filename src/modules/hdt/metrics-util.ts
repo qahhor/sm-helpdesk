@@ -24,9 +24,14 @@ export type Period = {
 const DAY_MS = 86_400_000;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Один форматтер на выборку в часовом поясе. */
+export function localDayFormatter(timeZone: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
 /** Местная дата момента в часовом поясе: 'ГГГГ-ММ-ДД'. */
 export function localDay(instant: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+  return localDayFormatter(timeZone).format(instant);
 }
 
 /** Местные дата и время момента: 'ГГГГ-ММ-ДД ЧЧ:ММ'. Для ячеек CSV. */

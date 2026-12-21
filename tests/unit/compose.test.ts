@@ -5,6 +5,19 @@ import { temporaryDockerLabels } from '../integration/setup/docker-labels';
 
 const compose = parse(readFileSync('compose.yaml', 'utf8'));
 
+test('окружения Hub можно различить по меткам без чтения переменных контейнера', () => {
+  const demo = parse(readFileSync('compose.test.yaml', 'utf8'));
+  const temp = parse(readFileSync('compose.tmp.yaml', 'utf8'));
+  for (const [config, role] of [[compose, 'dev'], [demo, 'demo'], [temp, 'temp']] as const) {
+    const resources = [...Object.values(config.services), ...Object.values(config.volumes), config.networks.default];
+    for (const item of resources) {
+      expect(item.labels).toMatchObject({ 'hlpdsk.project': 'smartup-hub', 'hlpdsk.environment': role });
+    }
+  }
+  expect(temporaryDockerLabels).toMatchObject({ 'hlpdsk.project': 'smartup-hub', 'hlpdsk.environment': 'temp' });
+  expect(temp.volumes.pg_data.labels['hlpdsk.port']).toContain('PG_PORT');
+});
+
 test('временная база Helpdesk изолирована от разработки и не запускается после перезапуска Docker', () => {
   const temporary = parse(readFileSync('compose.tmp.yaml', 'utf8'));
   expect(compose.name).toBe('smartup-hub');

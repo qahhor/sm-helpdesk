@@ -235,7 +235,7 @@
 | FR-MET-03 | сделано | `tests/integration/widget-mode-b.test.ts` |  |
 | FR-MET-04 | сделано | `tests/integration/metrics.test.ts`, `tests/e2e/metrics.spec.ts` |  |
 | FR-MET-05 | сделано | `tests/integration/hdk-metrics.test.ts` |  |
-| FR-MET-06 | сделано | `tests/integration/ai-metrics.test.ts`, `tests/e2e/metrics.spec.ts` |  |
+| FR-MET-06 | сделано | `tests/integration/ai-metrics.test.ts`, `tests/e2e/metrics.spec.ts`, `tests/integration/met1-tez.test.ts`, `tests/e2e/met1-tez.spec.ts` | Ответы Теза, передачи и нагрузка |
 | FR-MET-07 | сделано | `tests/integration/metrics.test.ts` |  |
 | FR-MET-08 | сделано | `tests/integration/problems-metrics.test.ts` |  |
 | FR-MET-09 | сделано | `tests/integration/problems-metrics.test.ts` |  |

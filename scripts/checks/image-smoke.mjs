@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const labels = (/** @type {string} */ runId) =>
-  ['--label', 'hlpdsk.group=hlpdsk_tmp_grp', '--label', `hlpdsk.run=${runId}`];
+  ['--label', 'hlpdsk.group=hlpdsk_tmp_grp', '--label', 'hlpdsk.project=smartup-hub', '--label', 'hlpdsk.environment=temp', '--label', `hlpdsk.run=${runId}`];
 const docker = (/** @type {string[]} */ args, /** @type {{ quiet?: boolean }} */ opts = {}) =>
   execFileSync('docker', args, { cwd: root, encoding: 'utf8', stdio: opts.quiet ? ['ignore', 'pipe', 'pipe'] : ['ignore', 'pipe', 'inherit'] }).trim();
 

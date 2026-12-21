@@ -1,6 +1,10 @@
 # Локальный портал, синтетический вход Smartup и фоновые задания.
 name: smartuphub
 
+x-hub-labels: &hub-labels
+  hlpdsk.project: smartup-hub
+  hlpdsk.environment: demo
+
 x-image: &image
   image: smartuphub:local
 
@@ -21,6 +25,7 @@ x-app-env: &app-env
 
 services:
   postgres:
+    labels: *hub-labels
     image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
     restart: unless-stopped
     environment:
@@ -33,6 +38,7 @@ services:
       retries: 30
 
   bootstrap:
+    labels: *hub-labels
     <<: *image
     user: '0:0'
     command: ['sh', '-ec', 'chown 1001:1001 /data /demo && exec node scripts/db/bootstrap.mjs']
@@ -47,6 +53,7 @@ services:
     healthcheck: { disable: true }
 
   migrate:
+    labels: *hub-labels
     <<: *image
     command: ['node', 'scripts/db/migrate.mjs']
     environment:
@@ -56,6 +63,7 @@ services:
     healthcheck: { disable: true }
 
   demo-login:
+    labels: *hub-labels
     <<: *image
     network_mode: service:postgres
     environment:
@@ -73,6 +81,7 @@ services:
     healthcheck: { disable: true }
 
   web:
+    labels: *hub-labels
     <<: *image
     build: .
     container_name: SmartupHUB
@@ -87,6 +96,7 @@ services:
       demo-login: { condition: service_completed_successfully }
 
   oidc:
+    labels: *hub-labels
     image: smartuphub:deps
     build: { context: ., target: deps }
     restart: unless-stopped
@@ -102,6 +112,7 @@ services:
     depends_on: [web]
 
   worker:
+    labels: *hub-labels
     <<: *image
     restart: unless-stopped
     command: ['node', 'worker.mjs']
@@ -112,6 +123,13 @@ services:
     healthcheck: { disable: true }
 
 volumes:
-  demo_meta: {}
-  pg_data: {}
-  files: {}
+  demo_meta:
+    labels: *hub-labels
+  pg_data:
+    labels: *hub-labels
+  files:
+    labels: *hub-labels
+
+networks:
+  default:
+    labels: *hub-labels

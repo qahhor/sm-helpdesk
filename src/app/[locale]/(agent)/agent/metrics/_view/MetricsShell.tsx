@@ -117,7 +117,7 @@ export async function PeriodBlock({
   problems?: boolean;
   compact?: boolean;
   supportOnly?: boolean;
-  supportTab?: 'rules' | 'impact' | 'gaps';
+  supportTab?: 'rules' | 'impact' | 'gaps' | 'tez' | 'answers' | 'handoffs';
 }) {
   const t = await getTranslations("agent");
   const d = await getDates();
@@ -138,6 +138,10 @@ export async function PeriodBlock({
         data-period-form
       >
         {supportOnly && <input type="hidden" name="tab" value={supportTab} />}
+        {supportOnly && ['tez','answers','handoffs'].includes(supportTab) && ['language','channel','module'].map(key => {
+          const value = firstParam(query[key]);
+          return value && /^[a-zA-Z0-9_-]{1,36}$/.test(value) ? <input key={key} type="hidden" name={key} value={value}/> : null;
+        })}
         <div className="flex flex-col gap-1">
           <Label htmlFor="metrics-period">{t("metrics.period.label")}</Label>
           <Select

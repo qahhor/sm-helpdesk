@@ -3,6 +3,14 @@ name: hlpdsk_tmp_grp
 
 x-labels: &temporary
   hlpdsk.group: hlpdsk_tmp_grp
+  hlpdsk.project: smartup-hub
+  hlpdsk.environment: temp
+
+x-pg-labels: &pg-labels
+  hlpdsk.group: hlpdsk_tmp_grp
+  hlpdsk.project: smartup-hub
+  hlpdsk.environment: temp
+  hlpdsk.port: "${PG_PORT:?Укажите отдельный порт временной базы}"
 
 services:
   postgres:
@@ -10,12 +18,12 @@ services:
       file: compose.yaml
       service: postgres
     restart: "no"
-    labels: *temporary
+    labels: *pg-labels
 
 volumes:
   pg_data:
     name: hlpdsk_tmp_grp_pg_${PG_PORT:?Укажите отдельный порт временной базы}
-    labels: *temporary
+    labels: *pg-labels
 
 networks:
   default:

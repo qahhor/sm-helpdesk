@@ -6,7 +6,17 @@ import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import { monthSpendTx } from '../core/runs';
 import { HdaError } from '../error';
+import { AI_FLAG_REASONS, AI_REVIEW_RESULTS } from '../pref';
 import { aiRuns } from '../schema';
+
+// Для отчёта по сообщениям нужна точная связь с ответом первой линии. Не подбираем по времени.
+// Идентификаторы нужны только для соединения внутри запроса под правами сотрудника.
+export const firstLineAnswerReviews = sql`
+  select run_id,ticket_id,org_id,flagged_by is not null flagged,
+    case when ${inArray(aiRuns.flagReason, [...AI_FLAG_REASONS])} then flag_reason else 'other' end flag_reason,
+    case when review_result is null then null
+      when ${inArray(aiRuns.reviewResult, [...AI_REVIEW_RESULTS])} then review_result else 'other' end review_result
+  from hda_runs where purpose='first_line' and decision='answer'`;
 
 // Модуль hda, слой api: показатели помощника по журналу вызовов (план M5b, задача 10; FR-MET-06, FR-AI-16, FR-SOL-19).
 // Ответы решением и отмеченные неверными за период (покрывающий индекс hda_runs_i12, HDA2 М12), расход за текущий месяц по Ташкенту,

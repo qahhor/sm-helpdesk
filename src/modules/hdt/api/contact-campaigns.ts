@@ -10,7 +10,7 @@ import { contactOrgIds } from '../core/contact-scope';
 import { compatibleCampaignScriptTx } from '@/modules/hdr/api/contact-scripts';
 import { readSetting, writeAudit, type StaffContext } from '@/modules/hdc/api';
 import { callTime, windowSchema } from '../contact-window';
-import { localDay } from '../metrics-util';
+import { localDayFormatter } from '../metrics-util';
 import { listScripts } from '@/modules/hdr/api/contact-scripts';
 import { assignBatch, eligibility, goal, invalid, note } from '../contacts';
 import { numberBlocked, lockContacts, newTask, insertTasks, lockCampaignContacts } from '../core/contacts';
@@ -497,10 +497,10 @@ export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: strin
         ? assignBatch(rules.ids.length, pool, rules.distribution) : [];
       const forecast = pool.map(p => ({ ...p, added: projected.filter(id => id === p.id).length }));
       const days = new Map<string, number>();
-      const zone = rules.window?.zone ?? 'Asia/Tashkent';
-      const defaultDay = localDay(row.dueOn, zone);
+      const date = localDayFormatter(rules.window?.zone ?? 'Asia/Tashkent');
+      const defaultDay = date.format(row.dueOn);
       rules.rows.filter((r) => r.reason === 'ready').forEach((r, i) => {
-        const day = r.due ? localDay(new Date(r.due), zone) : defaultDay;
+        const day = r.due ? date.format(new Date(r.due)) : defaultDay;
         const key = day + '/' + (projected[i] ?? '');
         days.set(key, (days.get(key) ?? 0) + 1);
       });

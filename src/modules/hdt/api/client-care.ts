@@ -14,6 +14,7 @@ import { REPORT_REVIEW_ROLES } from '../pref';
 import { careCases, careEvents, careSignals, npsResponses, tickets, ticketEvents } from '../schema';
 import { inPeriod } from '../core/metrics';
 import { careHealthTx, competitorWords, orgHealth } from './client-health';
+import { careDataAlertTx, careJobsTx } from '../core/care-control';
 import { calendarTx, observeTx, preventionConfig } from '../core/care-observation';
 import { activityKinds } from '../care-prevention';
 import { pilotOrgIds } from './metrics/pilot';
@@ -264,7 +265,7 @@ export async function careDetail(ctx: StaffContext, input: unknown) {
 /** Диагностика перед включением. Только чтение под учётной записью администратора. */
 export async function previewCare(ctx: StaffContext, now = new Date()) {
   if (!canUseCare(ctx) || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-  const { ids, people } = await access(ctx);
+  const { ids, people, settings } = await access(ctx);
   const orgs = await withActor(ctx.actor, (tx) => careOrgsTx(tx, ids));
   const rules = await preventionConfig();
   const observation = await withActor(ctx.actor, (tx) => observeTx(tx, now, rules));
@@ -272,10 +273,16 @@ export async function previewCare(ctx: StaffContext, now = new Date()) {
   for (const org of orgs) {
     const health = await orgHealth(ctx, org.orgId, now);
     if (!health) throw new HdtError('forbidden');
-    const flags = [...health.flags, ...observation.forOrg(org.orgId).flags];
-    rows.push({ orgId: org.orgId, name: org.name, flags, risk: careRisk(flags) });
+    const source = observation.forOrg(org.orgId);
+    const flags = [...health.flags, ...source.flags];
+    rows.push({ orgId: org.orgId, name: org.name, issues: source.issues, flags, risk: careRisk(flags) });
   }
-  return { rows, duty: people.duty, inactive: ids.length - orgs.length };
+  const { expected, baseline, day, previous, planned } = observation;
+  const jobs = await withActor(ctx.actor, (tx) => careJobsTx(tx, now));
+  const control = { enabled: settings.enabled, expected, baseline, day, previous, planned, jobs, rules,
+    dutyName: people.staff.find((person) => person.userId === people.duty)?.name,
+    recipients: people.admins.length, supervisors: people.supervisors.length };
+  return { rows, duty: people.duty, inactive: ids.length - orgs.length, control };
 }
 
 export async function runCare(actor: SystemActor, now: Date) {
@@ -288,6 +295,7 @@ export async function runCare(actor: SystemActor, now: Date) {
   const observation = actor.job === 'care.evaluate' && ids.length && Object.values(rules).some(Boolean)
     ? await withActor(actor, (tx) => observeTx(tx, now, rules)) : null;
   const window = (days: number) => ({ from: new Date(now.getTime() - days * 86400000), to: now });
+  let missing = false;
   for (const id of ids) {
     if (!(await config()).enabled) return;
 
@@ -368,6 +376,7 @@ export async function runCare(actor: SystemActor, now: Date) {
           }),
         );
         const activity = observation?.forOrg(id);
+        if (activity?.issues.some((issue) => issue !== 'history')) missing = true;
         // Пропуск в источнике не доказывает исчезновение уже замеченного риска.
         const observedKinds = activityKinds.filter((kind) => kind === 'licences_drop'
           ? !rules.seats || activity?.drop !== 'unknown'
@@ -379,5 +388,8 @@ export async function runCare(actor: SystemActor, now: Date) {
       }
       await dueCareTx(tx, id, org.category, people, now);
     });
+  }
+  if (missing && (await config()).enabled) {
+    await withActor(actor, (tx) => careDataAlertTx(tx, people.admins, now));
   }
 }

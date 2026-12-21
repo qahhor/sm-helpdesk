@@ -55,7 +55,7 @@ export async function reviewFixture(page: Page, result: Result) {
   await page.goto(link);
   const lab = page.locator('[data-contact-lab]');
   await lab.getByRole('button', { name: 'Запланировать разбор' }).click();
-  await expect(lab.getByRole('button', { name: 'Отозвать и удалить разбор' })).toBeVisible();
+  await expect(lab.getByRole('button', { name: 'Удалить разбор' })).toBeVisible();
   await expect.poll(async () => (await dbRows<{ status: string }>('select status from hdt_contact_jobs where source_id=$1', [result.contactId]))[0]?.status,
     { timeout: 95000, intervals: [1000, 2000] }).toBe('done');
   await page.reload();
@@ -70,7 +70,7 @@ export async function reviewFixture(page: Page, result: Result) {
   await page.goto('/ru/agent/contacts?view=report');
   await expect(page.locator('[data-lab-summary]')).toContainText('совпадение 80%');
   await page.goto(link);
-  await lab.getByRole('button', { name: 'Отозвать и удалить разбор' }).click();
+  await lab.getByRole('button', { name: 'Удалить разбор' }).click();
   await expect(lab.getByRole('button', { name: 'Запланировать разбор' })).toBeVisible();
   expect(result.iterations).toBeGreaterThanOrEqual(49);
   expect(result.timeline).toBeLessThanOrEqual(1500);

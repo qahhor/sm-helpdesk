@@ -64,11 +64,12 @@ test('author creates an instruction from the list: space, section, template, and
   }
 });
 
-test('knowledge base list and new article: axe without findings and no horizontal scroll at 390, 600, 768 and 1440', async ({ page }) => {
-  test.setTimeout(120_000);
-  await signInStaff(page, staffAccount('admin'));
-  // 600 и списки на узбекском и английском: строки uz длиннее (проверка K1-K2, F15).
-  for (const width of [390, 600, 768, 1440]) {
+// Отдельный результат для каждой ширины. При сбое повторяем только пять страниц этой ширины.
+for (const width of [390, 600, 768, 1440]) {
+  test(`knowledge base list and new article: axe without findings and no horizontal scroll at ${width}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await signInStaff(page, staffAccount('admin'));
+    // 600 и списки на узбекском и английском: строки uz длиннее (проверка K1-K2, F15).
     await page.setViewportSize({ width, height: 800 });
     for (const path of ['/ru/agent/kb', '/ru/agent/kb/new', '/ru/agent/kb/templates', '/uz/agent/kb', '/en/agent/kb']) {
       await page.goto(path);
@@ -79,8 +80,8 @@ test('knowledge base list and new article: axe without findings and no horizonta
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations, `${path} ${width}`).toEqual([]);
     }
-  }
-});
+  });
+}
 
 test('the Uzbek knowledge base list fits 600 px for the care department', async ({ browser }) => {
   // Проверка K1-K2, F15: на 600 узбекские подписи шапки выводили страницу за край на 3 px.

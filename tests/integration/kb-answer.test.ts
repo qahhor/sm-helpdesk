@@ -225,9 +225,16 @@ test('question is cleaned before the row and the model, the search log gets the 
   expect(asked.status).toBe('pending');
   await runJobs();
   const row = (await pools.root.query(`select question_clean from hdk_answers`)).rows[0];
+  // Цифры 998 могут входить в случайный UUID статьи. Исключаем только известный атрибут,
+  // оставляя вопрос, текст блоков и весь остальной запрос под проверкой.
+  const sent = stub.calls[0]!.data;
+  const article = '<part article="' + shift.articleId + '">';
+  expect(sent).toContain(article);
+  expect(sent).toContain('Смена не закрывается');
+  const content = sent.replace(article, '<part>');
   for (const secret of ['998', '123-45-67', 'ivan@example.com', '301234567']) {
     expect(row.question_clean, secret).not.toContain(secret);
-    expect(stub.calls[0]!.data, secret).not.toContain(secret);
+    expect(content, secret).not.toContain(secret);
   }
   expect((await pools.root.query(`select ai_answered from hdk_search_log where log_id = $1`, [logId])).rows[0].ai_answered).toBe(true);
 });

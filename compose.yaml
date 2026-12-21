@@ -28,9 +28,4 @@ services:
       retries: 20
 
 volumes:
-  pg_data:
-    labels: *hub-labels
-
-networks:
-  default:
-    labels: *hub-labels
+  pg_data: {}

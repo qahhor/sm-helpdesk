@@ -123,13 +123,6 @@ services:
     healthcheck: { disable: true }
 
 volumes:
-  demo_meta:
-    labels: *hub-labels
-  pg_data:
-    labels: *hub-labels
-  files:
-    labels: *hub-labels
-
-networks:
-  default:
-    labels: *hub-labels
+  demo_meta: {}
+  pg_data: {}
+  files: {}

@@ -9,13 +9,20 @@ test('окружения Hub можно различить по меткам б�
   const demo = parse(readFileSync('compose.test.yaml', 'utf8'));
   const temp = parse(readFileSync('compose.tmp.yaml', 'utf8'));
   for (const [config, role] of [[compose, 'dev'], [demo, 'demo'], [temp, 'temp']] as const) {
-    const resources = [...Object.values(config.services), ...Object.values(config.volumes), config.networks.default];
-    for (const item of resources) {
+    for (const item of Object.values<{ labels: Record<string, string> }>(config.services)) {
       expect(item.labels).toMatchObject({ 'hlpdsk.project': 'smartup-hub', 'hlpdsk.environment': role });
     }
   }
   expect(temporaryDockerLabels).toMatchObject({ 'hlpdsk.project': 'smartup-hub', 'hlpdsk.environment': 'temp' });
-  expect(temp.volumes.pg_data.labels['hlpdsk.port']).toContain('PG_PORT');
+  expect(temp.services.postgres.labels['hlpdsk.port']).toContain('PG_PORT');
+  // Изменение меток общей сети заставляет Compose пересоздать её даже при работающих соседних базах.
+  const group = { 'hlpdsk.group': 'hlpdsk_tmp_grp' };
+  expect(temp.networks.default.labels).toEqual(group);
+  expect(temp.volumes.pg_data.labels).toEqual(group);
+  for (const config of [compose, demo]) {
+    expect(config.networks).toBeUndefined();
+    for (const volume of Object.values(config.volumes)) expect(volume).toEqual({});
+  }
 });
 
 test('временная база Helpdesk изолирована от разработки и не запускается после перезапуска Docker', () => {

@@ -3,8 +3,6 @@ name: hlpdsk_tmp_grp
 
 x-labels: &temporary
   hlpdsk.group: hlpdsk_tmp_grp
-  hlpdsk.project: smartup-hub
-  hlpdsk.environment: temp
 
 x-pg-labels: &pg-labels
   hlpdsk.group: hlpdsk_tmp_grp
@@ -23,7 +21,7 @@ services:
 volumes:
   pg_data:
     name: hlpdsk_tmp_grp_pg_${PG_PORT:?Укажите отдельный порт временной базы}
-    labels: *pg-labels
+    labels: *temporary
 
 networks:
   default:

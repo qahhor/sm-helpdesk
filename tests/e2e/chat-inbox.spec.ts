@@ -102,7 +102,11 @@ test('живые чаты: поиск, смена диалога с чернов
     await expect(row(first)).toContainText(draft);
     await expect(editor).toHaveValue('');
     await expect(search).toHaveValue(ref);
-    await inbox.getByRole('link', { name: /^Все/ }).click();
+    // Первый диалог виден и в «Мои». Ждём завершения перехода, иначе откроется старая ссылка.
+    const allChats = inbox.getByRole('link', { name: /^Все/ });
+    await allChats.click();
+    await expect(allChats).toHaveAttribute('aria-current', 'true');
+    await expect(row(second)).toBeVisible();
     await row(first).click();
     await expect(row(first)).toHaveAttribute('aria-current', 'page');
     await expect(main(page).locator('[data-side="staff"]').last()).toContainText(draft);

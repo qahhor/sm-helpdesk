@@ -39,6 +39,9 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
       await restricted.goto(path);
       await expect(restricted.getByRole('heading', { name: 'Удержание клиентов' })).toHaveCount(0);
       await expect(restricted.locator('main')).not.toContainText('RET1 Trade');
+      await restricted.goto(path + '/preview');
+      await expect(restricted.locator('[data-care-control]')).toHaveCount(0);
+      await expect(restricted.locator('main')).not.toContainText('RET1 Trade');
     } finally {
       await restricted.close();
     }

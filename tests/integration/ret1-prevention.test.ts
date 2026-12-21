@@ -201,3 +201,78 @@ test('RET1. Через 30, 60 и 90 дней показываем только �
   expect(await states(new Date('2026-11-30T10:00:00Z'))).toEqual(['paid','missing','early']);
   expect(await states(now)).toEqual(['paid','missing','unpaid']);
 });
+
+test('RET1 P0. Отключение закрывает экспорт сотрудника, диагностика и импорт остаются у администратора', async () => {
+  const { admin, care, f, publish, usage } = await prepare();
+  await configureCare(admin, { enabled: false, ownerId: f.care.userId });
+  await publish(usage('2026-11-30', 80));
+  await expect(previewCare(care, now)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(exportTrend(care)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(exportTrend(staffCtx(f.l1))).rejects.toMatchObject({ code: 'forbidden' });
+  await setPrevention(admin, { seats: true, logins: true, calendar: true });
+  await runCare(scan, now);
+  const result = await previewCare(admin, now);
+  expect(result.control.enabled).toBe(false);
+  expect(result.rows[0]?.issues).toEqual(['baseline', 'schedule']);
+  expect((await pools.root.query("select 1 from hdn_notifications where payload->>'reason'='care_data'")).rowCount).toBe(0);
+});
+
+test('RET1 P0. Пропущенный день, один сигнал администратору, восстановление и повтор без дубликатов', async () => {
+  const { admin, f, usage, publish, load } = await prepare();
+  await publish(usage('2026-11-29', 80));
+  await setPrevention(admin, { seats: true, logins: true, calendar: true });
+  const trial = await previewCare(admin, now);
+  expect(trial.control).toMatchObject({ expected: '2026-11-30', baseline: '2026-10-31', day: '2026-11-29' });
+  expect(trial.rows[0]?.issues).toEqual(['usage', 'schedule']);
+  expect(trial.rows[0]?.flags).toEqual([]);
+  const alerts = async () => (await pools.root.query(
+    "select user_id, payload from hdn_notifications where payload->>'reason'='care_data'")).rows;
+  await runCare(scan, new Date('2026-12-01T08:49:00+05:00'));
+  expect(await alerts()).toHaveLength(0);
+  await Promise.all([runCare(scan, now), runCare(scan, now)]);
+  expect(await alerts()).toEqual([{ user_id: f.adminStaff.userId, payload: { reason: 'care_data', day: '2026-12-01' } }]);
+  await publish(usage('2026-10-31', 100));
+  await publish(usage('2026-11-30', 80));
+  await publish(load('schedule','2026-11-30',f.server.serverId + ',501,2026-12-08,planned'));
+  expect((await previewCare(admin, now)).rows[0]?.issues).toEqual([]);
+  await runCare(scan, now);
+  await runCare(scan, now);
+  expect(await alerts()).toHaveLength(1);
+  expect((await pools.root.query('select 1 from hdt_care_cases')).rowCount).toBe(1);
+});
+
+test('RET1 P0. Последний успех, задержка, сбой и восстановление заданий различаются', async () => {
+  const { admin } = await prepare();
+  const inserted: string[] = [];
+  const record = async (name: string, state: string, minutes: number) => {
+    const result = await pools.root.query(
+      'insert into pgboss.job(name,state,completed_on) values ($1,$2,$3) returning id',
+      [name, state, new Date(+now - minutes * 60_000)]);
+    inserted.push(result.rows[0].id);
+  };
+  try {
+    await record('care.evaluate', 'completed', 76);
+    await record('care.due', 'completed', 7);
+    await record('care.due', 'failed', 5);
+    const status = async () => (await previewCare(admin, now)).control.jobs.map((j) => j.status);
+    expect(await status()).toEqual(['late', 'failed']);
+    await record('care.evaluate', 'completed', 75);
+    await record('care.due', 'completed', 1);
+    expect(await status()).toEqual(['ok', 'ok']);
+  } finally {
+    await pools.root.query('delete from pgboss.job where id = any($1::uuid[])', [inserted]);
+  }
+});
+
+test('RET1 P0. Неполный срез и пропуск организации не означают отказ клиента', async () => {
+  const { admin, f, load, publish } = await prepare();
+  await setPilotOrg(admin, { orgId: f.orgB.orgId, pilot: true });
+  await setPrevention(admin, { seats: true, logins: true, calendar: false });
+  await publish(load('usage', '2026-11-30', f.server.serverId + ',501,standard,,1,,,partial'));
+  const { rows } = await previewCare(admin, now);
+  expect(rows.find((r) => r.orgId === f.orgA.orgId)?.issues).toEqual(['partial']);
+  expect(rows.find((r) => r.orgId === f.orgB.orgId)?.issues).toEqual(['usage']);
+  expect(rows.flatMap((r) => r.flags)).toEqual([]);
+  await runCare(scan, now);
+  expect((await pools.root.query('select 1 from hdt_care_cases')).rowCount).toBe(0);
+});

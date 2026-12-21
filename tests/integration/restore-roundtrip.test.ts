@@ -71,6 +71,9 @@ async function snapshot(pool: Pool) {
   }
   return {
     counts,
+    // RET1. Одинаковое число строк ещё не гарантирует сохранность сроков, истории и версий.
+    retention: await Promise.all(Object.keys(counts).filter((name) => /^public\.hdt_care_[a-z_]+$/.test(name))
+      .map(async (name) => ({ name, rows: await q('select to_jsonb(t) as record from ' + name + ' t order by 1') }))),
     rls: await q(`select n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
                    where c.relkind in ('r', 'p') and n.nspname = any($1) order by 1, 2`),
     policies: await q(`select schemaname, tablename, policyname, permissive, roles::text, cmd, qual, with_check from pg_policies where schemaname = any($1) order by 1, 2, 3`),
@@ -170,9 +173,10 @@ test('копия pg_dump восстанавливается в чистую ба
   expect((await migrate({ ownerUrl: targetUrl('hub_owner', passwords.owner) })).applied).toBe(0);
   process.stdout.write(`восстановление: копия и pg_restore за ${Math.round(performance.now() - started)} мс\n`);
 
+  expect(source.retention.length).toBeGreaterThanOrEqual(9);
   const restored = await snapshot(targetSuper);
   // pg_restore пересчитывает статистику не всегда, последовательности pg-boss могут сдвинуться от его опроса.
-  for (const key of ['counts', 'rls', 'policies', 'functions', 'relations', 'columns', 'schemas', 'defaults', 'triggers', 'constraints', 'indexes', 'extensions', 'members'] as const)
+  for (const key of ['counts', 'retention', 'rls', 'policies', 'functions', 'relations', 'columns', 'schemas', 'defaults', 'triggers', 'constraints', 'indexes', 'extensions', 'members'] as const)
     expect(restored[key], key).toEqual(source[key]);
   expect(restored.sequences.filter((s) => s.schemaname === 'public')).toEqual(source.sequences.filter((s) => s.schemaname === 'public'));
   expect(restored.database).toEqual(source.database);

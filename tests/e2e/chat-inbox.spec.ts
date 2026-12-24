@@ -48,7 +48,7 @@ test('живые чаты: поиск, смена диалога с чернов
     await page.goto('/ru/agent/chats');
     await expect(page).toHaveTitle(/Чаты/);
     const inbox = main(page).locator('[data-chat-inbox]');
-    const search = inbox.getByRole('textbox', { name: 'Поиск по чатам' });
+    const search = inbox.getByRole('searchbox', { name: 'Поиск по чатам' });
     const sort = inbox.getByLabel('Сортировка чатов');
     const row = (n: number) => inbox.locator(`[data-chat="${n}"]`);
     await expect(row(first)).toBeVisible();

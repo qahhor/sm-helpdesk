@@ -8,8 +8,8 @@ import { visibleIdeaNumbersTx } from '@/modules/hdi/api/board';
 import { visibleProblemNumbersTx } from '@/modules/hdp/api/client';
 import { moduleIdsByCodesTx } from '@/modules/hdr/api';
 import { readerModuleIdsTx } from '@/modules/hdt/api/reader-modules';
-import { PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
-import { helpArticlePath, publicArticlePath } from '../urls';
+import { PRODUCT_VERSION_PATTERN, READER_TYPES, STAFF_READER_TYPES } from '../pref';
+import { helpArticlePath, publicArticlePath, staffKbArticlePath } from '../urls';
 import { readerLocales } from './reader';
 
 export const listReleaseInput = z.strictObject({ locale: z.enum(LOCALES) });
@@ -18,7 +18,10 @@ export const clientReleaseInput = releaseInput.extend({ module: z.string().regex
 export type ReleaseSummary = { version: string; releasedAt: string; title: string; intro: string; locale: Locale; read: boolean };
 export type ReleaseItem = { kind: 'new' | 'improved' | 'fixed'; text: string; locale: Locale; links: { href: string; kind: 'article' | 'idea' | 'problem'; label: string }[] };
 export type ReleaseView = ReleaseSummary & { items: ReleaseItem[] };
-type Reader = Extract<Actor, { type: 'client' | 'public' }>;
+// Сотрудник (план HDK3, Б3) читает опубликованные релизы любой аудитории, внутренние тоже: их отдаёт политика выборки
+// hdk_releases (0243). Прочтения и подписки у него нет, ссылки на идеи и проблемы ведут в кабинет, поэтому ему не ставятся.
+type Reader = Extract<Actor, { type: 'client' | 'public' | 'staff' }>;
+const ARTICLE_PATH = { public: publicArticlePath, client: helpArticlePath, staff: staffKbArticlePath } as const;
 
 export async function releaseListTx(tx: Tx, actor: Reader, locale: Locale, version?: string) {
   const seen = actor.type === 'client'
@@ -53,7 +56,7 @@ export async function releaseDetailTx(tx: Tx, actor: Reader, input: z.infer<type
          order by array_position(${languages}::text[], t.locale) limit 1
       ) t on true
       left join lateral (
-        select article_number, title, slug from hdk_published p where p.article_id = i.article_id and p.type = any(${sql.param(READER_TYPES)}::text[])
+        select article_number, title, slug from hdk_published p where p.article_id = i.article_id and p.type = any(${sql.param(actor.type === 'staff' ? STAFF_READER_TYPES : READER_TYPES)}::text[])
          order by array_position(${languages}::text[], p.locale) limit 1
       ) a on true
      where r.version = ${version} and r.status = 'published'
@@ -61,7 +64,7 @@ export async function releaseDetailTx(tx: Tx, actor: Reader, input: z.infer<type
   `)).rows;
   const ideas = actor.type === 'client' ? await visibleIdeaNumbersTx(tx, items.flatMap((i) => i.ideaId ? [i.ideaId] : [])) : new Map<string, number>();
   const problems = actor.type === 'client' ? await visibleProblemNumbersTx(tx, items.flatMap((i) => i.problemId ? [i.problemId] : [])) : new Map<string, number>();
-  const articlePath = actor.type === 'public' ? publicArticlePath : helpArticlePath;
+  const articlePath = ARTICLE_PATH[actor.type];
   return { ...release, items: items.map((i) => {
     const links: ReleaseItem['links'] = [];
     if (i.articleNumber && i.slug && i.articleTitle) links.push({ kind: 'article', href: articlePath(locale, i.articleNumber, i.slug), label: i.articleTitle });

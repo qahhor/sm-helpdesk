@@ -48,7 +48,8 @@ test('list by frequency, filters, dismiss and a draft from a gap', async ({ brow
   const page = await staffPage(browser, 'l2');
   // Список открывается со страницы статей.
   await page.goto('/ru/agent/kb');
-  await main(page).getByRole('link', { name: 'Пробелы в знаниях' }).click();
+  await main(page).getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Задачи' }).click();
+  await main(page).getByRole('navigation', { name: 'Задачи' }).getByRole('link', { name: 'Пробелы в знаниях' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/kb\/gaps$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Пробелы в знаниях' })).toBeVisible();
   // По умолчанию открытые темы за 30 дней, по частоте: тема сорокадневной давности в список не входит.

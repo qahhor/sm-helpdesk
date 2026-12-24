@@ -277,10 +277,10 @@ test('manager changes the approval policy of a space with a fresh sign-in', asyn
     await signInStaff(page, staffAccount('admin'));
     await page.goto(`/ru/agent/kb/spaces/${code}`);
     const form = page.getByTestId('space-policy');
-    await expect(form.getByLabel('Шагов проверки')).toHaveValue('1');
-    await form.getByLabel('Шагов проверки').selectOption('2');
-    await form.getByLabel('Публикующий может утвердить и опубликовать свою статью сам').uncheck();
-    await form.getByRole('checkbox', { name: 'Отдел заботы' }).check();
+    // План HDK3, У9: один из трёх вариантов вместо шагов и ролей; подробности закрыты.
+    await expect(form.getByRole('radio', { name: 'Без проверки' })).toBeChecked();
+    await expect(form.getByLabel('Шагов проверки')).toBeHidden();
+    await form.getByRole('radio', { name: 'Две проверки' }).check();
     await form.getByLabel('Присылать письма о согласовании').check();
     // Задача 3 (решение 0211): новое пространство закрыто AI-сотруднику, срок актуальности 180 суток.
     await expect(form.getByLabel('Открыто AI-сотруднику')).not.toBeChecked();
@@ -300,7 +300,7 @@ test('manager changes the approval policy of a space with a fresh sign-in', asyn
     const audit = await dbRows<{ action: string }>(`select action from hdc_audit_log where object_id = $1 and action like 'kb.%' order by action`, [space!.space_id]);
     expect(audit.map((r) => r.action)).toEqual(['kb.ai_visibility_changed', 'kb.policy_changed', 'kb.review_period_changed']);
     // Форма показывает сохранённое; страница не шире экрана на телефоне.
-    await expect(form.getByRole('checkbox', { name: 'Отдел заботы' })).toBeChecked();
+    await expect(form.getByRole('radio', { name: 'Две проверки' })).toBeChecked();
     await expect(form.getByLabel('Срок актуальности статей, суток')).toHaveValue('90');
     await page.setViewportSize({ width: 360, height: 800 });
     expect(await fits(page)).toBe(true);

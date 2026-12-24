@@ -14,9 +14,9 @@ export const VIDEO_FRAME_SRC = ['https://www.youtube-nocookie.com', 'https://pla
 const LOCALE_PART = `(?:${LOCALES.join('|')})`;
 /**
  * Страницы статей: статья кабинета /help/a/{номер}-{slug}, статья открытой справки /kb/a/{номер}-{slug} (веха K3,
- * задача Б1), решение на рабочем месте и его предпросмотр.
+ * задача Б1), статья базы знаний для чтения сотрудником (план HDK3, Б1), решение на рабочем месте и его предпросмотр.
  */
-const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:(?:help|kb)/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
+const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:(?:help|kb)/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/kb/read/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
 
 /** Страница статьи, на которой читатель может открыть кадр видео: только ей политика даёт frame-src сайтов видео. */
 export function isVideoPagePath(pathname: string): boolean {

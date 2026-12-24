@@ -137,6 +137,10 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 ## 6. Yeçimlar va naşr
 
+**Õqiş.** «Bilimlar» guruhidagi «Bilimlar bazasi» õqiş oynasini oçadi. Çapda daraxt: sizga oçiq makonlar, bõlimlar va maqolalar, içkilari ham. «Maqolalar matnidan qidiriş» maydoni butun matndan qidiradi. Sana yonida maqolani kim kõrişi yozilgan. Daraxt ostidagi «Relizlar»da içki relizlar ham bor. Javobsiz savol mualliflarga ismingizsiz «Bilimlardagi bõşliqlar» rõyxatida kõrinadi.
+
+**Bir bosişda yangi maqola.** Makon yoki bõlimni oçing va «Yangi maqola»ni bosing: qoralama darhol şu joyda oçiladi. Tugmani muallif kõradi. Maqola sahifasi matn va yorliqlardan iborat: «Tekşiruv» (tayyorlik, kelişuv va e'lon qiliş), «Xususiyatlar» (modul, tur, joy, teglar, arxiv), «Tarix», «Boğlanişlar» va «Kõrsatkiçlar».
+
 **Relizlar.** Mahsulot egasi va administrator versiya, matn, vazifa yoki SUP raqami bõyiça qidiradi. Holat, auditoriya, modul va õzgariş turini tanlang. Rõyxatga qaytganda filtrlar saqlanadi.
 
 Qoralamada versiya, sana va auditoriyani belgilang. RU, UZ va EN tugmalari barça matnlar tilini almaştiradi. Band õçirilsa, barça tillardagi matni ham õçadi. Içki boğlanişlarda vazifa yoki murojaatni raqam yoki nom bilan toping. Versiyaga mos vazifalar va tanlangan vazifa murojaatlarini kõriş mumkin. Kerakli qator yonidagi plyusni bosing. Boğlanişlar qoralama bilan saqlanadi. Ularni mijoz kõrmaydi. Vazifa va murojaat holati õzgarmaydi. E'lon qilişdan avval matnni tekşiring. E'lon qilingan reliz faqat õqiş uçun.
@@ -145,7 +149,7 @@ Qoralamada versiya, sana va auditoriyani belgilang. RU, UZ va EN tugmalari barç
 
 «Muddati õtgan» yoki «Bugun»dan boşlang. Şoşilinç tuzatişni qayta tekşiriş uçun uç iş kuni beriladi. Dolzarblik sanasi maqola tekşiruvi qaçongaça amal qilişini kõrsatadi. Sarlavhani bosib maqolani õqing. Maqola hali ham dolzarb bõlsa, «Tekşirildi»ni bosing. Muddat uzayadi, vazifa rõyxatdan çiqadi, filtrlar saqlanadi. Har bir turdagi dastlabki 50 ta vazifadan boşqalarini topiş uçun sarlavha, raqam yoki tilni aniqlaştiring.
 
-1. «Bilimlar bazasi» bõlimida («Bilimlar» guruhi) «Maqolalar» yonidagi «Yeçimlar» yorliği: «Mening vazifalarim» (qoralamalaringiz va qayta kõrib çiqiladigan yeçimlar) va «Barça yeçimlar».
+1. Barça maqolalar rõyxati: daraxt ostidagi «Barça maqolalar» yoki şu nomli yorliq. Yeçim maqolaning bir turi: uni «Tur» filtri bilan tanlang. Davr bõyiça kõrsatkiçlar «Hisobotlar» bandida.
 2. Yangi yeçim: «Yangi yeçim», keyin «Yaratiş». Murojaatdan: «Yeçim sifatida e'lon qiliş».
 3. Muharrir matnni õzi saqlaydi («Barça õzgarişlar saqlandi»). Qadamlarni mijoz ularni xodimsiz takrorlay oladigan qilib yozing.
 4. Õngda «E'lon qilişga tayyorlik» bloki: sarlavha, modul, kamida bitta qadam, matn tekşiruvi. Tekşiruv telefon, STIR yoki server manzilini topsa, ularni olib taşlang yoki bu mijoz ma'lumoti emasligini belgilang.

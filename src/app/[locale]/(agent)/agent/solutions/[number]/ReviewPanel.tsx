@@ -38,6 +38,8 @@ export type ReviewLabels = {
   items: { title: string; module: string; steps: string; checks: string; textRead: string; translations: string };
   findingsTitle: string;
   noFindings: string;
+  /** Сколько пунктов готовности выполнено: "{count}" подставляет панель. */
+  done?: string;
   kinds: Record<SolutionReview['findings'][number]['kind'], string>;
   inTitle: string;
   show: string;
@@ -124,6 +126,25 @@ export function ReviewPanel({
   const urgentOffered = urgentReviewers !== undefined && labels.urgent !== undefined && !archived;
   const { readiness, findings, filesNotClean, invariants } = review;
   const items = (['title', 'module', 'steps', 'checks', ...(isMachine ? (['textRead'] as const) : [])] as const).map((key) => ({ key, ok: readiness.items[key] }));
+  const rows: { key: string; ok: boolean; blocking: boolean; label: string }[] = [
+    ...items.map(({ key, ok }) => ({ key, ok, blocking: true, label: labels.items[key] })),
+    ...(readiness.extra ?? []).flatMap(({ key, ok, blocking }) => (labels.extraItems?.[key] ? [{ key, ok, blocking, label: labels.extraItems[key] }] : [])),
+    // "Переводы актуальны" (UX-W-07; 0057, M5m): справочный пункт, публикацию не закрывает.
+    ...(review.translationsCurrent === null ? [] : [{ key: 'translations', ok: review.translationsCurrent, blocking: false, label: labels.items.translations }]),
+  ];
+  const item = ({ key, ok, blocking, label }: (typeof rows)[number]) => {
+    const Icon = ok ? CircleCheck : blocking ? CircleAlert : Info;
+    return (
+      <li key={key} data-item={key} data-ok={ok ? 'yes' : 'no'} data-blocking={blocking ? 'yes' : 'no'} className="flex items-center gap-2 text-sm">
+        <Icon className={cn('size-4 shrink-0', ok ? 'text-success' : blocking ? 'text-destructive' : 'text-secondary-foreground')} aria-hidden="true" />
+        <span>
+          {/* Модуль выбирают во вкладке "Свойства": ссылка на якорь её открывает (ArticlePanels). */}
+          {!ok && key === 'module' ? <a href="#kb-settings" className="text-link underline underline-offset-2">{label}</a> : label}
+          {!ok && !blocking && key !== 'translations' && labels.warning && <span className="text-secondary-foreground"> ({labels.warning})</span>}
+        </span>
+      </li>
+    );
+  };
   const canSubmit = canPublish && saved && readiness.ready && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy && (!urgent || followUp !== '');
   // "Подтвердить и опубликовать" (решение 0244, U-I5): те же условия, кроме пункта "Текст прочитан", который она и ставит.
   const readyButTextRead =
@@ -132,7 +153,6 @@ export function ReviewPanel({
   const canConfirmAndPublish = confirmOffered && saved && readyButTextRead && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy;
   // Что публикует кнопка окна "что изменилось": обычная публикация или подтверждение с публикацией.
   const [mode, setMode] = useState<'publish' | 'confirm'>('publish');
-  const extraItems = (readiness.extra ?? []).filter((item) => labels.extraItems?.[item.key]);
   // Окно публикации: null закрыто; 'none' разницы нет (опубликованной нет); иначе разница.
   const [preview, setPreview] = useState<VersionComparison | 'none' | null>(null);
   // Ревизия, с которой построена показанная разница; правка после открытия окна делает разницу устаревшей.
@@ -179,48 +199,23 @@ export function ReviewPanel({
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="solution-review" data-ready={readiness.ready ? 'yes' : 'no'}>
       <SectionTitle>{labels.title}</SectionTitle>
-      <ul className="flex flex-col gap-1" aria-label={labels.title}>
-        {items.map(({ key, ok }) => {
-          const Icon = ok ? CircleCheck : CircleAlert;
-          return (
-            <li key={key} data-item={key} data-ok={ok ? 'yes' : 'no'} className="flex items-center gap-2 text-sm">
-              <Icon className={cn('size-4 shrink-0', ok ? 'text-success' : 'text-destructive')} aria-hidden="true" />
-              <span>{labels.items[key]}</span>
-            </li>
-          );
-        })}
-        {extraItems.map(({ key, ok, blocking }) => {
-          const Icon = ok ? CircleCheck : blocking ? CircleAlert : Info;
-          return (
-            <li key={key} data-item={key} data-ok={ok ? 'yes' : 'no'} data-blocking={blocking ? 'yes' : 'no'} className="flex items-center gap-2 text-sm">
-              <Icon className={cn('size-4 shrink-0', ok ? 'text-success' : blocking ? 'text-destructive' : 'text-secondary-foreground')} aria-hidden="true" />
-              <span>
-                {labels.extraItems?.[key]}
-                {!ok && !blocking && labels.warning && <span className="text-secondary-foreground"> ({labels.warning})</span>}
-              </span>
-            </li>
-          );
-        })}
-        {/* "Переводы актуальны" (UX-W-07; 0057, M5m): справочный пункт, публикацию не закрывает. */}
-        {review.translationsCurrent !== null && (
-          <li data-item="translations" data-ok={review.translationsCurrent ? 'yes' : 'no'} className="flex items-center gap-2 text-sm">
-            {review.translationsCurrent ? (
-              <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
-            ) : (
-              <Info className="size-4 shrink-0 text-secondary-foreground" aria-hidden="true" />
-            )}
-            <span>{labels.items.translations}</span>
-          </li>
-        )}
-      </ul>
+      {/* План HDK3, А3: сначала то, что мешает публикации, выполненное свёрнуто: кнопка публикации не уходит вниз. */}
+      {rows.some((row) => !row.ok) && <ul className="flex flex-col gap-1" aria-label={labels.title}>{rows.filter((row) => !row.ok).map(item)}</ul>}
+      {rows.some((row) => row.ok) && (
+        <details data-testid="review-done" className="text-sm">
+          <summary className="flex min-h-control-small cursor-pointer items-center gap-2 rounded-control text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
+            {(labels.done ?? '{count}').replace('{count}', String(rows.filter((row) => row.ok).length))}
+          </summary>
+          <ul className="flex flex-col gap-1 pt-1">{rows.filter((row) => row.ok).map(item)}</ul>
+        </details>
+      )}
 
-      <section aria-labelledby="review-findings" className="flex flex-col gap-2">
+      {(findings.length > 0 || filesNotClean.length > 0) && <section aria-labelledby="review-findings" className="flex flex-col gap-2">
         <h3 id="review-findings" className="font-semibold">
           {labels.findingsTitle}
         </h3>
-        {findings.length === 0 ? (
-          <p className="text-sm text-secondary-foreground">{labels.noFindings}</p>
-        ) : (
+        {findings.length > 0 && (
           <ul className="flex flex-col gap-2" data-testid="solution-findings">
             {findings.map((finding, index) => (
               <li key={`${finding.kind}-${finding.blockId}-${index}`} data-kind={finding.kind} className="flex flex-wrap items-center gap-2 text-sm">
@@ -236,7 +231,7 @@ export function ReviewPanel({
           </ul>
         )}
         {filesNotClean.length > 0 && <Alert tone="danger">{labels.filesNotClean}</Alert>}
-      </section>
+      </section>}
 
       {review.untrusted && review.untrusted.findings.length > 0 && (
         <section aria-labelledby="review-untrusted" className="flex flex-col gap-2" data-testid="solution-untrusted">

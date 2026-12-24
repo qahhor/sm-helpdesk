@@ -24,7 +24,7 @@ test('1280: тёмная панель 52 px, четыре группы ссыл�
 
 test('текущая группа отмечена aria-current и зелёной полосой, текущий пункт в меню группы слева (план U2, шаг U2-3)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/ru/agent/solutions');
+  await page.goto('/ru/agent/kb');
   const knowledge = groupTab(page, 'Знания');
   await expect(knowledge).toHaveAttribute('aria-current', 'true');
   await expect(groupTab(page, 'Работа')).not.toHaveAttribute('aria-current');
@@ -35,10 +35,10 @@ test('текущая группа отмечена aria-current и зелёно�
   const menu = sideNav(page);
   await expect(menu.getByRole('heading', { name: 'Знания' })).toBeVisible();
   expect((await menu.boundingBox())?.width).toBe(236);
-  // Решения не пункт меню: они вкладка базы знаний, отмечен пункт "База знаний".
+  // Решения не пункт меню: это вид статьи (план HDK3, А1), отмечен пункт "База знаний".
   await expect(menu.getByRole('link', { name: 'Решения', exact: true })).toHaveCount(0);
   await expect(menu.getByRole('link', { name: 'База знаний', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Статьи и решения' }).getByRole('link', { name: 'Решения' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'База знаний' }).getByRole('link', { name: 'Все статьи' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('значок поиска открывает палитру команд с разделами меню', async ({ page }) => {
@@ -50,9 +50,9 @@ test('значок поиска открывает палитру команд �
   await expect(palette).toBeVisible();
   await palette.getByRole('combobox').fill('Звонки');
   await expect(palette.getByRole('option', { name: /Звонки/ })).toBeVisible();
-  await palette.getByRole('combobox').fill('Решения');
+  await palette.getByRole('combobox').fill('Все статьи');
   await palette.getByRole('combobox').press('Enter');
-  await expect(page).toHaveURL(/\/ru\/agent\/solutions$/);
+  await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
 });
 
 test('шестерёнка отмечена в разделе настроек', async ({ page }) => {
@@ -132,7 +132,7 @@ test('группа ведёт на свой первый раздел, меню 
   await expect(sideNav(page).getByRole('heading', { name: 'Работа' })).toBeVisible();
   await expect(sideNav(page).locator('[aria-current]')).toHaveCount(0);
   await groupTab(page, 'Знания').click();
-  await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
+  await expect(page).toHaveURL(/\/ru\/agent\/kb\/read$/);
   await expect(sideNav(page).getByRole('heading', { name: 'Знания' })).toBeVisible();
   await expect(sideNav(page).getByRole('link', { name: 'База знаний', exact: true })).toHaveAttribute('aria-current', 'page');
 });

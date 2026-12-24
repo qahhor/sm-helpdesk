@@ -135,6 +135,10 @@ In the command palette you can type a request number and open it at once.
 
 ## 6. Solutions and publishing
 
+**Reading.** In the Knowledge group, Knowledge base opens the reading view. The tree on the left shows the spaces, sections and articles you can access, internal ones included. The Search article text field searches the full text, not only titles. Next to the date you can see who can read the article. Releases under the tree include internal ones. A question without an answer reaches the authors in Knowledge gaps without your name.
+
+**New article in one click.** Open a space or section and press New article: a draft opens right there. Authors see this button. The article page is the text and tabs: Review (readiness, approval and publishing), Properties (module, type, place, tags, archive), History, Links and Performance.
+
 **Releases.** Product owners and admins can search by version, text, task reference or SUP number. Filter by state, audience, module and change type. The back link preserves these filters.
 
 Set the draft version, date and audience. Switch between RU, UZ and EN for all text. Removing an item affects every language. Under internal links, search by number or title, find version matches or open the tickets of a selected task. Use the plus button to choose each source. Saving the draft also saves link changes. Links stay internal and leave source statuses unchanged. Keep customer details out of the release text. Check readiness before publishing. Published releases are read-only.
@@ -143,7 +147,7 @@ Set the draft version, date and audience. Switch between RU, UZ and EN for all t
 
 Start with Overdue or Today. Follow-up reviews of urgent edits are due in three working days. For freshness checks, the date is when the article verification expires. Open the title to read the article. If it is still accurate, click Still accurate in the queue. This extends verification and removes the task while keeping your filters. To find tasks beyond the first 50 per type, narrow the search by title, number or language.
 
-1. The «Solutions» tab next to «Articles» in the «Knowledge base» section («Knowledge» group): «My tasks» (your drafts and solutions under review) and «All solutions».
+1. The list of all articles: «All articles» under the tree or the tab with that name. A solution is an article type: pick it with the type filter. Article performance for a period is under «Reports».
 2. A new solution: «New solution», then «Create». From a request: «Publish as a solution».
 3. The editor saves by itself («All changes saved»). Write the steps so that a client can repeat them without support.
 4. On the right is «Ready to publish»: title, module, at least one step, the text check. If the check found a phone, tax number or server address, remove it or mark that it is not client data.

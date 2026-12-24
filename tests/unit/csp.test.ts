@@ -168,7 +168,7 @@ test('кадр видео: frame-src YouTube без cookie и плеер Vimeo �
 
 test('страница статьи для кадра видео: решение клиента и решение на рабочем месте с предпросмотром, больше ничего', async () => {
   const { isVideoPagePath } = await import('@/security/csp');
-  for (const path of ['/ru/help/a/12-ostatki', '/uz/help/a/12', '/en/help/a/7-x', '/ru/agent/solutions/12', '/ru/agent/solutions/12/preview'])
+  for (const path of ['/ru/help/a/12-ostatki', '/uz/help/a/12', '/en/help/a/7-x', '/ru/agent/solutions/12', '/ru/agent/solutions/12/preview', '/ru/agent/kb/read/a/12-ostatki'])
     expect(isVideoPagePath(path), path).toBe(true);
   for (const path of [
     '/ru/help/a/12-ostatki/files/019ab8c0-0000-7000-8000-0000000000aa',
@@ -179,6 +179,8 @@ test('страница статьи для кадра видео: решение
     '/ru/agent/solutions/12/files/x',
     '/ru/agent/solutions/12/preview/x',
     '/ru/agent/kb',
+    '/ru/agent/kb/read',
+    '/ru/agent/kb/read/s/12-sklad',
     '/ru/dev/editor',
     '/ru/embed/report',
     '/ru/m/report',

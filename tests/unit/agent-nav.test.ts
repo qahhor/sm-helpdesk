@@ -103,7 +103,7 @@ test('"Решения" и "Пространства" не пункты меню:
       }
   // Страницы решений относятся к пункту "База знаний": там отметка текущего раздела.
   const kb = AGENT_NAV_GROUPS.find((g) => g.key === 'knowledge')!.items.find((i) => i.key === 'kb')!;
-  expect(matchPathsOf(kb)).toEqual(['/agent/kb', '/agent/solutions']);
+  expect(matchPathsOf(kb)).toEqual(['/agent/kb/read', '/agent/kb', '/agent/solutions']);
 });
 
 test('шестерёнка "Настройки": admin ведёт на все настройки, care на каналы, остальным нет', () => {
@@ -152,9 +152,9 @@ test('палитра команд из того же описания: все п
         for (const entry of palette.slice(at + 1)) expect(entry).toMatchObject({ group: 'settings', parentLabelKey: 'agent.nav.settings', labelKey: `agent.settings.sections.${entry.key}.title` });
       } else expect(palette.some((entry) => entry.group === 'settings'), role).toBe(false);
     }
-  // Решения открываются из палитры любому сотруднику, пространства только управляющему.
+  // Все статьи открываются из палитры любому сотруднику, пространства только управляющему.
   for (const role of ROLES) {
-    expect(paletteEntries(role).map((e) => e.href), role).toContain('/agent/solutions');
+    expect(paletteEntries(role).map((e) => e.href), role).toContain('/agent/kb');
     expect(paletteEntries(role).map((e) => e.href), role).not.toContain('/agent/kb/spaces');
     expect(paletteEntries(role, { kbManager: true }).map((e) => e.href), role).toContain('/agent/kb/spaces');
   }

@@ -36,3 +36,10 @@ export async function fillSummary(page: Page, number: number, text = SUMMARY, lo
 export async function queueJob(name: 'kb.freshness'): Promise<void> {
   await dbRows(`insert into pgboss.job (name, data, policy) values ($1, '{}', 'short') on conflict do nothing`, [name]);
 }
+
+/** Вкладка статьи рядом с редактором (план HDK3, А3): поля и списки закрытой вкладки на странице есть, но скрыты. */
+export async function openArticleTab(page: Page, name: 'Проверка' | 'Свойства' | 'История' | 'Связи' | 'Показатели'): Promise<void> {
+  const tab = page.getByTestId('article-panels').getByRole('tab', { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}

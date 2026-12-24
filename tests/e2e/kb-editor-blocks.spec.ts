@@ -325,8 +325,7 @@ test('pasted data image lands in the media library and the document gets only it
   const context = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await context.newPage();
   await dbRows(`delete from hdc_rate_limits where code like 'kb-upload-%'`);
-  await page.goto('/ru/agent/solutions');
-  await page.getByRole('link', { name: 'Новое решение' }).click();
+  await page.goto('/ru/agent/solutions/new');
   await page.getByLabel('Заголовок').fill(`Вставка рисунка ${Date.now()}`);
   await page.getByRole('button', { name: 'Создать' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);

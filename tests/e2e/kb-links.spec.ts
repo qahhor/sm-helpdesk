@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { storageStateOf } from './helpers/staff';
+import { openArticleTab } from './helpers/kb';
 
 // "Проверить ссылки" под редактором (веха K5, задача 12; решение 0244, U-I2 и U-M14): панель ставит проверку и сама
 // опрашивает итоги, не обновляя страницу. Автор продолжает писать: фокус остаётся в редакторе, текст на месте, редактор
@@ -26,6 +27,7 @@ test('author checks links and keeps typing: the editor is not recreated, the pan
 
   // Отметка на элементе редактора: пересозданный редактор её потеряет.
   await editor.evaluate((element) => element.setAttribute('data-e2e-mark', 'kept'));
+  await openArticleTab(page, 'Связи');
   const panel = page.getByTestId('solution-links');
   await panel.getByRole('button', { name: 'Проверить ссылки' }).click();
   await expect(panel.getByRole('status')).toContainText('Проверка запущена');

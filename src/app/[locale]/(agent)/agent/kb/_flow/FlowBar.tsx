@@ -27,7 +27,7 @@ export type FlowBarData = Pick<
   'number' | 'locale' | 'version' | 'review' | 'canSubmit' | 'canWithdraw' | 'canPublish' | 'canReject' | 'isAuthor' | 'spaceMaxAudience' | 'audience' | 'originalLocale'
 >;
 
-export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; reviewers: StaffMember[]; back?: 'editor' }) {
+export async function FlowBar({ data, reviewers, back, canPublishNow = false }: { data: FlowBarData; reviewers: StaffMember[]; back?: 'editor'; /** Сотрудник может опубликовать без проверки: "На проверку" не главная кнопка. */ canPublishNow?: boolean }) {
   const f = await getTranslations('agent.kb.flow');
   const ref = (
     <>
@@ -71,7 +71,7 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
                     ))}
                   </Select>
                   {back === 'editor' ? (
-                    <LiveSubmit number={data.number} locale={data.locale} versionId={data.version.versionId} initial={data.version.revision} label={f('submit.submit')} saving={f('submit.saving')} />
+                    <LiveSubmit number={data.number} locale={data.locale} versionId={data.version.versionId} initial={data.version.revision} label={f('submit.submit')} saving={f('submit.saving')} secondary={canPublishNow} />
                   ) : (
                     <SubmitButton className="self-start">{f('submit.submit')}</SubmitButton>
                   )}

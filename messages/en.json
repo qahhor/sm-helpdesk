@@ -9162,6 +9162,7 @@
         "site": "Site",
         "portal": "Portal",
         "widget": "Widget",
+        "agent": "Workspace",
         "searchNote": "Logged searches across all lines. Leaving without a response does not confirm success.",
         "registry": "Inventory",
         "rules": "Ticket procedures",
@@ -10090,7 +10091,8 @@
           "reviewer": "Follow-up check",
           "none": "Nobody to choose: the space has no other staff member with the reviewer level.",
           "choose": "Choose a staff member"
-        }
+        },
+        "done": "Done: {count}"
       },
       "archive": {
         "hint": "Clients do not see an archived solution; the old link says it no longer applies.",
@@ -11554,7 +11556,27 @@
             "not_found": "The space was not found.",
             "conflict_space": "The space has already changed: refresh the page."
           },
-          "reauth": "Sign in again"
+          "reauth": "Sign in again",
+          "preset": "Who checks an article before publishing",
+          "customize": "Customize steps and roles",
+          "presets": {
+            "none": {
+              "title": "No review",
+              "hint": "An employee with publishing rights publishes their own article."
+            },
+            "one": {
+              "title": "One review",
+              "hint": "Another employee approves the article."
+            },
+            "two": {
+              "title": "Two reviews",
+              "hint": "First a reviewer, then Customer Care. The author does not publish alone."
+            },
+            "custom": {
+              "title": "Custom settings",
+              "hint": "The steps and roles from “Customize steps and roles” apply."
+            }
+          }
         },
         "helpSite": {
           "title": "Separate help site",
@@ -12011,7 +12033,15 @@
         "added": "Unpublished changes",
         "step": "Create a draft",
         "audience": "After publication, article and space settings determine who can read it.",
-        "internal": "Only staff will see the published article."
+        "internal": "Only staff will see the published article.",
+        "panels": {
+          "label": "Article sections",
+          "check": "Review",
+          "properties": "Properties",
+          "history": "History",
+          "links": "Links",
+          "metrics": "Performance"
+        }
       },
       "list": {
         "kb": "Knowledge base",
@@ -12050,7 +12080,9 @@
           "apply": "Show",
           "reset": "Reset filters",
           "needsVerification": "Needs verification",
-          "more": "More filters"
+          "more": "More filters",
+          "tag": "Tag",
+          "module": "Module"
         },
         "empty": {
           "title": "No articles yet",
@@ -12074,12 +12106,7 @@
         },
         "verification": "Needs verification",
         "expired": "overdue",
-        "noDate": "No date",
-        "tabs": {
-          "label": "Articles and solutions",
-          "articles": "Articles",
-          "solutions": "Solutions"
-        }
+        "noDate": "No date"
       },
       "reusable": {
         "kb": "Knowledge base",
@@ -12537,7 +12564,7 @@
       },
       "comments": {
         "nav": "Client comments",
-        "title": "Client comments",
+        "title": "Customer feedback",
         "kb": "Knowledge base",
         "intro": "Client comments on articles are awaiting review. Once published, clients see a comment in the portal without the name of the author organization. Links in a comment lead to external sites: check them before publishing.",
         "empty": "No comments awaiting review.",
@@ -13016,14 +13043,17 @@
         "label": "Knowledge base sections",
         "menu": "Section: {name}",
         "groups": {
-          "work": "Work",
+          "base": "Knowledge base",
+          "tasks": "Tasks",
           "materials": "Materials",
-          "manage": "Management"
+          "reports": "Reports",
+          "settings": "Settings"
         },
         "items": {
+          "read": "Reading",
           "articles": "All articles",
           "tasks": "My tasks",
-          "comments": "Client comments",
+          "comments": "Customer feedback",
           "attention": "Articles needing attention",
           "gaps": "Knowledge gaps",
           "templates": "Article templates",
@@ -13033,7 +13063,8 @@
           "glossary": "Article glossary",
           "spaces": "Spaces",
           "imports": "Import materials",
-          "links": "Link check"
+          "links": "Link check",
+          "report": "Article performance"
         }
       },
       "number": "No. {number}",
@@ -13043,6 +13074,41 @@
         "inArticle": "In the article now: {names}",
         "busy": "Edited by {name}",
         "failed": "Could not join the article. Try again."
+      },
+      "read": {
+        "title": "Knowledge base",
+        "tree": "Spaces and sections",
+        "spaces": "Spaces",
+        "recent": "Recently changed",
+        "loose": "Articles without a section",
+        "releases": "Releases",
+        "versions": "Versions",
+        "edit": "Edit",
+        "linkUnavailable": "Article unavailable",
+        "empty": {
+          "title": "No spaces yet",
+          "text": "No knowledge base space has been opened to you yet. An administrator gives access on the space page."
+        },
+        "emptySpace": {
+          "title": "No articles yet",
+          "text": "Published articles of this space will appear here."
+        },
+        "search": {
+          "title": "Search",
+          "label": "Search article text",
+          "submit": "Search",
+          "short": "Enter at least two characters.",
+          "limited": "Too many searches in a row. Try again in {seconds} s.",
+          "count": "{count, plural, one {# article found} other {# articles found}}",
+          "empty": {
+            "title": "Nothing found for “{query}”",
+            "text": "Try other words. Authors will see the unanswered question in knowledge gaps."
+          }
+        },
+        "create": "New article"
+      },
+      "report": {
+        "title": "Article performance"
       }
     },
     "account": {

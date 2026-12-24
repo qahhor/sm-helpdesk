@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/ui/cn';
+import { type TabItem, Tabs } from './Tabs';
 import { Eyebrow } from './typography';
 
 // Раздел с подразделами (план U1, решение 1 и 7; решение 0297, пункт 1; решение 0298): подразделы слева, содержимое
@@ -22,7 +23,7 @@ export function currentNavItem(groups: SectionNavGroup[], current: string | null
 // Подпункт колонки по прототипу Smartup Web (план U2, шаг U2-3б; решение 0383): строка 32 px, текущий полужирный
 // с чертой в начале строки, а не только цветом.
 const COLUMN_ITEM =
-  'flex min-h-8 items-center rounded-e-control border-s-2 px-3 text-sm outline-none motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
+  'flex min-h-8 items-center rounded-e-control border-s-2 px-3 text-sm motion-safe:transition-colors hover:bg-card-soft focus-ring';
 
 function NavList({ groups, current, idPrefix, column = false }: { groups: SectionNavGroup[]; current: string | null; idPrefix: string; column?: boolean }) {
   return (
@@ -53,7 +54,7 @@ function NavList({ groups, current, idPrefix, column = false }: { groups: Sectio
                         column
                           ? cn(COLUMN_ITEM, active ? 'border-primary bg-selected font-semibold text-selected-foreground' : 'border-transparent text-secondary-foreground')
                           : cn(
-                              'flex min-h-control items-center rounded-control px-3 font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                              'flex min-h-control items-center rounded-control px-3 font-medium hover:bg-accent focus-ring',
                               active ? 'bg-selected text-selected-foreground' : 'text-foreground',
                             )
                       }
@@ -84,7 +85,7 @@ function ChipRow({ groups, current, label }: { groups: SectionNavGroup[]; curren
                 href={item.href}
                 aria-current={item.key === current ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-control-small items-center rounded-control px-3 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  'inline-flex min-h-control-small items-center rounded-control px-3 text-sm whitespace-nowrap focus-ring',
                   item.key === current ? 'bg-foreground font-semibold text-card' : 'bg-card text-secondary-foreground ring-1 ring-input ring-inset hover:bg-card-soft',
                 )}
               >
@@ -108,6 +109,7 @@ export function SectionNav({
   label,
   menuLabel,
   chips = false,
+  tabs,
   children,
 }: {
   groups: SectionNavGroup[];
@@ -119,6 +121,8 @@ export function SectionNav({
   menuLabel: string;
   /** Страница в оболочке рабочего места: строка кнопок на 1024-1279 px, колонка от 1280 px. */
   chips?: boolean;
+  /** Вкладки открытого подраздела над содержимым (план HDK3, часть А): одна вкладка не показывается. */
+  tabs?: { label: string; items: TabItem[]; current: string };
   children: ReactNode;
 }) {
   // Заголовки групп есть в обоих списках (узкий и широкий экран): у каждого свои идентификаторы.
@@ -127,9 +131,9 @@ export function SectionNav({
     <div className={cn('flex flex-col gap-4', chips ? 'desktop:flex-row desktop:items-start desktop:gap-6' : 'laptop:flex-row laptop:items-start laptop:gap-6')}>
       <nav aria-label={label} className="laptop:hidden">
         <details className="group rounded-control border border-border bg-card">
-          <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium focus-ring">
             {menuLabel}
-            <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+            <ChevronDown className="size-4 shrink-0 motion-safe:transition-transform group-open:rotate-180" aria-hidden />
           </summary>
           <div className="border-t border-border p-2">
             <NavList groups={groups} current={current} idPrefix={`${id}-menu`} />
@@ -140,7 +144,10 @@ export function SectionNav({
       <nav aria-label={label} className={cn('hidden w-section-nav shrink-0', chips ? 'desktop:block' : 'laptop:block')}>
         <NavList groups={groups} current={current} idPrefix={`${id}-column`} column />
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col gap-4">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        {tabs && <Tabs {...tabs} />}
+        {children}
+      </div>
     </div>
   );
 }

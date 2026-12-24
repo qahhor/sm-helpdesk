@@ -11,7 +11,7 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-const { kbNavFor } = await import("@/app/[locale]/(agent)/agent/kb/sections");
+const { kbNavFor, kbNavGroupOf } = await import("@/app/[locale]/(agent)/agent/kb/sections");
 const { settingsGroupsFor, searchSettings, SETTINGS_GROUPS } =
   await import("@/ui/shell/agent/settings-groups");
 const { metricsNavFor, periodCarry, METRICS_SECTIONS } =
@@ -31,57 +31,55 @@ const keys = (groups: { key: string; items: { key: string }[] }[]) =>
 
 // --- База знаний ---
 
-test("колонка базы знаний: три группы, пункты по уровню в пространствах", () => {
-  // Читатель: рабочие списки и справочники, без пробелов, проверки внимания и управления.
-  expect(keys(kbNavFor(1))).toEqual([
-    "work: articles tasks comments",
-    "materials: templates blocks media translations glossary",
-    "manage: links",
-  ]);
-  // Автор: пробелы и "Требуют внимания".
+test("меню базы знаний: не больше пяти пунктов, вкладки по уровню в пространствах (план HDK3, А1)", () => {
+  // Читатель: чтение и свои задачи, без материалов, отчётов и управления.
+  for (const level of [0, 1])
+    expect(keys(kbNavFor(level))).toEqual(["base: read articles", "tasks: tasks"]);
+  // Автор: что требует внимания, пробелы, переводы, материалы и показатели.
   expect(keys(kbNavFor(2))).toEqual([
-    "work: articles tasks comments attention gaps",
-    "materials: templates blocks media translations glossary",
-    "manage: links",
+    "base: read articles",
+    "tasks: tasks attention gaps translations",
+    "materials: templates blocks media glossary",
+    "reports: report",
+    "settings: links",
   ]);
-  // Управляющий: пространства и импорт.
+  // Рецензент разбирает отзывы клиентов, управляющий настраивает пространства и импорт.
+  expect(keys(kbNavFor(3))[1]).toBe("tasks: tasks attention gaps translations comments");
   expect(keys(kbNavFor(5))).toEqual([
-    "work: articles tasks comments attention gaps",
-    "materials: templates blocks media translations glossary",
-    "manage: spaces imports links",
+    "base: read articles",
+    "tasks: tasks attention gaps translations comments",
+    "materials: templates blocks media glossary",
+    "reports: report",
+    "settings: spaces imports links",
   ]);
-  // Без уровня ни в одном пространстве: только то, что страницы открывают всем; пустая группа не показывается.
-  expect(keys(kbNavFor(0))).toEqual([
-    "work: articles tasks comments",
-    "materials: translations",
-  ]);
-  expect(
-    kbNavFor(5)
-      .flatMap((group) => group.items)
-      .find((item) => item.key === "articles")?.href,
-  ).toBe("/agent/kb");
+  // Пункт ведёт на первую открытую вкладку, страница знает свой пункт.
+  expect(kbNavFor(5).map((group) => group.href)).toEqual(["/agent/kb/read", "/agent/kb/tasks", "/agent/kb/templates", "/agent/kb/report", "/agent/kb/spaces"]);
+  expect(kbNavFor(2).at(-1)?.href).toBe("/agent/kb/links");
+  expect(kbNavGroupOf("glossary")).toBe("materials");
 });
 
 // --- Настройки ---
 
-test('колонка настроек: четыре группы у администратора, у care только "Каналы"', () => {
+test('колонка настроек: пять групп у администратора, у care только "Каналы"', () => {
   expect(SETTINGS_GROUPS.map((group) => group.key)).toEqual([
     "team",
     "tickets",
     "channels",
     "ai",
+    "portal",
   ]);
   expect(keys(settingsGroupsFor("admin"))).toEqual([
     "team: staff hrm audit",
-    "tickets: sla tags templates macros rules",
+    "tickets: sla tags templates macros rules modules",
     "channels: channels mail servers webhooks",
     "ai: ai agents search knowledge",
+    "portal: functions system",
   ]);
-  // Все 16 разделов на месте (Verifix с плана INT1-6), ни один не потерян и не повторён.
+  // Все 19 разделов на месте (Verifix с плана INT1-6, модули продукта с плана HDR2, функции и состояние с HDC2), ни один не потерян и не повторён.
   const all = settingsGroupsFor("admin").flatMap((group) =>
     group.items.map((item) => item.key),
   );
-  expect(new Set(all).size).toBe(16);
+  expect(new Set(all).size).toBe(19);
   expect(keys(settingsGroupsFor("care"))).toEqual(["channels: channels"]);
   expect(settingsGroupsFor("agent_l1")).toEqual([]);
 });

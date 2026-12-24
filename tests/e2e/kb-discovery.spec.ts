@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { kbArticle, kbSection, runMark } from './helpers/kb-reader';
+import { openArticleTab } from './helpers/kb';
 import { storageStateOf } from './helpers/staff';
 
 test('discovery formats follow published audiences, translations and withdrawal', async ({ page, browser }) => {
@@ -35,6 +36,7 @@ test('discovery formats follow published audiences, translations and withdrawal'
   expect((await page.request.get('/ru/agent/kb', { maxRedirects: 0 })).headers()['x-robots-tag']).toContain('noindex');
   const staff = await browser.newPage({ storageState: storageStateOf('admin') });
   await staff.goto('/ru/agent/solutions/' + article.number);
+  await openArticleTab(staff, 'Свойства');
   const archive = staff.getByTestId('solution-archive');
   await archive.getByRole('checkbox').check();
   await archive.getByRole('button').click();

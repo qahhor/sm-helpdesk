@@ -61,7 +61,7 @@ export const UI_ALLOWED_HDA2_D2 = {
   'src/app/[locale]/(agent)/agent/metrics/trend/page.tsx': { 'raw-td': 8 },
   'src/app/[locale]/(agent)/agent/settings/mail/queue/QueueTable.tsx': { 'raw-td': 11 },
   'src/app/[locale]/(agent)/agent/solutions/[number]/workspace/panels/History.tsx': { 'raw-td': 6 },
-  'src/app/[locale]/(agent)/agent/solutions/page.tsx': { 'raw-td': 1 },
+  'src/app/[locale]/(agent)/agent/kb/report/page.tsx': { 'raw-td': 1 },
 };
 
 /**

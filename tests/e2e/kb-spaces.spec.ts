@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
+import { openArticleTab } from './helpers/kb';
 import { dropKbSections, kbArticle, kbSection, runMark } from './helpers/kb-reader';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
@@ -79,7 +80,7 @@ test.describe('role levels', () => {
     await signInStaff(page, staffAccount('admin'));
     // Пространства не пункт меню (решение 0299): ссылка на странице базы знаний у управляющего.
     await page.goto('/ru/agent/kb');
-    await page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' }).click();
+    await page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Настройки' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
     await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(await dbRows(`select 1 from hdk_spaces`).then((r) => r.length));
     await page.getByRole('link', { name: 'Внутреннее' }).click();
@@ -361,7 +362,7 @@ test.describe('manager with a saved session', () => {
   test('spaces screens: axe without findings and no horizontal scroll at 360, 768 and 1280', async ({ page }) => {
     for (const width of [360, 768, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      for (const path of ['/ru/agent/kb/spaces', '/ru/agent/kb/spaces/internal', '/ru/agent/solutions?space=internal']) {
+      for (const path of ['/ru/agent/kb/spaces', '/ru/agent/kb/spaces/internal', '/ru/agent/kb/report?space=internal']) {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         expect(await fits(page), `${path} ${width}`).toBe(true);
@@ -382,7 +383,8 @@ test.describe('second line with a personal level', () => {
     // публикацию, и параллельные тесты прав первой линии падали бы (у l1 нет личного уровня ни в одном тесте).
     const [user] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
     // Без личного уровня (уровень роли 4) ссылки нет. Пространства не пункт меню (решение 0299), а ссылка базы знаний.
-    const spacesLink = () => page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' });
+    // Пункт "Настройки" ведёт на пространства только управляющего (план HDK3, А1), остальных на проверку ссылок.
+    const spacesLink = () => page.getByRole('navigation', { name: 'Разделы базы знаний' }).locator('a[href="/ru/agent/kb/spaces"]').filter({ visible: true });
     await page.goto('/ru/agent/kb');
     await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' })).toBeVisible();
     await expect(spacesLink()).toHaveCount(0);
@@ -414,7 +416,7 @@ test.describe('first line', () => {
     // Ссылки на пространства у первой линии нет, пункта меню нет ни у кого (решение 0299).
     await page.goto('/ru/agent/kb');
     await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' }).locator('a[href="/ru/agent/kb/spaces"]')).toHaveCount(0);
   });
 
   test('author moves a solution to a section and sees it in the list filter', async ({ page }) => {
@@ -436,6 +438,7 @@ test.describe('first line', () => {
       const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
       // Одна форма создания (план HDK2, У24) кладёт в статью шаблон вида: у инструкции три раздела.
       await expect(page.locator('.doc-editor h2')).toHaveText(['Что понадобится', 'Что сделать', 'Что получится']);
+      await openArticleTab(page, 'Свойства');
       await expect(page.getByLabel('Вид статьи')).toHaveValue('instruction');
       await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
       await page.getByLabel('Раздел', { exact: true }).selectOption({ label: sectionName });
@@ -446,7 +449,7 @@ test.describe('first line', () => {
       const [audit] = await dbRows<{ diff: Record<string, unknown> }>(`select diff from hdc_audit_log where action = 'solution.space_changed' and diff->>'number' = $1`, [String(number)]);
       expect(audit?.diff).toMatchObject({ toSection: section!.section_id });
 
-      await page.goto('/ru/agent/solutions');
+      await page.goto('/ru/agent/kb/report');
       await page.getByLabel('Пространство', { exact: true }).selectOption({ label: 'Для клиентов' });
       await page.getByLabel('Раздел', { exact: true }).selectOption({ label: sectionName });
       await page.getByRole('button', { name: 'Показать' }).click();
@@ -479,6 +482,7 @@ test.describe('tags', () => {
     await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
     const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
     try {
+      await openArticleTab(page, 'Свойства');
       const tags = page.getByTestId('solution-tags');
       await tags.getByLabel('Название тега').fill(tagName);
       await tags.getByRole('button', { name: 'Создать тег' }).click();
@@ -502,7 +506,7 @@ test.describe('tags', () => {
       await expect(tags).toContainText('Статья только для сотрудников: клиенты её теги не видят.');
       await expect(tags).not.toContainText('Клиенты видят теги после публикации');
 
-      await page.goto('/ru/agent/solutions');
+      await page.goto('/ru/agent/kb/report');
       await page.getByLabel('Тег', { exact: true }).selectOption({ label: tagName });
       await page.getByRole('button', { name: 'Показать' }).click();
       const all = page.getByTestId('solutions-all');
@@ -512,7 +516,7 @@ test.describe('tags', () => {
       await page.goto(`/ru/agent/solutions/${number}`);
       await page.getByTestId('solution-tags').getByRole('checkbox', { name: tagName }).uncheck();
       await expect(page.getByTestId('solution-tags').getByRole('status')).toHaveText('Тег сохранён');
-      await page.goto('/ru/agent/solutions');
+      await page.goto('/ru/agent/kb/report');
       await page.getByLabel('Тег', { exact: true }).selectOption({ label: tagName });
       await page.getByRole('button', { name: 'Показать' }).click();
       await expect(all.locator('[data-solution]')).toHaveCount(0);

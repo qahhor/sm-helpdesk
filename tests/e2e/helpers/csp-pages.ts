@@ -131,7 +131,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/settings/webhooks`, path: '/ru/agent/settings/webhooks', who: 'admin' },
   { route: `${A}/settings/webhooks/[endpointId]`, path: '/ru/agent/settings/webhooks/{webhook}', who: 'admin' },
   { route: `${A}/settings/webhooks/new`, path: '/ru/agent/settings/webhooks/new', who: 'admin' },
-  { route: `${A}/solutions`, path: '/ru/agent/solutions', who: 'admin' },
+  { route: `${A}/solutions`, path: '/ru/agent/solutions', who: 'admin', status: 307 },
+  { route: `${A}/kb/report`, path: '/ru/agent/kb/report', who: 'admin' },
   { route: `${A}/solutions/[number]`, path: '/ru/agent/solutions/{solution}', who: 'admin', walk: true },
   { route: `${A}/solutions/[number]/preview`, path: '/ru/agent/solutions/{solution}/preview', who: 'admin', walk: true },
   { route: `${A}/solutions/new`, path: '/ru/agent/solutions/new', who: 'admin', status: 307 },
@@ -143,6 +144,14 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Список статей базы знаний и новая статья (веха K1, задача 9).
   { route: `${A}/kb`, path: '/ru/agent/kb', who: 'admin', walk: true },
   { route: `${A}/kb/new`, path: '/ru/agent/kb/new', who: 'admin' },
+  // Чтение базы знаний сотрудником (план HDK3, часть Б). Раздела и статьи по этим адресам нет: "не найдено" с той же политикой.
+  { route: `${A}/kb/read`, path: '/ru/agent/kb/read', who: 'admin', walk: true },
+  { route: `${A}/kb/read/b/[code]`, path: '/ru/agent/kb/read/b/internal', who: 'admin' },
+  { route: `${A}/kb/read/s/[ref]`, path: '/ru/agent/kb/read/s/999999999', who: 'admin', status: 404 },
+  { route: `${A}/kb/read/a/[ref]`, path: '/ru/agent/kb/read/a/999999999', who: 'admin', status: 404 },
+  { route: `${A}/kb/read/search`, path: '/ru/agent/kb/read/search?q=x', who: 'admin' },
+  { route: `${A}/kb/read/releases`, path: '/ru/agent/kb/read/releases', who: 'admin' },
+  { route: `${A}/kb/read/releases/[version]`, path: '/ru/agent/kb/read/releases/99.999', who: 'admin', status: 404 },
   // Повторно используемые блоки (веха K1, задача 6): последний блок базы браузерных тестов, если его нет, "не найдено".
   { route: `${A}/kb/blocks`, path: '/ru/agent/kb/blocks', who: 'admin' },
   { route: `${A}/kb/blocks/[id]`, path: '/ru/agent/kb/blocks/{reusableBlock}', who: 'admin', walk: true },

@@ -372,6 +372,14 @@ export const MEDIA_REPLACED_TTL_MS = 24 * 60 * 60 * 1000;
  */
 export const READER_TYPES = ['solution', 'instruction', 'faq', 'release_note'] as const satisfies readonly ArticleType[];
 export type ReaderType = (typeof READER_TYPES)[number];
+/**
+ * Виды, которые открывает читателем сотрудник (план HDK3, часть Б): к видам справки добавлен регламент, он всегда
+ * внутренний (hdk_articles_c12). Фрагмент для AI остаётся в редакторе: статьёй он не читается (KB-28).
+ */
+export const STAFF_READER_TYPES = [...READER_TYPES, 'regulation'] as const satisfies readonly ArticleType[];
+export type StaffReaderType = (typeof STAFF_READER_TYPES)[number];
+/** Вид статьи, созданной одним нажатием из дерева (план HDK3, А2): шаги без обязательного модуля. */
+export const QUICK_ARTICLE_TYPE = 'instruction' satisfies ArticleType;
 /** Причина плохой оценки статьи (KB-62; hdk_feedback, миграция 0188): устарела, непонятно, не мой случай, не помогло. */
 export const FEEDBACK_REASONS = ['outdated', 'unclear', 'not_my_case', 'did_not_help'] as const;
 export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
@@ -412,6 +420,11 @@ export type KbSearchZone = (typeof KB_SEARCH_ZONES)[number];
 /** Вид спрашивающего в журнале поиска и ответах: посетитель или клиент. Пользователя и организации в строке нет. */
 export const KB_ACTOR_KINDS = ['public', 'client'] as const;
 export type KbActorKind = (typeof KB_ACTOR_KINDS)[number];
+/** Журнал поиска ведёт и поиск сотрудника в рабочем месте (план HDK3, Б2; миграция 0602): своя зона и свой вид. */
+export const SEARCH_LOG_ZONES = [...KB_SEARCH_ZONES, 'agent'] as const;
+export type SearchLogZone = (typeof SEARCH_LOG_ZONES)[number];
+export const SEARCH_LOG_ACTORS = [...KB_ACTOR_KINDS, 'staff'] as const;
+export type SearchLogActor = (typeof SEARCH_LOG_ACTORS)[number];
 /** Источник пробела в знаниях (ТЗ 18.8, kb_gaps.source; решение 9 плана K4): поиск без результата, обращение, передача помощника. */
 export const GAP_SOURCES = ['search', 'ticket', 'ai_handoff'] as const;
 export type GapSource = (typeof GAP_SOURCES)[number];

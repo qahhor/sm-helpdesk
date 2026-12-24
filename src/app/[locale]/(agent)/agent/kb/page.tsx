@@ -8,6 +8,7 @@ import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
 import { ARTICLE_TYPES, type ArticleType, KB_LEVELS, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { KB_LIST_STATES, type KbLanguageState, listKbArticlesPage, visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTags } from '@/modules/hdk/api/tags';
+import { listActiveModules } from '@/modules/hdr/api';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Card } from '@/ui/components/card';
 import { buttonVariants } from '@/ui/components/button';
@@ -17,14 +18,12 @@ import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable'
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { Tabs } from '@/ui/components/Tabs';
 import { TextLink } from '@/ui/components/TextLink';
 import { BulkBar, BulkCheckbox } from './_flow/BulkBar';
 import { bulkBarLabels } from './_flow/bulk-labels';
 import { STATE_TONE } from './_flow/tones';
 import { KbFilters } from './KbFilters';
 import { kbSectionNav } from './section-nav';
-import { kbTabs } from './tabs';
 import { sectionPaths, spaceName } from './spaces/names';
 
 export const generateMetadata = localizedTitle('agent.kb.list.title');
@@ -76,14 +75,18 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const ownerId = query.owner && UUID.test(query.owner) ? query.owner : undefined;
   const q = query.q?.trim().slice(0, 200) || undefined;
   const verify = query.verify === '1';
+  // Тег и модуль (план HDK3, часть А): прежде отбор по ним был только в списке решений.
+  const [allTags, modules] = await Promise.all([listTags(staff), listActiveModules(staff.actor, place)]);
+  const tagId = query.tag && allTags.some((tag) => tag.tagId === query.tag) ? query.tag : undefined;
+  const moduleId = query.module && modules.some((item) => item.moduleId === query.module) ? query.module : undefined;
   const after = query.after && CURSOR.test(query.after) ? query.after : undefined;
   const from = after && query.from && FROM.test(query.from) ? Math.max(1, Number(query.from)) : 1;
   const [{ rows, next }, directory] = await Promise.all([
-    listKbArticlesPage(staff, { state, ...(spaceCode ? { spaceCode } : {}), ...(sectionId ? { sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { locale: lang } : {}), ...(ownerId ? { ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { needsVerification: true } : {}), ...(after ? { after } : {}) }),
+    listKbArticlesPage(staff, { state, ...(spaceCode ? { spaceCode } : {}), ...(sectionId ? { sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { locale: lang } : {}), ...(ownerId ? { ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { needsVerification: true } : {}), ...(tagId ? { tagId } : {}), ...(moduleId ? { moduleId } : {}), ...(after ? { after } : {}) }),
     listStaffDirectory(staff),
   ]);
   // Ссылки страниц с теми же фильтрами (план HDK2, У15).
-  const filterParams = { ...(state ? { state } : {}), ...(spaceCode ? { space: spaceCode } : {}), ...(sectionId ? { section: sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { lang } : {}), ...(ownerId ? { owner: ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { verify: '1' } : {}) };
+  const filterParams = { ...(state ? { state } : {}), ...(spaceCode ? { space: spaceCode } : {}), ...(sectionId ? { section: sectionId } : {}), ...(type ? { type } : {}), ...(lang ? { lang } : {}), ...(ownerId ? { owner: ownerId } : {}), ...(q ? { q } : {}), ...(verify ? { verify: '1' } : {}), ...(tagId ? { tag: tagId } : {}), ...(moduleId ? { module: moduleId } : {}) };
   const listHref = (extra: Record<string, string> = {}) => {
     const params = new URLSearchParams({ ...filterParams, ...extra }).toString();
     return params ? `/agent/kb?${params}` : '/agent/kb';
@@ -96,14 +99,14 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
     ...(authorSpace ? { space: authorSpace.code } : {}), ...(authorSpace && sectionId ? { section: sectionId } : {}),
     ...(type ? { type } : {}), ...(lang ? { lang } : {}),
   });
-  const filtered = Boolean(state || spaceCode || sectionId || type || lang || ownerId || q || verify);
+  const filtered = Boolean(state || spaceCode || sectionId || type || lang || ownerId || q || verify || tagId || moduleId);
   const f = await getTranslations('agent.kb.flow');
   const sectionName = (names: Partial<Record<Locale, string>>) => spaceName(names, place, s('space.noSection'));
   const b = await getTranslations('agent.kb.bulk');
   const bulk = canCreate
     ? {
         labels: await bulkBarLabels(),
-        tags: (await listTags(staff)).map((tag) => ({ tagId: tag.tagId, name: spaceName(tag.name, place, '') })),
+        tags: allTags.map((tag) => ({ tagId: tag.tagId, name: spaceName(tag.name, place, '') })),
         spaces: spaces
           .filter((space) => space.level >= KB_LEVELS.author)
           .map((space) => {
@@ -128,8 +131,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
         ) : undefined
       }
       tabs={
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <Tabs label={l('tabs.label')} items={kbTabs(l)} current="articles" />
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <TextLink href="/kb" className="inline-flex min-h-control-small items-center gap-1 text-sm">
             {k('discovery.openHelp')}<ArrowUpRight className="size-4" aria-hidden />
           </TextLink>
@@ -152,7 +154,9 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
             states={KB_LIST_STATES.map((value) => ({
               value, label: value === 'changes' ? desk('added') : value === 'archived' ? s('statuses.archived') : f(`states.${value}`),
             }))}
-            values={{ state: state ?? '', spaceCode: spaceCode ?? '', sectionId: sectionId ?? '', type: type ?? '', locale: lang ?? '', ownerId: ownerId ?? '', q: q ?? '', verify }}
+            values={{ state: state ?? '', spaceCode: spaceCode ?? '', sectionId: sectionId ?? '', type: type ?? '', locale: lang ?? '', ownerId: ownerId ?? '', q: q ?? '', verify, tagId: tagId ?? '', moduleId: moduleId ?? '' }}
+            tags={allTags.map((tag) => ({ value: tag.tagId, label: spaceName(tag.name, place, '') }))}
+            modules={modules.map((item) => ({ value: item.moduleId, label: item.name }))}
             spaces={spaces.map((space) => ({ value: space.code, label: spaceName(space.names, place, space.code) }))}
             sections={spaces
               .filter((space) => space.sections.length > 0)
@@ -174,6 +178,8 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
               locale: l('filters.locale'),
               owner: l('filters.owner'),
               verify: l('filters.needsVerification'),
+              tag: l('filters.tag'),
+              module: l('filters.module'),
               any: l('filters.any'),
               apply: l('filters.apply'),
               reset: l('filters.reset'),

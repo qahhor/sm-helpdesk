@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
+import { openArticleTab } from './helpers/kb';
 import { storageStateOf } from './helpers/staff';
 import { openStaffSection } from './helpers/staff-nav';
 
@@ -21,8 +22,7 @@ const resetUploads = () => dbRows(`delete from hdc_rate_limits where code like '
 
 /** Новое решение из списка через форму; возвращает номер. */
 async function createSolution(page: Page, title: string): Promise<number> {
-  await page.goto('/ru/agent/solutions');
-  await page.getByRole('link', { name: 'Новое решение' }).click();
+  await page.goto('/ru/agent/solutions/new');
   await page.getByLabel('Заголовок').fill(title);
   await page.getByRole('button', { name: 'Создать' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
@@ -37,14 +37,16 @@ async function typeWhatUserSees(page: Page, text: string) {
   await page.keyboard.type(text);
 }
 
-// Решения не пункт меню, а вкладка базы знаний (решение 0297, пункт 4; решение 0299).
-test('вкладка "Решения" базы знаний открывает список', async ({ page }, info) => {
+// Решения не отдельный список, а вид статьи (план HDK3, А1): база знаний открывается чтением, вкладка ведёт к статьям.
+test('база знаний открывается чтением, под деревом переход ко всем статьям', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'группы меню видны на ширине от 1200');
   await page.goto('/ru/agent');
   await openStaffSection(page, 'Знания', 'База знаний');
-  await page.getByRole('navigation', { name: 'Статьи и решения' }).getByRole('link', { name: 'Решения' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/solutions$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Решения');
+  await expect(page).toHaveURL(/\/ru\/agent\/kb\/read$/);
+  await page.getByRole('navigation', { name: 'Пространства и разделы' }).getByRole('link', { name: 'Все статьи' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
+  await page.getByRole('navigation', { name: 'База знаний' }).getByRole('link', { name: 'Чтение' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/kb\/read$/);
 });
 
 test('новое решение: три блока формы, автосохранение и текст после перезагрузки', async ({ page }) => {
@@ -58,12 +60,10 @@ test('новое решение: три блока формы, автосохр�
   await expect(editorArea(page)).toContainText('Ошибка при проведении накладной');
   const [row] = await dbRows<{ doc: unknown }>(`select v.doc from hdk_article_versions v join hdk_articles a using (article_id) where a.number = $1 and v.state = 'draft'`, [number]);
   expect(JSON.stringify(row?.doc)).toContain('Ошибка при проведении накладной');
-  // Список: решение в "Моих задачах" и в общем списке с фильтром "Черновик".
-  await page.goto('/ru/agent/solutions');
-  await expect(page.getByTestId('solutions-mine').locator(`[data-solution="${number}"]`)).toBeVisible();
-  await page.getByLabel('Статус').selectOption('draft');
-  await page.getByRole('button', { name: 'Показать' }).click();
-  await expect(page.getByTestId('solutions-all').locator(`[data-solution="${number}"]`)).toBeVisible();
+  // Прежний адрес списка решений ведёт в общий список с тем же отбором (план HDK3, А1).
+  await page.goto('/ru/agent/solutions?status=draft');
+  await expect(page).toHaveURL(/\/ru\/agent\/kb\?state=draft$/);
+  await expect(page.getByTestId('kb-list').locator(`[data-article="${number}"]`)).toBeVisible();
   expect(await fits(page)).toBe(true);
 });
 
@@ -218,7 +218,7 @@ test('история версий, предпросмотр на телефон�
   axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
 
-  await page.goto('/ru/agent/solutions');
+  await page.goto('/ru/agent/kb/report');
   axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
   expect(await fits(page)).toBe(true);
@@ -228,6 +228,7 @@ test('audience toggle still works and shows the new space', async ({ page }) => 
   // Веха K0, задача 5 (решения 0191, 0193): переключатель этапа 1 переносит решение между "Для клиентов" и
   // "Внутренним"; экран показывает новое пространство из ответа, без перезагрузки.
   const number = await createSolution(page, `Видимость ${Date.now()}`);
+  await openArticleTab(page, 'Свойства');
   const spaceOf = async () => (await dbRows<{ code: string; audience: string }>(`select s.code, a.audience from hdk_articles a join hdk_spaces s using (space_id) where a.number = $1`, [number]))[0];
   await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
   expect(await spaceOf()).toEqual({ code: 'clients', audience: 'clients' });
@@ -249,6 +250,7 @@ test('audience toggle still works and shows the new space', async ({ page }) => 
 test('keyboard browsing of the space select does not move the solution; the move applies on confirm', async ({ page }) => {
   // Проверка K0, F2: стрелки в списке "Пространство" не переносят статью и не включают флаг навсегда.
   const number = await createSolution(page, `Клавиатура ${Date.now()}`);
+  await openArticleTab(page, 'Свойства');
   const spaceOf = async () => (await dbRows<{ code: string; audience: string }>(`select s.code, a.audience from hdk_articles a join hdk_spaces s using (space_id) where a.number = $1`, [number]))[0];
   // Перенос со сменой аудитории пишет solution.audience_changed, без неё solution.space_changed (core/editor.ts).
   const moves = async () => (await dbRows(`select 1 from hdc_audit_log where action in ('solution.space_changed', 'solution.audience_changed') and diff->>'number' = $1`, [String(number)])).length;

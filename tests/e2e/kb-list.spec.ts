@@ -29,6 +29,9 @@ test('author creates an instruction from the list: space, section, template, and
     await signInStaff(page, staffAccount('l1'));
     await page.goto('/ru/agent');
     await openStaffSection(page, 'Знания', 'База знаний');
+    // База знаний открывается чтением (план HDK3); ведение статей в одном переходе под деревом.
+    await expect(page).toHaveURL(/\/ru\/agent\/kb\/read$/);
+    await page.getByRole('navigation', { name: 'Пространства и разделы' }).getByRole('link', { name: 'Все статьи' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('База знаний');
     await page.getByRole('link', { name: 'Новая статья' }).click();

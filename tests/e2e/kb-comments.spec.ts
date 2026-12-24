@@ -74,7 +74,7 @@ test('moderator publishes and declines client comments, the text stays plain tex
   // Автор первой линии (уровень 2 в пространстве "Для клиентов") очереди не видит.
   const l1 = await staffPage(browser, 'l1');
   await l1.goto('/ru/agent/kb/comments');
-  await expect(main(l1).getByRole('heading', { level: 1, name: 'Комментарии клиентов' })).toBeVisible();
+  await expect(main(l1).getByRole('heading', { level: 1, name: 'Отзывы клиентов' })).toBeVisible();
   await expect(main(l1).locator(`[data-comment="${risky}"]`)).toHaveCount(0);
   await l1.context().close();
 

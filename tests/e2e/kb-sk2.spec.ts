@@ -3,7 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { fillSummary } from './helpers/kb';
+import { fillSummary, openArticleTab } from './helpers/kb';
 
 // Сценарий SK2 "Правка опубликованной статьи" (веха K1, задача 2; ТЗ 18.6, KB-02, KB-19, KB-61, UX-W-16, UX-W-17).
 // Автор нажимает "Править": появляется черновик поверх опубликованной версии, клиент видит прежний текст. Перед
@@ -52,7 +52,9 @@ test('author presses Edit, a draft appears over the published version, the clien
   await editorArea(page).locator('.node-step p').first().click();
   await page.keyboard.type('Откройте раздел Склад');
   await page.getByLabel('Коротко').fill('Остаток пересчитывается ночью. Утром он верный.');
+  await openArticleTab(page, 'Свойства');
   await page.getByLabel('Версия Smartup').fill('5.12');
+  await openArticleTab(page, 'Проверка');
   await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
@@ -159,6 +161,7 @@ test('after publishing translations are marked outdated and the changed blocks a
 test('publisher rolls back to version 1 and the client sees it', async ({ browser }) => {
   const page = await staffPage(browser);
   await page.goto(`/ru/agent/solutions/${number}`);
+  await openArticleTab(page, 'История');
   const history = page.getByTestId('version-history');
   await expect(history.locator('[data-version="2"]')).toContainText('Опубликована');
   // Сравнение двух версий в истории.

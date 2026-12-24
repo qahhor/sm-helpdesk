@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { fillSummary } from './helpers/kb';
+import { fillSummary, openArticleTab } from './helpers/kb';
 import { signInStaff, staffAccount } from './helpers/staff';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -58,6 +58,7 @@ test('Решения администратора: настройки, новы�
   expect((await new AxeBuilder({page}).include('main').analyze()).violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id)).toEqual([]);
   await result.getByRole('link', { name: title, exact: true }).click();
   await expect(root.getByRole('button', { name: 'Править', exact: true })).toBeVisible();
+  await openArticleTab(page, 'Свойства');
   await expect(root.locator('#kb-archive')).toBeVisible();
   await root.getByRole('button', { name: 'Править', exact: true }).click();
   await expect(root.getByTestId('draft-over-published')).toBeVisible();

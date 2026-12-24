@@ -29,8 +29,7 @@ async function png(page: Page, shade: number): Promise<Buffer> {
 }
 
 async function createSolution(page: Page, title: string): Promise<number> {
-  await page.goto('/ru/agent/solutions');
-  await page.getByRole('link', { name: 'Новое решение' }).click();
+  await page.goto('/ru/agent/solutions/new');
   await page.getByLabel('Заголовок').fill(title);
   await page.getByRole('button', { name: 'Создать' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);

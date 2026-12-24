@@ -63,6 +63,26 @@ export function helpSectionPath(locale: Locale, number: number, slug: string): s
   return `/${locale}/help/s/${articleRef(number, slug)}`;
 }
 
+// --- План HDK3, часть Б: чтение базы знаний в рабочем месте сотрудника ---
+
+/** Первый экран базы знаний сотрудника. */
+export function staffKbHomePath(locale: Locale): string {
+  return `/${locale}/agent/kb/read`;
+}
+
+/** База: разделы и статьи без раздела. */
+export function staffKbSpacePath(locale: Locale, code: string): string {
+  return `${staffKbHomePath(locale)}/b/${code}`;
+}
+
+export function staffKbSectionPath(locale: Locale, number: number, slug: string): string {
+  return `${staffKbHomePath(locale)}/s/${articleRef(number, slug)}`;
+}
+
+export function staffKbArticlePath(locale: Locale, number: number, slug: string): string {
+  return `${staffKbHomePath(locale)}/a/${articleRef(number, slug)}`;
+}
+
 /**
  * Часть адреса после /s/: номер раздела и необязательный slug. Не адрес раздела: null. Правило то же, что у статьи
  * (parseSolutionRef): номер без ведущего нуля и не больше ARTICLE_NUMBER_MAX, slug из строчной латиницы, цифр и

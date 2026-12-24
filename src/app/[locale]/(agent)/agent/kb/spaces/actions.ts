@@ -2,7 +2,7 @@
 
 import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
-import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
+import { applyPolicyPreset, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { isLocale } from '@/i18n/locales';
 import { deleteSection, listSpaces, moveArticle, moveSection, saveHelpSite, saveSection, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
@@ -171,12 +171,13 @@ export async function savePolicyAction(form: FormData): Promise<void> {
     const period = text(form, 'reviewPeriodDays');
     await saveSpaceSettings(staff, {
       code,
-      policy: {
+      // Готовый вариант (план HDK3, У9) разворачивается в правило; поля "Настроить" действуют у "своих настроек".
+      policy: applyPolicyPreset(text(form, 'preset') || 'custom', {
         steps: Number(text(form, 'steps')),
         selfPublish: form.has('selfPublish'),
         finalRoles: form.getAll('finalRoles').map(String),
         notifyEmail: form.has('notifyEmail'),
-      },
+      }),
       aiVisible: form.has('aiVisible'),
       // Пустое поле: без напоминания; не число отклонит схема модуля.
       reviewPeriodDays: period === '' ? null : Number(period),

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
+import { openArticleTab } from './helpers/kb';
 import { kbArticle, kbSection } from './helpers/kb-reader';
 import { pickBeyondFirstPage } from './helpers/srch1-picker';
 import { storageStateOf } from './helpers/staff';
@@ -20,6 +21,7 @@ test('p083. Подбор кодов привязки за первой порц�
     [prefix, JSON.stringify(screens), JSON.stringify([other])]);
   try {
     await page.goto('/ru/agent/solutions/' + article.number);
+    await openArticleTab(page, 'Связи');
     const form = page.getByRole('form', { name: 'Справка в Smartup' });
     await form.getByRole('button', { name: 'Добавить привязку' }).click();
     // Во время подбора диалог скрывает форму из дерева доступности.
@@ -65,6 +67,7 @@ test('an author saves screen and module placements, corrects duplicates and remo
   const article = await kbArticle({ title: `Справка по экрану ${Date.now()}`, space: 'clients', section });
   await page.goto(`/ru/agent/solutions/${article.number}`);
 
+  await openArticleTab(page, 'Связи');
   const form = page.getByRole('form', { name: 'Справка в Smartup' });
   const add = form.getByRole('button', { name: 'Добавить привязку' });
   const save = form.getByRole('button', { name: 'Сохранить привязки' });

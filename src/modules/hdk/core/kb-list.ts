@@ -29,6 +29,9 @@ export type KbListFilters = {
   original?: boolean;
   /** Веха K2: "Требуют проверки" (пометка актуальности у действующей статьи). */
   needsVerification?: boolean;
+  /** План HDK3, часть А: отборы прежнего списка решений. */
+  tagId?: string;
+  moduleId?: string;
 };
 
 /** Курсор списка (план HDK2, У15): время изменения в микросекундах и номер последней строки страницы. */
@@ -71,6 +74,8 @@ export async function kbListTx(tx: Tx, filters: KbListFilters, page: { after?: K
   if (filters.locale) where.push(sql`exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = ${filters.locale})`);
   if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid`);
   if (filters.needsVerification) where.push(needsVerificationSql);
+  if (filters.tagId) where.push(sql`exists (select 1 from hdk_article_tags at where at.article_id = a.article_id and at.tag_id = ${filters.tagId}::uuid)`);
+  if (filters.moduleId) where.push(sql`a.module_id = ${filters.moduleId}::uuid`);
   if (filters.q) {
     const words = [...new Set(filters.q.split(/\s+/))];
     const title = sql`exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and

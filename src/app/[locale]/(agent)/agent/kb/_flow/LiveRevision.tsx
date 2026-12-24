@@ -20,6 +20,7 @@ export function LiveSubmit({
   initial,
   label,
   saving,
+  secondary = false,
 }: {
   number: number;
   locale: string;
@@ -28,6 +29,8 @@ export function LiveSubmit({
   label: string;
   /** "Сохраняем последнюю правку...": пока правка не сохранена. */
   saving: string;
+  /** Рядом есть "Опубликовать": главная кнопка на экране одна (план HDK3, А3). */
+  secondary?: boolean;
 }) {
   const [revision, setRevision] = useState(initial);
   useEffect(() => {
@@ -43,7 +46,7 @@ export function LiveSubmit({
   return (
     <div className="flex flex-col gap-1">
       <input type="hidden" name="revision" value={revision} />
-      <SubmitButton className="self-start" disabled={unsaved} aria-describedby={unsaved ? 'flow-submit-saving' : undefined}>
+      <SubmitButton variant={secondary ? 'secondary' : 'primary'} className="self-start" disabled={unsaved} aria-describedby={unsaved ? 'flow-submit-saving' : undefined}>
         {label}
       </SubmitButton>
       {unsaved && (

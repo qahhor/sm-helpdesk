@@ -64,8 +64,9 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
     items: [
       // База знаний (веха K1, задача 9; ТЗ 18.11): любой сотрудник, статьи по уровню в пространстве. Решения внутри
       // неё вкладкой (решение 0297, пункт 4): страницы /agent/solutions относятся к этому пункту.
-      { key: 'kb', href: '/agent/kb', availableFrom: 'K1', column: 'articles', paths: ['/agent/solutions'] },
-      { key: 'solutions', href: '/agent/solutions', availableFrom: 'M5', paletteOnly: true, parentLabelKey: 'agent.nav.items.kb' },
+      // План HDK3, часть Б: пункт открывает чтение, ведение статей в той же группе адресов.
+      { key: 'kb', href: '/agent/kb/read', availableFrom: 'K1', column: 'articles', paths: ['/agent/kb', '/agent/solutions'] },
+      { key: 'kbArticles', href: '/agent/kb', availableFrom: 'K1', paletteOnly: true, labelKey: 'agent.kb.sectionNav.items.articles', parentLabelKey: 'agent.nav.items.kb' },
       // Пространства (веха K0, задача 5): ссылкой со страницы базы знаний у управляющего, в меню своего пункта нет.
       { key: 'kbSpaces', href: '/agent/kb/spaces', availableFrom: 'K0', kbManager: true, paletteOnly: true, labelKey: 'agent.kb.spaces.nav', parentLabelKey: 'agent.nav.items.kb' },
       // "Мои задачи" базы знаний (веха K2, задача 7; UX-W-10): каждому сотруднику, строки только видимых пространств.

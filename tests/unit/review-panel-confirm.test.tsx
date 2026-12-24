@@ -13,6 +13,7 @@ const labels = {
   items: { title: 'Заголовок', module: 'Модуль', steps: 'Шаги', checks: 'Проверка', textRead: 'Текст прочитан', translations: 'Переводы' },
   findingsTitle: 'Находки',
   noFindings: 'Находок нет',
+  done: 'Готово: {count}',
   kinds: {} as never,
   inTitle: 'в заголовке',
   show: 'Показать',
@@ -71,4 +72,18 @@ test('U-M10: кнопка стоит после флажка подтвержд�
   expect(html.indexOf(labels.confirm)).toBeGreaterThan(-1);
   expect(html.indexOf(`>${labels.confirmAndPublish}<`)).toBeGreaterThan(html.indexOf(labels.confirm));
   expect(off(button(html, labels.confirmAndPublish))).toBe(true);
+});
+
+// План HDK3, А3: до кнопки "Опубликовать" видно только то, что не выполнено; выполненное свёрнуто счётчиком, пустой
+// раздел находок не показывается.
+test('готовность: невыполненное сверху, выполненное свёрнуто, без находок нет раздела', () => {
+  const html = render(review({ readiness: { items: { title: true, module: false, steps: true, checks: true, textRead: false }, ready: false, needsConfirm: false, blocked: false, extra: [] } }));
+  const folded = /<details[^>]*data-testid="review-done"[^>]*>([\s\S]*?)<\/details>/.exec(html)?.[1] ?? '';
+  for (const key of ['title', 'steps', 'checks']) expect(folded, key).toContain(`data-item="${key}"`);
+  for (const key of ['module', 'textRead']) {
+    expect(html, key).toContain(`data-item="${key}"`);
+    expect(folded, key).not.toContain(`data-item="${key}"`);
+  }
+  expect(folded).toContain('Готово: 3');
+  expect(html).not.toContain('Находок нет');
 });

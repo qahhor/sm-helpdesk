@@ -9162,6 +9162,7 @@
         "site": "Sayt",
         "portal": "Portal",
         "widget": "Vidjet",
+        "agent": "Iş joyi",
         "searchNote": "Barça yõnalişlarda qayd etilgan sõrovlar. Javobsiz çiqiş masala hal bõlganini tasdiqlamaydi.",
         "registry": "Reyestr",
         "rules": "Murojaatlar reglamenti",
@@ -10090,7 +10091,8 @@
           "reviewer": "Keyingi tekşiruv",
           "none": "Tanlaş uçun heç kim yõq: makonda taqrizçi darajasidagi boşqa xodim yõq.",
           "choose": "Xodimni tanlang"
-        }
+        },
+        "done": "Tayyor: {count}"
       },
       "archive": {
         "hint": "Olingan yeçimni mijozlar kõrmaydi, eski havola yeçim endi amal qilmasligini kõrsatadi.",
@@ -11554,7 +11556,27 @@
             "not_found": "Makon topilmadi.",
             "conflict_space": "Makon allaqaçon õzgargan: sahifani yangilang."
           },
-          "reauth": "Qayta kiriş"
+          "reauth": "Qayta kiriş",
+          "preset": "Maqolani e'lon qilişdan oldin kim tekşiradi",
+          "customize": "Qadamlar va rollarni sozlaş",
+          "presets": {
+            "none": {
+              "title": "Tekşiruvsiz",
+              "hint": "E'lon qiliş huquqiga ega xodim õz maqolasini õzi e'lon qiladi."
+            },
+            "one": {
+              "title": "Bitta tekşiruv",
+              "hint": "Maqolani boşqa xodim tasdiqlaydi."
+            },
+            "two": {
+              "title": "Ikkita tekşiruv",
+              "hint": "Avval taqrizçi, keyin Customer Care. Muallif õzi e'lon qilmaydi."
+            },
+            "custom": {
+              "title": "Õz sozlamalari",
+              "hint": "«Qadamlar va rollarni sozlaş» bõlimidagi qadamlar va rollar işlaydi."
+            }
+          }
         },
         "helpSite": {
           "title": "Alohida yordam sayti",
@@ -12011,7 +12033,15 @@
         "added": "Õzgarişlar bor",
         "step": "Qoralama yaratiş",
         "audience": "Naşrdan keyin kiriş huquqi maqola va makon sozlamalariga boğliq.",
-        "internal": "Naşrdan keyin maqolani faqat xodimlar kõradi."
+        "internal": "Naşrdan keyin maqolani faqat xodimlar kõradi.",
+        "panels": {
+          "label": "Maqola bõlimlari",
+          "check": "Tekşiruv",
+          "properties": "Xususiyatlar",
+          "history": "Tarix",
+          "links": "Boğlanişlar",
+          "metrics": "Kõrsatkiçlar"
+        }
       },
       "list": {
         "kb": "Bilimlar bazasi",
@@ -12050,7 +12080,9 @@
           "apply": "Kõrsatiş",
           "reset": "Filtrlarni tozalaş",
           "needsVerification": "Dolzarblikni tekşiriş kerak",
-          "more": "Boşqa filtrlar"
+          "more": "Boşqa filtrlar",
+          "tag": "Teg",
+          "module": "Modul"
         },
         "empty": {
           "title": "Hozirça maqolalar yõq",
@@ -12074,12 +12106,7 @@
         },
         "verification": "Dolzarblikni tekşiriş kerak",
         "expired": "muddati õtgan",
-        "noDate": "Muddat yõq",
-        "tabs": {
-          "label": "Maqolalar va yeçimlar",
-          "articles": "Maqolalar",
-          "solutions": "Yeçimlar"
-        }
+        "noDate": "Muddat yõq"
       },
       "reusable": {
         "kb": "Bilimlar bazasi",
@@ -12537,7 +12564,7 @@
       },
       "comments": {
         "nav": "Mijozlar izohlari",
-        "title": "Mijozlar izohlari",
+        "title": "Mijozlar fikrlari",
         "kb": "Bilimlar bazasi",
         "intro": "Mijozlarning maqolalarga izohlari tekşiruvni kutmoqda. E'lon qilingaç, izohni mijozlar kabinetda muallif taşkilotining nomisiz kõradi. Izohdagi havolalar taşqi saytlarga olib boradi: e'lon qilişdan oldin ularni tekşiring.",
         "empty": "Tekşiruvdagi izohlar yõq.",
@@ -13016,14 +13043,17 @@
         "label": "Bilimlar bazasi bõlimlari",
         "menu": "Bõlim: {name}",
         "groups": {
-          "work": "Iş",
+          "base": "Bilimlar bazasi",
+          "tasks": "Vazifalar",
           "materials": "Materiallar",
-          "manage": "Boşqaruv"
+          "reports": "Hisobotlar",
+          "settings": "Sozlamalar"
         },
         "items": {
+          "read": "Õqiş",
           "articles": "Barça maqolalar",
           "tasks": "Mening vazifalarim",
-          "comments": "Mijozlar izohlari",
+          "comments": "Mijozlar fikrlari",
           "attention": "E'tibor talab qiladi",
           "gaps": "Bilimlardagi bõşliqlar",
           "templates": "Maqola şablonlari",
@@ -13033,7 +13063,8 @@
           "glossary": "Maqolalar atamalar luğati",
           "spaces": "Makonlar",
           "imports": "Materiallarni import qiliş",
-          "links": "Havolalarni tekşiriş"
+          "links": "Havolalarni tekşiriş",
+          "report": "Maqolalar kõrsatkiçlari"
         }
       },
       "number": "№{number}",
@@ -13043,6 +13074,41 @@
         "inArticle": "Hozir maqolada: {names}",
         "busy": "{name} tahrirlamoqda",
         "failed": "Maqolaga kirib bõlmadi. Qayta urinib kõring."
+      },
+      "read": {
+        "title": "Bilimlar bazasi",
+        "tree": "Makonlar va bõlimlar",
+        "spaces": "Makonlar",
+        "recent": "Yaqinda õzgargan",
+        "loose": "Bõlimsiz maqolalar",
+        "releases": "Relizlar",
+        "versions": "Versiyalar",
+        "edit": "Tahrirlaş",
+        "linkUnavailable": "Maqola mavjud emas",
+        "empty": {
+          "title": "Hozirça makonlar yõq",
+          "text": "Sizga hali bilimlar bazasining birorta makoni oçilmagan. Ruxsatni administrator makon sahifasida beradi."
+        },
+        "emptySpace": {
+          "title": "Hozirça maqolalar yõq",
+          "text": "Bu yerda şu makonning e'lon qilingan maqolalari paydo bõladi."
+        },
+        "search": {
+          "title": "Qidiruv",
+          "label": "Maqolalar matnidan qidiriş",
+          "submit": "Topiş",
+          "short": "Kamida ikkita belgi kiriting.",
+          "limited": "Ketma-ket juda kõp sõrov yuborildi. {seconds} soniyadan keyin qaytaring.",
+          "count": "{count, plural, one {# ta maqola topildi} other {# ta maqola topildi}}",
+          "empty": {
+            "title": "«{query}» sõrovi bõyiça heç narsa topilmadi",
+            "text": "Boşqa sõzlar bilan urinib kõring. Javobsiz savolni mualliflar bilimlardagi bõşliqlar rõyxatida kõradi."
+          }
+        },
+        "create": "Yangi maqola"
+      },
+      "report": {
+        "title": "Maqolalar kõrsatkiçlari"
       }
     },
     "account": {

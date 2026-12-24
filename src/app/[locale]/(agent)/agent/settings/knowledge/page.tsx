@@ -12,6 +12,7 @@ import { KB_LIST_STATES, listKbArticlesPage, visibleSections } from '@/modules/h
 import { allowedDomainsSetting } from '@/modules/hdk/api/publish';
 import { POPULAR_QUERIES_MAX, POPULAR_QUERY_MAX, popularQueriesSetting } from '@/modules/hdk/api/popular-queries';
 import { currentProductVersionSetting } from '@/modules/hdk/api/screenshots';
+import { hasPublishedRelease } from '@/modules/hdk/api/staff-reader';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -34,10 +35,10 @@ const path = '/agent/settings/knowledge';
 
 export default async function KnowledgeSettingsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const [query, locale, t, dates, nav, spaces, domains, limit, version, enabled, phrases] = await Promise.all([
+  const [query, locale, t, dates, nav, spaces, domains, limit, version, enabled, phrases, released] = await Promise.all([
     searchParams, getLocale(), getTranslations('agent'), getDates(), settingsNav('knowledge'), visibleSections(staff),
     allowedDomainsSetting(staff), aiDailyLimitSetting(staff), currentProductVersionSetting(staff),
-    aiAuthoringSetting(staff), popularQueriesSetting(staff),
+    aiAuthoringSetting(staff), popularQueriesSetting(staff), hasPublishedRelease(staff),
   ]);
   const place = isLocale(locale) ? locale : 'ru';
   const k = await getTranslations('agent.settings.knowledge');
@@ -178,7 +179,8 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
           <h2 className="flex items-center gap-2 pt-2 text-base font-semibold"><Settings2 className="size-5 text-link" aria-hidden />{ui('params')}</h2>
           <div className="grid min-w-0 gap-4 @3xl:grid-cols-2">
             <Preference {...preferences} initial={{ kind: 'links', domains: domains.join('\n') }} />
-            <Preference {...preferences} initial={{ kind: 'version', version: version ?? '' }} />
+            {/* После первого релиза текущую версию даёт он (миграция 0248), настройка ни на что не влияет (план HDK3, У13). */}
+            {!released && <Preference {...preferences} initial={{ kind: 'version', version: version ?? '' }} />}
             <Preference {...preferences} initial={{ kind: 'authoring', enabled }} />
             <Preference {...preferences} initial={{ kind: 'limit', limit: String(limit) }} />
           </div>

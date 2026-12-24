@@ -56,6 +56,7 @@ async function createReviewedArticle(browser: Browser) {
   const author = await staffPage(browser, 'l1');
   await author.goto('/ru/agent');
   await openStaffSection(author, 'Знания', 'База знаний');
+  await author.getByRole('navigation', { name: 'Пространства и разделы' }).getByRole('link', { name: 'Все статьи' }).click();
   await author.getByRole('link', { name: 'Новая статья' }).click();
   await expect(author).toHaveURL(/\/ru\/agent\/kb\/new$/);
   const form = author.getByTestId('kb-new');

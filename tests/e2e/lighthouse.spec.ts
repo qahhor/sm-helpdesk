@@ -199,7 +199,7 @@ test('замер Lighthouse страниц клиента и рабочего м
       },
       {
         name: 'agent',
-        paths: ['/ru/agent', '/ru/agent/queues?queue=all', `/ru/agent/tickets/SUP-${number}`, '/ru/agent/solutions'],
+        paths: ['/ru/agent', '/ru/agent/queues?queue=all', `/ru/agent/tickets/SUP-${number}`, '/ru/agent/kb/report'],
         cookie: await cookieHeader(agentContext, origin),
       },
     ];

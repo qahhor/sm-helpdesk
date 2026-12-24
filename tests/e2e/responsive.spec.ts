@@ -176,7 +176,7 @@ const targets = (): Target[] => [
   { who: 'staff', path: '/ru/agent/queues/unidentified', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/kb', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/calls', nav: 'staff' },
-  { who: 'staff', path: '/ru/agent/solutions', nav: 'staff' },
+  { who: 'staff', path: '/ru/agent/kb/report', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/organizations', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/chats', nav: 'staff' },
   { who: 'staff', path: '/ru/agent/notifications', nav: 'staff' },

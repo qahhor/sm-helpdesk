@@ -8,14 +8,15 @@ import { LOCALES } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, deleteInBatches, ipRateKey, problemResponse, readLimited } from '@/modules/hdc/api';
 import { errorCodeOf, HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, KB_ACTOR_KINDS, KB_SEARCH_ZONES, type KbActorKind, type KbAudience, type KbSearchZone } from '../pref';
+import { ARTICLE_NUMBER_MAX, KB_AUDIENCES, type KbAudience, SEARCH_LOG_ACTORS, SEARCH_LOG_ZONES, type SearchLogActor, type SearchLogZone } from '../pref';
 import { kbPublished, kbSearchLog } from '../schema';
 import { maskQuery } from './misses';
 
 // Модуль hdk, слой api: журнал поиска по справке (веха K4, задача 4; ТЗ KB-49, 18.8 строка 4399; решения 7 и 8
-// плана K4; решение 0235). Строку пишет система после поиска посетителя или клиента: текст после маски данных, язык,
+// плана K4; решение 0235). Строку пишет система после поиска посетителя, клиента или сотрудника: текст после маски данных, язык,
 // вид спрашивающего, зона и число результатов. Пользователя, организации, адреса и сессии функции не принимают вовсе:
-// записать их в журнал нечем. Поиск сотрудника в рабочем месте не журналируется. Журнал вспомогательный: сбой записи
+// записать их в журнал нечем. Поиск сотрудника (план HDK3, Б2) пишется с видом staff и зоной agent, тоже без имени:
+// его вопросы без ответа попадают в пробелы. Журнал вспомогательный: сбой записи
 // или отметки не ломает поиск, функции отвечают пусто. Журналом аудита не дублируется (общие ограничения плана).
 // Кеша нет.
 
@@ -30,14 +31,17 @@ export const SEARCH_LOG_RESULTS_MAX = 1000;
 export const SEARCH_CLICK_PER_IP = { limit: 60, windowSec: 60 };
 const CLICK_BODY_LIMIT = 1024;
 const MIN_CHARS = 3;
-/** Что из опубликованного видит вид спрашивающего: посетитель только публичное, клиент публичное и клиентское. */
-const SEEN_BY: Record<KbActorKind, KbAudience[]> = { public: ['public'], client: ['public', 'clients'] };
+/**
+ * Что из опубликованного видит вид спрашивающего: посетитель только публичное, клиент публичное и клиентское,
+ * сотрудник любую аудиторию (базу по уровню журнал не проверяет: отметку читает только сотрудник, текста в ней нет).
+ */
+const SEEN_BY: Record<SearchLogActor, KbAudience[]> = { public: ['public'], client: ['public', 'clients'], staff: [...KB_AUDIENCES] };
 
 const logInput = z.strictObject({
   text: z.string().max(2000),
   locale: z.enum(LOCALES),
-  actorKind: z.enum(KB_ACTOR_KINDS),
-  zone: z.enum(KB_SEARCH_ZONES),
+  actorKind: z.enum(SEARCH_LOG_ACTORS),
+  zone: z.enum(SEARCH_LOG_ZONES),
   resultsCount: z.number().int(),
   aiAnswered: z.literal(false).optional(),
 });
@@ -54,7 +58,7 @@ const words = (text: string): number => text.match(/[\p{L}\p{N}]{2,}/gu)?.length
  * запись не удалась. Вызывает маршрут поиска после выдачи; текст передаётся как набран, маску ставит эта функция.
  * aiAnswered false: ответа AI не будет (решение 0470), строка сразу "без ответа", как после отказа вопроса.
  */
-export async function logSearch(input: { text: string; locale: Locale; actorKind: KbActorKind; zone: KbSearchZone; resultsCount: number; aiAnswered?: false }): Promise<string | null> {
+export async function logSearch(input: { text: string; locale: Locale; actorKind: SearchLogActor; zone: SearchLogZone; resultsCount: number; aiAnswered?: false }): Promise<string | null> {
   const parsed = logInput.safeParse(input);
   if (!parsed.success) return null;
   const data = parsed.data;

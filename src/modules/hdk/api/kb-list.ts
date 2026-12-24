@@ -65,6 +65,8 @@ const listInput = z.strictObject({
   q: z.string().trim().max(KB_LIST_QUERY_MAX).optional(),
   original: z.boolean().optional(),
   needsVerification: z.boolean().optional(),
+  tagId: z.uuid().optional(),
+  moduleId: z.uuid().optional(),
   /** План HDK2, У15: курсор следующей страницы из ответа прежней. */
   after: z.string().max(40).optional(),
 });
@@ -148,6 +150,8 @@ export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {},
         ...(data.ownerId ? { ownerId: data.ownerId } : {}),
         ...(data.q ? { q: data.q, original: data.original } : {}),
         ...(data.needsVerification ? { needsVerification: true } : {}),
+        ...(data.tagId ? { tagId: data.tagId } : {}),
+        ...(data.moduleId ? { moduleId: data.moduleId } : {}),
       },
       { ...(cursor ? { after: { micros: cursor[1]!, number: Number(cursor[2]) } } : {}), limit: options.lookahead ? withNext + 1 : withNext },
     );

@@ -26,6 +26,8 @@ import type { PublishResult, ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
+import { type ArticlePanelContent, type ArticlePanelKey, type ArticlePanelLabels, ArticlePanels } from './workspace/ArticlePanels';
+import { ARTICLE_GRID } from './workspace/article-grid';
 import { SidePanel } from './workspace/SidePanel';
 import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
 import type { MediaPickerLabels } from './workspace/panels/MediaPicker';
@@ -289,6 +291,10 @@ function WorkspaceBody({
   hasPublished,
   actions,
   panels,
+  tabs = {},
+  tabLabels,
+  initialTab,
+  stacked = false,
   lock,
   reusable,
   urgentReviewers,
@@ -315,6 +321,12 @@ function WorkspaceBody({
   hasPublished: boolean;
   actions?: ReactNode;
   panels?: ReactNode;
+  /** План HDK3, А3: вкладки, которые собирает страница; "Проверку" и поля "Свойств" рисует рабочее место. */
+  tabs?: ArticlePanelContent;
+  tabLabels: ArticlePanelLabels;
+  initialTab?: ArticlePanelKey;
+  /** Рядом стоит оригинал или переписка: вкладки под текстом. */
+  stacked?: boolean;
   number: number;
   locale: string;
   initial: Backup;
@@ -942,7 +954,6 @@ function WorkspaceBody({
       <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
         {actions}
       </ActionBar>
-      {canWriteProp && <Card className="flex min-w-0 flex-col gap-3 p-4">{intro}</Card>}
       <LockBanner
         number={number}
         locale={locale}
@@ -975,6 +986,9 @@ function WorkspaceBody({
       )}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
+      <div className={stacked ? 'flex min-w-0 flex-col gap-4' : ARTICLE_GRID}>
+      <div className="flex min-w-0 flex-col gap-4">
+      {canWriteProp && <Card className="flex min-w-0 flex-col gap-3 p-4">{intro}</Card>}
       <div id="kb-content" tabIndex={-1} className="min-w-0 scroll-mt-header">
         <SolutionEditor
           initial={start.doc}
@@ -996,46 +1010,60 @@ function WorkspaceBody({
           onChange={(doc) => changed({ doc: JSON.parse(JSON.stringify(doc)) as SolutionDoc })}
         />
       </div>
-      {settings}
-      <SidePanel
-        review={{
-          review,
-          isMachine,
-          // Соавтор правит только текст черновика: публикация остаётся за держателем блокировки (EXT1-4c, решение 0346).
-          canWrite: canWriteProp,
-          canPublish,
-          archived,
-          saved: status === 'saved',
-          labels: labels.review,
-          onShow: showFinding,
-          onPublish: publish,
-          onTextRead: textRead,
-          ...(labels.review.confirmAndPublish ? { onConfirmAndPublish: confirmAndPublish } : {}),
-          revision: savedRevision,
-          ...(urgentReviewers ? { urgentReviewers } : {}),
-          // Перед подтверждением публикации: что изменилось по сравнению с опубликованной версией (UX-W-17).
-          ...(hasPublished
-            ? {
-                whatChanged: {
-                  labels: versionLabels,
-                  filePath,
-                  load: async () => {
-                    const response = await versionDiffAction({ number, locale });
-                    return response.ok ? response.result : null;
-                  },
-                },
-              }
-            : {}),
-        }}
-      >
-        <SaveDraftContext.Provider value={saveForFinding}>{panels}</SaveDraftContext.Provider>
-      </SidePanel>
       {pasteFailed > 0 && labels.editor.blocks && <Alert tone="danger">{labels.editor.blocks.pasteFailed.replace('{count}', String(pasteFailed))}</Alert>}
       {pastePii.length > 0 && labels.screenshot.ocr && (
         <Alert tone="danger">
           {labels.screenshot.ocr.found.replace('{kinds}', pastePii.map((kind) => labels.screenshot.ocr?.kinds[kind] ?? kind).join(', '))} {labels.screenshot.ocr.hint}
         </Alert>
       )}
+      </div>
+        <ArticlePanels
+          number={number}
+          labels={tabLabels}
+          {...(initialTab ? { initial: initialTab } : {})}
+          content={{
+            check: (
+                <SidePanel
+                  review={{
+                    review,
+                    isMachine,
+                    // Соавтор правит только текст черновика: публикация остаётся за держателем блокировки (EXT1-4c, решение 0346).
+                    canWrite: canWriteProp,
+                    canPublish,
+                    archived,
+                    saved: status === 'saved',
+                    labels: labels.review,
+                    onShow: showFinding,
+                    onPublish: publish,
+                    onTextRead: textRead,
+                    ...(labels.review.confirmAndPublish ? { onConfirmAndPublish: confirmAndPublish } : {}),
+                    revision: savedRevision,
+                    ...(urgentReviewers ? { urgentReviewers } : {}),
+                    // Перед подтверждением публикации: что изменилось по сравнению с опубликованной версией (UX-W-17).
+                    ...(hasPublished
+                      ? {
+                          whatChanged: {
+                            labels: versionLabels,
+                            filePath,
+                            load: async () => {
+                              const response = await versionDiffAction({ number, locale });
+                              return response.ok ? response.result : null;
+                            },
+                          },
+                        }
+                      : {}),
+                  }}
+                >
+                  <SaveDraftContext.Provider value={saveForFinding}>{panels}</SaveDraftContext.Provider>
+                </SidePanel>
+            ),
+            properties: <>{settings}{tabs.properties}</>,
+            history: tabs.history,
+            links: tabs.links,
+            metrics: tabs.metrics,
+          }}
+        />
+      </div>
       {canWrite && reusable && picking && (
         <ReusablePicker
           open={picking}

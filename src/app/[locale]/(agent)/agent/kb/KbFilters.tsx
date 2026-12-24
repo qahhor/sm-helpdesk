@@ -16,10 +16,10 @@ import { Checkbox } from '@/ui/components/checkbox';
 // как в очереди: строка поиска со значком и "Показать", под ней строка фильтров пилюлями (подпись скрыта, пустое значение называет
 // фильтр, выбранный подсвечен) и переключатель "Требуют проверки". Блока "Ещё фильтры" нет, строка переносится.
 
-export type KbFilterValues = { spaceCode: string; sectionId: string; type: string; locale: string; ownerId: string; q: string; state?: string; verify?: boolean };
+export type KbFilterValues = { spaceCode: string; sectionId: string; type: string; locale: string; ownerId: string; q: string; state?: string; verify?: boolean; tagId?: string; moduleId?: string };
 export type KbFilterOption = { value: string; label: string };
 /** more больше не показывается (шаг U2-12в): ключ остаётся в переводах для прежних вызовов. */
-export type KbFilterLabels = { label: string; more?: string; state?: string; placeholder?: string; q: string; space: string; section: string; type: string; locale: string; owner: string; verify?: string; any: string; apply: string; reset: string };
+export type KbFilterLabels = { label: string; more?: string; state?: string; placeholder?: string; q: string; space: string; section: string; type: string; locale: string; owner: string; verify?: string; tag?: string; module?: string; any: string; apply: string; reset: string };
 
 function Choice({ id, name, label, value, options }: { id: string; name: string; label: string; value: string; options: KbFilterOption[] }) {
   return (
@@ -45,6 +45,8 @@ export function KbFilters({
   types,
   locales,
   owners,
+  tags = [],
+  modules = [],
   labels,
 }: {
   values: KbFilterValues;
@@ -56,6 +58,8 @@ export function KbFilters({
   types: KbFilterOption[];
   locales: KbFilterOption[];
   owners: KbFilterOption[];
+  tags?: KbFilterOption[];
+  modules?: KbFilterOption[];
   labels: KbFilterLabels;
 }) {
   const [space, setSpace] = useState(values.spaceCode);
@@ -76,7 +80,7 @@ export function KbFilters({
           <X className="size-4" aria-hidden />
         </Link>}
       </div>
-      <Checkbox id="kb-more" defaultChecked={!!(values.spaceCode || values.sectionId || values.type || values.locale || values.ownerId || values.verify)}
+      <Checkbox id="kb-more" defaultChecked={!!(values.spaceCode || values.sectionId || values.type || values.locale || values.ownerId || values.verify || values.tagId || values.moduleId)}
         aria-controls="kb-extra" className="peer sr-only tablet:hidden" />
       <label htmlFor="kb-more" className="flex min-h-control cursor-pointer items-center gap-2 rounded-control bg-card-soft px-3 text-sm font-medium peer-checked:bg-selected peer-checked:text-selected-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring tablet:hidden peer-checked:[&>svg:last-child]:rotate-180">
         <ListFilter aria-hidden className="size-4" />{labels.label}<ChevronDown aria-hidden className="ms-auto size-4" />
@@ -105,6 +109,8 @@ export function KbFilters({
         <Choice id="kb-type" name="type" label={labels.type} value={values.type} options={types} />
         <Choice id="kb-locale" name="lang" label={labels.locale} value={values.locale} options={locales} />
         <Choice id="kb-owner" name="owner" label={labels.owner} value={values.ownerId} options={owners} />
+        {labels.module && modules.length > 0 && <Choice id="kb-module" name="module" label={labels.module} value={values.moduleId ?? ''} options={modules} />}
+        {labels.tag && tags.length > 0 && <Choice id="kb-tag" name="tag" label={labels.tag} value={values.tagId ?? ''} options={tags} />}
         {labels.verify && (
           <label className={cn(PILL, values.verify ? PILL_ON : PILL_OFF, 'cursor-pointer gap-2 px-3 font-semibold')}>
             <Checkbox name="verify" value="1" defaultChecked={values.verify === true} className="outline-none" />

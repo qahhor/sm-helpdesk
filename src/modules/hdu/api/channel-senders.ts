@@ -2,6 +2,8 @@ import 'server-only';
 import * as z from 'zod';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import type { StaffContext } from '@/modules/hdc/api';
+import { staffOfTelegramTx } from '../core/forward';
 import { type ChannelSender, channelVerifiedTx, groupAuthorTx, resolveChannelSenderTx } from '../core/channel-senders';
 import { contactIdentities } from '../schema';
 import { matchPhoneTx, phoneOwnerTx, saveMessengerPhoneTx } from '../core/phones';
@@ -10,6 +12,22 @@ import { matchPhoneTx, phoneOwnerTx, saveMessengerPhoneTx } from '../core/phones
 // событий каналов в фоновом процессе.
 
 export type { ChannelSender };
+
+export const telegramExternalId = z.string().regex(/^[0-9]{1,20}$/);
+
+/** Сотрудник по привязанному аккаунту Telegram. У бота нет свежего входа и доступа к действиям администратора. */
+export async function staffContextOfTelegram(value: string): Promise<StaffContext | null> {
+  const parsed = telegramExternalId.safeParse(value);
+  if (!parsed.success) return null;
+  const staff = await staffOfTelegramTx(parsed.data);
+  if (!staff) return null;
+  return {
+    actor: { type: 'staff', userId: staff.userId, staffRole: staff.role as StaffContext['actor']['staffRole'] },
+    user: { id: staff.userId, name: staff.name, email: staff.email },
+    isLead: staff.isLead,
+    freshAuthAt: null,
+  };
+}
 
 const input = z.object({
   kind: z.enum(['telegram', 'whatsapp', 'phone', 'webchat', 'call', 'test']),

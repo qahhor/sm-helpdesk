@@ -1,9 +1,9 @@
 import 'server-only';
-import { z } from 'zod';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { consumeRateLimit, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { botText, getTelegramBot, TelegramError } from '@/modules/hdn/api';
-import { clientsOfTelegramTx, createStaffLinkCodeTx, type ForwardOption, searchClientMembersTx, staffOfTelegramTx, staffTelegramTx, unlinkStaffTelegramTx } from '../core/forward';
+import { clientsOfTelegramTx, createStaffLinkCodeTx, type ForwardOption, searchClientMembersTx, staffTelegramTx, unlinkStaffTelegramTx } from '../core/forward';
+import { telegramExternalId } from './channel-senders';
 import { readSession, type RequestInfo } from './request';
 import { requireHumanStaff } from './scope';
 import { resolveStaff } from './session';
@@ -29,29 +29,12 @@ export async function startStaffTelegramLink(ctx: StaffContext): Promise<{ url: 
   return { url: `https://t.me/${username}?start=${await createStaffLinkCodeTx(ctx.actor.userId)}` };
 }
 
-const externalId = z.string().regex(/^[0-9]{1,20}$/);
-
-/**
- * Контекст сотрудника по привязанному аккаунту Telegram: бот действует от его имени, как рабочее место, с его ролью.
- * Свежего входа нет: действия администратора из бота недоступны. Не сотрудник: null.
- */
-export async function staffContextOfTelegram(value: string): Promise<StaffContext | null> {
-  const parsed = externalId.safeParse(value);
-  if (!parsed.success) return null;
-  const staff = await staffOfTelegramTx(parsed.data);
-  if (!staff) return null;
-  return {
-    actor: { type: 'staff', userId: staff.userId, staffRole: staff.role as StaffContext['actor']['staffRole'] },
-    user: { id: staff.userId, name: staff.name, email: staff.email },
-    isLead: staff.isLead,
-    freshAuthAt: null,
-  };
-}
+export { staffContextOfTelegram } from './channel-senders';
 
 /** Клиент по аккаунту Telegram автора пересланного сообщения. */
 export async function forwardOptionsOfTelegram(ctx: StaffContext, value: string): Promise<ForwardOption[]> {
   requireHumanStaff(ctx);
-  const parsed = externalId.safeParse(value);
+  const parsed = telegramExternalId.safeParse(value);
   return parsed.success ? clientsOfTelegramTx(parsed.data) : [];
 }
 

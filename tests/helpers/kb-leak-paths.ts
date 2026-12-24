@@ -9,7 +9,7 @@ import { assistantSolution } from '@/modules/hdk/api/assistant';
 import { clientArticleLinks, clientAssistantArticle, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
 import { clientContextHelp, clientHelpSearch } from '@/modules/hdk/api/context-help';
 import { clientSolutionRefs } from '@/modules/hdk/api/refs';
-import { searchSolutions, suggestForClient, suggestForWidget } from '@/modules/hdk/api/suggest';
+import { searchSolutions, selectClientSuggestions, suggestForClient, suggestForWidget } from '@/modules/hdk/api/suggest';
 import { handleEmbedSolution, handleWidgetSuggest } from '@/modules/hdk/api/widget';
 import { handleEmbedHelp, handleEmbedHelpArticle, handleEmbedHelpMedia } from '@/modules/hdk/api/widget-help';
 import { handleWidgetReleases } from '@/modules/hdk/api/widget-releases';
@@ -52,7 +52,7 @@ import {
   publicSiteSitemap,
   publicSuggestTitles,
 } from '@/modules/hdk/api/public';
-import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
+import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpLatest, clientHelpSection } from '@/modules/hdk/api/reader';
 import { exportPrintHtml } from '@/modules/hdk/api/export-print-view';
 import { exportSource, readExportImage } from '@/modules/hdk/api/export-source';
 import { prepareTransferFile } from '@/modules/hdk/transfer/export-file';
@@ -294,6 +294,7 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicRedirect к пути статьи', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicRedirect({ path: `/${locale}${leakRedirectPaths(probe.articleNumber).byPath}` })) },
   // --- Веха K3, поток А: кабинет (api/reader.ts) и пути этапа 1 (api/client.ts, api/articles.ts). ---
   { name: 'clientHelpHome', zone: 'help', fetch: (actor, locale) => answer(() => clientHelpHome(help(actor), { locale })) },
+  { name: 'clientHelpLatest', zone: 'help', fetch: (actor, locale) => answer(() => clientHelpLatest(help(actor), { locale })) },
   { name: 'clientHelpSection', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSection(help(actor), { ref: sectionRefOf(probe), locale })) },
   { name: 'clientHelpArticle', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
   { name: 'clientHelpArticle по номеру', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: String(probe.articleNumber), locale })) },
@@ -358,6 +359,7 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   // виджета и встраивания получают актора только из токена виджета (embedRequest); пути, которые ищут, ищут фразой пробы. ---
   { name: 'clientContextHelp', zone: 'help', fetch: (actor, locale) => answer(() => clientContextHelp(help(actor), { locale })) },
   { name: 'clientHelpSearch', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSearch(help(actor), { locale, q: probe.phrase })) },
+  { name: 'selectClientSuggestions', zone: 'help', fetch: (actor, locale, probe) => answer(() => selectClientSuggestions(help(actor).actor, { text: `Памятка ${probe.phrase}`, moduleId: null, locale })) },
   { name: 'suggestForClient', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestForClient(help(actor), { text: `Памятка ${probe.phrase}`, sessionId: suggestSession(), locale })) },
   { name: 'suggestForWidget', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestForWidget(help(actor), { text: `Памятка ${probe.phrase}`, sessionId: suggestSession(), locale })) },
   // Поиск подсказки со всеми аудиториями в запросе: внутреннюю статью клиенту не отдаёт политика RLS, а не вызывающий.

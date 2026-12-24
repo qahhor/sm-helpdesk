@@ -1,0 +1,10 @@
+# Ставит scripts/ops/provision.sh (план OPS1, решение 0654).
+[Unit]
+Description=Smartup Hub: выгрузка сегментов журнала базы раз в минуту
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

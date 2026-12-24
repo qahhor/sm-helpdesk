@@ -30,6 +30,14 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
     depends_on: [web]
+    # Служебный адрес управления Caddy слушает только 127.0.0.1 внутри контейнера и отвечает, пока процесс жив и
+    # разобрал настройки (план OPS1, решение 0654). В образе есть wget из busybox.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2019/config/']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
 
   web: &web
     image: ${HUB_IMAGE:?задайте HUB_IMAGE, например ghcr.io/<org>/smartup-hub:<тег>}
@@ -121,6 +129,14 @@ services:
     networks: ['edge', 'export_print']
     volumes: ['./docker/kb-export/Caddyfile.gate:/etc/caddy/Caddyfile:ro']
     depends_on: [web]
+    # Управление у шлюза выключено (admin off), на любой адрес кроме двух служебных он отвечает 404: проверяется,
+    # что порт принимает соединения (план OPS1, решение 0654).
+    healthcheck:
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '8090']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
 
   export:
     image: ${KB_EXPORT_IMAGE:-smartuphub:kb-export}
@@ -366,6 +382,10 @@ services:
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U postgres']
       interval: 10s
+      timeout: 5s
+      retries: 5
+      # После внезапной остановки база проигрывает журнал: отказы проверки за это время не считаются.
+      start_period: 30s
 
 # Три сети вместо общей (аудит 23.11.2026, S9): взлом одной службы не открывает остальные.
 #   edge: Caddy и портал. Через неё портал ходит наружу (вход Smartup, почта, Telegram, хранилище).

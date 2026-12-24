@@ -1,0 +1,10 @@
+# Ставит scripts/ops/provision.sh (план OPS1, решение 0654).
+[Unit]
+Description=Smartup Hub: выгрузка журнала аудита в 02:45
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

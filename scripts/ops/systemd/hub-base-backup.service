@@ -1,0 +1,11 @@
+# Ставит scripts/ops/provision.sh (план OPS1, решение 0654). Путь /opt/smartup-hub при установке заменяется каталогом портала.
+[Unit]
+Description=Smartup Hub: недельная базовая копия
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'set -a; . /opt/smartup-hub/backup.env; set +a; exec /opt/smartup-hub/base-backup.sh'
+StandardOutput=append:/var/log/hub-backup.log
+StandardError=append:/var/log/hub-backup.log

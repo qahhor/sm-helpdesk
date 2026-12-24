@@ -361,3 +361,28 @@ test('локальная отметка worker отвергает старое, 
   expect(freshHeartbeat(String(now - 5), now)).toBe(true);
   for (const time of [String(now - 180_000), String(now + 1), '', 'NaN']) expect(freshHeartbeat(time, now)).toBe(false);
 });
+
+test('у каждой постоянной службы есть проверка готовности', () => {
+  // План OPS1, часть В (решение 0654): без проверки docker compose ps показывает "running" у зависшей службы.
+  // Одноразовые задачи (профили tools и bootstrap) проверки не требуют.
+  const oneOff = (s: Record<string, unknown>) => ((s.profiles as string[] | undefined) ?? []).some((p) => p === 'tools' || p === 'bootstrap');
+  // asr: проверка задана в образе (docker/asr/Dockerfile). tei: команду проверки нельзя подтвердить без образа с
+  // весами модели, долг записан в docs/plans/OPS1-report.md; сбой TEI портал переносит (подсказка идёт по словам).
+  const elsewhere = ['asr', 'tei'];
+  const missing = Object.entries(services)
+    .filter(([name, s]) => !oneOff(s) && !elsewhere.includes(name) && s.healthcheck === undefined)
+    .map(([name]) => name);
+  expect(missing).toEqual([]);
+  expect(readFileSync('docker/asr/Dockerfile', 'utf8')).toMatch(/^HEALTHCHECK .*"hub-asr", "health"/m);
+  // Caddy: служебный адрес управления на 127.0.0.1:2019 отвечает, пока процесс разобрал настройки.
+  expect((services.caddy?.healthcheck as { test: string[] }).test).toEqual(['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:2019/config/']);
+  // Шлюз печати: управление выключено (admin off), на любой адрес он отвечает 404, поэтому проверяется порт.
+  expect((services['export-gate']?.healthcheck as { test: string[] }).test).toEqual(['CMD', 'nc', '-z', '127.0.0.1', '8090']);
+  expect(readFileSync('docker/kb-export/Caddyfile.gate', 'utf8')).toMatch(/^http:\/\/:8090 \{/m);
+});
+
+test('проверка базы ждёт запуска и не висит', () => {
+  const check = services.postgres?.healthcheck as Record<string, unknown>;
+  expect(check.test).toEqual(['CMD-SHELL', 'pg_isready -U postgres']);
+  expect(check).toMatchObject({ interval: '10s', timeout: '5s', retries: 5, start_period: '30s' });
+});

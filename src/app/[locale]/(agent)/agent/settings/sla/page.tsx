@@ -288,7 +288,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           </SectionTitle>
           <SlaRecalc
             reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/sla`)}`}
-            labels={{ text: t('settings.sla.recalc.text'), check: t('settings.sla.recalc.check'), checking: t('settings.sla.recalc.checking'), run: t('settings.sla.recalc.run'), reauth: t('settings.sla.reauth') }}
+            labels={{ text: t('settings.sla.recalc.text'), check: t('settings.sla.recalc.check'), checking: t('settings.sla.recalc.checking'), run: t('settings.sla.recalc.run'), confirm: t('settings.sla.recalc.confirm'), cancel: t('settings.sla.ui.cancel'), close: t('settings.sla.recalc.close'), reauth: t('settings.sla.reauth') }}
           />
         </section>
         {/* Сроки по категории клиента (план SQ1, решение 0424): пустые поля приоритета значат общий срок. */}

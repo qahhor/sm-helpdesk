@@ -15,7 +15,7 @@ import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import { type ModuleField, type ModuleFormState, type ModuleValues, saveModuleAction } from './actions';
 import type { Filters } from './directory';
 
-type Labels = Record<'code' | 'codeHint' | 'codeFixed' | 'ru' | 'uz' | 'en' | 'nameHint' | 'parent' | 'noParent' | 'screens' | 'submit' | 'back' | 'reauth', string> & { errors: Record<ModuleField, string> };
+type Labels = Record<'code' | 'codeHint' | 'codeFixed' | 'ru' | 'uz' | 'en' | 'nameHint' | 'parent' | 'noParent' | 'screens' | 'codeTaken' | 'submit' | 'back' | 'reauth', string> & { errors: Record<ModuleField, string> };
 
 export function ModuleFields({ moduleId, defaults, parents, filters, backHref, reauthHref, bar, labels }: {
   moduleId: string | null;
@@ -31,8 +31,7 @@ export function ModuleFields({ moduleId, defaults, parents, filters, backHref, r
   const [edited, setEdited] = useState(false);
   useUnsavedGuard(edited);
   const values = state.values ?? defaults;
-  // Занятый код говорит о себе сообщением над формой, остальные ошибки подсказкой у поля.
-  const errorOf = (field: ModuleField) => (state.fields?.includes(field) ? labels.errors[field] : undefined);
+  const errorOf = (field: ModuleField) => (state.fields?.includes(field) ? (field === 'code' && state.codeTaken ? labels.codeTaken : labels.errors[field]) : undefined);
   return (
     // Ключ по ответу сервера: после отказа поля открываются с введённым, "Отменить" возвращает к нему же.
     <form key={JSON.stringify(state.values ?? null)} action={action} data-module-form="" className="flex min-w-0 flex-col gap-3"

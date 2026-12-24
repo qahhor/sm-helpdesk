@@ -4804,9 +4804,12 @@
           "run": "Qayta hisoblaş",
           "nothing": "Qayta hisoblaydigan narsa yõq. Tekşirilgan oçiq murojaatlar: {count}.",
           "changed": "Muddati õzgaradigan murojaatlar: {changed}. Tekşirilgan oçiq murojaatlar: {checked}.",
-          "late": "Yangi muddati õtib bõlgan murojaatlar: {count}. Ular buzilgan deb belgilanadi, liniya rahbarlari xabar oladi.",
+          "late": "Yangi muddati õtib bõlgan murojaatlar: {count}. Ular buzilgan deb belgilanadi, ijroçilar va liniya rahbarlari xabar oladi.",
           "more": "Birinçi {count} ta murojaat tekşirildi. Qayta hisoblaş barça oçiq murojaatlarni qamraydi.",
-          "started": "Qayta hisoblaş boşlandi. Odatda bir neça daqiqa yetadi. Natijani «Murojaatlarni tekşiriş» tugmasi kõrsatadi."
+          "started": "Qayta hisoblaş boşlandi. Odatda bir neça daqiqa yetadi. Natijani «Murojaatlarni tekşiriş» tugmasi kõrsatadi.",
+          "confirm": "Murojaatlar muddati qayta hisoblansinmi?",
+          "confirmText": "Muddati õzgaradigan murojaatlar: {count}. Avvalgi muddatlarni bitta tugma bilan qaytarib bõlmaydi.",
+          "close": "Yopiş"
         }
       },
       "templates": {
@@ -7200,6 +7203,7 @@
         "inside": "«{name}» moduliga kiradi",
         "tickets": "Murojaatlar: {count}",
         "edit": "«{name}» modulini õzgartiriş",
+        "movedTo": "«{name}»: {total} tadan {place}-õrin",
         "up": "«{name}» modulini yuqoriga kõçiriş",
         "down": "«{name}» modulini pastga kõçiriş",
         "orderHint": "Tartib amaldagi modullar rõyxatida, qidiruvsiz õzgartiriladi",
@@ -7217,7 +7221,6 @@
           "saved": "Modul saqlandi",
           "hidden": "Modul yaşirildi",
           "restored": "Modul qaytarildi",
-          "moved": "Tartib õzgartirildi",
           "imported": "Ma'lumotnoma yuklandi"
         },
         "errors": {
@@ -7252,6 +7255,7 @@
           "create": "Qõşiş",
           "back": "Rõyxatga",
           "codeError": "Kodni kiriting: lotin harflari, raqamlar va _ . : - belgilari, 100 belgigaça.",
+          "codeTaken": "Bu kod boşqa modulda işlatilgan.",
           "nameError": "Rusça nomni kiriting, 200 belgigaça.",
           "parentError": "Boşqa modulni tanlang: bu modul joriy modul içida yoki õçirilgan."
         },

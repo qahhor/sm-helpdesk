@@ -178,8 +178,8 @@ export async function saveWaitGameAction(form: FormData): Promise<void> {
   await run((staff) => saveWaitGame(staff, { enabled: form.get('enabled') === 'on', seconds: text(form, 'seconds') }), 'waitGame');
 }
 
-/** Итог проверки или запуска пересчёта строками на языке страницы. canRun: есть что пересчитывать. */
-export type RecalcView = { tone: 'info' | 'success' | 'danger'; lines: string[]; canRun?: boolean; reauth?: boolean };
+/** Итог проверки или запуска пересчёта строками на языке страницы. confirm: текст подтверждения, есть что пересчитывать. */
+export type RecalcView = { tone: 'info' | 'success' | 'danger'; lines: string[]; confirm?: string; reauth?: boolean };
 
 async function recalc(run: (staff: StaffContext, t: Awaited<ReturnType<typeof getTranslations<'agent.settings.sla.recalc'>>>) => Promise<RecalcView>): Promise<RecalcView> {
   const staff = await requireStaffActor({ roles: ['admin'] });
@@ -199,7 +199,7 @@ export async function previewRecalcAction(): Promise<RecalcView> {
     if (changed === 0 && !more) return { tone: 'success', lines: [t('nothing', { count: checked })] };
     return {
       tone: 'info',
-      canRun: true,
+      confirm: t('confirmText', { count: changed }) + (more ? ' ' + t('more', { count: checked }) : ''),
       lines: [t('changed', { changed, checked }), ...(late > 0 ? [t('late', { count: late })] : []), ...(more ? [t('more', { count: checked })] : [])],
     };
   });

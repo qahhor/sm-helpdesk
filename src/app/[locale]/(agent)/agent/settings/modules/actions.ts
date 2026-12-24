@@ -15,7 +15,7 @@ const codeOf = (code: string) => (KNOWN.has(code) ? code : 'invalid_input');
 
 export type ModuleValues = { code: string; ru: string; uz: string; en: string; parentId: string };
 export type ModuleField = 'code' | 'name' | 'parentId';
-export type ModuleFormState = { values?: ModuleValues; error?: string; fields?: ModuleField[]; reauth?: boolean };
+export type ModuleFormState = { values?: ModuleValues; error?: string; fields?: ModuleField[]; codeTaken?: boolean; reauth?: boolean };
 
 /** Новый модуль или правка. Отказ возвращает введённое и отмечает поля, удача открывает список с итогом. */
 export async function saveModuleAction(_previous: ModuleFormState, form: FormData): Promise<ModuleFormState> {
@@ -30,12 +30,12 @@ export async function saveModuleAction(_previous: ModuleFormState, form: FormDat
     if (!isHdrError(error)) throw error;
     const t = await getTranslations('agent.settings.modules.errors');
     const code = codeOf(error.code);
-    return { values, error: t(code as never), fields: code === 'code_taken' ? ['code'] : (error.fields as ModuleField[]), reauth: code === 'stale_session' };
+    return { values, error: t(code as never), fields: code === 'code_taken' ? ['code'] : (error.fields as ModuleField[]), codeTaken: code === 'code_taken', reauth: code === 'stale_session' };
   }
   redirect('/' + (await getLocale()) + MODULES_PATH + queryFor(readFilters(Object.fromEntries(form)), { done: moduleId ? 'saved' : 'created' }));
 }
 
-async function run(form: FormData, action: (staff: StaffContext) => Promise<void>, done: string): Promise<never> {
+async function run(form: FormData, action: (staff: StaffContext) => Promise<void>, done: string, extra: Record<string, string> = {}): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const page = '/' + (await getLocale()) + MODULES_PATH;
   const filters = readFilters(Object.fromEntries(form));
@@ -45,7 +45,7 @@ async function run(form: FormData, action: (staff: StaffContext) => Promise<void
     if (!isHdrError(error)) throw error;
     redirect(page + queryFor(filters, { error: codeOf(error.code) }));
   }
-  redirect(page + queryFor(filters, { done }));
+  redirect(page + queryFor(filters, { done, ...extra }));
 }
 
 export async function setModuleStateAction(form: FormData): Promise<void> {
@@ -54,7 +54,8 @@ export async function setModuleStateAction(form: FormData): Promise<void> {
 }
 
 export async function moveModuleAction(form: FormData): Promise<void> {
-  await run(form, (staff) => moveModule(staff, { moduleId: text(form, 'moduleId'), direction: text(form, 'direction') }), 'moved');
+  const [moduleId, direction] = [text(form, 'moduleId'), text(form, 'direction')];
+  await run(form, (staff) => moveModule(staff, { moduleId, direction }), 'moved', { moved: moduleId, to: direction });
 }
 
 /** Сколько модулей каждого вида назвать в предпросмотре: скрываемые все, остальные кратко. */

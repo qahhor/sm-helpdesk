@@ -5,13 +5,14 @@ import { useState, useTransition } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { previewRecalcAction, type RecalcView, startRecalcAction } from './actions';
 
-type Labels = Record<'text' | 'check' | 'checking' | 'run' | 'reauth', string>;
+type Labels = Record<'text' | 'check' | 'checking' | 'run' | 'confirm' | 'cancel' | 'close' | 'reauth', string>;
 
 // Пересчёт сроков открытых обращений после правки графика и праздников (план HDR2, 0.3): сначала число затронутых,
-// затем запуск. Сам пересчёт идёт фоном, повторная проверка показывает, остались ли прежние сроки.
+// затем запуск с подтверждением, где это число названо ещё раз. Сам пересчёт идёт фоном, повторная проверка показывает, остались ли прежние сроки.
 export function SlaRecalc({ labels, reauthHref }: { labels: Labels; reauthHref: string }) {
   const [view, setView] = useState<RecalcView | null>(null);
   const [pending, start] = useTransition();
@@ -28,7 +29,10 @@ export function SlaRecalc({ labels, reauthHref }: { labels: Labels; reauthHref: 
         </FocusNotice>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {view?.canRun && <Button disabled={pending} onClick={() => run(startRecalcAction)}>{labels.run}</Button>}
+        {view?.confirm && (
+          <ConfirmDialog action={async () => setView(await startRecalcAction())} fields={{}} tone="primary"
+            labels={{ open: labels.run, title: labels.confirm, text: view.confirm, confirm: labels.run, cancel: labels.cancel, close: labels.close }} />
+        )}
         <Button variant="secondary" disabled={pending} onClick={() => run(previewRecalcAction)}>
           <CalendarSync aria-hidden className="size-4" />{pending ? labels.checking : labels.check}
         </Button>

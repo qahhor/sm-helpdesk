@@ -33,7 +33,7 @@ export async function ModuleForm({ row, rows, filters }: { row: ModuleDirectoryR
           reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(page)}`}
           bar={bar}
           labels={{
-            code: f('code'), codeHint: f('codeHint'), codeFixed: f('codeFixed'), ru: f('ru'), uz: f('uz'), en: f('en'), nameHint: f('nameHint'),
+            code: f('code'), codeHint: f('codeHint'), codeFixed: f('codeFixed'), codeTaken: f('codeTaken'), ru: f('ru'), uz: f('uz'), en: f('en'), nameHint: f('nameHint'),
             parent: f('parent'), noParent: f('noParent'), screens: row && row.screens > 0 ? f('screens', { count: row.screens }) : '',
             submit: row ? f('save') : f('create'), back: f('back'), reauth: m('reauth'),
             errors: { code: f('codeError'), name: f('nameError'), parentId: f('parentError') },

@@ -36,6 +36,13 @@ test('добавить модуль, перевести, скрыть с чис�
   await form.getByRole('button', { name: 'Добавить' }).click();
   await notice(page, 'Модуль добавлен');
   await expect(row(page, code)).toContainText('нет: uz, en');
+  // Занятый код: у поля своя причина, а не подсказка о допустимых знаках.
+  await main(page).getByRole('link', { name: 'Добавить модуль' }).click();
+  await form.getByLabel('Код').fill(code);
+  await form.getByLabel('Название на русском').fill('Повтор');
+  await form.getByRole('button', { name: 'Добавить' }).click();
+  await expect(form.getByText('Этот код уже занят другим модулем.')).toBeVisible();
+  await page.goto(PATH);
 
   await row(page, code).getByRole('link', { name: 'Склад ' + code, exact: true }).click();
   await form.getByLabel('Название на узбекском').fill('Ombor');
@@ -66,8 +73,13 @@ test('порядок меняется стрелками', async ({ page }) => {
   const codes = async () => (await main(page).locator('[data-module-row]').evaluateAll((rows) => rows.map((item) => item.getAttribute('data-module-row')))).filter((code) => code === a || code === b);
   expect(await codes()).toEqual([a, b]);
   await row(page, b).getByRole('button', { name: 'Поднять «Второй»' }).click();
-  await notice(page, 'Порядок изменён');
-  expect(await codes()).toEqual([b, a]);
+  await expect.poll(codes).toEqual([b, a]);
+  // Место названо программе экранного доступа, фокус остался на стрелке: модуль сдвигают дальше с клавиатуры.
+  await expect(main(page).getByRole('status').filter({ hasText: /«Второй»: место \d+ из \d+/ })).toBeAttached();
+  await expect(row(page, b).getByRole('button', { name: 'Поднять «Второй»' })).toBeFocused();
+  await row(page, b).getByRole('button', { name: 'Опустить «Второй»' }).press('Enter');
+  await expect.poll(codes).toEqual([a, b]);
+  await expect(row(page, b).getByRole('button', { name: /«Второй»$/ }).and(page.locator(':focus'))).toHaveCount(1);
   // При поиске порядок не меняется: соседей не видно.
   await page.goto(`${PATH}?find=${b}`);
   await expect(row(page, b).getByRole('button', { name: 'Опустить «Второй»' })).toBeDisabled();

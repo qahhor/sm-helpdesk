@@ -119,7 +119,9 @@ test('график недели и добавление особого дня д
   await form.locator('input[type=text]').fill('Короткий день');
   await form.getByRole('button', { name: 'Добавить в список' }).click();
   await expect(list).toHaveValue(/03-19 10:00-15:00 Короткий день/);
-  await form.getByRole('button', { name: 'Убрать дату ' + year + '-03-19' }).click();
+  await form.getByRole('button', { name: 'Убрать дату 19.03.' + year }).click();
+  // Кнопка исчезла вместе с днём: фокус остаётся в редакторе года.
+  await expect(form.locator('[data-remove-day]:focus, [data-add-day]:focus')).toHaveCount(1);
   await expect(list).toHaveValue(initial);
 });
 
@@ -193,5 +195,11 @@ test('пересчёт сроков открытых обращений: чис�
   await expect(block.getByRole('button', { name: 'Пересчитать' })).toHaveCount(0);
   await block.getByRole('button', { name: 'Проверить обращения' }).click();
   await expect(block.getByRole('status')).toContainText('Срок изменится у обращений:');
-  await expect(block.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
+  await block.getByRole('button', { name: 'Пересчитать' }).click();
+  // Подтверждение называет число ещё раз, отмена ничего не запускает.
+  const dialog = page.getByRole('dialog', { name: 'Пересчитать сроки обращений?' });
+  await expect(dialog).toContainText(/Сроки изменятся у обращений: \d+/);
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(block).not.toContainText('Пересчёт запущен');
 });

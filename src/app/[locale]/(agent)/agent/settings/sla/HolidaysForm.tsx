@@ -1,7 +1,7 @@
 'use client';
 
 import { CalendarPlus, X } from 'lucide-react';
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useRef, useState } from 'react';
 import { formatDate, formatWeekday } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { DAY_NAME_MAX } from '@/lib/sla-holidays';
@@ -13,6 +13,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import { type HolidaysFormState, saveHolidaysAction } from './actions';
 import { addException, type DayError, exceptions, removeException, type SlaUi } from './editor';
 
@@ -32,6 +33,8 @@ export function HolidaysForm({ year, defaultText, labels, reauthHref, ui, locale
   const editor = useId();
   const entries = exceptions(text, year);
   const changed = text !== defaultText;
+  useUnsavedGuard(changed);
+  const box = useRef<HTMLDivElement>(null);
   const serverError = state.text === text ? state.error : undefined;
   const edit = (next: Partial<typeof blank>) => {
     setDay((current) => ({ ...current, ...next }));
@@ -45,8 +48,18 @@ export function HolidaysForm({ year, defaultText, labels, reauthHref, ui, locale
     close();
   };
 
+  // Кнопка исчезает вместе с днём: фокус на следующий день списка, а если дней нет, на "Добавить дату".
+  const remove = (date: string, index: number) => {
+    setText(removeException(text, year, date));
+    setError(null);
+    requestAnimationFrame(() => {
+      const rest = box.current?.querySelectorAll<HTMLElement>('[data-remove-day]') ?? [];
+      (rest[Math.min(index, rest.length - 1)] ?? box.current?.querySelector<HTMLElement>('[data-add-day]'))?.focus();
+    });
+  };
+
   return (
-    <div data-year-editor={year} className="@container min-w-0 space-y-3">
+    <div ref={box} data-year-editor={year} className="@container min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label htmlFor={id} className="font-semibold">{labels.field}</Label>
         <Button size="small" variant="secondary" disabled={pending} data-add-day="" aria-expanded={open} aria-controls={editor}
@@ -80,7 +93,7 @@ export function HolidaysForm({ year, defaultText, labels, reauthHref, ui, locale
         </div>}
       </div>
       {entries && entries.length > 0 && <ul className="max-h-56 divide-y divide-border overflow-y-auto text-sm">
-        {entries.map(({ date, name, hours }) => (
+        {entries.map(({ date, name, hours }, index) => (
           <li key={date} className="flex flex-wrap items-center gap-2 py-2">
             <time dateTime={date} className="flex min-w-0 flex-1 basis-24 flex-col font-medium tabular-nums">
               {formatDate(new Date(date), locale, 'UTC')}
@@ -88,8 +101,8 @@ export function HolidaysForm({ year, defaultText, labels, reauthHref, ui, locale
             </time>
             {name && <span className="min-w-0 flex-1 basis-24 wrap-anywhere">{name}</span>}
             <StatusLabel tone={hours ? 'blue' : 'orange'}>{hours ?? ui.holiday}</StatusLabel>
-            <Button variant="ghost" size="icon" aria-label={ui.remove + ' ' + date} title={ui.remove} disabled={pending}
-              onClick={() => { setText(removeException(text, year, date)); setError(null); }}><X className="size-4" aria-hidden /></Button>
+            <Button variant="ghost" size="icon" data-remove-day="" aria-label={ui.remove + ' ' + formatDate(new Date(date), locale, 'UTC')} title={ui.remove} disabled={pending}
+              onClick={() => remove(date, index)}><X className="size-4" aria-hidden /></Button>
           </li>
         ))}
       </ul>}

@@ -24,11 +24,12 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { settingsNav } from '../sections';
 import { moveModuleAction, setModuleStateAction } from './actions';
+import { MoveNotice } from './MoveNotice';
 import { missingLanguages, moduleDirectory, MODULES_PATH, queryFor, readFilters, VIEWS } from './directory';
 
 export const generateMetadata = localizedTitle('agent.settings.modules.title');
 
-const DONE = new Set(['created', 'saved', 'hidden', 'restored', 'moved', 'imported']);
+const DONE = new Set(['created', 'saved', 'hidden', 'restored', 'imported']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found']);
 
 /** Сколько раз встречается каждый модуль. */
@@ -55,6 +56,17 @@ export default async function ModulesSettingsPage({ searchParams }: PageProps<'/
   const inTemplates = countBy(templates.flatMap((item) => (item.moduleId ? [item.moduleId] : [])));
   const inRules = countBy(rules.flatMap((rule) => [...new Set(ruleModuleIds(rule.conditions))]));
   const movable = filters.view === 'active' && !filters.find;
+  const movedTo = done === 'moved' ? rows.findIndex((row) => row.moduleId === firstParam(params.moved)) : -1;
+  const add = (
+    <Link href={`${MODULES_PATH}/new${queryFor(filters)}`} className={buttonVariants()}>
+      <Plus aria-hidden className="size-4" />{m('add')}
+    </Link>
+  );
+  const upload = (
+    <Link href={`${MODULES_PATH}/import`} className={buttonVariants({ variant: 'secondary' })}>
+      <Upload aria-hidden className="size-4" />{m('upload')}
+    </Link>
+  );
   const reauth = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}${MODULES_PATH}${queryFor(filters)}`)}`;
 
   return (
@@ -63,12 +75,17 @@ export default async function ModulesSettingsPage({ searchParams }: PageProps<'/
         title={m('title')}
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('settings.title'), href: '/agent/settings' }, { label: m('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
+        action={add}
       />
       <SettingsLayout {...nav}>
         {done && DONE.has(done) && (
           <FocusNotice trigger={done} dropParams={['done']}>
             <Alert tone="success">{m(`done.${done}` as never)}</Alert>
           </FocusNotice>
+        )}
+        {movedTo >= 0 && (
+          <MoveNotice moduleId={rows[movedTo]!.moduleId} direction={firstParam(params.to) === 'up' ? 'up' : 'down'} index={movedTo}
+            text={m('movedTo', { name: nameOf(rows[movedTo]!), place: movedTo + 1, total: rows.length })} />
         )}
         {error && ERRORS.has(error) && (
           <FocusNotice trigger={error} dropParams={['error']}>
@@ -81,16 +98,9 @@ export default async function ModulesSettingsPage({ searchParams }: PageProps<'/
         <Card className="flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
           <p className="max-w-prose text-sm text-secondary-foreground">{m('intro')}</p>
           <ListToolbar
-            action={
-              <Link href={`${MODULES_PATH}/new${queryFor(filters)}`} className={buttonVariants()}>
-                <Plus aria-hidden className="size-4" />{m('add')}
-              </Link>
-            }
             filters={
               <>
-                <Link href={`${MODULES_PATH}/import`} className={buttonVariants({ variant: 'secondary' })}>
-                  <Upload aria-hidden className="size-4" />{m('upload')}
-                </Link>
+                {modules.length > 0 && upload}
                 {counts.active > 0 && (
                   <a href={`/${locale}${MODULES_PATH}/export`} download className={buttonVariants({ variant: 'secondary' })}>
                     <Download aria-hidden className="size-4" />{m('download')}
@@ -112,7 +122,7 @@ export default async function ModulesSettingsPage({ searchParams }: PageProps<'/
           )}
         </Card>
         {modules.length === 0 ? (
-          <Card><EmptyState title={m('empty.title')} text={m('empty.text')} /></Card>
+          <Card><EmptyState title={m('empty.title')} text={m('empty.text')} action={upload} /></Card>
         ) : rows.length === 0 ? (
           <Card>
             {filters.find || filters.view === 'active'
@@ -163,7 +173,7 @@ export default async function ModulesSettingsPage({ searchParams }: PageProps<'/
                             <form key={direction} action={moveModuleAction}>
                               <input type="hidden" name="moduleId" value={row.moduleId} />
                               <input type="hidden" name="direction" value={direction} />
-                              <SubmitButton variant="ghost" size="icon" aria-label={m(direction, { name })} title={movable ? m(direction, { name }) : m('orderHint')}
+                              <SubmitButton variant="ghost" size="icon" data-move={`${row.moduleId}:${direction}`} aria-label={m(direction, { name })} title={movable ? m(direction, { name }) : m('orderHint')}
                                 disabled={!movable || (direction === 'up' ? index === 0 : index === rows.length - 1)}>
                                 {direction === 'up' ? <ArrowUp className="size-4" aria-hidden /> : <ArrowDown className="size-4" aria-hidden />}
                               </SubmitButton>

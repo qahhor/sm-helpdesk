@@ -4804,9 +4804,12 @@
           "run": "Recalculate",
           "nothing": "Nothing to recalculate. Open tickets checked: {count}.",
           "changed": "Tickets whose deadline will change: {changed}. Open tickets checked: {checked}.",
-          "late": "Tickets whose new deadline has already passed: {count}. They will be marked as breached and line leads will be notified.",
+          "late": "Tickets whose new deadline has already passed: {count}. They will be marked as breached; assignees and line leads will be notified.",
           "more": "The first {count} tickets were checked. The recalculation covers all open tickets.",
-          "started": "Recalculation started. It usually takes a few minutes. Press “Check tickets” to see the result."
+          "started": "Recalculation started. It usually takes a few minutes. Press “Check tickets” to see the result.",
+          "confirm": "Recalculate ticket deadlines?",
+          "confirmText": "Deadlines will change on tickets: {count}. The previous deadlines cannot be restored with one button.",
+          "close": "Close"
         }
       },
       "templates": {
@@ -7200,6 +7203,7 @@
         "inside": "Part of “{name}”",
         "tickets": "Tickets: {count}",
         "edit": "Edit “{name}”",
+        "movedTo": "\"{name}\": place {place} of {total}",
         "up": "Move “{name}” up",
         "down": "Move “{name}” down",
         "orderHint": "Change the order in the list of active modules without a search",
@@ -7217,7 +7221,6 @@
           "saved": "Module saved",
           "hidden": "Module hidden",
           "restored": "Module restored",
-          "moved": "Order changed",
           "imported": "Catalog imported"
         },
         "errors": {
@@ -7252,6 +7255,7 @@
           "create": "Add",
           "back": "Back to list",
           "codeError": "Enter a code: Latin letters, digits and _ . : -, up to 100 characters.",
+          "codeTaken": "Another module already uses this code.",
           "nameError": "Enter the name in Russian, up to 200 characters.",
           "parentError": "Choose another module: this one is inside the current module or no longer exists."
         },

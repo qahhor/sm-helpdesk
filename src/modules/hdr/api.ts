@@ -5,11 +5,12 @@ import { cache } from 'react';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
-import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
+import { type KnownTag, tagsSinceTx, createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
 import { listAllTemplatesTx, listTemplatesTx, readTemplateTx, type ReplyTemplate, saveTemplateTx, templateWhere } from './core/templates';
 import { inModuleOrder, lockModulesTx, nextOrderTx } from './core/modules';
 import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
 import { HdrError } from './error';
+import { wrongVariable } from './util';
 import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateIdInput, templateInput, templateQueryInput } from './input';
 import { productModules, replyTemplates, tags } from './schema';
 
@@ -263,7 +264,7 @@ export async function replyOptions(ctx: StaffContext, input: unknown, locale: st
   if (ctx.actor.type !== 'staff') throw new HdrError('forbidden');
   const filter = parse(templateQueryInput, input);
   const result = await withActor(ctx.actor, tx =>
-    tx.execute<{ modules: ModuleChoice[]; templates: ReplyTemplate[]; tags: Tag[] }>(sql`
+    tx.execute<{ modules: ModuleChoice[]; templates: ReplyTemplate[]; tags: KnownTag[] }>(sql`
       select
         (select coalesce(json_agg(json_build_object(
             'moduleId', module_id, 'code', code, 'name', coalesce(name ->> ${locale}::text, name ->> 'ru'), 'passive', state <> 'active'
@@ -273,7 +274,7 @@ export async function replyOptions(ctx: StaffContext, input: unknown, locale: st
             'moduleId', module_id, 'isEnabled', is_enabled
           ) order by shortcut), '[]'::json) from ${replyTemplates} where ${templateWhere(filter)}) as templates,
         (select coalesce(json_agg(json_build_object(
-            'tagId', tag_id, 'name', name, 'color', color
+            'tagId', tag_id, 'name', name, 'color', color, 'description', description
           ) order by lower(name), tag_id), '[]'::json) from ${tags}) as tags`),
   );
   return result.rows[0]!;
@@ -296,15 +297,22 @@ export async function saveTemplate(ctx: StaffContext, input: unknown): Promise<v
   // Текст шаблона уходит клиентам от имени поддержки: меняет его только свежий вход (итоговая проверка W0, I5).
   requireFreshAdmin(ctx);
   const data = parse(templateInput, input);
+  // Неизвестная переменная ушла бы клиенту текстом в скобках (план HDR2, 1.4).
+  for (const [lang, text] of Object.entries(data.body)) {
+    const wrong = wrongVariable(text ?? '');
+    if (wrong) throw new HdrError('template_variable', [lang], wrong);
+  }
   await saveTemplateTx(ctx.actor, data);
 }
 
 // --- Теги обращений (FR-AUTO-13; план M8, задача 1) ---
 
-export type { Tag } from './core/tags';
-export { TAG_COLORS, TAG_NAME_MAX, type TagColor } from './pref';
+export type { KnownTag, Tag } from './core/tags';
+export { TAG_COLORS, TAG_DESCRIPTION_MAX, TAG_NAME_MAX, type TagColor } from './pref';
 // Для модуля обращений: тег по названию в транзакции постановки и теги по идентификаторам для подписей строк.
 export { findOrCreateTagTx, tagsByIdTx } from './core/tags';
+// Для слияния тегов (модуль hdw: он знает правила и макросы, которые называют тег).
+export { closeMergedTagTx, lockTagPairTx } from './core/tags';
 
 /** Название тега по общей схеме: модуль обращений проверяет им ввод при постановке тега. */
 export function parseTagName(input: unknown): string {
@@ -312,8 +320,17 @@ export function parseTagName(input: unknown): string {
 }
 
 /** Справочник тегов: читают все сотрудники (подсказки при постановке, фильтр очереди). */
-export function listTags(ctx: StaffContext): Promise<Tag[]> {
+export function listTags(ctx: StaffContext): Promise<KnownTag[]> {
   return listTagsTx(ctx.actor);
+}
+
+/** За сколько суток тег считается новым на экране тегов. */
+export const NEW_TAG_DAYS = 7;
+
+/** Теги, созданные за последние семь суток: администратор видит, что завели на обращениях. */
+export async function newTagIds(ctx: StaffContext, now: Date = new Date()): Promise<Set<string>> {
+  requireAdmin(ctx);
+  return tagsSinceTx(ctx.actor, new Date(now.getTime() - NEW_TAG_DAYS * 86_400_000));
 }
 
 /** Новый тег с цветом (hub seed:pilot): администратор со свежим входом. Тег с тем же названием уже есть: tag_taken. */

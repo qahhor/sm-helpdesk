@@ -237,6 +237,15 @@ test('шаблоны: администратор добавляет, агент 
   await form.getByLabel('Код после "/"').fill(code);
   await form.getByLabel('Название').fill('Попросить снимок экрана');
   await form.getByLabel('Текст на русском').fill('Пришлите, пожалуйста, снимок экрана с ошибкой.');
+  // Переменная встаёт на место курсора, предпросмотр показывает пример, неизвестная не сохраняется (план HDR2, 1.4).
+  await form.getByLabel('Текст на русском').press('End');
+  await form.getByRole('button', { name: 'Вставить переменную' }).click();
+  await adminPage.getByRole('menuitem', { name: 'Номер обращения' }).click();
+  await expect(form.getByLabel('Текст на русском')).toHaveValue('Пришлите, пожалуйста, снимок экрана с ошибкой.{{ticket_number}}');
+  await expect(form.locator('[data-template-preview]')).toContainText('ошибкой.SUP-1024');
+  await form.getByLabel('Текст на русском').fill('Пришлите снимок {{ticket_nomer}}');
+  await expect(form.getByText('Такой переменной нет: {{ticket_nomer}}')).toBeVisible();
+  await form.getByLabel('Текст на русском').fill('Пришлите, пожалуйста, снимок экрана с ошибкой. {{ticket_number}}');
   await form.getByLabel('Текст на узбекском').fill('Iltimos, xato bilan ekran rasmini yuboring.');
   await form.getByRole('button', { name: 'Добавить шаблон' }).click();
   await expect(adminPage.getByRole('status').filter({ hasText: 'Шаблон сохранён' })).toBeVisible();
@@ -257,7 +266,7 @@ test('шаблоны: администратор добавляет, агент 
   await expect(field).toHaveAttribute('aria-autocomplete', 'list');
   await expect(field).toHaveAttribute('aria-controls', 'composer-templates');
   await field.press('Enter');
-  await expect(field).toHaveValue('Добрый день! Пришлите, пожалуйста, снимок экрана с ошибкой.');
+  await expect(field).toHaveValue(`Добрый день! Пришлите, пожалуйста, снимок экрана с ошибкой. SUP-${number}`);
   await expect(list).toHaveCount(0);
   await expect(field).not.toHaveAttribute('aria-controls');
   // Поиск по названию кириллицей и озвученный пустой результат.

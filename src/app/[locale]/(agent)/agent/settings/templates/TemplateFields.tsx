@@ -1,9 +1,9 @@
 'use client';
 
-import { Check, Languages, MessageSquareText, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { useActionState, useState } from 'react';
+import { Braces, Check, Languages, MessageSquareText, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useActionState, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
-import { renderTemplate, SHORTCUT_PATTERN } from '@/lib/templates';
+import { renderTemplate, SHORTCUT_PATTERN, TEMPLATE_VARIABLES, type TemplateValueMap, type TemplateVariable, wrongVariable } from '@/lib/templates';
 import { cn } from '@/ui/cn';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -15,6 +15,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/ui/components/dropdown-menu';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { SectionTitle } from '@/ui/components/typography';
@@ -28,7 +29,8 @@ export type TemplateFormLabels = {
   anyModule: string; enabled: string; submit: string; reauth: string; on: string; off: string;
   ui: Record<'settings' | 'texts' | 'preview' | 'language' | 'fallback' | 'blank' | 'hint' | 'disabledHint'
     | 'draft' | 'revert' | 'back' | 'copyHint' | 'optional' | 'progress' | 'shortcutHelp' | 'call'
-    | 'copyText' | 'copied' | 'codePlaceholder' | 'titlePlaceholder' | 'bodyPlaceholder' | 'invalidCode', string>;
+    | 'copyText' | 'copied' | 'sample' | 'codePlaceholder' | 'titlePlaceholder' | 'bodyPlaceholder' | 'invalidCode', string>;
+  variables: { insert: string; into: string; hint: string; wrong: string; names: Record<TemplateVariable, string>; spare: Record<Language, string>; sample: TemplateValueMap };
 };
 export type TemplateModuleOption = { moduleId: string; label: string };
 type Props = {
@@ -56,7 +58,20 @@ function Editor({ id, templateId, defaults, modules, labels, reauthHref, filters
   const code = draft.shortcut.trim().toLowerCase();
   const badCode = !!draft.shortcut && !SHORTCUT_PATTERN.test(code);
   const body = { ru: draft.bodyRu.trim(), uz: draft.bodyUz.trim(), en: draft.bodyEn.trim() };
-  const preview = renderTemplate({ body }, language);
+  const { variables } = labels;
+  const preview = renderTemplate({ body }, language, variables.sample);
+  const hasVariables = LANGUAGES.some(lang => body[lang].includes('{{'));
+  const wrong = { ru: wrongVariable(draft.bodyRu), uz: wrongVariable(draft.bodyUz), en: wrongVariable(draft.bodyEn) };
+  // Переменная встаёт на место каретки текста, который правили последним. Имени нужен запасной текст: он сразу подсказан.
+  const fields = useRef<Partial<Record<Language, HTMLTextAreaElement | null>>>({});
+  const insert = (name: TemplateVariable) => {
+    const el = fields.current[language];
+    if (!el) return;
+    el.setRangeText(name === 'client_name' ? `{{${name}|${variables.spare[language]}}}` : `{{${name}}}`, el.selectionStart, el.selectionEnd, 'end');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    // Фокус после закрытия меню, иначе он вернётся на кнопку.
+    requestAnimationFrame(() => requestAnimationFrame(() => el.focus()));
+  };
   const filled = LANGUAGES.filter(lang => body[lang]).length;
 
   return (
@@ -117,6 +132,18 @@ function Editor({ id, templateId, defaults, modules, labels, reauthHref, filters
             <SectionTitle className="inline-flex items-center gap-2"><Languages aria-hidden className="size-4 text-link" />{ui.texts}</SectionTitle>
             <span className="text-caption text-secondary-foreground">{ui.progress} <strong className="text-foreground tabular-nums">{filled} / 3</strong></span>
           </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="secondary" size="small"><Braces aria-hidden className="size-4" />{variables.insert}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {TEMPLATE_VARIABLES.map(name => <DropdownMenuItem key={name} data-variable={name} onSelect={() => insert(name)}>{variables.names[name]}</DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <span className="text-caption text-secondary-foreground">{variables.into} {labels.body[language]}</span>
+            <p id="tpl-variables-hint" className="w-full text-caption text-secondary-foreground">{variables.hint}</p>
+          </div>
           <div className="grid min-w-0 gap-3 @2xl:grid-cols-2">
             {LANGUAGES.map(lang => (
               <div key={lang} className={cn('flex min-w-0 flex-col gap-1', lang === 'ru' && 'col-span-full')}>
@@ -126,10 +153,12 @@ function Editor({ id, templateId, defaults, modules, labels, reauthHref, filters
                 </div>
                 <Textarea lang={lang} id={`tpl-${id}-${lang}`} name={BODY[lang]} required={lang === 'ru'} maxLength={10000}
                   className={cn('max-h-72 min-w-0 resize-y text-sm', lang === 'ru' ? 'min-h-32' : 'min-h-24')}
+                  ref={el => { fields.current[lang] = el; }}
                   onFocus={() => setLanguage(lang)} defaultValue={values[BODY[lang]]}
                   placeholder={lang === 'ru' ? ui.bodyPlaceholder : ui.optional}
-                  aria-invalid={lang === 'ru' && invalid('bodyRu') || undefined}
-                  aria-describedby={lang === 'ru' && invalid('bodyRu') ? errorId : undefined} />
+                  aria-invalid={!!wrong[lang] || invalid(BODY[lang]) || undefined}
+                  aria-describedby={wrong[lang] ? `tpl-${id}-${lang}-wrong` : invalid(BODY[lang]) ? errorId : undefined} />
+                {wrong[lang] && <p id={`tpl-${id}-${lang}-wrong`} className="text-caption text-destructive-on-bg wrap-anywhere">{variables.wrong} <code>{wrong[lang]}</code></p>}
               </div>
             ))}
           </div>
@@ -162,6 +191,7 @@ function Editor({ id, templateId, defaults, modules, labels, reauthHref, filters
               <CopyButton key={language} text={preview.text} label={ui.copyText} copiedLabel={ui.copied} />
             </div>}
           </div>
+          {hasVariables && <p className="text-caption text-secondary-foreground">{ui.sample}</p>}
           <p className="text-sm text-secondary-foreground">{draft.isEnabled ? ui.hint : ui.disabledHint}</p>
         </Card>
       </div>

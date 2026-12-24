@@ -10,6 +10,7 @@ import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button-variants';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
+import { Textarea } from '@/ui/components/textarea';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { SectionTitle } from '@/ui/components/typography';
 import { useTypedBeforeHydration } from '@/ui/typed-early';
@@ -17,14 +18,15 @@ import { saveTagAction, type TagState } from './actions';
 import { type Filters, queryFor, TAGS_PATH } from './directory';
 
 type Labels = {
-  title: string; name: string; hint: string; color: string; colors: { value: TagColor; label: string }[];
+  title: string; name: string; hint: string; description: string; descriptionHint: string; color: string; colors: { value: TagColor; label: string }[];
   preview: string; example: string; impact: string; save: string; cancel: string; reauth: string;
 };
 
-export function TagEditor({ current, initial, labels, filters, reauthHref, maxLength }: {
-  current?: { tagId: string; name: string; color: TagColor };
+export function TagEditor({ current, initial, labels, filters, reauthHref, maxLength, descriptionMax }: {
+  current?: { tagId: string; name: string; color: TagColor; description: string | null };
   initial: string;
   maxLength: number;
+  descriptionMax: number;
   labels: Labels;
   filters: Filters;
   reauthHref: string;
@@ -68,6 +70,12 @@ export function TagEditor({ current, initial, labels, filters, reauthHref, maxLe
             <TagChip color={color}>{preview || labels.example}</TagChip>
           </div>
         </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <Label htmlFor="tag-description">{labels.description}</Label>
+        <Textarea id="tag-description" name="description" maxLength={descriptionMax} defaultValue={state.description ?? current?.description ?? ''} readOnly={pending}
+          aria-describedby="tag-description-hint" className="min-h-16 resize-y text-sm" />
+        <p id="tag-description-hint" className="text-caption text-secondary-foreground">{labels.descriptionHint}</p>
       </div>
       <fieldset className="min-w-0" disabled={pending}>
         <legend className="mb-1 text-sm font-medium">{labels.color}</legend>

@@ -1,7 +1,9 @@
 import 'server-only';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type Actor, withActor } from '@/db/with-actor';
+import { namesOf } from '@/modules/hdu/api/members';
 import { type IdentitySnapshot, readIdentitySnapshot, withIdentitySnapshot } from '@/modules/hdu/api/identity-snapshot';
 import { tickets, ticketWatchers } from '../schema';
 
@@ -64,9 +66,17 @@ export async function withActorForAuthor<T>(actor: Actor, author: { orgId: strin
   return withIdentitySnapshot([await readIdentitySnapshot(author.orgId, [author.userId])], () => withActor(actor, fn));
 }
 
-/** Операция над несколькими обращениями (задачи фонового процесса): снимки всех читаются до неё. */
+/** Имена людей обращений фоновой задачи: автоответ правила называет клиента (план HDR2, 1.4, решение 0667). */
+const names = new AsyncLocalStorage<ReadonlyMap<string, string>>();
+
+/** Имя, прочитанное до транзакции. Задача людей не читала или имени нет: null, в тексте встанет запасное слово. */
+export const knownName = (userId: string): string | null => names.getStore()?.get(userId) ?? null;
+
+/** Операция над несколькими обращениями (задачи фонового процесса): снимки и имена всех читаются до неё. */
 export async function withTicketsPeople<T>(actor: Actor, ticketIds: readonly string[], fn: () => Promise<T>): Promise<T> {
   const snapshots: (IdentitySnapshot | null)[] = [];
-  for (const [orgId, userIds] of await ticketPeopleMany(actor, ticketIds)) snapshots.push(await readIdentitySnapshot(orgId, [...userIds]));
-  return withIdentitySnapshot(snapshots, fn);
+  const people = await ticketPeopleMany(actor, ticketIds);
+  for (const [orgId, userIds] of people) snapshots.push(await readIdentitySnapshot(orgId, [...userIds]));
+  const known = await namesOf(actor, [...people.values()].flatMap((userIds) => [...userIds]));
+  return names.run(known, () => withIdentitySnapshot(snapshots, fn));
 }

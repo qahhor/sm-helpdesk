@@ -4,6 +4,9 @@ import { isHdrError, parseTagName } from '@/modules/hdr/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { assertCanWrite } from '../core/agent-actions';
 import { addTagTx, removeTagTx, tagUsageTx } from '../core/tags';
+
+// Для слияния тегов (модуль hdw, решение 0668): перенос строк обращений в его транзакции.
+export { moveTicketTagsTx } from '../core/tags';
 import { HdtError } from '../error';
 import { numberInput, parseInput } from '../input';
 import { noProtoKeys } from '@/lib/no-proto';

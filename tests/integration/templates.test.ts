@@ -36,6 +36,15 @@ test('код уникален, недопустимые знаки отклон�
   expect(await listTemplates(staffCtx(f.l1), {})).toEqual([]);
 });
 
+test('неизвестная переменная отклоняется и названа вместе с полем языка; известная сохраняется', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await expect(saveTemplate(admin, { ...GREET, body: { ru: 'Здравствуйте, {{client_name|коллега}}!', uz: 'Assalomu alaykum, {{ism}}!' } })).rejects.toMatchObject({ code: 'template_variable', fields: ['uz'], detail: '{{ism}}' });
+  expect(await listAllTemplates(admin)).toEqual([]);
+  await saveTemplate(admin, { ...GREET, body: { ru: 'Здравствуйте, {{client_name|коллега}}!' } });
+  expect((await listAllTemplates(admin))[0]?.body.ru).toBe('Здравствуйте, {{client_name|коллега}}!');
+});
+
 test('вести шаблоны может только администратор, клиент не видит ни одного', async () => {
   const f = await seedTwoOrgs();
   await expect(saveTemplate(staffCtx(f.l1), GREET)).rejects.toMatchObject({ code: 'forbidden' });

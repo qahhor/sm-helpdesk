@@ -21,6 +21,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { ARTICLE_TYPES } from '@/modules/hdk/api/constants';
 import { renderTemplate } from '@/modules/hdr/api';
+import { templateValuesOf } from '@/modules/hdt/api';
 import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, orgTicketPulse, queueReturnHref, STAFF_RESOLUTION_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -140,7 +141,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const contact = ticket.author.name || ticket.org?.name || t('chats.visitor');
   // Шаблоны на языке обращения одним массивом для поля ответа и палитры команд: один и тот же объект React передаёт
   // в браузер один раз, а не дважды (план HDR1, Г; разбор hdr-improve, М2).
-  const pickerTemplates = templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }));
+  const templateValues = templateValuesOf({ clientName: ticket.author.name, number: ticket.number, title: ticket.title, staffName: staff.user.name, orgName: ticket.org?.name ?? null });
+  const pickerTemplates = templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale, templateValues), isEnabled: true as const }));
   const transitions = allowedStaffTransitions(ticket.status, role, { merged: ticket.mergedInto !== null });
   const canAssign = assigneeChoice({ canWrite, line: ticket.line, role, assignable: data.assignable, developmentRoles: DEVELOPMENT_ROLES }).editable;
   const assigneeName = ticket.assignee?.name ?? t('queues.unassigned');
@@ -405,6 +407,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                     list: t('ticket.composer.templates.list'),
                     empty: t('ticket.composer.templates.empty'),
                     fallback: t('ticket.composer.templates.fallback'),
+                    untranslated: t('ticket.composer.templates.untranslated'),
                   },
                   form: t('ticket.composer.form'),
                   channel: { field: t('ticket.composer.channel.field'), portalOnly: t('ticket.composer.channel.portalOnly'), portalAlways: t('ticket.composer.channel.portalAlways') },

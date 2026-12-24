@@ -91,6 +91,14 @@ test('администратор создаёт, правит, перестав�
   expect(options.tags.map((item) => item.name)).toEqual(['VIP']);
 });
 
+test('макрос подставляет в шаблон имя клиента и имя сотрудника, который его запустил (план HDR2, 1.4)', async () => {
+  const templateId = await template({ ru: '{{client_name}}, {{ticket_number}}. {{staff_name}}' });
+  const macroId = await macro('Приветствие', [{ action: 'reply_template', templateId }]);
+  const t = f.tickets.aOrg;
+  const author = (await pools.root.query(`select u.name from hdt_tickets t join auth."user" u on u.id = t.author_id where t.ticket_id = $1`, [t.ticketId])).rows[0].name;
+  expect((await runMacro(l1, { ticketNumber: t.number, macroId })).template).toEqual({ text: `${author}, SUP-${t.number}. ${l1.user.name}`, fallback: false });
+});
+
 test('схема макроса: от 1 до 10 действий, вебхук, распределение по кругу и уведомление не принимаются, ссылки проверяются', async () => {
   const good = { name: 'Макрос', actions: [{ action: 'assign_me' }] };
   const product = await staffWithRole('product');

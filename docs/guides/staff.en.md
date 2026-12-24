@@ -98,7 +98,7 @@ During a call, select the response, check the next step and save it. In chat, ve
 ## 3. Reply to the client and internal note
 
 1. In «Where to write» choose «Reply to client» or «Internal note». The client never sees a note.
-2. The «Template» button or `/` with a template code at the start of a line inserts a prepared text.
+2. The «Template» button or `/` with a template code at the start of a line inserts a prepared text. The client name, number and subject are already filled in. The «no translation» mark means the Russian text will be inserted.
 3. Tick «Waiting for the client» if work cannot go on without the client's answer: the request moves to waiting and the deadline pauses.
 4. Press «Send» (for a note «Save note»). If the client answered or the status changed while you were writing, the portal shows the changes and the button «Send anyway».
 
@@ -212,8 +212,8 @@ The «Settings» gear on the right of the top bar (on a narrow screen, the «Set
 | «Staff» | «Invite a staff member», role, line lead, blocking and access reset; «Send again» and «Revoke» on a pending invitation; the «What each role can do» section |
 | «Smartup servers» | Servers clients sign in through, and widget settings |
 | «Targets and working hours» | Deadlines by priority with one «Save deadlines» button and a deadline check before saving, the time zone and weekly schedule, holidays and special days, the second line pickup time, reminder and auto-close deadlines |
-| «Reply templates» | Templates in three languages: «Add template» |
-| «Tags» | Tag names and colors |
+| «Reply templates» | Templates in three languages: «Add template». «Insert variable» adds the client name, ticket number or subject, staff member name or organization |
+| «Tags» | Tag names and colors, a note on when to use a tag, new tags in 7 days, «Merge» |
 | «Notifications and email» | Support addresses, on-call staff, the on-call bot, spam |
 | «Webhooks» | Addresses for request events |
 | «Solutions» | Domains solutions may link to, the AI call limit, the Smartup version, articles drafted with AI |

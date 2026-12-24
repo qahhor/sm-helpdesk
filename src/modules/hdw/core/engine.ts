@@ -15,7 +15,7 @@ import { isBuiltinAction } from '../rule-schema';
 import { executeAction, type Roster } from './actions';
 import { enabledRulesTx, type RuleRecord, ruleGateTx } from './rules';
 import { snapshotsTx, snapshotTx } from './snapshot';
-import { withActorForTicket } from '@/modules/hdt/api/notice-identity';
+import { withTicketsPeople } from '@/modules/hdt/api/notice-identity';
 
 // Модуль hdw, слой core: применение правил (FR-AUTO-06, 07, 09; план M8, задача 3, решения 3-5).
 //
@@ -359,7 +359,7 @@ export async function runNoActivityTx(actor: SystemActor, opts: NoActivityOption
       for (const item of page.due) {
         if (opts.stopped?.() === true) break;
         try {
-          await withActorForTicket(actor, { ticketId: item.ticketId }, async (tx) => {
+          await withTicketsPeople(actor, [item.ticketId], () => withActor(actor, async (tx) => {
             // Занятую строку (сотрудник или второй процесс) этот запуск пропускает: её возьмёт следующая минута.
             const ticket = await lockRuleTicketTx(tx, item.ticketId, { skipLocked: true });
             if (!ticket) return;
@@ -375,7 +375,7 @@ export async function runNoActivityTx(actor: SystemActor, opts: NoActivityOption
             if (!snapshot || !statuses.includes(snapshot.status) || !evaluate(rule, snapshot, now)) return;
             // У события "нет активности" счётчика попыток нет: сбой действия записывается отказом, как на последней попытке.
             await applyRuleTx(tx, rule, snapshot, { eventId: null, marker: item.marker, lastAttempt: true }, run);
-          });
+          }));
         } catch (error) {
           // Второй процесс успел первым (уникальная отметка) или сбой базы: транзакция обращения откатилась целиком.
           logEvent('warn', 'automation.no_activity_failed', { ruleId: rule.ruleId, ticketId: item.ticketId, error: error instanceof Error ? error.name : 'ошибка' });

@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { processEvents } from '@/modules/hdc/api';
 import { createTicket, getAgentTicket, getTicket, postStaffMessage, replyToTicket, setPriority } from '@/modules/hdt/api';
+import { withTicketsPeople } from '@/modules/hdt/api/notice-identity';
 import { cleanupRuleRuns, handleRuleEvent, newRuleRun, runNoActivityRules, setWebhookDeliverer } from '@/modules/hdw/api/engine';
 import { deleteRule, dryRunRule, moveRule, saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
@@ -46,7 +47,7 @@ const emit = (ticket: TicketRef, orgId: string, kind = 'client_replied', byRule 
 /** Разбор очереди событий правилами, как в фоновом процессе. */
 async function drain(now?: Date) {
   const run = newRuleRun(now ? { now: () => now } : {});
-  const result = await processEvents(SYSTEM, (tx, event) => handleRuleEvent(tx, event, run));
+  const result = await processEvents(SYSTEM, (tx, event) => handleRuleEvent(tx, event, run), { around: (ticketId, next) => withTicketsPeople(SYSTEM, [ticketId], next) });
   return { ...result, run };
 }
 const fire = async (ticket: TicketRef, orgId: string = f.orgA.orgId, kind = 'client_replied') => {
@@ -233,6 +234,15 @@ test('ответ по шаблону: публичное сообщение си
   await fire(f.tickets.aPrivate, f.orgA.orgId, 'ticket_created');
   expect((await messagesOf(f.tickets.aMine.ticketId)).find((m) => m.is_auto)?.body).toBe('Assalomu alaykum! Versiya va skrinshot yuboring.');
   expect((await messagesOf(f.tickets.aPrivate.ticketId)).find((m) => m.is_auto)?.body).toBe('Здравствуйте! Пришлите, пожалуйста, версию и скриншот.');
+});
+
+test('автоответ правила называет клиента, номер, тему и организацию; без исполнителя стоит запасной текст (план HDR2, 1.4)', async () => {
+  const t = f.tickets.aOrg;
+  const templateId = await template({ ru: '{{client_name|коллега}}, {{ticket_number}} "{{ticket_title}}" от {{org_name}} приняли. {{staff_name|Поддержка Smartup}}' });
+  await rule({ event: 'ticket_created', actions: [{ action: 'reply_template', templateId }] });
+  await fire(t, f.orgA.orgId, 'ticket_created');
+  const [row] = (await pools.root.query(`select u.name, t.title, o.name as org from hdt_tickets t join auth."user" u on u.id = t.author_id join hdu_organizations o on o.org_id = t.org_id where t.ticket_id = $1`, [t.ticketId])).rows;
+  expect((await messagesOf(t.ticketId)).find((m) => m.is_auto)?.body).toBe(`${row.name}, SUP-${t.number} "${row.title}" от ${row.org} приняли. Поддержка Smartup`);
 });
 
 test('отметку "автоматический" ставит только система: клиент и сотрудник такое сообщение записать не могут', async () => {

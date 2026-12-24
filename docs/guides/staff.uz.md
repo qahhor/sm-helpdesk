@@ -100,7 +100,7 @@ Qõnğiroqda javobni tanlang, keyingi qadamni tekşiring va saqlang. Yozişmada 
 ## 3. Mijozga javob va içki eslatma
 
 1. «Qayerga yozamiz» blokida «Mijozga javob» yoki «Içki eslatma» ni tanlang. Eslatmani mijoz heç qaçon kõrmaydi.
-2. Tayyor matnni «Şablon» tugmasi yoki qator boşida şablon kodi bilan `/` belgisi qõyadi.
+2. Tayyor matnni «Şablon» tugmasi yoki qator boşida şablon kodi bilan `/` belgisi qõyadi. Mijoz ismi, raqam va mavzu matnga qõyilgan bõladi. «tarjimasi yõq» belgisi rusça matn qõyilişini bildiradi.
 3. Mijoz javobisiz iş tõxtab qolsa, «Mijoz javobini kutamiz» ni belgilang: murojaat kutiş holatiga õtadi, muddat tõxtaydi.
 4. «Yuboriş» ni bosing (eslatma uçun «Eslatmani saqlaş»). Yozayotganingizda mijoz javob bergan yoki holat õzgargan bõlsa, portal õzgarişlarni va «Baribir yuboriş» tugmasini kõrsatadi.
 
@@ -214,8 +214,8 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 | «Xodimlar» | «Xodimni taklif qiliş», rol, liniya rahbari, bloklaş va kirişni tiklaş; kutilayotgan taklifda «Qayta yuboriş» va «Bekor qiliş»; «Har bir rol nima qila oladi» bõlimi |
 | «Smartup serverlari» | Mijozlar kiradigan serverlar va vidjet sozlamalari |
 | «Muddatlar va iş vaqti» | Ustuvorlik bõyiça muddatlar bitta «Muddatlarni saqlaş» tugmasi bilan va saqlaşdan oldin muddatlarni tekşiriş, vaqt mintaqasi va hafta jadvali, bayramlar va alohida kunlar, ikkinçi liniya muddati, eslatma va avtomatik yopiş muddatlari |
-| «Javob şablonlari» | Uç tildagi şablonlar: «Şablon qõşiş» |
-| «Teglar» | Teg nomlari va ranglari |
+| «Javob şablonlari» | Uç tildagi şablonlar: «Şablon qõşiş». «Õzgaruvçi qõşiş» mijoz ismi, murojaat raqami, mavzusi, xodim ismi yoki taşkilotni qõyadi |
+| «Teglar» | Teg nomlari va ranglari, qaçon qõyilişi haqida izoh, 7 kunlik yangilar, «Birlaştiriş» |
 | «Bildirişnomalar va poçta» | Qõllab-quvvatlaş manzillari, navbatçilar, navbatçilar boti, spam |
 | «Vebhuklar» | Murojaat hodisalari uçun manzillar |
 | «Yeçimlar» | Yeçimlardagi havolalar uçun domenlar, AI çaqiruvlari limiti, Smartup versiyasi, AI yordamida maqolalar |

@@ -102,6 +102,8 @@ export const tags = pgTable('hdr_tags', {
     .default(sql`uuidv7()`),
   name: text('name').notNull(),
   color: text('color').$type<TagColor>().notNull().default('gray'),
+  /** Когда ставить тег (миграция 0614). */
+  description: text('description'),
   ...stampColumns,
 });
 

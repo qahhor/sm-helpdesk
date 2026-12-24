@@ -34,6 +34,8 @@ export {
 } from '../core/automation';
 export type { LockedTicket } from '../core/agent-actions';
 export { isHdtError } from '../error';
+export { ticketTemplateFactsTx } from '../core/template-values';
+export { templateValuesOf } from '../template-values';
 
 /** Идёт ли в этот момент рабочее время по календарю (тому же, по которому считаются сроки SLA): ближайшая минута рабочая. */
 export function isWorkingTime(now: Date, calendar: Calendar): boolean {

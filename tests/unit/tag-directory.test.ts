@@ -14,9 +14,17 @@ const list = (input: Record<string, string>) => tagDirectory([...tags], counts, 
 test('поиск, цвет и наличие обращений совместимы, счётчики учитывают поиск и цвет', () => {
   const result = list({ find: 'оплата', color: 'green', usage: 'free' });
   expect(result.rows.map(row => row.name)).toEqual(['Оплата картой']);
-  expect(result.counts).toEqual({ all: 1, used: 0, free: 1 });
-  expect(list({ color: 'green', usage: 'used' }).counts).toEqual({ all: 3, used: 2, free: 1 });
+  expect(result.counts).toEqual({ all: 1, used: 0, free: 1, fresh: 0 });
+  expect(list({ color: 'green', usage: 'used' }).counts).toEqual({ all: 3, used: 2, free: 1, fresh: 0 });
   expect(list({ usage: 'used', find: 'оплата', color: 'green' }).rows).toHaveLength(0);
+});
+
+test('новые теги: свой отбор и счётчик, поиск идёт и по описанию (план HDR2, 1.5)', () => {
+  const rows = tags.map(tag => ({ ...tag, description: tag.tagId === '4' ? 'Приёмка и остатки' : null }));
+  const find = (input: Record<string, string>) => tagDirectory(rows, counts, readFilters(input, TAG_COLORS), new Set(['2', '4']));
+  expect(find({ usage: 'fresh' }).rows.map(row => row.tagId)).toEqual(['2', '4']);
+  expect(find({}).counts.fresh).toBe(2);
+  expect(find({ find: 'остатки' }).rows.map(row => row.tagId)).toEqual(['4']);
 });
 
 test('по числу обращений, при равенстве остаётся исходный порядок справочника', () => {

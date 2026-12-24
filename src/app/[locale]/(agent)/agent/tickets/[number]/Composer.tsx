@@ -73,7 +73,7 @@ export type ComposerLabels = {
   errors: Record<string, string>;
   changed: ChangedLabels;
   files: FilePickerLabels;
-  templates: { open: string; list: string; empty: string; fallback: string };
+  templates: { open: string; list: string; empty: string; fallback: string; untranslated: string };
   /** Выбор канала ответа (веха C0, 19.14): подпись, "только портал", "портал: всегда". */
   channel: { field: string; portalOnly: string; portalAlways: string };
   /** Высота поля на компьютере (CR-21, решение 0527): "Развернуть поле" и "Свернуть поле". */
@@ -645,7 +645,7 @@ export function Composer({ number, version, chat, draft, accept, maxFiles, templ
           activeId: slash && found[active] ? `composer-templates-${found[active].shortcut}` : undefined,
         })}
       />
-      {slash && <TemplatePicker id="composer-templates" items={found} active={active} label={labels.templates.list} empty={labels.templates.empty} onPick={pick} />}
+      {slash && <TemplatePicker id="composer-templates" items={found} active={active} label={labels.templates.list} empty={labels.templates.empty} untranslated={labels.templates.untranslated} onPick={pick} />}
       {fallbackNote && <p className="text-sm text-muted-foreground">{labels.templates.fallback}</p>}
       {internal && (
         <p id="composer-note-hint" className="flex items-start gap-1.5 px-2 text-xs font-medium text-foreground">

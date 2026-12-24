@@ -40,6 +40,7 @@ export async function TemplateForm({ template, modules, filters, copy }: { templ
       labels={{
         shortcut: t('shortcut'),
         ui: t.raw('ui'),
+        variables: t.raw('variables'),
         on: t('enabledState'), off: t('disabled'),
         name: t('name'),
         body: { ru: t('body.ru'), uz: t('body.uz'), en: t('body.en') },

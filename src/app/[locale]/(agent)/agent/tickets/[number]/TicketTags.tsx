@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
-import { type Tag, TAG_NAME_MAX } from '@/modules/hdr/api';
+import { type KnownTag, type Tag, TAG_NAME_MAX } from '@/modules/hdr/api';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
@@ -15,7 +15,7 @@ type Props = {
   number: number;
   tags: Tag[];
   /** Весь справочник: подсказки при вводе. */
-  known: Tag[];
+  known: KnownTag[];
   canWrite: boolean;
 };
 
@@ -59,7 +59,8 @@ export async function TicketTags({ number, tags, known, canWrite }: Props) {
             <Input id="ticket-tag-name" name="name" required maxLength={TAG_NAME_MAX} list="ticket-tag-known" autoComplete="off" aria-describedby="ticket-tag-hint" />
             <datalist id="ticket-tag-known">
               {suggestions.map((tag) => (
-                <option key={tag.tagId} value={tag.name} />
+                // Описание "когда ставить" браузер показывает рядом с названием (план HDR2, 1.5).
+                <option key={tag.tagId} value={tag.name} label={tag.description ? `${tag.name}: ${tag.description}` : undefined} />
               ))}
             </datalist>
             <p id="ticket-tag-hint" className="text-xs text-muted-foreground">

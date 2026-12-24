@@ -207,6 +207,7 @@ export const AUDIT_ACTIONS = [
   'tag.created',
   'tag.updated',
   'tag.deleted',
+  'tag.merged',
   'ticket.tag_added',
   'ticket.tag_removed',
   // Правила автоматизации (веха M8): настройка администратором, срабатывание на обращении, защита от зацикливания, пробный прогон.

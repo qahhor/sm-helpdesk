@@ -3,8 +3,9 @@
 
 // shortcut_taken: код шаблона ответа уже занят другим шаблоном (FR-AG-06).
 // code_taken: код модуля продукта занят; changed: справочник изменился после предпросмотра загрузки (план HDR2).
+// template_variable: в тексте шаблона неизвестная переменная; fields: язык текста, detail: сама переменная.
 // tag_taken: название тега уже занято другим тегом; not_found: тега нет (FR-AUTO-13).
-export const HDR_ERROR_CODES = ['forbidden', 'invalid_input', 'shortcut_taken', 'stale_session', 'tag_taken', 'not_found', 'code_taken', 'changed'] as const;
+export const HDR_ERROR_CODES = ['forbidden', 'invalid_input', 'shortcut_taken', 'stale_session', 'tag_taken', 'not_found', 'code_taken', 'changed', 'template_variable'] as const;
 
 export type HdrErrorCode = (typeof HDR_ERROR_CODES)[number];
 
@@ -12,12 +13,15 @@ export class HdrError extends Error {
   readonly code: HdrErrorCode;
   /** invalid_input: поля верхнего уровня ввода, которые не прошли схему (ошибка у поля формы; план HDR1, Б). */
   readonly fields: readonly string[];
+  /** Что именно не принято: для текста ошибки у поля. */
+  readonly detail: string | undefined;
 
-  constructor(code: HdrErrorCode, fields: readonly string[] = []) {
+  constructor(code: HdrErrorCode, fields: readonly string[] = [], detail?: string) {
     super(`hdr: ${code}`);
     this.name = 'HdrError';
     this.code = code;
     this.fields = fields;
+    this.detail = detail;
   }
 }
 

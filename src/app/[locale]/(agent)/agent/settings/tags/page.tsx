@@ -1,10 +1,11 @@
-import { ArrowUpRight, EyeOff, Pencil, Plus, Tags } from 'lucide-react';
+import { ArrowUpRight, EyeOff, Merge, Pencil, Plus, Tags } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
-import { listTags, TAG_COLORS, TAG_NAME_MAX, type Tag } from '@/modules/hdr/api';
+import { type KnownTag, listTags, newTagIds, TAG_COLORS, TAG_DESCRIPTION_MAX, TAG_NAME_MAX, type Tag } from '@/modules/hdr/api';
 import { tagUsage } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { tagReferences } from '@/modules/hdw/api/tags';
 import { TagChip } from '@/ui/agent/TagChip';
 import { cn } from '@/ui/cn';
 import { Alert } from '@/ui/components/alert';
@@ -14,33 +15,37 @@ import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { SectionTitle } from '@/ui/components/typography';
 import { settingsNav } from '../sections';
 import { deleteTagAction } from './actions';
 import { queryFor, readFilters, TAGS_PATH, tagDirectory, USAGE } from './directory';
+import { MergePanel } from './MergePanel';
 import { TagEditor } from './TagEditor';
 import { TagFilters } from './TagFilters';
 
 export const generateMetadata = localizedTitle('agent.settings.tags.title');
 
-const DONE = new Set(['created', 'saved', 'deleted']);
-const ERRORS = new Set(['forbidden', 'invalid_input', 'tag_taken', 'not_found', 'stale_session']);
-const COLUMNS = '@4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,3fr)_minmax(0,4fr)]';
+const DONE = new Set(['created', 'saved', 'deleted', 'merged']);
+const ERRORS = new Set(['forbidden', 'invalid_input', 'tag_taken', 'not_found', 'stale_session', 'tag_in_use', 'merge_target']);
+const COLUMNS = '@4xl:grid-cols-[minmax(0,5fr)_minmax(0,2fr)_minmax(0,3fr)_minmax(0,8fr)]';
 
 // FR-AUTO-13. Настройки показывают все метки обращений. Число обращений берём из hdt одним запросом.
 export default async function TagsSettingsPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const [params, t, quick, locale, tags, usage, nav] = await Promise.all([
+  const [params, t, quick, locale, tags, usage, nav, fresh] = await Promise.all([
     searchParams, getTranslations('agent.settings.tags'), getTranslations('quickSearch'), getLocale(),
-    listTags(staff), tagUsage(staff), settingsNav('tags'),
+    listTags(staff), tagUsage(staff), settingsNav('tags'), newTagIds(staff),
   ]);
   const agent = await getTranslations('agent');
   const filters = readFilters(params, TAG_COLORS);
-  const { rows, counts } = tagDirectory(tags, usage, filters);
-  const { done, edit, selected } = params;
+  const { rows, counts } = tagDirectory(tags, usage, filters, fresh);
+  const { done, edit, merge, selected } = params;
+  const merging = rows.find(tag => tag.tagId === merge);
+  const used = merging ? await tagReferences(staff, merging.tagId) : [];
   const creating = edit === 'new';
   const editing = rows.find(tag => tag.tagId === edit);
   const error = edit && !creating && !editing ? 'not_found' : params.error;
@@ -51,12 +56,13 @@ export default async function TagsSettingsPage({ searchParams }: {
   const palette = TAG_COLORS.map(value => ({ value, label: colors[value] }));
   const href = (extra?: Record<string, string>) => TAGS_PATH + queryFor(filters, extra);
   const login = (suffix: string) => '/' + locale + '/staff/login?reauth=1&next=' + encodeURIComponent('/' + locale + suffix);
-  const editor = (current?: Tag) => (
-    <TagEditor key={current?.tagId ?? 'new'} current={current} maxLength={TAG_NAME_MAX}
+  const editor = (current?: KnownTag) => (
+    <TagEditor key={current?.tagId ?? 'new'} current={current} maxLength={TAG_NAME_MAX} descriptionMax={TAG_DESCRIPTION_MAX}
       initial={filters.find.length <= TAG_NAME_MAX && !tags.some(tag => tag.name.toLowerCase() === filters.find.toLowerCase()) ? filters.find : ''} filters={filters}
       reauthHref={login(href({ edit: current?.tagId ?? 'new' }))}
       labels={{
         title: current ? t('ui.editing') : t('ui.add'), name: t('name'), color: t('color'), colors: palette,
+        description: t('description'), descriptionHint: t('descriptionHint'),
         hint: t('ui.hint'), preview: t('ui.preview'), example: t('ui.example'), impact: t('ui.impact'),
         save: current ? t('save') : t('ui.create'), cancel: t('cancel'), reauth: t('reauth'),
       }} />
@@ -130,7 +136,11 @@ export default async function TagsSettingsPage({ searchParams }: {
                   <li key={tag.tagId} id={'tag-' + tag.tagId} data-tag-row={tag.name} aria-label={tag.name}
                     className="min-w-0 scroll-mt-20 target:bg-selected">
                     <div className={cn('grid min-w-0 grid-cols-1 items-center gap-2 p-3 hover:bg-card-soft @md:grid-cols-2 @4xl:gap-3 @4xl:px-4', COLUMNS)}>
-                      <div className="min-w-0"><TagChip color={tag.color} className="text-sm">{tag.name}</TagChip></div>
+                      <div className="flex min-w-0 flex-wrap items-center gap-1">
+                        <TagChip color={tag.color} className="text-sm">{tag.name}</TagChip>
+                        {tag.fresh && <StatusLabel tone="blue">{t('fresh')}</StatusLabel>}
+                        {tag.description && <p className="w-full text-caption text-secondary-foreground wrap-anywhere">{tag.description}</p>}
+                      </div>
                       <span className="text-caption text-secondary-foreground">{colors[tag.color]}</span>
                       {tag.count ? (
                         <Link href={'/agent/queues?queue=all&tag=' + tag.tagId} prefetch={false}
@@ -146,6 +156,12 @@ export default async function TagsSettingsPage({ searchParams }: {
                             <Pencil aria-hidden className="size-4" />{t('ui.edit')}
                           </Link>
                         )}
+                        {merging?.tagId !== tag.tagId && tags.length > 1 && (
+                          <Link href={href({ merge: tag.tagId }) + '#tag-merge'} prefetch={false}
+                            aria-label={t('merge.open') + ' «' + tag.name + '»'} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                            <Merge aria-hidden className="size-4" />{t('merge.open')}
+                          </Link>
+                        )}
                         <ConfirmDialog action={deleteTagAction} fields={{ tagId: tag.tagId, ...filters }} size="small"
                           triggerVariant="ghost" className="text-secondary-foreground hover:bg-destructive-bg hover:text-destructive-on-bg"
                           labels={{ open: t('delete'), title: t('deleteTitle', { name: tag.name }), text: t('deleteText', { count: tag.count }),
@@ -153,6 +169,7 @@ export default async function TagsSettingsPage({ searchParams }: {
                       </div>
                     </div>
                     {editing?.tagId === tag.tagId && editor(tag)}
+                    {merging?.tagId === tag.tagId && <MergePanel tag={tag} count={tag.count} others={tags.filter(item => item.tagId !== tag.tagId)} used={used} filters={filters} />}
                   </li>
                 ))}
               </ul>

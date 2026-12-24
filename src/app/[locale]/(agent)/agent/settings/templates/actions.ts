@@ -13,7 +13,7 @@ import { type TemplateValues, templateValuesOf } from './template-values';
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
 export type { TemplateValues };
-export type TemplateField = 'shortcut' | 'title' | 'bodyRu';
+export type TemplateField = 'shortcut' | 'title' | 'bodyRu' | 'bodyUz' | 'bodyEn';
 export type TemplateFormState = {
   values?: TemplateValues;
   /** Текст ошибки над формой. */
@@ -26,6 +26,7 @@ export type TemplateFormState = {
 
 /** Поле схемы модуля hdr в поле формы: у текста ошибку показывает поле русского текста, он обязателен. */
 const FIELD: Record<string, TemplateField> = { shortcut: 'shortcut', title: 'title', body: 'bodyRu' };
+const BODY_FIELD: Record<string, TemplateField> = { ru: 'bodyRu', uz: 'bodyUz', en: 'bodyEn' };
 
 export async function saveTemplateAction(_previous: TemplateFormState, form: FormData): Promise<TemplateFormState> {
   const staff = await requireStaffActor({ roles: ['admin'] });
@@ -46,6 +47,10 @@ export async function saveTemplateAction(_previous: TemplateFormState, form: For
     if (!isHdrError(error)) throw error;
     if (error.code === 'stale_session') return { values, error: t('stale_session'), reauth: true };
     if (error.code === 'shortcut_taken') return { values, error: t('shortcut_taken'), fields: ['shortcut'] };
+    if (error.code === 'template_variable') {
+      const field = BODY_FIELD[error.fields[0] ?? 'ru'] ?? 'bodyRu';
+      return { values, error: t('template_variable', { variable: error.detail ?? '' }), fields: [field] };
+    }
     if (error.code === 'invalid_input') {
       const fields = [...new Set(error.fields.flatMap((field) => (FIELD[field] ? [FIELD[field]] : [])))];
       return { values, error: fields.length > 0 ? fields.map((field) => t(`fields.${field}`)).join(' ') : t('invalid_input'), fields };

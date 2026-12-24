@@ -84,6 +84,34 @@ test('создание, цвет, повтор названия без поте�
   await expect(main(page).locator('#list-q')).toHaveValue('');
 });
 
+test('слияние: описание в списке, правило с тегом останавливает, после замены тег объединяется (план HDR2, 1.5)', async ({ page }) => {
+  const stamp = Date.now().toString(36);
+  const [extra, main_] = ['Возврат ' + stamp, 'Возвраты ' + stamp];
+  const [row] = await dbRows<{ tag_id: string }>(`insert into hdr_tags (name, description) values ($1, 'Клиент просит вернуть деньги') returning tag_id`, [extra]);
+  await dbRows(`insert into hdr_tags (name) values ($1)`, [main_]);
+  const [rule] = await dbRows<{ rule_id: string }>(
+    `insert into hdw_rules (name, event, conditions, actions, order_no, is_enabled) values ($1, 'ticket_created', '{"match":"all","items":[]}', $2, 900, false) returning rule_id`,
+    ['Правило ' + stamp, JSON.stringify([{ action: 'add_tag', tagId: row!.tag_id }])],
+  );
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/tags?usage=fresh&find=' + encodeURIComponent(stamp));
+  const card = main(page).locator(`[data-tag-row="${extra}"]`);
+  await expect(card).toContainText('Клиент просит вернуть деньги');
+  await expect(card).toContainText('Новый');
+  await card.getByRole('link', { name: 'Объединить' }).click();
+  const panel = main(page).locator('[data-tag-merge]');
+  await expect(panel.getByRole('link', { name: 'Правило ' + stamp })).toHaveAttribute('href', new RegExp(rule!.rule_id));
+  await expect(panel.getByRole('button', { name: 'Объединить теги' })).toHaveCount(0);
+  await dbRows(`delete from hdw_rules where rule_id = $1`, [rule!.rule_id]);
+  await page.reload();
+  await expect(panel).toContainText('Обращений с этим тегом нет.');
+  await panel.getByLabel('Оставить тег').selectOption({ label: main_ });
+  await panel.getByRole('button', { name: 'Объединить теги' }).click();
+  await expect(main(page).getByRole('status').filter({ hasText: 'Теги объединены' })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(main(page).locator(`[data-tag-row="${main_}"]`)).toBeVisible();
+});
+
 test('число обращений с тегом открывает отобранную очередь, отмена сохраняет метку', async ({ page, browser }) => {
   const name = 'Доставка ' + Date.now().toString(36);
   const number = await clientTicket(browser, 'Проверка срока доставки заказа в торговую точку');

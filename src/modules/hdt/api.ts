@@ -114,6 +114,7 @@ export {
   TICKET_CHANNELS,
   type TicketChannel,
 } from './api/metrics';
+export { templateValuesOf } from './template-values';
 export {
   type PickupMinutes,
   readPickup,

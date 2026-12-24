@@ -49,7 +49,7 @@ const labels = {
   errors: { other: 'Ошибка' },
   changed: { title: 't', messages: 'm', status: 's', assignee: 'a', show: 'sh', sendAnyway: 'sa' },
   files: { add: 'Добавить', hint: 'Подсказка', remove: 'Убрать {name}', uploading: '{name}', ready: 'Готово', failed: 'Сбой', errors: {} },
-  templates: { open: 'Шаблон', list: 'Шаблоны ответов', empty: 'Нет', fallback: 'Запасной язык' },
+  templates: { open: 'Шаблон', list: 'Шаблоны ответов', empty: 'Нет', fallback: 'Запасной язык', untranslated: 'нет перевода' },
   channel: { field: 'Канал', portalOnly: 'Только портал', portalAlways: 'Портал всегда' },
   size: { expand: 'Развернуть поле', collapse: 'Свернуть поле' },
 } satisfies ComponentProps<typeof Composer>['labels'];
@@ -111,9 +111,11 @@ test('И4: список закрыт: поле обычное многостро
 test('И4: список шаблонов listbox, пункты option с aria-selected и id для aria-activedescendant', () => {
   const items = [
     { shortcut: 'hello', title: 'Приветствие', text: 'Добрый день!', fallback: false, isEnabled: true as const },
-    { shortcut: 'shot', title: 'Снимок экрана', text: 'Пришлите снимок', fallback: false, isEnabled: true as const },
+    { shortcut: 'shot', title: 'Снимок экрана', text: 'Пришлите снимок', fallback: true, isEnabled: true as const },
   ];
-  const html = renderToStaticMarkup(<TemplatePicker id="composer-templates" items={items} active={1} label="Шаблоны ответов" empty="Нет" onPick={() => undefined} />);
+  const html = renderToStaticMarkup(<TemplatePicker id="composer-templates" items={items} active={1} label="Шаблоны ответов" empty="Нет" untranslated="нет перевода" onPick={() => undefined} />);
+  // Ш4 (план HDR2, 1.4): отметка стоит только у шаблона, который вставится на русском.
+  expect(html.split('<li ').slice(1).map((item) => item.includes('нет перевода'))).toEqual([false, true]);
   expect(html).toMatch(/<ul id="composer-templates" role="listbox" aria-label="Шаблоны ответов"/);
   expect(html).toMatch(/<li id="composer-templates-hello" role="option" aria-selected="false"/);
   expect(html).toMatch(/<li id="composer-templates-shot" role="option" aria-selected="true"/);

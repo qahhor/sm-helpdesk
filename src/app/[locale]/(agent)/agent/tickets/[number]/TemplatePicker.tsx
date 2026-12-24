@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from '@/ui/cn';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 
 // Список шаблонов под полем ответа (FR-AG-06, UX-A-05): открывается знаком "/", фильтруется набранным кодом,
 // стрелки выбирают, Enter вставляет, Esc закрывает. Клавиши обрабатывает поле ответа, список только показывает.
@@ -13,6 +14,7 @@ export function TemplatePicker({
   active,
   label,
   empty,
+  untranslated,
   onPick,
 }: {
   id: string;
@@ -20,6 +22,8 @@ export function TemplatePicker({
   active: number;
   label: string;
   empty: string;
+  /** Отметка у шаблона без перевода на язык обращения: вставится русский текст. */
+  untranslated: string;
   onPick: (template: PickerTemplate) => void;
 }) {
   return (
@@ -44,8 +48,9 @@ export function TemplatePicker({
               }}
               className={cn('flex cursor-pointer flex-col rounded-control px-2 py-1 text-sm', index === active && 'bg-accent')}
             >
-              <span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1">
                 <code className="font-semibold">/{template.shortcut}</code> {template.title}
+                {template.fallback && <StatusLabel tone="orange">{untranslated}</StatusLabel>}
               </span>
               <span className="truncate text-xs text-muted-foreground">{template.text}</span>
             </li>

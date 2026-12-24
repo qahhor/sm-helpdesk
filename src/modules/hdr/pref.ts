@@ -31,4 +31,6 @@ export const TAG_COLORS = ['gray', 'green', 'orange', 'purple', 'blue', 'teal', 
 export type TagColor = (typeof TAG_COLORS)[number];
 /** Цвет тега, созданного на обращении: перекрасить может администратор. */
 export const TAG_DEFAULT_COLOR: TagColor = 'gray';
+/** Описание тега "когда ставить" (ограничение hdr_tags_c3). */
+export const TAG_DESCRIPTION_MAX = 200;
 export const TAG_NAME_MAX = 40;

@@ -3,6 +3,7 @@ import type { Tx } from '@/db/client';
 import { logEvent } from '@/lib/log';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { enqueueTx } from '@/modules/hdn/api/outbox';
+import type { TemplateValueMap } from '@/lib/templates';
 import { renderTemplate, type ReplyTemplate, type Tag, tagsByIdTx, templatesByIdTx } from '@/modules/hdr/api';
 import {
   isHdtError,
@@ -17,6 +18,8 @@ import {
   rulePickRoundRobinTx,
   ruleRemoveTagTx,
   ruleReplyTx,
+  templateValuesOf,
+  ticketTemplateFactsTx,
   ruleSetPriorityTx,
   ruleSetQueueTx,
   ruleSetStatusTx,
@@ -132,7 +135,7 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       if (!template) return { ok: false, detail: 'template_missing' };
       if (!template.isEnabled) return { ok: false, detail: 'template_disabled' };
       // Текст на языке обращения; перевода нет: русский, как у шаблонов в поле ответа (FR-AG-06).
-      const { text } = renderTemplate(template, snapshot.locale);
+      const { text } = renderTemplate(template, snapshot.locale, await templateValues(c, tx, template));
       if (!text.trim()) return { ok: false, detail: 'template_missing' };
       const result = await ruleReplyTx(tx, ticket, text);
       return result.ok ? { ok: true, to: template.title } : result;
@@ -169,6 +172,18 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
     case 'notify_csat_low':
       return ruleNotifyCsatLowTx(tx, ticket, (await c.roster()).filter((item) => item.role === CSAT_LOW_ROLE).map((item) => item.userId));
   }
+}
+
+/**
+ * Значения переменных автоответа (план HDR2, 1.4, решение 0667). Имя клиента фоновая задача прочитала до транзакции,
+ * имя сотрудника берётся у исполнителя из справочника запуска и только если шаблон его называет.
+ */
+async function templateValues({ ticket, roster }: ActionContext, tx: Tx, template: ReplyTemplate): Promise<TemplateValueMap | undefined> {
+  const facts = await ticketTemplateFactsTx(tx, ticket.ticketId);
+  if (!facts) return undefined;
+  const named = Object.values(template.body).some((text) => text?.includes('staff_name'));
+  const staffName = named && ticket.assigneeId ? ((await roster()).find((item) => item.userId === ticket.assigneeId)?.name ?? null) : null;
+  return templateValuesOf({ ...facts, staffName });
 }
 
 /**

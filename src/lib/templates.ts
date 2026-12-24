@@ -54,9 +54,37 @@ export function questionTrigger(text: string, caret: number): number | null {
   return at === 0 || /\s/.test(text[at - 1] ?? '') ? at : null;
 }
 
-/** Текст шаблона на языке обращения; перевода нет: русский и отметка для агента (FR-AG-06). */
-export function renderTemplate(template: { body: Record<string, string | undefined> }, locale: string): { text: string; fallback: boolean } {
+/** Переменные шаблона (план HDR2, 1.4, решение 0667): закрытый список, другие при сохранении отклоняются. */
+export const TEMPLATE_VARIABLES = ['client_name', 'ticket_number', 'ticket_title', 'staff_name', 'org_name'] as const;
+export type TemplateVariable = (typeof TEMPLATE_VARIABLES)[number];
+export type TemplateValueMap = Record<TemplateVariable, string>;
+
+/** {{имя}} или {{имя|запасной текст}}. Запятая и пробел перед переменной уходят вместе с пустым значением. */
+const VARIABLE = /(,? )?\{\{ ?([a-z_]+) ?(?:\|([^{}\n]{0,60}))?\}\}/g;
+/** Наибольшая длина сообщения обращения. */
+const MESSAGE_MAX = 20_000;
+const isVariable = (name: string): name is TemplateVariable => (TEMPLATE_VARIABLES as readonly string[]).includes(name);
+
+/** Первая негодная переменная текста: неизвестная, пустая или незакрытая. Все годны: null. */
+export function wrongVariable(text: string): string | null {
+  const rest = text.replace(VARIABLE, (token: string, _lead: string | undefined, name: string) => (isVariable(name) ? '' : token));
+  return /\{\{(?:[^\n]{0,60}?\}\}|[^\n]{0,60})/.exec(rest)?.[0] ?? null;
+}
+
+/** Подстановка за один проход: переменная внутри значения остаётся текстом. */
+export function fillTemplate(text: string, values: TemplateValueMap): string {
+  return text
+    .replace(VARIABLE, (token: string, lead: string | undefined, name: string, spare: string | undefined) => {
+      if (!isVariable(name)) return token;
+      const value = values[name] || spare?.trim();
+      return value ? (lead ?? '') + value : '';
+    })
+    .slice(0, MESSAGE_MAX);
+}
+
+/** Текст шаблона на языке обращения; перевода нет: русский и отметка для агента (FR-AG-06). values: подставить переменные. */
+export function renderTemplate(template: { body: Record<string, string | undefined> }, locale: string, values?: TemplateValueMap): { text: string; fallback: boolean } {
   const own = template.body[locale];
-  if (own) return { text: own, fallback: false };
-  return { text: template.body.ru ?? '', fallback: true };
+  const text = own || (template.body.ru ?? '');
+  return { text: values ? fillTemplate(text, values) : text, fallback: !own };
 }

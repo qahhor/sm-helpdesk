@@ -5,7 +5,7 @@ import { logEvent } from '@/lib/log';
 import type { StaffContext } from '@/modules/hdc/api';
 import { isHdrError, listAllTemplates, listTags, renderTemplate, type Tag, templatesByIdTx } from '@/modules/hdr/api';
 import { addTicketTag, assignTicket, isHdtError, loadDraft, postStaffMessage, removeTicketTag, returnToL1, saveDraft, setPriority, setStatus, snoozeTicket, transferToL2 } from '@/modules/hdt/api';
-import { macroTicket, type MacroTicket, recordMacroRun } from '@/modules/hdt/api/macros';
+import { macroTemplateValues, macroTicket, type MacroTicket, recordMacroRun } from '@/modules/hdt/api/macros';
 import { PRIORITIES, STAFF_WRITE_ROLES } from '@/modules/hdt/pref';
 import { type AssignableStaff, listAssignableStaff } from '@/modules/hdu/api/staff-lookup';
 import { deleteMacroTx, listMacrosTx, type MacroRecord, moveMacroTx, readMacroTx, runnableMacroTx, saveMacroTx } from '../core/macros';
@@ -207,7 +207,7 @@ async function perform(
       if (!template) return refused('template_missing');
       if (!template.isEnabled) return refused('template_disabled');
       // Текст на языке обращения; перевода нет: русский с отметкой для агента (FR-AG-06). Ничего не отправляется.
-      const rendered = renderTemplate(template, ticket.locale);
+      const rendered = renderTemplate(template, ticket.locale, (await macroTemplateValues(ctx, ticket.ticketId)) ?? undefined);
       if (!rendered.text.trim()) return refused('template_missing');
       texts.push(rendered);
       return done(undefined, template.title);

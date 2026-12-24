@@ -4198,7 +4198,8 @@
           "tag": {
             "created": "Teg yaratildi",
             "updated": "Teg õzgartirildi",
-            "deleted": "Teg õçirildi"
+            "deleted": "Teg õçirildi",
+            "merged": "Teglar birlaştirildi"
           },
           "rule": {
             "created": "Avtomatlaştiriş qoidasi yaratildi",
@@ -4473,6 +4474,9 @@
           }
         },
         "words": {
+          "description": "Tavsif",
+          "tickets": "Murojaatlar",
+          "fromId": "Oldingi teg kodi",
           "role": "Rol",
           "source": "Manba",
           "isLead": "Liniya rahbari",
@@ -4805,6 +4809,31 @@
       },
       "templates": {
         "title": "Javob şablonlari",
+        "variables": {
+          "insert": "Õzgaruvçi qõşiş",
+          "into": "Maydon:",
+          "hint": "Portal õzgaruvçini murojaat ma'lumoti bilan almaştiradi. | belgisidan keyin ma'lumot bõlmagan hol uçun zaxira matn yozsa bõladi.",
+          "wrong": "Bunday õzgaruvçi yõq:",
+          "names": {
+            "client_name": "Mijoz ismi",
+            "ticket_number": "Murojaat raqami",
+            "ticket_title": "Murojaat mavzusi",
+            "staff_name": "Xodim ismi",
+            "org_name": "Taşkilot"
+          },
+          "spare": {
+            "ru": "коллега",
+            "uz": "hamkasb",
+            "en": "there"
+          },
+          "sample": {
+            "client_name": "Aziza Karimova",
+            "ticket_number": "SUP-1024",
+            "ticket_title": "Yuk xati printerdan çiqmayapti",
+            "staff_name": "Kamila",
+            "org_name": "ACME"
+          }
+        },
         "intro": "Javob maydoniga kodni yozing va Enter tugmasini bosing. Xodim yuborişdan oldin murojaat tilidagi javobni tekşira oladi.",
         "shortcut": "\"/\" dan keyingi kod",
         "shortcutHint": "Lotin harflari, raqamlar va çiziqça, 40 belgigaça. Masalan: greet.",
@@ -4842,6 +4871,7 @@
         "errors": {
           "forbidden": "Şablonlarni portal administratori yuritadi.",
           "invalid_input": "Kod, nom va rus tilidagi matnni tekşiring.",
+          "template_variable": "Bunday õzgaruvçi yõq: {variable}. Uni \"Õzgaruvçi qõşiş\" tugmasi bilan tanlang.",
           "shortcut_taken": "Bu kod boşqa şablonda bor.",
           "stale_session": "Qayta kiring: şablonlarni kirgandan keyin 15 daqiqa içida õzgartiriş mumkin.",
           "not_found": "Şablon topilmadi. Sahifani yangilang va takrorlang.",
@@ -4892,6 +4922,7 @@
           "bodyPlaceholder": "Mijozga javobni kiriting",
           "used": "Javobga qõyiş",
           "codeExample": "/delivery",
+          "sample": "Õzgaruvçilar õrnida namuna qiymatlar kõrsatilgan.",
           "invalidCode": "Kodni tekşiring. Lotin harflari, raqamlar va çiziqça işlating."
         }
       },
@@ -5156,6 +5187,20 @@
         "usage": "{count, plural, =0 {murojaatlar yõq} other {# ta murojaat}}",
         "name": "Nomi",
         "color": "Rangi",
+        "description": "Qaçon qõyiladi",
+        "descriptionHint": "Ixtiyoriy, 200 belgigaça. Xodim teg tanlaşda maslahatni kõradi.",
+        "fresh": "Yangi",
+        "merge": {
+          "open": "Birlaştiriş",
+          "title": "«{name}» tegini boşqasi bilan birlaştiriş",
+          "to": "Qoladigan teg",
+          "choose": "Teg tanlang",
+          "submit": "Teglarni birlaştiriş",
+          "rule": "Qoida",
+          "macro": "Makros",
+          "used": "Teg qoida yoki makroslarda işlatilgan. Uni õşa yerda keragiga almaştiring, keyin teglarni birlaştiring.",
+          "text": "{count, plural, =0 {Bu tegli murojaat yõq.} other {# ta murojaat tanlangan tegni oladi.}} «{name}» tegi õçiriladi, uni qaytarib bõlmaydi."
+        },
         "save": "Saqlaş",
         "delete": "Tegni õçiriş",
         "deleteText": "{count, plural, =0 {Teg heç bir murojaatda yõq.} other {Teg # ta murojaatdan olib taşlanadi.}} Uni qaytarib bõlmaydi.",
@@ -5177,14 +5222,17 @@
         "done": {
           "created": "Teg yaratildi",
           "saved": "Teg saqlandi",
-          "deleted": "Teg õçirildi"
+          "deleted": "Teg õçirildi",
+          "merged": "Teglar birlaştirildi"
         },
         "errors": {
           "forbidden": "Teglarni portal administratori õzgartiradi.",
           "invalid_input": "Nomni tekşiring: 1 dan 40 gaça belgi.",
           "tag_taken": "Bunday nomli teg allaqaçon bor.",
           "not_found": "Teg topilmadi. Balki u allaqaçon õçirilgan.",
-          "stale_session": "Qayta kiring: teglarni kirgandan keyin 15 daqiqa içida õzgartiriş mumkin."
+          "stale_session": "Qayta kiring: teglarni kirgandan keyin 15 daqiqa içida õzgartiriş mumkin.",
+          "tag_in_use": "Teg qoida yoki makrosda işlatilgan: avval uni õşa yerda almaştiring.",
+          "merge_target": "Birlaştiriş uçun boşqa teg tanlang."
         },
         "ui": {
           "title": "Murojaat teglari",
@@ -5207,6 +5255,7 @@
           "all": "Barçasi",
           "used": "Murojaatlarda",
           "free": "Murojaatlarsiz",
+          "fresh": "7 kunlik yangilar",
           "noResults": "Boşqa nom kiriting yoki filtrlarni õzgartiring.",
           "queue": "Tegli murojaatlarni oçiş",
           "show": "Tegni kõrsatiş",
@@ -8159,7 +8208,8 @@
           "open": "Şablon",
           "list": "Javob şablonlari",
           "empty": "Bunday kod yoki nomli şablon yõq",
-          "fallback": "Şablon rus tilida qõyildi: murojaat tiliga tarjima yõq."
+          "fallback": "Şablon rus tilida qõyildi: murojaat tiliga tarjima yõq.",
+          "untranslated": "tarjimasi yõq"
         },
         "sendNext": "Yuboriş va keyingisiga",
         "saveNoteNext": "Saqlaş va keyingisiga",

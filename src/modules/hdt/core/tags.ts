@@ -72,6 +72,21 @@ export async function ticketTagsTx(tx: Tx, ticketIds: readonly string[]): Promis
   return result;
 }
 
+/** Обращений в одной вставке: число параметров запроса остаётся небольшим. */
+const MOVE_BATCH = 5000;
+
+/**
+ * Перенести тег обращений на другой при слиянии (план HDR2, 1.5, решение 0668). Прежний снимается раньше, чем ставится
+ * новый: на обращении с двадцатью тегами иначе сработал бы предел. Политики прежние: снимает и ставит администратор от
+ * своего имени. Повтора нет: где целевой тег уже стоял, остаётся одна строка. Ответ: на скольких обращениях стоял прежний.
+ */
+export async function moveTicketTagsTx(tx: Tx, actor: StaffActor, from: string, to: string): Promise<number> {
+  const moved = await tx.delete(ticketTags).where(eq(ticketTags.tagId, from)).returning({ orgId: ticketTags.orgId, ticketId: ticketTags.ticketId });
+  for (let at = 0; at < moved.length; at += MOVE_BATCH)
+    await tx.insert(ticketTags).values(moved.slice(at, at + MOVE_BATCH).map((row) => ({ ...row, tagId: to, addedBy: actor.userId }))).onConflictDoNothing();
+  return moved.length;
+}
+
 /** На скольких обращениях стоит каждый тег: для экрана настроек. */
 export async function tagUsageTx(actor: StaffActor): Promise<Map<string, number>> {
   const rows = await withActor(actor, (tx) => tx.select({ tagId: ticketTags.tagId, n: sql<number>`count(*)::int` }).from(ticketTags).groupBy(ticketTags.tagId));

@@ -9,6 +9,10 @@ import { assertUnchangedTx, latestEntryTx } from '../core/changes';
 import { numberInput, parseInput } from '../input';
 import type { Priority, Queue, TicketStatus } from '../pref';
 import { ticketEvents, tickets, ticketTags } from '../schema';
+import { ticketTemplateFactsTx } from '../core/template-values';
+import { templateValuesOf } from '../template-values';
+import { namesOf } from '@/modules/hdu/api/members';
+import type { TemplateValueMap } from '@/lib/templates';
 
 // Модуль hdt, слой api: то, что берёт у обращений выполнение макросов (модуль hdw; план M8, задача 6). Сами действия
 // макрос делает обычными действиями сотрудника из этого модуля (setStatus, assignTicket и другие): с теми же
@@ -37,6 +41,15 @@ export async function macroTicket(ctx: StaffContext, number: unknown, opts: { se
     const tags = await tx.select({ tagId: ticketTags.tagId }).from(ticketTags).where(eq(ticketTags.ticketId, row.ticketId));
     return { ...row, queue: row.queue as Queue, tagIds: tags.map((tag) => tag.tagId), version: await latestEntryTx(tx, row.ticketId) };
   });
+}
+
+/** Значения переменных шаблона для этого обращения (план HDR2, 1.4): имя сотрудника берётся у того, кто запустил макрос. */
+export async function macroTemplateValues(ctx: StaffContext, ticketId: string): Promise<TemplateValueMap | null> {
+  assertCanWrite(ctx.actor);
+  const facts = await withActor(ctx.actor, (tx) => ticketTemplateFactsTx(tx, ticketId));
+  if (!facts) return null;
+  const clientName = (await namesOf(ctx.actor, [facts.authorId])).get(facts.authorId) ?? null;
+  return templateValuesOf({ ...facts, clientName, staffName: ctx.user.name });
 }
 
 const actionDone = z.object({

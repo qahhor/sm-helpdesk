@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { noProtoKeys } from '@/lib/no-proto';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { TICKET_TYPES } from '@/modules/hdt/pref';
-import { TAG_COLORS, TAG_NAME_MAX } from './pref';
+import { TAG_COLORS, TAG_DESCRIPTION_MAX, TAG_NAME_MAX } from './pref';
 import { DAY_NAME_MAX, SHORTCUT_PATTERN } from './util';
 
 // Модуль hdr: схемы Zod всего ввода модуля. Файл выгрузки модулей Smartup для команды hub modules:import (план M2,
@@ -157,8 +157,16 @@ export const tagNameInput = z
   .transform((value) => value.replace(/\s+/gu, ' ').trim())
   .pipe(z.string().min(1).max(TAG_NAME_MAX));
 
-export const tagUpdateInput = z.object({ tagId: z.uuid(), name: tagNameInput, color: z.enum(TAG_COLORS) });
-export const tagCreateInput = z.object({ name: tagNameInput, color: z.enum(TAG_COLORS) });
+/** Описание одной строкой; пустое: описания нет; поля нет: прежнее описание остаётся. */
+const tagDescription = z
+  .string()
+  .overwrite(cleanUserText)
+  .transform((value) => value.replace(/\s+/gu, ' ').trim())
+  .pipe(z.string().max(TAG_DESCRIPTION_MAX))
+  .transform((value) => value || null)
+  .optional();
+export const tagUpdateInput = z.object({ tagId: z.uuid(), name: tagNameInput, color: z.enum(TAG_COLORS), description: tagDescription });
+export const tagCreateInput = z.object({ name: tagNameInput, color: z.enum(TAG_COLORS), description: tagDescription });
 export const tagDeleteInput = z.object({ tagId: z.uuid() });
 
 /** Срок категории клиента для приоритета (план SQ1, решение 0424): без режима отсчёта, он берётся из общего срока. */

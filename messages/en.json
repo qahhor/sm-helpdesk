@@ -4198,7 +4198,8 @@
           "tag": {
             "created": "Tag created",
             "updated": "Tag changed",
-            "deleted": "Tag deleted"
+            "deleted": "Tag deleted",
+            "merged": "Tags merged"
           },
           "rule": {
             "created": "Automation rule created",
@@ -4473,6 +4474,9 @@
           }
         },
         "words": {
+          "description": "Description",
+          "tickets": "Tickets",
+          "fromId": "Previous tag code",
           "role": "Role",
           "source": "Source",
           "isLead": "Line lead",
@@ -4805,6 +4809,31 @@
       },
       "templates": {
         "title": "Reply templates",
+        "variables": {
+          "insert": "Insert variable",
+          "into": "Field:",
+          "hint": "The portal replaces a variable with the ticket data. After the | sign you can write a fallback for when there is no data.",
+          "wrong": "There is no such variable:",
+          "names": {
+            "client_name": "Client name",
+            "ticket_number": "Ticket number",
+            "ticket_title": "Ticket subject",
+            "staff_name": "Staff member name",
+            "org_name": "Organization"
+          },
+          "spare": {
+            "ru": "коллега",
+            "uz": "hamkasb",
+            "en": "there"
+          },
+          "sample": {
+            "client_name": "Aziza Karimova",
+            "ticket_number": "SUP-1024",
+            "ticket_title": "The invoice does not print",
+            "staff_name": "Kamila",
+            "org_name": "ACME"
+          }
+        },
         "intro": "Type the code in the reply field and press Enter. Staff can review the reply in the ticket language before sending it.",
         "shortcut": "Code after \"/\"",
         "shortcutHint": "Latin letters, digits and hyphens, up to 40 characters. For example: greet.",
@@ -4842,6 +4871,7 @@
         "errors": {
           "forbidden": "Templates are kept by the portal administrator.",
           "invalid_input": "Check the code, name and Russian text.",
+          "template_variable": "There is no such variable: {variable}. Pick one with the \"Insert variable\" button.",
           "shortcut_taken": "Another template already has this code.",
           "stale_session": "Sign in again: templates can be changed within 15 minutes of signing in.",
           "not_found": "Template not found. Refresh the page and try again.",
@@ -4892,6 +4922,7 @@
           "bodyPlaceholder": "Enter the reply for the client",
           "used": "Insert into a reply",
           "codeExample": "/delivery",
+          "sample": "Sample values are shown in place of the variables.",
           "invalidCode": "Check the shortcut. Use Latin letters, digits and hyphens."
         }
       },
@@ -5156,6 +5187,20 @@
         "usage": "{count, plural, =0 {no tickets} one {# ticket} other {# tickets}}",
         "name": "Name",
         "color": "Color",
+        "description": "When to use",
+        "descriptionHint": "Optional, up to 200 characters. Staff see this hint when choosing a tag.",
+        "fresh": "New",
+        "merge": {
+          "open": "Merge",
+          "title": "Merge the tag \"{name}\" with another one",
+          "to": "Tag to keep",
+          "choose": "Choose a tag",
+          "submit": "Merge tags",
+          "rule": "Rule",
+          "macro": "Macro",
+          "used": "The tag is named in rules or macros. Replace it there first, then merge the tags.",
+          "text": "{count, plural, =0 {No tickets have this tag.} one {# ticket will get the chosen tag.} other {# tickets will get the chosen tag.}} The tag \"{name}\" will be deleted and cannot be restored."
+        },
         "save": "Save",
         "delete": "Delete tag",
         "deleteText": "{count, plural, =0 {The tag is not on any ticket.} one {The tag will be removed from # ticket.} other {The tag will be removed from # tickets.}} This cannot be undone.",
@@ -5177,14 +5222,17 @@
         "done": {
           "created": "Tag created",
           "saved": "Tag saved",
-          "deleted": "Tag deleted"
+          "deleted": "Tag deleted",
+          "merged": "Tags merged"
         },
         "errors": {
           "forbidden": "Tags are changed by the portal administrator.",
           "invalid_input": "Check the name: 1 to 40 characters.",
           "tag_taken": "A tag with this name already exists.",
           "not_found": "Tag not found. It may have been deleted already.",
-          "stale_session": "Sign in again: tags can be changed within 15 minutes of signing in."
+          "stale_session": "Sign in again: tags can be changed within 15 minutes of signing in.",
+          "tag_in_use": "The tag is used in a rule or a macro: replace it there first.",
+          "merge_target": "Choose another tag to merge with."
         },
         "ui": {
           "title": "Ticket tags",
@@ -5207,6 +5255,7 @@
           "all": "All",
           "used": "On tickets",
           "free": "No tickets",
+          "fresh": "New in 7 days",
           "noResults": "Try another name or change your filters.",
           "queue": "Open tickets with tag",
           "show": "Show tag",
@@ -8159,7 +8208,8 @@
           "open": "Template",
           "list": "Reply templates",
           "empty": "No template with this code or name",
-          "fallback": "The template was inserted in Russian: there is no translation for the ticket language."
+          "fallback": "The template was inserted in Russian: there is no translation for the ticket language.",
+          "untranslated": "no translation"
         },
         "sendNext": "Send and next",
         "saveNoteNext": "Save and go to next",

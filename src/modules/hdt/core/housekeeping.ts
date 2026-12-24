@@ -5,6 +5,7 @@ import { type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, readSetting } from '@/modules/hdc/api';
 import { holidaysReminderSentTx, notifyTx } from '@/modules/hdn/api/notifications';
 import { enqueueTx } from '@/modules/hdn/api/outbox';
+import { staffRoster } from '@/modules/hdu/api/automation';
 import { adminIds } from '@/modules/hdu/api/recipients';
 import { readSlaConfig } from '@/modules/hdr/api';
 import {
@@ -13,6 +14,7 @@ import {
   DAY_SETTING_MAX,
   DAY_SETTING_MIN,
   DAY_SETTINGS_DEFAULT,
+  NOTIFY_SOON_SETTING,
   SETTLED_STATUSES,
   SWEEP_BATCH,
   type TicketStatus,
@@ -24,7 +26,10 @@ import { recordStatusAuditTx } from './status-change';
 import { addWorkingDays, holidaysReminderYear } from '../sla';
 import { systemText, type SystemTextKey } from '../system-text';
 import { aiReopenedTx } from './ai';
+import { lineLeadsOrAdmins } from './automation';
+import { lineSettings } from './lines';
 import { notifyTicketTx } from './notify';
+import { markPickupBreachedTx, overduePickupsTx } from './pickup';
 import { calendarFor, FIRST_RESPONSE_SLA_RUNS, needsSlaRefreshTx, refreshSla, RESOLUTION_SLA_RUNS, slaPhase, slaStarts, soonMoment } from './sla';
 import { jobStepRunner, logEvent } from '@/lib/log';
 import { withTicketsPeople } from './notice-identity';
@@ -41,6 +46,8 @@ export type MinuteResult = {
   refreshed: number;
   /** Сколько событий "срок скоро" записано для правил автоматизации (план M8, задача 2). */
   soon: number;
+  /** Сколько передач не взяли в работу в срок (FR-LINE-06). */
+  pickupOverdue: number;
   presenceRemoved: number;
   reminded: number;
   updateDue: number;
@@ -192,8 +199,11 @@ async function markBreaches(actor: SystemActor, now: Date, failures: RowFailures
  * наступил: по частичным индексам hdt_tickets_i23 и i24, пачками, как отметки нарушений. Колонка очищается вместе с
  * записью события, поэтому событие приходит один раз на срок и снова, когда срок сдвинулся и момент взведён заново.
  * Срок решения на паузе ("Ждём вашего ответа") не берётся: момент ждёт выхода из паузы.
+ *
+ * Вместе с событием исполнитель получает уведомление в портале, если администратор его не выключил (решение 0666).
  */
 async function markSoon(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
+  const notify = (await readSetting(NOTIFY_SOON_SETTING)) !== false;
   return withActor(actor, async (tx) => {
     const pick = (soonOn: typeof tickets.firstResponseSoonOn, dueOn: typeof tickets.firstResponseDueOn, extra?: SQL) =>
       tx
@@ -241,11 +251,41 @@ async function markSoon(actor: SystemActor, now: Date, failures: RowFailures): P
         await point.update(tickets).set({ [column]: later && later.getTime() > now.getTime() ? later : null }).where(eq(tickets.ticketId, t.ticketId));
         if (phase !== 'soon') continue;
         await emitEventTx(point, { orgId: t.orgId, ticketId: t.ticketId, kind: 'sla_soon', payload: { deadline } });
+        if (notify) await notifyTicketTx(point, { ticketId: t.ticketId, kind: 'sla_soon', actorUserId: null, breach: deadline });
         emitted++;
       }
       return emitted;
     });
   });
+}
+
+/** Передач за один проход: невзятых одновременно бывает немного, список читается по частичному индексу невзятых. */
+const PICKUP_BATCH = 1000;
+/** Просрочка старше суток только отмечается: при первом запуске на старых данных руководитель не получает лавину. */
+const PICKUP_NOTICE_MS = DAY_MS;
+
+/**
+ * Не взято в работу в срок (FR-LINE-06; план HDR2, 1.3, решение 0666): одна отметка на передачу, внутренняя запись
+ * истории и уведомление руководителям принявшей линии. Срок перед клиентом она не меняет и правил не запускает.
+ */
+async function markPickups(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
+  const settings = await lineSettings();
+  const overdue = await withActor(actor, async (tx) => overduePickupsTx(tx, { config: await readSlaConfig(tx), settings, now, limit: PICKUP_BATCH }));
+  if (overdue.length === 0) return 0;
+  const staff = await staffRoster();
+  return withActor(actor, (tx) =>
+    rowsIsolated(tx, failures, 'pickup', overdue, async (point, rows) => {
+      let marked = 0;
+      for (const row of rows) {
+        if (!(await markPickupBreachedTx(point, row))) continue;
+        marked++;
+        await point.insert(ticketEvents).values({ orgId: row.orgId, ticketId: row.ticketId, kind: 'due', actorType: 'system', payload: { kind: 'pickup', line: row.line }, isInternal: true });
+        if (now.getTime() - row.dueOn.getTime() <= PICKUP_NOTICE_MS)
+          await notifyTicketTx(point, { ticketId: row.ticketId, kind: 'pickup_overdue', actorUserId: null, leads: lineLeadsOrAdmins(staff, row.line) });
+      }
+      return marked;
+    }),
+  );
 }
 
 /** Отложенное с прошедшим временем возвращается в очередь с событием (решение 13). */
@@ -523,6 +563,7 @@ export async function ticketsMinuteTx(actor: SystemActor, now: Date): Promise<Mi
   // Сначала "срок скоро", затем нарушения: после простоя процесса по уже нарушенному сроку придёт только нарушение.
   const soon = await step('soon', () => markSoon(actor, now, rows));
   const breached = await step('breaches', () => markBreaches(actor, now, rows));
+  const pickupOverdue = await step('pickup', () => markPickups(actor, now, rows));
   const unsnoozed = await step('snoozed', () => returnSnoozed(actor, now, rows));
   const reminded = await step('reminder', () => remindWaiting(actor, now, rows));
   const updateDue = await step('update-due', () => remindUpdates(actor, now, rows));
@@ -531,5 +572,5 @@ export async function ticketsMinuteTx(actor: SystemActor, now: Date): Promise<Mi
   const presenceRemoved = await step('presence', () => removePresence(actor, now));
   // Сбойные обращения шагов (пункт В) тоже завершают задачу ошибкой: дежурные видят, что обращение застряло.
   for (const name of rows) runner.failed.push(`${name}/rows`);
-  return { breached, unsnoozed, closed, refreshed, soon, presenceRemoved, reminded, updateDue, failedSteps: runner.failed };
+  return { breached, unsnoozed, closed, refreshed, soon, pickupOverdue, presenceRemoved, reminded, updateDue, failedSteps: runner.failed };
 }

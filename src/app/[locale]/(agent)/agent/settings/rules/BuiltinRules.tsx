@@ -20,7 +20,7 @@ export async function BuiltinRules({ staff }: { staff: StaffContext }) {
     { key: 'reminder', text: t('items.reminder.text', { days: days(block.waitingReminderDays) }), href: TIMINGS_HREF },
     { key: 'autocloseResolved', text: t('items.autocloseResolved.text', { days: days(block.autocloseResolvedDays) }), href: TIMINGS_HREF },
     { key: 'autocloseWaiting', text: t('items.autocloseWaiting.text', { days: days(block.autocloseWaitingDays) }), href: TIMINGS_HREF },
-    { key: 'slaSoon', text: t('items.slaSoon.text', { percent: block.soonPercent }), href: SLA_HREF },
+    { key: 'slaSoon', text: t('items.slaSoon.text', { percent: block.soonPercent, notice: block.soonNotice ? 'on' : 'off' }), href: SLA_HREF },
   ] as const;
   return (
     <Card className="@container" data-builtin-block>

@@ -10,7 +10,7 @@ import { agentAvailability, ticketEvents, tickets } from '../schema';
 import { nextWorkStart } from '../sla';
 import { lockDistribution, roomForSource } from './capacity';
 import { notifyClientChatTx } from './mode';
-import { calendarFor, refreshSla } from './sla';
+import { calendarFor, refreshSla, slaStarts } from './sla';
 
 // Модуль hdt, слой core: доступность сотрудников и распределение живых чатов (веха C3, ТЗ 19.9, CH-38, CH-39;
 // план C3, решения 4-6; решение 0268, ответ 1 и отступление 1).
@@ -229,6 +229,9 @@ export type LiveChatRow = {
   firstResponseDueOn: Date | null;
   firstRespondedOn: Date | null;
   createdOn: Date;
+  priority: Priority;
+  /** От какого момента идёт срок первого ответа (slaStarts). */
+  slaStartOn: Date;
   lastMessageOn: Date | null;
   preview: string;
   lastAuthor: string;
@@ -248,11 +251,17 @@ export async function liveChatsTx(tx: Tx, limit: number, after?: number): Promis
     first_response_due_on: Date | string | null;
     first_responded_on: Date | string | null;
     created_on: Date | string;
+    priority: Priority;
+    bound_on: Date | string | null;
+    ai_handoff_on: Date | string | null;
+    live_sla_on: Date | string | null;
+    callback_sla_on: Date | string | null;
     last_message_on: Date | string | null;
     preview: string;
     last_author: string;
   }>(sql`
     select t.number, t.title, t.author_id, t.org_id, t.queue, t.status, t.ai_state, t.assignee_id, t.first_response_due_on, t.first_responded_on, t.created_on,
+           t.priority, t.bound_on, t.ai_handoff_on, t.live_sla_on, t.callback_sla_on,
            recent.created_on as last_message_on, left(coalesce(recent.body, t.description), 160) as preview,
            coalesce(recent.author_type, 'client') as last_author
       from hdt_tickets t
@@ -280,6 +289,8 @@ export async function liveChatsTx(tx: Tx, limit: number, after?: number): Promis
     firstResponseDueOn: date(r.first_response_due_on),
     firstRespondedOn: date(r.first_responded_on),
     createdOn: new Date(r.created_on),
+    priority: r.priority,
+    slaStartOn: slaStarts({ createdOn: new Date(r.created_on), boundOn: date(r.bound_on), aiHandoffOn: date(r.ai_handoff_on), mode: 'live', liveSlaOn: date(r.live_sla_on), callbackSlaOn: date(r.callback_sla_on) }).firstResponse,
     lastMessageOn: date(r.last_message_on),
     preview: r.preview,
     lastAuthor: r.last_author,

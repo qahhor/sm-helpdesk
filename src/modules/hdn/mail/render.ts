@@ -79,7 +79,7 @@ export type MailPayload =
   | ({ template: 'waiting_reminder'; closeInDays: number } & TicketRef)
   | { template: 'unidentified_ack'; number: number; title: string }
   | ({ template: 'staff_mention'; author: string } & TicketRef)
-  | ({ template: 'staff_breach'; kind: 'first_response' | 'resolution' } & TicketRef)
+  | ({ template: 'staff_breach'; kind: 'first_response' | 'resolution' | 'pickup' } & TicketRef)
   | ({ template: 'staff_update_due' } & TicketRef)
   // ref: номер задачи в таск-менеджере. Письмо уходит только сотруднику.
   | ({ template: 'staff_dev_task_closed'; ref: string } & TicketRef)

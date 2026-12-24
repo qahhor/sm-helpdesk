@@ -307,6 +307,8 @@
         "client_replied": "Mijoz SUP-{number} murojaatida javob yozdi",
         "mention": "SUP-{number} murojaatidagi eslatmada sizni tilga olişdi",
         "sla_breach": "SUP-{number} murojaati bõyiça muddat õtib ketdi",
+        "sla_soon": "SUP-{number} murojaati muddati tez orada tugaydi",
+        "pickup_overdue": "SUP-{number} murojaati muddatida işga olinmadi",
         "snooze_returned": "Keçiktirilgan SUP-{number} murojaati qaytdi",
         "update_due": "Ertaga SUP-{number} murojaati bõyiça mijozga xabar beriş muddati",
         "holidays_reminder": "{year} yil bayram kunlarini tõldiring",
@@ -5420,7 +5422,7 @@
           "set_status": "Holatni almaştiriş",
           "webhook": "Vebhukni çaqiriş",
           "notify_oncall_p1": "Navbatçilarga P1 haqida xabar beriş (bir marta, birinçi javobgaça)",
-          "notify_sla_breach": "Liniya rahbarlarini muddat õtgani haqida xabardor qiliş",
+          "notify_sla_breach": "Ijroçi va liniya rahbarlarini muddat õtgani haqida xabardor qiliş",
           "notify_csat_low": "Customer Care ni past baho haqida xabardor qiliş",
           "link_known_problem": "Ma'lum muammoga boğlaş",
           "request_code_analysis": "Kod bõyiça tahlil sõraş"
@@ -5578,7 +5580,7 @@
             },
             "slaSoon": {
               "name": "Muddat oldidan belgilaş",
-              "text": "Javob yoki hal qiliş muddatigaça uning iş vaqtidan {percent} foizdan kam qolganda, murojaat navbatda belgilanadi."
+              "text": "Javob yoki hal qiliş muddatigaça uning iş vaqtidan {percent} foizdan kam qolganda, murojaat navbatda belgilanadi. {notice, select, on {Ijroçi portalda bildirişnoma oladi.} other {Ijroçiga bildirişnoma õçirilgan.}}"
             }
           }
         },
@@ -7846,7 +7848,7 @@
       },
       "triageStart": "Birma-bir saralaş",
       "soon": {
-        "lead": "{count, plural, other {# ta murojaat}} muddati keyingi {minutes} daqiqada õtib ketadi.",
+        "lead": "{count, plural, other {# ta murojaat}} muddati tez orada tugaydi.",
         "start": "Boşlang:",
         "and": "va",
         "show": "Muddat bõyiça kõrsatiş"
@@ -7948,7 +7950,7 @@
         "webhook": "vebhuk çaqirildi",
         "unchanged": "õzgarişsiz",
         "notify_oncall_p1": "navbatçilarga P1 haqida xabar yuborildi",
-        "notify_sla_breach": "liniya rahbarlariga muddat õtgani haqida bildirişnoma yuborildi",
+        "notify_sla_breach": "ijroçi va liniya rahbarlariga muddat õtgani haqida bildirişnoma yuborildi",
         "notify_csat_low": "Customer Care ga {to} baho haqida bildirişnoma yuborildi",
         "link_known_problem": "{to} ma'lum muammoga boğlandi",
         "request_code_analysis": "kod bõyiça tahlil sõraldi"
@@ -7975,7 +7977,8 @@
       "ruleActionFailed": "{name}: bajarilmadi",
       "dueKinds": {
         "first_response": "birinçi javob",
-        "resolution": "hal qiliş"
+        "resolution": "hal qiliş",
+        "pickup": "işga oliş"
       },
       "lines": {
         "l1": "Birinçi liniya",
@@ -9650,7 +9653,7 @@
         "liveNote": "Davrdan qat'i nazar barça mavjud navbatlar. Bitta murojaat bir neçta guruhda bõlişi mumkin.",
         "unassigned": "Tayinlanmagan",
         "waiting": "Xodimni kutmoqda",
-        "soon": "Muddatga 30 daqiqadan kam",
+        "soon": "Muddat tez orada tugaydi",
         "breached": "Muddati õtgan",
         "compare": "28 tõliq kunni soliştiriş",
         "previous": "{range} bilan soliştiriş",
@@ -14554,7 +14557,8 @@
     "staffBreach": {
       "heading": "Muddat õtib ketdi",
       "first_response": "SUP-{number} «{title}» murojaati bõyiça birinçi javob muddati õtib ketdi.",
-      "resolution": "SUP-{number} «{title}» murojaati bõyiça hal qiliş muddati õtib ketdi."
+      "resolution": "SUP-{number} «{title}» murojaati bõyiça hal qiliş muddati õtib ketdi.",
+      "pickup": "SUP-{number} «{title}» murojaati liniyangizga uzatildi, lekin muddatida işga olinmadi."
     },
     "staffUpdateDue": {
       "heading": "Mijozga yoziş vaqti keldi",

@@ -65,7 +65,7 @@ test('список правил: три предустановленных пр�
   await expect(block.locator('[data-builtin="reminder"]')).toContainText(new RegExp(`через ${timings?.reminder ?? 3} рабоч`));
   await expect(block.locator('[data-builtin="autocloseResolved"]')).toContainText(new RegExp(`через ${timings?.resolved ?? 5} рабоч`));
   await expect(block.locator('[data-builtin="autocloseWaiting"]')).toContainText(new RegExp(`через ${timings?.waiting ?? 7} рабоч`));
-  await expect(block.locator('[data-builtin="slaSoon"]')).toContainText('меньше 20% рабочего времени срока');
+  await expect(block.locator('[data-builtin="slaSoon"]')).toContainText('меньше 20% рабочего времени срока. Исполнитель получает уведомление в портале.');
   // Только чтение: ни полей, ни кнопок, только ссылки на экраны сроков.
   await expect(block.locator('input, select, textarea, button')).toHaveCount(0);
   expect(await seriousAxe(page)).toEqual([]);

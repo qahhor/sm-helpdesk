@@ -4,7 +4,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { listActiveModules, moduleCodesTx } from '@/modules/hdr/api';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
-import { liveConditions } from '../core/agent-queues';
+import { liveConditions, soonTicketIdsTx } from '../core/agent-queues';
 import { counters, count, FINISHED_ON, finishedWhere, firstResponseDecided, inPeriod, resolutionDecided } from '../core/metrics';
 import { trendBucketsTx } from '../core/trend';
 import { HdtError } from '../error';
@@ -74,10 +74,10 @@ export async function serviceReview(ctx: StaffContext, input: unknown, now = new
     resolution: and(resolutionDecided(now), isNotNull(tickets.resolutionBreachedOn)),
     rating: lt(tickets.csatScore, 4),
   };
-  const conditions = liveConditions(ctx.actor);
   const pending = count(and(lt(tickets.csatScore, 4), isNull(tickets.csatReviewedOn)));
-  const where = live ? conditions[live] : and(inPeriod(range), failed[metric], metric === 'rating' && args.pending ? isNull(tickets.csatReviewedOn) : undefined, group ? eq(key, group) : undefined);
+  const reviewed = and(inPeriod(range), failed[metric], metric === 'rating' && args.pending ? isNull(tickets.csatReviewedOn) : undefined, group ? eq(key, group) : undefined);
   const data = await withActor(ctx.actor, async (tx) => {
+    const conditions = liveConditions(ctx.actor, await soonTicketIdsTx(tx, ctx.actor, config, now));
     const [ratings] = await tx.select({
       high: c.csatHigh, total: c.rated, pending,
       one: count(eq(tickets.csatScore, 1)), two: count(eq(tickets.csatScore, 2)), three: count(eq(tickets.csatScore, 3)),
@@ -94,7 +94,7 @@ export async function serviceReview(ctx: StaffContext, input: unknown, now = new
       assigneeId: tickets.assigneeId, score: tickets.csatScore, answered: tickets.firstRespondedOn,
       firstDue: tickets.firstResponseDueOn, resolved: tickets.resolvedOn, resolveDue: tickets.resolutionDueOn,
       waitingSince: tickets.clientWaitingSince, created: tickets.createdOn,
-    }).from(tickets).where(where)
+    }).from(tickets).where(live ? conditions[live] : reviewed)
       .orderBy(live ? asc(sql`coalesce(${tickets.clientWaitingSince},${tickets.createdOn})`) : desc(tickets.createdOn), desc(tickets.ticketId))
       .limit(pageSize + 1).offset((page - 1) * pageSize);
     const buckets = await trendBucketsTx(tx, range, unit, zone);

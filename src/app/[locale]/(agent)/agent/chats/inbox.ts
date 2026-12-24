@@ -16,9 +16,10 @@ export type ChatRow = {
   title: string;
   preview: string;
   lastAuthor: string;
-  start: number;
   since: number;
   due: number | null;
+  /** С какого момента срок близок. */
+  soon: number | null;
 };
 
 export function chatLocation(search: Search): ChatLocation {

@@ -5,6 +5,7 @@ import { listActiveModules, moduleCodesTx } from '@/modules/hdr/api';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
 import { orgFactsTx } from '@/modules/hdu/api/automation';
 import { breakdownTx, type Range } from '../../core/metrics';
+import { pickupCountsTx } from '../../core/pickup';
 import { HdtError } from '../../error';
 import { parseInput } from '../../input';
 import { percent, type Period } from '../../metrics-util';
@@ -191,6 +192,22 @@ export async function getSlaBreakdown(
       String(a.key).localeCompare(String(b.key)),
   );
   return { period, items };
+}
+
+export type PickupBreakdown = {
+  period: Period;
+  items: { line: string; total: number; missed: number; percent: number | null }[];
+};
+
+/**
+ * "Взято в работу в срок" по линиям (FR-LINE-06; план HDR2, 1.3, решение 0666): передачи периода, которые взяли или не
+ * взяли к сроку, записанному при передаче. Ждущие своего срока не считаются. Видят те же, кто видит срез нарушений.
+ */
+export async function getPickupBreakdown(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<PickupBreakdown> {
+  if (!canSeeBreakdown(ctx)) throw new HdtError('forbidden');
+  const { period } = await resolvePeriod(ctx, parseInput(periodInput, input ?? {}), now);
+  const rows = await withActor(ctx.actor, (tx) => pickupCountsTx(tx, period, now));
+  return { period, items: rows.map((row) => ({ line: row.line, total: row.total, missed: row.total - row.ok, percent: percent(row.ok, row.total) })) };
 }
 
 /** Отчёт организации считается за последние 90 дней, как NPS на карточке (план SQ1, решение 0424). */

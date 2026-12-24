@@ -16,6 +16,8 @@ const ICONS: Record<NotificationKind, NoticeIcon> = {
   client_replied: 'reply',
   mention: 'reply',
   sla_breach: 'time',
+  sla_soon: 'time',
+  pickup_overdue: 'time',
   snooze_returned: 'time',
   update_due: 'time',
   holidays_reminder: 'time',

@@ -35,7 +35,7 @@ import { getOrganization, HUMAN_STAFF_ROLES, listAssignableStaff, listStaffDirec
 import { KeysPending, KeysReady } from '@/ui/agent/KeysPending';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
-import { queueColumns, queueSortHeader, queueSummary, SLA_SOON_MINUTES, slaSoon, type QueueColumn } from '@/ui/agent/queue-list';
+import { queueColumns, queueSortHeader, queueSummary, slaSoon, type QueueColumn } from '@/ui/agent/queue-list';
 import { TezTip } from '@/ui/components/TezTip';
 import { listFooter } from '@/ui/components/list-footer';
 import { listRange } from '@/ui/hotkeys/rows';
@@ -690,7 +690,7 @@ async function QueueList({
   const soonTip =
     soon.count > 0 ? (
       <TezTip
-        lead={t('queues.soon.lead', { count: soon.count, minutes: SLA_SOON_MINUTES })}
+        lead={t('queues.soon.lead', { count: soon.count })}
         text={
           <>
             {t('queues.soon.start')}{' '}

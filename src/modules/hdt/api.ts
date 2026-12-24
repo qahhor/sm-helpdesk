@@ -84,6 +84,8 @@ export {
   getMetrics,
   getMetricsBreakdown,
   getSlaBreakdown,
+  getPickupBreakdown,
+  type PickupBreakdown,
   ORG_SLA_DAYS,
   type OrgSlaSummary,
   orgSlaSummary,

@@ -3,7 +3,7 @@ import { adminGuards } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { HdtError } from '../error';
 import { SOON_SHARE } from '../core/sla';
-import { readTimings } from './timings';
+import { readSoonNotice, readTimings } from './timings';
 
 /** Проверка администратора общая для всех модулей (решение 0656). */
 const { requireAdmin } = adminGuards(HdtError);
@@ -19,11 +19,13 @@ export type BuiltinBlock = {
   autocloseWaitingDays: number;
   /** Подсветка "срок скоро": осталось меньше этой доли рабочего времени срока, в процентах (FR-SLA-06). */
   soonPercent: number;
+  /** Получает ли исполнитель уведомление о близком сроке. */
+  soonNotice: boolean;
 };
 
 /** Только администратор, как сам экран правил. */
 export async function readBuiltinBlock(ctx: StaffContext): Promise<BuiltinBlock> {
   requireAdmin(ctx);
-  const { waitingReminderDays, autocloseResolvedDays, autocloseWaitingDays } = await readTimings(ctx);
-  return { waitingReminderDays, autocloseResolvedDays, autocloseWaitingDays, soonPercent: Math.round(SOON_SHARE * 100) };
+  const [{ waitingReminderDays, autocloseResolvedDays, autocloseWaitingDays }, soonNotice] = await Promise.all([readTimings(ctx), readSoonNotice(ctx)]);
+  return { waitingReminderDays, autocloseResolvedDays, autocloseWaitingDays, soonPercent: Math.round(SOON_SHARE * 100), soonNotice };
 }

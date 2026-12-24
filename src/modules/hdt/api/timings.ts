@@ -11,6 +11,7 @@ import {
   DAY_SETTING_MAX,
   DAY_SETTING_MIN,
   DAY_SETTINGS_DEFAULT,
+  NOTIFY_SOON_SETTING,
   PICKUP_SETTING,
   SALES_SLA_DEFAULT_MIN,
   SALES_SLA_SETTING,
@@ -35,7 +36,7 @@ const CODES = {
 } as const;
 
 const day = z.coerce.number().int().min(DAY_SETTING_MIN).max(DAY_SETTING_MAX);
-const timingsInput = z.object({ waitingReminderDays: day, autocloseResolvedDays: day, autocloseWaitingDays: day, updateIntervalDays: day }).strict();
+const timingsInput = z.object({ waitingReminderDays: day, autocloseResolvedDays: day, autocloseWaitingDays: day, updateIntervalDays: day, notifySoon: z.boolean().optional() }).strict();
 
 /** Значения по умолчанию из ТЗ: подписи на экране настроек. */
 export const TIMINGS_DEFAULT: Timings = {
@@ -61,12 +62,19 @@ export async function readTimings(ctx: StaffContext): Promise<Timings> {
   ) as Timings;
 }
 
-/** Четыре срока одной транзакцией, каждый с записью журнала. */
+/** Уведомлять ли исполнителя о близком сроке (FR-SLA-06, решение 0666). */
+export async function readSoonNotice(ctx: StaffContext): Promise<boolean> {
+  requireAdmin(ctx);
+  return (await readSetting(NOTIFY_SOON_SETTING)) !== false;
+}
+
+/** Четыре срока и уведомление о близком сроке одной транзакцией, журнал пишет изменённые. */
 export async function saveTimings(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const data = parseInput(timingsInput, input);
   await withActor(ctx.actor, async (tx) => {
     for (const key of Object.keys(CODES) as (keyof Timings)[]) await writeSettingTx(tx, CODES[key], data[key]);
+    if (data.notifySoon !== undefined) await writeSettingTx(tx, NOTIFY_SOON_SETTING, data.notifySoon);
   });
 }
 

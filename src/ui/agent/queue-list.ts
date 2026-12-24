@@ -55,18 +55,14 @@ export function queuesHintVisible(counts: { mine: number | null; new: number | n
   return (counts.mine ?? 0) === 0 && (counts.new ?? 0) === 0;
 }
 
-/** За сколько рабочих минут до срока Тез предупреждает над очередью (холст, метка М2). */
-export const SLA_SOON_MINUTES = 30;
-
 /**
- * Подсказка Теза над очередью (сверка с холстом 14.12, решение 0389 п. 27): строки страницы, у которых срок идёт и
- * наступит в ближайшие SLA_SOON_MINUTES рабочих минут, ближайшие первыми. Нарушенные уже видны в "Срок нарушен" и в
- * итогах, ожидание клиента и решённые срок не тратят. Считается по строкам страницы, без нового запроса.
+ * Подсказка Теза над очередью (сверка с холстом 14.12, решение 0389 п. 27): строки страницы с меткой "скоро"
+ * (FR-SLA-06; план HDR2, 1.3), ближайшие первыми. Нарушенные уже видны в "Срок нарушен" и в итогах, ожидание клиента
+ * и решённые спокойны. Считается по строкам страницы, без нового запроса.
  */
-export function slaSoon(rows: Pick<QueueRow, 'number' | 'status' | 'minutesLeft' | 'overdue'>[], within: number = SLA_SOON_MINUTES): { count: number; first: number[] } {
+export function slaSoon(rows: Pick<QueueRow, 'number' | 'slaPhase' | 'minutesLeft'>[]): { count: number; first: number[] } {
   const soon = rows
-    .filter((row) => row.status !== 'waiting_customer' && row.status !== 'resolved' && row.status !== 'closed')
-    .filter((row) => !row.overdue && row.minutesLeft !== null && row.minutesLeft <= within)
+    .filter((row) => row.slaPhase === 'soon')
     .sort((a, b) => (a.minutesLeft ?? 0) - (b.minutesLeft ?? 0));
   return { count: soon.length, first: soon.slice(0, 2).map((row) => row.number) };
 }

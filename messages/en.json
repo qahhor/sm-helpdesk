@@ -307,6 +307,8 @@
         "client_replied": "The client replied on request SUP-{number}",
         "mention": "You were mentioned in a note on request SUP-{number}",
         "sla_breach": "Deadline missed on request SUP-{number}",
+        "sla_soon": "Deadline is close on request SUP-{number}",
+        "pickup_overdue": "Request SUP-{number} was not picked up in time",
         "snooze_returned": "Snoozed request SUP-{number} is back",
         "update_due": "Client update due tomorrow on request SUP-{number}",
         "holidays_reminder": "Fill in the holidays for {year}",
@@ -5420,7 +5422,7 @@
           "set_status": "Change status",
           "webhook": "Call webhook",
           "notify_oncall_p1": "Message on-call about P1 (once, until the first response)",
-          "notify_sla_breach": "Notify line leads about a missed deadline",
+          "notify_sla_breach": "Notify the assignee and line leads about a missed deadline",
           "notify_csat_low": "Notify Customer Care about a low rating",
           "link_known_problem": "Link to a known problem",
           "request_code_analysis": "Ask for a code analysis"
@@ -5578,7 +5580,7 @@
             },
             "slaSoon": {
               "name": "Highlight before the deadline",
-              "text": "A ticket is highlighted in the queue when less than {percent}% of its working time is left before the response or resolution deadline."
+              "text": "A ticket is highlighted in the queue when less than {percent}% of its working time is left before the response or resolution deadline. {notice, select, on {The assignee gets a portal notification.} other {The assignee notification is off.}}"
             }
           }
         },
@@ -7846,7 +7848,7 @@
       },
       "triageStart": "Triage one by one",
       "soon": {
-        "lead": "{count, plural, one {# ticket will breach} other {# tickets will breach}} the deadline in the next {minutes} minutes.",
+        "lead": "{count, plural, one {# ticket is} other {# tickets are}} close to the deadline.",
         "start": "Start with",
         "and": "and",
         "show": "Sort by deadline"
@@ -7948,7 +7950,7 @@
         "webhook": "webhook called",
         "unchanged": "no changes",
         "notify_oncall_p1": "P1 message sent to on-call",
-        "notify_sla_breach": "missed deadline notification sent to line leads",
+        "notify_sla_breach": "missed deadline notification sent to the assignee and line leads",
         "notify_csat_low": "rating {to} notification sent to Customer Care",
         "link_known_problem": "linked to known problem {to}",
         "request_code_analysis": "code analysis asked for"
@@ -7975,7 +7977,8 @@
       "ruleActionFailed": "{name}: not done",
       "dueKinds": {
         "first_response": "first response",
-        "resolution": "resolution"
+        "resolution": "resolution",
+        "pickup": "pick up"
       },
       "lines": {
         "l1": "First line",
@@ -9650,7 +9653,7 @@
         "liveNote": "All accessible queues, independent of the period. Groups can overlap.",
         "unassigned": "Unassigned",
         "waiting": "Waiting for staff",
-        "soon": "Due in under 30 min",
+        "soon": "Deadline is close",
         "breached": "Overdue",
         "compare": "Compare 28 complete days",
         "previous": "Compared with {range}",
@@ -14554,7 +14557,8 @@
     "staffBreach": {
       "heading": "Deadline missed",
       "first_response": "The first response deadline for request SUP-{number} \"{title}\" has been missed.",
-      "resolution": "The resolution deadline for request SUP-{number} \"{title}\" has been missed."
+      "resolution": "The resolution deadline for request SUP-{number} \"{title}\" has been missed.",
+      "pickup": "Request SUP-{number} \"{title}\" was handed over to your line but was not picked up in time."
     },
     "staffUpdateDue": {
       "heading": "Time to update the client",

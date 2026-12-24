@@ -42,7 +42,7 @@ test('И13: отказ внутри окна объявляется сразу �
 test('И26: таймер ожидания чата до загрузки скриптов показывает время от показа страницы, а не 0:00', async () => {
   const { WaitTimer } = await import('@/app/[locale]/(agent)/agent/chats/WaitTimer');
   const html = renderToStaticMarkup(
-    <WaitTimer since="2026-12-16T10:00:00Z" due="2026-12-16T10:10:00Z" start="2026-12-16T10:00:00Z" serverNow={Date.parse('2026-12-16T10:09:05Z')} labels={{ soon: 'скоро', breached: 'просрочено' }} />,
+    <WaitTimer since="2026-12-16T10:00:00Z" due="2026-12-16T10:10:00Z" soon="2026-12-16T10:09:00Z" serverNow={Date.parse('2026-12-16T10:09:05Z')} labels={{ soon: 'скоро', breached: 'просрочено' }} />,
   );
   expect(html).toContain('9:05');
   expect(html).toContain('скоро');

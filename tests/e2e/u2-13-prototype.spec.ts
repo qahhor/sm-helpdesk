@@ -79,10 +79,10 @@ test.describe('рабочее место', () => {
   test('очередь: Тез подсказывает близкий срок, подвал с клавишами J, K, Enter и X', async ({ page, browser }) => {
     const text = mark();
     const number = await createClientTicket(browser, text);
-    await dbRows(`update hdt_tickets set first_response_due_on = now() + interval '10 minutes' where number = $1`, [number]);
+    await dbRows(`update hdt_tickets set bound_on = now() - interval '3 days', first_response_due_on = now() + interval '10 minutes' where number = $1`, [number]);
     await page.goto(`/ru/agent/queues?${new URLSearchParams({ queue: 'all', q: text, sort: 'updated' })}`);
     const tip = page.getByTestId('queue-sla-soon');
-    await expect(tip).toContainText('1 обращение нарушит срок в ближайшие 30 минут');
+    await expect(tip).toContainText('У 1 обращения скоро истечёт срок');
     await expect(tip.getByRole('link', { name: `SUP-${number}` })).toBeVisible();
     await expect(tip.getByRole('link', { name: 'Показать по сроку' })).toHaveAttribute('href', /sort=sla/);
     const footer = page.locator('[data-table-frame] [data-table-footer]');

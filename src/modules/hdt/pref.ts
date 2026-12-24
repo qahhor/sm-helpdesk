@@ -377,6 +377,8 @@ export const DAY_SETTINGS_DEFAULT = {
   [AUTOCLOSE_WAITING_SETTING]: 7,
   [UPDATE_DUE_SETTING]: 5,
 } as const;
+/** Уведомлять исполнителя, когда срок близок (FR-SLA-06; решение 0666). Настройки нет: уведомлять. */
+export const NOTIFY_SOON_SETTING = 'sla.notify_soon';
 /** Допустимые значения сроков в рабочих днях. */
 export const DAY_SETTING_MIN = 1;
 export const DAY_SETTING_MAX = 30;

@@ -318,6 +318,14 @@ export function soonMoment(start: Date, due: Date | null, cal: Calendar): Date |
   return at.getTime() < due.getTime() ? at : null;
 }
 
+/**
+ * С какого момента показывать "скоро" на экране, который считает время сам (таймер чата). У срока в несколько минут
+ * минуты расчёта целые и отдельного момента нет: slaPhase называет близкой последнюю минуту, её и показываем.
+ */
+export function soonFrom(start: Date, due: Date | null, cal: Calendar): Date | null {
+  return due && (soonMoment(start, due, cal) ?? new Date(due.getTime() - 60_000));
+}
+
 /** Состояние срока (UX-A-08): нарушен, скоро (осталось меньше 20% рабочего времени срока, FR-SLA-06), спокойно. */
 export function slaPhase(due: Date | null, start: Date, now: Date, cal: Calendar): SlaPhase {
   if (!due) return 'calm';

@@ -34,6 +34,8 @@ export type TicketNotice = {
     | 'unidentified_ack'
     | 'mention'
     | 'sla_breach'
+    | 'sla_soon'
+    | 'pickup_overdue'
     | 'snooze_returned'
     | 'update_due'
     | 'dev_task_closed'
@@ -64,7 +66,7 @@ export type TicketNotice = {
   /** Упоминание: кого упомянули и кто написал заметку. */
   mentioned?: string[];
   authorName?: string;
-  /** Нарушение срока: какой срок и руководители линии обращения. */
+  /** Нарушение срока: какой срок и получатели (руководители линии обращения и исполнитель). Близкий срок: какой срок. */
   breach?: 'first_response' | 'resolution';
   leads?: string[];
   /** Закрытая задача разработки: её номер в таск-менеджере. Получатели в leads: исполнитель или руководители линии. */
@@ -436,7 +438,7 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         'staff_mention',
       );
     case 'sla_breach':
-      // Нарушение срока (FR-SLA-06): руководителям линии обращения.
+      // Нарушение срока (FR-SLA-06): исполнителю и руководителям линии обращения.
       return tellStaff(
         tx,
         e.ticketId,
@@ -447,6 +449,12 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         'staff_breach',
         { breach: e.breach ?? 'first_response' },
       );
+    case 'sla_soon':
+      // Срок близок (FR-SLA-06, решение 0666): исполнителю уведомление в портале, без письма.
+      return ticket.assigneeId ? tellStaff(tx, e.ticketId, ticket, [ticket.assigneeId], 'sla_soon', null, null, { breach: e.breach ?? 'first_response' }) : undefined;
+    case 'pickup_overdue':
+      // Переданное обращение не взяли в срок (FR-LINE-06): руководителям линии, письмо по той же настройке, что нарушение.
+      return tellStaff(tx, e.ticketId, ticket, e.leads ?? [], 'pickup_overdue', { template: 'staff_breach', ...staffRef, kind: 'pickup' }, 'staff_breach');
     case 'snooze_returned':
       // Отложенное вернулось (решение 13 вехи M3): исполнителю уведомление в портале.
       return ticket.assigneeId ? tellStaff(tx, e.ticketId, ticket, [ticket.assigneeId], 'snooze_returned', null, null) : undefined;

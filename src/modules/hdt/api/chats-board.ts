@@ -5,6 +5,8 @@ import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
 import { orgSummaries } from '@/modules/hdu/api/staff-lookup';
 import { namesOf } from '@/modules/hdu/api/members';
+import { loadSlaConfigForRequest } from '@/modules/hdr/api';
+import { calendarFor, soonFrom } from '../core/sla';
 import { type AvailabilityRow, availabilityRowsTx, chatsStampTx, type LiveChatRow, liveChatsTx } from '../core/live-assign';
 import { requireStaff } from '../guard';
 import { LIVE_LINE_ROLES, LIVE_SEEN_TIMEOUT_MIN, MAX_LIVE_CHATS_DEFAULT } from '../pref';
@@ -14,7 +16,13 @@ import { logFailure } from '../guard';
 // Модуль hdt, слой api: раздел "Чаты" рабочего места (веха C3, ТЗ 19.14; план C3, решение 12). Отдельный файл: его
 // берут только страницы, фоновый процесс его не тянет.
 /** visitor: посетитель сайта в "Неопознанных" (веха C4, макет 19.14 "Посетитель"). */
-export type LiveChatItem = Omit<LiveChatRow, 'orgId' | 'authorId'> & { orgName: string; authorName: string; visitor: boolean };
+export type LiveChatItem = Omit<LiveChatRow, 'orgId' | 'authorId'> & {
+  orgName: string;
+  authorName: string;
+  visitor: boolean;
+  /** С какого момента срок первого ответа близок (FR-SLA-06): до него таймер спокоен. */
+  soonOn: Date | null;
+};
 export type ChatsBoard = {
   waiting: LiveChatItem[];
   mine: LiveChatItem[];
@@ -32,7 +40,10 @@ export async function chatsBoard(ctx: StaffContext, query = '', visitor = ''): P
   requireStaff(ctx);
   const role = ctx.actor.staffRole;
   const mineLine = (r: LiveChatRow) => role === 'admin' || (LIVE_LINE_ROLES[r.queue as keyof typeof LIVE_LINE_ROLES] ?? []).includes(role);
-  const availability = await withActor(ctx.actor,tx=>availabilityRowsTx(tx, { activeOr: ctx.actor.userId }));
+  const [availability, config] = await Promise.all([
+    withActor(ctx.actor,tx=>availabilityRowsTx(tx, { activeOr: ctx.actor.userId })),
+    loadSlaConfigForRequest(ctx.actor),
+  ]);
   const terms = query.trim().slice(0,100).split(/\s+/u).filter(Boolean).map(term => ({
     ref: /^(?:#|SUP-)\d+$/i.test(term) ? Number(term.replace(/\D/g,'')) : null,
     name: compileSearch(term,'name'), text: compileSearch(term),
@@ -53,7 +64,7 @@ export async function chatsBoard(ctx: StaffContext, query = '', visitor = ''): P
       const authorName = guest ? '' : authors.get(authorId) ?? '';
       if (terms.every(({ref,text,name})=>ref !== null ? ref === rest.number :
         text(['SUP-'+rest.number,rest.title,rest.preview].join(' ')) !== null || name(orgName+' '+authorName) !== null)) {
-        matches.push({...rest,orgName,authorName,visitor:guest});
+        matches.push({...rest,orgName,authorName,visitor:guest,soonOn:soonFrom(rest.slaStartOn,rest.firstResponseDueOn,calendarFor(config,rest.priority))});
       }
     }
     if (batch.length < 200) break;

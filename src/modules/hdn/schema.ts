@@ -104,6 +104,9 @@ export const NOTIFICATION_KINDS = [
   // Новый признак клиента, которому нужно внимание (план ST1, Б3; решение 0570): Customer Care, по категории A и администраторам.
   'client_attention',
   'care_reminder',
+  // План HDR2, 1.3: исполнителю о близком сроке, руководителю линии о просрочке "взять в работу".
+  'sla_soon',
+  'pickup_overdue',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

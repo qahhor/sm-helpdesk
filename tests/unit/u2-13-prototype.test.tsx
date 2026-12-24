@@ -9,29 +9,19 @@ vi.mock('@/app/[locale]/(portal)/tickets/[number]/CloseRequestDialog', () => ({ 
 vi.mock('@/app/[locale]/(portal)/tickets/[number]/RateForm', () => ({ RateForm: () => <i data-rate="" /> }));
 vi.mock('@/i18n/navigation', () => ({ Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 
-const { slaSoon, SLA_SOON_MINUTES } = await import('@/ui/agent/queue-list');
+const { slaSoon } = await import('@/ui/agent/queue-list');
 const { TableFooter } = await import('@/ui/components/TableFooter');
 const { TicketActions } = await import('@/app/[locale]/(portal)/tickets/[number]/TicketActions');
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 type Row = Parameters<typeof slaSoon>[0][number];
-const row = (number: number, minutesLeft: number | null, extra: Partial<Row> = {}): Row => ({ number, status: 'new', minutesLeft, overdue: false, ...extra });
+const row = (number: number, minutesLeft: number | null, slaPhase: Row['slaPhase'] = 'soon'): Row => ({ number, minutesLeft, slaPhase });
 
-test('подсказка о сроках: только идущие сроки в ближайшие 30 рабочих минут, ближайшие первыми', () => {
-  expect(SLA_SOON_MINUTES).toBe(30);
-  const rows = [
-    row(1, 45),
-    row(2, 25),
-    row(3, 5),
-    row(4, 10, { status: 'waiting_customer' }),
-    row(5, 0, { overdue: true }),
-    row(6, null),
-    row(7, 30, { status: 'in_progress' }),
-    row(8, 1, { status: 'resolved' }),
-  ];
-  expect(slaSoon(rows)).toEqual({ count: 3, first: [3, 2] });
-  expect(slaSoon([row(1, 31)])).toEqual({ count: 0, first: [] });
-  expect(slaSoon([row(9, 12)], 10)).toEqual({ count: 0, first: [] });
+test('подсказка о сроках берёт строки с меткой "скоро", ближайшие первыми (план HDR2, 1.3)', () => {
+  const rows = [row(1, 45), row(2, 25, 'calm'), row(3, 5), row(4, 0, 'breached'), row(5, 90)];
+  expect(slaSoon(rows)).toEqual({ count: 3, first: [3, 1] });
+  // Мало минут до срока, но это больше 20% его рабочего времени: метки нет, подсказки тоже.
+  expect(slaSoon([row(6, 12, 'calm')])).toEqual({ count: 0, first: [] });
 });
 
 test('подвал очереди подсказывает J, K, Enter и X, а клавиши ведёт сама очередь', () => {

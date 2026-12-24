@@ -3,7 +3,7 @@ import { chatHref, chatLocation, chatRows, nextChat, readChatSource, type ChatRo
 
 const row = (number: number, group: ChatRow['group'], lastAuthor = 'client'): ChatRow => ({
   number, group, lastAuthor, name: 'Клиент ' + number, contact: 'Сотрудник ' + number, title: 'Заказ', preview: 'Остаток ' + number,
-  start: 0, since: number * 1000, due: null,
+  soon: null, since: number * 1000, due: null,
 });
 const rows = [row(34, 'waiting'), row(11, 'mine', 'staff'), row(44, 'ai'), row(23, 'mine')];
 

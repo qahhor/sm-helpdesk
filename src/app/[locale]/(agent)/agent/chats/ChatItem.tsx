@@ -92,7 +92,7 @@ export function ChatItem({ row, active, compact, href, labels: l, now, query }: 
               <span title={waiting ? l.wait : l.last} className="flex items-center gap-1">
                 <Clock3 aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="sr-only">{waiting ? l.wait : l.last}</span>
-                <WaitTimer since={new Date(row.since).toISOString()} due={row.due === null ? null : new Date(row.due).toISOString()} start={new Date(row.start).toISOString()} serverNow={now} labels={l.timer} />
+                <WaitTimer since={new Date(row.since).toISOString()} due={row.due === null ? null : new Date(row.due).toISOString()} soon={row.soon === null ? null : new Date(row.soon).toISOString()} serverNow={now} labels={l.timer} />
               </span>
             )}
           </span>

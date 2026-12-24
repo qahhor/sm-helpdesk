@@ -7,10 +7,10 @@ import { HdtError } from '../error';
 import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, type TicketSource, type TicketStatus } from '../pref';
 import { queueViews, savedFilters, type SavedQuery, ticketMessages, tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import type { Tag } from '@/modules/hdr/api';
+import type { SlaConfig, Tag } from '@/modules/hdr/api';
 import type { QueueKey, QueueSort } from './agent-queue-keys';
 import { ticketTagsTx } from './tags';
-import { FIRST_RESPONSE_SLA_RUNS, RESOLUTION_SLA_RUNS } from './sla';
+import { calendarFor, FIRST_RESPONSE_SLA_RUNS, RESOLUTION_SLA_RUNS, shownSlaStart, slaPhase } from './sla';
 import { UNIDENTIFIED_OPEN } from './unidentified';
 
 // Модуль hdt, слой core: очереди рабочего места (FR-AG-01, FR-AG-10, FR-AG-14, FR-AG-18; план M3, задача 5).
@@ -137,15 +137,30 @@ function queueCondition(queue: Exclude<QueueKey, 'mine' | 'all'>): SQL | undefin
 }
 
 
+/**
+ * Обращения со сроком "скоро" (FR-SLA-06; план HDR2, 1.3): отвечает та же slaPhase, что рисует метку очереди. Запрос
+ * только сужает: срок идёт и впереди, а записанный момент "скоро" наступил или уже снят событием.
+ */
+export async function soonTicketIdsTx(tx: Tx, actor: StaffActor, config: SlaConfig, now: Date): Promise<string[]> {
+  const soonOn = sql`case when ${tickets.firstRespondedOn} is null then ${tickets.firstResponseSoonOn} else ${tickets.resolutionSoonOn} end`;
+  const running = or(and(isNull(tickets.firstRespondedOn), FIRST_RESPONSE_SLA_RUNS), and(isNotNull(tickets.firstRespondedOn), RESOLUTION_SLA_RUNS));
+  const rows = await tx
+    .select({
+      ticketId: tickets.ticketId, priority: tickets.priority, dueOn, createdOn: tickets.createdOn, firstRespondedOn: tickets.firstRespondedOn, boundOn: tickets.boundOn,
+      aiHandoffOn: tickets.aiHandoffOn, mode: tickets.mode, liveSlaOn: tickets.liveSlaOn, callbackSlaOn: tickets.callbackSlaOn,
+    })
+    .from(tickets)
+    .where(and(OPEN, ne(tickets.status, 'waiting_customer'), availableWhere(actor.staffRole), running, sql`${dueOn} > ${now.toISOString()}::timestamptz`, sql`coalesce(${soonOn}, '-infinity') <= ${now.toISOString()}::timestamptz`));
+  return rows.filter((row) => slaPhase(row.dueOn, shownSlaStart(row), now, calendarFor(config, row.priority)) === 'soon').map((row) => row.ticketId);
+}
+
 // Срез открытой очереди MET1. Фильтр и список используют одно и то же условие.
-export function liveConditions(actor: StaffActor) {
+export function liveConditions(actor: StaffActor, soonIds: readonly string[]) {
   const available = availableWhere(actor.staffRole);
-  const running = or(and(isNull(tickets.firstRespondedOn), FIRST_RESPONSE_SLA_RUNS),
-    and(isNotNull(tickets.firstRespondedOn), ne(tickets.status, 'waiting_customer'), RESOLUTION_SLA_RUNS));
   return {
     unassigned: and(available, isNull(tickets.assigneeId), AI_NOT_ANSWERING),
     waiting: and(available, isNotNull(tickets.clientWaitingSince), AI_NOT_ANSWERING),
-    soon: and(available, running, sql`${dueOn} >= now() and ${dueOn} < now() + interval '30 minutes'`),
+    soon: soonIds.length > 0 ? inArray(tickets.ticketId, [...soonIds]) : sql`false`,
     breached: queueWhere('breached', actor.userId, actor.staffRole),
   };
 }

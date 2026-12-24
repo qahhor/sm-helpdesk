@@ -15,8 +15,8 @@ export function boardRows(board: ChatsBoard, visitor: string): ChatRow[] {
     preview: item.preview,
     lastAuthor: item.lastAuthor,
     since: (item.lastMessageOn ?? item.createdOn).getTime(),
-    start: item.createdOn.getTime(),
     due: item.firstRespondedOn ? null : (item.firstResponseDueOn?.getTime() ?? null),
+    soon: item.soonOn?.getTime() ?? null,
   })));
 }
 

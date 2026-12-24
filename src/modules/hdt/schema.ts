@@ -118,6 +118,8 @@ export const tickets = pgTable('hdt_tickets', {
   // Миграция 0020 добавила колонки в конец таблицы.
   firstResponseBreachedOn: moment('first_response_breached_on'),
   resolutionBreachedOn: moment('resolution_breached_on'),
+  /** Просроченный срок "взять в работу" последней передачи (миграция 0611). */
+  pickupBreachedOn: moment('pickup_breached_on'),
   clientWaitingSince: moment('client_waiting_since'),
   resolvedVersion: text('resolved_version'),
   // Миграция 0033 (веха M4): напоминание клиенту в "Ждём вашего ответа".

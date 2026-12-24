@@ -28,6 +28,9 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          // В Vitest 5.1.2 на Windows повторный запуск из дискового кэша пропускает
+          // vi.mock('next-intl/server') в u2-notifications-filter. Проверять два запуска подряд.
+          fsModuleCache: !onWindows,
           include: ['tests/unit/**/*.test.{ts,tsx}'],
           exclude: onWindows ? POSIX_ONLY : [],
         },

@@ -170,6 +170,11 @@ test('стрелки вне списка прокручивают страниц
 });
 
 test('палитра: "Ничего не найдено" в живой области, "Неопознанные" находятся по названию', async ({ page }) => {
+  // Полный и частичный ответ для одного пустого запроса. Сами источники проверяет agent-palette.
+  let partial = false;
+  await page.route('**/api/agent/palette', route => route.fulfill({
+    json: { groups: [{ kind: 'tickets', items: [], partial }] },
+  }));
   await page.goto('/ru/agent');
   await keysReady(page);
   await page.keyboard.press('Control+k');
@@ -180,6 +185,10 @@ test('палитра: "Ничего не найдено" в живой обла�
   await palette.getByRole('combobox').fill('щщщщщ такого раздела нет');
   await expect(live).toHaveText('Ничего не найдено');
   expect(await seriousViolations(page)).toEqual([]);
+  partial = true;
+  await palette.getByRole('combobox').fill('щщщщщ другой запрос');
+  await expect(live).toHaveText('Неполные результаты: Обращения.');
+  partial = false;
   await palette.getByRole('combobox').fill('Неопознанные');
   await expect(live).toHaveText('');
   await expect(palette.getByRole('option', { name: /Неопознанные/ })).toBeVisible();

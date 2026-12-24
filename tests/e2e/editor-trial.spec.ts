@@ -211,7 +211,7 @@ test('5. сохранение и загрузка: сервер проверяе
   const before = await savedDoc(page);
   await page.getByRole('button', { name: 'Сохранить' }).click();
   await expect(page).toHaveURL(/\?doc=/);
-  await expect(page.getByRole('status')).toContainText('Документ сохранён');
+  await expect(page.getByRole('status').filter({ hasText: 'Документ сохранён' })).toBeVisible();
   const preview = page.getByTestId('doc-preview');
   // Разметка из текста показана как текст, а не как элемент.
   await expect(preview).toContainText('Текст после правки <b>не разметка</b>.');

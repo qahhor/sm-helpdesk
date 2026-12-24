@@ -51,7 +51,9 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   // Подсказки ищут набранный текст в заголовках статей, видимых посетителю (KB-65).
   await box.fill(`агента в маршрут ${mark}`);
   await expect(hero(page).getByRole('option', { name: article.title })).toBeVisible();
-  await expect(hero(page).getByRole('option')).toHaveCount(1);
+  // Поиск по словам также находит вторую открытую статью. Закрытая не попадает в подсказки.
+  await expect(hero(page).getByRole('option')).toHaveText([article.title, other.title]);
+  await expect(hero(page).getByRole('option', { name: closed.title })).toHaveCount(0);
   await box.fill(`добавить агента в маршрут ${mark}`);
   await hero(page).getByRole('button', { name: 'Найти' }).click();
   await expect(page).toHaveURL(new RegExp(`/ru/kb/search\\?q=`));

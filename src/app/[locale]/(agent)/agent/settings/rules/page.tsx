@@ -45,6 +45,7 @@ export default async function RulesSettingsPage({ searchParams }: PageProps<'/[l
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent');
   const r = await getTranslations('agent.settings.rules');
+  const search = await getTranslations('quickSearch');
   const d = await getDates();
   const done = firstParam(params.done);
   const error = firstParam(params.error);
@@ -183,10 +184,11 @@ export default async function RulesSettingsPage({ searchParams }: PageProps<'/[l
                 </Select>
               </div>
               <SubmitButton variant="secondary" className="h-field @2xl:col-span-2">{r('ui.find')}</SubmitButton>
+              {!shown && filters.find && <span role="status" className="sr-only">{search('empty')}</span>}
             </form>
             {filters.state === 'attention' && <p className="text-sm text-secondary-foreground">{r('ui.attentionHint')}</p>}
             {suffix && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span role="status" className="text-secondary-foreground">{c('list.count', { shown, total: rules.length })}</span>
+              <span role={shown || !filters.find ? 'status' : undefined} className="text-secondary-foreground">{c('list.count', { shown, total: rules.length })}</span>
               {shown > 0 && <Link href={BASE} className="text-link hover:underline">{c('list.resetFilters')}</Link>}
             </div>}
           </>}

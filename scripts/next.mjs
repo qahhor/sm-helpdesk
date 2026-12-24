@@ -5,6 +5,7 @@
 import { rmSync } from 'node:fs';
 
 process.env.NEXT_TELEMETRY_DISABLED = '1';
+if (process.argv[2] === 'build') process.env.HUB_STATIC_BR = '1';
 
 // Типы маршрутов, оставшиеся от `next dev`, устаревают при удалении страниц и ломают проверку типов.
 if (process.argv[2] === 'typegen') rmSync('.next/dev/types', { recursive: true, force: true });

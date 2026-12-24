@@ -627,7 +627,7 @@ async function ContinueIn({ number, locale, error }: { number: number; locale: L
         {error && CONTINUE_ERRORS.has(error) && <Alert tone="danger">{t(`errors.${error as 'closed'}`)}</Alert>}
         <div className="flex flex-wrap gap-2">
           {CONTINUE_CHANNELS.filter((via) => channels.includes(via)).map((via) => (
-            <a key={via} href={`${base}?via=${via}`} target="_blank" rel="noopener" data-continue-via={via} className={buttonVariants({ variant: 'secondary' })}>
+            <a key={via} href={`${base}?via=${via}`} target="_blank" rel="noopener" data-continue-via={via} className={cn(buttonVariants({ variant: 'secondary' }), 'h-auto min-h-control max-w-full whitespace-normal wrap-anywhere py-2 text-center')}>
               {t(via)}
             </a>
           ))}

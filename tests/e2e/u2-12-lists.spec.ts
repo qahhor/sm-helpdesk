@@ -50,9 +50,14 @@ test.describe('рабочее место', () => {
     await page.keyboard.press('x');
     await expect(box).not.toBeChecked();
     // Буквы в поле ввода остаются буквами.
-    await page.getByTestId('kb-filters').getByLabel('Поиск по заголовку').focus();
+    const search = page.getByTestId('kb-filters').getByLabel('Поиск по заголовку');
+    await search.focus();
     await page.keyboard.press('j');
     await expect(first).not.toBeFocused();
+    await expect(search).toHaveValue('j');
+    await expect(page).toHaveURL(/[?&]q=j(?:&|$)/);
+    await search.clear();
+    await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
     expect(await links.count()).toBeGreaterThan(0);
     const href = await first.getAttribute('href');
     await first.focus();

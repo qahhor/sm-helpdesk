@@ -40,7 +40,7 @@ export default function UserMenuContent({
 }) {
   const [pending, startTransition] = useTransition();
   const who = useId();
-  const hideIdentity = detail ? undefined : nameFrom === 'laptop' ? 'laptop:hidden' : 'tablet:hidden';
+  const hideIdentity = detail ? undefined : nameFrom === 'desktop' ? 'desktop:hidden' : nameFrom === 'laptop' ? 'laptop:hidden' : 'tablet:hidden';
   return (
     <DropdownMenu defaultOpen>
       <DropdownMenuTrigger title={label} aria-busy={pending} className={LABELLED_TRIGGER}>

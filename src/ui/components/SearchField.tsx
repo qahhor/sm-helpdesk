@@ -41,15 +41,14 @@ export function SearchProvider({labels,children}:{ labels: Labels; children: Rea
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = () => { clearTimeout(timer); target.current = null; };
-    function input(event: Event) {
-      const field = event.target;
+    function schedule(field: EventTarget | null, composing: boolean) {
       if (!(field instanceof HTMLInputElement) || !field.matches('input[data-live-search]')) return;
       const form = field.form;
       if (!form || form.method !== 'get' || form.target || !field.id || form.hasAttribute('data-manual-search')) return;
       const url = new URL(form.action);
       if (url.origin !== location.origin || url.pathname !== location.pathname) return;
       cancel();
-      if (event instanceof InputEvent && event.isComposing) return;
+      if (composing) return;
       const latest = { id: field.id, value: field.value, offset: field.selectionStart, path };
       target.current = latest;
       timer = setTimeout(() => {
@@ -68,10 +67,16 @@ export function SearchProvider({labels,children}:{ labels: Labels; children: Rea
         else cancel();
       }, 250);
     }
+    function input(event: Event) {
+      schedule(event.target, event instanceof InputEvent && event.isComposing);
+    }
     document.addEventListener('input',input);
     document.addEventListener('compositionend',input);
     document.addEventListener('submit',cancel);
     window.addEventListener('popstate',cancel);
+    // Поля доступны до загрузки скриптов. Подхватываем ранний ввод только в активном поле.
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.value !== active.defaultValue) schedule(active, false);
     return () => {
       cancel();
       document.removeEventListener('input',input);

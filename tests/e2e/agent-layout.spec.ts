@@ -57,13 +57,12 @@ test('очереди: список очередей слева от таблиц
   expect(Math.abs(navBox.y - searchBox.y)).toBeLessThan(40);
 });
 
-test('показатели: обзор из шести чисел в две строки по три рядом с колонкой подразделов', async ({ page }) => {
-  // Обзор раздела с левой колонкой (U1-5, решение 0305): шесть главных чисел, на ноутбуке по три в строке.
+test('показатели: три показателя качества и четыре значения сводки в двух строках', async ({ page }) => {
   await page.goto('/ru/agent/metrics');
   const cells = page.locator('section[aria-labelledby="metrics-overview"] dl > *');
   await expect(cells.first()).toBeVisible();
   const tops = await cells.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-  expect(tops).toHaveLength(6);
+  expect(tops).toHaveLength(7);
   expect(new Set(tops.slice(0, 3)).size).toBe(1);
   expect(new Set(tops.slice(3)).size).toBe(1);
   expect(tops[3]).toBeGreaterThan(tops[0]!);

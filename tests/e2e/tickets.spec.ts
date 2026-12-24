@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { CLIENT_STATE, signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { chooseImpact } from './helpers/tickets';
@@ -52,13 +52,13 @@ async function createTicket(page: Page, ticket: NewTicket): Promise<number> {
   return Number(/SUP-(\d+)/.exec(page.url())?.[1]);
 }
 
-/** Перезагружает страницу, пока на ней не появится текст: файл проверяет фоновый процесс. */
-async function reloadUntil(page: Page, text: string | RegExp): Promise<void> {
+/** Имя файла видно и во время проверки. Ждём ссылку на проверенный файл или сообщение об отказе. */
+async function reloadUntil(page: Page, result: Locator): Promise<void> {
   await expect
     .poll(
       async () => {
         await page.reload();
-        return page.getByText(text).count();
+        return result.count();
       },
       { timeout: 30_000, intervals: [500, 1000, 2000] },
     )
@@ -93,8 +93,11 @@ test('S2: вход, "Сообщить о проблеме", тип, влияни
   await expect(page.getByText('Сейчас отвечает поддержка')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Ход обращения' }).locator('[aria-current="step"]')).toContainText('Создано');
   // После проверки скриншот виден миниатюрой и скачивается.
-  await reloadUntil(page, /^screenshot\.png$/);
-  await expect(page.getByRole('link', { name: /screenshot\.png/ })).toHaveAttribute('href', /^\/api\/attachments\//);
+  const attachmentLink = page.locator('a[data-image-preview]').and(page.getByRole('link', { name: /screenshot\.png/ }));
+  await reloadUntil(page, attachmentLink);
+  await expect(attachmentLink).toHaveAttribute('href', /^\/api\/attachments\//);
+  await expect(page.getByRole('link', { name: /screenshot\.png/ }).and(page.locator('a[href^="#file-"]')))
+    .toHaveAttribute('href', '#file-' + await attachmentLink.getAttribute('data-image-preview'));
   await expect(page.getByRole('img', { name: 'screenshot.png' })).toBeVisible();
   // Обращение находится в списке по номеру. На главной не больше трёх последних (другие тесты тоже создают обращения).
   await page.goto(`/ru/tickets?q=${number}`);
@@ -223,7 +226,7 @@ test('EICAR: файл помечен "не прошёл проверку", сс�
   if (await refused.isVisible()) {
     await expect(page.getByLabel('Что случилось?')).toHaveValue(description);
   } else {
-    await reloadUntil(page, 'не прошёл проверку на вирусы');
+    await reloadUntil(page, page.getByText('не прошёл проверку на вирусы'));
     await expect(page.getByRole('link', { name: new RegExp(name) })).toHaveCount(0);
   }
   // В обоих случаях файл заражён и не скачивается по прямому адресу.

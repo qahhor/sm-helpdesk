@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { holdScripts } from './helpers/hold-scripts';
 
 // Экран "Шаблоны ответов" (FR-AG-06; план HDR1, части А, Б и Е): список таблицей с поиском, новый шаблон и правка на
 // своих страницах; ошибка не стирает введённые тексты и стоит у поля; модуль, который скрыла загрузка справочника,
@@ -83,8 +84,10 @@ test('поиск по содержимому, замена перевода, к�
   await dbRows('insert into hdr_reply_templates (shortcut,title,body) values ($1,$2,$3)', [code, title, body]);
   await signInStaff(page, staffAccount('admin'));
   const path = '/ru/agent/settings/templates';
-  await page.goto(path);
+  const release = await holdScripts(page);
+  await page.goto(path, { waitUntil: 'commit' });
   await main(page).locator('#templates-q').fill(body.en);
+  release();
   const row = main(page).getByRole('row').filter({ hasText: '/' + code });
   await expect(page).toHaveURL(/q=Payment/);
   await expect(row.locator('p[lang=en]')).toContainText(body.en);

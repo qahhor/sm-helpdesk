@@ -52,7 +52,7 @@ test.describe('обращение клиента', () => {
     await expect(page.locator('[data-focus-notice]')).toBeFocused();
     await expect(page).not.toHaveURL(/done=/);
     await expect(facts.getByRole('button', { name: 'Показать коллегам' })).toBeVisible();
-    await expect(facts).toContainText('Только я');
+    await expect(facts).toContainText('Видите вы и администратор');
   });
 });
 

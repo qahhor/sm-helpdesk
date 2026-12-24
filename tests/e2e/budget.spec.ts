@@ -7,6 +7,25 @@ import { dbRows } from './helpers/db';
 // поэтому замер идёт здесь, от сохранённой сессии. Страницу входа меряет pnpm budget.
 test.use({ storageState: CLIENT_STATE });
 
+test('собранный скрипт одинаков для Brotli и обычной загрузки, запрет br учитывается', async ({ request }, info) => {
+  test.skip(info.project.name !== 'phone', 'одна проверка выдачи статики');
+  const html = await (await request.get('/ru/login')).text();
+  const src = html.match(/<script [^>]*src="(\/_next\/static\/chunks\/[\w~-]+\.js)"/)?.[1];
+  expect(src).toBeTruthy();
+  const get = (encoding: string) => request.get(src!, { headers: { 'Accept-Encoding': encoding } });
+  const [plain, br, denied] = await Promise.all([get('identity'), get('gzip, br, zstd'), get('br;q=0, gzip')]);
+  for (const res of [plain, br, denied]) {
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('javascript');
+    expect(res.headers().vary).toMatch(/accept-encoding/i);
+  }
+  expect(br.headers()['content-encoding']).toBe('br');
+  expect(plain.headers()['content-encoding']).toBeUndefined();
+  expect(denied.headers()['content-encoding']).not.toBe('br');
+  expect((await br.body()).equals(await plain.body())).toBe(true);
+  expect((await denied.body()).equals(await plain.body())).toBe(true);
+});
+
 test('главная кабинета на телефоне загружает не больше 170 КБ скриптов', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'бюджет считается для телефона');
   const pending: Promise<{ url: string; resourceType: string; encodedBytes: number }>[] = [];

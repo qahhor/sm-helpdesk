@@ -63,9 +63,9 @@ export function ChoiceGroup({
   const choose = (option: RadioOption) =>
     value !== undefined ? { checked: value === option.value, onChange: () => onChange?.(option.value) } : { defaultChecked: defaultValue === option.value };
   return (
-    <fieldset className={cn('flex flex-col gap-1', className)} aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}>
+    <fieldset className={cn('flex min-w-0 flex-col gap-1', layout && '@container wrap-anywhere', className)} aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}>
       <legend data-required={required || undefined} className={cn('mb-1 text-sm text-foreground', marked ? 'font-semibold' : 'font-medium')}>{legend}</legend>
-      <div data-look={look} className={layout ? cn('grid gap-1 rounded-control bg-card-soft p-1', layout === 'split' && 'grid-cols-[auto_auto]') : LOOK_LIST[look]}>
+      <div data-look={look} className={layout ? cn('grid grid-cols-1 gap-1 rounded-control bg-card-soft p-1', layout === 'split' && '@min-[17rem]:grid-cols-[auto_auto]') : LOOK_LIST[look]}>
         {options.map((option) => {
           const optionHintId = option.hint ? `radio-${name}-${option.value}-hint` : undefined;
           const optionLabelId = `radio-${name}-${option.value}-label`;

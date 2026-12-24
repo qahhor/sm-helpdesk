@@ -10,11 +10,12 @@ import { isHduError } from '@/modules/hdu/api/errors';
 import { telegramInfo } from '@/modules/hdn/api/telegram-admin';
 import { cleanupInbound, cleanupOutbox, resealChannelSecrets } from '@/modules/hdn/api/maintenance';
 import { cleanupAuthRows } from '@/modules/hdu/api/maintenance';
-import { BACKUP_KINDS, type BackupKind, cleanupRateLimits, markHost, getSearchWriter, issueSearchKeys, markBackup, prepareSearchIndex, reindexCollection, SEARCH_COLLECTIONS, type SearchCollection, searchQueueState, SearchWriteError } from '@/modules/hdc/api';
+import { BACKUP_KINDS, type BackupKind, cleanupRateLimits, functionValue, isHdcError, markHost, readSettings, setFunctionFromConsole, getSearchWriter, issueSearchKeys, markBackup, prepareSearchIndex, reindexCollection, SEARCH_COLLECTIONS, type SearchCollection, searchQueueState, SearchWriteError } from '@/modules/hdc/api';
 import { ticketFiles } from '@/modules/hdt/api/backup-files';
 import { ideaFiles } from '@/modules/hdi/api/backup-files';
 import { mediaFiles } from '@/modules/hdk/api/backup-files';
 import { attachmentInventory } from '@/modules/hdc/api/attachment-inventory';
+import { CONSOLE_FUNCTIONS } from '@/modules/hdt/api/functions';
 import { registerSearch } from '@/worker/search';
 import { resealWebhookSecrets } from '@/modules/hdw/api/webhook-jobs';
 import { importModules } from '@/modules/hdr/api/import';
@@ -38,6 +39,9 @@ export type CliIo = {
 };
 
 const ACTOR: SystemActor = { type: 'system', job: 'cli' };
+
+/** Состояние функции словами: выключатель или режим. */
+const stateText = (value: boolean | string): string => (value === true ? 'включено' : value === false ? 'выключено' : value);
 
 const HELP = `Использование: hub <команда> [ключи]
 
@@ -101,6 +105,14 @@ const HELP = `Использование: hub <команда> [ключи]
       с этим адресом, журнал аудита называет его. Модули добавляются и обновляются по коду, отсутствующие
       в файле скрываются, порядок в списках берётся из файла. При ошибке справочник не меняется, команда называет
       запись и строку файла. --dry-run: только посчитать изменения и назвать модули, которые скроются.
+
+  settings:list
+      Функции, которые меняются только командой settings:set, и их состояние.
+
+  settings:set --code <код> --value on|off --admin <адрес> --reason <основание>
+      Включить или выключить функцию, которую с экрана не меняют: удаление данных по срокам хранения (retention.*) и
+      обзвон (cc1.*). Действует от имени администратора с этим адресом, основание попадает в журнал аудита, о смене
+      уходит сигнал. Остальные функции меняются на экране "Настройки", "Функции".
 
   seed:pilot --file <путь> --admin <адрес> [--dry-run]
       Начальные данные пилота одним файлом JSON (план подготовки M9, задача 6; пример docs/pilot/seed.example.json):
@@ -232,6 +244,8 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'kb:playbooks-transfer': { options: {}, required: [] },
   'kb:glossary-import': { options: { file: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file'] },
   'maintenance:cleanup': { options: {}, required: [] },
+  'settings:list': { options: {}, required: [] },
+  'settings:set': { options: { code: { type: 'string' }, value: { type: 'string' }, admin: { type: 'string' }, reason: { type: 'string' } }, required: ['code', 'value', 'admin', 'reason'] },
   'sessions:revoke': { options: { user: { type: 'string' }, staff: { type: 'boolean' }, all: { type: 'boolean' } }, required: [] },
   'ops:attachment-inventory': { options: {}, required: [] },
   'ops:backup-mark': { options: { kind: { type: 'string' }, bytes: { type: 'string' } }, required: ['kind'] },
@@ -560,6 +574,27 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         io.out(`Отметка ресурсов записана: диск ${diskPct}%, память ${memPct}%, процессор ${cpuPct}%.`);
         return 0;
       }
+      case 'settings:list': {
+        const values = await readSettings(CONSOLE_FUNCTIONS.map((def) => def.code));
+        for (const def of CONSOLE_FUNCTIONS) io.out(`${def.code.padEnd(32)} ${stateText(functionValue(def, values.get(def.code)))}`);
+        return 0;
+      }
+      case 'settings:set': {
+        const def = CONSOLE_FUNCTIONS.find((item) => item.code === text('code'));
+        if (!def) {
+          io.err(`Командой функция ${text('code').slice(0, 60)} не меняется. Список: hub settings:list. Остальные: "Настройки", "Функции".`);
+          return 1;
+        }
+        const value = { on: true, off: false }[text('value')];
+        if (value === undefined) {
+          io.err('--value: on или off');
+          return 1;
+        }
+        const ctx = await adminContextByEmail(ACTOR, text('admin'));
+        const before = await setFunctionFromConsole(ctx, def, value, text('reason'));
+        io.out(before === value ? `${def.code}: уже ${stateText(value)}, ничего не изменено.` : `${def.code}: было ${stateText(before)}, стало ${stateText(value)}.`);
+        return 0;
+      }
       case 'sessions:revoke': {
         const user = values.user;
         const chosen = [typeof user === 'string', values.staff === true, values.all === true].filter(Boolean).length;
@@ -819,6 +854,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     }
     if (isHduError(error)) {
       io.err(ERROR_TEXT[error.code] ?? `Ошибка: ${error.code}`);
+      return 1;
+    }
+    if (isHdcError(error) && command === 'settings:set') {
+      io.err(error.code === 'invalid_input' ? '--reason: основание от 5 до 300 знаков.' : 'Нет прав на это действие.');
       return 1;
     }
     // Сбой Typesense: только код (адрес и ключ в вывод не идут).

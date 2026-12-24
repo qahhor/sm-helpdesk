@@ -1,5 +1,7 @@
 // Модуль hdp, слой pref: константы известных проблем, рассылок и объявлений (docs/naming.md, раздел 5; план M5c).
 
+import { PERMISSIONS } from '@/modules/hdc/pref';
+
 /** Статусы известной проблемы (FR-KP-02): изучаем, причина найдена, исправляем, исправлено, закрыто. */
 /** draft: черновик AI-сотрудника или всплеска сигнатуры (веха M8b, решение 20): не активный, клиенту не виден. */
 export const PROBLEM_STATUSES = ['draft', 'investigating', 'cause_found', 'fixing', 'fixed', 'closed'] as const;
@@ -20,7 +22,7 @@ export const isActiveProblem = (status: ProblemStatus): boolean => (ACTIVE_PROBL
 export const SETTABLE_PROBLEM_STATUSES = ['investigating', 'cause_found', 'fixing', 'fixed'] as const satisfies readonly ProblemStatus[];
 
 /** Роли, которые создают, ведут, рассылают и закрывают проблемы (FR-KP-03, решение 3). Тот же перечень: app.hdp_can_write. */
-export const PROBLEM_WRITER_ROLES = ['agent_l2', 'care', 'admin'] as const;
+export const PROBLEM_WRITER_ROLES = PERMISSIONS['problems.write'].roles;
 
 /** Вид проблемы (план SQ1, решение 0423): ошибка продукта или сбой сервиса. */
 export const PROBLEM_KINDS = ['bug', 'outage'] as const;
@@ -63,7 +65,7 @@ export type AnnouncementKind = (typeof ANNOUNCEMENT_KINDS)[number];
 export const ANNOUNCEMENT_AUDIENCES = ['all', 'server', 'module'] as const;
 export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];
 /** Кто пишет объявления (FR-ANN-01). Тот же перечень: app.hdp_can_announce. */
-export const ANNOUNCEMENT_WRITER_ROLES = ['care', 'admin'] as const;
+export const ANNOUNCEMENT_WRITER_ROLES = PERMISSIONS['announcements.write'].roles;
 export const ANNOUNCEMENT_MAX_DAYS = 90;
 export const ANNOUNCEMENT_ARCHIVE_DAYS = 90;
 export const ANNOUNCEMENT_TITLE_MAX = 200;

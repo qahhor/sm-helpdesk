@@ -28,6 +28,13 @@ export { type CdnPurger, getCdnPurger, type PurgeResult } from './cdn';
 export { type DetectedType, SNIFF_BYTES, sniffFileType } from './filetype';
 export { type QuarantineResult, scanQuarantinedImage } from './scan';
 // Настройки портала (hdc_settings).
+// Описание настроек и функций: каждый модуль описывает свои (план HDC2, 1.1; решение 0658).
+export {
+  CONSOLE_REASON_MIN, type FunctionDef, functionValue, type ModeDef, readFunction, readFunctionTx, setFunction, setFunctionFromConsole, type SettingDef, type SwitchDef, type ValueDef, valueDefs,
+} from './setting-registry';
+export { HDC_SETTINGS } from './setting-defs';
+// Экран "Состояние системы" (план HDC2, 1.5).
+export { type SystemStatus, systemStatus } from './system-status';
 export { lockSettingTx, readSetting, readSettings, readSettingTx, readTimingSettingTx, STAFF_TIMING_SETTINGS, type StaffTimingSetting, writeSettingTx } from './settings';
 export { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType } from './pref';
 // События предметной области (FR-AUTO-02; план M8, задача 2): запись в транзакции действия, разбор фоновой задачей.
@@ -85,6 +92,7 @@ export { type MailAccessCheck, type MailAccessInput, mailAccessAllowed, register
 export { recordTicketSignature, registerTicketSignatureRecorder, type TicketSignatureInput, type TicketSignatureRecorder } from './ticket-signatures';
 // Известная проблема по сигнатуре нового обращения (веха M5c): обращения в hdt, проблемы в hdp.
 export { type KnownProblemLinker, linkKnownProblem, registerKnownProblemLinker } from './known-problems';
+export { can, type Permission, permissionGuard, PERMISSIONS } from './permissions';
 export { type AdminGuards, adminGuards, FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './staff-session';
 // Кнопки под ответом Теза в Telegram (веха M5b): бот в hdu, реализация в hdt.
 export { registerTezFeedback, tezFeedback, type TezFeedbackHandler, type TezFeedbackResult } from './tez-feedback';

@@ -32,7 +32,7 @@ export async function beatWorker(actor: SystemActor, now: Date = new Date()): Pr
   );
 }
 
-async function workerBeatOn(): Promise<Date | null> {
+export async function workerBeatOn(): Promise<Date | null> {
   const rows = await withActor(READ_HEARTBEAT, (tx) => tx.select({ beatOn: opsHeartbeats.beatOn }).from(opsHeartbeats).where(eq(opsHeartbeats.process, WORKER)).limit(1));
   return rows[0]?.beatOn ?? null;
 }

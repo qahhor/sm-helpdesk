@@ -3,7 +3,8 @@ import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { getStorage, readSetting, writeAudit } from '@/modules/hdc/api';
+import { getStorage, readFunction, writeAudit } from '@/modules/hdc/api';
+import { RETENTION_ATTACHMENTS, RETENTION_TICKETS } from '../functions';
 import { contractEndedOrgIds } from '@/modules/hdu/api/orgs';
 import { attachments, tickets } from '../schema';
 
@@ -28,9 +29,6 @@ import { attachments, tickets } from '../schema';
 // app.hdt_purge_tickets и пишет запись журнала аудита с числом. Обращение, чей файл хранилище не удалило, в пачку не
 // идёт и ждёт следующего прогона. Функция и политики базы сами не пропускают обращение не по сроку и актора не системы.
 
-const RETENTION_ENABLED_SETTING = 'retention.client_data_enabled';
-/** Удаление обращений по сроку (решение 0511): по умолчанию выключено, отдельно от удаления вложений. */
-const RETENTION_TICKETS_SETTING = 'retention.tickets_enabled';
 /** Вложения: год после закрытия обращения. Обращения: три года после окончания договора. */
 const ATTACHMENT_RETENTION_DAYS = 365;
 const TICKET_RETENTION_YEARS = 3;
@@ -72,7 +70,7 @@ export async function runClientDataRetention(system: SystemActor, now: Date = ne
   if (system.type !== 'system') throw new Error('hdt: задача сроков хранения только для системы');
   // MET1. Срок производных связей не зависит от настройки удаления самих обращений.
   await withActor(system, (tx) => tx.execute(sql`delete from hdt_repeat_reviews where expires_on <= ${now.toISOString()}::timestamptz`));
-  const enabled = (await readSetting(RETENTION_ENABLED_SETTING)) === true;
+  const enabled = await readFunction(RETENTION_ATTACHMENTS);
   const closedBefore = new Date(now.getTime() - ATTACHMENT_RETENTION_DAYS * 86_400_000);
   const orgIds = await contractEndedOrgIds(system, yearsBefore(now, TICKET_RETENTION_YEARS));
 
@@ -103,7 +101,7 @@ export async function runClientDataRetention(system: SystemActor, now: Date = ne
   let due = await batchAfter(null);
 
   const report: RetentionReport = { mode: enabled ? 'delete' : 'dry_run', attachmentsDue: due.length, attachmentsExpired: 0, attachmentsFailed: 0, orgsDue: orgIds.length, ticketsDue, ticketsDeleted: 0, ticketFilesFailed: 0 };
-  if (orgIds.length > 0 && (await readSetting(RETENTION_TICKETS_SETTING)) === true) await purgeTickets(system, orgIds, now, report);
+  if (orgIds.length > 0 && (await readFunction(RETENTION_TICKETS))) await purgeTickets(system, orgIds, now, report);
   if (!enabled || due.length === 0) {
     logEvent(report.ticketFilesFailed > 0 ? 'warn' : 'info', enabled ? 'retention.client_data' : 'retention.client_data_dry_run', { ...report });
     return report;

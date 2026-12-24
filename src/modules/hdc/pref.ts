@@ -4,6 +4,8 @@
  * Действия журнала аудита. Закрытый перечень: запись с другим действием отклоняется.
  * Каждая веха добавляет сюда свои действия.
  */
+export { can, type Permission, PERMISSIONS } from './permissions';
+
 export const AUDIT_ACTIONS = [
   // Сотрудники
   'staff.invited',
@@ -38,6 +40,8 @@ export const AUDIT_ACTIONS = [
   'org.contract_end_set',
   // Чат с поддержкой включён или выключен организации (решение 0304): было и стало.
   'org.chat_changed',
+  // Опрос оценки организации выключен или снова включён (решение 0658).
+  'org.survey_changed',
   // Привязка организации к установке биллинга Smartup поставлена или снята (план INT1, решение 0433). Денег нет.
   'org.care_changed',
   'org.contact_changed',

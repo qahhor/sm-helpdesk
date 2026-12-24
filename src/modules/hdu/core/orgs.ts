@@ -104,6 +104,8 @@ export type OrgRow = {
   contractEndsOn: string | null;
   /** Чат с поддержкой включён организации (решение 0304). */
   isChatEnabled: boolean;
+  /** Опрос оценки разрешён организации (решение 0658). */
+  isSurveyEnabled: boolean;
   /** Модули и версия Smartup организации (решение 0344): справка под клиента. */
   smartupModuleIds: string[];
   smartupVersion: string | null;
@@ -126,6 +128,7 @@ const orgColumns = {
   contractEndsOn: organizations.contractEndsOn,
   aiConsentRef: organizations.aiConsentRef,
   isChatEnabled: organizations.isChatEnabled,
+  isSurveyEnabled: organizations.isSurveyEnabled,
   smartupModuleIds: organizations.smartupModuleIds,
   smartupVersion: organizations.smartupVersion,
   state: organizations.state,
@@ -292,6 +295,45 @@ export async function setOrgChatTx(tx: Tx, actor: StaffActor, input: OrgChatInpu
 /** То же своей транзакцией от имени сотрудника. */
 export async function setOrgChatOf(actor: StaffActor, input: OrgChatInput): Promise<boolean> {
   return withIdentity(actor, (tx) => setOrgChatTx(tx, actor, input));
+}
+
+/**
+ * Опрос оценки организации (решение 0658): изменение и журнал org.survey_changed вместе. Меняют только care и admin
+ * (политика RLS миграции 0007). Прежнее значение: ни записи, ни журнала. Нет организации или она служебная: false.
+ */
+export async function setOrgSurveyOf(actor: StaffActor, input: { orgId: string; enabled: boolean }): Promise<boolean> {
+  return withIdentity(actor, async (tx) => {
+    const current = (
+      await tx.select({ on: organizations.isSurveyEnabled, kind: organizations.kind }).from(organizations).where(eq(organizations.orgId, input.orgId)).limit(1).for('update')
+    )[0];
+    if (!current || current.kind !== 'client') return false;
+    if (current.on === input.enabled) return true;
+    const changed = await tx.update(organizations).set({ isSurveyEnabled: input.enabled }).where(eq(organizations.orgId, input.orgId)).returning({ orgId: organizations.orgId });
+    if (changed.length === 0) return false;
+    await writeAudit(tx, { action: 'org.survey_changed', objectType: 'organization', objectId: input.orgId, orgId: input.orgId, diff: { isEnabled: { from: current.on, to: input.enabled } } });
+    return true;
+  });
+}
+
+/** Разрешён ли опрос организации клиента. Организация только из актора. */
+export async function orgSurveyEnabledOf(actor: ClientActor): Promise<boolean> {
+  const rows = await withActor(actor, (tx) => tx.select({ on: organizations.isSurveyEnabled }).from(organizations).where(eq(organizations.orgId, actor.orgId)).limit(1));
+  return rows[0]?.on === true;
+}
+
+export type OrgFunctions = { orgId: string; name: string; ai: boolean; chat: boolean; survey: boolean };
+
+/** Выключатели действующих организаций клиентов по названию: для вида "По организациям" экрана "Функции". */
+export async function orgFunctionsOf(actor: StaffActor, page: { offset: number; limit: number }): Promise<OrgFunctions[]> {
+  return withActor(actor, (tx) =>
+    tx
+      .select({ orgId: organizations.orgId, name: organizations.name, ai: organizations.isAiEnabled, chat: organizations.isChatEnabled, survey: organizations.isSurveyEnabled })
+      .from(organizations)
+      .where(and(eq(organizations.kind, 'client'), eq(organizations.state, 'active')))
+      .orderBy(asc(organizations.name), asc(organizations.orgId))
+      .offset(page.offset)
+      .limit(page.limit),
+  );
 }
 
 /** Включён ли чат организации клиента. Организация только из актора; строку клиенту отдаёт политика RLS своей организации. */

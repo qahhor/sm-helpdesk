@@ -90,6 +90,8 @@ export const organizations = pgTable('hdu_organizations', {
   // Справка под клиента (миграция 0324, решение 0344): модули и версия Smartup организации.
   smartupModuleIds: uuid('smartup_module_ids').array().notNull().default(sql`'{}'`),
   smartupVersion: text('smartup_version'),
+  // Опрос оценки разрешён организации (миграция 0605, решение 0658): организация только сужает настройку портала.
+  isSurveyEnabled: boolean('is_survey_enabled').notNull().default(true),
 });
 
 /** Кто в какой организации состоит. */

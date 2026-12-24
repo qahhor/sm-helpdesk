@@ -21,6 +21,10 @@ import {
   setActiveOrganization,
   setOrgAiProcessingOf,
   setOrgChatOf,
+  setOrgSurveyOf,
+  orgSurveyEnabledOf,
+  type OrgFunctions,
+  orgFunctionsOf,
   orgChatEnabledOf,
   orgSmartupOf,
   type OrgSmartup,
@@ -246,6 +250,30 @@ export async function setOrgChat(ctx: StaffContext, input: unknown, now: Date = 
   if (!(await setOrgChatOf(actor, parsed))) throw new HduError('not_found');
 }
 
+/** Опрос оценки организации (решение 0658): care и admin со свежим входом, как чат. */
+export async function setOrgSurvey(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
+  const actor = requireOrgManager(ctx, now);
+  const parsed = parseInput(chatInput, input);
+  if (!(await setOrgSurveyOf(actor, parsed))) throw new HduError('not_found');
+}
+
+/** Разрешён ли опрос организации клиента: действует вместе с настройкой портала (модуль hdt). */
+export async function clientSurveyEnabled(actor: ClientActor): Promise<boolean> {
+  if (actor?.type !== 'client') throw new HduError('forbidden');
+  return orgSurveyEnabledOf(actor);
+}
+
+export type { OrgFunctions };
+const functionsInput = z.strictObject({ page: z.coerce.number().int().min(1).max(10_000).catch(1).default(1) });
+
+/** Выключатели организаций для экрана "Функции": только администратор, по ORG_PAGE_SIZE на странице. */
+export async function listOrgFunctions(ctx: StaffContext, input: unknown): Promise<{ items: OrgFunctions[]; page: number; hasMore: boolean }> {
+  const actor = requireStaffRole(ctx, ['admin']);
+  const { page } = parseInput(functionsInput, input);
+  const rows = await orgFunctionsOf(actor, { offset: (page - 1) * ORG_PAGE_SIZE, limit: ORG_PAGE_SIZE + 1 });
+  return { items: rows.slice(0, ORG_PAGE_SIZE), page, hasMore: rows.length > ORG_PAGE_SIZE };
+}
+
 /** Модулей Smartup у организации не больше (CHECK hdu_organizations_c11). */
 export const ORG_SMARTUP_MODULES_MAX = 100;
 /** Версия Smartup: как product_version статьи справки (PRODUCT_VERSION_PATTERN модуля hdk, CHECK c12). */
@@ -311,7 +339,7 @@ export async function otherOrganizationActors(ctx: ClientContext): Promise<{ org
 
 // --- Домены почты организации (FR-EM-06, план M4, задача 12) ---
 
-const DOMAIN_MANAGERS = new Set(['care', 'admin']);
+const DOMAIN_MANAGERS: ReadonlySet<string> = new Set(ORG_MANAGER_ROLES);
 const domainInput = z.object({
   orgId: uuidInput,
   domain: z

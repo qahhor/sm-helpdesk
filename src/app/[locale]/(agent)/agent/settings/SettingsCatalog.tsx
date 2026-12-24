@@ -1,6 +1,6 @@
 import {
-  Blocks, BookOpen, Bot, BriefcaseBusiness, CalendarClock, ChevronRight, FileText, Headset, History, Mail, MessageSquareText,
-  MessagesSquare, Network, Search, Server, Sparkles, Tags, Ticket, Users, UsersRound, Webhook, Zap,
+  Activity, Blocks, BookOpen, Bot, BriefcaseBusiness, CalendarClock, ChevronRight, FileText, Headset, History, Mail, MessageSquareText,
+  MessagesSquare, Network, Search, Server, SlidersHorizontal, Sparkles, Tags, Ticket, ToggleRight, Users, UsersRound, Webhook, Zap,
 } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/ui/cn';
@@ -12,6 +12,7 @@ const groups = {
   team: { icon: UsersRound, color: 'bg-label-blue-bg text-label-blue-fg' },
   tickets: { icon: Ticket, color: 'bg-label-orange-bg text-label-orange-fg' },
   channels: { icon: MessagesSquare, color: 'bg-label-teal-bg text-label-teal-fg' },
+  portal: { icon: SlidersHorizontal, color: 'bg-label-gray-bg text-label-gray-fg' },
   ai: { icon: Sparkles, color: 'bg-label-purple-bg text-label-purple-fg' },
 } as const;
 
@@ -19,6 +20,7 @@ const icons = {
   staff: Users, hrm: BriefcaseBusiness, audit: History,
   sla: CalendarClock, tags: Tags, templates: FileText, macros: Zap, rules: Network, modules: Blocks,
   channels: Headset, mail: Mail, servers: Server, webhooks: Webhook,
+  functions: ToggleRight, system: Activity,
   ai: MessageSquareText, agents: Bot, search: Search, knowledge: BookOpen,
 } as const;
 

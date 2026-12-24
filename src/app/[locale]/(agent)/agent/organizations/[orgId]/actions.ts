@@ -27,6 +27,7 @@ import {
   setMemberState,
   setOrgAiProcessing,
   setOrgChat,
+  setOrgSurvey,
   setOrgContractEnd,
   setOrgSmartup,
   type StaffContext,
@@ -130,6 +131,12 @@ export async function setOrgAiAction(formData: FormData): Promise<void> {
 export async function setOrgChatAction(formData: FormData): Promise<void> {
   const enabled = formData.get('enabled') === 'true';
   await run(formData, (staff, orgId) => setOrgChat(staff, { orgId, enabled }), enabled ? 'chatEnabled' : 'chatDisabled', SETTINGS);
+}
+
+/** Опрос оценки организации (решение 0658): care и admin со свежим входом. */
+export async function setOrgSurveyAction(formData: FormData): Promise<void> {
+  const enabled = formData.get('enabled') === 'true';
+  await run(formData, (staff, orgId) => setOrgSurvey(staff, { orgId, enabled }), enabled ? 'surveyOn' : 'surveyOff', SETTINGS);
 }
 
 /** Модули и версия Smartup организации (план EXT1-4, KX-1, решение 0344): care и admin со свежим входом. */

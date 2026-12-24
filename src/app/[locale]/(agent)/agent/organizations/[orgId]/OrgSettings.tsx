@@ -9,7 +9,7 @@ import { Label } from '@/ui/components/label';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { Select } from '@/ui/components/select';
-import { setContractEndAction, setOrgAiAction, setOrgChatAction, setOrgSmartupAction, setPilotAction, updateOrgSettingsAction } from './actions';
+import { setContractEndAction, setOrgAiAction, setOrgChatAction, setOrgSmartupAction, setOrgSurveyAction, setPilotAction, updateOrgSettingsAction } from './actions';
 import { EmailDomains } from './EmailDomains';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Checkbox } from '@/ui/components/checkbox';
@@ -25,6 +25,7 @@ type Org = {
   category: string | null;
   isAiEnabled: boolean;
   isChatEnabled: boolean;
+  isSurveyEnabled: boolean;
   aiConsentOn: string | null;
   aiConsentRef: string | null;
   contractEndsOn: string | null;
@@ -132,6 +133,25 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot, list 
               </p>
               <SubmitButton variant={org.isChatEnabled ? 'secondary' : 'primary'} className="self-start" aria-describedby="org-chat-hint">
                 {t(org.isChatEnabled ? 'orgs.chat.disable' : 'orgs.chat.enable')}
+              </SubmitButton>
+            </form>
+          </SectionCard>
+        </div>
+      )}
+
+      {/* Опрос оценки (решение 0658): организация только сужает настройку портала. */}
+      {canManage && org.kind === 'client' && (
+        <div data-testid="org-survey-card">
+          <SectionCard id="org-survey" className="scroll-mt-16" title={t('orgs.survey.title')}
+            action={<StatusLabel tone={org.isSurveyEnabled ? 'green' : 'gray'}>{t(org.isSurveyEnabled ? 'orgs.survey.on' : 'orgs.survey.off')}</StatusLabel>}>
+            <form action={setOrgSurveyAction} className="flex flex-col gap-3">
+              {hidden}
+              <input type="hidden" name="enabled" value={org.isSurveyEnabled ? 'false' : 'true'} />
+              <p id="org-survey-hint" className="text-sm text-secondary-foreground">
+                {t(org.isSurveyEnabled ? 'orgs.survey.disableHint' : 'orgs.survey.enableHint')}
+              </p>
+              <SubmitButton variant={org.isSurveyEnabled ? 'secondary' : 'primary'} className="self-start" aria-describedby="org-survey-hint">
+                {t(org.isSurveyEnabled ? 'orgs.survey.disable' : 'orgs.survey.enable')}
               </SubmitButton>
             </form>
           </SectionCard>

@@ -1,4 +1,5 @@
 import 'server-only';
+import { PERMISSIONS } from '@/modules/hdc/pref';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { tagsByIdTx, templatesByIdTx } from '@/modules/hdr/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
@@ -12,7 +13,7 @@ import { endpointsByIdTx } from './webhooks';
 // при выполнении даёт отказ действия с кодом, а не сбой.
 
 /** Сотрудники, которые ведут обращения: исполнителем становится только такой (ТЗ 5.2: не product). */
-export const WRITER_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'];
+export const WRITER_ROLES: readonly string[] = PERMISSIONS['tickets.write'].roles;
 
 /**
  * Действия со ссылками, которых нет в справочниках. Путь отказа: actions.<номер>.<поле>. Адрес вебхука должен быть

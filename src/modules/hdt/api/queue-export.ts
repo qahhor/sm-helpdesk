@@ -3,12 +3,12 @@ import { namesOf, type OrgSummary, orgSummaries, type StaffContext } from '@/mod
 import { loadSlaConfigForRequest } from '@/modules/hdr/api';
 import { type QueueAfter, queueCountUpToTx, type QueueExportRecord, queueExportBatchTx, type QueueKey, queueViewTx, saveQueueViewTx } from '../core/agent-queues';
 import { HdtError } from '../error';
-import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
+import { can, consumeRateLimit, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { CSV_BOM, CSV_MAX_ROWS, CSV_SEPARATOR, csvCell, type CsvValue, localMinute } from '../metrics-util';
 import { auditAsStaff } from '../core/metrics';
 import { parseInput, queueInput, queueViewInput } from '../input';
-import { METRICS_BREAKDOWN_ROLES, QUEUE_HIDEABLE_COLUMNS, type QueueHideableColumn } from '../pref';
+import { QUEUE_HIDEABLE_COLUMNS, type QueueHideableColumn } from '../pref';
 import { queueFilterOf, searchOf } from './agent';
 
 // Модуль hdt, слой api: выгрузка очереди в CSV и выбор столбцов (MR12, решение 0509). Вынесено из agent.ts
@@ -40,7 +40,7 @@ export type QueueExport = { queue: QueueKey; columns: QueueExportColumn[]; rows:
 
 /** Выгружают те же роли, что показатели (решение 16): Customer Care, продукт, администратор и руководители линий. */
 export function canExportQueue(ctx: StaffContext): boolean {
-  return ctx?.actor?.type === 'staff' && ((METRICS_BREAKDOWN_ROLES as readonly string[]).includes(ctx.actor.staffRole) || ctx.isLead === true);
+  return can(ctx, 'metrics.breakdown');
 }
 
 /** Строк в одной пачке выгрузки: одна короткая транзакция и один запрос имён на пачку (план HDT1, М2). */

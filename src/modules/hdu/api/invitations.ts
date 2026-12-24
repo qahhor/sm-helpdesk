@@ -1,4 +1,5 @@
 import 'server-only';
+import { PERMISSIONS } from '@/modules/hdc/pref';
 import { redeemAllowed } from './redeem-limit';
 import { z } from 'zod';
 import { getEnv } from '@/env';
@@ -56,7 +57,7 @@ export async function inviteMember(scope: OrgScope, input: unknown): Promise<{ i
 }
 
 /** Кто приглашает отправителя письма: роли, которые ведут обращения (решение 13 вехи M4). */
-const GUEST_INVITERS = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
+const GUEST_INVITERS: ReadonlySet<string> = new Set(PERMISSIONS['guests.invite'].roles);
 const guestInviteInput = z.object({ guestUserId: uuidInput, orgId: uuidInput });
 
 /**

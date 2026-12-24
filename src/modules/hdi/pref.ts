@@ -1,5 +1,7 @@
 // Модуль hdi, слой pref: константы идей (docs/naming.md, раздел 5; план M7, решения 1-24).
 
+import { PERMISSIONS } from '@/modules/hdc/pref';
+
 /** Статусы идеи (FR-IDEA-08). */
 export const IDEA_STATUSES = ['pending_review', 'open', 'shortlisted', 'selected', 'in_development', 'released', 'declined', 'merged'] as const;
 export type IdeaStatus = (typeof IDEA_STATUSES)[number];
@@ -34,7 +36,7 @@ export function transitionBy(from: IdeaStatus, to: IdeaStatus): TransitionBy | n
 }
 
 /** Роли сотрудников, которые модерируют идеи, меняют статусы и выбирают идею месяца (решения 5, 17, 18). */
-export const IDEA_MODERATOR_ROLES = ['product', 'admin'] as const;
+export const IDEA_MODERATOR_ROLES = PERMISSIONS['ideas.moderate'].roles;
 
 export const IDEA_TRANSLATION_STATUSES = ['original', 'machine', 'reviewed', 'outdated', 'rejected'] as const;
 export type IdeaTranslationStatus = (typeof IDEA_TRANSLATION_STATUSES)[number];

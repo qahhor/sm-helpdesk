@@ -68,6 +68,8 @@ const DONE = new Set([
   "aiDisabled",
   "chatEnabled",
   "chatDisabled",
+  "surveyOn",
+  "surveyOff",
   "pilotOn",
   "pilotOff",
   "contractSaved",

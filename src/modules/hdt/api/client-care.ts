@@ -37,7 +37,8 @@ async function config() {
   return parseConfig(await readSetting(SETTING));
 }
 
-function parseConfig(value: unknown) {
+/** Настройка раздела удержания по сохранённому значению: непонятное значение это выключено. */
+export function parseConfig(value: unknown) {
   const setting = configInput.safeParse(value);
   return setting.success ? setting.data : { enabled: false, ownerId: null };
 }

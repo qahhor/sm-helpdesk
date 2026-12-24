@@ -40,6 +40,7 @@ export {
   ORG_PAGE_SIZE,
   setOrgAiProcessing,
   setOrgChat,
+  setOrgSurvey,
   setOrgSmartup,
   clientSmartup,
   ORG_SMARTUP_MODULES_MAX,

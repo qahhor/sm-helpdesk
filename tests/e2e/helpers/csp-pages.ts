@@ -106,6 +106,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/settings/knowledge`, path: '/ru/agent/settings/knowledge', who: 'admin' },
   { route: `${A}/settings/search`, path: '/ru/agent/settings/search', who: 'admin' },
   { route: `${A}/settings/hrm`, path: '/ru/agent/settings/hrm', who: 'admin' },
+  { route: `${A}/settings/functions`, path: '/ru/agent/settings/functions', who: 'admin' },
+  { route: `${A}/settings/system`, path: '/ru/agent/settings/system', who: 'admin' },
   { route: `${A}/settings/ai`, path: '/ru/agent/settings/ai', who: 'admin' },
   // AI-сотрудники (веха M8b, задача 3): несуществующий токен даёт "не найдено".
   { route: `${A}/settings/agents`, path: '/ru/agent/settings/agents', who: 'admin' },

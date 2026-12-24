@@ -11,7 +11,8 @@ import type { Counters } from '../../core/metrics';
 import { calendarFor } from '../../core/sla';
 import { HdtError } from '../../error';
 import { parseInput } from '../../input';
-import { METRICS_BREAKDOWN_ROLES, REPORT_REVIEW_ROLES } from '../../pref';
+import { can } from '@/modules/hdc/api';
+import { REPORT_REVIEW_ROLES } from '../../pref';
 import {
   average,
   median,
@@ -45,17 +46,13 @@ export const METRICS_REPORTS = [
 ] as const;
 export type MetricsReport = (typeof METRICS_REPORTS)[number];
 
-const BREAKDOWN_ROLES: readonly string[] = METRICS_BREAKDOWN_ROLES;
 const REVIEW_ROLES: readonly string[] = REPORT_REVIEW_ROLES;
 
 export { requireStaff } from '../../guard';
 
 /** Срез по организациям и выгрузка (решение 14): Customer Care, продукт, администратор и руководители линий. */
 export function canSeeBreakdown(ctx: StaffContext): boolean {
-  return (
-    ctx?.actor?.type === 'staff' &&
-    (BREAKDOWN_ROLES.includes(ctx.actor.staffRole) || ctx.isLead === true)
-  );
+  return can(ctx, 'metrics.breakdown');
 }
 
 /** Заметку о разборе низкой оценки пишут Customer Care и администратор (решение 14). */

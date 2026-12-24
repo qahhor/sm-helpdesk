@@ -3113,6 +3113,8 @@
         "phoneCleared": "Telefon raqami olib taşlandi.",
         "chatEnabled": "Qõllab-quvvatlaş bilan çat yoqildi.",
         "chatDisabled": "Qõllab-quvvatlaş bilan çat õçirib qõyildi.",
+        "surveyOn": "Bahoni sõraşga ruxsat berildi.",
+        "surveyOff": "Bahoni sõraş õçirildi.",
         "smartupSaved": "Smartup modullari va versiyasi saqlandi."
       },
       "settingsTitle": "Taşkilot sozlamalari",
@@ -3200,6 +3202,15 @@
         "disableHint": "Taşkilot mijozlari kabinetdan va Smartup vidjetidan çatga yozadi. Õçirib qõyilgandan keyin oçiq çatlar oddiy murojaatlarga aylanadi, mijozlar ularda javob beradi.",
         "enable": "Çatni yoqiş",
         "disable": "Çatni õçirib qõyiş"
+      },
+      "survey": {
+        "title": "Bahoni sõraş",
+        "on": "ruxsat berilgan",
+        "off": "õçirilgan",
+        "disableHint": "Sõrov portal uçun yoqilgan bõlsa, taşkilot iştirokçilari uni kabinetning boş sahifasida kõradi. Õçirilgandan keyin ulardan sõralmaydi.",
+        "enableHint": "Taşkilot iştirokçilaridan baho sõralmaydi. Yoqilgandan keyin sõrov portal uçun yoqilgan bõlsa, savol paydo bõladi.",
+        "enable": "Sõrovga ruxsat beriş",
+        "disable": "Sõrovni õçiriş"
       },
       "info": "Ma'lumotlar",
       "ticketsCaption": "Taşkilot murojaatlari, yangilari yuqorida",
@@ -3468,6 +3479,16 @@
           "title": "Mahsulot modullari",
           "text": "Smartup modullarining nomlari va tarjimalari, rõyxatdagi tartibi, yaşiriş, fayl orqali yuklaş va yuklab oliş.",
           "summary": "Murojaatlarda tanlanadigan modullar"
+        },
+        "functions": {
+          "title": "Funksiyalar",
+          "text": "Portalda nima yoqilgan: Tez, ma'lumotnoma javoblari, bahoni sõraş, qõnğiroqlar, saqlaş muddatlari. Yoqiş va taşkilotlar bõyiça kõriniş.",
+          "summary": "Nima yoqilgan va qayerda õzgaradi"
+        },
+        "system": {
+          "title": "Tizim holati",
+          "text": "Fon jarayoni, vazifalar, xatlar, zaxira nusxalar, serverlar va navbatçilarga oxirgi signallar.",
+          "summary": "Jarayon, navbatlar, nusxalar va signallar"
         }
       },
       "servers": {
@@ -3743,6 +3764,8 @@
           "blocked": "Xodim bloklandi, uning sessiyalari yakunlandi.",
           "unblocked": "Xodim blokdan çiqarildi.",
           "reset": "Kiriş tiklandi. Havola xodimning poçtasiga yuborilmoqda. Xat kelmasa, kirişni qayta tiklang.",
+          "sessionEnded": "Seans yakunlandi.",
+          "sessionsEnded": "Xodimning barça seanslari yakunlandi.",
           "maxChats": "Çatlar çegarasi saqlandi.",
           "invitationRevoked": "Taklif bekor qilindi, xatdagi havola endi işlamaydi.",
           "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi.",
@@ -3877,6 +3900,15 @@
           "inviteShort": "Taklif",
           "filters": "Filtrlar",
           "noChange": "Jadvaldagi huquqlar bir xil. Rollar va iş bõlimlari farq qilişi mumkin."
+        },
+        "sessions": {
+          "title": "Qayerda kirilgan",
+          "none": "Xodim hozir heç qayerda kirmagan.",
+          "all": "Hammasini yakunlaş",
+          "confirmTitle": "Xodimning barça seanslari yakunlansinmi?",
+          "confirmText": "Xodim barça qurilmalarda qayta kirişi kerak bõladi. Parol va ikkinçi omil õzgarmaydi.",
+          "confirm": "Barça seanslarni yakunlaş",
+          "hidden": "Oxirgi seanslar kõrsatilgan. Yana {count} tasi pastdagi tugma bilan birga yakunlanadi."
         }
       },
       "audit": {
@@ -4040,6 +4072,7 @@
             "ai_disabled": "Taşkilotni AI orqali kõrib çiqiş õçirib qõyildi",
             "contract_end_set": "Şartnoma tugaş sanasi õzgartirildi",
             "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi",
+            "survey_changed": "Taşkilotga bahoni sõraşga ruxsat berildi yoki õçirildi",
             "smartup_saved": "Taşkilotning Smartup modullari va versiyasi õzgartirildi",
             "care_changed": "Mijozni saqlaş işi õzgardi",
             "contact_changed": "Mijoz bilan aloqa õzgardi",
@@ -6936,7 +6969,8 @@
         "team": "Jamoa",
         "tickets": "Murojaatlar",
         "channels": "Kanallar",
-        "ai": "AI va bilimlar"
+        "ai": "AI va bilimlar",
+        "portal": "Portal"
       },
       "home": {
         "searchLabel": "Sozlamalar bõlimlari bõyiça qidiruv",
@@ -7000,7 +7034,8 @@
           "forbidden": "Bu amal sizga mavjud emas.",
           "not_found": "Xodim topilmadi. Sahifani yangilang.",
           "invalid_input": "Verifix identifikatori: faqat raqamlar.",
-          "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan."
+          "hrm_taken": "Bu xodim yoki Verifix identifikatori allaqaçon boğlangan.",
+          "stale_session": "Bu amal uçun kiriş 15 daqiqadan eski bõlmasligi kerak. Qayta kirib, takrorlang."
         },
         "ui": {
           "keys": "Kalitlar kiritilgan",
@@ -7209,6 +7244,286 @@
             "parent_missing": "{module} yuqori moduli topilmadi.",
             "parent_cycle": "{module} modulining yuqori modullari aylanib qolgan."
           }
+        }
+      },
+      "functions": {
+        "title": "Funksiyalar",
+        "intro": "Portalda nima yoqilgani va qayerda õzgartirilişi. Taşkilot portal uçun yoqilgan narsani faqat õzida õçirişi mumkin.",
+        "tabsLabel": "Kõriniş",
+        "tabs": {
+          "portal": "Portal",
+          "orgs": "Taşkilotlar bõyiça"
+        },
+        "on": "Yoqilgan",
+        "off": "Õçirilgan",
+        "modes": {
+          "off": "Õçirilgan",
+          "shadow": "Soya: faqat xodim kõradi",
+          "per_user": "Har bir foydalanuvçida ovoz",
+          "per_org": "Taşkilotda bitta ovoz"
+        },
+        "sensitive": "Muhim",
+        "sensitiveHint": "Muhim funksiya õzgarsa, «Bildirişnomalar va poçta» bõlimidagi oluvçilarga xabar boradi.",
+        "needs": "«{name}» õçirilgan paytda işlamaydi.",
+        "turnOn": "Yoqiş",
+        "turnOff": "Õçiriş",
+        "actionFor": "{action}: {name}",
+        "choose": "Hisoblaş usuli",
+        "save": "Saqlaş",
+        "open": "Sozlamani oçiş",
+        "console": "Faqat serverdagi buyruq bilan õzgaradi:",
+        "confirm": {
+          "onTitle": "«{name}» yoqilsinmi?",
+          "offTitle": "«{name}» õçirilsinmi?",
+          "offText": "Funksiya barça taşkilotlar uçun işlamay qoladi.",
+          "cancel": "Bekor qiliş",
+          "close": "Yopiş"
+        },
+        "done": "Saqlandi.",
+        "errors": {
+          "stale_session": "Bu amal uçun kiriş 15 daqiqadan eski bõlmasligi kerak.",
+          "forbidden": "Bu funksiya boşqa joyda õzgartiriladi.",
+          "invalid_input": "Funksiyani õzgartirib bõlmadi. Sahifani yangilab, qayta urinib kõring."
+        },
+        "reauth": "Qayta kiriş",
+        "groups": {
+          "team": "Xodimlar",
+          "clients": "Mijozlar",
+          "ai": "AI va bilimlar",
+          "calls": "Qõnğiroqlar va ovoz",
+          "contacts": "Mijozlarga qõnğiroqlar",
+          "retention": "Saqlaş muddatlari"
+        },
+        "server": {
+          "title": "Server sozlamalari",
+          "intro": "Serverda beriladi, bu yerda faqat holati kõrinadi. Kalitlar va manzillar kõrsatilmaydi.",
+          "search": "Qidiruv",
+          "mail": "Poçta",
+          "files": "Fayllar",
+          "antivirus": "Antivirus",
+          "vectors": "Ma'no bõyiça qidiruv",
+          "telegram": "Telegram boti",
+          "botCheck": "«Robot emas» tekşiruvi",
+          "replies": "Xat orqali javoblar",
+          "verifix": "Verifix",
+          "model": "AI modeli kaliti",
+          "modelNote": "Faqat fon jarayoniga ma'lum",
+          "connected": "Ulangan",
+          "stub": "Sinov rejimi",
+          "none": "Ulanmagan",
+          "postgres": "Baza vositalari bilan",
+          "typesense": "Typesense"
+        },
+        "orgs": {
+          "name": "Taşkilot",
+          "ai": "AI bilan işlaş",
+          "chat": "Çat",
+          "survey": "Bahoni sõraş",
+          "portalOff": "Portal uçun õçirilgan",
+          "tableLabel": "Taşkilotlar bõyiça funksiyalar",
+          "hint": "Taşkilot kartasida, «Sozlamalar» bõlimida õzgartiriladi.",
+          "empty": "Hozirça faol taşkilotlar yõq.",
+          "prev": "Orqaga",
+          "next": "Keyingi"
+        },
+        "items": {
+          "staffSecondFactor": {
+            "title": "Xodimlar uçun ikkinçi omil",
+            "text": "Iş joyiga kirişda ilovadagi kod sõraladi. Işçi manzilda doim yoqilgan."
+          },
+          "hrmKpiExport": {
+            "title": "KPIni Verifixga yuboriş",
+            "text": "Har oyning birinçi kuni xodimlarning õtgan oydagi kõrsatkiçlari Verifixga yuboriladi."
+          },
+          "npsSurvey": {
+            "title": "Bahoni sõraş",
+            "text": "Mijoz kabinetining boş sahifasida har 90 kunda Smartupni tavsiya qilişga tayyorligi sõraladi."
+          },
+          "waitGame": {
+            "title": "Javob kutişdagi õyin",
+            "text": "Mijoz çatda javob kutayotganda portal qisqa õyin taklif qiladi."
+          },
+          "carePilot": {
+            "title": "Mijozlarni saqlab qoliş",
+            "text": "Customer Care pilot taşkilotlar bõyiça işlarni yuritadi. Administrator bõlimni doim kõradi."
+          },
+          "carePrevention": {
+            "title": "Ketişning dastlabki belgilari",
+            "text": "Portal pilot taşkilotlarning litsenziyalari, kirişlari yoki faol bõlmagan kunlarini kuzatadi."
+          },
+          "ideaVotes": {
+            "title": "Ğoyalar uçun ovozlarni hisoblaş",
+            "text": "Har bir foydalanuvçiga bitta ovoz yoki taşkilotga bitta ovoz."
+          },
+          "aiFirstLine": {
+            "title": "Tez birinçi javob beradi",
+            "text": "Yangi murojaatni avval Tez kõrib çiqadi. Taşkilot AI bilan işlaşga ruxsat bergan bõlsa, murojaat matni ism va kontaktlarsiz modelga yuboriladi."
+          },
+          "aiTriage": {
+            "title": "Saralaş bõyiça maslahatlar",
+            "text": "Model xodimga murojaatning moduli, turi va mavzusini taklif qiladi. Mijoz ularni kõrmaydi."
+          },
+          "aiNewOrgs": {
+            "title": "Yangi taşkilotlarda AI bilan işlaş",
+            "text": "Smartup orqali kirişda yaratilgan taşkilotga AI bilan işlaş darhol yoqiladi. Rozilikni alohida rasmiylaştiriş kerak."
+          },
+          "aiFree": {
+            "title": "Tezning erkin javoblari",
+            "text": "Soya rejimida javob yoziladi va tekşiriladi, lekin uni faqat xodim kõradi."
+          },
+          "aiActions": {
+            "title": "Tez ma'lumotlarni õqiydi",
+            "text": "Tez muallif murojaatlarining holatini, ma'lum muammolarni va qõllab-quvvatlaş vaqtini bilişi mumkin. Heç narsani õzgartira olmaydi."
+          },
+          "aiCandidates": {
+            "title": "Yeçim nomzodlari",
+            "text": "Model AI bilan işlaş yoqilgan taşkilotlarning yopilgan murojaatlarini õqib, bilimlar bazasi uçun yangi yeçimlar taklif qiladi."
+          },
+          "kbAnswer": {
+            "title": "Ma'lumotnomada AI javoblari",
+            "text": "Ma'lumotnomadagi savolga model e'lon qilingan maqolalardan javob tuzadi va ularga havolalarni kõrsatadi."
+          },
+          "kbClarify": {
+            "title": "Ma'lumotnomaning aniqlaştiruvçi savoli",
+            "text": "Savol tuşunarsiz bõlsa, ma'lumotnoma bitta aniqlaştiruvçi savol beradi."
+          },
+          "kbAuthoring": {
+            "title": "Maqola mualliflari uçun AI",
+            "text": "Model yordamida sifatni tekşiriş va maqola qoralamasi. Maqola matni modelga yuboriladi."
+          },
+          "callRecording": {
+            "title": "Suhbatlarni yozib oliş",
+            "text": "Portal qõnğiroq yozuvlariga havolalarni saqlaydi. Mijozni ATS ovozli xabari ogohlantiradi."
+          },
+          "callTranscription": {
+            "title": "Qõnğiroq va ovozli xabarlar matni",
+            "text": "Xodim yozuv matnini olişi mumkin. Audio fayl matnga aylantiruvçiga yuboriladi."
+          },
+          "voiceAuto": {
+            "title": "Ovozli xabarlar õzi matnga aylanadi",
+            "text": "Kanaldan kelgan ovozli xabar tugma bosmasdan matnga aylanadi."
+          },
+          "contacts": {
+            "title": "Kontaktlar va qõnğiroqlar",
+            "text": "Mijozlarga qõnğiroqlar bõlimi: topşiriqlar, ssenariylar, tekşiruv rõyxatlari."
+          },
+          "contactsOperators": {
+            "title": "Qõllab-quvvatlaş liniyalari uçun qõnğiroqlar",
+            "text": "Bõlim faqat Customer Care uçun emas, birinçi va ikkinçi liniya hamda savdo uçun ham oçiq."
+          },
+          "contactsCampaigns": {
+            "title": "Qõnğiroq kampaniyalari",
+            "text": "Rahbar taşkilotlar rõyxati bõyiça qõnğiroqlarni işga tuşiradi."
+          },
+          "contactsDial": {
+            "title": "Mijozlarga haqiqiy qõnğiroqlar",
+            "text": "Portal mijoz raqamini ATS orqali teradi."
+          },
+          "contactsAnalysis": {
+            "title": "Suhbatlarni model tahlil qiladi",
+            "text": "Õquv suhbat yozuvlarini model tekşiradi."
+          },
+          "contactsTranscription": {
+            "title": "Suhbat tahlili uçun matnga aylantiriş",
+            "text": "Suhbat yozuvi tekşiruvdan oldin matnga aylantiriladi."
+          },
+          "retentionAttachments": {
+            "title": "Ilovalarni muddat bõyiça õçiriş",
+            "text": "Murojaat fayllari yopilganidan bir yil õtgaç õçiriladi. Ularni qaytarib bõlmaydi."
+          },
+          "retentionTickets": {
+            "title": "Murojaatlarni muddat bõyiça õçiriş",
+            "text": "Murojaatlar şartnoma tugaganidan uç yil õtgaç õçiriladi. Ularni qaytarib bõlmaydi."
+          }
+        }
+      },
+      "system": {
+        "title": "Tizim holati",
+        "intro": "Portalning {at} holatidagi belgilari. Yangilarini kõriş uçun sahifani yangilang.",
+        "refresh": "Yangilaş",
+        "good": "Işlayapti",
+        "bad": "E'tibor talab qiladi",
+        "unknown": "Ma'lumot yõq",
+        "worker": {
+          "title": "Fon jarayoni",
+          "beat": "Oxirgi belgi: {at}",
+          "none": "Belgilar yõq. Jarayon işga tuşmaguniça xatlar, muddatlar va qoidalar bajarilmaydi."
+        },
+        "jobs": {
+          "title": "Fon vazifalari",
+          "waiting": "Bajarilişini kutmoqda: {count}",
+          "oldest": "Eng eskisi {minutes} daqiqa kutmoqda",
+          "failedNone": "Bir kunda barça vazifalar bajarildi.",
+          "failedTitle": "Bir kunda bajarilmaganlar",
+          "name": "Vazifa",
+          "count": "Marta",
+          "last": "Oxirgi xato"
+        },
+        "outbox": {
+          "title": "Xat va xabarlar",
+          "queued": "Navbatda: {count}",
+          "failed": "Bir kunda yuborilmadi: {count}",
+          "lag": "Keçikiş: {minutes} daqiqa",
+          "open": "Xatlar navbatini oçiş"
+        },
+        "backups": {
+          "title": "Zaxira nusxalar",
+          "dump": "Tungi nusxa",
+          "base": "Asosiy nusxa",
+          "wal": "Baza jurnali arxivi",
+          "archiveOff": "Arxiv õçirilgan",
+          "never": "Belgilar yõq",
+          "stale": "Eskirgan"
+        },
+        "search": {
+          "title": "Qidiruv",
+          "postgres": "Baza vositalari bilan işlaydi",
+          "queue": "Indekslaşni kutmoqda: {count}, keçikiş {minutes} daqiqa",
+          "dropped": "Indekslanmadi: {count}"
+        },
+        "hosts": {
+          "title": "Serverlar",
+          "none": "Server belgilari yõq. Ularni hub-host-watch taymeri qõyadi.",
+          "disk": "Disk",
+          "mem": "Xotira",
+          "cpu": "Protsessor",
+          "marked": "Belgi: {at}"
+        },
+        "alerts": {
+          "title": "Navbatçilarga oxirgi signallar",
+          "none": "Bir haftada signal bõlmadi.",
+          "signal": "Signal",
+          "sent": "Yuborilgan"
+        },
+        "codes": {
+          "jobs_failed": "Fon vazifalari bajarilmadi",
+          "outbox_failed": "Xat va xabarlar yuborilmadi",
+          "outbox_lag": "Çiquvçi xabarlar navbatda turibdi",
+          "inbound_stuck": "Xatlar tahlilni kutmoqda",
+          "staff_signin_failures": "Xodimlarning muvaffaqiyatsiz kirişlari kõp",
+          "infected_files": "Zararlangan fayllar topildi",
+          "archive_failing": "Baza arxivi saqlanmayapti",
+          "inbound_held": "Xatlar çastota çegarasida tõxtatildi",
+          "unidentified_flood": "Noma'lum manzillardan xatlar oqimi",
+          "automation_dropped": "Hodisa qoidalar bilan işlanmadi",
+          "builtin_rule_inactive": "Õrnatilgan qoida işlamayapti",
+          "automation_lag": "Qoidalar keçikmoqda",
+          "backup_stale": "Zaxira nusxa eskirgan",
+          "search_unavailable": "Qidiruv işlamayapti",
+          "search_lag": "Qidiruv indeksi keçikmoqda",
+          "search_drift": "Qidiruv indeksi bazadan farq qilmoqda",
+          "search_isolation": "Qidiruv begona yozuvni qaytardi",
+          "host_pressure": "Serverga resurs yetişmayapti",
+          "host_mark_stale": "Server belgi yubormayapti",
+          "broadcast_stuck": "Tarqatma oxirigaça yetmadi",
+          "cdn_purge_failed": "Ma'lumotnoma keşi tozalanmadi",
+          "whatsapp_spend": "WhatsApp xarajatlari çegarada",
+          "channel_inbound_failed": "Kanal xabari işlanmadi",
+          "telegram_backlog": "Telegramda xabarlar yiğilmoqda",
+          "telegram_privacy": "Bot guruhlarda ortiqça narsani kõrmoqda",
+          "pbx_silent": "ATSdan hodisalar yõq",
+          "kb_answer_failing": "Ma'lumotnomadagi AI javoblari işlamayapti",
+          "archive_off": "Baza arxivi õçirilgan"
         }
       }
     },
@@ -11772,6 +12087,61 @@
             "stale_session": "Bu õzgariş uçun qayta kiring.",
             "invalid_input": "Manzil va rangni tekşiring: heç narsa saqlanmadi. Makon hammaga kõrinişi kerak.",
             "not_found": "Topilmadi: sahifa õzgargan bõlişi mumkin. Uni yangilang."
+          },
+          "look": {
+            "blocks": "Boş sahifada nimalar kõrinadi",
+            "block": {
+              "sections": "Bõlimlar",
+              "popular": "Ommabop",
+              "releases": "Yangiliklar",
+              "ask": "Murojaat yaratiş"
+            },
+            "links": "Quyi qismdagi havolalar",
+            "linksHint": "Har qatorda bittadan: nom, bõş joy, https bilan manzil. Oltitagaça havola."
+          }
+        },
+        "domain": {
+          "title": "Õz domeningiz",
+          "intro": "Baza sayti sizning manzilingizda oçiladi. Kompaniya subdomeni va Cloudflare'da bitta yozuv kerak.",
+          "label": "Domen",
+          "hint": "Faqat subdomen, masalan docs.example.com. https va yõlsiz.",
+          "connect": "Ulaş",
+          "check": "Tekşiriş",
+          "remove": "Domenni olib taşlaş",
+          "removeQuestion": "Domen olib taşlansinmi? Sayt yana portal manzilida oçiladi, domendagi havolalar işlamay qoladi.",
+          "cancel": "Bekor qiliş",
+          "reauth": "Qayta kiriş",
+          "checkedOn": "Tekşirilgan: {date}",
+          "record": {
+            "type": "Turi",
+            "name": "Nomi",
+            "target": "Qayerga olib boradi",
+            "proxy": "Proksi",
+            "proxyOn": "yoqilgan (tõq sariq bulut)"
+          },
+          "status": {
+            "dns": "Yozuv kutilmoqda",
+            "certificate": "Sertifikat kutilmoqda",
+            "active": "Işlayapti",
+            "error": "Javob bermayapti"
+          },
+          "next": {
+            "dns": "Cloudflare'da yozuv yarating va \"Tekşiriş\" tugmasini bosing.",
+            "certificate": "Yozuv topildi, sertifikat çiqarilmoqda. Bir daqiqadan keyin yana tekşiring.",
+            "active": "Sayt şu manzilda oçiq. Portaldagi eski havolalar şu yerga olib keladi.",
+            "error": "Bu manzilda portal emas, boşqa server javob beryapti. Yozuvni tekşiring: nom, manzil va yoqilgan proksi."
+          },
+          "done": {
+            "saved": "Domen saqlandi. Endi yozuv yaratiş qoldi.",
+            "removed": "Domen olib taşlandi.",
+            "checked": "Domen tekşirildi."
+          },
+          "errors": {
+            "taken": "Bu domen boşqa bazaga tegişli.",
+            "forbidden": "Domenni faqat baza boşqaruvçisi õzgartiradi.",
+            "stale_session": "Bu õzgariş uçun qayta kiring.",
+            "invalid_input": "Domenni tekşiring: https, port va yõlsiz subdomen kerak.",
+            "conflict": "Tekşiruv paytida domen almaştirildi. Yana tekşiring."
           }
         }
       },

@@ -1,7 +1,9 @@
 import 'server-only';
 import * as z from 'zod';
 import { type ClientActor, withActor } from '@/db/with-actor';
-import { adminGuards, consumeRateLimit, rateKey, readSetting, writeSettingTx } from '@/modules/hdc/api';
+import { adminGuards, consumeRateLimit, rateKey, readFunction, writeSettingTx } from '@/modules/hdc/api';
+import { clientSurveyEnabled } from '@/modules/hdu/api/orgs';
+import { NPS_SURVEY } from '../functions';
 import { cleanUserText, RATE_RULES } from '@/modules/hdc/pref';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
@@ -40,13 +42,16 @@ const answerInput = z.strictObject({
  * клиента не спрашивают дважды. Включает администратор после сверки с ним.
  */
 export async function npsSurveyEnabled(): Promise<boolean> {
-  return (await readSetting(NPS_SURVEY_SETTING)) === true;
+  return readFunction(NPS_SURVEY);
 }
+
+/** Опрос открыт клиенту: включён для портала и не выключен у его организации (решение 0658). */
+const surveyOpen = async (actor: ClientActor): Promise<boolean> => (await npsSurveyEnabled()) && (await clientSurveyEnabled(actor));
 
 /** Показать ли участнику карточку опроса на главной кабинета. Опрос выключен: нет. */
 export function npsPrompt(ctx: { actor: ClientActor }, now: Date = new Date()): Promise<boolean> {
   if (ctx?.actor?.type !== 'client') throw new HdtError('forbidden');
-  return npsSurveyEnabled().then((on) => (on ? npsPromptTx(ctx.actor, now) : false));
+  return surveyOpen(ctx.actor).then((on) => (on ? npsPromptTx(ctx.actor, now) : false));
 }
 
 /** Включить или выключить опрос: администратор со свежим входом, журнал settings.changed той же транзакцией. */
@@ -60,14 +65,14 @@ export async function saveNpsSurvey(ctx: StaffContext, input: unknown): Promise<
 export async function answerNps(ctx: { actor: ClientActor }, input: unknown, now: Date = new Date()): Promise<void> {
   if (ctx?.actor?.type !== 'client') throw new HdtError('forbidden');
   const data = parseInput(answerInput, input);
-  if (!(await npsSurveyEnabled())) throw new HdtError('forbidden');
+  if (!(await surveyOpen(ctx.actor))) throw new HdtError('forbidden');
   await answerNpsTx(ctx.actor, { score: data.score, comment: data.comment ?? null, channel: 'portal' satisfies NpsChannel }, now);
 }
 
 /** "Спросить позже": на 14 дней, второй раз до следующего окна. */
 export async function postponeNps(ctx: { actor: ClientActor }, now: Date = new Date()): Promise<void> {
   if (ctx?.actor?.type !== 'client') throw new HdtError('forbidden');
-  if (!(await npsSurveyEnabled())) throw new HdtError('forbidden');
+  if (!(await surveyOpen(ctx.actor))) throw new HdtError('forbidden');
   await postponeNpsTx(ctx.actor, now);
 }
 

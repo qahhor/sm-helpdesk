@@ -3113,6 +3113,8 @@
         "phoneCleared": "The phone number is removed.",
         "chatEnabled": "Chat with support is on.",
         "chatDisabled": "Chat with support is off.",
+        "surveyOn": "The rating survey is allowed.",
+        "surveyOff": "The rating survey is off.",
         "smartupSaved": "Smartup modules and version saved."
       },
       "settingsTitle": "Organization settings",
@@ -3200,6 +3202,15 @@
         "disableHint": "The organization's clients write to the chat from the client area and the Smartup widget. Once it is off, open chats become regular tickets and clients reply in them.",
         "enable": "Turn chat on",
         "disable": "Turn chat off"
+      },
+      "survey": {
+        "title": "Rating survey",
+        "on": "allowed",
+        "off": "off",
+        "disableHint": "If the survey is on for the portal, members see it on their home page. Once off, they are not asked.",
+        "enableHint": "Members of the organization are not asked for a rating. Once allowed, the question appears if the survey is on for the portal.",
+        "enable": "Allow the survey",
+        "disable": "Turn the survey off"
       },
       "info": "Details",
       "ticketsCaption": "Tickets of the organization, newest first",
@@ -3468,6 +3479,16 @@
           "title": "Product modules",
           "text": "Names and translations of Smartup modules, their order in lists, hiding, file import and export.",
           "summary": "Modules to choose in tickets"
+        },
+        "functions": {
+          "title": "Features",
+          "text": "What is on in the portal: Tez, help answers, the survey, calls, retention periods. Switching and a view by organization.",
+          "summary": "What is on and where to change it"
+        },
+        "system": {
+          "title": "System status",
+          "text": "Background process, jobs, mail, backups, servers and the latest alerts to on-call staff.",
+          "summary": "Process, queues, backups and alerts"
         }
       },
       "servers": {
@@ -3743,6 +3764,8 @@
           "blocked": "Staff member blocked, their sessions ended.",
           "unblocked": "Staff member unblocked.",
           "reset": "Access reset. The link is being emailed to the staff member. If the email does not arrive, reset access again.",
+          "sessionEnded": "The session has ended.",
+          "sessionsEnded": "All sessions of the staff member have ended.",
           "maxChats": "Chats limit saved.",
           "invitationRevoked": "Invitation revoked, the link in the email no longer works.",
           "invitationResent": "A new invitation is being sent by email, the previous link no longer works.",
@@ -3877,6 +3900,15 @@
           "inviteShort": "Invite",
           "filters": "Filters",
           "noChange": "The permissions in the table match. Roles and available work areas may differ."
+        },
+        "sessions": {
+          "title": "Where they are signed in",
+          "none": "The staff member is not signed in anywhere.",
+          "all": "End all",
+          "confirmTitle": "End all sessions of this staff member?",
+          "confirmText": "They will have to sign in again on every device. The password and the second factor do not change.",
+          "confirm": "End all sessions",
+          "hidden": "The latest sessions are shown. {count} more will end with the rest using the button below."
         }
       },
       "audit": {
@@ -4040,6 +4072,7 @@
             "ai_disabled": "AI processing turned off for the organization",
             "contract_end_set": "Contract end date changed",
             "chat_changed": "Chat with support turned on or off",
+            "survey_changed": "Rating survey allowed or turned off for an organization",
             "smartup_saved": "Organization's Smartup modules and version changed",
             "care_changed": "Retention case updated",
             "contact_changed": "Customer contact updated",
@@ -6936,7 +6969,8 @@
         "team": "Team",
         "tickets": "Tickets",
         "channels": "Channels",
-        "ai": "AI and knowledge"
+        "ai": "AI and knowledge",
+        "portal": "Portal"
       },
       "home": {
         "searchLabel": "Search settings sections",
@@ -7000,7 +7034,8 @@
           "forbidden": "This action is not available to you.",
           "not_found": "Staff member not found. Refresh the page.",
           "invalid_input": "Verifix ID: digits only.",
-          "hrm_taken": "This staff member or Verifix ID is already linked."
+          "hrm_taken": "This staff member or Verifix ID is already linked.",
+          "stale_session": "This action needs a sign-in within the last 15 minutes. Sign in again and retry."
         },
         "ui": {
           "keys": "Keys configured",
@@ -7209,6 +7244,286 @@
             "parent_missing": "the parent {module} was not found.",
             "parent_cycle": "the parents of module {module} form a loop."
           }
+        }
+      },
+      "functions": {
+        "title": "Features",
+        "intro": "What is on in the portal and where to change it. An organization can only turn off what is on for the portal.",
+        "tabsLabel": "View",
+        "tabs": {
+          "portal": "Portal",
+          "orgs": "By organization"
+        },
+        "on": "On",
+        "off": "Off",
+        "modes": {
+          "off": "Off",
+          "shadow": "Shadow: only staff can see it",
+          "per_user": "One vote per user",
+          "per_org": "One vote per organization"
+        },
+        "sensitive": "Important",
+        "sensitiveHint": "When an important feature changes, recipients from «Notifications and mail» get a message.",
+        "needs": "Has no effect while «{name}» is off.",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "actionFor": "{action}: {name}",
+        "choose": "How votes are counted",
+        "save": "Save",
+        "open": "Open the setting",
+        "console": "Changed only by a command on the server:",
+        "confirm": {
+          "onTitle": "Turn on «{name}»?",
+          "offTitle": "Turn off «{name}»?",
+          "offText": "The feature will stop working for all organizations.",
+          "cancel": "Cancel",
+          "close": "Close"
+        },
+        "done": "Saved.",
+        "errors": {
+          "stale_session": "This action needs a sign-in within the last 15 minutes.",
+          "forbidden": "This feature is changed elsewhere.",
+          "invalid_input": "The feature was not changed. Refresh the page and try again."
+        },
+        "reauth": "Sign in again",
+        "groups": {
+          "team": "Staff",
+          "clients": "Clients",
+          "ai": "AI and knowledge",
+          "calls": "Calls and voice",
+          "contacts": "Outbound calls",
+          "retention": "Retention periods"
+        },
+        "server": {
+          "title": "Server settings",
+          "intro": "Set on the server; only the state is shown here. Keys and addresses are not shown.",
+          "search": "Search",
+          "mail": "Mail",
+          "files": "Files",
+          "antivirus": "Antivirus",
+          "vectors": "Search by meaning",
+          "telegram": "Telegram bot",
+          "botCheck": "Robot check",
+          "replies": "Replies by email",
+          "verifix": "Verifix",
+          "model": "AI model key",
+          "modelNote": "Known only to the background process",
+          "connected": "Connected",
+          "stub": "Test mode",
+          "none": "Not connected",
+          "postgres": "By the database",
+          "typesense": "Typesense"
+        },
+        "orgs": {
+          "name": "Organization",
+          "ai": "AI processing",
+          "chat": "Chat",
+          "survey": "Rating survey",
+          "portalOff": "Off for the portal",
+          "tableLabel": "Features by organization",
+          "hint": "Changed on the organization card, «Settings» tab.",
+          "empty": "There are no active organizations yet.",
+          "prev": "Back",
+          "next": "Next"
+        },
+        "items": {
+          "staffSecondFactor": {
+            "title": "Second factor for staff",
+            "text": "A code from an app when signing in to the workspace. Always on at the production address."
+          },
+          "hrmKpiExport": {
+            "title": "KPI export to Verifix",
+            "text": "On the first day of the month, staff figures for the previous month go to Verifix."
+          },
+          "npsSurvey": {
+            "title": "Rating survey",
+            "text": "Every 90 days the client home page asks whether they would recommend Smartup."
+          },
+          "waitGame": {
+            "title": "Waiting game",
+            "text": "While a client waits for a reply in chat, the portal offers a short game."
+          },
+          "carePilot": {
+            "title": "Client retention",
+            "text": "Customer Care works on cases for pilot organizations. An administrator always sees the section."
+          },
+          "carePrevention": {
+            "title": "Early signs of churn",
+            "text": "The portal watches licences, sign-ins or inactive days of pilot organizations."
+          },
+          "ideaVotes": {
+            "title": "Counting votes for ideas",
+            "text": "One vote per user or one vote per organization."
+          },
+          "aiFirstLine": {
+            "title": "Tez answers first",
+            "text": "Tez looks at a new ticket first. The ticket text without names and contacts goes to the model if the organization allowed AI processing."
+          },
+          "aiTriage": {
+            "title": "Triage suggestions",
+            "text": "The model suggests the module, type and subject to a staff member. The client does not see them."
+          },
+          "aiNewOrgs": {
+            "title": "AI processing for new organizations",
+            "text": "An organization created by a Smartup sign-in gets AI processing at once. Consent is recorded separately."
+          },
+          "aiFree": {
+            "title": "Free answers by Tez",
+            "text": "In shadow mode the answer is written and checked but only staff can see it."
+          },
+          "aiActions": {
+            "title": "Data lookup by Tez",
+            "text": "Tez can look up the author’s ticket statuses, known problems and support hours. It cannot change anything."
+          },
+          "aiCandidates": {
+            "title": "Solution candidates",
+            "text": "The model reads closed tickets of organizations with AI processing and suggests new solutions for the knowledge base."
+          },
+          "kbAnswer": {
+            "title": "AI answers in help",
+            "text": "The model builds an answer to a help question from published articles and links to them."
+          },
+          "kbClarify": {
+            "title": "Clarifying question in help",
+            "text": "If a question is unclear, help asks one clarifying question."
+          },
+          "kbAuthoring": {
+            "title": "AI for article authors",
+            "text": "Quality checks and article drafts with the model. The article text goes to the model."
+          },
+          "callRecording": {
+            "title": "Call recording",
+            "text": "The portal stores links to call recordings. A PBX voice message warns the client."
+          },
+          "callTranscription": {
+            "title": "Transcripts of calls and voice messages",
+            "text": "A staff member can get the text of a recording. The audio file goes to the transcriber."
+          },
+          "voiceAuto": {
+            "title": "Automatic voice transcripts",
+            "text": "A voice message from a channel becomes text without a click."
+          },
+          "contacts": {
+            "title": "Contacts and outbound calls",
+            "text": "The section for calling clients: tasks, scripts, checklists."
+          },
+          "contactsOperators": {
+            "title": "Outbound calls for support lines",
+            "text": "The section is open to the first and second lines and sales, not only Customer Care."
+          },
+          "contactsCampaigns": {
+            "title": "Call campaigns",
+            "text": "A lead starts calls to a list of organizations."
+          },
+          "contactsDial": {
+            "title": "Real calls to clients",
+            "text": "The portal dials the client number through the PBX."
+          },
+          "contactsAnalysis": {
+            "title": "Conversation analysis by the model",
+            "text": "The model checks training conversation recordings."
+          },
+          "contactsTranscription": {
+            "title": "Transcripts for conversation analysis",
+            "text": "A conversation recording becomes text before the check."
+          },
+          "retentionAttachments": {
+            "title": "Deleting attachments by age",
+            "text": "Ticket files are deleted a year after the ticket is closed. They cannot be restored."
+          },
+          "retentionTickets": {
+            "title": "Deleting tickets by age",
+            "text": "Tickets are deleted three years after the contract ends. They cannot be restored."
+          }
+        }
+      },
+      "system": {
+        "title": "System status",
+        "intro": "Portal readings at {at}. Refresh the page to see new ones.",
+        "refresh": "Refresh",
+        "good": "Working",
+        "bad": "Needs attention",
+        "unknown": "No data",
+        "worker": {
+          "title": "Background process",
+          "beat": "Last mark: {at}",
+          "none": "No marks. Mail, deadlines and rules do not run until the process is started."
+        },
+        "jobs": {
+          "title": "Background jobs",
+          "waiting": "Waiting: {count}",
+          "oldest": "The oldest has waited {minutes} min",
+          "failedNone": "All jobs succeeded in the last 24 hours.",
+          "failedTitle": "Failed in the last 24 hours",
+          "name": "Job",
+          "count": "Times",
+          "last": "Last failure"
+        },
+        "outbox": {
+          "title": "Mail and messages",
+          "queued": "In the queue: {count}",
+          "failed": "Not sent in 24 hours: {count}",
+          "lag": "Delay: {minutes} min",
+          "open": "Open the mail queue"
+        },
+        "backups": {
+          "title": "Backups",
+          "dump": "Nightly backup",
+          "base": "Base backup",
+          "wal": "Database log archive",
+          "archiveOff": "The archive is off",
+          "never": "No marks",
+          "stale": "Out of date"
+        },
+        "search": {
+          "title": "Search",
+          "postgres": "Runs on the database",
+          "queue": "Waiting to be indexed: {count}, delay {minutes} min",
+          "dropped": "Not indexed: {count}"
+        },
+        "hosts": {
+          "title": "Servers",
+          "none": "No server marks. The hub-host-watch timer sets them.",
+          "disk": "Disk",
+          "mem": "Memory",
+          "cpu": "CPU",
+          "marked": "Mark: {at}"
+        },
+        "alerts": {
+          "title": "Latest alerts to on-call staff",
+          "none": "No alerts this week.",
+          "signal": "Alert",
+          "sent": "Sent"
+        },
+        "codes": {
+          "jobs_failed": "Background jobs failed",
+          "outbox_failed": "Mail and messages not sent",
+          "outbox_lag": "Outgoing messages are stuck",
+          "inbound_stuck": "Incoming mail is waiting",
+          "staff_signin_failures": "Many failed staff sign-ins",
+          "infected_files": "Infected files found",
+          "archive_failing": "The database archive is failing",
+          "inbound_held": "Mail held by the rate limit",
+          "unidentified_flood": "A flood of mail from unknown addresses",
+          "automation_dropped": "An event was dropped by the rules",
+          "builtin_rule_inactive": "A built-in rule is inactive",
+          "automation_lag": "Rules are lagging",
+          "backup_stale": "A backup is out of date",
+          "search_unavailable": "Search is unavailable",
+          "search_lag": "The search index is lagging",
+          "search_drift": "The search index differs from the database",
+          "search_isolation": "Search returned a foreign record",
+          "host_pressure": "The server is short of resources",
+          "host_mark_stale": "The server stopped reporting",
+          "broadcast_stuck": "A broadcast is stuck",
+          "cdn_purge_failed": "The help cache was not purged",
+          "whatsapp_spend": "WhatsApp spending is near the limit",
+          "channel_inbound_failed": "A channel message was not processed",
+          "telegram_backlog": "Telegram has a backlog",
+          "telegram_privacy": "The bot sees too much in groups",
+          "pbx_silent": "No events from the PBX",
+          "kb_answer_failing": "AI answers in help are failing",
+          "archive_off": "The database archive is off"
         }
       }
     },
@@ -11772,6 +12087,61 @@
             "stale_session": "Sign in again to make this change.",
             "invalid_input": "Check the address and colour: nothing was saved. The space must be visible to everyone.",
             "not_found": "Not found: the page may have changed. Refresh it."
+          },
+          "look": {
+            "blocks": "What to show on the home page",
+            "block": {
+              "sections": "Sections",
+              "popular": "Popular",
+              "releases": "What is new",
+              "ask": "Create a request"
+            },
+            "links": "Footer links",
+            "linksHint": "One per line: label, space, https address. Up to six links."
+          }
+        },
+        "domain": {
+          "title": "Your own domain",
+          "intro": "The site opens at your address. You need a company subdomain and one record in Cloudflare.",
+          "label": "Domain",
+          "hint": "A subdomain only, for example docs.example.com. No https and no path.",
+          "connect": "Connect",
+          "check": "Check",
+          "remove": "Remove domain",
+          "removeQuestion": "Remove the domain? The site goes back to the portal address and links to the domain stop working.",
+          "cancel": "Cancel",
+          "reauth": "Sign in again",
+          "checkedOn": "Checked on {date}",
+          "record": {
+            "type": "Type",
+            "name": "Name",
+            "target": "Target",
+            "proxy": "Proxy",
+            "proxyOn": "on (orange cloud)"
+          },
+          "status": {
+            "dns": "Waiting for the record",
+            "certificate": "Waiting for the certificate",
+            "active": "Working",
+            "error": "Not responding"
+          },
+          "next": {
+            "dns": "Create the record in Cloudflare and press \"Check\".",
+            "certificate": "The record is found, the certificate is being issued. Check again in a minute.",
+            "active": "The site is open at this address. Old portal links lead here.",
+            "error": "Something other than the portal answers at this address. Check the record: name, target and proxy."
+          },
+          "done": {
+            "saved": "The domain is saved. Now create the record.",
+            "removed": "The domain is removed.",
+            "checked": "The domain is checked."
+          },
+          "errors": {
+            "taken": "This domain belongs to another space.",
+            "forbidden": "Only the space manager can change the domain.",
+            "stale_session": "Sign in again to make this change.",
+            "invalid_input": "Check the domain: a subdomain without https, a port or a path.",
+            "conflict": "The domain changed during the check. Check again."
           }
         }
       },

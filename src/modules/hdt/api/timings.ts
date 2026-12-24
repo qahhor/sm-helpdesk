@@ -105,7 +105,7 @@ const waitGameValue = z.object({
 const waitGameInput = z.object({ enabled: z.boolean(), seconds: waitGameValue.shape.seconds }).strict();
 
 /** Сохранённое значение или значение по умолчанию (выключено): испорченная строка игру не включает. */
-const parseWaitGame = (value: unknown): WaitGame => waitGameValue.safeParse(value).data ?? { ...WAIT_GAME_DEFAULT };
+export const parseWaitGame = (value: unknown): WaitGame => waitGameValue.safeParse(value).data ?? { ...WAIT_GAME_DEFAULT };
 
 export async function readWaitGame(ctx: StaffContext): Promise<WaitGame> {
   requireAdmin(ctx);

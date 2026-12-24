@@ -21,6 +21,7 @@ import { AI_BUTTONS, checkButtons, checkCompleteness, checkIcu, checkReform, che
 import { findForbiddenApis } from './forbidden-apis.mjs';
 import { findPlainSubmitButtons } from './submit-button.mjs';
 import { findAdminGuardCopies, staleAdminGuardAllowances } from './admin-guard.mjs';
+import { roleCompareLines, roleCompareViolations } from './role-compare.mjs';
 import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
 import { findUiRuleViolations, findWidgetTokenDrift } from './ui-rules.mjs';
 import { applyUiAllowed } from './ui-rules-allowed.mjs';
@@ -71,9 +72,15 @@ const cycleFiles = [];
 /** @type {{ path: string; text: string }[]} */
 const moduleFiles = [];
 
+// Сравнения роли по файлам (план HDC2, 1.3).
+/** @type {Map<string, number[]>} */
+const roleCompares = new Map();
+
 for (const path of listFiles()) {
   const text = readText(path);
   if (text === null) continue;
+  const compared = roleCompareLines(path, text);
+  if (compared.length > 0) roleCompares.set(path, compared);
   if (isCycleChecked(path)) cycleFiles.push({ path, text });
   if (isModuleFile(path)) moduleFiles.push({ path, text });
   if (isDashCheckedFile(path))
@@ -122,6 +129,11 @@ const extraChecks = [
     // перечень таблиц-исключений проверки журнала аудита не держит лишнего (план UX7, решение 1)
     name: 'audit-required',
     run: () => staleAuditExemptTables(auditExemptUsed).map((key) => `${key}: исключение больше не нужно, снимите его в scripts/checks/audit-required.mjs`),
+  },
+  {
+    // прямых сравнений роли не прибавилось: права проверяются по имени разрешения (план HDC2, 1.3)
+    name: 'role-compare',
+    run: () => roleCompareViolations(roleCompares, JSON.parse(readFileSync(resolve(root, 'scripts/checks/role-compare-allowed.json'), 'utf8'))),
   },
   {
     // исключения проверки администратора ещё нужны: список только сокращается (план HDC2, 0.3)

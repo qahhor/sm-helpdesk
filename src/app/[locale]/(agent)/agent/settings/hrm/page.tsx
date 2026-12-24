@@ -29,7 +29,7 @@ import { KpiReview, Schedule } from './Review';
 export const generateMetadata = localizedTitle('agent.settings.hrm.title');
 
 const DONE = new Set(['linked', 'unlinked', 'exportOn', 'exportOff']);
-const ERRORS = new Set(['forbidden', 'not_found', 'invalid_input', 'hrm_taken']);
+const ERRORS = new Set(['stale_session', 'forbidden', 'not_found', 'invalid_input', 'hrm_taken']);
 
 export default async function HrmSettingsPage({ searchParams }: PageProps<'/[locale]/agent/settings/hrm'>) {
   const staff = await requireStaffActor({ roles: ['admin'] });

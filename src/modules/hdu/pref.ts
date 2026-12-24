@@ -1,5 +1,7 @@
 // Модуль hdu, слой pref: константы и коды идентичности (docs/naming.md, раздел 5; ТЗ, раздел 5).
 
+import { PERMISSIONS } from '@/modules/hdc/pref';
+
 /** Роли клиента в организации. */
 export const CLIENT_ROLES = ['client_user', 'client_admin'] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
@@ -13,7 +15,7 @@ export const HUMAN_STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'ad
 export type HumanStaffRole = (typeof HUMAN_STAFF_ROLES)[number];
 
 /** Кто ведёт организации клиентов, их участников и приглашения (FR-ID-13, FR-ADM-02). */
-export const ORG_MANAGER_ROLES = ['care', 'admin'] as const;
+export const ORG_MANAGER_ROLES = PERMISSIONS['organizations.manage'].roles;
 
 /**
  * Откуда членство: вход через Smartup, приглашение администратора клиента, приглашение сотрудника,
@@ -132,6 +134,8 @@ export type TrustedSignInWay = (typeof TRUSTED_SIGN_IN_WAYS)[number];
  * общая настройка его выключила (решение 0512). Клиенту этот способ закрыт, сотруднику только при выключенной настройке.
  */
 export const STAFF_PASSWORD_WAY = 'staff_password' as const;
+/** Выгрузка KPI сотрудников в Verifix (план INT1-6, решение 0436): по умолчанию выключена. */
+export const HRM_KPI_EXPORT_SETTING = 'hrm.kpi_export_enabled';
 /** Код общей настройки "Второй фактор для сотрудников" (hdc_settings): true включён, нет строки или false выключен. */
 export const STAFF_SECOND_FACTOR_SETTING = 'staff.second_factor';
 

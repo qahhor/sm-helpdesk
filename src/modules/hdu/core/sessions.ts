@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import type { StaffActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
 import { authSession } from '../auth-schema';
@@ -52,6 +53,20 @@ export async function listUserSessions(userId: string): Promise<SessionRow[]> {
       )
       .orderBy(desc(authSession.updatedAt), desc(authSession.createdAt)),
   );
+}
+
+/** Администратор завершает сессии сотрудника: одну или все. Запись журнала в той же транзакции от его имени. */
+export async function revokeSessionsByAdmin(actor: StaffActor, userId: string, sessionId?: string): Promise<number> {
+  return withIdentity(actor, async (tx) => {
+    const own = eq(authSession.userId, userId);
+    const removed = await tx.delete(authSession).where(sessionId ? and(own, eq(authSession.id, sessionId)) : own).returning({ id: authSession.id });
+    if (removed.length > 0)
+      await writeAudit(tx, {
+        action: 'session.revoked',
+        ...(sessionId ? { objectType: 'session', objectId: sessionId, diff: { userId } } : { objectType: 'user', objectId: userId, diff: { all: removed.length } }),
+      });
+    return removed.length;
+  });
 }
 
 /** Сотрудник действует от своего имени (запись в журнале), клиент от имени системы (журнал не пишется). */

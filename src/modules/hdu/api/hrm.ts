@@ -2,22 +2,23 @@ import 'server-only';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { adminGuards, readSetting, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { adminGuards, readFunction, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { dropOldWorkdaysTx, linkStaffHrmTx, readHrmWeekTx, replaceWorkdaysTx, type StaffHrmLink, staffHrmLinksTx, staffOfEmployeeTx, unlinkStaffHrmTx, workdaysOfTx } from '../core/hrm';
 import { HduError } from '../error';
+import { HRM_KPI_EXPORT_SETTING } from '../pref';
 import { mapUniqueViolation } from '../util';
 import { getHrm } from '../hrm';
 import { type HrmFailure, type HrmKpiRow, HrmUnavailableError } from '../hrm/types';
 import { parseInput, uuidInput } from '../input';
 import { listStaff } from './staff-manage';
-import { requireStaffRole, type StaffContext } from './session';
+import type { StaffContext } from './session';
+import { HRM_KPI_EXPORT } from './setting-defs';
 
 // Модуль hdu, слой api: HRM Verifix (план INT1, шаг INT1-6, решения 0430, 0436). Экран "Настройки > Verifix" только
 // администратору: привязка сотрудников, проверка подключения, выключатель выгрузки KPI (по умолчанию выключен, запись
 // настройки в журнал). Ночная сверка дней и ежемесячная выгрузка идут от имени системы. Причина отсутствия не читается.
 
-/** Код настройки: выгрузка KPI в Verifix включена. Нет строки: выключена. */
-export const HRM_KPI_EXPORT_SETTING = 'hrm.kpi_export_enabled';
+export { HRM_KPI_EXPORT_SETTING };
 /** Сверка дней: на 7 дней назад и 30 вперёд. Дни старше 400 дней удаляются. */
 export const HRM_SYNC_BACK_DAYS = 7;
 export const HRM_SYNC_AHEAD_DAYS = 30;
@@ -31,7 +32,7 @@ export type HrmSettingsView = { enabled: boolean; kpiExportEnabled: boolean; sta
 
 export async function hrmSettingsView(ctx: StaffContext): Promise<HrmSettingsView> {
   requireAdmin(ctx);
-  const [rows, links, flag] = await Promise.all([listStaff(ctx), withActor(ctx.actor, staffHrmLinksTx), readSetting(HRM_KPI_EXPORT_SETTING)]);
+  const [rows, links, flag] = await Promise.all([listStaff(ctx), withActor(ctx.actor, staffHrmLinksTx), readFunction(HRM_KPI_EXPORT)]);
   const employeeOf = new Map(links.map((link) => [link.userId, link.employeeId] as const));
   return {
     enabled: getHrm().enabled,
@@ -72,9 +73,9 @@ export async function unlinkStaffHrm(ctx: StaffContext, userIdInput: unknown, ex
   if (!(await withActor(ctx.actor, (tx) => unlinkStaffHrmTx(tx, userId, expected)))) throw new HduError('not_found');
 }
 
-/** Выключатель выгрузки KPI в Verifix; запись в журнал как у любой настройки (settings.changed). */
+/** Выключатель выгрузки KPI в Verifix: администратор со свежим входом (ТЗ 14.3), журнал settings.changed. */
 export async function setHrmKpiExport(ctx: StaffContext, input: unknown): Promise<void> {
-  requireAdmin(ctx);
+  requireFreshAdmin(ctx);
   const { enabled } = parseInput(z.object({ enabled: z.boolean() }), input);
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, HRM_KPI_EXPORT_SETTING, enabled));
 }
@@ -128,7 +129,7 @@ export async function syncHrmWorkdays(now: Date = new Date()): Promise<{ saved: 
 
 /** Для ежемесячной выгрузки KPI (модуль hdt): включена ли она и кто привязан. */
 export async function hrmKpiExportTargets(): Promise<{ enabled: boolean; links: StaffHrmLink[] }> {
-  if (!getHrm().enabled || (await readSetting(HRM_KPI_EXPORT_SETTING)) !== true) return { enabled: false, links: [] };
+  if (!getHrm().enabled || !(await readFunction(HRM_KPI_EXPORT))) return { enabled: false, links: [] };
   return { enabled: true, links: await withActor({ type: 'system', job: 'hrm.kpi_export' }, staffHrmLinksTx) };
 }
 

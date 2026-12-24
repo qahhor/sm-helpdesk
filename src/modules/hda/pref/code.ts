@@ -1,5 +1,7 @@
 // Модуль hda, слой pref: знания из кода.
 
+import { PERMISSIONS } from '@/modules/hdc/pref';
+
 // --- Знания из кода (веха M8c; ТЗ 7.22 FR-CODE-01..15; план M8c, решения 1, 9, 12, 18, 21, 25) ---
 
 /** Статусы записи каталога ошибок и заметки о модуле: черновик, утверждена, отклонена, исчезла из сканирования. */
@@ -12,8 +14,8 @@ export type CodeChangeKind = (typeof CODE_CHANGE_KINDS)[number];
 export const CODE_KINDS = ['user_error', 'setting', 'data', 'probable_defect'] as const;
 export type CodeKind = (typeof CODE_KINDS)[number];
 /** Кто видит знания из кода (FR-CODE-11). Первая линия видит только "что проверить" утверждённых записей. */
-export const CODE_READER_ROLES = ['agent_l2', 'care', 'admin'] as const;
-export const CODE_CHECK_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
+export const CODE_READER_ROLES = PERMISSIONS['code.read'].roles;
+export const CODE_CHECK_ROLES = PERMISSIONS['code.check'].roles;
 /** Статусы сканирования. */
 export const CODE_SCAN_STATUSES = ['accepted', 'rejected'] as const;
 export type CodeScanStatus = (typeof CODE_SCAN_STATUSES)[number];

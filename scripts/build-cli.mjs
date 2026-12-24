@@ -1,6 +1,7 @@
 // Сборка команды консоли, фонового процесса и миграций со всеми зависимостями для Docker-образа.
 import { renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build } from 'rolldown';
 
 const root = resolve(import.meta.dirname, '..');
@@ -39,11 +40,19 @@ async function bundleTo(entry, file) {
     resolve: {
       alias: {
         '@': resolve(root, 'src'),
+        // На Windows Rolldown иногда оставляет драйверы из src/db внешними.
+        // Пути ESM получаем через exports установленных пакетов до сборки.
+        'drizzle-orm/node-postgres': fileURLToPath(import.meta.resolve('drizzle-orm/node-postgres')),
+        pg: fileURLToPath(import.meta.resolve('pg')),
         // Пакет-метка "только для сервера" бросает ошибку вне Next.js. Команда и так работает только на сервере.
         'server-only': false,
       },
     },
     logLevel: 'warn',
+    onLog(level, log, handler) {
+      // В образе нет node_modules. Неполный файл не должен заменить предыдущую сборку.
+      handler(log.code === 'UNRESOLVED_IMPORT' ? 'error' : level, log);
+    },
     output: {
       file,
       format: 'esm',

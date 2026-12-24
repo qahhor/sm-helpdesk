@@ -1,6 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
-import { readOciProof } from '../../scripts/ops/release-oci.mjs';
+import { inspectArchive, readOciProof } from '../../scripts/ops/release-oci.mjs';
 
 function archive(wrongSubject = false, omit = false) {
   const files = new Map<string, Buffer>();
@@ -33,4 +37,17 @@ test('аттестация не для этого образа, отсутств
   const a = archive();
   a.files.set('blobs/sha256/' + a.statement.digest.slice(7), Buffer.from('{}'));
   expect(() => readOciProof(a.read)).toThrow();
+});
+
+test('архив читается по полному пути, в том числе с буквой диска Windows', () => {
+  // GNU tar (Git Bash на Windows) читает "C:\..." как "узел:путь" и не открывает файл: полный прогон из Git Bash
+  // падал на шаге образа (24.12.2026). Архив открывается по имени из своего каталога, это понимают и GNU tar, и bsdtar.
+  const a = archive();
+  const root = mkdtempSync(join(tmpdir(), 'hub-oci-'));
+  for (const [name, bytes] of a.files) {
+    mkdirSync(dirname(join(root, 'src', name)), { recursive: true });
+    writeFileSync(join(root, 'src', name), bytes);
+  }
+  execFileSync('tar', ['-cf', '../image.tar', 'index.json', 'blobs'], { cwd: join(root, 'src') });
+  expect(inspectArchive(join(root, 'image.tar'))).toEqual({ image: a.id, platform: 'linux/amd64', sbom: a.sbom });
 });

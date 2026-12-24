@@ -2,6 +2,7 @@
 // Код берёт SBOM из проверяемого архива, независимо от имени локальной метки.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { basename, dirname, resolve } from 'node:path';
 
 /** @param {(name: string) => Buffer} read */
 export function readOciProof(read) {
@@ -43,5 +44,9 @@ export function readOciProof(read) {
 }
 
 export function inspectArchive(archive) {
-  return readOciProof((name) => execFileSync('tar', ['-xOf', archive, name], { maxBuffer: 128 * 1024 * 1024 }));
+  // Архив открывается по имени из своего каталога: полный путь Windows с буквой диска GNU tar (Git Bash) читает как
+  // "узел:путь" и файл не находит, bsdtar из System32 понимает оба вида.
+  const file = resolve(archive);
+  const cwd = dirname(file);
+  return readOciProof((name) => execFileSync('tar', ['-xOf', basename(file), name], { cwd, maxBuffer: 128 * 1024 * 1024 }));
 }

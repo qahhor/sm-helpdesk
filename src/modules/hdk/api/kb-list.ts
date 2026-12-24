@@ -135,6 +135,8 @@ export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {},
     if (data.spaceCode && !space) return { rows: [], next: null };
     const spaces = await visibleSectionsTx(tx);
     const bySpace = new Map(spaces.map((row) => [row.spaceId, row]));
+    // Одна строка для ссылки «Дальше», ещё одна отличает последнюю статью от целой страницы.
+    const withNext = KB_LIST_LIMIT + 1;
     const found = await kbListTx(
       tx,
       {
@@ -147,11 +149,11 @@ export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {},
         ...(data.q ? { q: data.q, original: data.original } : {}),
         ...(data.needsVerification ? { needsVerification: true } : {}),
       },
-      { ...(cursor ? { after: { micros: cursor[1]!, number: Number(cursor[2]) } } : {}), limit: KB_LIST_LIMIT + (options.lookahead ? 2 : 1) },
+      { ...(cursor ? { after: { micros: cursor[1]!, number: Number(cursor[2]) } } : {}), limit: options.lookahead ? withNext + 1 : withNext },
     );
     const rows = found.slice(0, KB_LIST_LIMIT);
     const next = found.length > KB_LIST_LIMIT ? cursorOf(rows[rows.length - 1]!) : null;
-    const tail = options.lookahead && found.length === KB_LIST_LIMIT + 1 ? { onlyRemainingNumber: found[KB_LIST_LIMIT]!.number } : {};
+    const tail = options.lookahead && found.length === withNext ? { onlyRemainingNumber: found[KB_LIST_LIMIT]!.number } : {};
     return { next, ...tail, rows: rows.map((row) => {
       const home = bySpace.get(row.spaceId);
       const outcomes = row.helpedCount + row.notHelpedCount;

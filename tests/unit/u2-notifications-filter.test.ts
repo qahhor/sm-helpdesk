@@ -21,6 +21,7 @@ test('"Показать ещё" сохраняет отбор', () => {
   const rows = page(50);
   expect(view.moreHrefOf('notifications', rows, 50)).toBe(`notifications?before=${rows[49]!.notificationId}`);
   expect(view.moreHrefOf('notifications', rows, 50, true)).toBe(`notifications?show=unread&before=${rows[49]!.notificationId}`);
+  expect(view.moreHrefOf('notifications', rows, 50, true, 'A&B')).toBe(`notifications?show=unread&before=${rows[49]!.notificationId}&find=A%26B`);
   expect(view.moreHrefOf('notifications', page(3), 50, true)).toBeNull();
 });
 
@@ -46,8 +47,8 @@ test('обе страницы уведомлений показывают пер
     const src = readFileSync(file, 'utf8');
     expect(src).toContain(`notificationFilter('${base}', unread)`);
     expect(src).toContain('<Segmented label={filter.label} items={filter.items}');
-    expect(src).toMatch(/listNotifications\(\w+\.actor, \{ \.\.\.\(before \? \{ before \} : \{\}\), unread \}\)/);
-    expect(src).toContain("moreHrefOf('notifications', rows, 50, unread)");
+    expect(src).toMatch(/listNotifications\(\w+\.actor, \{ \.\.\.\(before \? \{ before \} : \{\}\), unread, q: find \}\)/);
+    expect(src).toContain("moreHrefOf('notifications', rows, 50, unread, find)");
     expect(src).toContain('notificationLabelsFor(unread)');
   }
 });

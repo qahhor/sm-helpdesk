@@ -105,5 +105,7 @@ test('настоящий перечень: раздел 7.11 называет в
   expect(codes).toHaveLength(10);
   for (const code of codes) expect(list, code).toContain(`| ${code} |`);
   // Итог перечня совпадает с числом кодов раздела 7.
-  expect(list).toContain(`Итог: ${frCodes(tz).length} код`);
+  const total = frCodes(tz).length;
+  expect(list.match(/^\| FR-[A-Z0-9]+-\d+ \|/gm)).toHaveLength(total);
+  expect(list).toContain(`по строкам таблицы даёт ${total} кодов`);
 });

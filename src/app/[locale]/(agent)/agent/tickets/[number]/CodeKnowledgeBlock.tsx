@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Search } from 'lucide-react';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 import { Checks } from '../../code-knowledge/Checks';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { Link } from '@/i18n/navigation';
@@ -67,7 +68,7 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
             <Checks key={number + JSON.stringify(entry.whatToCheck)} steps={entry.whatToCheck} />
             {entry.raisedIn.length > 0 && (
               <details className="text-xs text-secondary-foreground">
-                <summary className="cursor-pointer text-link">{t('raisedIn')}</summary>
+                <DisclosureSummary className="text-link">{t('raisedIn')}</DisclosureSummary>
                 <p className="break-all font-mono">{entry.raisedIn.map((place) => (place.line ? `${place.object}, ${place.path}:${place.line}` : `${place.object}, ${place.path}`)).join('; ')}</p>
               </details>
             )}

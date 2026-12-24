@@ -15,7 +15,9 @@ test('CC1. Возврат из карточки не принимает прои
   expect(link.pathname).toBe('/agent/contacts');
   expect(link.searchParams.get('id')).toBe('test');
   expect(Object.fromEntries(deskParams(link.searchParams.get('back')!))).toEqual({view:'wrap',search:'A&B',mine:'1',page:'50'});
-  expect(deskParams('view=report&new=1&page=51&mine=0').size).toBe(0);
+  expect(deskParams('view=invalid&new=1&page=51&mine=0').size).toBe(0);
+  expect(Object.fromEntries(deskParams('view=report&new=1&page=51&mine=0&panel=team&back=evil&next=https://example.org')))
+    .toEqual({ view: 'report', panel: 'team' });
   expect(deskHref(deskParams('orgId=test&personId=member'),{orgId:''})).toBe('/agent/contacts');
 });
 

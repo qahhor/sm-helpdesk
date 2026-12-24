@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { ticketSearchAction } from '@/app/[locale]/(agent)/agent/organizations/[orgId]/ticket-search';
+import { ticketSearchAction } from '@/app/[locale]/(agent)/agent/organizations/[orgId]/ticket-search-actions';
 
 const mocks = vi.hoisted(() => ({
   staff: { actor: { type: 'staff', userId: 'employee', staffRole: 'agent_l1' } },

@@ -119,9 +119,15 @@ test('обращение сотрудника: блоки "Клиент", "Ср�
 
 test('подтверждение удаления в настройках через ConfirmDialog, отдельного ConfirmDelete нет', () => {
   expect(existsSync('src/app/[locale]/(agent)/agent/settings/ConfirmDelete.tsx')).toBe(false);
-  for (const page of ['agents/[id]', 'macros/[macroId]', 'rules/[ruleId]', 'webhooks/[endpointId]']) {
+  for (const [page, action, fields] of [
+    ['agents/[id]', 'revokeTokenAction', 'fields'],
+    ['macros/[macroId]', 'deleteMacroAction', '{ macroId: macro.macroId, ...filters }'],
+    ['rules/[ruleId]', 'deleteRuleAction', '{ ruleId: rule.ruleId, ...filters }'],
+    ['webhooks/[endpointId]', 'deleteWebhookAction', '{ endpointId, find, view, tab }'],
+  ] as const) {
     const source = read(`src/app/[locale]/(agent)/agent/settings/${page}/page.tsx`);
-    expect(source, page).toMatch(/<ConfirmDialog\n\s+action=\{\w+\}\n\s+fields=\{\{ \w+: [\w.]+ \}\}/);
+    if (page === 'agents/[id]') expect(source).toContain('const fields = { tokenId: token.tokenId, ...selection }');
+    expect(source.replace(/\s+/g, ' '), page).toContain(`<ConfirmDialog action={${action}} fields={${fields}}`);
   }
 });
 

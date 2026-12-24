@@ -18,7 +18,7 @@ import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { SectionTitle } from '@/ui/components/typography';
 import { noFilters, queueHref, readTicketFilters, ticketParams, tooShort, type ticketRow, type TicketFilters, type TicketOptions } from './ticket-filter';
-import { ticketSearchAction } from './ticket-search';
+import { ticketSearchAction } from './ticket-search-actions';
 
 type Page = { rows: ReturnType<typeof ticketRow>[]; next?: HistoryCursor };
 type State = {

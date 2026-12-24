@@ -75,6 +75,17 @@ test('решение 18: идея не в "Выбрана", вторая пер�
   expect(await links()).toHaveLength(1);
 });
 
+test('FR-DEV-06: product видит закрытую задачу по номеру без учёта регистра и не создаёт повторную привязку', async () => {
+  const l2 = staffCtx(await staffWithRole('agent_l2'));
+  await takeTicket(l2, f.tickets.aOrg.number);
+  const { devTaskId } = await sendToDevelopment(l2, { ticketNumber: f.tickets.aOrg.number, ...task() });
+  await setDevTaskStatus(l2, { devTaskId, status: 'done', version: '5.12' });
+  const idea = await selectedIdea();
+  await expect(sendIdeaToDevelopment(product, { number: idea.number, ...task('dev-700') })).rejects.toMatchObject({ code: 'task_closed' });
+  expect((await ideaRow(idea)).status).toBe('selected');
+  expect(await links()).toHaveLength(1);
+});
+
 test('FR-DEV-06: к одной задаче привязаны обращение и идея; закрытие напоминает исполнителю обращения и уведомляет product, статус идеи не меняется', async () => {
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   await takeTicket(l2, f.tickets.aOrg.number);

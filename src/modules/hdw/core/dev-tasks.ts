@@ -59,18 +59,26 @@ export async function closeLeadsFor(status: DevTaskStatus): Promise<CloseLeads> 
 }
 
 /** Задача по номеру без учёта регистра (индекс hdw_dev_tasks_u1). */
-export async function devTaskByRefTx(tx: Tx, tracker: DevTrackerKind, ref: string, lock = false): Promise<DevTask | null> {
-  const query = tx
+export async function devTaskByRefTx(tx: Tx, tracker: DevTrackerKind, ref: string): Promise<DevTask | null> {
+  const [row] = await tx
     .select(columns)
     .from(devTasks)
     .where(and(eq(devTasks.tracker, tracker), sql`lower(${devTasks.externalId}) = ${ref.toLowerCase()}`))
     .limit(1);
-  const [row] = await (lock ? query.for('update') : query);
   return row ?? null;
+}
+
+// Привязка и закрытие ждут друг друга по одному ключу. У product есть право читать задачу
+// и привязывать идею, но FOR UPDATE скрывает такую строку по политике изменения статуса.
+async function lockTaskRefTx(tx: Tx, tracker: DevTrackerKind, ref: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdw.dev_task:${tracker}:${ref.toLowerCase()}`}))`);
 }
 
 /** Задача по идентификатору с блокировкой строки: смена статуса идёт по одной. */
 export async function lockDevTaskTx(tx: Tx, devTaskId: string): Promise<DevTask | null> {
+  const found = await devTaskTx(tx, devTaskId);
+  if (!found) return null;
+  await lockTaskRefTx(tx, found.tracker, found.externalId);
   const [row] = await tx.select(columns).from(devTasks).where(eq(devTasks.devTaskId, devTaskId)).limit(1).for('update');
   return row ?? null;
 }
@@ -83,8 +91,8 @@ export type LinkInput = { expectedId?: string; tracker: DevTrackerKind; external
  * по ней уже ушло, новая привязка осталась бы без него).
  */
 async function openTaskForLinkTx(tx: Tx, input: LinkInput): Promise<{ task: DevTask; created: boolean }> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdw.dev_task:${input.tracker}:${input.externalId.toLowerCase()}`}))`);
-  let task = await devTaskByRefTx(tx, input.tracker, input.externalId, true);
+  await lockTaskRefTx(tx, input.tracker, input.externalId);
+  let task = await devTaskByRefTx(tx, input.tracker, input.externalId);
   if (input.expectedId && task?.devTaskId !== input.expectedId) throw new HdwError('not_found');
   const created = task === null;
   if (!task) {

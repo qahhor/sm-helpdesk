@@ -127,11 +127,11 @@ export default async function ClientIdeasPage({ searchParams }: { searchParams: 
         ) : (
           <ul className="divide-y divide-border" data-testid="ideas-board">
             {page.items.map((item) => (
-              <li key={item.number} data-idea={item.number} className="flex items-start gap-3 px-3 py-4 tablet:gap-4 tablet:p-5">
+              <li key={item.number} data-idea={item.number} className="client-list-row flex items-start gap-3 px-3 py-4 tablet:gap-4 tablet:p-5">
                 <VoteButton number={item.number} voted={item.voted} count={item.score} perOrg={perOrg} disabled={item.status !== 'open' && item.status !== 'shortlisted' && !(mine && item.status === 'pending_review')} labels={voteLabels} />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <div className="flex flex-col items-start gap-2 tablet:flex-row tablet:justify-between tablet:gap-4">
-                    <Link href={`/ideas/${item.number}${detail}`} className="min-w-0 break-words font-semibold leading-snug text-foreground underline-offset-2 hover:text-link hover:underline">
+                    <Link prefetch={false} href={`/ideas/${item.number}${detail}`} className="min-w-0 break-words font-semibold leading-snug text-foreground underline-offset-2 hover:text-link hover:underline">
                       {item.title}
                     </Link>
                     <StatusLabel tone={IDEA_STATUS_TONE[item.status]} className="max-w-full whitespace-normal break-words">

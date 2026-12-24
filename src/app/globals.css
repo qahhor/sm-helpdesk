@@ -4,6 +4,16 @@
 @import "../ui/brand/live-logo.css";
 @import "../ui/forms.css";
 
+/* Длинные списки кабинета. Все ссылки и кнопки остаются в первом ответе.
+   Браузер пропускает раскладку дальних строк и запоминает фактическую высоту
+   после прокрутки. Первые строки и печать всегда отрисовываются полностью. */
+@media screen {
+  .client-list-row:nth-child(n + 5) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 8rem;
+  }
+}
+
 @layer base {
   body {
     @apply bg-background font-sans font-medium text-base text-foreground antialiased;

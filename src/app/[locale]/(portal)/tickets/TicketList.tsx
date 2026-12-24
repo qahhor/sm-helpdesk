@@ -42,7 +42,7 @@ export function TicketList({ items, columns }: { items: TicketListItem[]; column
       )}
       <ul className="flex flex-col divide-y divide-border">
         {items.map((item) => (
-          <li key={item.number}>
+          <li key={item.number} className={columns ? 'client-list-row' : undefined}>
             <Link
               href={ticketPath(item.number, 'client')}
               prefetch={false}

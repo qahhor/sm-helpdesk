@@ -1,6 +1,6 @@
 import 'server-only';
 import * as z from 'zod';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { adminGuards, type StaffContext } from '@/modules/hdc/api';
 import type { ImportCounts, ImportPlan, ModuleProblem } from '../core/import';
 import { createModuleTx, listDirectoryTx, type ModuleDirectoryRow, moveModuleTx, setModuleStateTx, updateModuleTx } from '../core/modules';
 import { HdrError } from '../error';
@@ -15,13 +15,7 @@ export type { ImportPlan, ModuleProblem, PlanField } from '../core/import';
 export type { ModuleDirectoryRow } from '../core/modules';
 export { MODULES_FILE_MAX_BYTES } from '../input';
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.staffRole !== 'admin') throw new HdrError('forbidden');
-}
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdrError('stale_session');
-}
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdrError);
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);

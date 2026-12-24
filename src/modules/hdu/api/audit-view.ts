@@ -1,10 +1,13 @@
 import 'server-only';
-import { type AuditPage, type AuditRow, exportAudit, listAudit } from '@/modules/hdc/api';
+import { adminGuards, type AuditPage, type AuditRow, exportAudit, listAudit } from '@/modules/hdc/api';
 import { namesOf } from '../core/members';
 import { orgSummariesTx } from '../core/staff-lookup';
 import { HduError } from '../error';
 import { uuidInput } from '../input';
 import type { StaffContext } from './session';
+
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin } = adminGuards(HduError);
 
 // Модуль hdu, слой api: журнал аудита с именами (FR-ADM-07). Строки журнала читает общий модуль, имена авторов
 // и организаций добавляет этот модуль: таблицы людей и организаций принадлежат ему (аудит 23.11.2026, находка A2).
@@ -33,7 +36,7 @@ export async function exportAuditNamed(ctx: StaffContext, input: unknown): Promi
  * даже если на странице нет строк этого автора или организации. Только администратор, как и сам журнал.
  */
 export async function auditFilterNames(ctx: StaffContext, filter: { actorId?: string; orgId?: string }): Promise<{ actorName: string | null; orgName: string | null }> {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
+  requireAdmin(ctx);
   const actorId = filter.actorId && uuidInput.safeParse(filter.actorId).success ? filter.actorId : null;
   const orgId = filter.orgId && uuidInput.safeParse(filter.orgId).success ? filter.orgId : null;
   const [names, orgs] = await Promise.all([

@@ -83,7 +83,8 @@ export type NestedTx = { outer: TxPool; inner: TxPool; actor: Actor['type']; job
 // Открытая транзакция текущей цепочки вызовов. По ней видно вложенную транзакцию (проверка качества, Q2, Q11, Q12):
 // обратный вызов withActor позвал функцию, которая сама открывает транзакцию. Внешняя при этом держит соединение
 // hub_app и ждёт свободное соединение второго пула: под нагрузкой это очередь и взаимная блокировка пулов.
-const txScope = new AsyncLocalStorage<{ pool: TxPool }>();
+type AfterCommit = (actor: Actor) => void | Promise<void>;
+const txScope = new AsyncLocalStorage<{ pool: TxPool; after: AfterCommit[] }>();
 const nested = globalThis as typeof globalThis & { __hubNestedTxHook?: ((found: NestedTx) => void) | null; __hubTxOpenHook?: ((pool: TxPool) => void) | null };
 
 /** Тесты получают каждую вложенную транзакцию с местом вызова (tests/integration/setup/each.ts). null убирает. */
@@ -104,6 +105,27 @@ function noteNestedTx(outer: TxPool, inner: TxPool, actor: Actor): void {
   if (hook) hook({ outer, inner, actor: actor.type, job, stack: new Error().stack ?? '' });
 }
 
+/**
+ * Выполнить после фиксации текущей транзакции, с её актором. Откат: не выполняется. Для действий вне базы, которым нельзя
+ * опередить фиксацию (постановка сигнала, решение 0656). Процесс, упавший сразу после фиксации, действие не выполнит:
+ * то, что терять нельзя, пишется в таблицу в самой транзакции. Ошибка действия не отменяет уже зафиксированное.
+ */
+export function afterCommit(run: AfterCommit): void {
+  const scope = txScope.getStore();
+  if (!scope) throw new Error('afterCommit вызывается только внутри withActor или withIdentity');
+  scope.after.push(run);
+}
+
+async function runAfterCommit(actor: Actor, after: AfterCommit[]): Promise<void> {
+  for (const run of after) {
+    try {
+      await run(actor);
+    } catch (error) {
+      logEvent('error', 'db.after_commit_failed', { error });
+    }
+  }
+}
+
 export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
   return async (actor, fn) => {
     // Посетитель не работает с таблицами идентичности (решение 0190): подключение hub_auth его не принимает.
@@ -114,8 +136,10 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
     // Отсчёт с начала транзакции, а не с ожидания свободного соединения: иначе при занятом пуле каждая транзакция
     // выглядела бы медленной (итоговая проверка W0, M11).
     let startedAt: number | null = null;
+    const after: AfterCommit[] = [];
+    let result: Awaited<ReturnType<typeof fn>>;
     try {
-      return await txScope.run({ pool }, () => db.transaction(async (tx) => {
+      result = await txScope.run({ pool, after }, () => db.transaction(async (tx) => {
         startedAt = performance.now();
         await tx.execute(sql`
           select set_config('app.actor_type', ${actor.type}, true),
@@ -140,6 +164,8 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
     } finally {
       if (startedAt !== null) noteSlowTx(actor, startedAt);
     }
+    if (after.length > 0) await runAfterCommit(actor, after);
+    return result;
   };
 }
 

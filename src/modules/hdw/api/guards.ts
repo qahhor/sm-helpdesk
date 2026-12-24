@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { getEnv } from '@/env';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { adminGuards, type StaffContext } from '@/modules/hdc/api';
 import { DEVELOPMENT_ROLES } from '@/modules/hdt/pref';
 import { LOOPBACK_HOSTS } from '@/security/outbound';
 import { HdwError } from '../error';
@@ -10,16 +10,8 @@ import { DEV_TASK_REF_MAX } from '../pref';
 // Модуль hdw, слой api: общие проверки точек входа (HDW1, находка К4). Раньше каждый файл api держал свою копию
 // проверки роли, свежего входа и разбора схемой; копии расходились (одна не проверяла вид актора).
 
-/** Читает и меняет настройки автоматизации только администратор. */
-export function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
-
-/** Изменение настроек автоматизации: администратор со входом не старше 15 минут (ТЗ 14.3, решение 0014). */
-export function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdwError('stale_session');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+export const { requireAdmin, requireFreshAdmin } = adminGuards(HdwError);
 
 /** Задачи разработки ведут роли, которым разрешён статус "В разработке": вторая линия, Customer Care, администратор (ТЗ 5.2). */
 export function requireDeveloper(ctx: StaffContext): void {

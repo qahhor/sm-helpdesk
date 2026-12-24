@@ -5,8 +5,8 @@ import { containsExact } from '@/db/contains';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
-import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
-import { ONCALL_EMAILS_SETTING, oncallEmails, SUPPORT_ADDRESSES_SETTING, shownSupportAddress, supportAddresses } from '../core/mail-settings';
+import { adminGuards, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { ADMIN_WATCH_EMAILS_SETTING, adminWatchEmails, INBOUND_TESTS_SETTING, ONCALL_EMAILS_SETTING, oncallEmails, SUPPORT_ADDRESSES_SETTING, shownSupportAddress, supportAddresses } from '../core/mail-settings';
 import { BOT_TOKEN, ONCALL_BOT_SETTING, ONCALL_CHAT, ONCALL_CHAT_SETTING, oncallSender, oncallTokenSaved, saveOncallBotToken } from '../core/oncall';
 import { HdnError } from '../error';
 import { queueReason } from '../mail-queue';
@@ -24,7 +24,6 @@ export { HDN_ERROR_CODES, type HdnErrorCode, isHdnError } from '../error';
 
 /** Отметка проверочного письма в теме: по ней разбор писем узнаёт его и не создаёт обращение. */
 const TEST_MARK = /HUB-TEST-[0-9a-f]{12}/;
-const INBOUND_TESTS_SETTING = 'mail.inbound_tests';
 const SYSTEM = { type: 'system', job: 'settings.mail' } as const;
 
 const address = z.email().max(320).transform((value) => value.toLowerCase());
@@ -40,19 +39,14 @@ const oncallInput = z
     chatId: ONCALL_CHAT.nullable(),
     bot: z.enum(['main', 'own']),
     botToken: BOT_TOKEN.optional(),
+    // Получатели сигналов о действиях администратора (решение 0656). Не передан: список не меняется.
+    watchEmails: z.array(address).max(20).optional(),
   })
   .strict();
 const testsValue = noProtoKeys(z.record(z.string(), z.object({ token: z.string().regex(TEST_MARK), sentOn: z.string() })));
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdnError('forbidden');
-}
-
-/** Изменение настройки: администратор со входом не старше 15 минут (ТЗ 14.3, решение 0014; аудит 23.11.2026, S10). */
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdnError('stale_session');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdnError);
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -140,34 +134,43 @@ export function isInboundTestSubject(subject: string): boolean {
 
 // --- Дежурные (решение 8) ---
 
-export type OncallView = { emails: string[]; chatId: string | null; bot: 'main' | 'own'; botTokenSaved: boolean };
+export type OncallView = { emails: string[]; chatId: string | null; bot: 'main' | 'own'; botTokenSaved: boolean; watchEmails: string[] };
 
-export async function readOncall(ctx: StaffContext): Promise<OncallView> {
-  requireAdmin(ctx);
+/** Адреса, чат, бот и получатели сигналов как они сохранены. */
+async function savedOncall(): Promise<Omit<OncallView, 'botTokenSaved'>> {
   const chat = await readSetting(ONCALL_CHAT_SETTING);
   // Слой базы разбирает строку JSON ещё раз: номер чата из одних цифр приходит числом.
   const chatId = typeof chat === 'number' ? String(chat) : typeof chat === 'string' ? chat : null;
-  return { emails: await oncallEmails(), chatId, bot: (await readSetting(ONCALL_BOT_SETTING)) === 'own' ? 'own' : 'main', botTokenSaved: await oncallTokenSaved() };
+  return { emails: await oncallEmails(), chatId, bot: (await readSetting(ONCALL_BOT_SETTING)) === 'own' ? 'own' : 'main', watchEmails: await adminWatchEmails() };
+}
+
+export async function readOncall(ctx: StaffContext): Promise<OncallView> {
+  requireAdmin(ctx);
+  return { ...(await savedOncall()), botTokenSaved: await oncallTokenSaved() };
 }
 
 /**
  * Адреса и чат дежурных, бот: основной бот портала или отдельный. Токен отдельного бота хранится зашифрованным,
  * в журнале только отметка, что его заменили. Отдельный бот без токена (ни нового, ни сохранённого) не принимается.
+ * Прежние значения идут в журнал: по ним сигнал о смене получателей уходит и прежним получателям (решение 0656).
  */
 export async function saveOncall(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const data = parse(oncallInput, input);
   if (data.bot === 'own' && !data.botToken && !(await oncallTokenSaved())) throw new HdnError('invalid_input');
+  const previous = await savedOncall();
+  const watchEmails = data.watchEmails ?? previous.watchEmails;
   if (data.botToken) await saveOncallBotToken(ctx.actor, data.botToken);
   await withActor(ctx.actor, async (tx) => {
     await writeSettingTx(tx, ONCALL_EMAILS_SETTING, data.emails, { audit: false });
     await writeSettingTx(tx, ONCALL_CHAT_SETTING, data.chatId, { audit: false });
     await writeSettingTx(tx, ONCALL_BOT_SETTING, data.bot, { audit: false });
+    await writeSettingTx(tx, ADMIN_WATCH_EMAILS_SETTING, watchEmails, { audit: false });
     await writeAudit(tx, {
       action: 'settings.oncall_changed',
       objectType: 'setting',
       objectId: 'notify.oncall',
-      diff: { emails: data.emails, chatId: data.chatId, bot: data.bot, botReplaced: Boolean(data.botToken) },
+      diff: { emails: data.emails, chatId: data.chatId, bot: data.bot, botReplaced: Boolean(data.botToken), watchEmails, previous },
     });
   });
 }

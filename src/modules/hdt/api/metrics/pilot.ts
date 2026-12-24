@@ -2,8 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import {
-  FRESH_SIGN_IN_SEC,
-  isFresh,
+  adminGuards,
   lockSettingTx,
   readSetting,
   writeSettingTx,
@@ -39,6 +38,9 @@ import {
 } from '../../pref';
 import { percent, type Period } from '../../metrics-util';
 import { resolvePeriod } from './shared';
+
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireFreshAdmin } = adminGuards(HdtError);
 
 // Показатели поддержки, модуль hdt, слой api (план M8, задача 9; разбиение по темам: план HDT1, К9). Внешний
 // вход прежний: api/metrics.ts. Права проверяются здесь, кеша нет: каждый показ считает заново.
@@ -87,10 +89,7 @@ export async function setPilotOrg(
   input: unknown,
   now: Date = new Date(),
 ): Promise<void> {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin')
-    throw new HdtError('forbidden');
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC))
-    throw new HdtError('stale_session');
+  requireFreshAdmin(ctx, now);
   const data = parseInput(pilotOrgInput, input);
   // В пилот входит только организация клиента: служебная "Неопознанные" (kind = 'service') нет (проверка M9, M4).
   const org = await getOrganization(ctx, data.orgId);
@@ -349,8 +348,7 @@ const resolutionTargetInput = z.strictObject({ target: z.number().int().min(RESO
 
 /** Цель "решение в срок" (план ST1, Б4): администратор со свежим входом, журнал settings.changed той же транзакцией. */
 export async function saveResolutionTarget(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
+  requireFreshAdmin(ctx, now);
   const data = parseInput(resolutionTargetInput, input);
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, RESOLUTION_TARGET_SETTING, data.target));
 }

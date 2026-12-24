@@ -41,6 +41,8 @@ export const HDU_ERROR_CODES = [
   'billing_unavailable',
   // Сотрудник Verifix уже привязан к другому сотруднику портала (план INT1, решение 0436).
   'hrm_taken',
+  // Второй фактор сотрудников на рабочем адресе выключить нельзя (решение 0656).
+  'second_factor_enforced',
 ] as const;
 
 export type HduErrorCode = (typeof HDU_ERROR_CODES)[number];

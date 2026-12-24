@@ -20,6 +20,7 @@ import { mailTokensDrift } from './mail-tokens.mjs';
 import { AI_BUTTONS, checkButtons, checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from './messages.mjs';
 import { findForbiddenApis } from './forbidden-apis.mjs';
 import { findPlainSubmitButtons } from './submit-button.mjs';
+import { findAdminGuardCopies, staleAdminGuardAllowances } from './admin-guard.mjs';
 import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
 import { findUiRuleViolations, findWidgetTokenDrift } from './ui-rules.mjs';
 import { applyUiAllowed } from './ui-rules-allowed.mjs';
@@ -85,6 +86,8 @@ for (const path of listFiles()) {
       for (const v of findArbitraryBreakpoints(text)) violations.push({ path, line: v.line, rule: v.rule });
       // Смена статуса и прав пишет журнал аудита в той же функции (аудит удобства 06.12.2026, А10).
       for (const v of findMissingAudit(path, text, auditExemptUsed)) violations.push({ path, line: v.line, rule: v.rule });
+      // Проверка администратора одна, в ядре (план HDC2, 0.3).
+      for (const v of findAdminGuardCopies(path, text)) violations.push({ path, line: v.line, rule: v.rule });
     }
     // Кнопка отправки в рабочем месте сотрудника - только SubmitButton (аудит удобства 06.12.2026, Р-5).
     for (const v of findPlainSubmitButtons(path, text)) violations.push({ path, line: v.line, rule: v.rule });
@@ -119,6 +122,11 @@ const extraChecks = [
     // перечень таблиц-исключений проверки журнала аудита не держит лишнего (план UX7, решение 1)
     name: 'audit-required',
     run: () => staleAuditExemptTables(auditExemptUsed).map((key) => `${key}: исключение больше не нужно, снимите его в scripts/checks/audit-required.mjs`),
+  },
+  {
+    // исключения проверки администратора ещё нужны: список только сокращается (план HDC2, 0.3)
+    name: 'admin-guard',
+    run: () => staleAdminGuardAllowances(readText).map((path) => `${path}: исключение больше не нужно, снимите его в scripts/checks/admin-guard.mjs`),
   },
   {
     // белый список правил оформления только сокращается (план HDK1, Д13)

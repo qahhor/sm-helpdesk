@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { type StaffActor, withActor } from '@/db/with-actor';
-import { writeAudit } from '@/modules/hdc/api';
+import { adminGuards, writeAudit } from '@/modules/hdc/api';
 import { HdwError } from '../error';
 import { type MacroAction, type MacroDefinition, storedMacro } from '../macro-schema';
 import { MAX_MACROS } from '../pref';
@@ -30,9 +30,8 @@ function toRecord(row: { actions: unknown } & Omit<MacroRecord, 'actions' | 'isV
   return parsed.success ? { ...row, actions: parsed.data.actions, isValid: true } : { ...row, actions: [], isValid: false };
 }
 
-function requireAdmin(actor: StaffActor): void {
-  if (actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdminActor } = adminGuards(HdwError);
 
 /** Все макросы по порядку. */
 export async function listMacrosTx(actor: StaffActor): Promise<MacroRecord[]> {
@@ -50,7 +49,7 @@ const summary = (macro: Pick<MacroDefinition, 'name' | 'actions' | 'isEnabled'>)
 
 /** Новый макрос (последним по порядку) или правка существующего. Нет макроса: not_found. */
 export async function saveMacroTx(actor: StaffActor, macro: MacroDefinition): Promise<{ macroId: string }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   return withActor(actor, async (tx) => {
     const values = { name: macro.name, actions: macro.actions, isEnabled: macro.isEnabled };
     if (macro.macroId) {
@@ -78,7 +77,7 @@ export async function saveMacroTx(actor: StaffActor, macro: MacroDefinition): Pr
 
 /** Сдвинуть макрос на одно место вверх или вниз. Порядок всех макросов перенумеровывается подряд. Край списка: ничего. */
 export async function moveMacroTx(actor: StaffActor, macroId: string, direction: 'up' | 'down'): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdw.macros_order'))`);
     const list = await tx.select({ macroId: macros.macroId, name: macros.name, orderNo: macros.orderNo }).from(macros).orderBy(...inOrder).for('update');
@@ -98,7 +97,7 @@ export async function moveMacroTx(actor: StaffActor, macroId: string, direction:
 
 /** Удалить макрос. Нет макроса: not_found. */
 export async function deleteMacroTx(actor: StaffActor, macroId: string): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     const [deleted] = await tx.delete(macros).where(eq(macros.macroId, macroId)).returning({ name: macros.name });
     if (!deleted) throw new HdwError('not_found');

@@ -4,11 +4,12 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
 import { activeFieldOffsTx, closeSuggestionsByEditTx, latestFoundTx, liftFieldOffTx, markSuggestionsTx, type SuggestionRow, suggestionsTx } from '../core/triage';
 import { HdaError } from '../error';
 import type { TriageField } from '../pref';
+import { requireFreshAdmin } from './guards';
 
 // Модуль hda, слой api: блок AI у сотрудника и решения по предложениям разбора (план M5b, задача 7; FR-TRI-02, FR-AI-13,
 // UX-A-12). Только сотрудники: клиент таблицу предложений не видит и этот файл не вызывает (FR-TRI-06). Поля обращения
@@ -59,8 +60,7 @@ export async function triageFieldOffs(ctx: StaffContext): Promise<Awaited<Return
 
 /** Включить поле обратно: администратор портала со свежим входом, запись в журнал аудита той же транзакцией. */
 export async function liftTriageFieldOff(ctx: StaffContext, input: unknown): Promise<void> {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdaError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdaError('stale_session');
+  requireFreshAdmin(ctx);
   const parsed = z.strictObject({ offId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   await withActor(ctx.actor, async (tx) => {

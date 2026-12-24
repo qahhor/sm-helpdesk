@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { adminGuards, type StaffContext } from '@/modules/hdc/api';
 import { type InboundQueueRow, inboundPageTx, type OutboxQueueRow, outboxPageTx, queueCountsTx, type QueuePage, retryOutboxTx } from '../core/mail-queue';
 import { HdnError } from '../error';
 import { MAIL_TEMPLATES } from '../mail/render';
@@ -35,15 +35,8 @@ const inboundInput = z.object({ before }).strict();
 const countsInput = z.object({ channel }).strict();
 const retryInput = z.object({ ids: z.array(z.uuid()).min(1).max(RETRY_MAX) }).strict();
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdnError('forbidden');
-}
-
-/** Изменение: администратор со входом не старше 15 минут (как настройки почты, ТЗ 14.3, решение 0014). */
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdnError('stale_session');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdnError);
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);

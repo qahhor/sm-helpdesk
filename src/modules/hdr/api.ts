@@ -1,5 +1,5 @@
 import 'server-only';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { adminGuards, type StaffContext } from '@/modules/hdc/api';
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import type { Tx } from '@/db/client';
@@ -148,15 +148,8 @@ export function loadSlaConfig(actor: Actor): Promise<SlaConfig> {
  */
 export const loadSlaConfigForRequest = cache(loadSlaConfig);
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.staffRole !== 'admin') throw new HdrError('forbidden');
-}
-
-/** Изменение настройки: администратор со входом не старше 15 минут (ТЗ 14.3, решение 0014; аудит 23.11.2026, S10). */
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdrError('stale_session');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdrError);
 
 /** Разбор ввода схемой: ошибка invalid_input называет поля верхнего уровня, не прошедшие схему. */
 function parse<T>(

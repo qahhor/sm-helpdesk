@@ -11,6 +11,8 @@ export { HdcError, isHdcError } from './error';
 // Для других модулей: запись аудита в транзакции их действия, счётчики частоты, адрес посетителя,
 // ответы обработчиков. Внутренние файлы модуля другим модулям не видны (правило линтера, проверка main, Q6).
 export { type AuditEntry, writeAudit } from './audit';
+// Сигналы о действиях администратора (план HDC2, решение 0656): счёт для сводки за неделю.
+export { adminAlertsSince } from './admin-alerts';
 export { cleanupRateLimits, consumeClientRateLimits, consumeRateLimit, consumeRateLimitTx, peekRateLimit, resetRateLimit } from './rate-limit';
 // Ночные очистки пачками для любого модуля (план HDC1, шаг 3).
 export { CLEANUP_BATCH, CLEANUP_MAX_BATCHES, type CleanupTarget, deleteInBatches } from './cleanup';
@@ -83,7 +85,7 @@ export { type MailAccessCheck, type MailAccessInput, mailAccessAllowed, register
 export { recordTicketSignature, registerTicketSignatureRecorder, type TicketSignatureInput, type TicketSignatureRecorder } from './ticket-signatures';
 // Известная проблема по сигнатуре нового обращения (веха M5c): обращения в hdt, проблемы в hdp.
 export { type KnownProblemLinker, linkKnownProblem, registerKnownProblemLinker } from './known-problems';
-export { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './staff-session';
+export { type AdminGuards, adminGuards, FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './staff-session';
 // Кнопки под ответом Теза в Telegram (веха M5b): бот в hdu, реализация в hdt.
 export { registerTezFeedback, tezFeedback, type TezFeedbackHandler, type TezFeedbackResult } from './tez-feedback';
 export { type CsatCallbackHandler, type CsatCallbackResult, csatCallback, registerCsatCallback } from './csat-callback';

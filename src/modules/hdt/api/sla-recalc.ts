@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
-import { enqueueRequired, FRESH_SIGN_IN_SEC, isFresh, writeAudit } from '@/modules/hdc/api';
+import { adminGuards, enqueueRequired, writeAudit } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { previewRecalcTx, recalcAllTx, type RecalcPreview } from '../core/sla-recalc';
 import { HdtError } from '../error';
@@ -12,13 +12,7 @@ import { requireSystem } from '../guard';
 
 export type { RecalcPreview } from '../core/sla-recalc';
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-}
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
-}
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdtError);
 
 export async function previewSlaRecalc(ctx: StaffContext, now: Date = new Date()): Promise<RecalcPreview> {
   requireAdmin(ctx);

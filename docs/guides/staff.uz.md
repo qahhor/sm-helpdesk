@@ -8,8 +8,8 @@ Smartup Hub iş joyi portal manzilida, `/agent` bõlimida oçiladi. Huquqlar rol
 
 1. Administrator taklifni xat bilan yuboradi. Havolani oçing (u 24 soat amal qiladi), «Parol õrnating» sahifasida «Parol» va «Parolni takrorlang» ni tõldiring va «Parolni saqlaş» ni bosing. Parol kamida 12 belgi, kõp uçraydigan parollarni portal qabul qilmaydi.
 2. «Xodimlar uçun kiriş» sahifasida kiring: «Email», «Parol», «Kiriş».
-3. Agar administrator ikkinçi omilni yoqqan bõlsa («Sozlamalar», «Xodimlar»), birinçi kirişda portal «Ikkinçi omilni ulang» ni kõrsatadi: QR-kodni kodlar ilovasi (Google Authenticator, Aegis yoki boşqa) bilan skanerlang, «Ilovadagi kod» ni kiriting va «Tasdiqlaş» ni bosing.
-4. Ikkinçi omil yoqilgan bõlsa, har bir kiriş parol va ilovadagi kod bilan bõladi, õçirilgan bõlsa faqat parol bilan. Seans 7 kun yaşaydi va 24 soat harakatsizlikdan keyin oldinroq tugaydi. Beş marta notõğri koddan keyin tekşiruv 15 daqiqaga yopiladi.
+3. Birinçi kirişda portal «Ikkinçi omilni ulang» ni kõrsatadi: QR-kodni kodlar ilovasi (Google Authenticator, Aegis yoki boşqa) bilan skanerlang, «Ilovadagi kod» ni kiriting va «Tasdiqlaş» ni bosing.
+4. Har bir kiriş parol va ilovadagi kod bilan bõladi. Seans 7 kun yaşaydi va 24 soat harakatsizlikdan keyin oldinroq tugaydi. Beş marta notõğri koddan keyin tekşiruv 15 daqiqaga yopiladi.
 
 Parolni almaştiriş: foydalanuvçi menyusi, «Mening profilim», «Parol» bloki, «Parolni õzgartiriş» tugmasi. Almaştirişdan keyin barça seanslar tugaydi, qaytadan kiring. Kodlar bor telefon yõqolsa: administrator kirişni tiklaydi, siz yangi havola olasiz.
 

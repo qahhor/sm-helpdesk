@@ -123,6 +123,20 @@ function realBot(token: string): OncallBot {
   };
 }
 
+/**
+ * Отправитель действующим ботом дежурных в прежний чат, пока он не совпадает с действующим: прежний чат узнаёт, что
+ * получателей сигналов сменили (решение 0656). Бот не настроен или чат тот же: null.
+ */
+export async function oncallSenderTo(chatId: string): Promise<OncallSender | null> {
+  const chat = ONCALL_CHAT.safeParse(chatId);
+  const config = await oncallTelegram();
+  if (!chat.success || config?.chatId === chat.data) return null;
+  const token = config?.token ?? getEnv().TELEGRAM_BOT_TOKEN;
+  if (!token) return null;
+  const bot = (factoryOverride ?? realBot)(token);
+  return { send: (text: string) => bot.send(chat.data, text) };
+}
+
 /** Отправитель сообщений в чат дежурных по настройкам в момент отправки. */
 export async function oncallSender(): Promise<OncallSender | null> {
   const config = await oncallTelegram();

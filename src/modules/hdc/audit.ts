@@ -4,14 +4,18 @@ import { and, asc, desc, eq, gte, inArray, lt, lte, notInArray, sql } from 'driz
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
+import { queueAdminAlert } from './admin-alerts';
 import { AUDIT_GROUP_KEYS, type AuditGroupKey, auditGroupActions } from './audit-groups';
 import { deleteInBatches } from './cleanup';
 import { HdcError } from './error';
 import { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType, RATE_RULES } from './pref';
 import { consumeRateLimit } from './rate-limit';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './staff-session';
+import { adminGuards, type StaffContext } from './staff-session';
 import { rateKey } from './util';
 import { auditLog } from './schema';
+
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdcError);
 
 // Журнал аудита (ТЗ 14.3). Запись делается в транзакции самого действия: откатилось действие,
 // откатилась и запись. Кто действует, функция не принимает: это заполняет база по актору транзакции.
@@ -76,6 +80,7 @@ export async function writeAudit(tx: Tx, entry: AuditEntry): Promise<void> {
     diff: entry.diff,
     ip: entry.ip ?? undefined,
   });
+  queueAdminAlert(entry);
 }
 
 // --- Просмотр журнала (FR-ADM-07, решение 0019) ---
@@ -146,7 +151,7 @@ export type AuditPage = {
  * есть ли следующая страница в ту же сторону.
  */
 export async function listAudit(ctx: { actor: Actor }, input: unknown): Promise<AuditPage> {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
+  requireAdmin(ctx);
   const q = parseAuditQuery(input);
   const size = q.limit ?? AUDIT_PAGE_SIZE;
   const before = q.before;
@@ -234,8 +239,7 @@ export const AUDIT_EXPORT_MAX_ROWS = 10_000;
  * журнал в той же транзакции: число строк и отборы, без содержимого строк.
  */
 export async function exportAudit(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<{ items: AuditRow[]; truncated: boolean }> {
-  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HdcError('stale_session');
+  requireFreshAdmin(ctx, now);
   // Выгрузка идёт с начала отбора: курсоры страницы экрана не учитываются.
   const q: AuditQuery = { ...parseAuditQuery(input), cursor: undefined, before: undefined };
   const limit = await consumeRateLimit(rateKey('audit-export:user', ctx.actor.userId), RATE_RULES.auditExportPerUser, now);

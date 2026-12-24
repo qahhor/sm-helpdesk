@@ -55,10 +55,13 @@ export async function saveOncallAction(_previous: MailFailure, form: FormData) {
     const own = text(form, 'bot') === 'own';
     const token = own ? text(form, 'botToken') : '';
     const emails = splitEmails(text(form, 'emails'));
-    if (emails.length > 20) return 'limit';
-    if (emails.some(email => !z.email().max(320).safeParse(email).success)) return 'emails';
+    const watchEmails = splitEmails(text(form, 'watchEmails'));
+    if (emails.length > 20 || watchEmails.length > 20) return 'limit';
+    const invalid = (list: string[]) => list.some(email => !z.email().max(320).safeParse(email).success);
+    if (invalid(emails)) return 'emails';
+    if (invalid(watchEmails)) return 'watchEmails';
     await saveOncall(staff, {
-      emails, chatId: text(form, 'chatId') || null, bot: own ? 'own' : 'main',
+      emails, watchEmails, chatId: text(form, 'chatId') || null, bot: own ? 'own' : 'main',
       ...(token ? { botToken: token } : {}),
     });
   });

@@ -100,8 +100,10 @@ test('отдельный бот: токен сохранён зашифрова�
   expect(secret[0]).not.toContain(TOKEN.split(':')[1]);
   const logged = JSON.stringify((await pools.root.query(`select diff from hdc_audit_log`)).rows);
   expect(logged).not.toContain(TOKEN.split(':')[1]);
-  expect(await audit('settings.oncall_changed')).toEqual([{ emails: ['duty@greenwhite.uz'], chatId: '-100123', bot: 'own', botReplaced: true }]);
-  expect(await readOncall(admin())).toEqual({ emails: ['duty@greenwhite.uz'], chatId: '-100123', bot: 'own', botTokenSaved: true });
+  expect(await audit('settings.oncall_changed')).toEqual([
+    { emails: ['duty@greenwhite.uz'], chatId: '-100123', bot: 'own', botReplaced: true, watchEmails: [], previous: { emails: [], chatId: null, bot: 'main', watchEmails: [] } },
+  ]);
+  expect(await readOncall(admin())).toEqual({ emails: ['duty@greenwhite.uz'], chatId: '-100123', bot: 'own', botTokenSaved: true, watchEmails: [] });
   // Без нового токена сохранённый остаётся.
   await saveOncall(admin(), { emails: ['duty@greenwhite.uz'], chatId: '-100124', bot: 'own' });
   expect((await readOncall(admin())).botTokenSaved).toBe(true);

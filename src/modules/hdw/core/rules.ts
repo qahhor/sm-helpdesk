@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { deleteInBatches, writeAudit } from '@/modules/hdc/api';
+import { adminGuards, deleteInBatches, writeAudit } from '@/modules/hdc/api';
 import { ticketNumbersTx } from '@/modules/hdt/api/automation';
 import { type BuiltinCode, builtinCodesForExtraEvent, builtinRule, inactiveBuiltinCodes } from '../builtin';
 import { HdwError } from '../error';
@@ -58,9 +58,8 @@ function toRecord(row: { conditions: unknown; actions: unknown } & Omit<RuleReco
     : { ...row, conditions: { match: 'all', items: [] }, actions: [], isValid: false };
 }
 
-function requireAdmin(actor: StaffActor): void {
-  if (actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdminActor } = adminGuards(HdwError);
 
 /** Все правила по порядку применения. */
 export async function listRulesTx(actor: StaffActor): Promise<RuleRecord[]> {
@@ -122,7 +121,7 @@ export async function rulePcodeTx(actor: StaffActor, ruleId: string): Promise<st
  * not_found.
  */
 export async function restoreBuiltinRuleTx(actor: StaffActor, ruleId: string): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     const [before] = await tx.select({ name: rules.name, pcode: rules.pcode }).from(rules).where(eq(rules.ruleId, ruleId)).limit(1).for('update');
     if (!before) throw new HdwError('not_found');
@@ -155,7 +154,7 @@ function canonical(value: unknown): string {
  * флаг "остановить" границу не трогают; у выключенного правила её поставит включение.
  */
 export async function saveRuleTx(actor: StaffActor, rule: RuleDefinition): Promise<{ ruleId: string }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   return withActor(actor, async (tx) => {
     const values = { name: rule.name, event: rule.event, hours: rule.hours, conditions: rule.conditions, actions: rule.actions, isStop: rule.isStop };
     if (rule.ruleId) {
@@ -190,7 +189,7 @@ export async function saveRuleTx(actor: StaffActor, rule: RuleDefinition): Promi
 
 /** Включить или выключить. Включение снимает причину, по которой правило выключила система, и ставит момент включения. Нет правила: not_found. */
 export async function setRuleEnabledTx(actor: StaffActor, ruleId: string, enabled: boolean): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     const [before] = await tx.select({ name: rules.name, isEnabled: rules.isEnabled, disabledReason: rules.disabledReason }).from(rules).where(eq(rules.ruleId, ruleId)).limit(1).for('update');
     if (!before) throw new HdwError('not_found');
@@ -211,7 +210,7 @@ export async function setRuleEnabledTx(actor: StaffActor, ruleId: string, enable
  * события. Порядок всех правил перенумеровывается подряд. Край своего события: ничего.
  */
 export async function moveRuleTx(actor: StaffActor, ruleId: string, direction: 'up' | 'down'): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdw.rules_order'))`);
     const list = await tx.select({ ruleId: rules.ruleId, name: rules.name, event: rules.event, orderNo: rules.orderNo }).from(rules).orderBy(...inOrder).for('update');
@@ -242,7 +241,7 @@ export const STATS_DAYS = 7;
  * считаются. Один запрос по индексу времени срабатываний; правило без срабатываний в окне в ответ не входит.
  */
 export async function listRuleStatsTx(actor: StaffActor, now: Date): Promise<RuleStats[]> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const since = new Date(now.getTime() - STATS_DAYS * 86_400_000);
   const rows = await withActor(actor, (tx) =>
     tx
@@ -261,7 +260,7 @@ export async function listRuleStatsTx(actor: StaffActor, now: Date): Promise<Rul
 
 /** Удалить правило вместе с журналом его срабатываний. Предустановленное: builtin_rule. Нет правила: not_found. */
 export async function deleteRuleTx(actor: StaffActor, ruleId: string): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     const [before] = await tx.select({ name: rules.name, pcode: rules.pcode }).from(rules).where(eq(rules.ruleId, ruleId)).limit(1).for('update');
     if (!before) throw new HdwError('not_found');

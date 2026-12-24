@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
-import { writeAudit } from '@/modules/hdc/api';
+import { adminGuards, writeAudit } from '@/modules/hdc/api';
 import { ticketNumbersTx } from '@/modules/hdt/api/automation';
 import { getSecretBox } from '@/security/secret-box';
 import { HdwError } from '../error';
@@ -68,18 +68,17 @@ const hostOf = (url: string): string => {
   }
 };
 
-function requireAdmin(actor: StaffActor): void {
-  if (actor.staffRole !== 'admin') throw new HdwError('forbidden');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdminActor } = adminGuards(HdwError);
 
 export async function listWebhooksTx(actor: StaffActor): Promise<WebhookEndpoint[]> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const rows = await withActor(actor, (tx) => tx.select({ ...columns, ...state }).from(webhookEndpoints).orderBy(asc(sql`lower(${webhookEndpoints.name})`), asc(webhookEndpoints.endpointId)));
   return rows.map(toEndpoint);
 }
 
 export async function readWebhookTx(actor: StaffActor, endpointId: string): Promise<WebhookEndpoint | null> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const [row] = await withActor(actor, (tx) => tx.select({ ...columns, ...state }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1));
   return row ? toEndpoint(row) : null;
 }
@@ -97,7 +96,7 @@ export async function endpointsByIdTx(tx: Tx, endpointIds: readonly string[]): P
  * Секрет возвращается открытым текстом единственный раз: дальше его не отдаёт ни одна точка входа.
  */
 export async function createWebhookTx(actor: StaffActor, input: WebhookInput): Promise<{ endpointId: string; secret: string }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const secret = newSecret();
   return withActor(actor, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdw.webhooks'))`);
@@ -116,7 +115,7 @@ export async function createWebhookTx(actor: StaffActor, input: WebhookInput): P
  * транзакцией сразу после правки; отправка и сама не шлёт на выключенный адрес. Нет адреса: not_found.
  */
 export async function updateWebhookTx(actor: StaffActor, input: WebhookInput & { endpointId: string }): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const { endpointId, ...values } = input;
   await withActor(actor, async (tx) => {
     const [before] = await tx.select(columns).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1).for('update');
@@ -154,7 +153,7 @@ export async function cancelQueuedTx(endpointId: string): Promise<number> {
  * (политика базы), право администратора проверено здесь, сотрудник назван в записи журнала той же транзакции.
  */
 export async function rotateWebhookSecretTx(actor: StaffActor, endpointId: string): Promise<{ secret: string }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const secret = newSecret();
   const sealed = getSecretBox().seal(secret, secretContext(endpointId));
   await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
@@ -168,7 +167,7 @@ export async function rotateWebhookSecretTx(actor: StaffActor, endpointId: strin
 
 /** Удалить адрес вместе с секретом и журналом доставок. Нет адреса: not_found. */
 export async function deleteWebhookTx(actor: StaffActor, endpointId: string): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor(actor, async (tx) => {
     const [deleted] = await tx.delete(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).returning({ name: webhookEndpoints.name, url: webhookEndpoints.url });
     if (!deleted) throw new HdwError('not_found');
@@ -189,7 +188,7 @@ export const sampleBody = (now: Date): WebhookBody => ({
  * администратора проверено здесь. Выключенный адрес: endpoint_disabled. Нет адреса: not_found.
  */
 export async function sendTestTx(actor: StaffActor, endpointId: string, now: Date): Promise<{ deliveryId: string }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
@@ -208,7 +207,7 @@ export async function sendTestTx(actor: StaffActor, endpointId: string, now: Dat
  * администратора, как проверочную отправку; запись в журнале аудита той же транзакцией.
  */
 export async function retryDeliveryTx(actor: StaffActor, endpointId: string, deliveryId: string, now: Date): Promise<void> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
@@ -230,7 +229,7 @@ export async function retryDeliveryTx(actor: StaffActor, endpointId: string, del
  * записи. Пишет система после проверки администратора.
  */
 export async function retryFailedTx(actor: StaffActor, endpointId: string, now: Date): Promise<{ queued: number }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
@@ -254,7 +253,7 @@ export async function retryFailedTx(actor: StaffActor, endpointId: string, now: 
 
 /** Названия правил, которые вызывают адрес: текст подтверждения удаления называет их (HDW1, Б4). */
 export async function webhookRuleNamesTx(actor: StaffActor, endpointId: string): Promise<string[]> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ name: rules.name })
@@ -281,7 +280,7 @@ export type DeliveryRecord = {
 
 /** Страница журнала доставок адреса, новые сверху. cursor: идентификатор последней показанной строки. Нет адреса: not_found. */
 export async function listDeliveriesTx(actor: StaffActor, endpointId: string, cursor: string | null, status: DeliveryStatus | null = null): Promise<{ items: DeliveryRecord[]; nextCursor: string | null }> {
-  requireAdmin(actor);
+  requireAdminActor(actor);
   return withActor(actor, async (tx) => {
     const [endpoint] = await tx.select({ endpointId: webhookEndpoints.endpointId }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');

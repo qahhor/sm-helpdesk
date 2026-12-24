@@ -9,6 +9,10 @@ import { readSetting } from '@/modules/hdc/api';
 export const SUPPORT_ADDRESSES_SETTING = 'mail.support_addresses';
 /** Адреса дежурных для писем о P1 (FR-SLA-07, решение 8). */
 export const ONCALL_EMAILS_SETTING = 'notify.oncall_emails';
+/** Кто получает сигналы о действиях администратора (решение 0656). Пусто: адреса дежурных. */
+export const ADMIN_WATCH_EMAILS_SETTING = 'notify.admin_watch_emails';
+/** Отметки проверочных писем адресов поддержки. */
+export const INBOUND_TESTS_SETTING = 'mail.inbound_tests';
 
 const address = z.email().max(320);
 const supportList = z.array(z.object({ address, shown: z.boolean() })).max(20);
@@ -23,7 +27,10 @@ export async function shownSupportAddress(): Promise<string | null> {
   return (await supportAddresses()).find((item) => item.shown)?.address ?? null;
 }
 
-export async function oncallEmails(): Promise<string[]> {
-  const parsed = emailList.safeParse(await readSetting(ONCALL_EMAILS_SETTING));
+async function emailsOf(code: string): Promise<string[]> {
+  const parsed = emailList.safeParse(await readSetting(code));
   return parsed.success ? parsed.data : [];
 }
+
+export const oncallEmails = (): Promise<string[]> => emailsOf(ONCALL_EMAILS_SETTING);
+export const adminWatchEmails = (): Promise<string[]> => emailsOf(ADMIN_WATCH_EMAILS_SETTING);

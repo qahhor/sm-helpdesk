@@ -124,7 +124,7 @@ export {
   verifyStaffCode,
 } from './api/staff';
 export { inviteStaff, resetStaff } from './api/staff-admin';
-export { getStaffSecondFactor, setStaffSecondFactor } from './api/second-factor';
+export { getStaffSecondFactor, setStaffSecondFactor, staffSecondFactorPolicy } from './api/second-factor';
 export {
   type AssignableStaff,
   findOrgIds,

@@ -1,9 +1,8 @@
 import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { readSetting, readSettings, writeSettingTx } from '@/modules/hdc/api';
+import { adminGuards, readSetting, readSettings, writeSettingTx } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
-import { FRESH_SIGN_IN_SEC, isFresh } from '@/modules/hdu/api/session';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
 import {
@@ -46,15 +45,8 @@ export const TIMINGS_DEFAULT: Timings = {
   updateIntervalDays: DAY_SETTINGS_DEFAULT[UPDATE_DUE_SETTING],
 };
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-}
-
-/** Изменение настройки: администратор со входом не старше 15 минут (ТЗ 14.3, решение 0014; аудит 23.11.2026, S10). */
-function requireFreshAdmin(ctx: StaffContext): void {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdtError);
 
 export async function readTimings(ctx: StaffContext): Promise<Timings> {
   requireAdmin(ctx);

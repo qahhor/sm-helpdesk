@@ -3759,6 +3759,7 @@
           "stale_session": "Bu amal uçun 15 daqiqadan eski bõlmagan kiriş kerak.",
           "forbidden": "Bunday qilib bõlmaydi: bu sizning hisobingiz.",
           "last_admin": "Bunday qilib bõlmaydi: portalda birorta ham faol administrator qolmaydi.",
+          "second_factor_enforced": "Işçi manzilda ikkinçi omil majburiy, uni õçirib bõlmaydi.",
           "not_found": "Xodim topilmadi.",
           "already_member": "Bu manzil allaqaçon xodimga tegişli. Quyidagi rõyxatda uning rolini õzgartiring yoki kirişini tiklang.",
           "email_taken": "Bu manzil mijozga tegişli. Xodimni Smartup iş manziliga taklif qiling.",
@@ -3813,6 +3814,7 @@
           "on": "Yoqilgan",
           "off": "Õçirilgan",
           "textOn": "Kirişda xodim ilovadagi kodni kiritadi. Poçtaga havola orqali kiriş yopiq.",
+          "enforced": "Işçi manzilda ikkinçi omil majburiy, uni õçirib bõlmaydi. Xodim telefonini yõqotsa, uning kirişini qayta tiklang.",
           "textOff": "Xodimlar email va parol yoki poçtaga havola orqali kiradi, kod sõralmaydi. Ulangan kodlar ilovalari saqlanadi va yoqilgandan keyin yana işlaydi.",
           "enable": "Yoqiş",
           "disable": "Õçiriş",
@@ -4892,6 +4894,8 @@
           "intro": "P1 murojaatiga hali birinçi javob berilmagan bõlsa, navbatçilar sutkaning istalgan vaqtida bir marta xabar oladi.",
           "emails": "Navbatçilar manzillari",
           "emailsHint": "20 tagaça manzil. Vergul bilan ajrating yoki har birini yangi qatorga yozing.",
+          "watchEmails": "Administrator amallari haqida kimga xabar beriş",
+          "watchEmailsHint": "Rollar almaşuvi, kirişni tikaş, jurnalni yuklab oliş, tokenlar, maxfiy kalitlar va muhim sozlamalar. 20 tagaça manzil. Rõyxat bõş bõlsa, xabarni navbatçilar oladi. Rõyxat õzgarsa, avvalgi oluvçilar ham xabar topadi.",
           "chat": "Telegram çati raqami",
           "chatHint": "-1001234567890 kõrinişidagi son yoki @smartup_duty kõrinişidagi kanal nomi.",
           "bot": "Kim yuboradi",
@@ -4951,6 +4955,7 @@
           "choose": "Mijozlarga kõrsatiş uçun qolgan manzillardan birini tanlang.",
           "limit": "Rõyxatda kõpi bilan 20 ta manzil bõlişi mumkin.",
           "emails": "Navbatçilarning har bir poçta manzilidagi nom va domenni tekşiring.",
+          "watchEmails": "Administrator amallari haqidagi xabarlar oluvçilarining manzillarini tekşiring.",
           "support": "Yordam manzilini va mijozlarga kõrsatiladigan manzilni tekşiring.",
           "oncall": "Çat raqami va bot ma'lumotlarini tekşiring. Tokenni õzgartirgan bõlsangiz, qaytadan kiriting.",
           "test": "Sinov xati yuborilgani tasdiqlanmadi. Poçta sozlamalarini tekşiring."
@@ -14280,6 +14285,26 @@
     "loginTooOften": "Kiriş havolalari juda kõp. {minutes} daqiqadan keyin qayta urinib kõring.",
     "loginNoAccess": "Bu hisobning hozir portalga kiriş huquqi yõq. Kompaniyangiz administratoriga murojaat qiling.",
     "oncallTest": "Smartup Hub tekşiruv xabari: navbatçilar çati ulandi, şoşilinç murojaatlar haqidagi xabarlar şu yerga keladi.",
+    "adminAlert": {
+      "title": "Smartup Hub: administrator amali",
+      "who": "Kim: {who}",
+      "console": "serverdagi buyruq yoki fon vazifasi",
+      "object": "Obyekt: {object}",
+      "change": "Oldin: {from}. Endi: {to}",
+      "now": "Endi: {to}",
+      "ip": "Manzil: {ip}",
+      "at": "Vaqt: {at} (Toşkent)",
+      "hint": "Buni kutmagan bõlsangiz, audit jurnalini oçing: {url}",
+      "digestTitle": "Smartup Hub: bir haftadagi administrator amallari",
+      "digestEmpty": "Portal xabar beradigan amallar bõlmadi.",
+      "digestRow": "{action}: {count}",
+      "values": {
+        "true": "yoqilgan",
+        "false": "õçirilgan",
+        "active": "faol",
+        "passive": "bloklangan"
+      }
+    },
     "notify": {
       "button": "Portalda oçiş",
       "created": "Murojaatingizni oldik.",
@@ -14332,7 +14357,6 @@
       "telegram_privacy": "Smartup Hub: Telegram boti guruhlarda portalga kerak bõlganidan kõproq õqiy oladi, buzilişlar: {count} (maxfiylik rejimi õçirilgan yoki bot guruh administratori bõlgan). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan. Belgi: Sozlamalar, Kanallar. Nima qiliş kerak: navbatçi yõriqnomasi.",
       "pbx_silent": "Smartup Hub: iş vaqtida {minutes} daqiqa davomida ATSdan hodisalar yõq. Qõnğiroqlar portalga tuşmasligi mumkin. OnlinePBX va vebhukni tekşiring, navbatçi yõriqnomasiga qarang.",
       "kb_answer_failing": "Smartup Hub: ma'lumotnomaning AI javoblari işlamayapti: bir soatda modelga muvaffaqiyatsiz murojaatlar {count}, bu yarmi va undan kõp. Mijozlar va taşrif buyuruvçilar «javob yõq» olmoqda. Model kaliti, limiti va mavjudligini tekşiring, navbatçi yõriqnomasiga qarang.",
-      "staff_second_factor_off": "Smartup Hub: portal işçi manzilda işlayapti, lekin xodimlar uçun ikkinçi omil õçirilgan. Iş joyiga faqat parol yoki poçtadagi havola bilan kiriş mumkin. Administrator uni «Sozlamalar», «Xodimlar» bõlimida yoqadi, işga tuşiriş yõriqnomasiga qarang.",
       "archive_off": "Smartup Hub: portal işçi manzilda işlayapti, lekin baza jurnali arxivi õçirilgan. Vaqt nuqtasiga tiklaş yõq, nosozlikda tungi nusxadan beri bir kunlik ma'lumot yõqoladi. Arxivni işga tuşiriş yõriqnomasi, 12-bõlim bõyiça yoqing."
     },
     "tez": {

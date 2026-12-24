@@ -3,7 +3,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { FRESH_SIGN_IN_SEC, isFresh, readSetting, writeSettingTx } from '@/modules/hdc/api';
+import { adminGuards, readSetting, writeSettingTx } from '@/modules/hdc/api';
 import { noticeSentSinceTx, notifyTx } from '@/modules/hdn/api/notifications';
 import type { StaffContext } from '@/modules/hdu/api';
 import { orgFacts } from '@/modules/hdu/api/orgs';
@@ -27,6 +27,9 @@ import { npsDetractorsByOrgTx } from '../core/nps';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
 import { canSeeBreakdown } from './metrics';
+
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireFreshAdmin } = adminGuards(HdtError);
 
 // Модуль hdt, слой api: качество работы с клиентом (план SQ1, шаг SQ1-6; решение 0426). Счёт за 90 дней по дате
 // создания обращений (план ST1, решение 0570; было 180), NPS за 90 дней, всплеск обращений и упоминание конкурента. Видят те, кому открыт срез по организациям (Customer Care, продукт,
@@ -147,8 +150,7 @@ const competitorWordsInput = z.strictObject({
  * settings.changed той же транзакцией. Пустой список выключает признак.
  */
 export async function saveCompetitorWords(ctx: StaffContext, input: unknown): Promise<void> {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
+  requireFreshAdmin(ctx);
   const data = parseInput(competitorWordsInput, input);
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, COMPETITOR_WORDS_SETTING, competitorWordsOf(data.words)));
 }

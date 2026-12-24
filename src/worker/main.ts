@@ -77,6 +77,7 @@ import { syncDevTasks } from '@/modules/hdw/api/dev-task-jobs';
 import { cleanupWebhookDeliveries, dispatchWebhooks, handleWebhookEvent, hasDueDeliveries, wakeWebhooks } from '@/modules/hdw/api/webhook-jobs';
 import { cleanupAuthRows } from '@/modules/hdu/api/maintenance';
 import { runCdnPurgeJob } from './cdn-jobs';
+import { runAdminActionJob, runAdminDigest } from './admin-alerts';
 import { opsWatch } from './ops-watch';
 import { registerSearch } from './search';
 import { runSearchReindexJob, searchReconcile, searchSyncTick } from './search-jobs';
@@ -106,6 +107,8 @@ export const SCHEDULES = [
   // Опрос таск-менеджера Smartup (FR-DEV-04): раз в 15 минут; в ручном режиме задание ничего не делает.
   { name: 'devtasks.sync', cron: '*/15 * * * *', tz: 'UTC' },
   { name: 'ops.watch', cron: '*/5 * * * *', tz: 'UTC' },
+  // Сводка действий администратора за неделю (план HDC2, 0.2; решение 0656): понедельник, 09:10 по Ташкенту.
+  { name: 'ops.admin_digest', cron: '10 9 * * 1', tz: 'Asia/Tashkent' },
   // Отметка "фоновый процесс жив" для /api/ready/worker (план подготовки M9, решение 5).
   { name: 'ops.heartbeat', cron: '* * * * *', tz: 'UTC' },
   { name: 'maintenance.cleanup', cron: '0 3 * * *', tz: 'Asia/Tashkent' },
@@ -658,6 +661,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const sent = await opsWatch(actor('ops.watch'));
     if (sent.length > 0) logEvent('warn', 'ops.alerts_sent', { codes: sent });
   }));
+  await boss.work('ops.admin_action', polling, ([job]) => timedJob('ops.admin_action', async () => {
+    if (job) await runAdminActionJob(actor('ops.admin_action'), { id: job.id, data: job.data });
+  }));
+  await boss.work('ops.admin_digest', polling, () => timedJob('ops.admin_digest', () => runAdminDigest(actor('ops.admin_digest'))));
   // Индекс поиска (план W6): построители модулей, разбор очереди и ночная сверка. Без Typesense очередь очищается.
   registerSearch();
   await boss.work('search.sync', polling, () => timedJob('search.sync', () => searchSyncTick(actor('search.sync'), { stopped: () => stopping })));

@@ -9,7 +9,7 @@ import { HdcError } from '../error';
 import { enqueueReindexTx } from '../jobs';
 import { consumeRateLimit } from '../rate-limit';
 import { searchOutbox } from '../schema';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '../staff-session';
+import { adminGuards, type StaffContext } from '../staff-session';
 import { SEARCH_SETTING_CODES } from './config';
 import { searchQueueState } from './sync';
 import { SEARCH_COLLECTIONS, type SearchCollection } from './types';
@@ -26,9 +26,7 @@ export type SearchIndexSnapshot = {
   rebuild: Rebuild | null;
 };
 
-function requireAdmin(ctx: StaffContext) {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
-}
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdcError);
 
 // Приоритет у незавершённой задачи. Данные pg-boss за пределы модуля не передаём.
 async function lastRebuild(tx: Tx): Promise<Rebuild | null> {
@@ -58,8 +56,7 @@ export async function searchIndexSnapshot(ctx: StaffContext): Promise<SearchInde
 
 /** Портал только ставит задания. Запись в Typesense остаётся за фоновым процессом. */
 export async function requestSearchIndex(ctx: StaffContext, input: unknown): Promise<void> {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdcError('stale_session');
+  requireFreshAdmin(ctx);
   const parsed = requestSchema.safeParse(input);
   if (env.SEARCH_PROVIDER !== 'typesense' || !parsed.success) throw new HdcError('invalid_input');
   const data = parsed.data;

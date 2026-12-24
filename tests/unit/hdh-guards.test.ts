@@ -6,7 +6,7 @@ import * as z from 'zod';
 
 type Role = 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' | 'sales';
 const ctx = (staffRole: Role, freshAuthAt: Date | null = new Date()) =>
-  ({ actor: { type: 'staff', userId: '00000000-0000-4000-8000-000000000001', staffRole }, freshAuthAt }) as unknown as Parameters<typeof requireAdmin>[0];
+  ({ actor: { type: 'staff', userId: '00000000-0000-4000-8000-000000000001', staffRole }, freshAuthAt }) as unknown as Parameters<typeof requireFreshAdmin>[0];
 const code = (fn: () => unknown) => {
   try {
     fn();

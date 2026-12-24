@@ -4,12 +4,15 @@ import { and, desc, eq, notExists, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, writeAudit, type StaffContext } from '@/modules/hdc/api';
+import { adminGuards, writeAudit, type StaffContext } from '@/modules/hdc/api';
 import { careDirectoryTx } from '@/modules/hdu/api/automation';
 import { previewCareMonth, type MonthLink } from '../care-month';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
 import { careImports, careLosses, careOutcomes } from '../schema';
+
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireFreshAdmin } = adminGuards(HdtError);
 
 export const monthKey = z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/);
 const count = z.int().min(0).max(50000);
@@ -39,8 +42,7 @@ const confirmationInput = z.strictObject({
 const sha = (s: Uint8Array | string) => createHash('sha256').update(s).digest('hex');
 
 export function requireImporter(ctx: StaffContext) {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
+  requireFreshAdmin(ctx);
 }
 
 function validate(input: unknown) {

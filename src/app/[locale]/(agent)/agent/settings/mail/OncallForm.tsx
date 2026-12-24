@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { Mail, Send } from 'lucide-react';
+import { Mail, Send, ShieldCheck } from 'lucide-react';
 import type { OncallView } from '@/modules/hdn/api/mail-settings';
 import { Card } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -17,17 +17,18 @@ type Props = {
   oncall: OncallView;
   mainLabel: string;
   reauth: string;
-  labels: Record<'title' | 'intro' | 'emails' | 'emailsHint' | 'chat' | 'chatHint' | 'bot' | 'botOwn' | 'token' | 'tokenSaved' | 'tokenHint' |
+  labels: Record<'title' | 'intro' | 'emails' | 'emailsHint' | 'watchEmails' | 'watchEmailsHint' | 'chat' | 'chatHint' | 'bot' | 'botOwn' | 'token' | 'tokenSaved' | 'tokenHint' |
     'save' | 'test' | 'draft' | 'configured' | 'off' | 'savedOnly' | 'missingChat' | 'saveFirst', string>;
 };
 
 export function OncallForm({ oncall, mainLabel, reauth, labels: l }: Props) {
   const [failure, save, pending] = useActionState(saveOncallAction, null);
   const [emails, setEmails] = useState(oncall.emails.join('\n'));
+  const [watch, setWatch] = useState(oncall.watchEmails.join('\n'));
   const [chat, setChat] = useState(oncall.chatId ?? '');
   const [own, setOwn] = useState(oncall.bot === 'own');
   const [newToken, setNewToken] = useState(false);
-  const dirty = newToken || chat !== (oncall.chatId ?? '') || own !== (oncall.bot === 'own') || emails !== oncall.emails.join('\n');
+  const dirty = newToken || chat !== (oncall.chatId ?? '') || own !== (oncall.bot === 'own') || emails !== oncall.emails.join('\n') || watch !== oncall.watchEmails.join('\n');
   return (
     <Card asChild className="@container min-w-0 p-4">
       <section aria-labelledby="mail-oncall">
@@ -77,6 +78,16 @@ export function OncallForm({ oncall, mainLabel, reauth, labels: l }: Props) {
                 </>
               )}
             </div>
+          </div>
+          {/* Получатели сигналов о действиях администратора (решение 0656). */}
+          <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="oncall-watch" className="flex items-center gap-2"><ShieldCheck aria-hidden className="size-4 shrink-0 text-link" />{l.watchEmails}</Label>
+              <span className="shrink-0 text-xs tabular-nums">{splitEmails(watch).length} / 20</span>
+            </div>
+            <Textarea id="oncall-watch" name="watchEmails" rows={3} value={watch} onChange={e => setWatch(e.target.value)}
+              placeholder="owner@example.com" aria-describedby="oncall-watch-hint" />
+            <p id="oncall-watch-hint" className="text-sm text-secondary-foreground">{l.watchEmailsHint}</p>
           </div>
           <FormFailure failure={failure} reauth={reauth} />
           <SubmitButton className="self-start">{l.save}</SubmitButton>

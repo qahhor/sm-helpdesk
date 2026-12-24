@@ -445,6 +445,8 @@ test.skipIf(process.platform === 'win32')('собранный worker.mjs зап�
     { name: 'kb.publish_due', cron: '* * * * *', timezone: 'UTC' },
     { name: 'kb.reconcile', cron: '30 3 * * *', timezone: 'Asia/Tashkent' },
     { name: 'maintenance.cleanup', cron: '0 3 * * *', timezone: 'Asia/Tashkent' },
+    // Сводка действий администратора (план HDC2, 0.2; решение 0656).
+    { name: 'ops.admin_digest', cron: '10 9 * * 1', timezone: 'Asia/Tashkent' },
     // Отметка фонового процесса для /api/ready/worker (план подготовки M9, задача 3).
     { name: 'ops.heartbeat', cron: '* * * * *', timezone: 'UTC' },
     { name: 'ops.watch', cron: '*/5 * * * *', timezone: 'UTC' },

@@ -1,7 +1,7 @@
 import 'server-only';
 import type * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { adminGuards, type StaffContext } from '@/modules/hdc/api';
 import { HdaError } from '../error';
 
 // Модуль hda, слой api: общие проверки точек входа (HDA2, К10; решение 0568). Раньше повторялись в 11 файлах, а
@@ -12,17 +12,8 @@ export function requireStaff(ctx: StaffContext | null | undefined): asserts ctx 
   if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
 }
 
-/** Администратор. */
-export function requireAdmin(ctx: StaffContext | null | undefined): asserts ctx is StaffContext {
-  requireStaff(ctx);
-  if (ctx.actor.staffRole !== 'admin') throw new HdaError('forbidden');
-}
-
-/** Администратор со свежим входом (ТЗ 14.3, решение 0083). */
-export function requireFreshAdmin(ctx: StaffContext | null | undefined, now: Date = new Date()): asserts ctx is StaffContext {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HdaError('stale_session');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+export const { requireAdmin, requireFreshAdmin } = adminGuards(HdaError);
 
 /** Задача фонового процесса: только системный актор. */
 export function requireSystem(actor: { type?: unknown } | null | undefined): asserts actor is SystemActor {

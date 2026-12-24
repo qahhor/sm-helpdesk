@@ -3759,6 +3759,7 @@
           "stale_session": "This action needs a sign-in no older than 15 minutes.",
           "forbidden": "Not allowed: this is your own account.",
           "last_admin": "Not allowed: the portal would be left without an active administrator.",
+          "second_factor_enforced": "The second factor is required at the production address and cannot be turned off.",
           "not_found": "Staff member not found.",
           "already_member": "This address already belongs to a staff member. Change their role or reset their access in the list below.",
           "email_taken": "This address belongs to a client. Invite the staff member to their Smartup work address.",
@@ -3813,6 +3814,7 @@
           "on": "On",
           "off": "Off",
           "textOn": "Staff members enter a code from the app when signing in. Sign-in with an email link is closed.",
+          "enforced": "The second factor is required at the production address and cannot be turned off. If a staff member loses their phone, reset their access.",
           "textOff": "Staff members sign in with email and password or with an email link, no code is asked. Connected code apps are kept and work again once this is turned on.",
           "enable": "Turn on",
           "disable": "Turn off",
@@ -4892,6 +4894,8 @@
           "intro": "For a P1 ticket awaiting its first reply, the on-call team gets one alert at any hour.",
           "emails": "On-call addresses",
           "emailsHint": "Up to 20 addresses, separated by commas or new lines.",
+          "watchEmails": "Who to tell about administrator actions",
+          "watchEmailsHint": "Role changes, access resets, audit log exports, tokens, secrets and important settings. Up to 20 addresses. If the list is empty, the on-call staff get the messages. Previous recipients are told when the list changes.",
           "chat": "Telegram chat number",
           "chatHint": "A number like -1001234567890 or a channel name like @smartup_duty.",
           "bot": "Who sends",
@@ -4951,6 +4955,7 @@
           "choose": "Select one of the remaining addresses to show to customers.",
           "limit": "The list can contain up to 20 addresses.",
           "emails": "Check each on-call email address for a name and domain.",
+          "watchEmails": "Check the addresses that receive messages about administrator actions.",
           "support": "Check the support address and the address shown to customers.",
           "oncall": "Check the chat ID and bot details. If you changed the token, enter it again.",
           "test": "Could not confirm that the test email was sent. Check your mail settings."
@@ -14280,6 +14285,26 @@
     "loginTooOften": "Too many sign-in links. Try again in {minutes} min.",
     "loginNoAccess": "This account has no access to the portal right now. Contact your company administrator.",
     "oncallTest": "Smartup Hub test message: the on-call chat is connected, urgent request alerts will arrive here.",
+    "adminAlert": {
+      "title": "Smartup Hub: administrator action",
+      "who": "Who: {who}",
+      "console": "a server command or a background job",
+      "object": "Object: {object}",
+      "change": "Before: {from}. Now: {to}",
+      "now": "Now: {to}",
+      "ip": "Address: {ip}",
+      "at": "Time: {at} (Tashkent)",
+      "hint": "If you did not expect this, open the audit log: {url}",
+      "digestTitle": "Smartup Hub: administrator actions this week",
+      "digestEmpty": "There were no actions the portal reports.",
+      "digestRow": "{action}: {count}",
+      "values": {
+        "true": "on",
+        "false": "off",
+        "active": "active",
+        "passive": "blocked"
+      }
+    },
     "notify": {
       "button": "Open in the portal",
       "created": "We have received your request.",
@@ -14332,7 +14357,6 @@
       "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. Mark: Settings, Channels. What to do: the on-call runbook.",
       "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook.",
       "kb_answer_failing": "Smartup Hub: help center AI answers are failing: {count} failed model calls in the last hour, half or more of all. Clients and visitors get \"no answer\". Check the model key, limit and availability, see the on-call runbook.",
-      "staff_second_factor_off": "Smartup Hub: the second factor for staff is off while the portal runs at its production address. Staff can sign in to the workspace with a password alone or an email link. An administrator turns it on under Settings, Staff, see the launch runbook.",
       "archive_off": "Smartup Hub: the database log archive is off while the portal runs at its production address. There is no point-in-time recovery, and a failure loses up to a day of data since the nightly backup. Turn the archive on as described in the launch runbook, section 12."
     },
     "tez": {

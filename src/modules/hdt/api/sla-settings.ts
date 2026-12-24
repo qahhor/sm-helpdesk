@@ -1,9 +1,9 @@
 import 'server-only';
 import * as z from 'zod';
 import { noProtoKeys } from '@/lib/no-proto';
+import { adminGuards } from '@/modules/hdc/api';
 import { isHdrError, loadSlaConfig, parseSlaPolicies, type Priority, saveSlaPolicies, type SlaCalendar, type SlaPolicy } from '@/modules/hdr/api';
 import type { StaffContext } from '@/modules/hdu/api';
-import { FRESH_SIGN_IN_SEC, isFresh } from '@/modules/hdu/api/session';
 import { HdtError } from '../error';
 import { firstAfterResolution, policyDue, zonedToDate } from '../sla';
 
@@ -21,9 +21,8 @@ export type SlaPreview = {
 // Сроки приоритетов разбирает схема модуля hdr: здесь они открытым значением, поэтому только внутри noProtoKeys.
 const previewInput = z.strictObject({ createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/), policies: noProtoKeys(z.unknown()) });
 
-function requireAdmin(ctx: StaffContext): void {
-  if (ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-}
+/** Проверка администратора общая для всех модулей (решение 0656). */
+const { requireAdmin, requireFreshAdmin } = adminGuards(HdtError);
 
 /** Ошибку схемы модуля hdr показываем кодом модуля hdt: страница знает один набор кодов. */
 function policiesOf(input: unknown): Record<Priority, SlaPolicy> {
@@ -82,8 +81,7 @@ export async function slaOrderProblems(ctx: StaffContext, input: unknown, week?:
  * 08:00). Нарушение: ошибка sla_order с приоритетами в fields, ничего не записано. Права и запись в модуле hdr.
  */
 export async function saveSlaSettings(ctx: StaffContext, input: unknown): Promise<void> {
-  requireAdmin(ctx);
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
+  requireFreshAdmin(ctx);
   const policies = policiesOf(input);
   const problems = orderProblems(policies, (await loadSlaConfig(ctx.actor)).calendar);
   if (problems.length > 0) throw new HdtError('sla_order', { fields: problems });

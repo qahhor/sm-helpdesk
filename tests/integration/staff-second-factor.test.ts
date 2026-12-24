@@ -3,7 +3,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { getAuth } from '@/modules/hdu/auth/instance';
 import { completeLoginLink, requestLoginLink } from '@/modules/hdu/api/login-link';
 import { readSession } from '@/modules/hdu/api/request';
-import { getStaffSecondFactor, setStaffSecondFactor } from '@/modules/hdu/api/second-factor';
+import { getStaffSecondFactor, setStaffSecondFactor, staffSecondFactorPolicy } from '@/modules/hdu/api/second-factor';
 import { resolveStaff, type StaffContext } from '@/modules/hdu/api/session';
 import { acceptStaffInvitation, signInStaff, verifyStaffCode } from '@/modules/hdu/api/staff';
 import { inviteStaff } from '@/modules/hdu/api/staff-admin';
@@ -15,6 +15,7 @@ import {
   enrolledStaffFixture,
   newJar,
   noRequest,
+  onLiveAddress,
   setStaffSecondFactorForTest,
   staffCtx,
   staffWithRole,
@@ -211,6 +212,35 @@ test('администратор, вошедший по ссылке, меняе
   const byPassword = (await resolveStaff(await readSession(passwordJar.request), new Date())) as StaffContext;
   await setStaffSecondFactor(byPassword, { required: true });
   expect(await getStaffSecondFactor()).toBe(true);
+});
+
+// --- Рабочий адрес (план HDC2, 0.1) ---
+
+test('рабочий адрес: код обязателен и без настройки, вход без кода и ссылка на почту закрыты', async () => {
+  const staff = await enrolledStaffFixture(await getAuth(), { role: 'care' });
+  // Сессия паролем без кода, открытая до переезда на рабочий адрес.
+  const early = newJar();
+  expect(await signInStaff({ email: staff.email, password: staff.password }, early.request)).toEqual({ step: 'done' });
+  expect(await staffSecondFactorPolicy()).toEqual({ required: false, enforced: false });
+
+  await onLiveAddress(async () => {
+    expect(await staffSecondFactorPolicy()).toEqual({ required: true, enforced: true });
+    expect(await getStaffSecondFactor()).toBe(true);
+    expect(await resolveStaff(await readSession(early.request), new Date())).toEqual({ denied: 'no_second_factor' });
+    expect(await signInStaff({ email: staff.email, password: staff.password }, newJar().request)).toEqual({ step: 'code' });
+    expect(await requestLoginLink({ email: staff.email, locale: 'ru' }, noRequest)).toEqual({ ok: true });
+    expect(box.mailer.sent).toEqual([]);
+  });
+});
+
+test('рабочий адрес: выключить второй фактор нельзя, настройка и журнал не меняются', async () => {
+  const admin = await staffWithRole('admin');
+  await setStaffSecondFactorForTest(true);
+  await onLiveAddress(async () => {
+    await expect(setStaffSecondFactor(staffCtx(admin), { required: false })).rejects.toMatchObject({ code: 'second_factor_enforced' });
+  });
+  expect((await pools.root.query(`select value from hdc_settings where code = 'staff.second_factor'`)).rows).toEqual([{ value: true }]);
+  expect((await pools.root.query(`select 1 from hdc_audit_log where action = 'settings.changed'`)).rowCount).toBe(0);
 });
 
 // --- Сроки ---

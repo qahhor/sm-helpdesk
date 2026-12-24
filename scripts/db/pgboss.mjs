@@ -80,6 +80,10 @@ export const QUEUES = {
   'hrm.kpi_export': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 * 40 },
   // Сигналы дежурным о состоянии портала (план W0, задача 4): раз в 5 минут, без повторов.
   'ops.watch': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Сигнал о действии администратора (план HDC2, 0.2): каждое действие своя задача, повторы при сбое почты и Telegram.
+  // Выполненные хранятся 15 суток: по ним считается сводка за неделю.
+  'ops.admin_action': { policy: 'standard', retryLimit: 5, retryDelay: 60, retryBackoff: true, retryDelayMax: 1800, expireInSeconds: 120, deleteAfterSeconds: 86_400 * 15 },
+  'ops.admin_digest': { policy: 'short', retryLimit: 3, retryDelay: 600, expireInSeconds: 120, deleteAfterSeconds: 86_400 * 15 },
   // Отметка "фоновый процесс жив" для /api/ready/worker (план подготовки M9, решение 5): раз в минуту, без повторов,
   // следующая минута догонит. Выполненные задачи хранятся сутки.
   'ops.heartbeat': { policy: 'short', retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 86_400 },

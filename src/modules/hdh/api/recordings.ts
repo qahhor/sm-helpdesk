@@ -30,6 +30,7 @@ import {
 } from '../pref';
 import { callRecordings, calls } from '../schema';
 import { getTranscriber } from '../transcriber';
+import { requireAdmin } from './guards';
 
 export type { TranscriptQuality, TranscriptState } from '../pref';
 
@@ -51,7 +52,7 @@ export type RecordingSettingsView = { recording: boolean; transcription: boolean
 
 /** Настройки записи и расшифровки для экрана "Настройки > Каналы". Только администратор. */
 export async function recordingSettings(ctx: StaffContext): Promise<RecordingSettingsView> {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
+  requireAdmin(ctx);
   const cfg = await recordingConfig();
   return { ...cfg, transcriber: getTranscriber().enabled };
 }

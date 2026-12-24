@@ -6,6 +6,7 @@ import { findStaff } from '@/modules/hdu/core/staff';
 import { listSsoServers } from '@/modules/hdu/core/servers';
 import type { StaffRole } from '@/modules/hdu/pref';
 import type { StaffActor } from '@/db/with-actor';
+import { getEnv } from '@/env';
 import { type ClientContext, resolveClient } from '@/modules/hdu/api/orgs';
 import type { SessionData } from '@/modules/hdu/api/request';
 import type { StaffContext } from '@/modules/hdu/api/session';
@@ -351,6 +352,21 @@ export async function staffWithRole(role: StaffRole): Promise<{ userId: string; 
   await pools.root.query(`insert into hdu_staff (user_id, role) values ($1, $2)`, [userId, role]);
   // Роль agent_bot тип актора сотрудника не допускает: тест проверяет, что сервис отказывает и в этом случае.
   return { userId, name: 'Сотрудник', actor: { type: 'staff', userId, staffRole: role as StaffActor['staffRole'] } };
+}
+
+/**
+ * Портал на рабочем адресе: сборка production и не локальный HUB_URL (isLiveAddress в src/env.ts). Меняет разобранное
+ * окружение на время fn: полный разбор production потребовал бы ключей всех внешних сервисов.
+ */
+export async function onLiveAddress<T>(fn: () => Promise<T>): Promise<T> {
+  const env = getEnv();
+  const { NODE_ENV, HUB_URL } = env;
+  Object.assign(env, { NODE_ENV: 'production', HUB_URL: 'https://hub.smartup24.com' });
+  try {
+    return await fn();
+  } finally {
+    Object.assign(env, { NODE_ENV, HUB_URL });
+  }
 }
 
 /**

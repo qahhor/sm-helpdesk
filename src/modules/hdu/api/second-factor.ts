@@ -6,19 +6,26 @@ import { withIdentity } from '@/db/with-identity';
 import { lockSettingTx, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { requireStaffRole } from './session';
 import { authSession } from '../auth-schema';
-import { staffSecondFactorRequired } from '../core/second-factor';
+import { staffSecondFactorEnforced, staffSecondFactorRequired } from '../core/second-factor';
+import { HduError } from '../error';
 import { parseInput } from '../input';
 import { STAFF_SECOND_FACTOR_SETTING } from '../pref';
 import { staff } from '../schema';
 
 // Общая настройка "Второй фактор для сотрудников" (FR-ID-09, решение 0512): на первом этапе выключена.
-// Меняет только администратор портала со свежим входом. Привязки TOTP настройка не трогает.
+// Меняет только администратор портала со свежим входом. Привязки TOTP настройка не трогает. На рабочем адресе второй
+// фактор обязателен, выключить его нельзя (решение 0656).
 
 const setInput = z.object({ required: z.boolean() });
 
 /** Включён ли второй фактор для сотрудников. */
 export async function getStaffSecondFactor(): Promise<boolean> {
   return staffSecondFactorRequired();
+}
+
+/** Действующее положение для экрана: включён ли второй фактор и обязателен ли он независимо от настройки. */
+export async function staffSecondFactorPolicy(): Promise<{ required: boolean; enforced: boolean }> {
+  return { required: await staffSecondFactorRequired(), enforced: staffSecondFactorEnforced() };
 }
 
 /**
@@ -31,6 +38,7 @@ export async function getStaffSecondFactor(): Promise<boolean> {
 export async function setStaffSecondFactor(ctx: StaffContext, input: unknown): Promise<{ required: boolean; revoked: number }> {
   requireStaffRole(ctx, ['admin'], { fresh: true });
   const { required } = parseInput(setInput, input);
+  if (!required && staffSecondFactorEnforced()) throw new HduError('second_factor_enforced');
   const changed = await withActor(ctx.actor, async (tx) => {
     const current = (await lockSettingTx(tx, STAFF_SECOND_FACTOR_SETTING)) === true;
     if (current === required) return false;

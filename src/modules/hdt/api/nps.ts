@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { type ClientActor, withActor } from '@/db/with-actor';
-import { consumeRateLimit, FRESH_SIGN_IN_SEC, isFresh, rateKey, readSetting, writeSettingTx } from '@/modules/hdc/api';
+import { adminGuards, consumeRateLimit, rateKey, readSetting, writeSettingTx } from '@/modules/hdc/api';
 import { cleanUserText, RATE_RULES } from '@/modules/hdc/pref';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { namesOf, type StaffContext } from '@/modules/hdu/api';
@@ -27,6 +27,8 @@ export const NPS_ROW_CAP = 20_000;
 export const NPS_DETRACTORS_LIMIT = 200;
 export { NPS_REVIEW_MAX };
 
+const { requireFreshAdmin } = adminGuards(HdtError);
+
 const answerInput = z.strictObject({
   score: z.coerce.number().int().min(0).max(10),
   // Комментарий из одних пробелов считается пустым: человек его не писал.
@@ -49,8 +51,7 @@ export function npsPrompt(ctx: { actor: ClientActor }, now: Date = new Date()): 
 
 /** Включить или выключить опрос: администратор со свежим входом, журнал settings.changed той же транзакцией. */
 export async function saveNpsSurvey(ctx: StaffContext, input: unknown): Promise<void> {
-  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
-  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdtError('stale_session');
+  requireFreshAdmin(ctx);
   const data = parseInput(z.strictObject({ enabled: z.boolean() }), input);
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, NPS_SURVEY_SETTING, data.enabled));
 }

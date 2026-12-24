@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { readSetting, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { adminGuards, readSetting, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { dropOldWorkdaysTx, linkStaffHrmTx, readHrmWeekTx, replaceWorkdaysTx, type StaffHrmLink, staffHrmLinksTx, staffOfEmployeeTx, unlinkStaffHrmTx, workdaysOfTx } from '../core/hrm';
 import { HduError } from '../error';
 import { mapUniqueViolation } from '../util';
@@ -24,7 +24,7 @@ export const HRM_SYNC_AHEAD_DAYS = 30;
 const HRM_KEEP_DAYS = 400;
 const DAY_MS = 86_400_000;
 
-const requireAdmin = (ctx: StaffContext): void => void requireStaffRole(ctx, ['admin']);
+const { requireAdmin, requireFreshAdmin } = adminGuards(HduError);
 
 export type HrmStaffRow = { userId: string; name: string; email: string; role: string; employeeId: number | null };
 export type HrmSettingsView = { enabled: boolean; kpiExportEnabled: boolean; staff: HrmStaffRow[] };

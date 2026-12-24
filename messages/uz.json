@@ -3463,6 +3463,11 @@
           "title": "Verifix",
           "text": "Kompaniya HRM tizimi: kõrsatkiçlar uçun xodimlar jadvali va KPI yuboriş.",
           "summary": "Xodimlar jadvali va KPI eksporti"
+        },
+        "modules": {
+          "title": "Mahsulot modullari",
+          "text": "Smartup modullarining nomlari va tarjimalari, rõyxatdagi tartibi, yaşiriş, fayl orqali yuklaş va yuklab oliş.",
+          "summary": "Murojaatlarda tanlanadigan modullar"
         }
       },
       "servers": {
@@ -4114,7 +4119,12 @@
             "downloaded_by_staff": "Faylni xodim oçdi"
           },
           "modules": {
-            "imported": "Modullar ma'lumotnomasi yuklandi"
+            "imported": "Modullar ma'lumotnomasi yuklandi",
+            "created": "Mahsulot moduli qõşildi",
+            "updated": "Mahsulot moduli õzgartirildi",
+            "hidden": "Mahsulot moduli yaşirildi",
+            "restored": "Mahsulot moduli qaytarildi",
+            "moved": "Mahsulot modullari tartibi õzgartirildi"
           },
           "sla": {
             "policy_changed": "SLA muddatlari õzgartirildi",
@@ -4527,7 +4537,16 @@
           "actorType": "Muallif turi",
           "month": "Oy",
           "periodFrom": "Davr boşlanişi",
-          "periodTo": "Davr oxiri"
+          "periodTo": "Davr oxiri",
+          "code": "Kod",
+          "parent": "Qaysi modulga kiradi",
+          "direction": "Yõnaliş",
+          "up": "yuqoriga",
+          "down": "pastga",
+          "mode": "Rejim",
+          "merge": "tõldiriş",
+          "replace": "almaştiriş",
+          "screen": "sozlamalar ekrani"
         },
         "group": "Bõlim",
         "allGroups": "Barça bõlimlar",
@@ -7048,6 +7067,127 @@
         "text": "{time} dagi saqlanmagan õzgariş bor.",
         "restore": "Qaytariş",
         "discard": "Taşlab yuboriş"
+      },
+      "modules": {
+        "title": "Mahsulot modullari",
+        "intro": "Mijoz murojaat yozganda modulni tanlaydi. Şablonlar, eslatmalar va maqolalar ham modulga qarab tanlanadi.",
+        "views": {
+          "label": "Rõyxat kõrinişi",
+          "active": "Amaldagi",
+          "hidden": "Yaşirilgan",
+          "untranslated": "Tarjimasiz"
+        },
+        "add": "Modul qõşiş",
+        "upload": "Fayl yuklaş",
+        "download": "Faylni yuklab oliş",
+        "listLabel": "Mahsulot modullari rõyxati",
+        "columns": {
+          "name": "Modul",
+          "translations": "Tarjima",
+          "tickets": "Murojaatlar",
+          "actions": "Amallar"
+        },
+        "translated": "bor",
+        "missing": "yõq: {languages}",
+        "inside": "«{name}» moduliga kiradi",
+        "tickets": "Murojaatlar: {count}",
+        "edit": "«{name}» modulini õzgartiriş",
+        "up": "«{name}» modulini yuqoriga kõçiriş",
+        "down": "«{name}» modulini pastga kõçiriş",
+        "orderHint": "Tartib amaldagi modullar rõyxatida, qidiruvsiz õzgartiriladi",
+        "hide": "Yaşiriş",
+        "hideTitle": "«{name}» moduli yaşirilsinmi?",
+        "hideText": "Uni yangi murojaat va maqolalarda tanlab bõlmaydi. Hozir u quyidagilarda turibdi: murojaatlar: {tickets}, şablonlar: {templates}, qoidalar: {rules}. Ularda modul qoladi.",
+        "restore": "Qaytariş",
+        "restoreTitle": "«{name}» moduli qaytarilsinmi?",
+        "restoreText": "Modul yana rõyxatlarda paydo bõladi. Hozir u quyidagilarda turibdi: murojaatlar: {tickets}, şablonlar: {templates}, qoidalar: {rules}.",
+        "cancel": "Bekor qiliş",
+        "close": "Yopiş",
+        "reauth": "Qayta kiriş",
+        "done": {
+          "created": "Modul qõşildi",
+          "saved": "Modul saqlandi",
+          "hidden": "Modul yaşirildi",
+          "restored": "Modul qaytarildi",
+          "moved": "Tartib õzgartirildi",
+          "imported": "Ma'lumotnoma yuklandi"
+        },
+        "errors": {
+          "forbidden": "Modullarni portal administratori õzgartiradi.",
+          "stale_session": "Qayta kiring: modullarni kirgandan keyin 15 daqiqa içida õzgartiriş mumkin.",
+          "invalid_input": "Belgilangan maydonlarni tekşiring.",
+          "not_found": "Modul topilmadi. Sahifani yangilang.",
+          "code_taken": "Bunday kodli modul bor. Yaşirilganlar orasidan ham qarang.",
+          "changed": "Ma'lumotnoma tekşiruvdan keyin õzgargan. Faylni yana bir marta tekşiring."
+        },
+        "empty": {
+          "title": "Hozirça modullar yõq",
+          "text": "Birinçi modulni qõşing yoki fayl yuklang. Rõyxat bõş ekan, murojaatlarda «Modul» maydoni kõrinmaydi.",
+          "hidden": "Yaşirilgan modullar yõq.",
+          "untranslated": "Barça amaldagi modullarning tarjimasi bor.",
+          "found": "Heç narsa topilmadi. Qidiruv şartlarini õzgartiring."
+        },
+        "form": {
+          "newTitle": "Yangi modul",
+          "code": "Kod",
+          "codeHint": "Smartup'dagidek: lotin harflari, raqamlar va _ . : - belgilari. Yaratilgandan keyin kod õzgarmaydi.",
+          "codeFixed": "Kod õzgarmaydi: Smartup, vebhuklar va maqolalar modulni şu kod bilan taniydi.",
+          "ru": "Rusça nomi",
+          "uz": "Õzbekça nomi",
+          "en": "Inglizça nomi",
+          "nameHint": "Tarjima bõlmasa, mijoz rusça nomni kõradi.",
+          "parent": "Qaysi modulga kiradi",
+          "noParent": "Mustaqil modul",
+          "hiddenParent": "{name} (yaşirilgan)",
+          "screens": "Ma'lumotnomadagi ekranlar: {count}. Ularning rõyxati fayldan keladi.",
+          "save": "Saqlaş",
+          "create": "Qõşiş",
+          "back": "Rõyxatga",
+          "codeError": "Kodni kiriting: lotin harflari, raqamlar va _ . : - belgilari, 100 belgigaça.",
+          "nameError": "Rusça nomni kiriting, 200 belgigaça.",
+          "parentError": "Boşqa modulni tanlang: bu modul joriy modul içida yoki õçirilgan."
+        },
+        "file": {
+          "title": "Fayl yuklaş",
+          "intro": "Avval portal nima õzgarişini kõrsatadi. «Yuklaş» bosilmagunça ma'lumotnoma õzgarmaydi.",
+          "file": "JSON fayl",
+          "fileHint": "900 KB gaça, yuklab olingan fayl kõrinişida.",
+          "mode": "Nima qiliş kerak",
+          "merge": "Ma'lumotnomani tõldiriş",
+          "mergeHint": "Modullar qõşiladi va yangilanadi. Heç narsa yaşirilmaydi.",
+          "replace": "Ma'lumotnomani almaştiriş",
+          "replaceHint": "Faylda yõq modullar yaşiriladi. Tartib fayldagidek bõladi.",
+          "check": "Faylni tekşiriş",
+          "checking": "Tekşirilmoqda",
+          "apply": "Yuklaş",
+          "result": "Nima õzgaradi",
+          "added": "Qõşiladi: {count}",
+          "updated": "Õzgaradi: {count}",
+          "hidden": "Yaşiriladi: {count}",
+          "same": "Õzgarmaydi: {count}",
+          "reordered": "Modullar tartibi fayldagidek bõladi.",
+          "nothing": "Ma'lumotnoma fayl bilan bir xil. Yuklaydigan narsa yõq.",
+          "more": "va yana {count}",
+          "fields": {
+            "name": "nomi",
+            "parent": "yuqori modul",
+            "screens": "ekranlar",
+            "state": "yaşirilganlardan qaytadi"
+          },
+          "tooBig": "Fayl 900 KB dan katta. Bunday faylni hub modules:import buyruği yuklaydi.",
+          "unreadable": "Fayl õqilmadi. Uni qayta tanlang.",
+          "problems": "Faylda xatolar bor. Ma'lumotnoma õzgarmadi.",
+          "at": "{record}-yozuv, {line}-qator: {text}",
+          "problem": {
+            "json": "Bu JSON fayl emas yoki u buzilgan.",
+            "list": "Modullar rõyxati kerak: 1 dan 5000 tagaça yozuv.",
+            "field": "{field} maydonini tekşiring.",
+            "record": "yozuv tarkibini tekşiring.",
+            "duplicate": "{module} kodi {first}-yozuvda bor.",
+            "parent_missing": "{module} yuqori moduli topilmadi.",
+            "parent_cycle": "{module} modulining yuqori modullari aylanib qolgan."
+          }
+        }
       }
     },
     "queues": {

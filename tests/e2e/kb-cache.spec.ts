@@ -45,7 +45,7 @@ const fill = (path: string): string =>
   path.replace(/\{(\w+)\}/g, (_, name: string) => {
     if (name === 'publicRef') return article.ref;
     if (name === 'publicSectionRef') return section.ref;
-    if (name === 'org' || name === 'macro' || name === 'rule' || name === 'webhook' || name === 'reusableBlock') return NO_ID;
+    if (name === 'org' || name === 'module' || name === 'macro' || name === 'rule' || name === 'webhook' || name === 'reusableBlock') return NO_ID;
     if (name === 'clientTicket' || name === 'ticket') return 'SUP-999999999';
     return '999999999';
   });

@@ -2,7 +2,7 @@ import 'server-only';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { AI_HANDOFF_REASONS } from '@/modules/hdt/api/ai';
 import type { StaffContext } from '@/modules/hdu/api';
-import { builtinRule, MAX_ACTIONS, MAX_CONDITIONS, RULE_NAME_MAX, type RuleRecord, ruleOptions } from '@/modules/hdw/api';
+import { builtinRule, MAX_ACTIONS, MAX_CONDITIONS, RULE_NAME_MAX, ruleModuleIds, type RuleRecord, ruleOptions } from '@/modules/hdw/api';
 import { draftKey } from '@/ui/draft-key';
 import { editorDraftLabels } from '@/ui/automation/editor-draft-labels';
 import type { RuleEditorLabels, RuleEditorOptions } from './RuleEditor';
@@ -17,7 +17,7 @@ export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | nu
   const tc = await getTranslations('client.tickets');
   const r = await getTranslations('agent.settings.rules');
   const orgIds = (rule?.conditions.items ?? []).flatMap((item) => (item.field === 'org' ? item.values : []));
-  const lists = await ruleOptions(staff, { locale: await getLocale(), orgIds: [...new Set(orgIds)].slice(0, 200) });
+  const lists = await ruleOptions(staff, { locale: await getLocale(), orgIds: [...new Set(orgIds)].slice(0, 200), moduleIds: rule ? [...new Set(ruleModuleIds(rule.conditions))].slice(0, 200) : [] });
   const upper = (value: string) => ({ value, label: value.toUpperCase() });
   // Предустановленное правило (FR-AUTO-12): его собственное действие есть только в его редакторе, событие не меняется.
   const shipped = builtinRule(rule?.pcode ?? null);
@@ -29,7 +29,7 @@ export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | nu
     actions: [...ACTION_KINDS, ...(shipped ? [shipped.action] : [])].map((value) => ({ value, label: r(`actions.${value}`) })),
     values: {
       type: lists.types.map((value) => ({ value, label: t(`ticket.types.${value}`) })),
-      module: [{ value: NO_MODULE, label: r('moduleNone') }, ...lists.modules.map((item) => ({ value: item.moduleId, label: item.name }))],
+      module: [{ value: NO_MODULE, label: r('moduleNone') }, ...lists.modules.map((item) => ({ value: item.moduleId, label: item.passive ? t('settings.templates.hiddenModule', { name: item.name }) : item.name }))],
       priority: lists.priorities.map(upper),
       impact: lists.impacts.map((value) => ({ value, label: tc(`impacts.${value}`) })),
       status: lists.statuses.map((value) => ({ value, label: t(`queues.statuses.${value}`) })),

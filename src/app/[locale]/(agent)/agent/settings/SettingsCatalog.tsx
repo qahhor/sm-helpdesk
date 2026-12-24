@@ -1,5 +1,5 @@
 import {
-  BookOpen, Bot, BriefcaseBusiness, CalendarClock, ChevronRight, FileText, Headset, History, Mail, MessageSquareText,
+  Blocks, BookOpen, Bot, BriefcaseBusiness, CalendarClock, ChevronRight, FileText, Headset, History, Mail, MessageSquareText,
   MessagesSquare, Network, Search, Server, Sparkles, Tags, Ticket, Users, UsersRound, Webhook, Zap,
 } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
@@ -17,7 +17,7 @@ const groups = {
 
 const icons = {
   staff: Users, hrm: BriefcaseBusiness, audit: History,
-  sla: CalendarClock, tags: Tags, templates: FileText, macros: Zap, rules: Network,
+  sla: CalendarClock, tags: Tags, templates: FileText, macros: Zap, rules: Network, modules: Blocks,
   channels: Headset, mail: Mail, servers: Server, webhooks: Webhook,
   ai: MessageSquareText, agents: Bot, search: Search, knowledge: BookOpen,
 } as const;

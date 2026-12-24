@@ -24,6 +24,8 @@ export const SETTINGS_GROUPS = [
       { key: 'templates', href: '/agent/settings/templates' },
       { key: 'macros', href: '/agent/settings/macros' },
       { key: 'rules', href: '/agent/settings/rules' },
+      // Справочник модулей продукта (план HDR2, 0.1).
+      { key: 'modules', href: '/agent/settings/modules' },
     ],
   },
   {
@@ -61,6 +63,7 @@ export const SECTION_AUDIT_GROUP: Readonly<Partial<Record<SettingsSectionKey, Au
   templates: 'automation',
   macros: 'automation',
   rules: 'automation',
+  modules: 'settings',
   channels: 'settings',
   mail: 'settings',
   servers: 'settings',

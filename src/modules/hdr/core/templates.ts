@@ -7,6 +7,7 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { HdrError, isUniqueViolation } from '../error';
 import { type LocalizedText, replyTemplates } from '../schema';
+import { stable } from '../util';
 
 // Модуль hdr, слой core: шаблоны ответов (FR-AG-06, 10.5; план M3, задача 10). Читают сотрудники, ведёт
 // администратор: права держит политика RLS, код проверяет роль раньше, чтобы ответить кодом.
@@ -70,10 +71,6 @@ export async function readTemplateTx(actor: StaffActor, templateId: string): Pro
 
 type TemplateFields = Pick<ReplyTemplate, 'title' | 'body' | 'moduleId' | 'isEnabled'>;
 const FIELDS = ['title', 'body', 'moduleId', 'isEnabled'] as const;
-
-/** Ключи объекта по порядку: jsonb из базы хранит ключи в своём порядке, а форма в своём. */
-const stable = (value: unknown): string =>
-  JSON.stringify(value, (_key, item: unknown) => (item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item));
 
 /** Изменённые поля шаблона с "было/стало": журнал говорит, что поменяли в тексте, который уходит клиентам (HDR1, Б2). */
 function changedFields(before: TemplateFields, after: TemplateFields): Record<string, { from: unknown; to: unknown }> {

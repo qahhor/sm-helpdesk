@@ -236,6 +236,9 @@ test('modules:import загружает и обновляет справочни
   expect((await run(['modules:import', '--file', first], ['--admin', 'catalog-agent@smartup.example'])).code).toBe(1);
   expect((await run(['modules:import', '--file', first], ['--admin', 'nobody@smartup.example'])).code).toBe(1);
   expect((await pools.root.query(`select count(*)::int as n from hdr_product_modules`)).rows[0].n).toBe(1);
+  // Сухой прогон называет, что скроется, и ничего не пишет (план HDR2, 0.1).
+  expect(await run(['modules:import', '--file', first, '--dry-run'])).toEqual({ code: 0, lines: ['Сухой прогон, справочник не изменён: добавится 3, обновится 0, скроется 1.', '  скроется: legacy (Старый модуль)'], errors: [] });
+  expect((await pools.root.query(`select count(*)::int as n from hdr_product_modules`)).rows[0].n).toBe(1);
   expect(await run(['modules:import', '--file', first])).toEqual({ code: 0, lines: ['Справочник модулей загружен: добавлено 3, обновлено 0, скрыто 1.'], errors: [] });
   const rows = async () =>
     (

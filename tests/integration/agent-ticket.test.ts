@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { loadTicketPage } from '@/app/[locale]/(agent)/agent/tickets/[number]/loader';
 import { MemoryStorage, setStorageForTests } from '@/modules/hdc/testing';
-import { listActiveModules, listTags, listTemplates, saveTemplate } from '@/modules/hdr/api';
+import { listModuleOptions, listTags, listTemplates, saveTemplate } from '@/modules/hdr/api';
 import { attachmentRedirect, getAgentTicket, markTicketRead, staffAttachmentRedirect } from '@/modules/hdt/api';
 import * as history from '@/modules/hdt/core/timeline';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
@@ -126,11 +126,23 @@ test('SRCH1: в карточке те же справочники ответа, 
   }
   const number = String(f.tickets.aOrg.number);
   const page = await loadTicketPage(ctx, number, {}, 'uz');
-  expect(page?.modules).toEqual(await listActiveModules(ctx.actor, 'uz'));
+  expect(page?.modules).toEqual(await listModuleOptions(ctx.actor, 'uz', [moduleId]));
   expect(page?.templates).toEqual(await listTemplates(ctx, { moduleId }));
   expect(page?.knownTags).toEqual(await listTags(ctx));
   const readOnly = await loadTicketPage(staffCtx(await staffWithRole('product')), number, {}, 'uz');
   expect(readOnly).toMatchObject({ canWrite: false, modules: [], templates: [], knownTags: [], directory: [], draft: null });
+});
+
+test('модуль обращения, скрытый в справочнике, остаётся в карточке с пометкой, другой скрытый не виден (план HDR2, 0.2)', async () => {
+  const f = await seedTwoOrgs();
+  const rows = (await pools.root.query(`insert into hdr_product_modules (code, name, state) values ('old', '{"ru":"Старый"}', 'passive'), ('sales', '{"ru":"Продажи"}', 'active'), ('stock', '{"ru":"Склад"}', 'passive') returning code, module_id`)).rows;
+  const id = (code: string) => rows.find((row) => row.code === code).module_id as string;
+  await pools.root.query(`update hdt_tickets set module_id = $1 where ticket_id = $2`, [id('stock'), f.tickets.aOrg.ticketId]);
+  const page = await loadTicketPage(staffCtx(f.l1), String(f.tickets.aOrg.number), {}, 'ru');
+  expect(page?.modules).toEqual([
+    { moduleId: id('sales'), code: 'sales', name: 'Продажи', passive: false },
+    { moduleId: id('stock'), code: 'stock', name: 'Склад', passive: true },
+  ]);
 });
 
 /** Вложение в заданном состоянии проверки. */

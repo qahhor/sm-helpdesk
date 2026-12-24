@@ -1,12 +1,13 @@
 import 'server-only';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
 import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
 import { listAllTemplatesTx, listTemplatesTx, readTemplateTx, type ReplyTemplate, saveTemplateTx, templateWhere } from './core/templates';
+import { inModuleOrder, lockModulesTx, nextOrderTx } from './core/modules';
 import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
 import { HdrError } from './error';
 import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateIdInput, templateInput, templateQueryInput } from './input';
@@ -36,14 +37,14 @@ export async function isActiveModule(actor: Actor, moduleId: string): Promise<bo
   return rows.length > 0;
 }
 
-/** Действующие модули с названием на языке страницы (русское, если перевода нет), по коду. */
+/** Действующие модули с названием на языке страницы (русское, если перевода нет), в порядке справочника. */
 export async function listActiveModules(actor: Actor, locale: string): Promise<ModuleOption[]> {
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ moduleId: productModules.moduleId, code: productModules.code, name: productModules.name })
       .from(productModules)
       .where(eq(productModules.state, 'active'))
-      .orderBy(asc(productModules.code)),
+      .orderBy(...inModuleOrder),
   );
   return rows.map((row) => ({ moduleId: row.moduleId, code: row.code, name: row.name[locale] ?? row.name.ru }));
 }
@@ -53,7 +54,7 @@ export type ModuleChoice = ModuleOption & { passive: boolean };
 /**
  * Модули для поля выбора у записи справочника: действующие и те скрытые, на которые запись уже ссылается (passive:
  * true). Иначе поле выбора не находит скрытый модуль, показывает "Все модули", и сохранение молча снимает модуль
- * (план HDR1, Б1). Порядок по коду, название на языке страницы.
+ * (план HDR1, Б1). Порядок справочника, название на языке страницы.
  */
 export async function listModuleOptions(actor: Actor, locale: string, keepIds: readonly (string | null)[]): Promise<ModuleChoice[]> {
   const keep = [...new Set(keepIds.filter((id): id is string => typeof id === 'string'))];
@@ -62,7 +63,7 @@ export async function listModuleOptions(actor: Actor, locale: string, keepIds: r
       .select({ moduleId: productModules.moduleId, code: productModules.code, name: productModules.name, state: productModules.state })
       .from(productModules)
       .where(keep.length > 0 ? or(eq(productModules.state, 'active'), inArray(productModules.moduleId, keep)) : eq(productModules.state, 'active'))
-      .orderBy(asc(productModules.code)),
+      .orderBy(...inModuleOrder),
   );
   return rows.map((row) => ({ moduleId: row.moduleId, code: row.code, name: row.name[locale] ?? row.name.ru, passive: row.state !== 'active' }));
 }
@@ -71,7 +72,7 @@ export type ModuleCatalogRow = { moduleId: string; code: string; parentCode: str
 
 /** Весь справочник модулей, со скрытыми: команда начальных данных сверяет с ним файл (hub seed:pilot). */
 export async function moduleCatalog(actor: Actor): Promise<ModuleCatalogRow[]> {
-  const rows = await withActor(actor, (tx) => tx.select().from(productModules).orderBy(asc(productModules.code)));
+  const rows = await withActor(actor, (tx) => tx.select().from(productModules).orderBy(...inModuleOrder));
   const codeOf = new Map(rows.map((row) => [row.moduleId, row.code]));
   return rows.map((row) => ({
     moduleId: row.moduleId,
@@ -117,10 +118,11 @@ export async function moduleScreensByCodesTx(tx: Tx, codes: readonly string[]): 
  */
 export async function applyModuleProposalTx(tx: Tx, proposal: ModuleProposal): Promise<'created' | 'updated' | 'same'> {
   if (!('ru' in proposal.name) || !proposal.name.ru) throw new HdrError('invalid_input');
+  await lockModulesTx(tx);
   const [found] = await tx.select({ moduleId: productModules.moduleId, screens: productModules.screens }).from(productModules).where(eq(productModules.code, proposal.code)).limit(1);
   const screens = proposal.screens.map((screen) => ({ code: screen.code, name: { ...screen.name, ru: screen.name.ru ?? screen.code } }));
   if (!found) {
-    await tx.insert(productModules).values({ code: proposal.code, name: { ...proposal.name, ru: proposal.name.ru }, screens });
+    await tx.insert(productModules).values({ code: proposal.code, name: { ...proposal.name, ru: proposal.name.ru }, screens, orderNo: await nextOrderTx(tx) });
     return 'created';
   }
   if (JSON.stringify(found.screens) === JSON.stringify(screens)) return 'same';
@@ -260,16 +262,19 @@ export function listTemplates(ctx: StaffContext, input: unknown): Promise<ReplyT
   return listTemplatesTx(ctx.actor, { q: data.q || undefined, moduleId: data.moduleId ?? null });
 }
 
-/** Справочники поля ответа одним запросом под правами сотрудника. У каждого свой порядок и отбор. */
+/**
+ * Справочники поля ответа одним запросом под правами сотрудника. У каждого свой порядок и отбор. Модули: действующие и
+ * модуль самого обращения, даже скрытый (passive), иначе карточка показала бы "Не указан" (план HDR2, 0.2).
+ */
 export async function replyOptions(ctx: StaffContext, input: unknown, locale: string) {
   if (ctx.actor.type !== 'staff') throw new HdrError('forbidden');
   const filter = parse(templateQueryInput, input);
   const result = await withActor(ctx.actor, tx =>
-    tx.execute<{ modules: ModuleOption[]; templates: ReplyTemplate[]; tags: Tag[] }>(sql`
+    tx.execute<{ modules: ModuleChoice[]; templates: ReplyTemplate[]; tags: Tag[] }>(sql`
       select
         (select coalesce(json_agg(json_build_object(
-            'moduleId', module_id, 'code', code, 'name', coalesce(name ->> ${locale}::text, name ->> 'ru')
-          ) order by code), '[]'::json) from ${productModules} where state = 'active') as modules,
+            'moduleId', module_id, 'code', code, 'name', coalesce(name ->> ${locale}::text, name ->> 'ru'), 'passive', state <> 'active'
+          ) order by order_no, code), '[]'::json) from ${productModules} where state = 'active' or module_id = ${filter.moduleId ?? null}::uuid) as modules,
         (select coalesce(json_agg(json_build_object(
             'templateId', template_id, 'shortcut', shortcut, 'title', title, 'body', body,
             'moduleId', module_id, 'isEnabled', is_enabled

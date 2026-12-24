@@ -3463,6 +3463,11 @@
           "title": "Verifix",
           "text": "Company HRM: staff schedules for metrics and KPI export.",
           "summary": "Staff schedules and KPI export"
+        },
+        "modules": {
+          "title": "Product modules",
+          "text": "Names and translations of Smartup modules, their order in lists, hiding, file import and export.",
+          "summary": "Modules to choose in tickets"
         }
       },
       "servers": {
@@ -4114,7 +4119,12 @@
             "downloaded_by_staff": "File opened by staff"
           },
           "modules": {
-            "imported": "Module catalog imported"
+            "imported": "Module catalog imported",
+            "created": "Product module added",
+            "updated": "Product module changed",
+            "hidden": "Product module hidden",
+            "restored": "Product module restored",
+            "moved": "Product module order changed"
           },
           "sla": {
             "policy_changed": "SLA targets changed",
@@ -4527,7 +4537,16 @@
           "actorType": "Author type",
           "month": "Month",
           "periodFrom": "Period start",
-          "periodTo": "Period end"
+          "periodTo": "Period end",
+          "code": "Code",
+          "parent": "Part of module",
+          "direction": "Direction",
+          "up": "up",
+          "down": "down",
+          "mode": "Mode",
+          "merge": "add to",
+          "replace": "replace",
+          "screen": "settings screen"
         },
         "group": "Section",
         "allGroups": "All sections",
@@ -7048,6 +7067,127 @@
         "text": "You have an unsaved edit from {time}.",
         "restore": "Restore",
         "discard": "Discard"
+      },
+      "modules": {
+        "title": "Product modules",
+        "intro": "Customers choose a module when they write a ticket. It also decides which templates, checklists and articles are offered.",
+        "views": {
+          "label": "List view",
+          "active": "Active",
+          "hidden": "Hidden",
+          "untranslated": "Not translated"
+        },
+        "add": "Add module",
+        "upload": "Import file",
+        "download": "Download file",
+        "listLabel": "Product module list",
+        "columns": {
+          "name": "Module",
+          "translations": "Translation",
+          "tickets": "Tickets",
+          "actions": "Actions"
+        },
+        "translated": "complete",
+        "missing": "missing: {languages}",
+        "inside": "Part of “{name}”",
+        "tickets": "Tickets: {count}",
+        "edit": "Edit “{name}”",
+        "up": "Move “{name}” up",
+        "down": "Move “{name}” down",
+        "orderHint": "Change the order in the list of active modules without a search",
+        "hide": "Hide",
+        "hideTitle": "Hide the module “{name}”?",
+        "hideText": "It can no longer be chosen in new tickets and articles. It is now used in tickets: {tickets}, templates: {templates}, rules: {rules}. It stays there.",
+        "restore": "Restore",
+        "restoreTitle": "Restore the module “{name}”?",
+        "restoreText": "The module appears in lists again. It is now used in tickets: {tickets}, templates: {templates}, rules: {rules}.",
+        "cancel": "Cancel",
+        "close": "Close",
+        "reauth": "Sign in again",
+        "done": {
+          "created": "Module added",
+          "saved": "Module saved",
+          "hidden": "Module hidden",
+          "restored": "Module restored",
+          "moved": "Order changed",
+          "imported": "Catalog imported"
+        },
+        "errors": {
+          "forbidden": "Modules are changed by the portal administrator.",
+          "stale_session": "Sign in again: modules can be changed within 15 minutes of signing in.",
+          "invalid_input": "Check the marked fields.",
+          "not_found": "Module not found. Refresh the page.",
+          "code_taken": "A module with this code already exists. Check the hidden ones too.",
+          "changed": "The catalog changed after the check. Check the file again."
+        },
+        "empty": {
+          "title": "No modules yet",
+          "text": "Add the first module or import a file. While the list is empty, tickets have no “Module” field.",
+          "hidden": "There are no hidden modules.",
+          "untranslated": "All active modules are translated.",
+          "found": "Nothing found. Change the search."
+        },
+        "form": {
+          "newTitle": "New module",
+          "code": "Code",
+          "codeHint": "As in Smartup: Latin letters, digits and _ . : -. The code cannot be changed later.",
+          "codeFixed": "The code does not change: Smartup, webhooks and articles know the module by it.",
+          "ru": "Name in Russian",
+          "uz": "Name in Uzbek",
+          "en": "Name in English",
+          "nameHint": "Without a translation customers see the Russian name.",
+          "parent": "Part of module",
+          "noParent": "Standalone module",
+          "hiddenParent": "{name} (hidden)",
+          "screens": "Screens in the catalog: {count}. The list comes from the file.",
+          "save": "Save",
+          "create": "Add",
+          "back": "Back to list",
+          "codeError": "Enter a code: Latin letters, digits and _ . : -, up to 100 characters.",
+          "nameError": "Enter the name in Russian, up to 200 characters.",
+          "parentError": "Choose another module: this one is inside the current module or no longer exists."
+        },
+        "file": {
+          "title": "Import file",
+          "intro": "The portal first shows what will change. The catalog stays the same until you press “Import”.",
+          "file": "JSON file",
+          "fileHint": "Up to 900 KB, in the same format as the downloaded file.",
+          "mode": "What to do",
+          "merge": "Add to the catalog",
+          "mergeHint": "Modules are added and updated. Nothing is hidden.",
+          "replace": "Replace the catalog",
+          "replaceHint": "Modules missing from the file are hidden. The order follows the file.",
+          "check": "Check file",
+          "checking": "Checking",
+          "apply": "Import",
+          "result": "What will change",
+          "added": "To add: {count}",
+          "updated": "To change: {count}",
+          "hidden": "To hide: {count}",
+          "same": "Unchanged: {count}",
+          "reordered": "The module order will follow the file.",
+          "nothing": "The catalog already matches the file. There is nothing to import.",
+          "more": "and {count} more",
+          "fields": {
+            "name": "name",
+            "parent": "parent",
+            "screens": "screens",
+            "state": "returns from hidden"
+          },
+          "tooBig": "The file is larger than 900 KB. Import it with the hub modules:import command.",
+          "unreadable": "The file could not be read. Choose it again.",
+          "problems": "The file has errors. The catalog has not changed.",
+          "at": "Record {record}, line {line}: {text}",
+          "problem": {
+            "json": "This is not a JSON file, or it is damaged.",
+            "list": "A list of modules is needed: 1 to 5000 records.",
+            "field": "check the field {field}.",
+            "record": "check the contents of the record.",
+            "duplicate": "the code {module} was already in record {first}.",
+            "parent_missing": "the parent {module} was not found.",
+            "parent_cycle": "the parents of module {module} form a loop."
+          }
+        }
       }
     },
     "queues": {

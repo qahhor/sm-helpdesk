@@ -2,8 +2,9 @@
 // Сервис возвращает код, а не текст: текст на языке пользователя подставляет страница (решение 0022).
 
 // shortcut_taken: код шаблона ответа уже занят другим шаблоном (FR-AG-06).
+// code_taken: код модуля продукта занят; changed: справочник изменился после предпросмотра загрузки (план HDR2).
 // tag_taken: название тега уже занято другим тегом; not_found: тега нет (FR-AUTO-13).
-export const HDR_ERROR_CODES = ['forbidden', 'invalid_input', 'shortcut_taken', 'stale_session', 'tag_taken', 'not_found'] as const;
+export const HDR_ERROR_CODES = ['forbidden', 'invalid_input', 'shortcut_taken', 'stale_session', 'tag_taken', 'not_found', 'code_taken', 'changed'] as const;
 
 export type HdrErrorCode = (typeof HDR_ERROR_CODES)[number];
 

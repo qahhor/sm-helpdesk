@@ -225,6 +225,15 @@ On the Telegram tab of «Channels», the «Check» button asks Telegram whether 
 
 The pilot reference data (modules, holidays, templates, playbooks, staff) is loaded on the server with `hub seed:pilot`: see `docs/runbooks/launch.md`.
 
+### Product modules
+
+In settings, open “Product modules”. The list has the same order in which customers choose a module.
+
+1. Press “Add module”, enter the code used in Smartup and the name in Russian. Without a translation customers see the Russian name. Modules without one are listed under “Not translated”.
+2. The arrows change the order in the “Active” list when no search is applied.
+3. “Hide” removes the module from selection. The dialog shows how many tickets, templates and rules use it: it stays there. Restore it from the “Hidden” list.
+4. To change many modules, press “Download file”, edit it and choose “Import file”. “Check file” shows the changes, and the catalog stays the same until you press “Import”. “Replace the catalog” hides modules missing from the file.
+
 ## 11. AI assistant
 
 Tez replies first to requests from the portal, the widget and emails of identified clients, if AI processing of the organization and the assistant are on.

@@ -146,6 +146,12 @@ export const AUDIT_ACTIONS = [
   'attachment.infected',
   // Загрузка справочника модулей командой hub modules:import.
   'modules.imported',
+  // Правка справочника модулей с экрана настроек (план HDR2, 0.1).
+  'modules.created',
+  'modules.updated',
+  'modules.hidden',
+  'modules.restored',
+  'modules.moved',
   // Действия сотрудника с обращением (веха M3). Текста обращения в журнале нет.
   'ticket.assigned',
   'ticket.priority_changed',

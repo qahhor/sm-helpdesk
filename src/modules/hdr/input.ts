@@ -29,6 +29,26 @@ export const modulesFile = z.array(moduleRecord, { error: 'ожидается м
 
 export type ModuleRecord = z.infer<typeof moduleRecord>;
 
+/** Название из формы: пустой перевод значит "перевода нет". */
+const formName = z
+  .strictObject({ ru: text, uz: z.string().trim().max(200).optional(), en: z.string().trim().max(200).optional() })
+  .transform(({ ru, uz, en }) => ({ ru, ...(uz ? { uz } : {}), ...(en ? { en } : {}) }));
+
+/** Модуль с экрана настроек (план HDR2, 0.1). Код задаётся один раз: по нему модуль знают Smartup, вебхуки и статьи. */
+export const moduleCreateInput = z.strictObject({ code, name: formName, parentId: z.uuid().nullable() });
+export const moduleUpdateInput = z.strictObject({ moduleId: z.uuid(), name: formName, parentId: z.uuid().nullable() });
+export const moduleIdInput = z.strictObject({ moduleId: z.uuid() });
+export const moduleStateInput = z.strictObject({ moduleId: z.uuid(), state: z.enum(['active', 'passive']) });
+export const moduleMoveInput = z.strictObject({ moduleId: z.uuid(), direction: z.enum(['up', 'down']) });
+
+/** Файл с экрана: меньше предела тела серверного действия Next.js (1 МБ). Больший файл загружает hub modules:import. */
+export const MODULES_FILE_MAX_BYTES = 900 * 1024;
+export const modulesImportInput = z.strictObject({
+  text: z.string().refine((value) => Buffer.byteLength(value) <= MODULES_FILE_MAX_BYTES),
+  mode: z.enum(['merge', 'replace']),
+  digest: z.string().max(100).optional(),
+});
+
 // --- Сроки и рабочий календарь (план M3, задача 2) ---
 
 const minutes = (max: number) => z.coerce.number().int().min(1).max(max);

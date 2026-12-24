@@ -1,13 +1,13 @@
 import 'server-only';
 import type { StaffActor } from '@/db/with-actor';
-import { type ImportCounts, type ImportSource, importModulesTx } from '../core/import';
+import { type FileModule, type ImportCounts, type ImportMode, type ImportPlan, type ImportSource, importModulesTx, type ModuleProblem, previewImportTx, structureProblems } from '../core/import';
 import { type ModuleRecord, modulesFile } from '../input';
 
 // Загрузка справочника модулей из выгрузки Smartup (команда hub modules:import, план M2, задача 10).
 // Справочник меняет только администратор портала (политики RLS): команда консоли действует от его имени.
-// Ошибки файла называют номер записи и строку, справочник при ошибке не меняется.
+// Ошибки файла называют номер записи и строку, справочник при ошибке не меняется. Загрузка с экрана: api/modules.ts.
 
-export type ImportResult = ({ ok: true } & ImportCounts) | { ok: false; problems: string[] };
+export type ImportResult = ({ ok: true; hidden: ImportPlan['hidden'] } & ImportCounts) | { ok: false; problems: string[] };
 
 /** Номер строки (с 1) каждого элемента верхнего массива JSON: для сообщений об ошибках. */
 export function elementLines(text: string): number[] {
@@ -47,53 +47,78 @@ function syntaxLine(text: string, message: string): number | null {
   return position ? text.slice(0, Number(position)).split('\n').length : null;
 }
 
-/** Повторы кодов, родитель вне файла и циклы родителей. */
-export function moduleStructureProblems(records: readonly ModuleRecord[], where: (index: number) => string): string[] {
-  const problems: string[] = [];
-  const index = new Map<string, number>();
-  records.forEach((record, i) => {
-    if (index.has(record.code)) problems.push(`${where(i)}: код ${record.code} уже был в записи ${(index.get(record.code) ?? 0) + 1}`);
-    else index.set(record.code, i);
-  });
-  records.forEach((record, i) => {
-    if (record.parentCode && !index.has(record.parentCode)) problems.push(`${where(i)}: родитель ${record.parentCode} не найден в файле`);
-  });
-  const parent = new Map(records.map((r) => [r.code, r.parentCode ?? null]));
-  records.forEach((record, i) => {
-    const seen = new Set<string>([record.code]);
-    for (let next = parent.get(record.code); next; next = parent.get(next) ?? null) {
-      if (seen.has(next)) {
-        problems.push(`${where(i)}: родители модуля ${record.code} замыкаются в круг`);
-        break;
-      }
-      seen.add(next);
-    }
-  });
-  return problems;
+/** Сколько ошибок файла называется за раз. */
+const PROBLEMS_SHOWN = 20;
+
+/** Ошибка файла словами для консоли. */
+function problemText(problem: ModuleProblem, where: string): string {
+  switch (problem.code) {
+    case 'json':
+      return `Файл не JSON${problem.line ? `: строка ${problem.line}` : ''}`;
+    case 'list':
+      return problem.detail ?? 'ожидается массив модулей';
+    case 'field':
+      return `${where}: ${problem.field ?? 'запись'}: ${problem.detail ?? ''}`;
+    case 'duplicate':
+      return `${where}: код ${problem.module} уже был в записи ${problem.first}`;
+    case 'parent_missing':
+      return `${where}: родитель ${problem.module} не найден в файле`;
+    case 'parent_cycle':
+      return `${where}: родители модуля ${problem.module} замыкаются в круг`;
+  }
 }
 
-export async function importModules(actor: StaffActor, text: string, source: ImportSource): Promise<ImportResult> {
-  if (actor.type !== 'staff' || actor.staffRole !== 'admin') throw new Error('Справочник загружает только администратор');
+const recordText = (problem: ModuleProblem) => `запись ${problem.record}${problem.line ? `, строка ${problem.line}` : ''}`;
+
+/** Повторы кодов, родитель вне файла и циклы родителей словами: проверка файла начальных данных пилота. */
+export function moduleStructureProblems(records: readonly ModuleRecord[], where: (index: number) => string): string[] {
+  return structureProblems(records).map((problem) => problemText(problem, where((problem.record ?? 1) - 1)));
+}
+
+type Parsed = { ok: true; records: FileModule[]; lines: number[] } | { ok: false; problems: ModuleProblem[] };
+
+/** Разбор файла: записи по схеме и номера их строк. */
+function parseModulesFile(text: string): Parsed {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch (error) {
     const line = syntaxLine(text, error instanceof Error ? error.message : '');
-    return { ok: false, problems: [`Файл не JSON${line ? `: строка ${line}` : ''}`] };
+    return { ok: false, problems: [{ code: 'json', ...(line ? { line } : {}) }] };
   }
-  const lines = elementLines(text);
-  const where = (i: number) => `запись ${i + 1}${lines[i] ? `, строка ${lines[i]}` : ''}`;
   const parsed = modulesFile.safeParse(data);
+  const lines = elementLines(text);
   if (!parsed.success)
     return {
       ok: false,
-      problems: parsed.error.issues.slice(0, 20).map((issue) => {
+      problems: parsed.error.issues.map((issue) => {
         const [first, ...rest] = issue.path;
-        const field = rest.join('.') || 'запись';
-        return typeof first === 'number' ? `${where(first)}: ${field}: ${issue.message}` : issue.message;
+        if (typeof first !== 'number') return { code: 'list', detail: issue.message };
+        const field = rest.join('.');
+        return { code: 'field', record: first + 1, line: lines[first], ...(field ? { field } : {}), detail: issue.message };
       }),
     };
-  const problems = moduleStructureProblems(parsed.data, where);
-  if (problems.length > 0) return { ok: false, problems: problems.slice(0, 20) };
-  return { ok: true, ...(await importModulesTx(actor, parsed.data, source)) };
+  const raw = data as Record<string, unknown>[];
+  return { ok: true, lines, records: parsed.data.map((record, i) => ({ ...record, omitted: (['parentCode', 'screens'] as const).filter((key) => raw[i]?.[key] === undefined) })) };
+}
+
+export type FileOutcome = { ok: true; plan: ImportPlan } | { ok: false; problems: ModuleProblem[] };
+
+/** Разбор файла и загрузка или предпросмотр (write: false). Ошибки с номерами строк, не больше PROBLEMS_SHOWN. */
+export async function runModulesFile(actor: StaffActor, text: string, mode: ImportMode, write: { source: ImportSource; digest?: string } | false): Promise<FileOutcome> {
+  const parsed = parseModulesFile(text);
+  if (!parsed.ok) return { ok: false, problems: parsed.problems.slice(0, PROBLEMS_SHOWN) };
+  const request = { records: parsed.records, mode };
+  const outcome = write ? await importModulesTx(actor, request, write.source, write.digest) : await previewImportTx(actor, request);
+  if (outcome.ok) return outcome;
+  return { ok: false, problems: outcome.problems.slice(0, PROBLEMS_SHOWN).map((problem) => ({ ...problem, ...(problem.record ? { line: parsed.lines[problem.record - 1] } : {}) })) };
+}
+
+/** Загрузка из консоли: файл это весь справочник, отсутствующие модули скрываются. dryRun: только посчитать. */
+export async function importModules(actor: StaffActor, text: string, source: ImportSource, opts: { dryRun?: boolean } = {}): Promise<ImportResult> {
+  if (actor.type !== 'staff' || actor.staffRole !== 'admin') throw new Error('Справочник загружает только администратор');
+  const outcome = await runModulesFile(actor, text, 'replace', opts.dryRun ? false : { source });
+  if (!outcome.ok) return { ok: false, problems: outcome.problems.map((problem) => problemText(problem, recordText(problem))) };
+  const { added, updated, hidden } = outcome.plan;
+  return { ok: true, added: added.length, updated: updated.length, passive: hidden.length, hidden };
 }

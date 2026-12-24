@@ -95,11 +95,12 @@ const HELP = `Использование: hub <команда> [ключи]
       принятого события АТС до текущего момента, не больше суток; --hours: последние N часов (если события после
       сбоя уже пошли). Повтор ничего не дублирует. Разбирает фоновый процесс. АТС не отдаёт журнал: код завершения 1.
 
-  modules:import --file <путь> --admin <адрес>
+  modules:import --file <путь> --admin <адрес> [--dry-run]
       Загрузить справочник модулей из выгрузки Smartup (JSON: code, parentCode, name {ru, uz, en}, screens).
       Справочник меняет только администратор портала: загрузка идёт от имени действующего администратора
       с этим адресом, журнал аудита называет его. Модули добавляются и обновляются по коду, отсутствующие
-      в файле скрываются. При ошибке справочник не меняется, команда называет запись и строку файла.
+      в файле скрываются, порядок в списках берётся из файла. При ошибке справочник не меняется, команда называет
+      запись и строку файла. --dry-run: только посчитать изменения и назвать модули, которые скроются.
 
   seed:pilot --file <путь> --admin <адрес> [--dry-run]
       Начальные данные пилота одним файлом JSON (план подготовки M9, задача 6; пример docs/pilot/seed.example.json):
@@ -237,7 +238,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'ops:host-mark': { options: { disk: { type: 'string' }, mem: { type: 'string' }, cpu: { type: 'string' }, host: { type: 'string' } }, required: ['host', 'disk', 'mem', 'cpu'] },
   'ideas:cycle': { options: { month: { type: 'string' } }, required: ['month'] },
   'secrets:reseal': { options: {}, required: [] },
-  'modules:import': { options: { file: { type: 'string' }, admin: { type: 'string' } }, required: ['file', 'admin'] },
+  'modules:import': { options: { file: { type: 'string' }, admin: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file', 'admin'] },
   'signatures:test': { options: { dir: { type: 'string' } }, required: [] },
   'i18n:pretranslate': {
     options: { to: { type: 'string' }, name: { type: 'string' }, from: { type: 'string' }, out: { type: 'string' }, glossary: { type: 'string' }, force: { type: 'boolean' } },
@@ -601,11 +602,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           io.err(`Файл не прочитан: ${text('file')}`);
           return 1;
         }
-        const result = await importModules(admin, content, 'cli');
+        const dryRun = values['dry-run'] === true;
+        const result = await importModules(admin, content, 'cli', { dryRun });
         if (!result.ok) {
           io.err('Справочник не загружен, ошибки в файле:');
           for (const problem of result.problems) io.err(`  ${problem}`);
           return 1;
+        }
+        if (dryRun) {
+          io.out(`Сухой прогон, справочник не изменён: добавится ${result.added}, обновится ${result.updated}, скроется ${result.passive}.`);
+          for (const item of result.hidden) io.out(`  скроется: ${item.code} (${item.name})`);
+          return 0;
         }
         io.out(`Справочник модулей загружен: добавлено ${result.added}, обновлено ${result.updated}, скрыто ${result.passive}.`);
         return 0;

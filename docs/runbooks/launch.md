@@ -318,6 +318,7 @@
 
   ```bash
   hubc exec -T web sh -c 'cat > /tmp/modules.json' < modules.json
+  hub modules:import --file /tmp/modules.json --admin <адрес администратора> --dry-run
   hub modules:import --file /tmp/modules.json --admin <адрес администратора>
   ```
 

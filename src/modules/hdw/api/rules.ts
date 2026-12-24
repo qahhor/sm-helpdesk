@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
-import { listActiveModules, listAllTemplates, listTags, type ModuleOption, type Tag, tagsByIdTx } from '@/modules/hdr/api';
+import { listAllTemplates, listModuleOptions, listTags, type ModuleChoice, type Tag, tagsByIdTx } from '@/modules/hdr/api';
 import { IMPACTS, PRIORITIES, QUEUES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES } from '@/modules/hdt/pref';
 import { orgFactsTx, type StaffMember, staffRoster } from '@/modules/hdu/api/automation';
 import { type DryRunResult, dryRunTx } from '../core/dry-run';
@@ -36,7 +36,7 @@ const idInput = z.strictObject({ ruleId: z.uuid() });
 const enabledInput = z.strictObject({ ruleId: z.uuid(), enabled: z.boolean() });
 const moveInput = z.strictObject({ ruleId: z.uuid(), direction: z.enum(['up', 'down']) });
 const runsInput = z.strictObject({ ruleId: z.uuid(), cursor: z.uuid().nullable().optional() });
-const optionsInput = z.strictObject({ locale: z.enum(['ru', 'uz', 'en']).default('ru'), orgIds: z.array(z.uuid()).max(200).default([]) });
+const optionsInput = z.strictObject({ locale: z.enum(['ru', 'uz', 'en']).default('ru'), orgIds: z.array(z.uuid()).max(200).default([]), moduleIds: z.array(z.uuid()).max(200).default([]) });
 
 function definitionOf(input: unknown): RuleDefinition {
   const parsed = parseRule(input);
@@ -44,9 +44,14 @@ function definitionOf(input: unknown): RuleDefinition {
   return parsed.rule;
 }
 
+/** Модули условий правила, без значения "без модуля". */
+export const ruleModuleIds = (conditions: RuleDefinition['conditions']): string[] =>
+  conditions.items.flatMap((item) => (item.field === 'module' ? item.values.filter((value): value is string => value !== null) : []));
+
 /**
  * Ссылки правила, которых нет в справочниках: модули, организации и теги условий; теги, шаблоны, сотрудники и адреса
- * вебхуков действий (core/references.ts). Очереди, статусы и роли проверяет схема.
+ * вебхуков действий (core/references.ts). Очереди, статусы и роли проверяет схема. Скрытый модуль допускается, только
+ * если он уже стоит в сохранённом правиле: правка названия не должна требовать смены модуля (план HDR2, 0.2).
  */
 async function missingReferences(ctx: StaffContext, rule: RuleDefinition): Promise<RuleIssue[]> {
   const issues: RuleIssue[] = [];
@@ -62,7 +67,8 @@ async function missingReferences(ctx: StaffContext, rule: RuleDefinition): Promi
   const tagRefs = conditionIds('tags');
 
   if (moduleRefs.length > 0) {
-    const modules = new Set((await listActiveModules(ctx.actor, 'ru')).map((item) => item.moduleId));
+    const saved = rule.ruleId ? await readRuleTx(ctx.actor, rule.ruleId) : null;
+    const modules = new Set((await listModuleOptions(ctx.actor, 'ru', saved ? ruleModuleIds(saved.conditions) : [])).map((item) => item.moduleId));
     for (const ref of moduleRefs) if (!modules.has(ref.value)) missing(`conditions.items.${ref.index}.values`);
   }
   if (orgRefs.length + tagRefs.length > 0) {
@@ -196,7 +202,8 @@ export type RuleOptions = {
   staff: StaffMember[];
   tags: Tag[];
   templates: { templateId: string; shortcut: string; title: string; isEnabled: boolean }[];
-  modules: ModuleOption[];
+  /** Действующие модули и скрытые, запрошенные в moduleIds (passive). */
+  modules: ModuleChoice[];
   /** Адреса исходящих вебхуков для действия "вызвать вебхук". */
   webhooks: { endpointId: string; name: string; isEnabled: boolean }[];
   /** Названия организаций, запрошенных в orgIds: подписи уже выбранных в правиле организаций. */
@@ -204,7 +211,10 @@ export type RuleOptions = {
   problems: { number: number; internalTitle: string }[];
 };
 
-/** Списки для редактора правила. locale: язык названий модулей; orgIds: организации, которым нужны названия. */
+/**
+ * Списки для редактора правила. locale: язык названий модулей; orgIds: организации, которым нужны названия; moduleIds:
+ * модули, уже выбранные в правиле, видны и скрытыми.
+ */
 export async function ruleOptions(ctx: StaffContext, input: unknown = {}): Promise<RuleOptions> {
   requireAdmin(ctx);
   const data = parse(optionsInput, input);
@@ -212,7 +222,7 @@ export async function ruleOptions(ctx: StaffContext, input: unknown = {}): Promi
     staffRoster(),
     listTags(ctx),
     listAllTemplates(ctx),
-    listActiveModules(ctx.actor, data.locale),
+    listModuleOptions(ctx.actor, data.locale, data.moduleIds),
     listWebhooksTx(ctx.actor),
     data.orgIds.length > 0 ? withActor(ctx.actor, (tx) => orgFactsTx(tx, data.orgIds)) : Promise.resolve(new Map<string, { name: string }>()),
     // Активные известные проблемы для действия "привязать к известной проблеме" (веха M5c, решение 11).

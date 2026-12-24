@@ -73,6 +73,7 @@ test.beforeAll(async ({ browser }, info) => {
     publicSectionRef: await found('publicSectionRef', sectionOf(`'public'`), '999999999'),
     helpSectionRef: await found('helpSectionRef', sectionOf(`'public', 'clients'`), '999999999'),
     macro: await found('macro', `select macro_id as v from hdw_macros order by created_on desc`, NO_ID),
+    module: await found('module', `select module_id as v from hdr_product_modules order by created_on desc`, NO_ID),
     template: await found('template', `select template_id as v from hdr_reply_templates order by created_on desc`, NO_ID),
     rule: await found('rule', `select rule_id as v from hdw_rules order by created_on desc`, NO_ID),
     webhook: await found('webhook', `select endpoint_id as v from hdw_webhook_endpoints order by created_on desc`, NO_ID),

@@ -227,6 +227,15 @@ Bayramlar va alohida kunlar yillar bõyiça rõyxat qilib kiritiladi, bir qator 
 
 Pilotning boşlanğiç ma'lumotnomalari (modullar, bayramlar, şablonlar, yõriqnomalar, xodimlar) serverda `hub seed:pilot` buyruği bilan yuklanadi: `docs/runbooks/launch.md` ga qarang.
 
+### Mahsulot modullari
+
+Sozlamalarda «Mahsulot modullari» bõlimini oçing. Rõyxat mijoz modulni tanlaydigan tartibda turadi.
+
+1. «Modul qõşiş» tugmasini bosing, Smartup'dagi kodni va rusça nomni kiriting. Tarjima bõlmasa, mijoz rusça nomni kõradi. Tarjimasi yõq modullar «Tarjimasiz» rõyxatida.
+2. Tartibni «Amaldagi» rõyxatida, qidiruvsiz, strelkalar õzgartiradi.
+3. «Yaşiriş» modulni tanlovdan olib taşlaydi. Oyna modul neçta murojaat, şablon va qoidada turganini kõrsatadi: u yerda modul qoladi. Uni «Yaşirilgan» rõyxatidan qaytariş mumkin.
+4. Kõp modulni õzgartiriş uçun «Faylni yuklab oliş» tugmasini bosing, faylni õzgartiring va «Fayl yuklaş» ni tanlang. «Faylni tekşiriş» õzgarişlarni kõrsatadi, «Yuklaş» bosilmagunça ma'lumotnoma õzgarmaydi. «Ma'lumotnomani almaştiriş» faylda yõq modullarni yaşiradi.
+
 ## 11. AI-yordamçi
 
 Tez taşkilot uçun AI bilan qayta işlaş va yordamçi yoqilgan bõlsa, portal, vidjet va tanilgan mijozlar xatlaridagi murojaatlarga birinçi javob beradi.

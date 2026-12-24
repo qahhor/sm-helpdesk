@@ -266,7 +266,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
                   number={ticket.number}
                   seen={ticket.version}
                   value={ticket.moduleId ?? ''}
-                  options={[{ value: '', label: t('ticket.controls.noModule') }, ...modules.map((m) => ({ value: m.moduleId, label: m.name }))]}
+                  options={[{ value: '', label: t('ticket.controls.noModule') }, ...modules.map((m) => ({ value: m.moduleId, label: m.passive ? t('settings.templates.hiddenModule', { name: m.name }) : m.name }))]}
                   fallbackAction={moduleAction}
                   labels={fieldLabels}
                 />

@@ -371,6 +371,24 @@ test('списки для редактора правила: сотрудник�
   expect((await ruleOptions(admin)).orgs).toEqual([]);
 });
 
+test('правило со скрытым модулем сохраняется без смены модуля, новый скрытый модуль выбрать нельзя (план HDR2, 0.2)', async () => {
+  const insert = (code: string) => pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Склад"}') returning module_id`, [code]).then((r) => r.rows[0].module_id as string);
+  const kept = await insert('stock');
+  const other = await insert('orders');
+  const withModules = (...values: string[]) => ({ ...base, conditions: { match: 'all', items: [{ field: 'module', op: 'is', values }] } });
+  const { ruleId } = await saveRule(admin, withModules(kept));
+  await pools.root.query(`update hdr_product_modules set state = 'passive'`);
+  // Списки редактора: скрытый модуль виден, только если он уже стоит в правиле.
+  expect((await ruleOptions(admin)).modules).toEqual([]);
+  expect((await ruleOptions(admin, { moduleIds: [kept] })).modules).toEqual([{ moduleId: kept, code: 'stock', name: 'Склад', passive: true }]);
+  await saveRule(admin, { ...withModules(kept), ruleId, name: 'Новое название' });
+  expect(await readRule(admin, ruleId)).toMatchObject({ name: 'Новое название', conditions: withModules(kept).conditions });
+  // Другой скрытый модуль в это же правило и любой скрытый в новое правило не попадают.
+  const refused = { code: 'invalid_input', issues: [{ path: 'conditions.items.0.values', code: 'reference_missing' }] };
+  await expect(saveRule(admin, { ...withModules(kept, other), ruleId })).rejects.toMatchObject(refused);
+  await expect(saveRule(admin, withModules(kept))).rejects.toMatchObject(refused);
+});
+
 // HDW1, часть В: список правил по событиям (У1, У2, Б4).
 
 test('"выше" и "ниже" двигают правило внутри его события: правила других событий остаются на местах', async () => {
